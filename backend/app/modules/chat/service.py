@@ -148,7 +148,7 @@ class ChatService:
         slug = (context or {}).get("project")
         if not slug or not PROJECT_RX.match(str(slug)):
             return None
-        return await project_pages.chat_brief(self.db, str(slug))
+        return await visit_pages.project_brief(self.db, str(slug))
 
     async def grounding_for(self, context: Optional[dict]):
         """What we know about the page the visitor is on: a public listing, a published post, a project page or an area (in that order).

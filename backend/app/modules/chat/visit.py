@@ -10,6 +10,7 @@ import re
 from typing import Dict, List, Optional
 
 from app.core import areas, pune_places
+from app.modules.agentprojects.service import ProjectError, ProjectService
 from app.modules.areastats import hubs as project_hubs, pages as project_pages
 from app.modules.tracking import requirement as rq
 
@@ -66,6 +67,19 @@ def read_path(path: str) -> Optional[dict]:
     return None
 
 
+async def project_brief(db, slug: str) -> Optional[dict]:
+    """A /projects/<slug> page as the chat sees it. Most are register pages. A few are an agent's own project record (Lodha Camelot,
+    2026-11-06: the chat did not count it as a project read, so "Compare them" went to the model), which the site serves at the same address."""
+    brief = await project_pages.chat_brief(db, slug)
+    if brief:
+        return brief
+    try:
+        p = await ProjectService(db).catalog_get(slug)
+    except ProjectError:
+        return None
+    return {"slug": p.slug, "name": p.name, "regno": p.rera_no, "area": p.locality or None, "paragraph": f"{p.name} by {p.builder}, {p.locality}."}
+
+
 def _label(item: dict) -> str:
     """How the lead card and the model's prompt name a page: 'Godrej Ivara', 'Kharadi top list', '2 BHK in Wagholi'."""
     kind = item["kind"]
@@ -90,7 +104,7 @@ async def resolve(db, path: str, place_name) -> Optional[dict]:
     item: Optional[dict] = None
     try:
         if r["kind"] == "project":
-            p = await project_pages.chat_brief(db, r["slug"])
+            p = await project_brief(db, r["slug"])
             if p and p.get("name"):
                 item = {"kind": "project", "name": p["name"], "area": p.get("area")}
         elif r["kind"] in ("list", "area"):

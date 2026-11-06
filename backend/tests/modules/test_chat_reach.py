@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from app.modules.chat import engine, phrases, plan
+from app.modules.agentprojects.schemas import ProjectIn
+from app.modules.agentprojects.service import ProjectService
+from app.modules.chat import engine, phrases, plan, visit
 from app.modules.chat.projects import project_cards
 from app.modules.chat.service import ChatService
 from app.modules.newsroom.store import Store
@@ -375,3 +377,53 @@ async def test_with_a_number_on_file_the_team_will_get_back_stands():
     await s.sessions.insert_one({"_id": SID, "agent_slug": "avasetu", "created_at": NOW, "hits": [], "messages": [],
                                  "data": {**engine.new_data(localise=True), "greeted": True, "handed_off": True, "needs_you_sent": True, "phone": "+919876543210", "lead_done": True}})
     assert "will get back" in (await say(s, "please call me about this"))["reply"]
+
+# ---- a project page that is an agent's own project record --------------------------------------------------------------------
+GENERAL = {"message": "SUCCESS", "status": "1", "responseObject": {
+    "projectId": 53311, "projectName": "LODHA CAMELOT", "projectRegistartionNo": "P52100078796", "projectTypeName": "Residential / Group Housing",
+    "projectProposeComplitionDate": "2029-04-30", "originalProjectProposeCompletionDate": "2028-12-31", "reraRegistrationDate": "2025-01-13",
+    "totalNumberOfSoldUnits": 102, "totalNumberOfUnits": 143, "revisedDate": "2029-04-30"}}
+
+
+async def agent_project(db):
+    """/projects/lodha-camelot: an agent's checked project record, with no register page at that address."""
+    async def fetch(_):
+        return GENERAL
+    svc = ProjectService(db, now=lambda: NOW, fetch=fetch)
+    db.get_collection("agent_public_profiles").docs.append({"_id": "HD", "agent_id": "HD", "slug": "house-deal", "is_public": True})
+    await svc.upsert("HD", "lodha-camelot", ProjectIn(name="Lodha Camelot", builder="Lodha", promoter="LODHA DEVELOPERS", locality="Kharadi", rera_no="P52100078796",
+                                                      maharera_id=53311, status="live", configurations=[{"label": "3 BHK", "bhk": 3, "carpet_sqft": 1205, "price_inr": 22500000}]))
+    await svc.check_maharera("HD", "lodha-camelot")
+
+
+async def test_an_agents_project_page_counts_as_a_project_read():
+    s, db = await service(IVARA)
+    await agent_project(db)
+    read(db, ("/projects/godrej-ivara-kharadi", 6), ("/projects/lodha-camelot", 1))
+    n = await note(s, 90)
+    assert n["key"] == "compare" and "Lodha Camelot" in n["text"] and "Godrej Ivara" in n["text"]
+
+
+async def test_compare_with_it_asks_for_the_number_instead_of_going_to_the_model():
+    llm = Scripted()
+    s, db = await service(IVARA, llm=llm, agent=True)
+    await agent_project(db)
+    read(db, ("/projects/godrej-ivara-kharadi", 6), ("/projects/lodha-camelot", 1))
+    await note(s, 90)
+    r = await say(s, "Compare them")
+    assert "both price sheets" in r["reply"] and llm.calls == []
+    assert set((await session(s))["data"]["sheets_for"]) == {"Lodha Camelot", "Godrej Ivara"}
+
+
+async def test_the_chat_on_that_page_knows_the_project():
+    s, db = await service()
+    await agent_project(db)
+    r = await say(s, "hi", {"page": "project", "project": "lodha-camelot"}, "/projects/lodha-camelot")
+    assert "Lodha Camelot" in r["reply"]
+    assert (await session(s))["data"]["locality"] == "Kharadi"
+
+
+async def test_a_page_that_is_neither_stays_unknown():
+    s, db = await service()
+    await agent_project(db)
+    assert await visit.project_brief(db, "no-such-project") is None
