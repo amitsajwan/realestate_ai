@@ -2,7 +2,7 @@
 from app.core import brand
 import inspect
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,8 +11,9 @@ from pydantic import BaseModel
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
+from app.platform.text import PHONE
 
-from . import codec, preview, topic_finder, trackers
+from . import codec, preview, public, topic_finder, trackers
 from .config import load
 from .store import Store
 
@@ -33,6 +34,10 @@ class TrackerStatusBody(BaseModel):
     date: str
     stage: Optional[int] = None
     sources: List[str] = []
+
+
+class CorrectionBody(BaseModel):
+    text: str
 
 
 class HideBody(BaseModel):
@@ -206,6 +211,30 @@ async def approve(id: str, body: ApproveBody, user: User = Depends(owner_only), 
     fields["publish"] = {"platform_id": None, "scheduled_for": when}
     await store.move(id, "approved", "approved by owner" + (" (edited)" if edited else ""), **fields)
     return {"id": id, "status": "approved", "edited": edited}
+
+
+CORRECTION_MAX = 600
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+@router.post("/items/{id}/corrections")
+async def add_correction(id: str, body: CorrectionBody, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
+    """The owner's correction to a public story (its stored id or its public address): dated, shown on the story and in the
+    site's corrections log (GET /public/news/corrections). The story's text is not changed here; the correction says what was wrong."""
+    doc = await store.get(id) or await public.find(store, id)
+    if not doc:
+        raise HTTPException(404, "Item not found")
+    if doc.get("status") not in public.PUBLIC_STATES:
+        raise HTTPException(409, f"Item is {doc.get('status')}: only a public story takes a correction")
+    text = " ".join((body.text or "").split())
+    if len(text) < 10 or len(text) > CORRECTION_MAX:
+        raise HTTPException(422, f"A correction is 10 to {CORRECTION_MAX} characters")
+    if PHONE.search(text):
+        raise HTTPException(422, "No phone numbers in a correction")
+    now = datetime.now(timezone.utc)
+    correction = {"date": now.astimezone(IST).date().isoformat(), "text": text, "at": now, "by": str(user.id)}
+    await store.add_correction(doc["_id"], correction)
+    return {"id": doc["_id"], "slug": public.slug(doc), "corrections": public.corrections({"corrections": (doc.get("corrections") or []) + [correction]})}
 
 
 @router.post("/items/{id}/reject")

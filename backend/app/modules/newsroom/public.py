@@ -7,6 +7,12 @@ square social card, and the 1200x675 one drawn for the site when it exists: `ima
 permalinks when published, and the fixed 'Worth checking' buyer line the captions carry (`buyer_line`, None when
 the item has none: education and digest items). No phone numbers, ever.
 
+What an item is (`kind`, since 2026-11-28): "report" (an outside outlet's report, which the site credits as isBasedOn), "analysis" (a
+report with our own check beside it: `our_check`, our_check.py), "data" (a story from our own records, desk.py: its sources are
+MahaRERA records and our pages, never an outlet; `table` holds its rows) or "digest". The detail adds `our_check`, `table`,
+`records` (the MahaRERA records and our pages a story stands on), `corrections` ([{date, text}], the owner's, oldest first) and
+`updated_at`. `GET /public/news/corrections` lists recent corrections across stories for the site's corrections log.
+
 Addresses: a story's public `id` is a readable slug, `<up to 8 headline words>-<first 6 characters of its stored id>`
 (`lohegaon-hospital-opd-awaiting-approval-f5ddee`); digests and roundups keep their own readable ids. The slug is computed, not
 stored: the same stored headline and id always give the same slug, so nothing is written on a read and no migration is needed.
@@ -118,7 +124,7 @@ def view(doc: dict, full: bool = True, item_ids: Optional[Dict[str, str]] = None
     url = raw.get("url") or d.get("link") or ""
     is_digest = d.get("format") == "digest"
     out = {
-        "id": slug(doc), "kind": "digest" if is_digest else "story",
+        "id": slug(doc), "kind": kind(doc),
         "headline": _clean(pr.headline(doc)), "summary": _clean(parts.lead)[:SUMMARY_MAX],
         "pillar": pr.pillar(doc), "pillar_label": pr.pillar_label(doc),
         "areas": [{"key": a, "slug": core_areas.BY_KEY[a].slug, "name": core_areas.BY_KEY[a].name} for a in _area_keys(doc)],
@@ -145,6 +151,26 @@ def view(doc: dict, full: bool = True, item_ids: Optional[Dict[str, str]] = None
             out["items"] = [{"id": ids.get(i["id"], i["id"]), "linked": i["id"] in ids, "headline": _clean(i.get("headline", "")),
                              "source_name": _clean(i.get("source", "")), "line": _clean(i.get("line", ""))} for i in digest.get("items", [])]
             out["tip"] = _clean(digest.get("tip", ""))
+        out.update({"our_check": doc.get("our_check") or None, "table": doc.get("table") or None,
+                    "records": [r for r in doc.get("records") or [] if isinstance(r, dict)],
+                    "corrections": corrections(doc), "updated_at": _iso(doc.get("updated_at"))})
+    return out
+
+
+def kind(doc: dict) -> str:
+    """What the item is: "digest" (the weekly digest and the MahaRERA roundup), "data" (a story from our own records, desk.py),
+    "analysis" (an outside report with our own check beside it, our_check.py) or "report" (an outside report, summarised)."""
+    if _is_digest(doc):
+        return "digest"
+    return doc.get("kind") if doc.get("kind") in ("data", "analysis") else "report"
+
+
+def corrections(doc: dict) -> List[dict]:
+    """[{date, text}] oldest first: what was corrected on the story, and when (YYYY-MM-DD)."""
+    out = []
+    for c in doc.get("corrections") or []:
+        if isinstance(c, dict) and _clean(c.get("text", "")):
+            out.append({"date": str(c.get("date") or "")[:10], "text": _clean(c["text"])})
     return out
 
 
@@ -214,6 +240,24 @@ async def public_news(response: Response, limit: int = 20, area: Optional[str] =
     docs = [d for d in await store.public(AREA_WINDOW)
             if key in _area_keys(d) and not (_is_digest(d) and not (d.get("digest") or {}).get("kind"))]
     return [view(d, full=False) for d in docs[:limit]]
+
+
+CORRECTIONS_LIMIT = 100
+
+
+@router.get("/news/corrections")
+async def public_corrections(response: Response, limit: int = 50, store: Store = Depends(get_store)) -> List[dict]:
+    """Recent corrections across public stories, newest first, for the site's corrections log: [{id, slug, headline, date, text}]
+    (`id` and `slug` are both the story's public address)."""
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    rows = []
+    for d in await store.corrected(CORRECTIONS_LIMIT):
+        if not _is_public(d):
+            continue
+        s = slug(d)
+        rows += [{"id": s, "slug": s, "headline": _clean(pr.headline(d)), **c} for c in corrections(d)]
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    return rows[:max(1, min(limit, CORRECTIONS_LIMIT))]
 
 
 @router.get("/news/{item_id}")
