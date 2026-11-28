@@ -3,6 +3,7 @@ import { INSIGHTS } from '@/lib/marketing/insights'
 import { LOCALITIES, getLocality, localitySlug } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { fetchNews } from '@/lib/news/data'
+import { POLICIES_UPDATED_ISO, POLICY_LINKS } from '@/lib/news/policies'
 import { fetchTrackers, trackerPath } from '@/lib/news/trackers'
 import { getCatalog, getSitemapEntries } from '@/lib/site/api'
 import { getFacets, withoutMovedSizePages } from '@/lib/site/facets'
@@ -107,6 +108,8 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/pune-maharera-tracker', 0.8)),
     core(at('/about', 0.5)),
     core(at('/contact', 0.5)),
+    // the newsroom's masthead and published policies (lib/news/policies, 2026-11-28)
+    ...POLICY_LINKS.map((l) => core(at(l.href, 0.4, POLICIES_UPDATED_ISO))),
     // an area with its own guide redirects there, so only the guide is listed (AREA_GUIDES, not the topics read: a failed read
     // would list a redirect)
     ...LOCALITIES.filter((l) => !AREA_GUIDES.has(l.slug)).map((l) => core(at(`/localities/${l.slug}`, 0.8, l.updated))),

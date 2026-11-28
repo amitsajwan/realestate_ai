@@ -8,6 +8,7 @@ import { brandProfiles } from '@/lib/marketing/social'
 import { BRAND_NAME, BRAND_NAME_DEVANAGARI } from '@/lib/brand'
 import { HOW } from '@/lib/site/listRules'
 import { siteTeam, teamForOrganization } from '@/lib/site/team'
+import { POLICY_LINKS } from '@/lib/news/policies'
 
 // Who is behind the site and how its facts are made (owner 2026-11-04, the SEO review's first item): home buying is a money
 // decision, so Google and the AI assistants look for this page before trusting a site's lists, and /about answered 404.
@@ -125,6 +126,17 @@ export default function AboutPage() {
             Tell us through the <a href="/enquire?src=about_correction" className={a}>enquiry form</a>, a call or an email (on the <a href="/contact" className={a}>contact page</a>), or a message on our Facebook or Instagram page, with the project&apos;s name. We
             check it against MahaRERA and the builder&apos;s documents and fix the page, which then shows the new date.
           </p>
+        </section>
+
+        {/* the newsroom's masthead and policies (lib/news/policies, owner 2026-11-28) */}
+        <section aria-labelledby="newsroom-title" className="mt-10" data-testid="about-newsroom">
+          <h2 id="newsroom-title" className={h2}>Our news</h2>
+          <p className={p}>
+            The {team.name} also writes <Link href="/news" className={a}>Pune property news</Link>, signed by the team. How we report it:
+          </p>
+          <ul className={ul}>
+            {POLICY_LINKS.map((l) => <li key={l.href}><Link href={l.href} className={a}>{l.label}</Link></li>)}
+          </ul>
         </section>
 
         <p className="mt-10 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">

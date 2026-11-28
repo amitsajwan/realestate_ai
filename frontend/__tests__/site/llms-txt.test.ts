@@ -62,6 +62,8 @@ describe('/llms.txt', () => {
     expect(text).not.toContain('Thin')
     expect(text).toContain('/pune-maharera-tracker')
     expect(text).toContain('/about)')
+    // one line to the newsroom's editorial policy (2026-11-28)
+    expect(text).toContain(`- [Editorial policy](${getMarketingConfig().siteUrl}/editorial-policy): how our news is sourced, checked and corrected`)
     // a guide with landmarks says its nearest metro; one without is listed bare
     expect(text).toContain(`- [Living in Kharadi, Pune: area guide](${getMarketingConfig().siteUrl}/localities/kharadi): The nearest running metro station to kharadi is Ramwadi.`)
     expect(text).toContain(`- [Living in Wagholi, Pune: area guide](${getMarketingConfig().siteUrl}/localities/wagholi)\n`)

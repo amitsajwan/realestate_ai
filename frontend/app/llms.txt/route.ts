@@ -87,6 +87,7 @@ export async function GET(): Promise<Response> {
     `- [East Pune home plan](${site}/home-plan): projects near EON IT Park, Magarpatta and the airport, and a free shortlist for a family's office, budget and size`,
     `- [Builders in Pune](${site}/builders)`,
     `- [News](${site}/news)`,
+    `- [Editorial policy](${site}/editorial-policy): how our news is sourced, checked and corrected, and how we make money`,
     `- [About Avasetu: how we check projects and rank the lists](${site}/about)`,
     '',
   ]

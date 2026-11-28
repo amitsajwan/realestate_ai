@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import type { MarketingConfig } from './config'
 import { LOGO, TAGLINE } from '@/lib/brand'
+import { policyJsonLd } from '@/lib/news/policies'
 
 export interface PageMeta {
   title: string
@@ -44,8 +45,10 @@ export function organizationJsonLd(cfg: MarketingConfig, description: string, sa
     areaServed: { '@type': 'City', name: 'Pune' },
     sameAs: sameAs && sameAs.length ? sameAs : undefined,
     contactPoint: contact.length ? contact : undefined,
-    // the page that says where our facts come from and how the lists are ranked (app/about)
-    publishingPrinciples: cfg.siteUrl + '/about#how-we-check',
+    // our published policies (lib/news/policies, 2026-11-28): editorial policy, corrections, how we check facts, and how we make
+    // money. Until then publishingPrinciples was /about#how-we-check. `masthead` is for news outlets only (NewsMediaOrganization),
+    // so the news pages' publisher carries it and this Organization does not.
+    ...policyJsonLd(cfg.siteUrl, false),
   }
 }
 
