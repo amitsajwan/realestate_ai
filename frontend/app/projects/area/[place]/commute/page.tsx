@@ -3,7 +3,7 @@ import { ResearchPage, researchMetadata, type ResearchProps } from '@/components
 
 // /projects/area/<place>/commute: the place's commute research (components/site/research/PlaceResearchPage). A static segment, so it is
 // served before the area lists' catch-all ([...facet]). Rendered on first visit, then kept for an hour like the research.
-export const revalidate = 3600
+export const revalidate = 600   // a research page turns found within minutes of its research (lib/site/research.ts PAGE_REVALIDATE)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ place: string }[]> {
   return []

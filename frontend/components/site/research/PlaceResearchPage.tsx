@@ -9,7 +9,6 @@ import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getFacets } from '@/lib/site/facets'
 import { getActive, type ActiveProject } from '@/lib/site/hubs'
 import { getRegisterPlacesOrThrow, longDay, placePath, type RegisterPlace } from '@/lib/site/register'
-import { dontCacheThisRender } from '@/lib/site/noCacheOnError'
 import { getPlaceResearch, RESEARCH_KINDS, researchPath, type PlaceResearch, type ResearchKind } from '@/lib/site/research'
 import { commuteJsonLd, researchHead, researchIndexable, rentJsonLd, schoolsJsonLd, uniqueSources, type ResearchHead } from '@/lib/site/researchPages'
 import { BeingBuilt, ChangesList, CommuteTable, RentTable, SchoolsList } from './ResearchBlocks'
@@ -152,10 +151,7 @@ export function ResearchBody({ kind, got, nearby, topPath, siteUrl }: { kind: Re
 
 export async function ResearchPage({ kind, params }: { kind: ResearchKind; params: ResearchProps['params'] }) {
   const got = await loadResearch(kind, params)
-  if (!got) {
-    await dontCacheThisRender()   // a research page may fill in any hour: never keep its "not found"
-    notFound()
-  }
+  if (!got) notFound()
   const [facets, nearby] = await Promise.all([getFacets().catch(() => []), getActive({ place: got.place.key }, 6).catch(() => [])])
   const top = facets.find((f) => f.place === got.place.key && f.intent === 'top' && !f.possession && !f.builder && !f.bhk && f.indexable)
   return (

@@ -1,4 +1,3 @@
-import { dontCacheThisRender } from '@/lib/site/noCacheOnError'
 import React from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -11,7 +10,7 @@ import { getHub, hubPath, type HubPage } from '@/lib/site/research'
 import { hubHead, hubIndexable } from '@/lib/site/researchPages'
 
 // /work-hubs/<slug>: one work hub (components/site/research/HubView). Rendered on first visit, then kept for an hour.
-export const revalidate = 3600
+export const revalidate = 600   // a research page turns found within minutes of its research (lib/site/research.ts PAGE_REVALIDATE)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []
@@ -42,10 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function WorkHubPage({ params }: Props) {
   const got = await load(params)
-  if (!got) {
-    await dontCacheThisRender()   // a hub page may fill in any hour: never keep its "not found"
-    notFound()
-  }
+  if (!got) notFound()
   return (
     <MarketingShell>
       <HubBody h={got.h} placeName={got.placeName} placeLinked={got.linked} siteUrl={getMarketingConfig().siteUrl} />

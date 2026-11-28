@@ -181,6 +181,10 @@ export type ResearchRead<T> = { ok: true; data: T | null } | { ok: false }
 
 const SLUG = /^[a-z0-9-]{1,80}$/
 const REVALIDATE = 3600   // research changes at most daily; an hour keeps a page in step without a read per visit
+/** A page made of the research (an area's /schools, /commute, /rent; a hub page) reads it at most this old, so a page that was
+ *  "not found" before its research ran turns found within minutes. Not no-store: a kept (ISR) page may not turn dynamic at
+ *  runtime (2026-11-28: unstable_noStore on a not-found answered 500, "Page changed from static to dynamic"). */
+export const PAGE_REVALIDATE = 300
 
 async function getJson(path: string, fresh = false): Promise<{ status: number; body: unknown } | null> {
   const ctrl = new AbortController()
@@ -188,7 +192,7 @@ async function getJson(path: string, fresh = false): Promise<{ status: number; b
   try {
     const res = await fetch(`${serverApiBase()}/api/v1/public/research${path}`, {
       headers: { Accept: 'application/json' }, signal: ctrl.signal,
-      ...(fresh ? { cache: 'no-store' } : { next: { revalidate: REVALIDATE } }),
+      next: { revalidate: fresh ? PAGE_REVALIDATE : REVALIDATE },
     } as RequestInit)
     return { status: res.status, body: res.ok ? await res.json() : null }
   } catch {
@@ -201,14 +205,9 @@ async function getJson(path: string, fresh = false): Promise<{ status: number; b
 /** `extra`: the read is one section of a page that stands without it (a project page's "Around", a place page's strip), so an
  *  outage leaves the section out and the page is still kept; a page made of the research is not kept on an outage. */
 async function readOne<T>(path: string, extra: boolean): Promise<ResearchRead<T>> {
-  let res = await getJson(path)
-  if (res?.status === 404 && !extra) {
-    // a page made of the research is never kept as "not found", and the kept read is not trusted for it: on 2026-11-28 the
-    // Kharadi /rent page answered 404 for an hour after its research was stored, from a read kept before the first run. Ask
-    // again uncached and keep nothing, so Google gets the live answer; a found page is kept as before.
-    await dontCacheThisRender()
-    res = await getJson(path, true)
-  }
+  // a page made of the research reads it fresh within PAGE_REVALIDATE: on 2026-11-28 the Kharadi /rent page answered 404 for
+  // an hour after its research was stored, from a read kept before the first run
+  const res = await getJson(path, !extra)
   if (res?.status === 404) return { ok: true, data: null }
   if (!res || res.status >= 400 || !res.body || typeof res.body !== 'object') {
     if (!extra) await dontCacheThisRender()
