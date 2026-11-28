@@ -6,13 +6,16 @@ from tests.modules.neighbourhood.helpers import db_with, project
 
 
 @pytest.mark.asyncio
-async def test_places_in_search_come_first_then_the_busiest(monkeypatch):
+async def test_our_areas_come_first_then_places_in_search_then_the_busiest(monkeypatch):
     async def fake_places(db):
         return [{"slug": "moshi", "indexable": 0, "current": 90, "projects": 900},
+                {"slug": "baner", "indexable": 0, "current": 10, "projects": 50},
+                {"slug": "ravet", "indexable": 2, "current": 5, "projects": 40},
                 {"slug": "kharadi", "indexable": 4, "current": 30, "projects": 280},
                 {"slug": "wagholi", "indexable": 9, "current": 60, "projects": 340}]
     monkeypatch.setattr(places.pages, "places", fake_places)
-    assert await places.all_places(None) == ["wagholi", "kharadi", "moshi"]
+    # Kharadi, Wagholi and Baner are areas we cover (app.core.areas order); then Ravet (in search), then Moshi
+    assert await places.all_places(None) == ["kharadi", "wagholi", "baner", "ravet", "moshi"]
 
 
 @pytest.mark.asyncio
