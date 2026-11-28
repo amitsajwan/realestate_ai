@@ -20,7 +20,11 @@ async def all_places(db) -> List[str]:
     projects they have (being built, or finished within a year), as areastats counts them for the place pages."""
     rows = await pages.places(db)
     rows = sorted(rows, key=lambda r: (-(1 if r.get("indexable") else 0), -int(r.get("current") or 0), -int(r.get("projects") or 0)))
-    return [r["slug"] for r in rows if r.get("slug")]
+    slugs = [r["slug"] for r in rows if r.get("slug")]
+    # the areas we cover (app.core.areas, Kharadi first) go before every other place: on the first deploy the loop started with
+    # Moshi, Tathawade and Baner while Kharadi and Upper Kharadi, where most of our pages and clicks are, waited (2026-11-28)
+    core = [a.slug for a in AREAS.values() if a.slug in slugs]
+    return core + [s for s in slugs if s not in core]
 
 
 def _pins_by_place(docs: List[dict]) -> Dict[str, List[Tuple[float, float]]]:
