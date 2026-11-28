@@ -33,6 +33,7 @@ MARK = "seo_note"
 KIND = "seo_week"
 EVERY = timedelta(days=7)
 PER_DAY = 10
+RESEARCH_PAGES = ("schools", "commute", "rent")   # /projects/area/<place>/<kind> (neighbourhood research)
 WAITING = ("Discovered - currently not indexed", "URL is unknown to Google", "Crawled - currently not indexed")
 
 
@@ -45,6 +46,14 @@ def _aware(d) -> Optional[datetime]:
 def _rank(path: str, p: dict) -> tuple:
     """Sort key and label for one waiting page; `p` is its register record when it is a project page."""
     segs = [x for x in path.split("/") if x]
+    # the research pages (pune-intelligence.md): an area's schools/commute/rent page, a tracker's status page, a work hub page.
+    # New page types with facts nobody else lists, so they get the first Request-indexing turns after the area pages
+    if path.startswith("/projects/area/") and len(segs) == 4 and segs[3] in RESEARCH_PAGES:
+        return (1, 3 if segs[2] in BY_SLUG else 4, path), "area research page"
+    if path.startswith("/news/track"):
+        return (1, 5, path), "tracker status page"
+    if path.startswith("/work-hubs"):
+        return (1, 6, path), "work hub page"
     if path.startswith("/projects/area/") and len(segs) >= 3:
         ours, deep = segs[2] in BY_SLUG, len(segs) - 3
         if not ours:

@@ -178,3 +178,14 @@ def test_the_business_profile_post_states_one_areas_moved_dates_and_fits_a_notif
     assert post.startswith(note.POST_HEAD + "Kharadi, 16 Nov 2026: builders of 3 of 8 home projects")
     assert "usually by 8 months" in post and post.endswith("avasetu.in/pune-maharera-tracker") and len(post) <= MAX_SUMMARY
     assert note.business_post(docs[-2:], now) == ""
+
+
+def test_research_tracker_and_hub_pages_get_request_indexing_turns_right_after_area_pages():
+    rent = note._rank("/projects/area/kharadi/rent", {})
+    other_rent = note._rank("/projects/area/moshi/schools", {})
+    tracker = note._rank("/news/track/pune-ring-road", {})
+    hub = note._rank("/work-hubs/eon-it-park-kharadi", {})
+    area = note._rank("/projects/area/kharadi", {})
+    top_list = note._rank("/projects/area/kharadi/top", {})
+    assert rent[1] == "area research page" and tracker[1] == "tracker status page" and hub[1] == "work hub page"
+    assert area[0] < rent[0] < other_rent[0] < tracker[0] < hub[0] < top_list[0]
