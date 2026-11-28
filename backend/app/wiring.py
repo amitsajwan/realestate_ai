@@ -65,6 +65,22 @@ def wire() -> None:
     from app.modules.neighbourhood import views as neighbourhood_views
     from app.modules.newsroom import changes_for_place as tracker_changes
     neighbourhood_views.set_changes(tracker_changes)
+    # the news desk's stories from our own records read the register by areastats' rules (names, pages, whole-project counts,
+    # filed date moves, pins) and the places' research (centres, drive times, rent): both sit above the newsroom
+    from app.modules.areastats import brands as area_brands
+    from app.modules.areastats import pages as area_pages
+    from app.modules.neighbourhood import places as neighbourhood_places
+    from app.modules.newsroom import desk as news_desk
+    from app.modules.newsroom.original import Register as NewsRegister
+    news_desk.configure(
+        register=NewsRegister(
+            name=area_pages.card_name,
+            page=lambda d, docs: area_pages.primary_of(d, docs, area_pages.load_index(docs)),
+            scope=lambda d, docs: area_pages.project_scope(d, docs, area_pages.load_index(docs)),
+            homes=area_pages.homes, moves=area_pages.completion_moves, pin=area_pages.checked_pin,
+            brand=lambda d: (b.name if (b := area_brands.of(d)) else None)),
+        research=news_desk.Research(centre=neighbourhood_places.centre, area_view=neighbourhood_views.area_view,
+                                    places=neighbourhood_places.all_places))
     # comment replies know which posts are our agent promos (content's rule, calendar.reach)
     from app.modules.reels.agent_reels import source_tag as agent_reel_source
     engage_service.configure(listing_facts=Facts.from_docs, audience=calendar_reach.audience, reel_source=agent_reel_source)

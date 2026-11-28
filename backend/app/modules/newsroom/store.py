@@ -145,6 +145,23 @@ class Store:
                 continue
         return out
 
+    async def desk_items(self, limit: int = 2000) -> List[dict]:
+        """Every story the desk wrote from our records (desk.py), for what they already told."""
+        return await self.items.find({"kind": "data"}, {"desk": 1}).to_list(limit)
+
+    async def desk_written_since(self, stories, since: datetime) -> int:
+        """Desk stories of these kinds written at or after `since` (its daily cap)."""
+        return await self.items.count_documents({"kind": "data", "desk.story": {"$in": list(stories)}, "created_at": {"$gte": since}})
+
+    async def add_correction(self, id: str, correction: dict) -> None:
+        """Append a correction ({date, text, at}) to a story; its `updated_at` moves, as the page now says something new."""
+        now = self.clock()
+        await self.items.update_one({"_id": id}, {"$push": {"corrections": correction}, "$set": {"updated_at": now, "corrected_at": now}})
+
+    async def corrected(self, limit: int = 50) -> List[dict]:
+        """Stories with a correction, the latest corrected first (the site's corrections log)."""
+        return await self.items.find({"corrected_at": {"$exists": True}}).sort("corrected_at", -1).limit(limit).to_list(limit)
+
     async def set_run(self, **fields) -> None:
         """Runner bookkeeping (last_run_at, last_error, ...); a single document."""
         await self.set_mark("runner", **fields)

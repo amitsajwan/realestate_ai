@@ -11,7 +11,7 @@ from typing import Callable, Dict, Optional
 
 from app.platform.meta_graph.publisher import sanitize
 
-from . import codec, policy, register
+from . import codec, desk, our_check, policy, register
 from .config import NewsroomConfig, load
 from .store import Store
 from .types import Publisher
@@ -40,6 +40,8 @@ def default_stages() -> Dict[str, Callable]:
     stages = {"filter": assess, "extract": extract, "draft": draft, "check": check, "same_story": same_story, "article": write_article,
               "cards": adapters.card_stage, "after_publish": adapters.after_publish, "impact": judge, "follow_up": follow_up}
     cfg = load()
+    if cfg.analysis:   # a report about a place or a tracked road carries what our own records say (our_check.py)
+        stages["our_check"] = desk.check_report
     if cfg.research:
         from .stages.read import RobotsCache, polite_get
         from .stages.research import research
@@ -264,6 +266,13 @@ async def _check(store, stages, doc, llm=None, auto_approve: bool = False):
     else:
         await store.move(doc["_id"], "dropped", "check failed: " + "; ".join(res.problems)[:200], check=codec.to_doc(res))
         return
+    if stages.get("our_check") and (doc.get("draft") or {}).get("format") == "article":
+        try:   # our own facts beside the outlet's report: the item becomes an analysis; nothing found leaves it a report
+            found = await _call(stages["our_check"], store, doc, store.clock())
+            if found:
+                await store.update(doc["_id"], our_check=found, kind="analysis", records=our_check.records_of(found))
+        except Exception as e:
+            log.warning("newsroom: our check of %s failed: %s", doc.get("_id"), sanitize(e))
     researched = bool(doc.get("research")) and (doc.get("draft") or {}).get("format") == "article"  # already a full article (stages/draft.py)
     if stages.get("article") and llm is not None and not researched:  # optional: the full story for our /news page; none means the page shows the short one
         try:

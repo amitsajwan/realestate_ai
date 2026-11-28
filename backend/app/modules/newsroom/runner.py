@@ -7,7 +7,7 @@ from app.core.database import get_database
 from app.platform.controls import is_paused
 from app.platform.heartbeats import heartbeat
 
-from . import adapters, digest, topic_finder, trackers
+from . import adapters, desk, digest, topic_finder, trackers
 from .config import load
 from .pipeline import default_stages, run_once
 from .store import Store
@@ -35,6 +35,18 @@ async def _weekly_digest(store: Store, stages: dict, now: datetime, counts: dict
             await store.move(built["_id"], "approved", "auto-approved: weekly digest passed the checks")
     except Exception:
         log.exception("newsroom: digest failed")
+
+
+async def _desk(store: Store, stages: dict, llm, now: datetime, cfg, counts: dict) -> None:
+    """Stories from our own records (desk.py): the week's numbers on Monday morning, launches and filed dates moved up to
+    NEWSROOM_DATA_DAILY_CAP a day. Checked like every story; auto-approved as a checked report is. Never holds the newsroom back."""
+    if not getattr(cfg, "data_stories", False):
+        return
+    try:
+        got = await desk.run(store, llm, stages["check"], now, cfg.data_daily_cap, stages.get("cards"), cfg.auto_approve)
+        counts.update(got)
+    except Exception:
+        log.exception("newsroom: desk failed")
 
 
 async def _area_records(store: Store, stages: dict, cfg, counts: dict) -> None:
@@ -98,6 +110,7 @@ async def cycle(store: Store, cfg, hb=None) -> dict:
         await _track(store, llm, now, counts, getattr(cfg, "tracker_auto", True))
         await _wide_cards(store, counts)
         await _weekly_digest(store, stages, now, counts, cfg.auto_approve)
+        await _desk(store, stages, llm, now, cfg, counts)
         await _area_records(store, stages, cfg, counts)
         await store.set_run(last_run_at=now, last_error=None, last_counts=counts)
         return counts
