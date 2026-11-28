@@ -76,9 +76,15 @@ export function schoolsHead(place: string, b: SchoolsBlock): ResearchHead {
   return { h1, title, description, answer, crumb: 'Schools' }
 }
 
+/** A hub's name for a heading: "World Trade Center, Kharadi" -> "World Trade Center", "Viman Nagar business district (Panchshil
+ *  Business Park)" -> "Viman Nagar business district" (the full names stay in the table). */
+export function shortHub(name: string): string {
+  return name.replace(/\s*\(.*?\)\s*/g, ' ').split(',')[0].trim()
+}
+
 export function commuteHead(place: string, b: CommuteBlock, pinned = false): ResearchHead {
-  const hubs = b.rows.map((r) => r.hub)
-  const to = (k: number) => `Commute from ${place}: drive times to ${hubs.slice(0, k).join(', ')}`
+  const hubs = [...new Set(b.rows.map((r) => shortHub(r.hub)))]
+  const to = (k: number) => `Commute from ${place}: drive times to ${andList(hubs.slice(0, k))}`
   const h1 = hubs.length ? to(Math.min(3, hubs.length)) : `Commute from ${place}: drive times`
   const title = fitTitle([h1, ...(hubs.length > 1 ? [to(2)] : []), ...(hubs.length ? [to(1)] : []), `Commute from ${place}, Pune: drive times at 9 am and 6 pm`, `Commute from ${place}, Pune`], RESEARCH_TITLE_MAX)
   const from = measuredFrom(pinned, place)

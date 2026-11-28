@@ -57,6 +57,23 @@ describe('the research client', () => {
     expect(await getHub('eon-it-park')).toEqual({ ok: true, data: null })
   })
 
+  test('a page read that gets "no research" asks again uncached; a project section does not', async () => {
+    const calls: RequestInit[] = []
+    global.fetch = jest.fn(async (_u: string, init: RequestInit) => {
+      calls.push(init)
+      return calls.length === 1 ? { status: 404, ok: false, json: async () => ({}) }
+        : { status: 200, ok: true, json: async () => ({ place: 'wagholi', blocks: {} }) }
+    }) as unknown as typeof fetch
+    // the kept read said 404 (stored before the research ran); the live one has it
+    expect((await getPlaceResearch('wagholi')).ok).toBe(true)
+    expect(calls).toHaveLength(2)
+    expect((calls[1] as { cache?: string }).cache).toBe('no-store')
+    calls.length = 0
+    answer(404)
+    await getProjectResearch('x-wagholi')
+    expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1)
+  })
+
   test('an outage (5xx or no answer) is ok false, so a page is never cached as a 404', async () => {
     answer(503)
     expect(await getPlaceResearch('wagholi')).toEqual({ ok: false })
@@ -164,7 +181,7 @@ describe('titles, H1s and answers', () => {
 
   test('commute names the first three hubs', () => {
     const h = commuteHead('Kharadi', COMMUTE)
-    expect(h.h1).toBe('Commute from Kharadi: drive times to EON IT Park, Hinjawadi, Pune airport')
+    expect(h.h1).toBe('Commute from Kharadi: drive times to EON IT Park, Hinjawadi and Pune airport')
     expect(h.title.length).toBeLessThanOrEqual(RESEARCH_TITLE_MAX)
     expect(h.answer).toContain('EON IT Park is 4.2 km by road: 12-18 min at 9 am and 15-25 min back at 6 pm')
   })

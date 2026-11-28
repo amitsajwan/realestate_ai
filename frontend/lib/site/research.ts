@@ -182,12 +182,13 @@ export type ResearchRead<T> = { ok: true; data: T | null } | { ok: false }
 const SLUG = /^[a-z0-9-]{1,80}$/
 const REVALIDATE = 3600   // research changes at most daily; an hour keeps a page in step without a read per visit
 
-async function getJson(path: string): Promise<{ status: number; body: unknown } | null> {
+async function getJson(path: string, fresh = false): Promise<{ status: number; body: unknown } | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 4000)
   try {
     const res = await fetch(`${serverApiBase()}/api/v1/public/research${path}`, {
-      headers: { Accept: 'application/json' }, next: { revalidate: REVALIDATE }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, signal: ctrl.signal,
+      ...(fresh ? { cache: 'no-store' } : { next: { revalidate: REVALIDATE } }),
     } as RequestInit)
     return { status: res.status, body: res.ok ? await res.json() : null }
   } catch {
@@ -200,7 +201,14 @@ async function getJson(path: string): Promise<{ status: number; body: unknown } 
 /** `extra`: the read is one section of a page that stands without it (a project page's "Around", a place page's strip), so an
  *  outage leaves the section out and the page is still kept; a page made of the research is not kept on an outage. */
 async function readOne<T>(path: string, extra: boolean): Promise<ResearchRead<T>> {
-  const res = await getJson(path)
+  let res = await getJson(path)
+  if (res?.status === 404 && !extra) {
+    // a page made of the research is never kept as "not found", and the kept read is not trusted for it: on 2026-11-28 the
+    // Kharadi /rent page answered 404 for an hour after its research was stored, from a read kept before the first run. Ask
+    // again uncached and keep nothing, so Google gets the live answer; a found page is kept as before.
+    await dontCacheThisRender()
+    res = await getJson(path, true)
+  }
   if (res?.status === 404) return { ok: true, data: null }
   if (!res || res.status >= 400 || !res.body || typeof res.body !== 'object') {
     if (!extra) await dontCacheThisRender()

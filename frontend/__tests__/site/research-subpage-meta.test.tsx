@@ -33,3 +33,16 @@ test('no research, no block of that kind, or an unknown place is not found; an o
   answer(503)
   await expect(loadResearch('rent', params('wagholi'))).rejects.toThrow(/temporarily unavailable/)
 })
+
+describe('the commute heading', () => {
+  test('names the hubs short, joined like a sentence, without the place or the operator in brackets', () => {
+    const { commuteHead, shortHub } = jest.requireActual('@/lib/site/researchPages')
+    expect(shortHub('Viman Nagar business district (Panchshil Business Park)')).toBe('Viman Nagar business district')
+    expect(shortHub('World Trade Center, Kharadi')).toBe('World Trade Center')
+    const row = (hub: string) => ({ hub, km: 4, am: [11, 18], pm: [13, 13] })
+    const h = commuteHead('Kharadi', { sources: [], updated: '2026-11-28', rows: [row('World Trade Center, Kharadi'),
+      row('EON IT Park, Kharadi'), row('Viman Nagar business district (Panchshil Business Park)')] })
+    expect(h.h1).toBe('Commute from Kharadi: drive times to World Trade Center, EON IT Park and Viman Nagar business district')
+    expect(h.title.length).toBeLessThanOrEqual(65)
+  })
+})

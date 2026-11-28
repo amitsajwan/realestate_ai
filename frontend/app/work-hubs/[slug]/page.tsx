@@ -1,3 +1,4 @@
+import { dontCacheThisRender } from '@/lib/site/noCacheOnError'
 import React from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -41,7 +42,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function WorkHubPage({ params }: Props) {
   const got = await load(params)
-  if (!got) notFound()
+  if (!got) {
+    await dontCacheThisRender()   // a hub page may fill in any hour: never keep its "not found"
+    notFound()
+  }
   return (
     <MarketingShell>
       <HubBody h={got.h} placeName={got.placeName} placeLinked={got.linked} siteUrl={getMarketingConfig().siteUrl} />
