@@ -37,13 +37,15 @@ const CHECKS: { id: string; title: string; body: React.ReactNode }[] = [
   },
   {
     id: 'rent', title: 'Rent',
-    body: <>Asked rent from current listings on property portals, given as a range with the number of listings it comes from. It is
-      what owners ask, not what tenants pay, and we say so.</>,
+    body: <>Asked rent from current listings on property portals and our agents' listings, given by flat size as a range with the
+      number of listings it comes from and the month. A size is shown only with 10 listings or more. It is what owners ask, not what
+      tenants pay, and we say so.</>,
   },
   {
     id: 'schools', title: 'Schools',
-    body: <>Named only from the official lists of the boards (CBSE, CISCE and the Maharashtra State Board). We give no fees and no
-      ratings.</>,
+    body: <>Named only from the official lists of affiliated schools published by CBSE and CISCE (ICSE and ISC), each placed on the
+      map only when its name and pincode match. State Board schools are not listed yet: the board publishes no open list. We give no
+      fees and no ratings.</>,
   },
   {
     id: 'reports', title: 'Other outlets’ reports',
