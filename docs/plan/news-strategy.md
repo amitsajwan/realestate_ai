@@ -110,6 +110,16 @@ Later the same day (owner: "publication needs to be automated"): the weekly dige
 its check (`runner._weekly_digest`), and every published story and digest also goes to YouTube as a Short drawn from its cards
 (`adapters.to_youtube`, after Facebook or Instagram, never in a dry run, shared 5-a-day cap). Nothing waits for the owner now.
 
+## Trust pages, 2026-11-28 (BUILT on branch news/trust, not deployed)
+
+Owner: Google credits the outlets we summarise; we are building news authority. The byline stays "Avasetu team" (chosen over a
+named editor): no person is named anywhere. Trust comes from a masthead and published policies (`frontend/lib/news/policies.ts`):
+`/about/newsroom` (masthead), `/editorial-policy` (coverage, sources, how AI is used, how we make money, what we never do),
+`/how-we-check` (each kind of fact), `/corrections` (report a mistake, fixed within 1 working day with a dated note, and the log from
+`GET /api/v1/public/news/corrections`). Linked from the footer, from every story's "About our reporting" box and from /about.
+Stories now say what they are: report (our summary), analysis (the report plus an "Avasetu checked" box) or data ("From our
+records", with its table and records, based on no outlet), each with its own structured data, and corrections at the end.
+
 ## Next (TARGET, in order)
 
 - ~~N2b~~ BUILT 2026-10-26 (`trackers.suggest_due`, at most 3 model calls a newsroom cycle, checked by `stages.check.check_status_line`): a model *suggests* a new status line when new reports arrive (shown in the Trackers tab with the headlines it read; the owner

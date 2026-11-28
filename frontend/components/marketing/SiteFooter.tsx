@@ -5,6 +5,7 @@ import { FOOTER, NAV } from '@/lib/marketing/strings'
 import ContactBlock from './ContactBlock'
 import TeamBlock from './TeamBlock'
 import { siteLinks, type SiteLink } from './siteLinks'
+import { POLICY_LINKS } from '@/lib/news/policies'
 
 const link = 'flex min-h-[44px] items-center text-slate-800 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-800'
 
@@ -29,7 +30,7 @@ function Column({ title, links }: { title: string; links: SiteLink[] }) {
   )
 }
 
-/** Cream footer: name and tagline, the contact block and the team behind the site (lib/site/team), then Explore / For agents / Legal link columns. */
+/** Cream footer: name and tagline, the contact block and the team behind the site (lib/site/team), then Explore / For agents / Our reporting / Legal link columns. */
 export default function SiteFooter({ cfg }: { cfg: MarketingConfig }) {
   const s = siteLinks()
   return (
@@ -45,6 +46,8 @@ export default function SiteFooter({ cfg }: { cfg: MarketingConfig }) {
         <nav aria-label={NAV.footerLabel} className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">
           <Column title="Explore" links={s.footerExplore} />
           <Column title="For agents" links={s.footerAgents} />
+          {/* the newsroom's masthead and policies, on every page (lib/news/policies, 2026-11-28) */}
+          <Column title="Our reporting" links={POLICY_LINKS} />
           <Column title="Legal" links={NAV.legal} />
         </nav>
       </div>

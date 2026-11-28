@@ -42,7 +42,14 @@ describe('About page', () => {
     expect(about.mainEntity.member).toBeUndefined()
     expect(ld.find((x) => x['@type'] === 'BreadcrumbList')).toBeTruthy()
     const org = organizationJsonLd(buildMarketingConfig({}), 'd')
-    expect(org.publishingPrinciples).toBe(getMarketingConfig().siteUrl + '/about#how-we-check')
+    // since 2026-11-28 the newsroom's published policies (lib/news/policies), no longer the About page's section
+    const site = getMarketingConfig().siteUrl
+    expect(org).toMatchObject({
+      publishingPrinciples: site + '/editorial-policy', correctionsPolicy: site + '/corrections',
+      verificationFactCheckingPolicy: site + '/how-we-check', ownershipFundingInfo: site + '/editorial-policy#independence',
+    })
+    // masthead is a news outlet's property: the site-wide Organization is not one
+    expect(org.masthead).toBeUndefined()
   })
 
   it('says the Avasetu team runs the site, no agent or builder, and that a listing never moves a project up a list', () => {

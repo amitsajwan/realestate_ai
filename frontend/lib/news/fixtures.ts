@@ -104,4 +104,49 @@ export const FIXTURE_NEWS: NewsItem[] = [
     tip: 'Ask for the project\'s MahaRERA registration number and look it up on the MahaRERA website before you pay any token amount.',
     what_to_check: '',
   },
+  {
+    // a data story (2026-11-28): our own count from the MahaRERA register, based on no outlet
+    ...base, id: 'homes-booked-in-wagholi-this-quarter-1a2b3c', story_kind: 'data',
+    headline: 'Wagholi: 64 homes booked across 3 projects in the latest quarter',
+    summary: 'Builders of 3 Wagholi projects still selling told MahaRERA of 64 more homes booked in their latest quarterly filings.',
+    pillar: 'new_supply', pillar_label: 'Our data', areas: [W], source_name: '', source_url: null,
+    as_of: '2026-11-27T06:30:00+00:00', image_url: null, published_at: '2026-11-27T08:00:00+00:00',
+    what_to_check: "Open the project's MahaRERA page and match the booked count with what the sales office tells you.",
+    table: {
+      caption: 'Homes booked in the latest quarterly filing, Wagholi',
+      columns: ['Project', 'Homes', 'Booked before', 'Booked now'],
+      rows: [['Sample Heights', '320', '180', '204'], ['Sample Greens', '212', '150', '171'], ['Sample Park', '96', '60', '79']],
+    },
+    records: [
+      { name: 'MahaRERA project register', url: 'https://maharera.maharashtra.gov.in/' },
+      { name: 'Quarterly progress filings, read 27 Nov 2026', url: null },
+    ],
+  },
+  {
+    // an analysis (2026-11-28): an outlet's report plus our own check of what is near it, with one correction
+    ...base, id: 'hcmtr-survey-restarts-near-kharadi-4d5e6f', story_kind: 'analysis',
+    headline: 'HCMTR survey restarts near Kharadi; 2 projects within 2 km of the line',
+    summary: 'The survey for the HCMTR elevated road has restarted near Kharadi, the report says. We checked which registered projects are near its line.',
+    pillar: 'infrastructure', pillar_label: 'Infrastructure', areas: [K], source_name: 'Punekar News', source_url: 'https://www.punekarnews.in/hcmtr-survey-restarts',
+    as_of: '2026-11-26T06:30:00+00:00', image_url: null, published_at: '2026-11-26T09:00:00+00:00',
+    what_to_check: 'Ask PMC for the road line map before you rely on the road.', buyer_line: LINE.transport,
+    our_check: {
+      projects: [
+        { name: 'Sample Towers', slug: 'sample-towers', distance_km: 0.8, homes: 412, possession: 'Dec 2028' },
+        { name: 'Sample Residency', slug: null, distance_km: 1.6, homes: 180, possession: 'Jun 2027' },
+      ],
+      drive_time: 'Kharadi bypass to the planned Viman Nagar ramp: 12 minutes at 9 am on a weekday (Google Maps).',
+      maharera: 'Both projects are registered with MahaRERA and neither filed a later possession date this year.',
+      lines: [],
+    },
+    records: [{ name: 'MahaRERA project register', url: 'https://maharera.maharashtra.gov.in/' }],
+    corrections: [{ date: '2026-11-27', text: 'An earlier version said 3 projects; one is 2.3 km away, outside the 2 km we count.' }],
+  },
+]
+
+/** The corrections log as GET /public/news/corrections returns it (SITE_USE_FIXTURES=1). */
+export const FIXTURE_CORRECTIONS = [
+  { id: 'hcmtr-survey-restarts-near-kharadi-4d5e6f', slug: 'hcmtr-survey-restarts-near-kharadi-4d5e6f',
+    headline: 'HCMTR survey restarts near Kharadi; 2 projects within 2 km of the line', date: '2026-11-27',
+    text: 'An earlier version said 3 projects; one is 2.3 km away, outside the 2 km we count.' },
 ]

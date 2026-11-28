@@ -1,13 +1,14 @@
 import React from 'react'
 import Link from 'next/link'
-import { formatNewsDate, NEWS_TEXT, newsPath, type NewsItem } from '@/lib/news/data'
+import { formatNewsDate, NEWS_TEXT, newsPath, storyKind, type NewsItem } from '@/lib/news/data'
 import BuyerLine from './BuyerLine'
 
 function Meta({ item }: { item: NewsItem }) {
   const date = formatNewsDate(item.as_of)
   return (
     <p className="mt-2 text-xs font-medium text-slate-600">
-      {item.kind === 'digest' ? 'Our weekly roundup' : <>Source: {item.source_name}</>}
+      {/* a data story has no outlet behind it: it says it is ours */}
+      {item.kind === 'digest' ? 'Our weekly roundup' : storyKind(item) === 'data' ? NEWS_TEXT.dataBadge : <>Source: {item.source_name}</>}
       {date && <> &middot; {NEWS_TEXT.asOf} <time dateTime={item.as_of ?? undefined}>{date}</time></>}
     </p>
   )
