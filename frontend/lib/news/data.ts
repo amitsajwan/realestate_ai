@@ -96,14 +96,35 @@ export function cleanOurCheck(v: unknown): OurCheck | undefined {
   if (Array.isArray(v)) { const l = lines(v); return l.length ? { projects: [], drive_time: '', maharera: '', lines: l } : undefined }
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
-  const projects = (Array.isArray(o.projects) ? o.projects : Array.isArray(o.nearby) ? o.nearby : []).flatMap((x): CheckedProject[] => {
+  const project = (x: unknown): CheckedProject[] => {
     const p = x as Record<string, unknown>
     if (!p || typeof p !== 'object' || !str(p.name).trim()) return []
     const slug = str(p.slug)
     return [{ name: str(p.name).trim(), slug: /^[a-z0-9-]+$/.test(slug) ? slug : null, distance_km: num(p.distance_km ?? p.km),
       homes: num(p.homes ?? p.units_total), possession: str(p.possession ?? p.completion).trim() || null }]
-  })
-  const out = { projects, drive_time: str(o.drive_time ?? o.drive).trim(), maharera: str(o.maharera ?? o.maharera_check).trim(), lines: lines(o.lines) }
+  }
+  // the newsroom (backend newsroom/our_check) sends `places`: [{name, nearest: [...], drive: {from, rows: [{hub, am, pm}]}}]
+  const places = (Array.isArray(o.places) ? o.places : []) as Array<Record<string, unknown>>
+  const flat = Array.isArray(o.projects) ? o.projects : Array.isArray(o.nearby) ? o.nearby
+    : places.flatMap((pl) => (pl && Array.isArray(pl.nearest) ? pl.nearest : []))
+  const projects = flat.flatMap(project).slice(0, 6)
+  let drive = typeof o.drive_time === 'string' ? o.drive_time.trim() : typeof o.drive === 'string' ? o.drive.trim() : ''
+  if (!drive) {
+    const d = places.map((pl) => pl?.drive as Record<string, unknown> | undefined).find((x) => x && Array.isArray(x.rows) && x.rows.length)
+    if (d) {
+      const span = (r: unknown) => (Array.isArray(r) && r.length === 2 ? (r[0] === r[1] ? `${r[0]}` : `${r[0]} to ${r[1]}`) : '')
+      const rows = (d.rows as Array<Record<string, unknown>>).slice(0, 3)
+        .flatMap((r) => (str(r.hub) && span(r.am) ? [`${str(r.hub)} ${span(r.am)} min at 9 am`] : []))
+      drive = rows.length ? `From ${str(d.from) || 'the place centre'}: ${rows.join('; ')} (Google, typical traffic).` : ''
+    }
+  }
+  let maharera = typeof o.maharera === 'string' ? o.maharera.trim() : typeof o.maharera_check === 'string' ? o.maharera_check.trim() : ''
+  if (!maharera && Array.isArray(o.maharera) && o.maharera.length) {
+    const named = o.maharera as Array<Record<string, unknown>>
+    const on = named.filter((m) => m && m.on_record === true).length
+    maharera = `${on} of ${named.length} project${named.length === 1 ? '' : 's'} named in the report ${on === 1 ? 'is' : 'are'} on the MahaRERA record.`
+  }
+  const out = { projects, drive_time: drive, maharera, lines: lines(o.lines) }
   return out.projects.length || out.drive_time || out.maharera || out.lines.length ? out : undefined
 }
 
@@ -112,7 +133,10 @@ export function cleanTable(v: unknown): NewsTable | undefined {
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
   const raw = Array.isArray(o.rows) ? o.rows : Array.isArray(v) ? v : []
-  let columns = lines(o.columns ?? o.headers)
+  // columns as names, or as {key, label} (the newsroom's data stories): headers show the label, cells are read by the key
+  const colObjs = (Array.isArray(o.columns) ? o.columns : []).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && !Array.isArray(c))
+  const keys = colObjs.map((c) => str(c.key)).filter(Boolean)
+  let columns = keys.length ? keys : lines(o.columns ?? o.headers)
   if (!columns.length) {
     const first = raw.find((r) => r && typeof r === 'object' && !Array.isArray(r)) as Record<string, unknown> | undefined
     columns = first ? Object.keys(first) : []
@@ -122,7 +146,8 @@ export function cleanTable(v: unknown): NewsTable | undefined {
     const cells = Array.isArray(r) ? r.map(cell) : r && typeof r === 'object' ? columns.map((c) => cell((r as Record<string, unknown>)[c])) : []
     return cells.some(Boolean) ? [columns.map((_, i) => cells[i] ?? '')] : []
   })
-  return rows.length ? { caption: str(o.caption ?? o.title).trim(), columns, rows } : undefined
+  const headers = keys.length ? colObjs.map((c) => str(c.label) || str(c.key)) : columns
+  return rows.length ? { caption: str(o.caption ?? o.title).trim(), columns: headers, rows } : undefined
 }
 
 export function cleanRecords(v: unknown): NewsRecord[] | undefined {

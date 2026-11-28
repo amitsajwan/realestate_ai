@@ -81,7 +81,7 @@ describe('trust pages', () => {
       expect(screen.getByRole('region', { name })).toBeInTheDocument()
     }
     expect(screen.getByRole('region', { name: 'Rent' })).toHaveTextContent(/number of listings/)
-    expect(screen.getByRole('region', { name: 'Schools' })).toHaveTextContent(/official lists of the boards/)
+    expect(screen.getByRole('region', { name: 'Schools' })).toHaveTextContent(/official lists of affiliated schools published by CBSE and CISCE/)
     expect(screen.getByRole('region', { name: 'Tracker status' })).toHaveTextContent(/waits for a person/)
   })
 
