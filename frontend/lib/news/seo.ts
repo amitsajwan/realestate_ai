@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import type { MarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
+import { LOGO } from '@/lib/brand'
 import { isGoogleRedirect, newsPath, type NewsItem } from './data'
 
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…')
@@ -19,7 +20,7 @@ export function newsMetadata(cfg: MarketingConfig, item: NewsItem): Metadata {
     ...base,
     openGraph: {
       title: item.headline, description, url, siteName: cfg.businessName, type: 'article', locale: 'en_IN',
-      publishedTime: item.published_at ?? undefined, modifiedTime: item.as_of ?? undefined, section: item.pillar_label,
+      publishedTime: newsDates(item).published, modifiedTime: newsDates(item).modified, section: item.pillar_label,
       images: images.length ? images : base.openGraph?.images,
     },
     twitter: { card: 'summary_large_image', title: item.headline, description, images: images.length ? [images[0].url] : undefined },
@@ -33,6 +34,23 @@ export function newsImages(item: NewsItem): Array<{ url: string; width: number; 
   if (item.image_wide_url) out.push({ url: item.image_wide_url, width: 1200, height: 675, alt: item.headline })
   if (item.image_url) out.push({ url: item.image_url, width: 1080, height: 1080, alt: item.headline })
   return out
+}
+
+/** An ISO time with its zone. The backend sends UTC without one ("2026-11-28T15:53:14.609000"), which a reader may take as
+ *  India time, 5.5 hours off: a news date must say Z. A date alone or a time that has a zone passes as it is. */
+export function isoUtc(t: string | null | undefined): string | undefined {
+  if (!t) return undefined
+  if (!/T\d/.test(t) || /(Z|[+-]\d\d:?\d\d)$/.test(t)) return t
+  return t.replace(/(\.\d{3})\d+$/, '$1') + 'Z'
+}
+
+/** Published first, then the later of the two as modified: a story re-dated by its source must never look modified before
+ *  it was published (2026-11-28: published 28 Nov, "modified" 23 Nov, the source report's day). */
+export function newsDates(item: Pick<NewsItem, 'published_at' | 'as_of'>): { published?: string; modified?: string } {
+  const published = isoUtc(item.published_at ?? item.as_of)
+  const asOf = isoUtc(item.as_of)
+  const later = published && asOf && Date.parse(asOf) > Date.parse(published) ? asOf : published
+  return { published, modified: later }
 }
 
 /** schema.org NewsArticle that says what it is: our own summary of someone else's report, with that source named (isBasedOn).
@@ -52,11 +70,11 @@ export function newsJsonLd(cfg: MarketingConfig, item: NewsItem): Record<string,
     inLanguage: 'en-IN',
     mainEntityOfPage: cfg.siteUrl + newsPath(item.id),
     url: cfg.siteUrl + newsPath(item.id),
-    datePublished: item.published_at ?? item.as_of ?? undefined,
-    dateModified: item.as_of ?? item.published_at ?? undefined,
+    datePublished: newsDates(item).published,
+    dateModified: newsDates(item).modified,
     image: newsImages(item).length ? newsImages(item).map((i) => i.url) : undefined,
-    author: { '@type': 'Organization', name: `${cfg.businessName} team` },
-    publisher: { '@type': 'Organization', name: cfg.businessName, url: cfg.siteUrl },
+    author: { '@type': 'Organization', name: `${cfg.businessName} team`, url: `${cfg.siteUrl}/about` },
+    publisher: { '@type': 'Organization', name: cfg.businessName, url: cfg.siteUrl, logo: { '@type': 'ImageObject', url: cfg.siteUrl + LOGO.icon512 } },
     isBasedOn: source,
     contentLocation: item.areas.length ? item.areas.map((a) => ({ '@type': 'Place', name: `${a.name}, Pune` })) : undefined,
     creativeWorkStatus: 'Summary',
