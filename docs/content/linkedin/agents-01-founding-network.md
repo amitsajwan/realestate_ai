@@ -7,6 +7,7 @@ image: agents-01-founding-network.png (1080x1350, rendered 2026-11-27 from the d
 link: https://avasetu.in/for-agents (no trial or offer named: joining is open and free; since 2026-11-27 the page says "Open and free to join" too, with the lead board and the MahaRERA check)
 publish: now (week of 26 November 2026)
 status: PUBLISHED 2026-11-27 on the Avasetu company page ("message us" for "message me"): https://www.linkedin.com/feed/update/urn:li:share:7531934240523972608
+published_founder: 2026-11-27 on the founder's own profile ("message me", link in the first comment): https://www.linkedin.com/feed/update/urn:li:share:7532013831141855232/
 published_fb_ig: 2026-11-27 through social.distribution.send (keys recruit:agents-01:facebook / :instagram): https://www.facebook.com/122108649813488464/posts/122125541583488464 and https://www.instagram.com/p/DgOzqYOETkw/
 ---
 
