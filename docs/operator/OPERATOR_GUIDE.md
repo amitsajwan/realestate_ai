@@ -239,6 +239,8 @@ Then add the other service keys (Google voice, Search Console, Serper, YouTube) 
 .\deploy\gcp\install_backup_cron.ps1 -Project <PROJECT> -Zone <ZONE> -Instance <VM>
 .\deploy\gcp\install_health_cron.ps1 -Project <PROJECT> -Zone <ZONE> -Instance <VM>
 ```
+Then the nightly restart, `.\deploy\gcp\install_restart_cron.ps1`: at 04:00 IST every process starts fresh with no gap for
+visitors (`nightly_restart.sh`, the same swap a deploy does; what each night did is in `~/restart.log` on the VM).
 On the VM, prove a backup restores: `bash restore_test.sh` ("restores cleanly" is a pass).
 
 ### 2.9 Switch on the background loops
@@ -551,7 +553,9 @@ backend and the worker and prints a status line. They never print a secret, and 
 ### 5.2 Deploy
 **Automatic (ON since 2026-10-25).** Merge or push to `main`: GitHub builds the images (`images.yml`) and runs both checks; when
 all three are green and the commit is still the newest on `main`, `deploy.yml` puts it live over ssh and checks
-`/api/v1/health`, putting the previous commit back if that fails. About 10 minutes from push. Each commit shows three Deploy
+`/api/v1/health`, putting the previous commit back if that fails. About 10 minutes from push, with **no gap** for visitors: the backend, the site and Studio each start a new container beside
+the old one, which stops only once the new one answers (`deploy/gcp/rolling.sh`; a new one that never answers is removed and
+the old one keeps serving). The worker roles restart in place. Each commit shows three Deploy
 runs: two say "Waiting for ...", the last deploys. A red check means nothing deploys (fix and push again).
 
 **By hand** (a redeploy, a rollback, or while the automatic deploy is off):

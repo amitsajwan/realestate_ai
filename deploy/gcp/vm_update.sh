@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Runs ON THE VM, from the unpacked deploy/ bundle: point the app at the images of one commit, pull them and restart.
-# The same steps as the remote command in deploy.ps1 (no -Build); used by the automatic deploy (.github/workflows/deploy.yml).
-# Keep the two in step.
+# Used by the automatic deploy (.github/workflows/deploy.yml) and by deploy.ps1 (no -Build), so both deploy the same way.
 #   bash ~/app/deploy/gcp/vm_update.sh <40-character commit sha>
 # The secrets in deploy/gcp/.env are kept; only IMAGE_TAG changes.
 set -euo pipefail
@@ -36,7 +35,14 @@ if ! sudo docker compose pull backend conversations newsroom media embedder qdra
   df -h / | tail -1
   exit 1
 fi
-# a second "up -d" starts any service the first one left stopped (2026-10-15: a deploy left the backend down for ~3 minutes)
+# The web services swap: the new container answers before the old one stops, so a deploy has no gap (rolling.sh). One that does
+# not come up leaves the old one serving and fails the deploy, so ci_deploy.sh puts the previous commit back the same way.
+. ./rolling.sh
+for svc in backend frontend studio; do
+  swap "$svc" || { echo "ERROR: $svc of $SHA did not come up; the site still runs the previous $svc" >&2; exit 1; }
+done
+# the rest are recreated in place (workers, embedder, qdrant); the swapped services already match and are left alone.
+# A second "up -d" starts any service the first one left stopped (2026-10-15: a deploy left the backend down for ~3 minutes)
 sudo docker compose up -d --no-build --remove-orphans || { echo 'first up failed, retrying'; sleep 10; sudo docker compose up -d --no-build; }
 sleep 8
 sudo docker compose up -d --no-build
