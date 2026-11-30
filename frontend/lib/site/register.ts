@@ -22,7 +22,7 @@ export interface RegisterProject {
   /** the promoter's other projects in our register */
   same_promoter?: { name: string; marketed_name?: string | null; search_name?: string | null; market_name?: string | null; slug: string; completion_now: string | null
     /** its lowest published size price and the sizes priced (backend pages.project_page), like same_area */
-    price_from?: number | null; bhk?: string | null }[]
+    price_from?: number | null; bhk?: string | null; price_all_in?: boolean | null; price_cmp?: number | null }[]
   regno: string
   promoter: string | null
   pincode: string | null

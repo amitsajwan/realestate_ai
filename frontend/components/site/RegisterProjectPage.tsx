@@ -1252,7 +1252,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               <h2 id="promoter-title" className={H2}>More by {readableName(p.promoter)}</h2>
               <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
                 {byPromoter.map((s) => {
-                  const line = [s.bhk || null, s.price_from ? `from ${formatPrice(s.price_from)}` : null,
+                  const line = [s.bhk || null, s.price_from ? `from ${formatPrice(s.price_from)}${s.price_all_in == null ? '' : s.price_all_in ? ' all in' : ' + taxes'}` : null,
                     s.completion_now ? `possession ${monthYear(s.completion_now)}` : null].filter(Boolean).join(' · ')
                   return (
                     <li key={s.slug}>
