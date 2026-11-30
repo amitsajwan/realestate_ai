@@ -45,7 +45,10 @@ export default async function ProjectsPage({ searchParams }: Props) {
     else acc.push([p.zone, [p]])
     return acc
   }, [])
-  const ours = all.filter((r) => r.area && ((r.indexable && r.active !== false) || offers.has(r.regno.toUpperCase())))
+  // a place outside our areas joins the finder when the address asks for it: the WhatsApp bot sent "?area=ravet" (2026-11-30)
+  const askedPlace = fq.area ? fq.area.replace(/-/g, '_') : null
+  const inFinder = (r: (typeof all)[number]) => !!r.area || (!!askedPlace && r.place === askedPlace)
+  const ours = all.filter((r) => inFinder(r) && ((r.indexable && r.active !== false) || offers.has(r.regno.toUpperCase())))
   const finished = all.filter((r) => r.area && r.active === false).length
   const items = fromRegister(ours, offers)
   // the new projects left out above are not hidden: one page shows what we have of them (owner 2026-11-19)
