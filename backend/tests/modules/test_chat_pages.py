@@ -53,9 +53,11 @@ async def test_a_project_page_greeting_names_the_project_and_offers_its_price_sh
     assert ASKS["locality"] not in r["reply"]
 
 
-async def test_on_a_project_page_tapping_price_sheet_hands_off_with_the_price_sheet_line_and_the_number_ask():
+async def test_on_a_project_page_tapping_price_sheet_asks_the_size_and_budget_then_hands_off_with_the_price_sheet_line_and_the_number_ask():
+    # the size and budget come first, once (owner 2026-11-30): test_chat_page_prices.py
     s = await service(agent=True, projects=[IVARA])
-    r = (await talk(s, ["hi", "Price sheet & floor plans"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[-1]
+    first, r = (await talk(s, ["hi", "Price sheet & floor plans", "3 BHK"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[1:]
+    assert first["reply"] == phrases.say("need_size_budget")
     assert r["reply"].startswith("Share your mobile number and the Avasetu team will WhatsApp you today's price sheet and floor plans.")
     assert phrases.say("consent") in r["reply"] and r["quick_replies"] == ["Not now"]
 

@@ -241,6 +241,36 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "तुमचा मोबाइल नंबर द्या, {team} टीम तुम्हाला कॉल करून साइट व्हिजिट ठरवेल.",
         "mr_latn": "Tumcha mobile number dya, {team} team tumhala call karun site visit tharavel.",
     },
+    # a project page's own prices, said before anything is promised (areastats.prices.for_chat): {said} is English, so only English says it
+    "page_prices": {
+        "en": "{name} on this page: {prices} ({said}; today's price can differ).",
+        "hinglish": "Is page par {name}: {prices} (aaj ka price alag ho sakta hai).",
+        "hi": "इस पेज पर {name}: {prices} (आज की कीमत अलग हो सकती है)।",
+        "mr": "या पेजवर {name}: {prices} (आजची किंमत वेगळी असू शकते).",
+        "mr_latn": "Ya page var {name}: {prices} (aajchi kimat vegli asu shakte).",
+    },
+    # what they want, asked once before the chat goes to the team (owner 2026-11-30: find out the budget and the size first)
+    "need_size_budget": {
+        "en": "So the team sends the right details: which size are you looking at, and roughly what budget?",
+        "hinglish": "Team sahi details bheje, isliye: kaunsa size chahiye, aur budget lagbhag kitna hai?",
+        "hi": "ताकि टीम सही जानकारी भेजे: कौन सा साइज़ चाहिए, और बजट लगभग कितना है?",
+        "mr": "टीमने योग्य माहिती पाठवावी म्हणून: कोणता साईज हवा, आणि बजेट साधारण किती आहे?",
+        "mr_latn": "Team ne yogya mahiti pathvavi mhanun: konta size hava, ani budget sadharan kiti aahe?",
+    },
+    "need_bhk": {
+        "en": "So the team sends the right details: which size are you looking at?",
+        "hinglish": "Team sahi details bheje, isliye: kaunsa size chahiye?",
+        "hi": "ताकि टीम सही जानकारी भेजे: कौन सा साइज़ चाहिए?",
+        "mr": "टीमने योग्य माहिती पाठवावी म्हणून: कोणता साईज हवा?",
+        "mr_latn": "Team ne yogya mahiti pathvavi mhanun: konta size hava?",
+    },
+    "need_budget": {
+        "en": "So the team sends the right details: roughly what budget do you have in mind?",
+        "hinglish": "Team sahi details bheje, isliye: budget lagbhag kitna hai?",
+        "hi": "ताकि टीम सही जानकारी भेजे: बजट लगभग कितना है?",
+        "mr": "टीमने योग्य माहिती पाठवावी म्हणून: बजेट साधारण किती आहे?",
+        "mr_latn": "Team ne yogya mahiti pathvavi mhanun: budget sadharan kiti aahe?",
+    },
     "handed_no_number": {   # a website chat handed to the team, with no number to reach them on
         "en": "The {team} team can only reach you on your mobile number. Share it here whenever you are ready.",
         "hinglish": "{team} team aapse sirf aapke mobile number par hi sampark kar sakti hai. Jab theek lage, yahan share karein.",

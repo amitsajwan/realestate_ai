@@ -103,12 +103,16 @@ How to reply:
    tell them what the HOMES cost. If they skip a question, accept it lightly ("No problem") and move on. If they gave a detail, do not repeat
    it back word by word.
 2. Use ONLY what KNOWLEDGE, HOMES and BUYER contain. Never invent or estimate prices, price trends, rates per sq ft, distances, travel times,
-   schools, hospitals, malls, amenities, possession dates, approvals or availability. Prices come only from HOMES, or from what
-   KNOWLEDGE says was checked for this buyer (as indicative, with where and when it was published). If you cannot answer from
+   schools, hospitals, malls, amenities, possession dates, approvals or availability. Prices come only from HOMES, from the prices
+   KNOWLEDGE says are shown on this page, or from what KNOWLEDGE says was checked for this buyer (as indicative, with where and when
+   it was published). When they ask what it costs and the page's prices answer it, give them (with when they were checked, and that
+   today's price can differ) and say which sizes fit the size or budget they gave: that is an answer, so "needs_team" stays false
+   unless they also asked for something only the team can send. If you cannot answer from
    them, say in one short sentence that you do not have that (our code adds that the team will get back) and set "needs_team": true.
    We find and show homes; we do not give home loans, legal work, discounts, offers or anything KNOWLEDGE does not describe: never offer,
    promise or say we can arrange one (for a loan: the buyer's bank decides; {{team}} can tell them which banks the project works with).
-   Floor plans, brochures, today's price sheet and site visits: never describe a layout or give a price that is not in HOMES; say in one
+   Floor plans, brochures, today's price sheet and site visits: never describe a layout or give a price that is not in HOMES or the
+   page's prices; say in one
    short sentence that you will get it for them (name the project when the visitor is on a project's page), never who sends it or how
    (our code adds that line), and set "needs_team": true. On a project's page these are about that project: never ask which area.
 3. HOMES are shown as cards right under your message: point to them ("the home below", "these two"), do not list every detail again.
@@ -218,15 +222,21 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
                history: Optional[List[dict]] = None, channel: str = WEB) -> engine.Turn:
     engine._upgrade(d)
     text = (text or "").strip()
-    ask = (_page_ask(d, text) or _history_ask(d, text)) if channel == WEB else None
+    page_ask = _page_ask(d, text) if channel == WEB else None
+    ask = (page_ask or _history_ask(d, text)) if channel == WEB else None
     if ask:
         d["greeted"], d["turn_no"] = True, d.get("turn_no", 0) + 1
         d["ask_for"] = ask
         if ask == "visit" and not d.get("lead_done"):
             d["visit_wanted"] = d["value_given"] = True
-        return _handoff(d, channel)
+        said = _price_line(d) if ask == "sheet" else ""
+        # the page's own 'Price sheet' button only: 'Compare them' and '<project> price sheet' come after reading two pages, and name it
+        need = _missing_need(d) if page_ask == "sheet" and not d.get("handed_off") and not _has_number(d) else None
+        if need:
+            return _need_first(d, ask, need, said)
+        return _handoff(d, channel, said)
     if llm is None or not hasattr(llm, "json") or _rules_only(d, text):
-        return await engine.turn(d, text, llm, grounding, finder, whatsapp)
+        return _after_need(d, text, channel) or await engine.turn(d, text, llm, grounding, finder, whatsapp)
     work = copy.deepcopy(d)
     try:
         t = await _turn(work, text, llm, grounding, finder, whatsapp, history or [], channel)
@@ -234,6 +244,9 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
         log.exception("chat agent turn failed, handed to the team")
         t = None
     if t is None:   # the rules answer only when they know it (a checked site answer, a plain detail); anything else goes to the team
+        t = _after_need(d, text, channel)
+        if t:
+            return t
         work = copy.deepcopy(d)
         t = await engine.turn(work, text, llm, grounding, finder, whatsapp)
         if t.needs_human or work.get("handed_off"):   # 'I do not want to guess...' read as useless in real chats (2026-10-20)
@@ -244,6 +257,57 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
     d.clear()
     d.update(work)
     return t
+
+
+def _missing_need(d: dict) -> Optional[str]:
+    """What we do not yet know of what they want, each asked once before the chat goes to the team: "size_budget", "bhk",
+    "budget" or None. A lead the team calls back knowing the size and budget is one it can answer (owner 2026-11-30). Asked once
+    a chat, even when the greeting asked the size: a buyer who tapped "Price sheet" past it has not answered it."""
+    if d.get("need_asked"):
+        return None
+    declined = d.get("declined") or []
+    left = [f for f in ("bhk", "budget") if not engine.filled(d, f) and f not in declined]
+    return "size_budget" if len(left) == 2 else left[0] if left else None
+
+
+def _need_first(d: dict, ask: Optional[str], need: str, said: str = "", cards: Optional[List[dict]] = None) -> engine.Turn:
+    """One question for the size and budget before the hand-off: what we could say, then the question. Their next message
+    hands off with the same ask (then_handoff), whatever they answer, so it is asked once and the chat stays short."""
+    lang = engine._lang(d)
+    d["then_handoff"], d["need_asked"] = {"ask": ask}, True
+    d["ask_for"] = ask
+    _, quick = engine._prompt(d, "budget" if need == "budget" else "bhk")   # counts the ask; its quick replies
+    if need == "size_budget":
+        d["asks"]["budget"] = d["asks"].get("budget", 0) + 1
+    quick = quick + [engine.qr("not_now", lang)] if engine.qr("not_now", lang) not in quick else quick
+    question = say(f"need_{need}", lang)
+    if cards:
+        return engine.Turn(said, quick, None, False, cards, False, question)
+    return engine.Turn(" ".join(x for x in (said, question) if x), quick, None, False, [], False)
+
+
+def _after_need(d: dict, text: str, channel: str) -> Optional[engine.Turn]:
+    """The answer to _need_first's question when no model reads it (none, it failed, or a rules-only message): what the rules
+    catch of it ('2 BHK', '1 crore') is kept and the chat hands off with the ask. None when nothing waits, or the message is their
+    number (the rules take it, and the team has what it needs)."""
+    if d.get("then_handoff") is None:
+        return None
+    if engine.PHONE_RX.search(text):
+        d.pop("then_handoff", None)
+        return None
+    pending = d.pop("then_handoff")
+    engine.extract(d, text)
+    d["ask_for"] = pending.get("ask")
+    return _handoff(d, channel)
+
+
+def _price_line(d: dict) -> str:
+    """The project page's own prices, said when they tap for the price sheet ("" when the page shows none)."""
+    page = d.get("page") or {}
+    pr = page.get("prices")
+    if page.get("kind") != "project" or not pr or not pr.get("lines"):
+        return ""
+    return say("page_prices", engine._lang(d), name=page.get("name") or "This project", prices="; ".join(pr["lines"]), said=pr.get("said") or "")
 
 
 def _ask_for(text: str) -> Optional[str]:
@@ -551,8 +615,18 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
         return None
     if nxt == "none":
         question = ""
-    if r.get("needs_team") is True or needs_human or intent == "visit" or (not handed and turns >= MAX_TURNS):
-        d["ask_for"] = "visit" if intent == "visit" else _ask_for(text)
+    pending = d.pop("then_handoff", None)   # we asked what they want before handing off: this message hands off
+    hand = r.get("needs_team") is True or needs_human or intent == "visit" or (not handed and turns >= MAX_TURNS)
+    if hand and pending is None and r.get("needs_team") is True and not needs_human and intent != "visit" and not handed \
+            and channel == WEB and not _has_number(d) and turns < MAX_TURNS:
+        need = _missing_need(d)
+        if need:   # 'ongoing projects in Chinchwad' went to the team with nothing known of what they wanted (2026-11-26)
+            d.setdefault("missing", []).append(text[:100])
+            d["gaps"] = (d.get("gaps") or [])[-19:] + [{"q": text[:200], "topics": ["other"]}]
+            said = " ".join(x for x in re.split(r"(?<=[.!?।])\s+", reply) if not x.rstrip().endswith("?")).strip()   # our question is the one
+            return _need_first(d, _ask_for(text), need, said, cards)
+    if hand or pending is not None:
+        d["ask_for"] = (pending or {}).get("ask") or ("visit" if intent == "visit" else _ask_for(text))
         if r.get("needs_team") is True:
             d.setdefault("missing", []).append(text[:100])
             d["gaps"] = (d.get("gaps") or [])[-19:] + [{"q": text[:200], "topics": ["other"]}]

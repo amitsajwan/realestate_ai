@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Callable, List, Optional
 
 from app.core import brand
-from app.modules.areastats import hubs as project_hubs, pages as project_pages
+from app.modules.areastats import hubs as project_hubs, pages as project_pages, prices as project_prices
 from app.modules.knowledge.grounding import Grounding, Ref, facts_for
 from app.modules.listings.freshness import is_hidden
 from app.platform.text import money
@@ -132,8 +132,11 @@ class ChatService:
             p = await self._project(context)
             if p:   # 'book a visit' or 'floor plans' on a project page is about that project (2026-10-25: it asked which area)
                 where = f" in {p['area']}, Pune" if p.get("area") else ", Pune"
-                return Grounding(subject=p["name"], kind="project", locality=p.get("area"),
-                                 facts=[f"The visitor is on the page of {p['name']}{where}, MahaRERA {p['regno']}.", p["paragraph"]])
+                facts = [f"The visitor is on the page of {p['name']}{where}, MahaRERA {p['regno']}.", p["paragraph"]]
+                prices = await project_prices.for_chat(self.db, p["slug"], self.now())
+                if prices:   # what the page itself shows: the chat said "not listed here" beside a page showing ₹97.5 L (2026-11-18)
+                    facts.append(f"Prices shown on this page ({prices['said']}; today's price can differ): {'; '.join(prices['lines'])}.")
+                return Grounding(subject=p["name"], kind="project", locality=p.get("area"), facts=facts, prices=prices)
             if loc and AREA_RX.match(str(loc)):
                 return await facts_for(Ref.area(str(loc)), self.db)
         except Exception as e:  # knowledge is a help, never a reason to fail a chat message
@@ -157,7 +160,7 @@ class ChatService:
                     "carpet_sqft": doc.get("carpet_sqft"), "transaction": doc.get("transaction") or "sale", "sample": is_sample(doc),
                     "title": doc.get("title"), **base}
         if grounding is not None and getattr(grounding, "kind", None) == "project":
-            return {"kind": "project", "name": grounding.subject, "locality": grounding.locality, **base}
+            return {"kind": "project", "name": grounding.subject, "locality": grounding.locality, "prices": grounding.prices, **base}
         if kind == "list" and place_name(ctx.get("locality")):
             bhk = ctx.get("bhk") if isinstance(ctx.get("bhk"), int) and 1 <= ctx["bhk"] <= 4 else None
             return {"kind": "list", "locality": place_name(ctx["locality"]), "list": ctx.get("list") if ctx.get("list") in LISTS else "all",

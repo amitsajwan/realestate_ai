@@ -34,6 +34,10 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from app.modules.listings import homes as listing_homes, projectlive
+from app.modules.newsroom.store import Store
+from app.platform.text import money
+
 from . import pages, priceidea, webfacts, websearch
 
 log = logging.getLogger(__name__)
@@ -452,3 +456,50 @@ def overall_floors(docs: List[dict], now: Optional[datetime] = None) -> dict:
 def floor_for(doc: dict, floors: dict) -> Optional[int]:
     field, _ = pages._area_of(doc)
     return floors.get((field, doc.get(field))) if field else None
+
+
+async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[dict]:
+    """The prices a project page shows, for the website chat: {"lines": ["2 BHK from ₹97.5 Lakh", ...], "said": "checked on 27 Nov
+    2026"}; None when the page shows none. The chat told a buyer "the prices are not listed here" beside a page that showed
+    ₹97.5 L for a 2 BHK, right after they said "2 BHK, around 1 crore" (2026-11-18): the page's prices never reached it.
+    The same rules as the page: an agent's price sheet leads, else the sites' rows that pass `public`, an overall price under the
+    area's floor is not a home's, and offices or shops have no home prices."""
+    now = now or datetime.now(timezone.utc)
+    store = Store(db)
+    doc = await store.projects.find_one({"page_slug": slug}) or await store.projects.find_one({"old_slugs": slug})
+    if doc is None:
+        return None
+    group = [d async for d in store.projects.find({"cluster_id": doc["cluster_id"]})] if doc.get("cluster_id") else []
+    regnos = list(dict.fromkeys(d.get("regno") or d["_id"] for d in [doc, *group]))
+    live = await projectlive.live_for_projects(db, regnos)
+    lines = _sheet_lines(projectlive.best([x for r in regnos for x in live.get(r, [])]))
+    if lines:
+        return {"lines": lines, "said": "from the price sheet on this page"}
+    primary = next((d for d in group if d["_id"] == doc.get("cluster_primary")), doc)
+    if not pages.homes(primary):
+        return None
+    shown = public(primary.get("prices"), now)
+    if shown and any(r["bhk"] == "All homes" for r in shown["rows"]):   # the area's floor needs the register: only then
+        shown = homes_only(shown, floor_for(primary, overall_floors(await store.shared_projects(), now)))
+    if not shown:
+        return None
+    rows = [f"{'Homes' if r['bhk'] == 'All homes' else r['bhk']} "
+            + (f"{money(r['from_inr'])} to {money(r['to_inr'])}" if r.get("to_inr") and r["to_inr"] > r["from_inr"] else f"from {money(r['from_inr'])}")
+            for r in shown["rows"]]
+    day = pages._long(shown["read_at"])
+    official = any(r.get("official") for r in shown["rows"])
+    return {"lines": rows, "said": f"as listed on the builder's site on {day}" if official else f"checked on {day}"}
+
+
+def _sheet_lines(listing: Optional[dict]) -> List[str]:
+    """["2 BHK from ₹97.5 Lakh", ...]: each size's lowest price on an agent's listing of the project; [] for a rent or no price."""
+    if not listing or listing.get("transaction") == "rent":
+        return []
+    low: Dict[str, int] = {}
+    for r in listing_homes.rows(listing):
+        if r.get("price_inr") and r["label"] != "Home":
+            low[r["label"]] = min(low.get(r["label"], r["price_inr"]), r["price_inr"])
+    if low:
+        return [f"{k} from {money(int(v))}" for k, v in low.items()]
+    price = listing_homes.from_price(listing)
+    return [f"Homes from {money(int(price))}"] if price else []
