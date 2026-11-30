@@ -88,15 +88,16 @@ function Prices({ place, prices }: { place: RegisterPlace; prices: PlacePrices }
     <section aria-labelledby="prices-title" className="mt-10" data-testid="place-prices">
       <h2 id="prices-title" className="text-2xl font-bold text-slate-900">Flat prices in {place.name}</h2>
       <p className="mt-2 max-w-3xl text-slate-700">
-        Starting prices of new flats in {place.name} by size, from the builder&apos;s own site or two property sites that agree, read in
-        the last 45 days. Parking, stamp duty, registration and GST are usually extra.
+        Starting prices of new flats in {place.name} by size, all inclusive, from the builder&apos;s own site, two property sites that
+        agree or a site&apos;s price sheet, read in the last 45 days. Where a site quotes a price before taxes, GST, stamp duty and
+        registration are added, so every project compares the same way. Parking and club house charges are extra.
       </p>
       {prices.sizes.length > 0 && <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[480px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-300 text-slate-600">
               <th scope="col" className="py-2 pr-4 font-semibold">Size</th>
-              <th scope="col" className="py-2 pr-4 font-semibold">Starting price</th>
+              <th scope="col" className="py-2 pr-4 font-semibold">Starting price, all in</th>
               <th scope="col" className="py-2 pr-4 font-semibold">Lowest at</th>
               <th scope="col" className="py-2 font-semibold">Projects</th>
             </tr>

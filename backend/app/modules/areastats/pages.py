@@ -721,6 +721,29 @@ MOVED_MIN = 3     # months later (net of blanket extensions) that count as a mov
 RECORD_MIN = 5    # projects with both dates before a builder's record is stated as a record
 
 
+def price_family(doc: dict) -> Any:
+    """What one price belongs to, so an area counts each project's price once: the price sheet's page when its prices came from
+    one (areastats.sheets gives a page printing four MahaRERA numbers to four records: Solitaire World's World One to Four made
+    Bibwewadi's "4.5 BHK about ₹9.25 - 10.5 Cr (4 projects)" one project counted four times, 2026-11-30), else the project's
+    whole name and builder (sites price a project, not one registration), else the record."""
+    rows = (doc.get("prices") or {}).get("rows") or []
+    url = next((s["url"] for r in rows if r.get("sheet") for s in r.get("sources") or [] if s.get("url")), None)
+    if url:
+        return url
+    return (family_name(doc).lower(), builder_key(doc)) if family_name(doc) else doc["_id"]
+
+
+def one_price_each(docs: List[dict]) -> List[dict]:
+    """`docs` with one record per price_family, the first kept."""
+    seen, out = set(), []
+    for d in docs:
+        k = price_family(d)
+        if k not in seen:
+            seen.add(k)
+            out.append(d)
+    return out
+
+
 def builder_key(doc: dict) -> str:
     """The builder page a record belongs to (/builders/<key>): its brand (areastats.brands), else its MahaRERA promoter."""
     return _builder_key(str(doc.get("promoter") or ""), str(doc.get("name") or ""))
@@ -1341,7 +1364,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     mine = doc.get("cluster_primary") or doc["_id"]
     area_docs = ix.by_area.get((field, doc[field]), []) if field else []
     others = [d for d in area_docs if not d.get("cluster_primary") and d["_id"] != mine and d.get("prices")]
-    selling = [d for d in others if not is_old(d, (now or datetime.now(timezone.utc)).date())]
+    selling = one_price_each([d for d in others if not is_old(d, (now or datetime.now(timezone.utc)).date())])
     # the bands buyers read are on one footing, all inclusive (prices.all_in); the floor below keeps the prices as read
     area_bands = priceidea.area_bands(starts(d.get("prices"), now, on_all_in=True) for d in selling)
     # an overall price far under the area's cheapest homes is a studio's, an office's or a booking amount (VJ IndiLife's "35 Lacs*
@@ -1351,7 +1374,8 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     # the compare list: each other project's lowest published price and the sizes it is priced for
     for row, s in zip(out["same_area"], similar):
         shown = homes_only(prices_public(s.get("prices"), now), floor)
-        row["price_from"], row["bhk"] = pagefacts.price_from(shown), pagefacts.sizes_label(shown)
+        row.update(pagefacts.card_price(shown))   # the price as quoted, whether it is all in, and on the all-in footing
+        row["bhk"] = pagefacts.sizes_label(shown)
     # a project an agent sells leads its own page with the agent's sheet, so its card says the same: Lodha Camelot's card on Godrej
     # Ivara's page said "4 BHK from ₹2.6 Cr" from the sites while its page and the hot banner said "3 & 4 BHK from ₹2.25 Cr" (2026-11-27)
     await agent_prices(db, out["same_area"], similar, ix)
@@ -1360,8 +1384,9 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     for row, s in zip(out["same_promoter"], promoter_pages(doc, docs, ix)):
         shown = prices_public(s.get("prices"), now)
         sized = {**shown, "rows": [r for r in shown["rows"] if r.get("bhk") != "All homes"]} if shown else None
-        row["price_from"], row["bhk"] = pagefacts.price_from(sized), pagefacts.sizes_label(sized)
-    out["area_rate"] = pagefacts.area_rate(place, (prices_public(d.get("prices"), now) for d in others))
+        row.update(pagefacts.card_price(sized))
+        row["bhk"] = pagefacts.sizes_label(sized)
+    out["area_rate"] = pagefacts.area_rate(place, (prices_public(d.get("prices"), now) for d in one_price_each(others)))
     # this project beside the rest of its area: booked share and date move (the area's records, each project once)
     neighbours = [d for d in area_docs if not d.get("cluster_primary") and d["_id"] != mine]
     # the comparison is one record's booked share and date move: for a page of several registrations it would set one part
@@ -1407,9 +1432,12 @@ async def agent_prices(db, rows: List[dict], docs: List[dict], ix: Optional["Loa
     if not live:
         return
     for row, d in zip(rows, docs):
-        low, sizes = projectlive.card_price(projectlive.best([x for r in regnos[id(d)] for x in live.get(r, [])]))
+        listing = projectlive.best([x for r in regnos[id(d)] for x in live.get(r, [])])
+        low, sizes = projectlive.card_price(listing)
         if low:
-            row["price_from"], row["bhk"] = low, sizes or row.get("bhk")
+            inc = bool(listing.get("price_all_in"))   # House Deal's sheets are all-inclusive (2026-11-30)
+            row.update({"price_from": low, "price_all_in": inc, "price_cmp": pagefacts.all_in(low, inc)})
+            row["bhk"] = sizes or row.get("bhk")
 
 
 async def page_for(db, regno: str) -> Optional[dict]:
@@ -1456,7 +1484,10 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
         geo = d.get("geo") or {}
         placed = own_position(d)
         photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos"), drawn=False) if p.get("path")), None)
-        return {"homes": [{"bhk": r["bhk"], "from_inr": r["from_inr"]} for r in rows], "months_later": months_later(d),
+        # all_in: the home finder's budget and price sort compare every price on the all-inclusive footing (2026-11-30)
+        return {"homes": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "all_in": bool(r.get("all_in"))} for r in rows],
+                "months_later": months_later(d),
+                **{k: v for k, v in pagefacts.card_price({"rows": rows}).items() if k != "price_from"},
                 "map": {"lat": geo["lat"], "lon": geo["lon"]} if placed else None,
                 # the card's picture: the first one a page may show (never one copied from another site), as the area map's
                 "photo": "/uploads/" + photo["path"] if photo else None}

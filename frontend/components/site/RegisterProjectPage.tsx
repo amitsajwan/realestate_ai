@@ -33,7 +33,7 @@ import ProjectVideo from '@/components/site/ProjectVideo'
 import { forPin, fromRecord } from '@/lib/site/fromAbove'
 import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
-import { insideAllIn, isCommercial, type Stage } from '@/lib/site/allin'
+import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
   homesOf, longDay, lowestPriceInr, mainRegistration, monthYear, offerPrice, otherNames, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope } from '@/lib/site/register'
@@ -1042,6 +1042,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
   const lowAllIn = price ? !!offer?.all_in : !!askedPrices(p)?.allIn
   const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, null, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
+  // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
+  const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
   const faq = projectFaq(p, nearby, offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read
@@ -1089,8 +1091,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               {p.same_area.length > 0 && (
               <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
                 {p.same_area.map((s) => {
-                  const gap = closed ? null : priceGap(myLow, s.price_from, shown)
-                  const line = [s.bhk || null, s.price_from ? `from ${formatPrice(s.price_from)}` : null,
+                  // "starts ₹20 L lower" sets both projects on the all-inclusive footing; the card says what its price holds
+                  const gap = closed ? null : priceGap(myCmp, s.price_cmp ?? (s.price_from ? onAllIn(s.price_from, !!s.price_all_in) : null), shown)
+                  const line = [s.bhk || null, s.price_from ? `from ${formatPrice(s.price_from)}${s.price_all_in == null ? '' : s.price_all_in ? ' all in' : ' + taxes'}` : null,
                     s.completion_now ? `possession ${monthYear(s.completion_now)}` : null].filter(Boolean).join(' · ')
                   return (
                     <li key={s.slug}>

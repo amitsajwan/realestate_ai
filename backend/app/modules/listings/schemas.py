@@ -373,6 +373,8 @@ class PublicListing(BaseModel):
     # the price sheet (every home type with size and price) and whether the agent's sample-flat videos are attached: the home
     # finder matches a buyer's BHK and budget against the real rows, not the project's lowest price (owner 2026-10-30)
     configurations: List["PublicConfiguration"] = Field(default_factory=list)
+    # the prices hold GST, stamp duty and registration: the finder compares them on that footing with the rest (2026-11-30)
+    price_all_in: Optional[bool] = None
     video_count: int = 0
 
     @model_validator(mode="before")

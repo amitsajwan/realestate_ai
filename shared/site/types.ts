@@ -57,6 +57,8 @@ export interface PublicListing {
   configurations?: { bhk: number; carpet_sqft?: number | null; price_inr?: number | null }[]
   /** how many sample-flat videos are attached (played from the agent's site) */
   video_count?: number
+  /** the prices hold GST, stamp duty and registration (the agent quotes them all inclusive) */
+  price_all_in?: boolean | null
 }
 
 export interface AgentBranding {

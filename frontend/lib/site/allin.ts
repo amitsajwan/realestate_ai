@@ -104,3 +104,9 @@ export function insideAllIn(total: number, stage: Stage, sqft?: number | null, c
 export const ALL_IN_NOTE = 'The agent quotes this price all inclusive: GST, stamp duty and registration are in it, so do not add them again. '
   + 'The split is worked back at the rates the law fixes; the builder\'s cost sheet gives the exact one, and says whether parking or club '
   + 'house charges are in too.'
+
+/** A price on the all-inclusive footing every comparison between projects uses (backend areastats.pagefacts.all_in): as quoted
+ *  when it is all-inclusive, else with GST (5%), stamp duty (7%) and registration (1%, at most ₹30,000) added. */
+export function onAllIn(price: number, allIn: boolean): number {
+  return allIn ? price : Math.round(price * (1 + GST_BUILDING + STAMP_DUTY) + Math.min(REGISTRATION * price, REGISTRATION_CAP))
+}

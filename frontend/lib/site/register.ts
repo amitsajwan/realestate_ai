@@ -44,7 +44,9 @@ export interface RegisterProject {
    *  same_area holds the projects still being built nearby, soonest possession first */
   finished?: boolean
   /** other projects in the area; price_from (rupees) and bhk ("2, 3 BHK") from their published prices, when there are any */
-  same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null }[]
+  same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null
+    /** whether price_from includes the taxes, and the lowest price on the all-inclusive footing (backend pagefacts.card_price) */
+    price_all_in?: boolean | null; price_cmp?: number | null }[]
   source: string
   details?: ProjectDetailsGrid
   buildings?: RegisterBuilding[]
@@ -501,7 +503,7 @@ export interface RegisterListItem {
   page_updated?: string | null
   indexable: boolean
   /** for the home finder: each size's lowest published price, months the builder moved the filed date, the checked position */
-  homes?: { bhk: string; from_inr: number }[]
+  homes?: { bhk: string; from_inr: number; all_in?: boolean }[]
   months_later?: number | null
   map?: { lat: number; lon: number } | null
   /** the card's picture: the builder's or the brochure's (never copied from another site, never an AI drawing) */

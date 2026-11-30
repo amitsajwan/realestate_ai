@@ -35,7 +35,9 @@ function justOpened(r: FacetRow): boolean {
 
 export function cardPrice(r: FacetRow): string | null {
   // a size list's own price first: the cheapest of any size put a 1 BHK price on the 2 BHK row (96 Arrcade, 2026-10-26)
-  if (r.price_from != null) return `${formatPrice(r.price_from)}${r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}`
+  // a list ranks on the all-inclusive footing, so each price says what it holds (2026-11-30)
+  const holds = r.price_all_in == null ? '' : r.price_all_in ? ' all in' : ' + taxes'
+  if (r.price_from != null) return `${formatPrice(r.price_from)}${r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}${holds}`
   // every size's starting price when there are two or more: buyers compare by size (rival-housiey-ravet.md L5)
   const sizes = sizePriceLine(r.sizes)
   if (sizes) return sizes

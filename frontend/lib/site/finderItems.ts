@@ -35,8 +35,8 @@ export function fromListings(listings: PublicListing[], slug: string, register: 
     const r = l.rera_no ? byRegno.get(l.rera_no.trim().toUpperCase()) : undefined
     const sheet = (l.configurations ?? []).filter((c) => c.bhk)
     const homes = sheet.length
-      ? sheet.map((c) => ({ bhk: c.bhk, sqft: c.carpet_sqft ?? null, price: c.price_inr ?? null }))
-      : [{ bhk: l.property_type === 'plot' ? null : l.bhk ?? null, sqft: l.carpet_sqft ?? null, price: l.price_inr ?? null }]
+      ? sheet.map((c) => ({ bhk: c.bhk, sqft: c.carpet_sqft ?? null, price: c.price_inr ?? null, allIn: !!l.price_all_in }))
+      : [{ bhk: l.property_type === 'plot' ? null : l.bhk ?? null, sqft: l.carpet_sqft ?? null, price: l.price_inr ?? null, allIn: !!l.price_all_in }]
     return {
       id: l.id, href: agentPath(slug, 'listings/' + l.id),
       name: r && genericName(l.project_name || '') ? displayName(r) : (l.project_name || '').trim() || l.title, builder: null,
@@ -62,7 +62,7 @@ export function fromRegister(items: RegisterListItem[], offers: Map<string, Agen
       // "INTOFINITY PROMOTERS PRIVATE LIMITED" as MahaRERA files it reads as shouting on a card
       builder: r.promoter ? readableName(r.promoter).replace(/\s+(private|pvt\.?)\s+(limited|ltd\.?)$/i, '').replace(/\s+(llp|limited|ltd\.?)$/i, '') : null,
       area: areaName(r.area, r.place_name), type: agent?.type ?? null,
-      homes: agent?.homes ?? ((r.homes ?? []).length ? r.homes!.map((h) => ({ bhk: bhkOf(h.bhk), price: h.from_inr })) : [{ bhk: null, price: r.price_from ?? null }]),
+      homes: agent?.homes ?? ((r.homes ?? []).length ? r.homes!.map((h) => ({ bhk: bhkOf(h.bhk), price: h.from_inr, allIn: !!h.all_in })) : [{ bhk: null, price: r.price_from ?? null }]),
       possession: r.completion_now, monthsLater: r.months_later ?? null, booked: r.units_booked ?? null, total: r.units_total ?? null,
       video: agent?.video ?? false, image: agent?.image ?? r.photo ?? null, map: r.map ?? null, listedBy: own?.agentName ?? null,
     }

@@ -49,6 +49,8 @@ export interface FacetRow {
   source: string
   price_from?: number | null
   price_to?: number | null
+  /** whether price_from as quoted includes GST, stamp duty and registration; lists rank on the all-inclusive footing (2026-11-30) */
+  price_all_in?: boolean | null
   /** Homes not booked (MahaRERA); null when the count is unknown. */
   units_open?: number | null
   /** For the card: where the project is, its cheapest published price and one picture with where it came from. */

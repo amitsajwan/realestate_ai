@@ -38,7 +38,7 @@ from app.modules.listings import homes as listing_homes, projectlive
 from app.modules.newsroom.store import Store
 from app.platform.text import money
 
-from . import pages, priceidea, webfacts, websearch
+from . import pagefacts, pages, priceidea, webfacts, websearch
 
 log = logging.getLogger(__name__)
 
@@ -448,14 +448,7 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None, "all_in": inc.get(b, False)} for b, (lo, hi) in per.items()]
 
 
-TAXES = 0.12            # GST 5% (a home being built) + stamp duty 7%: what a before-taxes price lacks against an all-inclusive one
-
-
-def all_in(inr: int, included: bool) -> int:
-    """A price on the all-inclusive footing: as it is when the site says so, else with GST, stamp duty and registration added
-    (frontend lib/site/allin.ts, at the building rate). Areas' bands and rates compare projects on this one footing: since
-    2026-11-30 most read prices are all-inclusive, and a before-taxes price beside them looked 12% cheaper than it is."""
-    return inr if included else int(round(inr * (1 + TAXES) + min(0.01 * inr, 30_000)))
+all_in = pagefacts.all_in   # the all-inclusive footing every price comparison uses
 
 
 def starts(prices: Optional[dict], now: Optional[datetime] = None, on_all_in: bool = False) -> dict:

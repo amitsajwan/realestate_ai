@@ -14,7 +14,8 @@ def _doc(i, rows, completion="2028-06-30", registered="2025-03-01", place="loheg
     return {"_id": f"P{i}", "regno": f"P{i}", "name": f"Project {i}", "page_slug": f"project-{i}", "pune_place": place,
             "promoter": f"Builder {i}", "completion_now": completion, "registered_on": registered, "units_total": 100,
             "page_text": "Written.", "search_state": {"in": True, "at": NOW - timedelta(days=60)}, "prices": {"at": NOW - timedelta(days=3), "rows": [
-                {"bhk": b, "from_inr": lo, "to_inr": hi, "official": i % 2 == 0,
+                # all inclusive, so these tests check the lists' mechanics; mixed footings: test_all_in_lists.py
+                {"bhk": b, "from_inr": lo, "to_inr": hi, "official": i % 2 == 0, "all_in": True,
                  "sources": [{"site": "builder.in" if i % 2 == 0 else "site-a.com"}] + ([] if i % 2 == 0 else [{"site": "site-b.com"}])}
                 for b, lo, hi in rows]}}
 
@@ -43,8 +44,8 @@ def test_url_key_and_parse_round_trip():
 def test_members_cheapest_first_with_the_price_as_reason_and_no_site_named():
     listed = facets.members(Facet("lohegaon", "all", bhk=2), DOCS, NOW)
     assert [d["_id"] for d, _ in listed] == ["P2", "P1", "P3"]
-    assert listed[0][1] == "2 BHK from ₹69 lakh"
-    assert listed[1][1] == "2 BHK ₹78 lakh to ₹85 lakh"
+    assert listed[0][1] == "2 BHK from ₹69 lakh all in"
+    assert listed[1][1] == "2 BHK ₹78 lakh to ₹85 lakh all in"
 
 
 def test_view_title_h1_answer_and_prices():
@@ -145,6 +146,7 @@ def test_phases_of_one_project_are_one_row_with_the_cheapest_price():
 
 def test_a_card_carries_every_size_published_price_smallest_first():
     # buyers compare by size: a card shows one price per size, not only the cheapest (docs/plan/rival-housiey-ravet.md L5)
-    assert facets.size_prices(DOCS[0], NOW) == [{"bhk": 2, "from_inr": 7_800_000}, {"bhk": 3, "from_inr": 11_000_000}]
-    assert facets.size_prices(DOCS[1], NOW) == [{"bhk": 2, "from_inr": 6_900_000}]   # 2.5 BHK counts with the 2 BHK homes
+    assert facets.size_prices(DOCS[0], NOW) == [{"bhk": 2, "from_inr": 7_800_000, "all_in": True, "cmp_inr": 7_800_000},
+                                                {"bhk": 3, "from_inr": 11_000_000, "all_in": True, "cmp_inr": 11_000_000}]
+    assert facets.size_prices(DOCS[1], NOW) == [{"bhk": 2, "from_inr": 6_900_000, "all_in": True, "cmp_inr": 6_900_000}]   # 2.5 BHK counts with the 2 BHK homes
     assert facets.size_prices(DOCS[5], NOW) == []                                     # a price too old to show

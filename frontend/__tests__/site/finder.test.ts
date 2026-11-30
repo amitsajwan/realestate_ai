@@ -79,3 +79,12 @@ it('a shop or office with no BHK says so instead of Homes; a flat with none stil
   expect(bhkRange(item('ubc', 'Mohammadwadi', [[null, 5_500_000]], { type: 'commercial' }))).toBe('Shops & offices')
   expect(bhkRange(item('flat', 'Kharadi', [[null, 5_500_000]]))).toBe('Homes')
 })
+
+it('the budget and price sort compare an all-inclusive price with one quoted before taxes on one footing (2026-11-30)', () => {
+  const base = { id: 'base', href: '/projects/base', name: 'Base', area: 'Wagholi', type: 'apartment' as const, homes: [{ bhk: 2, price: 9_500_000 }],
+    possession: '2029-06-30', monthsLater: 0, booked: 10, total: 100, video: false, map: null }
+  const allIn = { ...base, id: 'all-in', href: '/projects/all-in', name: 'All in', homes: [{ bhk: 2, price: 9_700_000, allIn: true }] }
+  // ₹95 L before taxes is about ₹1.07 Cr all in: only the ₹97 L all-in flat is under 1 crore
+  expect(findHomes([base, allIn], { budget: '75l-1cr' }).map((i) => i.id)).toEqual(['all-in'])
+  expect(findHomes([base, allIn], { sort: 'price' }).map((i) => i.id)).toEqual(['all-in', 'base'])
+})

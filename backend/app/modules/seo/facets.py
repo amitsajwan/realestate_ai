@@ -27,7 +27,7 @@ from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps,
                                          cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
-                                         load_index, months_later, open_homes, project_scope, searchable)
+                                         load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable)
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
@@ -395,14 +395,17 @@ def lowest_price(d: dict, now: datetime) -> Optional[dict]:
 
 
 def size_prices(d: dict, now: datetime) -> List[dict]:
-    """Every size's published starting price, smallest size first: [{bhk, from_inr}]. Buyers compare price by size, and a
-    portal's card shows one per size where ours showed only the cheapest (docs/plan/rival-housiey-ravet.md L5)."""
-    return [{"bhk": b, "from_inr": sp["from_inr"]} for b in BHKS if (sp := size_price(d, b, now))]
+    """Every size's published starting price, smallest size first: [{bhk, from_inr, all_in, cmp_inr}]. Buyers compare price by
+    size, and a portal's card shows one per size where ours showed only the cheapest (docs/plan/rival-housiey-ravet.md L5)."""
+    return [{"bhk": b, "from_inr": sp["from_inr"], "all_in": sp["all_in"], "cmp_inr": sp["cmp_inr"]}
+            for b in BHKS if (sp := size_price(d, b, now))]
 
 
 def size_price(d: dict, bhk: int, now: datetime) -> Optional[dict]:
     """The project's published price for homes of that size ("2 BHK" and "2.5 BHK"), lowest first, or None:
-    {from_inr, to_inr, official, sites}. Only prices areastats.prices publishes (builder's site, or two sites agreeing)."""
+    {from_inr, to_inr, official, sites, all_in, cmp_inr}. Only prices areastats.prices publishes (builder's site, two sites
+    agreeing, or a site's price sheet). `all_in`: the lowest price as quoted includes GST, stamp duty and registration;
+    `cmp_inr`: the lowest on the all-inclusive footing (prices.all_in), what lists rank and budgets filter on (2026-11-30)."""
     shown = prices.public(d.get("prices"), now)
     rows = [r for r in (shown or {}).get("rows") or [] if r.get("bhk") in (f"{bhk} BHK", f"{bhk}.5 BHK") and r.get("from_inr")]
     if not rows:
@@ -410,7 +413,8 @@ def size_price(d: dict, bhk: int, now: datetime) -> Optional[dict]:
     lo = min(rows, key=lambda r: r["from_inr"])
     tops = [r.get("to_inr") or r["from_inr"] for r in rows]
     return {"from_inr": lo["from_inr"], "to_inr": max(tops) if max(tops) > lo["from_inr"] else None,
-            "official": bool(lo.get("official")), "sites": [s["site"] for s in lo.get("sources") or []]}
+            "official": bool(lo.get("official")), "sites": [s["site"] for s in lo.get("sources") or []],
+            "all_in": bool(lo.get("all_in")), "cmp_inr": min(prices.all_in(r["from_inr"], bool(r.get("all_in"))) for r in rows)}
 
 
 def inr(v: int) -> str:
@@ -424,7 +428,12 @@ def _price_why(sp: dict, bhk: int) -> str:
     # no source on the card: which sites we read is said once under "How this list is made" (owner 2026-10-25: naming portals
     # on every row reads as if Avasetu only repeats them)
     rng = f"{inr(sp['from_inr'])} to {inr(sp['to_inr'])}" if sp.get("to_inr") else f"from {inr(sp['from_inr'])}"
-    return f"{bhk} BHK {rng}"
+    return f"{bhk} BHK {rng} {footing(sp)}"
+
+
+def footing(sp: dict) -> str:
+    """What a quoted price holds, said beside it on a list: a list sets all-inclusive and before-taxes prices side by side."""
+    return "all in" if sp.get("all_in") else "+ taxes"
 
 
 def members(f: Facet, docs: List[dict], now: datetime) -> List[Tuple[dict, str]]:
@@ -437,14 +446,15 @@ def members(f: Facet, docs: List[dict], now: datetime) -> List[Tuple[dict, str]]
         pool = [d for d in pool if id(d) in sized]
         if f.intent == "all":
             # "2 bhk flats in <place>": every project still being sold with a 2 BHK price, cheapest first
-            rows = [((sized[id(d)]["from_inr"],), d, _price_why(sized[id(d)], f.bhk)) for d in pool
+            # cheapest first on the all-inclusive footing: a before-taxes price is not 12% cheaper than an all-in one
+            rows = [((sized[id(d)]["cmp_inr"],), d, _price_why(sized[id(d)], f.bhk)) for d in pool
                     if not is_old(d, now.date()) and _open(d) != 0 and not (f.builder and builder_slug(d.get("promoter")) != f.builder)
                     and not (f.possession and _year(_day(d.get("completion_now"))) != f.possession)]
             rows.sort(key=lambda r: (r[0], link_name(r[1]).lower()))
             # sites price the whole project, so its phases read the same price: one row, the cheapest (the page says so)
             seen, out = set(), []
             for _, d, why in rows:
-                key = (family_name(d).lower(), builder_key(d))
+                key = price_family(d)   # one row per priced project: a sheet naming four registrations is one
                 if key not in seen:
                     seen.add(key)
                     out.append((d, why))
@@ -482,9 +492,11 @@ def members(f: Facet, docs: List[dict], now: datetime) -> List[Tuple[dict, str]]
 
 
 def budget_sizes(d: dict, band: str, now: datetime) -> List[dict]:
-    """The project's sizes whose published starting price falls in the band: [{bhk, from_inr}], smallest size first."""
+    """The project's sizes whose starting price, all inclusive (what the buyer pays: prices.all_in), falls in the band:
+    [{bhk, from_inr, all_in, cmp_inr}], smallest size first. A ₹95 L flat quoted before taxes is about ₹1.07 Cr all in, so it
+    is not "under 1 crore"."""
     _, lo, hi = BUDGETS[band]
-    return [s for s in size_prices(d, now) if lo <= s["from_inr"] < hi]
+    return [s for s in size_prices(d, now) if lo <= s["cmp_inr"] < hi]
 
 
 def _budget_members(band: str, pool: List[dict], now: datetime) -> List[Tuple[dict, str]]:
@@ -496,11 +508,12 @@ def _budget_members(band: str, pool: List[dict], now: datetime) -> List[Tuple[di
             continue
         got = budget_sizes(d, band, now)
         if got:
-            rows.append((min(s["from_inr"] for s in got), d, ", ".join(f"{s['bhk']} BHK from {inr(s['from_inr'])}" for s in got)))
+            rows.append((min(s["cmp_inr"] for s in got), d,
+                         ", ".join(f"{s['bhk']} BHK from {inr(s['from_inr'])} {footing(s)}" for s in got)))
     rows.sort(key=lambda r: (r[0], link_name(r[1]).lower()))
     seen, out = set(), []
     for _, d, why in rows:
-        key = (family_name(d).lower(), builder_key(d))
+        key = price_family(d)   # one row per priced project: a sheet naming four registrations is one
         if key not in seen:
             seen.add(key)
             out.append((d, why))
@@ -570,13 +583,15 @@ def _whole_card(scope: dict) -> dict:
 
 def _price_row(row: dict, d: dict, bhk: int, now: datetime) -> dict:
     sp = size_price(d, bhk, now) or {}
-    return {**row, "price_from": sp.get("from_inr"), "price_to": sp.get("to_inr")}
+    return {**row, "price_from": sp.get("from_inr"), "price_to": sp.get("to_inr"), "price_all_in": sp.get("all_in")}
 
 
 def _budget_row(row: dict, d: dict, band: str, now: datetime) -> dict:
     """A budget list's card: its cheapest price in the band, and every size priced in it."""
     got = budget_sizes(d, band, now)
-    return {**row, "price_from": min(s["from_inr"] for s in got) if got else None, "price_to": None, "budget_sizes": got}
+    low = min(got, key=lambda s: s["cmp_inr"]) if got else None
+    return {**row, "price_from": low["from_inr"] if low else None, "price_to": None, "price_all_in": low["all_in"] if low else None,
+            "budget_sizes": got}
 
 
 def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[int] = None, sold: int = 0) -> str:
@@ -735,10 +750,12 @@ def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
     lowest and highest starting price, and the cheapest project. {as_of, sizes: [{bhk, projects, low, high, cheapest}], usual:
     [{bhk, low, high, projects}]} (`usual`: the rounded price idea, areastats.priceidea).
     Prices only as areastats.prices publishes them; MIN_PRICED projects or a size is left out (one project is not a price)."""
-    pool = [d for d in _primaries(docs) if d.get("pune_place") == place and indexable(d) and not is_old(d, now.date())]
+    # each project's price once: a sheet printing four registrations' numbers is one project (pages.one_price_each)
+    pool = one_price_each([d for d in _primaries(docs) if d.get("pune_place") == place and indexable(d) and not is_old(d, now.date())])
     sizes = []
     for b in BHKS:
-        got = sorted(((sp["from_inr"], link_name(d), d["page_slug"]) for d in pool if (sp := size_price(d, b, now))), key=lambda x: x[:2])
+        # on the all-inclusive footing, so the cheapest is the cheapest to buy (2026-11-30); the table says all inclusive
+        got = sorted(((sp["cmp_inr"], link_name(d), d["page_slug"]) for d in pool if (sp := size_price(d, b, now))), key=lambda x: x[:2])
         if len(got) >= MIN_PRICED:
             sizes.append({"bhk": b, "projects": len(got), "low": got[0][0], "high": got[-1][0],
                           "cheapest": {"name": got[0][1], "slug": got[0][2]}, "path": Facet(place, "all", bhk=b).path,

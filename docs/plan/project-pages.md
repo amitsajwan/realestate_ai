@@ -333,6 +333,46 @@ MahaRERA publishes no prices at all (carpet areas, bookings and dates only), so 
    ₹/sq ft add GST and stamp duty (`prices.all_in`, x1.12 + registration) to a before-taxes price, so the two kinds sit side
    by side (Bibwewadi's band mixed them). The EMI on a page's lowest price, and the hero's, are on the agreement value inside an
    all-inclusive price. Not done: the compare list, Top lists and budget lists still order each project by its own quoted price.
+   Plan (owner 2026-11-30, "work on it, with plan"; branch work/all-in-lists, not deployed):
+   - Rule: anything that ranks, filters or compares two projects by price uses the all-inclusive footing (`prices.all_in`:
+     the price as quoted when it is all-inclusive, else + GST 5%, stamp duty 7% and registration). What a row SHOWS stays the
+     project's own quoted price, marked "all in" or "+ taxes", so a list never shows a figure the project's page does not.
+   - L1 size lists ("2 BHK flats in <place>", cheapest first): sorted on the footing; each row says "all in" or "+ taxes".
+   - L2 budget lists ("flats under 1 crore"): a size is in the band when its all-inclusive price is (what the buyer pays);
+     the reason names the quoted price and its footing.
+   - L3 the place page's "Flat prices" table: lowest, highest and cheapest project on the footing, labelled all inclusive.
+   - L4 the project page's nearby list: each card's price says "all in" when it is; "starts ₹20 L lower than" compares both
+     projects on the footing.
+   - L5 the home finder (agent listings and project pages): its budget filter and price sort on the footing.
+   - Not changed: JSON-LD offers and titles (the price as quoted), the Top list (ranked by bookings, not price).
+   - Each project's price counts once in an area's bands, rate and lists (`pages.one_price_each`, key `price_family`: the
+     price sheet's page, else the whole project's name and builder). Solitaire World's sheet prints four registrations' numbers
+     and gave Bibwewadi "4.5 BHK about ₹9.25 - 10.5 Cr (4 projects)": one project counted four times.
+
+   - Measured on production data, old code against new, read only (2026-11-30): of 156 budget lists 94 unchanged, 8 reordered,
+     54 changed (entries 1,342 -> 1,286); of 191 size lists 124 unchanged, 17 reordered, 50 changed (1,843 -> 1,756). The
+     drops are a second record of one price sheet (Bramha The Collection W1, Mahindra IvyLush Tower C and D, Rohan Abhilasha 4
+     Phase 1, Lodha's "Kharadi Pune P2"); the moves are before-taxes prices just under a band's top going up a band (Amco Equa
+     and Splendour County leave "under 50 lakh" for "50 lakh to 1 crore"). Open: which record of a sheet a list keeps is the
+     first by price and name, not the one an agent lists (Rohan Abhilasha 4 Phase 1 is House Deal's).
+
+### The price formulas (one place to look)
+
+All in one direction or the other from a price P as a site or agent quotes it. Code: backend `areastats/pagefacts.all_in`,
+frontend `lib/site/allin.ts` (`allInCost`, `insideAllIn`, `onAllIn`); the two must stay the same.
+
+| Formula | When | Result |
+|---|---|---|
+| Add taxes (`allInCost`) | the page's fold-out under a before-taxes price | P + GST + stamp duty 7% of P + registration min(1% of P, ₹30,000). GST: 5% of P while MahaRERA's completion date is ahead; 1% if P ≤ ₹45 L and the carpet ≤ 968 sq ft; none (or "Ask") once the date has passed, since the occupancy certificate decides; a shop or office: "Ask" |
+| Take taxes out (`insideAllIn`) | the fold-out under an all-inclusive price; the EMI and own cash on it | agreement value A = (P − ₹30,000) ÷ (1 + GST + 0.07), or P ÷ (1 + GST + 0.08) when 1% of A is under ₹30,000; GST as above (1% only if A ≤ ₹45 L and carpet ≤ 968 sq ft). No split past the completion date or for a shop |
+| Comparison footing (`all_in` / `onAllIn`) | bands, area ₹/sq ft, list order, budget lists, "starts ₹20 L lower", the finder | all-inclusive P as quoted; before-taxes P × 1.12 + min(1% of P, ₹30,000). One rate (5% GST, 7% stamp) for every project, so it is a footing for comparing, not a quote |
+| ₹/sq ft footing (`pagefacts.rate_of`) | the area average rate | all-inclusive rate as quoted; before-taxes rate × 1.12 |
+| Loan and EMI (`emiFor`, `ownCashAllIn`) | EMI lines, own cash | loan on the agreement value (A for an all-inclusive price, P otherwise): 80% for the EMI example at 8.5% over 20 years; own cash = all-inclusive price − the most a bank lends on A (90% up to ₹30 L, 80% up to ₹75 L, 75% above) |
+
+Worked examples: ₹84.05 L all in, 827 sq ft, being built → A = (84.05 L − 0.3 L) ÷ 1.12 = ₹74.78 L, GST ₹3.74 L, stamp ₹5.23 L,
+registration ₹0.3 L. ₹95 L before taxes → footing ₹95 L × 1.12 + ₹0.3 L = ₹1.067 Cr (not "under 1 crore"). Which price is
+all-inclusive: an agent listing marked `price_all_in`, a price-sheet row (`sheet`), or a site line matching `prices.ALL_IN`
+("All In", "All inc.", "all-inclusive", "incl. of taxes").
 4. TARGET: registered sale prices (IGR Index-II) beside the asking price. The free e-Search is one search at a time behind a
    captcha and is not to be scraped; it needs a licensed Index-II data feed (owner to decide).
 

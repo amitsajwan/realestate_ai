@@ -53,7 +53,8 @@ describe('Avasetu project page from the MahaRERA register', () => {
     expect(screen.getByTestId('verify-rera')).toHaveAttribute('href', P.maharera_url)
     // ₹1.2 Cr: an 80% loan at 8.5% for 20 years
     expect(screen.getByTestId('hero-emi')).toHaveTextContent('EMI about ₹83,311 a month')
-    expect(screen.getByTestId('price-gap')).toHaveTextContent('Starts ₹22 L lower than Rohan Abhilasha 4')
+    // both before taxes, compared all in (x1.12 + registration): ₹1.347 Cr against ₹1.1006 Cr
+    expect(screen.getByTestId('price-gap')).toHaveTextContent('Starts ₹25 L lower than Rohan Abhilasha 4')
   })
 
   it('the hero says no EMI without a price, and no Verify link without the record', () => {
