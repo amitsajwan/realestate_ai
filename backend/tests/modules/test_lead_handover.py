@@ -5,7 +5,7 @@ retired House Deal account. These pin the card, the picker and the automatic pas
 from datetime import datetime, timedelta
 
 from app.modules.inbox import followups, handover
-from app.modules.inbox.service import InboxError, InboxService
+from app.modules.inbox.service import InboxError, InboxService, _enc
 
 from .fakes import FakeDb
 
@@ -315,3 +315,15 @@ async def test_until_meta_approves_the_site_enquiry_template_the_pass_template_g
     r = await InboxService(db, wa, now=lambda: NOW).tell_agent_of_lead(await db.get_collection("contacts").find_one({"_id": "own"}))
     assert [name for _, name, _ in wa.sent] == ["agent_site_enquiry_v1", handover.AGENT_TEMPLATE]
     assert r["whatsapp_status"] == "sent" and r["agent_name"] == "House Deal"
+
+
+async def test_a_website_chat_in_the_inbox_shows_the_cards_the_visitor_saw():
+    # a real chat (2026-11-30): the bot said "the cards below" and Studio showed only the text
+    db = await setup(form_lead())
+    await db.get_collection("chat_sessions").insert_one({
+        "_id": "s1", "agent_slug": "avasetu", "data": {}, "updated_at": NOW,
+        "messages": [{"role": "user", "text": "Hot projects in Wagholi", "ts": NOW},
+                     {"role": "bot", "text": "You'll see their details in the cards below.", "ts": NOW, "cards": ["project-P52100028315", "project-GONE"]}]})
+    t = await InboxService(db, FakeWhatsApp(), now=lambda: NOW).thread(OWNER, _enc("web", "s1"))
+    assert t["thread"][0]["cards"] == []
+    assert t["thread"][1]["cards"] == [{"title": "Mansha Phase-II", "url": "/projects/mansha-phase-ii-wagholi", "price": None}]

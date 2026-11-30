@@ -37,12 +37,20 @@ export interface InboxThread {
   reason?: string | null
 }
 
+/** A card the website chat showed under a bot message: a project page or a listing, as the visitor saw it. */
+export interface InboxCard {
+  title: string
+  url: string | null
+  price: string | null
+}
+
 export interface InboxMessage {
   from: InboxFrom
   text: string
   at: string | null
   status: string | null
   error: string | null
+  cards?: InboxCard[]
 }
 
 export interface InboxThreadFull extends InboxThread {

@@ -30,6 +30,7 @@ from app.modules.areastats import pages as project_pages
 from app.modules.listings import freshness_of
 from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
+from app.platform.text import money
 
 from . import handover
 
@@ -259,6 +260,25 @@ class InboxService:
             raise InboxError("Conversation not found", 404)
         return kind, doc
 
+    async def _cards(self, ids: set, slug: Optional[str]) -> dict:
+        """The cards a chat showed, as the visitor saw them: {id: {title, url, price}}. The chat stores only their ids
+        ("project-<MahaRERA no.>" or a listing's id), and the Inbox showed the text alone (owner, 2026-11-30)."""
+        out = {}
+        for cid in ids:
+            if cid.startswith("project-"):
+                regno = cid.removeprefix("project-")
+                doc = await project_pages.Store(self.db).project(regno.upper())
+                page = await project_pages.page_for(self.db, regno) if doc else None
+                if page:
+                    out[cid] = {"title": project_pages.names(doc)[0], "url": page["path"], "price": None}
+            else:
+                doc = await self.c("listings").find_one({"_id": cid})
+                if doc:
+                    price = doc.get("price_inr")
+                    out[cid] = {"title": (doc.get("title") or "Home")[:90], "url": f"/agent/{slug}/listings/{cid}" if slug else None,
+                                "price": money(price) if isinstance(price, int) else None}
+        return out
+
     async def thread(self, agent_id: str, tid: str) -> dict:
         if tid.startswith("cm-"):
             docs = await self._comments(agent_id, _dec(tid)[1])
@@ -280,7 +300,10 @@ class InboxService:
             channel = (doc.get("platform") or "messenger") if kind == "dm" else "website"
             head = self._row(kind, doc, channel, (doc.get("data") or {}).get("name"), "", "buyer", opted_out=bool(doc.get("opted_out")), viewer=agent_id)
             msgs = [{"from": _who(m.get("role", ""), m.get("sent_by")), "text": m.get("text") or "", "at": _iso(m.get("ts")),
-                     "status": m.get("status"), "error": None} for m in (doc.get("messages") or [])][-MAX_MESSAGES:]
+                     "status": m.get("status"), "error": None, "cards": m.get("cards") or []} for m in (doc.get("messages") or [])][-MAX_MESSAGES:]
+            named = await self._cards({c for m in msgs for c in m["cards"]}, doc.get("agent_slug"))
+            for m in msgs:
+                m["cards"] = [named[c] for c in m["cards"] if c in named]
         other = doc.get("passed_to") if head["passed"] == "out" else None
         prof = await self.c("agent_public_profiles").find_one({"agent_id": other}) if other else None
         head["passed_to_name"] = self._agent_name(prof) if prof else None
