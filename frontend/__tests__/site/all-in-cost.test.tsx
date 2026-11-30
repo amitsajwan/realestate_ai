@@ -183,3 +183,12 @@ describe("an agent's all-inclusive price (House Deal, 2026-11-30: their prices a
     expect(box.getByTestId('emi')).toHaveTextContent('80% of the agreement value')
   })
 })
+
+it("a page whose lowest published price is all inclusive works its EMI on the agreement value and says all in (Address One, 2026-11-30)", () => {
+  const prices = { read_at: '2026-11-30', rows: [{ ...ROW, bhk: '3 BHK', from_inr: 19_900_000, to_inr: null, sqft: 1101, all_in: true }] }
+  render(<RegisterProjectPage p={{ ...P, prices }} siteUrl="https://avasetu.in" facts={null} />)
+  const base = insideAllIn(19_900_000, 'building', 1101)!.lines[0].amount!
+  expect(screen.getByTestId('published-emi')).toHaveTextContent(`about ${formatPrice(emiFor(base)!.emi)} a month`)
+  expect(screen.getByTestId('published-emi')).toHaveTextContent('the agreement value inside ₹1.99 Cr')
+  expect(screen.getByText('Price, all in')).toBeInTheDocument()
+})

@@ -427,13 +427,14 @@ def _quote(row: dict) -> str:
 
 
 def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
-    """[{bhk, from_inr, to_inr}]: the sizes `public` does not show that one site priced (`seen`: every reading that passed the
+    """[{bhk, from_inr, to_inr, all_in}]: the sizes `public` does not show that one site priced (`seen`: every reading that passed the
     checks, kept since 2026-10-31), lowest price to highest over the sites. For areastats.priceidea, which only shows them
     rounded; [] when none or the reading is past KEEP_DAYS."""
     if not prices or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return []
     shown = {r["bhk"] for r in (public(prices, now) or {}).get("rows") or []}
     per: dict = {}
+    inc: dict = {}   # whether the lowest reading of a size is an all-inclusive price
     for r in prices.get("seen") or []:
         if r.get("bhk") in shown or r.get("bhk") in (None, "All homes", "Plot") or not r.get("from_inr"):
             continue
@@ -441,14 +442,28 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
             continue
         lo, hi = per.get(r["bhk"], (None, None))
         top = r.get("to_inr") or r["from_inr"]
+        if lo is None or r["from_inr"] < lo:
+            inc[r["bhk"]] = bool(ALL_IN.search(str(r.get("quote") or "")))
         per[r["bhk"]] = (min(lo or r["from_inr"], r["from_inr"]), max(hi or top, top))
-    return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None} for b, (lo, hi) in per.items()]
+    return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None, "all_in": inc.get(b, False)} for b, (lo, hi) in per.items()]
 
 
-def starts(prices: Optional[dict], now: Optional[datetime] = None) -> dict:
-    """{bhk: starting price} for one project: the published price per size, else one site's (`ideas`). For the area's bands."""
-    out = {r["bhk"]: r["from_inr"] for r in ideas(prices, now)}
-    out.update({r["bhk"]: r["from_inr"] for r in (public(prices, now) or {}).get("rows") or [] if r["bhk"] not in ("All homes", "Plot")})
+TAXES = 0.12            # GST 5% (a home being built) + stamp duty 7%: what a before-taxes price lacks against an all-inclusive one
+
+
+def all_in(inr: int, included: bool) -> int:
+    """A price on the all-inclusive footing: as it is when the site says so, else with GST, stamp duty and registration added
+    (frontend lib/site/allin.ts, at the building rate). Areas' bands and rates compare projects on this one footing: since
+    2026-11-30 most read prices are all-inclusive, and a before-taxes price beside them looked 12% cheaper than it is."""
+    return inr if included else int(round(inr * (1 + TAXES) + min(0.01 * inr, 30_000)))
+
+
+def starts(prices: Optional[dict], now: Optional[datetime] = None, on_all_in: bool = False) -> dict:
+    """{bhk: starting price} for one project: the published price per size, else one site's (`ideas`). For the area's bands.
+    `on_all_in`: every price on the all-inclusive footing (`all_in`), for bands shown to buyers."""
+    out = {r["bhk"]: all_in(r["from_inr"], r["all_in"]) if on_all_in else r["from_inr"] for r in ideas(prices, now)}
+    out.update({r["bhk"]: all_in(r["from_inr"], r["all_in"]) if on_all_in else r["from_inr"]
+                for r in (public(prices, now) or {}).get("rows") or [] if r["bhk"] not in ("All homes", "Plot")})
     return out
 
 

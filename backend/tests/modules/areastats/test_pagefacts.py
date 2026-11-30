@@ -49,7 +49,8 @@ async def test_the_area_rate_is_the_median_of_three_other_projects_each_counted_
         ("P6", "Tower B", {"cluster_primary": "P2", "prices": priced(("2 BHK", 4_000_000, "2 BHK 1,000 sq ft ₹ 40 L"))}),
         ("P7", "Far Away", {"locality": "baner", "prices": priced(("2 BHK", 4_000_000, "2 BHK 1,000 sq ft ₹ 40 L"))}))
     page = await pages.project_page(db, "our-project", now=NOW)
-    assert page["area_rate"] == {"place": "Wagholi", "per_sqft": 8000, "projects": 3}
+    # all inclusive since 2026-11-30: these before-taxes rates carry GST and stamp duty (x1.12), so 8,000 reads 8,960
+    assert page["area_rate"] == {"place": "Wagholi", "per_sqft": 8960, "projects": 3}
     assert page["prices"]["rows"][0]["per_sqft"] == 20000
 
 
@@ -59,7 +60,7 @@ async def test_the_area_rate_uses_the_pune_place_when_the_record_has_one():
     db = await seeded(("P1", "Our Project", place), *[(f"P{i}", f"Peer {i}", {**place, **rate(6_000_000 + i * 100_000)})
                                                       for i in (2, 3, 4)])
     page = await pages.project_page(db, "our-project", now=NOW)
-    assert page["area_rate"] == {"place": "Ravet", "per_sqft": 6300, "projects": 3}
+    assert page["area_rate"] == {"place": "Ravet", "per_sqft": 7056, "projects": 3}   # 6,300 before taxes, all inclusive
 
 
 async def test_no_area_rate_from_fewer_than_three_other_projects():
@@ -72,7 +73,7 @@ async def test_no_area_rate_from_fewer_than_three_other_projects():
 def test_area_rate_needs_a_place():
     shown = {"rows": [{"per_sqft": 8000}]}
     assert pagefacts.area_rate(None, [shown] * 3) is None
-    assert pagefacts.area_rate("Wagholi", [shown] * 3) == {"place": "Wagholi", "per_sqft": 8000, "projects": 3}
+    assert pagefacts.area_rate("Wagholi", [shown] * 3) == {"place": "Wagholi", "per_sqft": 8960, "projects": 3}   # 8,000 + taxes
 
 
 # ---- sales -------------------------------------------------------------------------------------------------------------

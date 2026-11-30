@@ -25,9 +25,13 @@ COUNTS = {"towers": "towers", "homes_total": "units_total"}
 FLOORS_LOW = 0.8
 
 
+ALL_IN_RATE = 1.12   # a before-taxes rate with GST (5%) and stamp duty (7%): prices.TAXES; registration is too small per sq ft
+
+
 def rate_of(shown: Optional[dict]) -> Optional[float]:
-    """One project's ₹ per sq ft: the median of its published sizes that state one (prices.public rows' per_sqft)."""
-    rates = [r["per_sqft"] for r in (shown or {}).get("rows") or [] if r.get("per_sqft")]
+    """One project's ₹ per sq ft, all inclusive: the median of its published sizes that state one (prices.public rows'
+    per_sqft), a before-taxes rate raised by the taxes, so an area's rate sets projects side by side on one footing."""
+    rates = [r["per_sqft"] * (1 if r.get("all_in") else ALL_IN_RATE) for r in (shown or {}).get("rows") or [] if r.get("per_sqft")]
     return median(rates) if rates else None
 
 

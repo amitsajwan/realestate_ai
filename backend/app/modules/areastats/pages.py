@@ -1341,10 +1341,12 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     mine = doc.get("cluster_primary") or doc["_id"]
     area_docs = ix.by_area.get((field, doc[field]), []) if field else []
     others = [d for d in area_docs if not d.get("cluster_primary") and d["_id"] != mine and d.get("prices")]
-    area_bands = priceidea.area_bands(starts(d.get("prices"), now) for d in others if not is_old(d, (now or datetime.now(timezone.utc)).date()))
+    selling = [d for d in others if not is_old(d, (now or datetime.now(timezone.utc)).date())]
+    # the bands buyers read are on one footing, all inclusive (prices.all_in); the floor below keeps the prices as read
+    area_bands = priceidea.area_bands(starts(d.get("prices"), now, on_all_in=True) for d in selling)
     # an overall price far under the area's cheapest homes is a studio's, an office's or a booking amount (VJ IndiLife's "35 Lacs*
     # Onwards", headed "Studio Apartments, Office Space" on the site, read as "Homes from ₹35 L", 2026-11-03)
-    floor = priceidea.overall_floor(area_bands)
+    floor = priceidea.overall_floor(priceidea.area_bands(starts(d.get("prices"), now) for d in selling))
     out["prices"] = homes_only(prices_public(group.get("prices"), now), floor)
     # the compare list: each other project's lowest published price and the sizes it is priced for
     for row, s in zip(out["same_area"], similar):

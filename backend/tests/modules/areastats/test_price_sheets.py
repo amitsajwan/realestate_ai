@@ -112,3 +112,21 @@ def test_a_price_line_that_says_the_taxes_are_in_it_is_all_inclusive():
         assert prices.ALL_IN.search(q), q
     for q in ("3 BHK ₹1.2 Cr onwards", "₹95 L + charges", "install in 2 BHK"):
         assert not prices.ALL_IN.search(q), q
+
+
+def test_an_areas_bands_and_rate_set_every_project_on_the_all_inclusive_footing():
+    """Bibwewadi (2026-11-30): its band mixed all-inclusive sheets with before-taxes prices, which looked 12% cheaper."""
+    from app.modules.areastats import pagefacts
+    sheet = {"at": NOW, "rows": [{"bhk": "3 BHK", "from_inr": 19_900_000, "official": False, "all_in": True,
+                                  "sources": [{"site": "s", "url": "u", "official": False, "quote": "• 1101 sq. ft. – ₹1.99 Cr (all-inclusive)"}]}]}
+    base = {"at": NOW, "rows": [{"bhk": "3 BHK", "from_inr": 17_000_000, "official": True,
+                                 "sources": [{"site": "b", "url": "u", "official": True, "quote": "3 BHK 1101 sq ft ₹1.70 Cr onwards"}]}]}
+    assert prices.starts(sheet, NOW, on_all_in=True) == {"3 BHK": 19_900_000}
+    assert prices.starts(base, NOW, on_all_in=True) == {"3 BHK": 17_000_000 + 2_040_000 + 30_000}
+    assert prices.starts(base, NOW) == {"3 BHK": 17_000_000}                  # the floor check keeps prices as read
+    seen = {"at": NOW, "rows": [], "seen": [{"bhk": "2 BHK", "from_inr": 9_000_000, "quote": "2 BHK 760 sq ft 90 L All In"}]}
+    assert prices.ideas(seen, NOW) == [{"bhk": "2 BHK", "from_inr": 9_000_000, "to_inr": None, "all_in": True}]
+    assert prices.starts(seen, NOW, on_all_in=True) == {"2 BHK": 9_000_000}
+    shown = prices.public(base, NOW)
+    assert pagefacts.rate_of(shown) == round(17_000_000 / 1101) * 1.12
+    assert pagefacts.rate_of(prices.public(sheet, NOW)) == round(19_900_000 / 1101)

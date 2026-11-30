@@ -735,10 +735,12 @@ export function askedSource(a: { official: boolean; on: string | null }): string
 /** The asked prices we publish (backend areastats/prices.py) in words: per home size, the lowest price, whether the builder's site gives it. Null when none.
  *  `bhks` names only the rows that are a BHK size ("3, 4 BHK"); an "All homes" or "Plot" row is not one, so `bhks` is "" when no
  *  row is (a page once read "All homes BHK from ₹1.99 Cr"). A row's `text` reads "2 BHK: ₹69 L to ₹80 L", or "Homes from ₹1.99 Cr". */
-export function askedPrices(p: Pick<RegisterProject, 'prices'>): { rows: { bhk: string; range: string; text: string }[]; from: string; bhks: string; official: boolean; on: string | null } | null {
+export function askedPrices(p: Pick<RegisterProject, 'prices'>): { rows: { bhk: string; range: string; text: string }[]; from: string; bhks: string; official: boolean; on: string | null; allIn?: boolean } | null {
   const rows = (p.prices?.rows ?? []).filter((r) => r.from_inr > 0)
   if (!rows.length) return null
   const lowest = Math.min(...rows.map((r) => r.from_inr))
+  // the hero's "from" price says all in when that price is an all-inclusive one (2026-11-30)
+  const allIn = !!rows.find((r) => r.from_inr === lowest)?.all_in
   const sized = Array.from(new Set(rows.map((r) => BHK_ROW.exec(r.bhk.trim())?.[1]).filter(Boolean)))
   return {
     rows: rows.map((r) => {
@@ -749,6 +751,7 @@ export function askedPrices(p: Pick<RegisterProject, 'prices'>): { rows: { bhk: 
     bhks: sized.length ? sized.join(', ') + ' BHK' : '',
     official: rows.some((r) => r.sources.some((s) => s.url)),
     on: p.prices?.read_at ?? null,
+    ...(allIn ? { allIn: true } : {}),
   }
 }
 

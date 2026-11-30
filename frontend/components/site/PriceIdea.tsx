@@ -17,15 +17,15 @@ export function UsualBands({ place, rows, testId = 'usual-bands' }: { place: str
   if (!rows.length) return null
   return (
     <div className="rounded-2xl bg-slate-50 p-4" data-testid={testId}>
-      <p className="text-sm font-semibold text-slate-700">What new homes in {place} usually ask</p>
+      <p className="text-sm font-semibold text-slate-700">What new homes in {place} usually ask, all inclusive</p>
       <ul className="mt-2 grid list-none gap-1 p-0 text-sm text-slate-800 sm:grid-cols-2">
         {rows.map((r) => (
           <li key={r.bhk}><span className="font-semibold">{r.bhk}</span> {bandText(r)} <span className="text-slate-600">({r.projects} projects)</span></li>
         ))}
       </ul>
       <p className="mt-2 text-xs text-slate-600">
-        Our own guide: the middle half of the starting prices we have read for projects being sold in {place}, rounded. Use it to
-        judge an offer, not as a price.
+        Our own guide: the middle half of the starting prices we have read for projects being sold in {place}, rounded, with GST,
+        stamp duty and registration in (added where a site quoted a price before taxes). Use it to judge an offer, not as a price.
       </p>
     </div>
   )

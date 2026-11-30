@@ -327,8 +327,12 @@ MahaRERA publishes no prices at all (carpet areas, bookings and dates only), so 
      the rates above; none past the completion date or for a shop, where the GST is unknown);
    - own cash and the EMI, in the offer box and the hero, are on the agreement value inside the price, since banks lend on that;
    - the chat says the sheet is all-inclusive when it quotes it.
-   All 50 House Deal listings were marked on 2026-11-30. Not done: price comparisons between projects (neighbours' "starts ₹20
-   L lower", Top lists, the finder's budget) still set an all-in price beside base prices.
+   All 50 House Deal listings were marked on 2026-11-30. The same day a property site's price sheets (areastats.sheets), all
+   inclusive, priced 400+ records, and any site price whose line says "All in" is shown as all-inclusive (`all_in` on the row).
+   One footing for comparing: an area's usual bands ("What new homes in <place> usually ask, all inclusive") and its average
+   ₹/sq ft add GST and stamp duty (`prices.all_in`, x1.12 + registration) to a before-taxes price, so the two kinds sit side
+   by side (Bibwewadi's band mixed them). The EMI on a page's lowest price, and the hero's, are on the agreement value inside an
+   all-inclusive price. Not done: the compare list, Top lists and budget lists still order each project by its own quoted price.
 4. TARGET: registered sale prices (IGR Index-II) beside the asking price. The free e-Search is one search at a time behind a
    captcha and is not to be scraped; it needs a licensed Index-II data feed (owner to decide).
 

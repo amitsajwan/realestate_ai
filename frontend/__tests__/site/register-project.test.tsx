@@ -420,7 +420,7 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     // the kind of source, never a site's name (owner 2026-10-30: no portals or builder domains printed on our pages)
     expect(rows[0]).toHaveTextContent("As listed on the builder's site, 20 Oct 2026")
     expect(rows[0]).not.toHaveTextContent('parkeden.example')
-    expect(screen.getByTestId('area-rate')).toHaveTextContent('Kharadi average ₹12,400/sq ft across 14 projects')
+    expect(screen.getByTestId('area-rate')).toHaveTextContent('Kharadi average ₹12,400/sq ft, all inclusive, across 14 projects')
     expect(screen.getByTestId('ask-offer')).toHaveTextContent('Ask for the current offer')
     expect(screen.getByTestId('ask-offer')).toHaveAttribute('href', '#enquire')
   })

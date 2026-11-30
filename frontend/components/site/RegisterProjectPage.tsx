@@ -245,7 +245,7 @@ function Hero({ p, price, photo, linkless = false, closed = false, callback, emi
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = price ?? askedPrices(p)
   if (asked?.bhks) stats.push({ id: 'chip-bhk', label: 'Homes', value: asked.bhks })
-  if (asked) stats.push({ id: 'chip-price', label: price?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
+  if (asked) stats.push({ id: 'chip-price', label: asked?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
   // the whole project's possession and homes (one registration's only when the page is one registration's)
   const possession = possessionOf(p)
@@ -412,16 +412,20 @@ function PriceHelp({ help }: { help: PriceHelpText | null }) {
 
 /** The example EMI on the lowest published price, worked out as the agent's offer card does (lib/site/upfront emiFor). Homes only:
  *  shops and offices are bought with other loans. */
-function PublishedEmi({ p }: { p: RegisterProject }) {
+function PublishedEmi({ p, stage }: { p: RegisterProject; stage: Stage }) {
   if (p.homes === false) return null
-  const lows = (p.prices?.rows ?? []).map((r) => r.from_inr).filter((v) => v > 0)
-  const e = lows.length ? emiFor(Math.min(...lows)) : null
+  const rows = (p.prices?.rows ?? []).filter((r) => r.from_inr > 0)
+  if (!rows.length) return null
+  const low = rows.reduce((a, r) => (r.from_inr < a.from_inr ? r : a))
+  // an all-inclusive price holds the taxes: the bank lends on the agreement value inside it (2026-11-30)
+  const base = low.all_in ? insideAllIn(low.from_inr, stage, low.sqft)?.lines[0].amount ?? null : low.from_inr
+  const e = base ? emiFor(base) : null
   if (!e) return null
   return (
     <p className="text-sm text-slate-800" data-testid="published-emi">
       EMI on the lowest price, as an example: about <strong>{formatPrice(e.emi)} a month</strong>
       <span className="mt-1 block text-xs text-slate-600">
-        On a {formatPrice(e.loan)} loan (80% of {formatPrice(Math.min(...lows))}) at {e.rate}% for {e.years} years. Ask your bank for its rate.
+        On a {formatPrice(e.loan)} loan (80% of {low.all_in ? `about ${formatPrice(base!)}, the agreement value inside ${formatPrice(low.from_inr)}` : formatPrice(low.from_inr)}) at {e.rate}% for {e.years} years. Ask your bank for its rate.
       </span>
     </p>
   )
@@ -445,13 +449,13 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
       <div className="mt-3 space-y-4">
         {offer && <OfferBox o={offer} numbers={numbers} stage={stage} />}
         {!priced && <PriceBox prices={p.prices} stage={stage} />}
-        {!offer && rows && <PublishedEmi p={p} />}
+        {!offer && rows && <PublishedEmi p={p} stage={stage} />}
         {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
         {idea && <PriceIdea idea={idea} shown={shown} />}
         {rate && (
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-800" data-testid="area-rate">
-            <span className="font-semibold">{rate.place} average {perSqft(rate.per_sqft)}</span> across {rate.projects} projects
-            <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}.</span>
+            <span className="font-semibold">{rate.place} average {perSqft(rate.per_sqft)}</span>, all inclusive, across {rate.projects} projects
+            <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}, with GST, stamp duty and registration in.</span>
           </p>
         )}
         <PriceHelp help={help} />
@@ -1036,7 +1040,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // the lowest price the page quotes: the hero's example EMI and the neighbours' "starts ₹20 L lower" are both from it
   const myLow = lowestPriceInr(p, price)
   // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
-  const heroBase = offer?.all_in && myLow ? insideAllIn(myLow, stage, null, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
+  const lowAllIn = price ? !!offer?.all_in : !!askedPrices(p)?.allIn
+  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, null, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
   const faq = projectFaq(p, nearby, offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read
