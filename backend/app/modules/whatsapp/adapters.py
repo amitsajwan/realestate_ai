@@ -313,7 +313,18 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
     fields, sources = requirement_fields(data)
     text = summary(data)
     existing = await contacts.find_one({"agent_id": agent_id, "phone": phone})
+    if not existing:
+        # a lead this agent passed on is still this buyer: a second lead here split them, and the budget they gave 25 seconds after
+        # the pass never reached the agent who had them (Ravet, 2026-11-30)
+        existing = await contacts.find_one({"passed_by": agent_id, "phone": phone})
     if existing:
+        if existing.get("passed_to") and existing.get("passed_by") == agent_id and fields:
+            before = existing.get("requirement") or {}
+            added = [k for k, v in fields.items() if v not in (None, []) and before.get(k) in (None, [])]
+            if added:
+                await notify(db, existing["passed_to"], "lead_update",
+                             f"The buyer you were passed ({phone}) added on WhatsApp: {summary(data)}",
+                             {"lead_id": existing["_id"]}, now)
         wa = {**(existing.get("whatsapp") or {"opted_out": False}), "wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text,
               "last_inbound_at": now}
         changes = {"last_activity_at": now, "last_message": message[:1000], "whatsapp": wa}
