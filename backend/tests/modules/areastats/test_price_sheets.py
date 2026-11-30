@@ -130,3 +130,40 @@ def test_an_areas_bands_and_rate_set_every_project_on_the_all_inclusive_footing(
     shown = prices.public(base, NOW)
     assert pagefacts.rate_of(shown) == round(17_000_000 / 1101) * 1.12
     assert pagefacts.rate_of(prices.public(sheet, NOW)) == round(19_900_000 / 1101)
+
+
+BW_URL = "https://www.beyondwalls.com/property/pune/pimple-nilakh/yashada-epic-phase-2"
+BW_PAGE = ('<html><head><title>Yashada Epic Phase 2 Price, Floor Plans | BeyondWalls</title></head><body>'
+           '<script>self.__next_f.push([1,"{\\"project\\":{\\"id\\":4683,\\"name\\":\\"Yashada Epic Phase 2\\",\\"slug\\":\\"yashada-epic-phase-2\\",'
+           '\\"towers\\":[{\\"configurations\\":['
+           '{\\"id\\":1,\\"name\\":\\"2 BHK\\",\\"project_id\\":4683,\\"bedrooms\\":2,\\"property_type\\":\\"\\",\\"carpet\\":\\"647\\",\\"final_price\\":\\"8508000\\",\\"quoted_price\\":\\"8508000\\",\\"type\\":\\"bhk\\",\\"is_active\\":true},'
+           '{\\"id\\":2,\\"name\\":\\"2 BHK\\",\\"project_id\\":4683,\\"bedrooms\\":2,\\"property_type\\":\\"\\",\\"carpet\\":\\"855\\",\\"final_price\\":\\"11200000\\",\\"quoted_price\\":\\"11200000\\",\\"type\\":\\"bhk\\",\\"is_active\\":true},'
+           '{\\"id\\":3,\\"name\\":\\"3 BHK\\",\\"project_id\\":4683,\\"bedrooms\\":3,\\"property_type\\":null,\\"carpet\\":\\"980\\",\\"final_price\\":\\"12800000\\",\\"quoted_price\\":\\"12800000\\",\\"type\\":\\"bhk\\",\\"is_active\\":false}]}]},'
+           '\\"nearby\\":{\\"id\\":5000,\\"name\\":\\"Next Door\\",\\"slug\\":\\"next-door\\",\\"configurations\\":['
+           '{\\"id\\":9,\\"name\\":\\"2 BHK\\",\\"project_id\\":5000,\\"bedrooms\\":2,\\"property_type\\":\\"\\",\\"carpet\\":\\"750\\",\\"final_price\\":\\"9996000\\",\\"quoted_price\\":\\"9996000\\",\\"type\\":\\"bhk\\",\\"is_active\\":true}]}"])</script>'
+           '<script type="application/ld+json">{"@type":"FAQPage","mainEntity":[{"@type":"Question","acceptedAnswer":{"@type":"Answer",'
+           '"text":"The MahaRERA number is P52100028322. You can verify it at maharera.maharashtra.gov.in."}}]}</script>'
+           '<p>Nearby: Next Door P52100099999</p></body></html>')
+
+
+def test_a_second_site_is_read_by_its_own_project_and_number_only():
+    s = sheets.parse_bw(BW_PAGE, BW_URL, NOW)
+    assert s["site"] == "beyondwalls.com" and s["name"] == "Yashada Epic Phase 2" and s["regnos"] == ["P52100028322"]
+    assert [(h["bhk"], h["carpet_sqft"], h["price_inr"], h["sold_out"]) for h in s["homes"]] == [
+        ("2 BHK", 647, 8_508_000, False), ("2 BHK", 855, 11_200_000, False), ("3 BHK", 980, 12_800_000, True)]   # not Next Door's
+    rows = sheets.rows(s)
+    assert [(r["bhk"], r["from_inr"], r["to_inr"], r["all_in"]) for r in rows] == [("2 BHK", 8_508_000, 11_200_000, True)]
+    assert rows[0]["sources"][0]["site"] == "beyondwalls.com" and prices.sqft_of(rows[0], rows[0]["sources"][0]["quote"]) == 647
+
+
+async def test_the_first_sites_price_for_a_size_stays_and_the_second_fills_the_others():
+    db = await _db({"_id": "P52100028322"})
+    first = sheets.parse(PAGE.replace("P52100076743", "P52100028322"), URL, NOW)
+    assert await sheets.apply(Store(db), first, NOW) == 1
+    second = sheets.parse_bw(BW_PAGE.replace('\\"is_active\\":false', '\\"is_active\\":true'), BW_URL, NOW)
+    assert await sheets.apply(Store(db), second, NOW) == 0                # both sizes are the first site's: nothing to fill
+    rows = (await db.get_collection("projects").find_one({"_id": "P52100028322"}))["prices"]["rows"]
+    assert [(r["bhk"], r["from_inr"], r["sources"][0]["site"]) for r in rows] == [
+        ("2 BHK", 8_405_000, "housiey.com"), ("3 BHK", 10_200_000, "housiey.com")]
+    only_second = await _db({"_id": "P52100028322"})
+    assert await sheets.apply(Store(only_second), second, NOW) == 1      # a project only the second site prices gets its sheet

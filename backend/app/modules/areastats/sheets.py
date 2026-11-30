@@ -24,7 +24,7 @@ import asyncio
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, NamedTuple, Optional
 
 import httpx
 
@@ -54,6 +54,18 @@ SOLD = re.compile(r"(\d[\d,]*)\s*sqft\s*Sold Out", re.I)
 UPDATED = re.compile(r"Last updated:?\s*([A-Z][a-z]{2,8}\s+\d{1,2},\s*\d{4})")
 NAME = re.compile(r'"@type"\s*:\s*"RealEstateListing"\s*,\s*"name"\s*:\s*"([^"]{2,120})"')
 LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
+
+# beyondwalls.com (2026-11-30): ~1,900 Pune project pages, each with the project's MahaRERA number in its FAQ and its flats as
+# data ({"name": "2 BHK", "carpet": "855", "final_price": "11200000", "is_active": true}), priced "Total Price = Agreement Price
+# + SDR + GST": all-inclusive. Checked against the first site on 55 sizes of 40 projects both list: median the same, 47 within
+# 3%, all within 10%. 62 of 102 pages read were projects the first site does not list.
+BW_SITE = "beyondwalls.com"
+BW_SITEMAP = "https://www.beyondwalls.com/sitemap_project_pune.xml"
+BW_OWN = re.compile(r"The MahaRERA numbers? (?:is|are) ([^.]{11,200})\.")
+BW_CONF = re.compile(r'\{"id":\d+,"name":"([^"]{1,40})","project_id":(\d+),"bedrooms":[^,]*,"property_type":[^,]*,"carpet":"(\d+)",'
+                     r'"final_price":"(\d+)","quoted_price":"\d*","type":"bhk","is_active":(true|false)\}')
+BW_NAME = re.compile(r"<title>\s*([^<|]{2,120}?)\s*(?:Price|for Sale|\||-\s*BeyondWalls|</title>)", re.I)
+BW_SIZE = re.compile(r"([\d.]+)\s*(BHK|RK)\b", re.I)
 
 
 def enabled() -> bool:
@@ -111,6 +123,51 @@ def parse(raw: str, url: str, now: datetime) -> dict:
             "page_updated": _day(updated.group(1)) if updated else None, "read_at": now}
 
 
+def parse_bw(raw: str, url: str, now: datetime) -> dict:
+    """A beyondwalls.com project page's sheet, in parse's shape. The MahaRERA number(s) from the page's own FAQ answer ("The
+    MahaRERA number is P52100028322"), never the other numbers on the page (nearby projects); its flats from the page's data,
+    only those of the project whose slug is the page address's (no flats when it cannot be told). A flat no longer offered
+    (is_active false) counts as sold out."""
+    t = (raw or "").replace('\\"', '"')
+    own = BW_OWN.search(t)
+    confs = BW_CONF.findall(t)
+    # the page's own project: the one whose slug is the address's last part ({"id":4683,"name":...,"slug":"yashada-epic-phase-2"});
+    # nearby projects on the page carry flats too, so the most flats is not the page's (a Pimple Nilakh page read its neighbour's)
+    own_id = re.search(r'"id":(\d+),"name":"[^"]{1,160}","slug":"' + re.escape(url.rstrip("/").rsplit("/", 1)[-1]) + '"', t)
+    pid = own_id.group(1) if own_id else None
+    homes, seen = [], set()
+    for name, project, carpet, price, active in confs:
+        m = BW_SIZE.search(name)
+        size = _size(m.group(1), m.group(2)) if m else None
+        sqft, inr = int(carpet), int(price)
+        if project != pid or not size or not sqft or (size, sqft, inr) in seen or not prices.MIN_INR <= inr <= prices.MAX_INR:
+            continue
+        if not prices.RATE_PER_SQFT[0] <= inr / sqft <= prices.RATE_PER_SQFT[1]:
+            continue
+        seen.add((size, sqft, inr))
+        shown = f"{inr / 1e7:.2f} Cr" if inr >= 10_000_000 else f"{inr / 1e5:.2f} Lakh"
+        homes.append({"bhk": size, "label": " ".join(name.split()), "carpet_sqft": sqft, "price_inr": inr, "sold_out": active != "true",
+                      "quote": f"{name} {sqft} sq.ft. ₹ {shown} (Total Price = Agreement Price + SDR + GST)"})
+    title = BW_NAME.search(t)
+    return {"_id": url, "site": BW_SITE, "name": " ".join(title.group(1).split()) if title else None,
+            "regnos": list(dict.fromkeys(REGNO.findall(own.group(1)))) if own else [], "homes": homes,
+            "page_updated": None, "read_at": now}
+
+
+class Site(NamedTuple):
+    """A price-sheet site: its Pune list, which addresses on it are project pages, the list's mark and its page reader. The
+    first one leads: a size both price keeps the first one's (it dates its pages and marks sold-out flats)."""
+    name: str
+    sitemap: str
+    mark: str
+    project_page: Callable[[str], bool]
+    parse: Callable[[str, str, datetime], dict]
+
+
+SITES = (Site(SITE, SITEMAP, MARK_ID, lambda u: "/projects/" in u, parse),
+         Site(BW_SITE, BW_SITEMAP, MARK_ID + ":" + BW_SITE, lambda u: "/property/pune/" in u, parse_bw))
+
+
 def rows(sheet: dict) -> List[dict]:
     """The sheet as `prices` rows: per size the lowest and highest price of the homes not sold out, the line of the lowest as
     the quote (prices.public reads the size from it). [] when nothing is left to buy."""
@@ -126,7 +183,7 @@ def rows(sheet: dict) -> List[dict]:
         low, high = hs[0], hs[-1]
         out.append({"bhk": size, "from_inr": low["price_inr"], "to_inr": high["price_inr"] if high["price_inr"] > low["price_inr"] else None,
                     "official": False, "all_in": True, "sheet": sheet["read_at"],
-                    "sources": [{"site": SITE, "url": sheet["_id"], "official": False, "quote": low["quote"]}]})
+                    "sources": [{"site": sheet.get("site") or SITE, "url": sheet["_id"], "official": False, "quote": low["quote"]}]})
     return out
 
 
@@ -145,7 +202,14 @@ async def apply(store: Store, sheet: dict, now: datetime) -> int:
         done.add(doc["_id"])
         old = doc.get("prices") or {}
         kept = (old.get("rows") or []) if prices.fresh(old.get("at"), now) else []
-        merged = prices.overlay(kept, new)
+        mine = new
+        if (sheet.get("site") or SITE) != SITES[0].name:
+            # the first site's fresh price for a size stays: this one fills the sizes it lacks
+            first = {r["bhk"] for r in kept if r.get("sheet") and (r.get("sources") or [{}])[0].get("site") == SITES[0].name}
+            mine = [r for r in new if r["bhk"] not in first]
+            if not mine:
+                continue
+        merged = prices.overlay(kept, mine)
         fields = {"prices": {**old, "at": now, "name": old.get("name") or sheet.get("name"), "rows": merged,
                              "read": old.get("read") or [], "seen": old.get("seen") or []},
                   **prices.history(doc, merged, now)}
@@ -154,10 +218,10 @@ async def apply(store: Store, sheet: dict, now: datetime) -> int:
     return changed
 
 
-async def read_list(fetch_xml: Optional[Fetch] = None) -> List[str]:
+async def read_list(fetch_xml: Optional[Fetch] = None, site: Site = SITES[0]) -> List[str]:
     """The site's Pune project pages, from its sitemap."""
-    raw = await (fetch_xml or _fetch_xml)(SITEMAP)
-    return [u for u in LOC.findall(raw or "") if "/projects/" in u]
+    raw = await (fetch_xml or _fetch_xml)(site.sitemap)
+    return [u for u in LOC.findall(raw or "") if site.project_page(u)]
 
 
 async def _fetch_xml(url: str) -> Optional[str]:
@@ -173,19 +237,29 @@ async def _fetch_xml(url: str) -> Optional[str]:
 
 
 async def cycle(db, now: datetime, fetch: Optional[Fetch] = None, fetch_xml: Optional[Fetch] = None,
-                limit: int = PER_CYCLE) -> dict:
-    """One turn: the list when a day old, then up to `limit` pages due (never read first, then the oldest), each kept and
-    applied. A page that cannot be read is tried again next turn after the others."""
+                limit: int = PER_CYCLE, sites: tuple = SITES) -> dict:
+    """One turn per site, the first site first (webfacts keeps the polite gap per site)."""
+    out = {"list": 0, "due": 0, "read": 0, "priced": 0, "applied": 0, "failed": 0}
+    for site in sites:
+        got = await site_cycle(db, now, site, fetch, fetch_xml, limit)
+        out = {k: out[k] + got[k] for k in out}
+    return out
+
+
+async def site_cycle(db, now: datetime, site: Site, fetch: Optional[Fetch] = None, fetch_xml: Optional[Fetch] = None,
+                     limit: int = PER_CYCLE) -> dict:
+    """One site's turn: its list when a day old, then up to `limit` pages due (never read first, then the oldest), each kept
+    and applied. A page that cannot be read is tried again next turn after the others."""
     col = db.get_collection(COLLECTION)
     store = Store(db)
-    mark = await col.find_one({"_id": MARK_ID}) or {}
+    mark = await col.find_one({"_id": site.mark}) or {}
     urls = mark.get("urls") or []
     at = mark.get("at")
     if not urls or not isinstance(at, datetime) or now - _aware(at) >= timedelta(days=SITEMAP_DAYS):
-        got = await read_list(fetch_xml)
+        got = await read_list(fetch_xml, site)
         if got:
             urls = got
-            await col.update_one({"_id": MARK_ID}, {"$set": {"urls": urls, "at": now}}, upsert=True)
+            await col.update_one({"_id": site.mark}, {"$set": {"urls": urls, "at": now}}, upsert=True)
     read_at = {d["_id"]: d.get("read_at") async for d in col.find({"_id": {"$in": urls}}, {"read_at": 1})}
     due_before = now - timedelta(days=REFRESH_DAYS)
     due = [u for u in urls if not isinstance(read_at.get(u), datetime) or _aware(read_at[u]) < due_before]
@@ -198,7 +272,7 @@ async def cycle(db, now: datetime, fetch: Optional[Fetch] = None, fetch_xml: Opt
             out["failed"] += 1
             await col.update_one({"_id": url}, {"$set": {"failed_at": now}}, upsert=True)
             continue
-        sheet = parse(raw, url, now)
+        sheet = site.parse(raw, url, now)
         await col.update_one({"_id": url}, {"$set": {k: v for k, v in sheet.items() if k != "_id"}, "$unset": {"failed_at": ""}},
                              upsert=True)
         out["read"] += 1
