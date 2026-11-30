@@ -364,6 +364,20 @@ async def mark_lead_opt_out(db, contact_id: Optional[str], opted_out: bool, now:
     await contacts.update_one({"_id": contact_id}, {"$set": changes})
 
 
+async def record_checkin(db, contact_id: str, answer: str, now: datetime) -> Optional[dict]:
+    """The buyer's answer to the week's check-in (whatsapp/checkin.py) on their lead: 'not_reached' makes the lead due today. Returns
+    the lead, or None when it is gone."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": contact_id})
+    if not doc:
+        return None
+    changes = {"checkin_answer": answer, "checkin_answered_at": now, "last_activity_at": now}
+    if answer == "not_reached":
+        changes["follow_up_due_at"] = now
+    await contacts.update_one({"_id": contact_id}, {"$set": changes})
+    return {**doc, **changes}
+
+
 # ---- notifications ------------------------------------------------------------------------------------------------
 async def notify(db, agent_id: str, kind: str, text: str, ref: dict, now: datetime) -> None:
     from app.modules.notifications.service import notify as _notify

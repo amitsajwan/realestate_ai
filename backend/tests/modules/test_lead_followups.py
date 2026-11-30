@@ -199,3 +199,68 @@ async def test_a_chat_lead_with_no_name_gets_the_project_template_without_a_plac
     assert await followups.auto_followups(db, await project_inbox(db, wa), "A", NOW) == 1
     [(name, params, text)] = wa.names
     assert name == "project_enquiry_v2" and params[:2] == ["Sir", "96 Arrcade, Kharadi"] and "Website" not in text
+
+
+# ---- the week's check-in (owner 2026-11-30: "a humble query, see if they are still interested") ------------------------------
+class NotApprovedWhatsApp(FakeWhatsApp):
+    """Meta's answer while the template is still under review."""
+    def __init__(self):
+        super().__init__()
+        self.tries = 0
+
+    async def send_template(self, conv, name, lang, params, text, now):
+        self.tries += 1
+        return {"_id": "m0", "status": "failed", "error": "WhatsApp API error 132001: (#132001) Template name does not exist in the translation"}
+
+
+@pytest.fixture(autouse=True)
+def _approved(monkeypatch):
+    monkeypatch.setattr(followups, "_not_approved_until", None)
+
+
+async def test_the_week_check_in_goes_once_to_the_owner_s_week_old_leads_and_those_he_passed():
+    db = await setup(lead("asha", ago=timedelta(days=8)),
+                     lead("passed", phone="+919000000001", ago=timedelta(days=9), agent_id="B", passed_by="A", stage="contacted"),
+                     lead("fresh", phone="+919000000002", ago=timedelta(days=2)),
+                     lead("old", phone="+919000000003", ago=timedelta(days=40)),
+                     lead("won", phone="+919000000004", ago=timedelta(days=8), stage="won"),
+                     lead("others", phone="+919000000005", ago=timedelta(days=8), agent_id="C"),
+                     lead("withdrew", phone="+919000000006", ago=timedelta(days=8), consent={"given_at": NOW, "withdrawn_at": NOW}))
+    wa = FakeWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: NOW)
+    assert await followups.checkins(db, inbox, "A", NOW) == 2
+    assert sorted(wa.sent) == ["919000000001", "919730369091"]
+    asha = await db.get_collection("contacts").find_one({"_id": "asha"})
+    assert asha["checkin_at"] == NOW and asha["checkin_status"] == "sent" and asha["stage"] == "new"   # asking is not a stage
+    record = await db.get_collection("whatsapp_messages").find_one({"checkin_lead": "asha"})
+    assert record["about"] == "a home in Pune" and record["sent_by"] == "auto"
+    conv = await db.get_collection("whatsapp_conversations").find_one({"wa_id": "919730369091"})
+    assert conv["messages"][-1]["text"].startswith(f"Namaste Asha ji, this is Avasetu. On {(NOW - timedelta(days=8)).day} October you asked us about a home in Pune.")
+    wa.sent.clear()
+    assert await followups.checkins(db, inbox, "A", NOW + timedelta(days=1)) == 0 and wa.sent == []
+
+
+async def test_a_buyer_who_wrote_to_us_lately_or_was_asked_already_is_not_asked():
+    db = await setup(lead("asha", ago=timedelta(days=8)), lead("again", ago=timedelta(days=10)))   # one buyer, two enquiries
+    await db.get_collection("whatsapp_conversations").insert_one({"_id": "P:919000000009", "wa_id": "919000000009", "last_inbound_at": NOW - timedelta(days=1)})
+    await db.get_collection("contacts").insert_one(lead("talking", phone="+919000000009", ago=timedelta(days=8)))
+    wa = FakeWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: NOW)
+    assert await followups.checkins(db, inbox, "A", NOW) == 1
+    assert wa.sent == ["919730369091"]
+    talking = await db.get_collection("contacts").find_one({"_id": "talking"})
+    assert talking["checkin_status"] == "skipped" and talking["checkin_error"] == "wrote to us lately"
+
+
+async def test_until_meta_approves_the_template_the_leads_wait_and_no_send_is_tried_for_an_hour():
+    db = await setup(lead("asha", ago=timedelta(days=8)), lead("ravi", phone="+919000000001", ago=timedelta(days=8)))
+    wa = NotApprovedWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: NOW)
+    assert await followups.checkins(db, inbox, "A", NOW) == 0
+    assert wa.tries == 1
+    assert "checkin_at" not in await db.get_collection("contacts").find_one({"_id": "asha"})
+    assert await db.get_collection("whatsapp_messages").find_one({"checkin_lead": "asha"}) is None
+    await followups.checkins(db, inbox, "A", NOW + timedelta(minutes=10))
+    assert wa.tries == 1
+    await followups.checkins(db, inbox, "A", NOW + timedelta(minutes=61))
+    assert wa.tries == 2

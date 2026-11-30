@@ -28,6 +28,7 @@ from urllib.parse import quote
 from app.core import brand
 from app.modules.areastats import pages as project_pages
 from app.modules.listings import freshness_of
+from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
 
 from . import handover
@@ -50,6 +51,7 @@ COMMENT_CHANNEL = {"facebook": "facebook_comment", "instagram": "instagram_comme
 COMMENT_TROUBLE = ("capped", "failed")   # the bot could not answer: a person should
 AGENT_FIT_VERSION = "agent-fit-v1"
 TEMPLATE_GAP = timedelta(hours=24)
+CHECKIN_QUIET = timedelta(days=3)   # a buyer who wrote to us this lately is in touch: no check-in
 FOLLOWUP_OLD = "enquiry_followup_v1"       # approved UTILITY template on our WABA; each body below must match Meta's copy
 FOLLOWUP_OLD_BODY = ("Namaste {} ji, this is Avasetu. You asked about a {} in Pune ({}). Thank you!\n\n"
                      "To shortlist the right homes, could you tell us:\n"
@@ -375,6 +377,47 @@ class InboxService:
             await self.c("contacts").update_one({"_id": lead_id, "agent_id": agent_id, "stage": "new"}, {"$set": {
                 "stage": "contacted", "contacted_at": now, "follow_up_due_at": now + timedelta(days=2), "last_activity_at": now}})
         return {"id": tid, "sent": True}
+
+    # ---- the week's check-in (whatsapp/checkin.py; sent by followups.checkins) -------------------------------------------
+    async def checkin(self, lead: dict) -> dict:
+        """The check-in template to one lead from our number: {status: sent | dry_run | failed | skipped, why}. Skipped when they
+        replied STOP or wrote to us lately (they are in touch: no need to ask). The template's record carries the lead and what
+        they asked about, so a tap on its buttons is answered as a check-in (whatsapp/service.py)."""
+        digits = _wa_digits(lead.get("phone"))
+        if not digits:
+            return {"status": "skipped", "why": "no Indian mobile"}
+        if self.whatsapp is None or not self.whatsapp.cfg.phone_number_id:
+            raise InboxError("WhatsApp is not connected", 503)
+        now = self.now()
+        pid = str(self.whatsapp.cfg.phone_number_id)
+        cid = f"{pid}:{digits}"
+        conv = await self.c("whatsapp_conversations").find_one({"_id": cid})
+        if conv and conv.get("opted_out"):
+            return {"status": "skipped", "why": "replied STOP"}
+        if conv and conv.get("last_inbound_at") and now - conv["last_inbound_at"] < CHECKIN_QUIET:
+            return {"status": "skipped", "why": "wrote to us lately"}
+        if conv and conv.get("checkin_sent_at"):   # one buyer, two enquiries: asked once
+            return {"status": "skipped", "why": "asked already"}
+        if not conv:
+            name = (lead.get("name") or "").strip()[:60]
+            from app.modules.whatsapp import adapters
+            conv = {"_id": cid, "wa_id": digits, "phone_number_id": pid, "agent_id": lead.get("passed_by") or lead.get("agent_id"),
+                    "routed_by": "lead_checkin", "name": name, "data": adapters.new_chat_state("+" + digits, name or None), "messages": [],
+                    "created_at": now, "opted_out": False, "notice_sent_at": None, "lead_id": lead["_id"], "context": None, "language": None,
+                    "needs_human_notified": False, "replies": []}
+            await self.c("whatsapp_conversations").insert_one(conv)
+        project = await self.project_of(lead)
+        about = project_params(lead, project)[1] if project else asked_params(lead, conv)[1]
+        params = [_first_name(lead), _day_month(lead.get("created_at") or now), about]
+        text = wa_checkin.BODY.format(*params)
+        rec = await self.whatsapp.send_template(conv, wa_checkin.TEMPLATE, "en", params, text, now)
+        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": "auto", "checkin_lead": lead["_id"], "about": about}})
+        if rec["status"] not in ("sent", "dry_run"):
+            return {"status": "failed", "why": rec.get("error") or rec["status"], "record": rec["_id"]}
+        msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": "auto", "text": text, "ts": now, "status": rec["status"]}]
+        await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": {
+            "messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead["_id"], "template_sent_at": now, "checkin_sent_at": now, "updated_at": now}})
+        return {"status": rec["status"], "why": None}
 
     # ---- a lead's conversations (the lead page shows them) -----------------------------------------------------------
     async def for_lead(self, agent_id: str, lead_id: str) -> List[dict]:
@@ -808,6 +851,11 @@ def project_params(lead: dict, project: dict) -> List[str]:
     where = f", {project['area']}" if project.get("area") else ""
     want = PROJECT_WANT.get(handover.ask_of(lead.get("message"))["want"] or "", "the price sheet and floor plans")
     return [_first_name(lead), re.sub(r"\s+", " ", f"{project['name']}{where}").strip()[:100], want]
+
+
+def _day_month(d: datetime) -> str:
+    """'18 November': the check-in's {{2}}, the day they asked."""
+    return f"{d.day} {d.strftime('%B')}"
 
 
 def asked_params(lead: dict, conv: dict) -> List[str]:

@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from . import adapters, alerts, lang as L
+from . import adapters, alerts, checkin, lang as L
 from .brain import ChatBrain
 from .config import WhatsAppConfig
 from .graph import WhatsAppGraphError
@@ -161,9 +161,10 @@ class WhatsAppService(ChatBrain):
         mtype = msg.get("type") or "unknown"
         text = self._text_of(msg).strip()[:MAX_TEXT]
         sent_at = _ts(msg.get("timestamp")) or now
+        asked = None
         if mtype == "button":   # a tap on a template's button: say which listing it answers
             asked = await self.messages.find_one({"_id": str((msg.get("context") or {}).get("id") or "")})
-            if asked and asked.get("about"):
+            if asked and asked.get("about") and not asked.get("checkin_lead"):
                 text = f"{text} ({asked['about']})"
 
         cid = f"{pid}:{wa_id}"
@@ -208,6 +209,10 @@ class WhatsAppService(ChatBrain):
                                       f"{who} claimed the free trial on WhatsApp" + ("" if status == "issued" else " (today's trials are full, request saved)"),
                                       {"conversation_id": cid, "screen": "/studio/agents?tab=signedup"}, now)
             return await self._finish(conv, mid, reply, "trial", now, text, mtype)
+        if asked and asked.get("checkin_lead"):   # an answer to the week's check-in (checkin.py): recorded even while a person answers here
+            reply = await checkin.answer(self.db, conv, asked, text, lang, self.cfg.owner_agent_id, now)
+            if reply:
+                return await self._finish(conv, mid, reply, "checkin", now, text, mtype)
         if conv.get("human_until") and conv["human_until"] > now:   # a person on our side answered here (Studio inbox): the bot stays quiet
             to = conv.get("agent_id") or self.cfg.owner_agent_id
             if to:
