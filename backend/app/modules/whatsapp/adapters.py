@@ -12,6 +12,7 @@ from typing import Optional
 
 from app.core import brand
 from app.modules.chat import carry, engine, phrases
+from app.modules.chat.projects import places_with_pages as _places_with_pages
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import requirement as rq
@@ -96,6 +97,11 @@ async def carry_from_website(db, conv: dict, ref: Optional[str] = None) -> Optio
         log.info("whatsapp could not read the website chat: %s", type(e).__name__)
         data["carried"] = True
         return None
+
+
+async def places_with_pages(db) -> set:
+    """Keys of the Pune places whose own page exists, for the finder link."""
+    return await _places_with_pages(db)
 
 
 def site_url() -> str:

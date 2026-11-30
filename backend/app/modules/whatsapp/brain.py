@@ -394,7 +394,7 @@ class ChatBrain:
         parts = [await self._say(t.reply, lang), adapters.card_lines(t.cards), await self._say(t.follow_up, lang) if t.follow_up else ""]
         reply = _once("\n".join(p for p in [gone] + parts if p))
         # every project that fits what they told us, as the site's finder link: once for each new ask (2026-10-30)
-        line = finder_line(data, adapters.site_url(), lang)
+        line = finder_line(data, adapters.site_url(), lang, await adapters.places_with_pages(self.db))
         if line and data.get("finder_sent") != line:
             data["finder_sent"] = line
             reply = f"{reply}\n\n{line}"

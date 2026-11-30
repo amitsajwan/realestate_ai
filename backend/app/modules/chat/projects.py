@@ -165,6 +165,16 @@ async def _register_cards(db, area: Where, req: dict, skip: set, now: datetime) 
     return out
 
 
+async def places_with_pages(db) -> set:
+    """Keys of the Pune places whose page (/projects/area/<slug>) exists: those our register files at least one project under.
+    11 of the 91 places outside our 8 areas had none on 2026-11-30 (Yerwada, Kesnand, NIBM...), and their page is a 404."""
+    try:
+        return {d["pune_place"] for d in await pages.Store(db).shared_projects() if d.get("pune_place") and pages.can_host(d)}
+    except Exception as e:   # a link is a help, never a reason to drop the buyer's message
+        log.info("places with pages failed: %s", type(e).__name__)
+        return set()
+
+
 async def project_cards(db, req: dict, now: Optional[datetime] = None) -> List[dict]:
     """Up to three project cards in the buyer's area, priced agent projects that fit first; [] without a known area or on any failure."""
     if req.get("transaction") == "rent":
