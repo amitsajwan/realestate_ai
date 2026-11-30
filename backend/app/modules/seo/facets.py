@@ -27,7 +27,7 @@ from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps,
                                          cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
-                                         load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable)
+                                         keep_first, load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable)
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
@@ -450,7 +450,7 @@ def members(f: Facet, docs: List[dict], now: datetime) -> List[Tuple[dict, str]]
             rows = [((sized[id(d)]["cmp_inr"],), d, _price_why(sized[id(d)], f.bhk)) for d in pool
                     if not is_old(d, now.date()) and _open(d) != 0 and not (f.builder and builder_slug(d.get("promoter")) != f.builder)
                     and not (f.possession and _year(_day(d.get("completion_now"))) != f.possession)]
-            rows.sort(key=lambda r: (r[0], link_name(r[1]).lower()))
+            rows.sort(key=lambda r: (r[0], keep_first(r[1]), link_name(r[1]).lower()))   # a priced project's best record first
             # sites price the whole project, so its phases read the same price: one row, the cheapest (the page says so)
             seen, out = set(), []
             for _, d, why in rows:
@@ -510,7 +510,7 @@ def _budget_members(band: str, pool: List[dict], now: datetime) -> List[Tuple[di
         if got:
             rows.append((min(s["cmp_inr"] for s in got), d,
                          ", ".join(f"{s['bhk']} BHK from {inr(s['from_inr'])} {footing(s)}" for s in got)))
-    rows.sort(key=lambda r: (r[0], link_name(r[1]).lower()))
+    rows.sort(key=lambda r: (r[0], keep_first(r[1]), link_name(r[1]).lower()))   # a priced project's best record first
     seen, out = set(), []
     for _, d, why in rows:
         key = price_family(d)   # one row per priced project: a sheet naming four registrations is one

@@ -353,8 +353,8 @@ MahaRERA publishes no prices at all (carpet areas, bookings and dates only), so 
      54 changed (entries 1,342 -> 1,286); of 191 size lists 124 unchanged, 17 reordered, 50 changed (1,843 -> 1,756). The
      drops are a second record of one price sheet (Bramha The Collection W1, Mahindra IvyLush Tower C and D, Rohan Abhilasha 4
      Phase 1, Lodha's "Kharadi Pune P2"); the moves are before-taxes prices just under a band's top going up a band (Amco Equa
-     and Splendour County leave "under 50 lakh" for "50 lakh to 1 crore"). Open: which record of a sheet a list keeps is the
-     first by price and name, not the one an agent lists (Rohan Abhilasha 4 Phase 1 is House Deal's).
+     and Splendour County leave "under 50 lakh" for "50 lakh to 1 crore"). Of one priced project's records a list keeps the one
+     Google shows most (`pages.keep_first`: Search Console impressions, then homes, then name).
 
 ### The price formulas (one place to look)
 

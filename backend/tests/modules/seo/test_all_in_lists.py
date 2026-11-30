@@ -59,3 +59,11 @@ def test_a_nearby_card_says_its_footing_and_compares_on_it():
     shown = {"rows": [{"bhk": "2 BHK", "from_inr": 8_000_000, "all_in": False}, {"bhk": "3 BHK", "from_inr": 9_500_000, "all_in": True}]}
     assert pagefacts.card_price(shown) == {"price_from": 8_000_000, "price_all_in": False, "price_cmp": 8_990_000}
     assert pagefacts.card_price(None) == {"price_from": None, "price_all_in": None, "price_cmp": None}
+
+
+def test_of_one_priced_project_the_list_keeps_the_record_google_shows_most():
+    url = "https://example.test/projects/rohan-abhilasha"
+    a = _doc(1, "2 BHK", 7_400_000, True, name="Abhilasha 2", sheet_url=url)
+    b = {**_doc(2, "2 BHK", 7_400_000, True, name="Rohan Abhilasha 4 Phase 1", sheet_url=url), "gsc_impressions": 120}
+    assert [d["_id"] for d, _ in facets.members(Facet("wagholi", "all", bhk=2), [a, b], NOW)] == ["P2"]
+    assert [d["_id"] for d in pages.one_price_each([a, b])] == ["P2"]

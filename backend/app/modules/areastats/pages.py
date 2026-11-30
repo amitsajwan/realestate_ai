@@ -733,15 +733,24 @@ def price_family(doc: dict) -> Any:
     return (family_name(doc).lower(), builder_key(doc)) if family_name(doc) else doc["_id"]
 
 
+def keep_first(doc: dict) -> tuple:
+    """Which record of one priced project a list or table keeps, best first: the one Google shows most (Search Console
+    impressions; the page an agent's listing points its canonical to gathers them), then the one with most homes, then by name."""
+    return (-int(doc.get("gsc_impressions") or 0), -int(_count(doc.get("units_total")) or 0), str(doc.get("name") or ""))
+
+
 def one_price_each(docs: List[dict]) -> List[dict]:
-    """`docs` with one record per price_family, the first kept."""
-    seen, out = set(), []
+    """`docs` with one record per price_family (keep_first picks which), in their first record's place."""
+    best: Dict[Any, dict] = {}
+    order: List[Any] = []
     for d in docs:
         k = price_family(d)
-        if k not in seen:
-            seen.add(k)
-            out.append(d)
-    return out
+        if k not in best:
+            order.append(k)
+            best[k] = d
+        elif keep_first(d) < keep_first(best[k]):
+            best[k] = d
+    return [best[k] for k in order]
 
 
 def builder_key(doc: dict) -> str:
