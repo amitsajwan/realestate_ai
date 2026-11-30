@@ -1,0 +1,114 @@
+"""Price sheets read by code from a property site's project pages, matched by MahaRERA number (areastats.sheets, 2026-11-30).
+
+590 of 1,272 project pages in search had no price: the site with most of them was read only when Google showed it, and then
+needed a second site. AI chats asked for ten of its projects copied wrong prices and missed sizes; code reads the page."""
+from datetime import datetime, timedelta, timezone
+
+from app.modules.areastats import prices, sheets
+from app.modules.newsroom.store import Store
+
+from ..fakes import FakeDb
+
+NOW = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
+URL = "https://housiey.com/projects/kolte-patil-springshire"
+PAGE = """<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"RealEstateListing",
+"name":"Kolte Patil Springshire Wagholi","url":"https://housiey.com/projects/kolte-patil-springshire"}</script></head><body>
+<h1>Kolte Patil Springshire</h1><p>Last updated: Sep 4, 2026</p>
+<div>Price Sheet 2BHK 3BHK Carpet Area All Inc. Price (Inc. of Taxes &amp; Charges)</div>
+<div>782 sqft Sold Out - -</div><div>870 sqft 88.78 Lacs All In 13.00 Lacs EMI 1</div><div>827 sqft 84.05 Lacs All In</div>
+<p>What is the price of a 2BHK in Kolte Patil Springshire? The all-inclusive price of a 2BHK in Kolte Patil Springshire
+starts from ₹76.46 Lacs. • 782 sq. ft. – ₹76.46 Lacs (all-inclusive) • 827 sq. ft. – ₹84.05 Lacs (all-inclusive)
+• 870 sq. ft. – ₹88.78 Lacs (all-inclusive) The price includes the base cost, applicable stamp duty, registration charges.</p>
+<p>What is the price of a 3BHK Duplex in Kolte Patil Springshire? The all-inclusive price of a 3BHK Duplex in Kolte Patil
+Springshire starts from ₹1.02 Cr. • 1028 sq. ft. – ₹1.02 Cr (all-inclusive) • 1100 sq. ft. – ₹9.90 Cr (all-inclusive)</p>
+<p>Documents For Kolte Patil Springshire P52100076743 Commencement Certificate</p>
+<h2>Explore Related Projects</h2><p>Triaa Kosmic kourtyard P52100055341 The all-inclusive price of a 2BHK in Triaa
+Kosmic kourtyard starts • 765 sq. ft. – ₹80.57 Lacs (all-inclusive)</p></body></html>"""
+
+
+def test_a_sheet_is_read_by_code_with_its_number_sizes_and_sold_out_homes_and_nothing_from_other_projects():
+    s = sheets.parse(PAGE, URL, NOW)
+    assert s["name"] == "Kolte Patil Springshire Wagholi" and s["page_updated"] == "2026-09-04"
+    assert s["regnos"] == ["P52100076743"]                                   # not the related project's number
+    assert [(h["label"], h["carpet_sqft"], h["price_inr"], h["sold_out"]) for h in s["homes"]] == [
+        ("2 BHK", 782, 7_646_000, True), ("2 BHK", 827, 8_405_000, False), ("2 BHK", 870, 8_878_000, False),
+        ("3 BHK Duplex", 1028, 10_200_000, False)]                           # ₹9.9 Cr for 1,100 sq ft is a misread: dropped
+
+
+def test_its_rows_are_all_inclusive_from_the_cheapest_home_still_on_sale():
+    rows = sheets.rows(sheets.parse(PAGE, URL, NOW))
+    assert [(r["bhk"], r["from_inr"], r["to_inr"], r["all_in"]) for r in rows] == [
+        ("2 BHK", 8_405_000, 8_878_000, True), ("3 BHK", 10_200_000, None, True)]
+    assert rows[0]["sources"] == [{"site": "housiey.com", "url": URL, "official": False,
+                                   "quote": "• 827 sq. ft. – ₹84.05 Lacs (all-inclusive)"}]
+
+
+async def _db(*docs):
+    db = FakeDb()
+    for d in docs:
+        await db.get_collection("projects").insert_one(d)
+    return db
+
+
+async def test_a_sheet_prices_the_group_page_its_number_names_and_keeps_the_builders_own_price_first():
+    builder = {"bhk": "3 BHK", "from_inr": 9_900_000, "to_inr": None, "official": True,
+               "sources": [{"site": "koltepatil.com", "url": "https://koltepatil.com/x", "official": True, "quote": "3 BHK ₹99 L"}]}
+    db = await _db({"_id": "P52100076743", "cluster_primary": "P1"},
+                   {"_id": "P1", "prices": {"at": NOW - timedelta(days=3), "rows": [builder], "read": [], "seen": []}})
+    sheet = sheets.parse(PAGE, URL, NOW)
+    assert await sheets.apply(Store(db), sheet, NOW) == 1
+    doc = await db.get_collection("projects").find_one({"_id": "P1"})
+    assert [(r["bhk"], r["from_inr"], r.get("official")) for r in doc["prices"]["rows"]] == [("2 BHK", 8_405_000, False), ("3 BHK", 9_900_000, True)]
+    shown = prices.public(doc["prices"], NOW)
+    assert [(r["bhk"], r["all_in"]) for r in shown["rows"]] == [("2 BHK", True), ("3 BHK", False)]
+    assert all(s["url"] is None for s in shown["rows"][0]["sources"])         # the site is never linked from our page
+    assert doc["price_history"][0]["bhk"] == "2 BHK"
+    assert (await db.get_collection("projects").find_one({"_id": "P52100076743"})).get("prices") is None
+
+
+async def test_a_page_naming_no_record_of_ours_changes_nothing_and_a_sold_out_sheet_prices_nothing():
+    db = await _db({"_id": "P52100000001"})
+    assert await sheets.apply(Store(db), sheets.parse(PAGE, URL, NOW), NOW) == 0
+    sold = PAGE.replace("827 sqft 84.05 Lacs All In", "827 sqft Sold Out").replace("870 sqft 88.78", "870 sqft Sold Out 88.78")
+    gone = sheets.parse(sold.replace("• 1028 sq. ft. – ₹1.02 Cr (all-inclusive)", ""), URL, NOW)
+    assert sheets.rows(gone) == []
+
+
+async def test_a_cycle_reads_the_list_then_the_pages_due_and_applies_them_once():
+    db = await _db({"_id": "P52100076743"})
+    other = "https://housiey.com/projects/no-sheet"
+    xml = f"<urlset><url><loc>https://housiey.com/in/pune</loc></url><url><loc>{URL}</loc></url><url><loc>{other}</loc></url></urlset>"
+    pages = {URL: PAGE, other: None}
+    read = []
+
+    async def fetch(u):
+        read.append(u)
+        return pages[u]
+
+    async def fetch_xml(u):
+        return xml
+
+    out = await sheets.cycle(db, NOW, fetch=fetch, fetch_xml=fetch_xml)
+    assert out == {"list": 2, "due": 2, "read": 1, "priced": 1, "applied": 1, "failed": 1}
+    assert (await db.get_collection("price_sheets").find_one({"_id": URL}))["regnos"] == ["P52100076743"]
+    read.clear()
+    out = await sheets.cycle(db, NOW + timedelta(hours=1), fetch=fetch, fetch_xml=fetch_xml)
+    assert read == [other] and out["read"] == 0                          # the read page waits REFRESH_DAYS; the failed one is retried
+    read.clear()
+    await sheets.cycle(db, NOW + timedelta(days=sheets.REFRESH_DAYS + 1), fetch=fetch, fetch_xml=fetch_xml)
+    assert URL in read
+
+
+async def test_a_model_round_keeps_fresh_sheet_rows_and_fills_the_other_sizes():
+    sheet_rows = sheets.rows(sheets.parse(PAGE, URL, NOW))
+    agreed = [{"bhk": "2 BHK", "from_inr": 7_500_000, "official": False, "sources": []},
+              {"bhk": "4 BHK", "from_inr": 15_000_000, "official": False, "sources": []}]
+    assert [(r["bhk"], r["from_inr"]) for r in prices.overlay(agreed, sheet_rows)] == [
+        ("2 BHK", 8_405_000), ("3 BHK", 10_200_000), ("4 BHK", 15_000_000)]
+
+
+def test_a_price_line_that_says_the_taxes_are_in_it_is_all_inclusive():
+    for q in ("870 sqft 88.78 Lacs All In", "₹ 80.57 Lacs - 1.26 Cr (All inc)", "₹1.2 Cr incl. of taxes", "All Inclusive ₹ 95 L"):
+        assert prices.ALL_IN.search(q), q
+    for q in ("3 BHK ₹1.2 Cr onwards", "₹95 L + charges", "install in 2 BHK"):
+        assert not prices.ALL_IN.search(q), q

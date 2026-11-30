@@ -74,6 +74,14 @@ describe('prices on a project page fold out their all-in cost', () => {
     expect(within(box).getByText('Ask')).toBeInTheDocument()
   })
 
+  it("says a site's all-inclusive price is all inclusive and shows what it holds instead of adding the taxes (2026-11-30)", () => {
+    render(<PriceBox stage="building" prices={{ read_at: '2026-11-30', rows: [{ ...ROW, bhk: '2 BHK', from_inr: 8_405_000, to_inr: 8_878_000, sqft: 827, all_in: true }] }} />)
+    expect(screen.getByTestId('price-all-in')).toHaveTextContent('All inclusive (GST, stamp duty, registration)')
+    expect(screen.queryByTestId('all-in')).toBeNull()
+    expect(screen.getByTestId('all-in-included')).toHaveTextContent('The 2 BHK at ₹84.05 L is all inclusive')
+    expect(screen.getByTestId('all-in-total')).toHaveTextContent('₹84.05 L')
+  })
+
   it('gives a plot no breakdown', () => {
     render(<PriceBox stage="building" prices={{ read_at: null, rows: [{ ...ROW, bhk: 'Plot', from_inr: 2_000_000, to_inr: null }] }} />)
     expect(screen.queryByTestId('all-in')).toBeNull()

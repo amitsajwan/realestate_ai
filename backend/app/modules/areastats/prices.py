@@ -59,6 +59,9 @@ SIZES = ("1 RK", "1 BHK", "1.5 BHK", "2 BHK", "2.5 BHK", "3 BHK", "3.5 BHK", "4 
 AMOUNT = re.compile(r"(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\s*(crores?|cr\.?|lakhs?|lacs?|lac|l\b|l\*)?", re.I)
 PRICE_LINE = re.compile(r"(?:₹|\brs\.?\s*\d|\binr\s*\d|\d\s*(?:crores?|cr\b|lakhs?|lacs?|l\b|l\*))", re.I)
 PER_UNIT = re.compile(r"/\s*sq|per\s*sq|psf|/\s*month|per\s*month", re.I)
+# a price line that says the taxes are in it: "84.05 Lacs All In", "₹1.2 Cr (all-inclusive)", "incl. of taxes" (owner
+# 2026-11-30: House Deal's and several sites' prices are all-inclusive; the page added GST and stamp duty a second time)
+ALL_IN = re.compile(r"\ball[\s-]*in(?:c\.?|cl\.?|clusive)?(?![a-z])|\binc(?:l|lusive)?\.?\s+of\s+(?:all\s+)?taxes", re.I)
 NOT_PRICE = re.compile(r"\b(emi|booking|token|down\s*payment|rent(?:al)?|offer|discount|cashback|stamp\s*duty|gst)\b", re.I)
 AREA = re.compile(r"(?<![\d,.])(\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\s*(?:(?:-|–|to)\s*(\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\s*)?"
                   r"(?:sq\.?\s*\.?\s*f(?:ee)?t\b\.?|sqft\b|sft\b|square\s*f(?:ee|oo)t\b)", re.I)
@@ -335,8 +338,9 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
         got, why = await read_prices(llm, src, name, text)
         readings += got
         read.append({"site": src["site"], "url": src["url"], "official": src["official"], "ok": bool(got), "why": why})
-    rows = agree(readings)
     old = doc.get("prices") or {}
+    # a site's price sheet read by code (areastats.sheets) stays while fresh: this round's agreed prices fill the other sizes
+    rows = overlay(agree(readings), [r for r in old.get("rows") or [] if isinstance(r.get("sheet"), datetime) and fresh(r["sheet"], now)])
     seen = [{k: r.get(k) for k in ("bhk", "from_inr", "to_inr", "site", "url", "quote")} for r in readings]
     if not rows and old.get("rows") and _fresh(old.get("at"), now):
         rows, at = old["rows"], old["at"]   # a site down for a day: keep the last good prices a while
@@ -348,6 +352,18 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     if at == now:   # read this round, not the last good prices kept while a site is down
         fields.update(history(doc, rows, now))
     return {"ok": bool(rows), "at": now, "checked": checked}, fields
+
+
+def overlay(rows: List[dict], sheet_rows: List[dict]) -> List[dict]:
+    """`rows` with a price sheet's rows (areastats.sheets) laid over them: the builder's own price for a size stays first, then
+    the sheet's for each size it has, then what `rows` had for the sizes the sheet lacks. An overall ('All homes') price only
+    when no size has one."""
+    own = [r for r in rows if r.get("official")]
+    out = own + [r for r in sheet_rows if r["bhk"] not in {o["bhk"] for o in own}]
+    out += [r for r in rows if r["bhk"] not in {o["bhk"] for o in out}]
+    out.sort(key=lambda r: SIZES.index(r["bhk"]) if r["bhk"] in SIZES else len(SIZES))
+    sized = [r for r in out if r["bhk"] != "All homes"]
+    return sized or out
 
 
 def history(doc: dict, rows: List[dict], now: datetime) -> dict:
@@ -374,6 +390,9 @@ def _fresh(at: Any, now: datetime) -> bool:
     return isinstance(at, datetime) and _aware(now) - _aware(at) < timedelta(days=KEEP_DAYS)
 
 
+fresh = _fresh   # for areastats.sheets
+
+
 def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[dict]:
     """What a project page shows: each size's price with its sources (a link only to the builder's own site); None when none."""
     if not prices or not prices.get("rows") or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
@@ -386,6 +405,7 @@ def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[d
         return None
     return {"read_at": at.date().isoformat(),
             "rows": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "to_inr": r.get("to_inr"), "official": r.get("official", False),
+                      "all_in": bool(r.get("all_in") or ALL_IN.search(q)),
                       "sqft": sqft, "per_sqft": round(r["from_inr"] / sqft) if sqft else None,
                       "sources": [{"site": s["site"], "url": s["url"] if s.get("official") else None} for s in r.get("sources") or []]}
                      for r, q in rows for sqft in (sqft_of(r, q),)]}
@@ -491,7 +511,9 @@ async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[di
             for r in shown["rows"]]
     day = pages._long(shown["read_at"])
     official = any(r.get("official") for r in shown["rows"])
-    return {"lines": rows, "said": f"as listed on the builder's site on {day}" if official else f"checked on {day}"}
+    said = f"as listed on the builder's site on {day}" if official else f"checked on {day}"
+    # all-inclusive prices say so, or a buyer adds GST and stamp duty to them a second time
+    return {"lines": rows, "said": f"all-inclusive, {said}" if all(r.get("all_in") for r in shown["rows"]) else said}
 
 
 def _sheet_lines(listing: Optional[dict]) -> List[str]:

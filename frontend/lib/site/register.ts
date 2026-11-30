@@ -460,8 +460,9 @@ export interface ProjectPrices {
   /** url only for the builder's own site: property sites are named, not linked */
   /** sqft: the size the lowest price is for, when the site's line states it (carpet or saleable: sites differ) */
   /** per_sqft: ₹ per sq ft of the lowest price when its sqft is known (rounded) */
+  /** all_in: the price already holds GST, stamp duty and registration (the site's line says "All In"): never add them again */
   rows: { bhk: string; from_inr: number; to_inr: number | null; official: boolean; sqft?: number | null; per_sqft?: number | null;
-    sources: { site: string; url: string | null }[] }[]
+    all_in?: boolean; sources: { site: string; url: string | null }[] }[]
 }
 
 export interface RegisterListItem {
