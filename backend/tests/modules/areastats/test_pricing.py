@@ -111,3 +111,14 @@ def test_a_registration_read_under_its_exact_name_is_read_once_more_under_the_pr
     assert pricing.priority(d, NOW) is not None
     assert pricing.priority({**d, "prices_read_as": "Pristine O2 World"}, NOW) is None    # once
     assert pricing.priority(doc(2, "upper_kharadi", name="Godrej Ivara", **tried), NOW) is None   # same name: waits its turn
+
+
+def test_a_big_project_google_shows_with_no_price_read_yet_goes_first_wherever_it_is():
+    """2026-11-30: 56 of the 76 big projects in search without a price had never been read (Life Republic, Moshi, Ravet)."""
+    shown = {"search_state": {"in": True, "at": NOW - timedelta(days=5)}, "page_text": "Written."}
+    big = doc(1, "hinjawadi", units_total=1226, **shown)
+    small = doc(2, "hinjawadi", units_total=120, **shown)
+    read = doc(3, "hinjawadi", units_total=900, prices_tried_at=NOW - timedelta(days=20), **shown)   # read and found none
+    near = doc(4, "upper_kharadi")
+    got = order([near, small, big, read])
+    assert got[0] == "P1" and got.index("P4") < got.index("P2")   # then the usual order: Upper Kharadi before Hinjawadi
