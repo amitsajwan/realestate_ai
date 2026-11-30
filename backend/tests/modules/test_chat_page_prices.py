@@ -33,6 +33,14 @@ async def test_an_agent_s_price_sheet_for_the_project_leads_over_the_sites_price
     assert got == {"lines": ["3 BHK from ₹2.25 Cr", "4 BHK from ₹3.1 Cr"], "said": "from the price sheet on this page"}
 
 
+async def test_an_all_inclusive_price_sheet_tells_the_chat_the_taxes_are_in_it():
+    s = await service(projects=[PRICED])
+    s.db.get_collection("listings").docs.append({"_id": "L1", "rera_no": "P52100000001", "status": "live", "transaction": "sale",
+                                                 "price_all_in": True, "configurations": [{"bhk": 2, "price_inr": 8_400_000}]})
+    got = await area_prices.for_chat(s.db, "godrej-ivara-kharadi", NOW)
+    assert got["said"].startswith("all-inclusive (GST, stamp duty and registration included)")
+
+
 async def test_a_page_with_no_prices_gives_the_chat_none():
     s = await service(projects=[IVARA])
     assert await area_prices.for_chat(s.db, "godrej-ivara-kharadi", NOW) is None

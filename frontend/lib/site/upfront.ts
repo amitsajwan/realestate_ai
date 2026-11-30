@@ -2,9 +2,20 @@
  *  a loan up to ₹30 L, 80% up to ₹75 L, 75% above) plus stamp duty (7% in Pune; 6% when a woman buys) and registration (1%,
  *  at most ₹30,000), which no bank lends. GST is not added: an all-in quote already has it. */
 export function ownCash(price: number): number {
-  const loan = Math.max(Math.min(0.9 * price, 30e5), Math.min(0.8 * price, 75e5), 0.75 * price)
-  return Math.round(price - loan + 0.07 * price + Math.min(0.01 * price, 30000))
+  return Math.round(price - loanOn(price) + 0.07 * price + Math.min(0.01 * price, 30000))
 }
+
+/** The most a bank lends on a home of agreement value `price` (RBI limits above). */
+const loanOn = (price: number) => Math.max(Math.min(0.9 * price, 30e5), Math.min(0.8 * price, 75e5), 0.75 * price)
+
+/** Own cash on an all-inclusive price (`total`, taxes in it) whose agreement value is `base` (allin.insideAllIn): the bank lends on
+ *  the agreement value only, and the taxes are already in the total, so nothing is added to it. */
+export function ownCashAllIn(total: number, base: number): number {
+  return Math.round(total - loanOn(base))
+}
+
+export const OWN_CASH_ALL_IN_NOTE = 'Your own cash, about: the all-inclusive price less the most a bank lends on the agreement value '
+  + '(RBI: 75% to 90% of it). The taxes in the price are cash too: no bank lends them.'
 
 /** The example EMI the agent's offer card shows (backend propertyfacts/calc.py EMI_LOAN_SHARE, EMI_RATE, EMI_YEARS): kept the same
  *  here, so a page with only published prices states it the same way. */

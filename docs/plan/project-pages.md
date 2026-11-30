@@ -317,7 +317,19 @@ MahaRERA publishes no prices at all (carpet areas, bookings and dates only), so 
    - Plots and rents get no breakdown.
    The agent's offer is worked out on the home whose price is the headline price; when none matches, no home is named and no
    size is assumed.
-3. TARGET: registered sale prices (IGR Index-II) beside the asking price. The free e-Search is one search at a time behind a
+3. LIVE (2026-11-30), all-inclusive agent prices: House Deal said their prices are all inclusive, and they are. Against other
+   sites their sheet sits at the "all in, taxes included" figure and 10-15% above the builders' base prices (Springshire 827 sq
+   ft: House Deal ₹84 L, an all-in site ₹84.05 L, base sites ₹74-76 L; Mahindra IvyLush 769 sq ft: Mahindra's own all-incl.
+   ₹95 L before stamp duty, House Deal ₹1.08 Cr). Adding the taxes on top overstated each flat by about ₹10-15 L. A listing
+   now carries `price_all_in` (Studio: "All inclusive: GST, stamp duty and registration are in the amounts above"), the page offer `all_in`, and then:
+   - the offer box says "These prices are all inclusive ... as <agent> quotes", the sheet's column is "Price, all in", and the
+     fold-out shows what the price holds (`allin.insideAllIn`: agreement value, GST, stamp duty, registration, worked back at
+     the rates above; none past the completion date or for a shop, where the GST is unknown);
+   - own cash and the EMI, in the offer box and the hero, are on the agreement value inside the price, since banks lend on that;
+   - the chat says the sheet is all-inclusive when it quotes it.
+   All 50 House Deal listings were marked on 2026-11-30. Not done: price comparisons between projects (neighbours' "starts ₹20
+   L lower", Top lists, the finder's budget) still set an all-in price beside base prices.
+4. TARGET: registered sale prices (IGR Index-II) beside the asking price. The free e-Search is one search at a time behind a
    captcha and is not to be scraped; it needs a licensed Index-II data feed (owner to decide).
 
 ## The MahaRERA number first (2026-11-03)

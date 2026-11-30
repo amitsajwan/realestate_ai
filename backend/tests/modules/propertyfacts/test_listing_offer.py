@@ -52,3 +52,17 @@ def test_videos_play_only_from_the_agents_own_website():
             {"url": "https://house-deal.com/page.html"}, {"url": "https://www.house-deal.com/y.mp4"}]
     assert [v["url"].rsplit("/", 1)[1] for v in listing_videos(vids, site)] == ["3bhk-sample-flat.mp4", "y.mp4"]
     assert listing_videos(vids, None) == []
+
+
+async def test_an_all_inclusive_listing_says_so_on_the_page_offer():
+    """House Deal's prices already hold GST, stamp duty and registration (2026-11-30); the page added them a second time."""
+    db = await setup()
+    assert "all_in" not in (await with_sheet(db, facts(), "hd"))["offer"]
+    await db.get_collection("listings").update_one({"_id": "hd"}, {"$set": {"price_all_in": True}})
+    assert (await with_sheet(db, facts(), "hd"))["offer"]["all_in"] is True
+
+
+def test_studio_can_mark_a_listings_prices_all_inclusive_and_clear_it():
+    from app.modules.listings.schemas import ListingUpdate
+    assert ListingUpdate(price_all_in=True).model_dump(exclude_unset=True) == {"price_all_in": True}
+    assert ListingUpdate(price_all_in=None).model_dump(exclude_unset=True) == {"price_all_in": None}

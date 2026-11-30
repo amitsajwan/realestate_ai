@@ -119,6 +119,9 @@ async def with_sheet(db, out: Optional[dict], listing_id: Optional[str] = None, 
         offer["price_inr"] = homes.from_price(listing) or offer.get("price_inr")
     if homes.payment_plan(listing):
         offer["payment_plan"] = homes.payment_plan(listing)
+    # the agent's prices hold the taxes already: the page works them back out of the price instead of adding them on top
+    if listing.get("price_all_in"):
+        offer["all_in"] = True
     video = await main_video(db, listing["_id"])
     if video:
         offer["main_video"] = video

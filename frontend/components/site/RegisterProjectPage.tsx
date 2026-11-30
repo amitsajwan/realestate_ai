@@ -33,7 +33,7 @@ import ProjectVideo from '@/components/site/ProjectVideo'
 import { forPin, fromRecord } from '@/lib/site/fromAbove'
 import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
-import { isCommercial, type Stage } from '@/lib/site/allin'
+import { insideAllIn, isCommercial, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
   homesOf, longDay, lowestPriceInr, mainRegistration, monthYear, offerPrice, otherNames, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope } from '@/lib/site/register'
@@ -45,7 +45,7 @@ import type { PropertyFactsView, PublicListing } from '@/lib/site/types'
 import type { WebFact } from '@/lib/site/webfacts'
 import { formatPrice, groupIndian, readableName } from '@/lib/site/format'
 import { agentPath } from '@/lib/site/slug'
-import { emiFor, OWN_CASH_NOTE, ownCash } from '@/lib/site/upfront'
+import { emiFor, OWN_CASH_ALL_IN_NOTE, OWN_CASH_NOTE, ownCash, ownCashAllIn } from '@/lib/site/upfront'
 import { projectUpdated, registerAnswer } from '@/lib/site/projectFacts'
 import { DETAILS_COMING_PATH, missingDetails, sayList } from '@/lib/site/detailsComing'
 import ProjectPoints, { HomeSizes, confirmedSize } from '@/components/site/ProjectPoints'
@@ -73,6 +73,11 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
       o.carpet_sqft ? `${o.carpet_sqft.toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ')
   const n = numbers || {}
   const shop = isCommercial(o.property_type)
+  // an all-inclusive quote holds the taxes already: the loan, the EMI and the own cash are worked on the agreement value inside it
+  const sqftOfPrice = sheet ? priced?.carpet_sqft : o.carpet_sqft
+  const inside = o.all_in && o.price_inr ? insideAllIn(o.price_inr, stage, sqftOfPrice, shop) : null
+  const base = inside?.lines[0].amount ?? null
+  const emi = o.all_in ? (base ? emiFor(base) : null) : n.emi
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4" data-testid="offer">
       <h3 className="text-lg font-bold text-slate-900">On offer</h3>
@@ -96,7 +101,7 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
               <tr className="border-b border-amber-200 text-slate-600">
                 <th className="py-1.5 pr-3 font-medium">Home</th>
                 <th className="py-1.5 pr-3 font-medium">Carpet area</th>
-                <th className="py-1.5 pr-3 font-medium">Price</th>
+                <th className="py-1.5 pr-3 font-medium">{o.all_in ? 'Price, all in' : 'Price'}</th>
                 <th className="py-1.5 font-medium">Per sq ft</th>
               </tr>
             </thead>
@@ -115,22 +120,28 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
       ) : null}
       {!sheet && n.price_per_sqft ? <p className="mt-1 text-sm text-slate-800" data-testid="offer-rate">{perSqft(n.price_per_sqft)}</p> : null}
       {n.plot_guntha ? <p className="mt-1 text-sm text-slate-800">Plot of {n.plot_guntha} guntha{n.plot_sqm ? ` (about ${n.plot_sqm} sq.m)` : ''}</p> : null}
-      {o.price_inr && o.transaction !== 'rent' && !shop ? (
-        <p className="mt-2 text-sm text-slate-800" data-testid="own-cash">
-          With a home loan, your own cash{priced ? ` for the ${priced.label}` : ''}: about <strong>{formatPrice(ownCash(o.price_inr))}</strong>
-          <span className="mt-1 block text-xs text-slate-600">{OWN_CASH_NOTE}</span>
+      {o.all_in && o.price_inr && o.transaction !== 'rent' ? (
+        <p className="mt-2 text-sm text-slate-800" data-testid="offer-all-in">
+          {o.homes && o.homes.length > 1 ? 'These prices are' : 'This price is'} <strong>all inclusive</strong>: GST, stamp duty and
+          registration are in {o.homes && o.homes.length > 1 ? 'them' : 'it'}, as {o.agent?.name || 'the agent'} quotes.
         </p>
       ) : null}
-      {n.emi && !shop ? (
+      {o.price_inr && o.transaction !== 'rent' && !shop && (!o.all_in || base) ? (
+        <p className="mt-2 text-sm text-slate-800" data-testid="own-cash">
+          With a home loan, your own cash{priced ? ` for the ${priced.label}` : ''}: about <strong>{formatPrice(base ? ownCashAllIn(o.price_inr, base) : ownCash(o.price_inr))}</strong>
+          <span className="mt-1 block text-xs text-slate-600">{base ? OWN_CASH_ALL_IN_NOTE : OWN_CASH_NOTE}</span>
+        </p>
+      ) : null}
+      {emi && !shop ? (
         <p className="mt-2 text-sm text-slate-800" data-testid="emi">
-          EMI, as an example: about <strong>{formatPrice(n.emi.emi)} a month</strong>
+          EMI, as an example: about <strong>{formatPrice(emi.emi)} a month</strong>
           <span className="mt-1 block text-xs text-slate-600">
-            On a {formatPrice(n.emi.loan)} loan (80% of the price) at {n.emi.rate}% for {n.emi.years} years. Ask your bank for its rate.
+            On a {formatPrice(emi.loan)} loan (80% of the {base ? 'agreement value' : 'price'}) at {emi.rate}% for {emi.years} years. Ask your bank for its rate.
           </span>
         </p>
       ) : null}
       {o.price_inr && o.transaction !== 'rent' && !/plot/i.test(o.property_type || '') ? (
-        <CostBreakdown price={o.price_inr} stage={stage} sqft={sheet ? priced?.carpet_sqft : o.carpet_sqft} commercial={shop}
+        <CostBreakdown price={o.price_inr} stage={stage} sqft={sqftOfPrice} commercial={shop} included={!!o.all_in}
           what={`${priced ? `the ${priced.label}` : shop ? 'this unit' : 'this home'} at ${formatPrice(o.price_inr)}`} />
       ) : null}
       <p className="mt-2 text-xs text-slate-600">From {o.source || "the agent's listing"}{o.read_at ? `, ${longDay(o.read_at)}` : ''}.</p>
@@ -221,7 +232,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string } | null; photo: ProfilePicture | null; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -234,7 +245,7 @@ function Hero({ p, price, photo, linkless = false, closed = false, callback, emi
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = price ?? askedPrices(p)
   if (asked?.bhks) stats.push({ id: 'chip-bhk', label: 'Homes', value: asked.bhks })
-  if (asked) stats.push({ id: 'chip-price', label: 'Price', value: `from ${asked.from}`,
+  if (asked) stats.push({ id: 'chip-price', label: price?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
   // the whole project's possession and homes (one registration's only when the page is one registration's)
   const possession = possessionOf(p)
@@ -1024,7 +1035,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const price = offerPrice(offer)
   // the lowest price the page quotes: the hero's example EMI and the neighbours' "starts ₹20 L lower" are both from it
   const myLow = lowestPriceInr(p, price)
-  const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(myLow) : null
+  // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
+  const heroBase = offer?.all_in && myLow ? insideAllIn(myLow, stage, null, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
+  const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
   const faq = projectFaq(p, nearby, offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read
   const answer = filed.date || filed.from || homesOf(p).total ? registerAnswer(p, price) : null

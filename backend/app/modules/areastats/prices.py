@@ -472,9 +472,12 @@ async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[di
     group = [d async for d in store.projects.find({"cluster_id": doc["cluster_id"]})] if doc.get("cluster_id") else []
     regnos = list(dict.fromkeys(d.get("regno") or d["_id"] for d in [doc, *group]))
     live = await projectlive.live_for_projects(db, regnos)
-    lines = _sheet_lines(projectlive.best([x for r in regnos for x in live.get(r, [])]))
+    sheet = projectlive.best([x for r in regnos for x in live.get(r, [])])
+    lines = _sheet_lines(sheet)
     if lines:
-        return {"lines": lines, "said": "from the price sheet on this page"}
+        # an all-inclusive sheet says so, or a buyer adds GST and stamp duty to it a second time
+        return {"lines": lines, "said": "all-inclusive (GST, stamp duty and registration included), from the price sheet on this page"
+                if sheet.get("price_all_in") else "from the price sheet on this page"}
     primary = next((d for d in group if d["_id"] == doc.get("cluster_primary")), doc)
     if not pages.homes(primary):
         return None

@@ -822,6 +822,8 @@ export interface Offer {
   /** the live listing's price sheet: every home type with its size and price (a project listed with several) */
   homes?: { bhk: number; label: string; carpet_sqft?: number | null; price_inr?: number | null }[] | null
   payment_plan?: string | null
+  /** the prices already hold GST, stamp duty and registration (the agent quotes them "all inclusive"): never add them again */
+  all_in?: boolean | null
   /** the agent who lists it: the page names them, never with their number (owner 2026-10-31: enquiries come through us) */
   agent?: { slug: string; name: string; listing_id: string } | null
   /** the listing's photos (our /uploads copies), shown before the builder's */
@@ -884,11 +886,11 @@ export function priceGap(mine: number | null | undefined, theirs: number | null 
   return `Starts ${formatPrice(Math.round(Math.abs(d) / 100000) * 100000)} ${d < 0 ? 'lower' : 'higher'} than ${name}`
 }
 
-export function offerPrice(o: Offer | null | undefined): { from: string; bhks: string; inr: number } | null {
+export function offerPrice(o: Offer | null | undefined): { from: string; bhks: string; inr: number; allIn?: boolean } | null {
   if (!o?.price_inr || o.price_inr <= 0 || o.transaction === 'rent') return null
   const sheet = o.homes && o.homes.length > 1 ? o.homes : null
   const bhks = sheet ? bhkRange(sheet) : o.bhk ? `${o.bhk} BHK` : /plot/i.test(o.property_type || '') ? 'Plot' : ''
-  return { from: formatPrice(o.price_inr), bhks, inr: o.price_inr }
+  return { from: formatPrice(o.price_inr), bhks, inr: o.price_inr, ...(o.all_in ? { allIn: true } : {}) }
 }
 
 // The search title and description (registerTitle, registerDescription) live in projectSeo.ts with the page's structured data.

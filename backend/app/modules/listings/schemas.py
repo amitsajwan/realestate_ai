@@ -190,6 +190,9 @@ class _Fields(BaseModel):
     rera_status: Optional[Literal["not_registered"]] = None
     configurations: Optional[List[Configuration]] = Field(None, max_length=MAX_CONFIGURATIONS)
     payment_plan: Optional[str] = Field(None, max_length=60)   # the builder's plan as written: "20:20:30:30"
+    # the prices already hold GST, stamp duty and registration: how Pune agents often quote ("all inclusive", House Deal
+    # 2026-11-30), so pages say so and never add those taxes a second time
+    price_all_in: Optional[bool] = None
     media: List[Media] = Field(default_factory=list, max_length=MAX_PHOTOS)
     about: Optional[About] = None  # project and area knowledge (docs/contracts/engagement.md); optional, never migrated
     selling_points: Optional[List[SellingPoint]] = Field(None, max_length=MAX_SELLING_POINTS)
