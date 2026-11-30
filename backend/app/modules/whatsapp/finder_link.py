@@ -7,6 +7,7 @@ The budget is the band the buyer's top figure falls in, the same five bands the 
 from typing import Optional
 from urllib.parse import urlencode
 
+from app.core import pune_places
 from app.core.areas import AREAS
 
 # (band key, the band's top in rupees, how it reads): the site's BUDGETS
@@ -23,8 +24,11 @@ LINE = {
 
 
 def _area(locality: Optional[str]):
+    """One of our 8 areas, else any Pune place: the site's finder lists every place's projects under its name (Ravet, 2026-11-30)."""
     want = (locality or "").strip().lower()
-    return next((a for a in AREAS if a.name.lower() == want or a.slug == want.replace(" ", "-")), None) if want else None
+    if not want:
+        return None
+    return next((a for a in AREAS if a.name.lower() == want or a.slug == want.replace(" ", "-")), None) or         next((p for p in pune_places.PLACES if p.name.lower() == want or p.slug == want.replace(" ", "-")), None)
 
 
 def finder_query(data: dict) -> Optional[dict]:

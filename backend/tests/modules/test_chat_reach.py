@@ -275,6 +275,16 @@ async def test_a_published_price_fits_first_and_one_over_budget_or_another_size_
     assert cards[1]["price_text"] is None
 
 
+async def test_a_place_outside_the_eight_areas_gets_its_project_pages():
+    # a real WhatsApp chat (2026-11-30): "2 BHK in Ravet, 50-80 lakh" was told we had nothing, with 39 priced Ravet pages that fit
+    ravet = dict(project(3, "austin-ira-ravet", "AUSTIN IRA", hot_score=5, prices=priced(("2 BHK", 6_200_000))),
+                 locality=None, pune_place="ravet", pune_place_name="Ravet")
+    s, db = await service(ravet, IVARA)
+    cards = await project_cards(db, {"localities": ["Ravet"], "bhk": 2.0, "budget_min_inr": 5_000_000, "budget_max_inr": 8_000_000}, NOW)
+    assert [c["title"] for c in cards] == ["Austin Ira"]
+    assert cards[0]["url"] == "/projects/austin-ira-ravet" and cards[0]["priced"] and cards[0]["locality"].startswith("Ravet")
+
+
 async def test_the_owners_banner_picks_lead_for_a_buyer_who_has_said_nothing():
     pick = project(3, "pick", "PICK", hot_score=1)
     s, db = await service(pick, IVARA)

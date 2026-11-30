@@ -21,3 +21,9 @@ def test_nothing_known_renting_or_an_area_we_do_not_cover_gives_no_area():
     assert finder_query({"locality": "Nashik"}) is None
     assert finder_query({"locality": "Nashik", "bhk": 5.0}) == {"bhk": "4", "words": "4+ BHK"}
     assert finder_query({"budget_max": 40_000_000}) == {"budget": "above-2.5cr", "words": "new projects above ₹2.5 Cr"}
+
+
+def test_a_pune_place_outside_the_eight_areas_gets_its_own_finder_address():
+    line = finder_line({"bhk": 2.0, "locality": "Ravet", "budget_max": 8_000_000}, SITE)
+    assert line == ("All 2 BHK in Ravet under ₹1 Cr, with prices and MahaRERA checks: "
+                    "https://avasetu.in/projects?area=ravet&budget=75l-1cr&bhk=2&src=whatsapp#find")
