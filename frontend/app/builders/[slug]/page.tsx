@@ -8,6 +8,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getBuilder } from '@/lib/site/hubs'
+import { fitDescription, fitTitle, readableName, shortCompanyName } from '@/lib/site/format'
 import type { BuilderPage } from '@/lib/site/hubs'
 import { getRegisterPlaces, monthYear, placePath, type RegisterPlace } from '@/lib/site/register'
 import BuilderDateMoves from '@/components/site/BuilderDateMoves'
@@ -28,7 +29,8 @@ const n = (v: number | null | undefined) => (v == null ? null : v.toLocaleString
 async function load(slug: string): Promise<BuilderPage | null> {
   const b = await getBuilder(slug)
   if (b && 'redirect' in b) permanentRedirect(`/builders/${b.redirect}`)   // a company now counted under its brand
-  return b
+  // MahaRERA files half the builders in capitals: "JAGRUTSARA STRUCTURES LLP Projects in Pune" read as shouting in search (2026-12-01)
+  return b && { ...b, name: readableName(b.name), companies: b.companies.map((c) => ({ ...c, name: readableName(c.name) })) }
 }
 
 /** The record in one sentence; null when too few projects have both dates to state one. */
@@ -61,10 +63,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const b = await load((await params).slug)
   if (!b) return { title: 'Builder not found', robots: { index: false } }
   const rec = b.record_ok ? ` ${b.moved_later} of ${b.with_dates} moved their completion date ${b.moved_min}+ months.` : ''
+  // 30 of 98 builder titles ran past Google's 70 characters (2026-12-01): a long company name loses "Private Limited" first
+  const short = shortCompanyName(b.name)
   const meta = pageMetadata(getMarketingConfig(), {
-    title: b.record_ok ? `${b.name} Projects in Pune (${b.projects_count}): Possession Dates and Delays`
-      : `${b.name} projects in Pune: ${b.projects_count} on MahaRERA`,
-    description: `Every Pune project by ${b.name} on MahaRERA: ${b.projects_count} projects, completion dates, homes booked.${rec}`,
+    title: fitTitle(b.record_ok
+      ? [`${b.name} Projects in Pune (${b.projects_count}): Possession Dates and Delays`, `${short} Projects in Pune (${b.projects_count}): Possession Dates and Delays`,
+        `${short} Projects in Pune (${b.projects_count}): Possession and Delays`, `${short} Projects in Pune (${b.projects_count})`]
+      : [`${b.name} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune`]),
+    description: fitDescription((has) => `Every Pune project by ${has(1) ? b.name : short} on MahaRERA: ${b.projects_count} projects, completion dates, homes booked.${rec}`),
     path: `/builders/${b.slug}`,
   })
   return b.indexable ? meta : { ...meta, robots: { index: false, follow: true } }   // one project only: the project page is enough

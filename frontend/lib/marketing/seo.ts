@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { MarketingConfig } from './config'
 import { LOGO, TAGLINE } from '@/lib/brand'
 import { policyJsonLd } from '@/lib/news/policies'
+import { clipWords } from '@/lib/site/format'
 
 export interface PageMeta {
   title: string
@@ -13,7 +14,10 @@ export interface PageMeta {
   noindex?: boolean
 }
 
-export function pageMetadata(cfg: MarketingConfig, m: PageMeta): Metadata {
+export function pageMetadata(cfg: MarketingConfig, m0: PageMeta): Metadata {
+  // every description fits what Google shows, cut at a sentence or a word: ~40 pages ran to 163-300 characters and were cut
+  // mid-phrase in results (2026-12-01 audit: area comparisons, the tracker, insights, the home plan, agents, guides)
+  const m = { ...m0, description: m0.description && clipWords(m0.description) }
   const url = cfg.siteUrl + (m.path === '/' ? '' : m.path)
   // every page gets a brand preview so a shared link (Facebook, WhatsApp) shows a card, not a bare title
   const img = m.image ?? { path: '/brand/og.jpg', width: 1200, height: 630, alt: cfg.businessName + ': ' + TAGLINE }

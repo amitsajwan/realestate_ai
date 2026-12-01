@@ -9,7 +9,8 @@ import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/se
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getPropertyFacts } from '@/lib/site/api'
 import { watchVideos, type WatchVideo } from '@/lib/site/projectVideos'
-import { areaName, displayName, getPageRegister, offerPrice, type Offer, type RegisterProject } from '@/lib/site/register'
+import { areaName, displayName, getPageRegister, offerPrice, possessionLabel, type Offer, type RegisterProject } from '@/lib/site/register'
+import { fitDescription } from '@/lib/site/format'
 
 // A project's video on a page of its own (owner 2026-11-20): Google shows a video in its video results only where the video is
 // the page's main content, so the project page plays them and these pages are the ones the video sitemap names. The first
@@ -44,7 +45,13 @@ export async function watchMetadata(slug: string, key: string | null): Promise<M
   const { p, w } = got
   const meta = pageMetadata(getMarketingConfig(), {
     title: heading(w, areaName(p) ?? ''),
-    description: w.description,
+    // the video's caption alone was a fragment of 4 to 8 words ("Homes from 1,307 to 1,927 sq ft", 2026-12-01): it leads, and the
+    // project, its place, possession and MahaRERA number follow as a sentence
+    description: fitDescription((has) => {
+      const cap = (w.description || '').trim().replace(/[.\s]+$/, '')
+      const when = possessionLabel(p)
+      return `${cap ? `${cap}. ` : ''}Video of ${displayName(p)}${areaName(p) ? `, ${areaName(p)}` : ''}, Pune${when ? `, possession ${when}` : ''}${has(1) ? `, MahaRERA ${p.regno}` : ''}.`
+    }),
     path: w.path,
   })
   return p.indexable ? meta : { ...meta, robots: { index: false, follow: true } }

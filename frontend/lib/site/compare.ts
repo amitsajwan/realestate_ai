@@ -4,6 +4,7 @@
  * address, and every figure is one the areas' own guides show. Like the other public reads, anything unexpected gives null and
  * the page or the links leave themselves out: never an error.
  */
+import { dontCacheThisRender } from './noCacheOnError'
 import { fixturesForced, serverApiBase } from '@/lib/site/api'
 
 export interface PairArea { key: string; name: string; slug: string }
@@ -119,18 +120,28 @@ async function read(path: string): Promise<Response | null> {
 }
 
 /** The page's answer; `{ redirect }` when the address is the pair in the other order (the backend names the one to use). */
+/** A pair, its other order's address, or null when the backend says there is no such pair. A read that fails (timeout, 5xx,
+ *  a body that does not parse) throws: the page answers an error Google retries, never a 404 it keeps for 5 minutes (Kharadi vs
+ *  Wagholi, listed in the sitemap, answered 404 to the 2026-12-01 audit and 200 a minute later). */
 export async function getAreaCompare(slug: string): Promise<AreaCompare | { redirect: string } | null> {
   if (fixturesForced() || !PAIR_SLUG.test(slug)) return null
   const res = await read('/' + encodeURIComponent(slug))
-  if (!res) return null
-  try {
-    const body = await res.json()
-    if (res.ok) return cleanAreaCompare(body, slug)
-    const to = body?.detail?.canonical
-    return res.status === 404 && typeof to === 'string' && PAIR_SLUG.test(to) && to !== slug ? { redirect: to } : null
-  } catch {
-    return null
+  if (!res || (!res.ok && res.status !== 404)) {
+    await dontCacheThisRender()
+    throw new Error('Area comparison is temporarily unavailable')
   }
+  let body: { detail?: { canonical?: unknown } } | null = null
+  try {
+    body = await res.json()
+  } catch {
+    if (res.ok) {
+      await dontCacheThisRender()
+      throw new Error('Area comparison is temporarily unavailable')
+    }
+  }
+  if (res.ok) return cleanAreaCompare(body, slug)
+  const to = body?.detail?.canonical
+  return typeof to === 'string' && PAIR_SLUG.test(to) && to !== slug ? { redirect: to } : null
 }
 
 /** Every pair we compare; [] when the API cannot be read. */

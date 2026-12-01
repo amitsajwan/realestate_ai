@@ -8,6 +8,7 @@ import AreaCompareView, { PairLinks, compareLead, compareQuestions } from '@/com
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { getLocality } from '@/lib/marketing/localities'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
+import { fitDescription, fitTitle } from '@/lib/site/format'
 import { PAIR_SLUG, comparePath, getAreaCompare, type AreaCompare } from '@/lib/site/compare'
 
 // Two neighbouring areas side by side (backend areastats/compare.py): rendered on first visit and kept for an hour, like the
@@ -27,7 +28,10 @@ async function load(pair: string): Promise<AreaCompare | null> {
   return c
 }
 
-const title = (c: AreaCompare) => `${c.sides[0].area.name} vs ${c.sides[1].area.name}, Pune: projects, homes booked and distances`
+const title = (c: AreaCompare) => {
+  const ab = `${c.sides[0].area.name} vs ${c.sides[1].area.name}, Pune`
+  return fitTitle([`${ab}: projects, homes booked and distances`, `${ab}: projects and homes booked`, ab])
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await load((await params).pair)
@@ -35,8 +39,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [a, b] = c.sides
   return pageMetadata(getMarketingConfig(), {
     title: title(c),
-    description: `${a.area.name} and ${b.area.name} side by side from MahaRERA's register: projects, homes booked, possession dates `
-      + 'moved, the nearest running metro and distances to offices, malls, hospitals and the airport.',
+    description: fitDescription((has) => `${a.area.name} and ${b.area.name} side by side from MahaRERA: projects, homes booked, `
+      + `possession dates moved${has(2) ? ', the nearest metro' : ''} and distances to offices${has(1) ? ', hospitals' : ''} and the airport.`),
     path: comparePath(c.slug),
   })
 }
