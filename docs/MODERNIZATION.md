@@ -200,10 +200,14 @@ swapping), and a deploy that touched the frontend took ~20 minutes building Next
       idle), but memory was ~70% used with ~680 MB in swap, and the newsroom role was killed at its 1 GB limit about once a
       day (8 times Nov 15-19). The VM's `.env` now has `NEWSROOM_MEMORY_LIMIT=2g`. The resize took ~2 min of downtime and
       the reserved IP stayed. After it, 12 pages at once answered 200 in ~0.85 s on average (1.6 s at most).
+   6. **Main VM down to e2-custom-medium-6144 (shared core, 6 GB): LIVE 2026-12-01.** On the e2-standard-2 CPU was ~18% a
+      day (72-75% on Nov 24-28 was the compare-URL crawl, now refused by Caddy) and memory ~4.6 GB used + ~1 GB swap, so
+      4 GB was too small again and 6 GB keeps ~1 GB spare. Stop, `set-machine-type`, start: the site was down 2 min 20 s
+      (08:54-08:57 IST), most of it the VM's own shutdown. Back up: the same three commands with `e2-standard-2`.
 - **Done when:** the main VM never builds an image or draws a reel.
 - **Cost a month (Mumbai, third-party rates, recheck before buying),** each with ~$8 of fixed items (30 GB pd-balanced disk
   $3.3, the reserved IP in use $3.7, snapshots ~$1): e2-medium until 2026-10-16 ~$37; e2-standard-4 (midday) ~$126;
-  **e2-standard-2 ~$67 (~₹5,800), again from 2026-11-19**; target e2-medium + Cloud Run Jobs (~$5 for 5 reels a day) + registry (~$0.4)
+  e2-standard-2 ~$67 (~₹5,800) 2026-11-19 to 12-01; **e2-custom-medium-6144 ~$42 (~₹3,600) from 2026-12-01**; target e2-medium + Cloud Run Jobs (~$5 for 5 reels a day) + registry (~$0.4)
   **~$43 (~₹3,700)**. GitHub builds are free (public repository). Uploads stay on the VM disk (no Cloud Storage: the renderer
   fetches inputs by URL and posts reels back); the disk had 7.3 GB of old build cache cleared the same day.
 
