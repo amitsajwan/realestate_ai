@@ -50,6 +50,7 @@ import { projectUpdated, registerAnswer } from '@/lib/site/projectFacts'
 import { DETAILS_COMING_PATH, missingDetails, sayList } from '@/lib/site/detailsComing'
 import ProjectPoints, { HomeSizes, confirmedSize } from '@/components/site/ProjectPoints'
 import { backing, priceHelp, sizeHelp, type Backing, type PriceHelpText } from '@/lib/site/sellerHelp'
+import StickySubNav from '@/components/site/StickySubNav'
 
 /** The agent's offer on the fact sheet, when it says anything (a price or a size): what campaign posts quote. */
 function liveOffer(facts: PropertyFactsView | null): Offer | null {
@@ -107,8 +108,13 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
             </thead>
             <tbody>
               {sheet.map((h, i) => (
-                <tr key={i} className="border-b border-amber-100 last:border-0">
-                  <td className="py-1.5 pr-3 font-semibold text-slate-900">{h.label}</td>
+                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0">
+                  <td className="py-1.5 pr-3 font-semibold text-slate-900">
+                    {h.label}
+                    <a href="#enquire" data-enquiry-note={`Please send the cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}.`}
+                      aria-label={`Request a cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} square feet` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}`}
+                      className="mt-0.5 block min-h-8 text-xs font-semibold text-[#0f2340] underline underline-offset-2">Request cost breakup</a>
+                  </td>
                   <td className="py-1.5 pr-3 text-slate-800">{h.carpet_sqft ? `${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : '—'}</td>
                   <td className="py-1.5 pr-3 font-semibold text-slate-900">{h.price_inr ? formatPrice(h.price_inr) : '—'}</td>
                   <td className="py-1.5 text-slate-800">{h.price_inr && h.carpet_sqft ? perSqft(Math.round(h.price_inr / h.carpet_sqft)) : '—'}</td>
@@ -220,7 +226,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
   if (where) parts.push(placeHref ? <Link href={placeHref} className={link} aria-label={`All projects in ${p.pune_place?.name ?? where}`}>{where}</Link> : where)
   if (p.pincode) parts.push(p.pincode)
   return (
-    <p className="mt-2 text-base text-slate-200" data-testid="hero-line">
+    <p className="mt-2 text-base text-slate-100" data-testid="hero-line">
       {parts.map((x, i) => <React.Fragment key={i}>{i > 0 && ' · '}{x}</React.Fragment>)}
     </p>
   )
@@ -232,7 +238,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -272,9 +278,9 @@ function Hero({ p, price, photo, linkless = false, closed = false, callback, emi
   const logo = p.builder?.logo ?? null
   const whereMap = photo ? null : p.location_picture ?? null
   return (
-    <header id="project-hero" className={`overflow-hidden rounded-3xl bg-[#0f2340] text-white shadow-lg ${photo || logo || whereMap ? 'lg:grid lg:grid-cols-5' : ''}`}>
+    <header id="project-hero" className={`flex flex-col overflow-hidden rounded-3xl bg-[#0f2340] text-white shadow-lg ${photo || logo || whereMap ? 'lg:grid lg:grid-cols-5' : ''}`}>
       {photo && (
-        <figure className="relative m-0 aspect-[16/9] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
+        <figure className="order-2 relative m-0 aspect-[16/9] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photo.url} alt={photo.alt} width={photo.width ?? undefined} height={photo.height ?? undefined}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
@@ -285,9 +291,15 @@ function Hero({ p, price, photo, linkless = false, closed = false, callback, emi
                 className={`max-h-full max-w-full object-contain ${logo.tone === 'light' ? 'rounded bg-[#0f2340] p-1' : ''}`} />
             </span>
           )}
-          <figcaption className="absolute bottom-2 right-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
+          <figcaption className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
             {photo.source === 'agent' ? `From ${photo.site}'s listing` : <>The builder&apos;s picture</>}
           </figcaption>
+          {photoCount > 1 && (
+            <a href="#project-photos" aria-label={`View all ${photoCount} project photos`}
+              className="absolute bottom-2 right-2 hidden min-h-10 items-center rounded-full bg-white/95 px-4 text-sm font-bold text-[#0f2340] shadow hover:bg-white lg:inline-flex">
+              View all photos
+            </a>
+          )}
         </figure>
       )}
       {whereMap && (
@@ -318,7 +330,7 @@ function Hero({ p, price, photo, linkless = false, closed = false, callback, emi
           </figcaption>
         </figure>
       )}
-      <div className="px-5 py-7 sm:px-8 sm:py-9 lg:col-span-3">
+      <div className="order-1 px-5 py-7 sm:px-8 sm:py-9 lg:col-span-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/30" data-testid="regno">
           <span aria-hidden>✓</span> MahaRERA registered <span className="font-mono font-normal text-slate-200">{p.regno}</span>
@@ -1081,7 +1093,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // "possession sooner" from the same list: filed dates at least a year before this project's (lib/site/projectCompare)
   const sooner = closed ? [] : soonerNearby(p)
   const others = !seller && (p.same_area.length > 0 || closed) && (p.area || placeName) ? (
-            <section aria-labelledby="same-title" data-testid="compare">
+            <section id="project-compare" aria-labelledby="same-title" data-testid="compare" className="scroll-mt-32">
               <h2 id="same-title" className={H2}>{closed ? `Still being built in ${p.area?.name ?? placeName}` : `Other projects in ${p.area?.name ?? placeName}`}</h2>
               {closed && (
                 <p className="mt-2 text-slate-800" data-testid="finished-note">
@@ -1132,6 +1144,17 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               </div>
             </section>
   ) : null
+  const sectionNav = [
+    { id: 'project-hero', label: 'Overview' },
+    { id: 'project-photos', label: 'Photos' },
+    ...(!closed ? [{ id: 'project-prices', label: 'Prices' }] : []),
+    ...(points.length || answer ? [{ id: 'project-insights', label: 'Insights' }] : []),
+    ...(!closed ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
+    { id: 'project-location', label: 'Location' },
+    { id: 'project-record', label: 'RERA & checks' },
+    ...(others ? [{ id: 'project-compare', label: 'Compare' }] : []),
+    { id: 'project-faq', label: 'FAQs' },
+  ]
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8" style={seller ? undefined : AVASETU_SITE_VARS}>
       {/* the project's structured data belongs to its canonical page, /projects/<slug>; a listing page carries its own */}
@@ -1154,7 +1177,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : waAsk}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={ownPhotos.length} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : waAsk}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1170,7 +1193,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
         </p>
       )}
 
+      <StickySubNav items={sectionNav} />
+
       {/* the one answer, written by code from the facts below: what AI search quotes (the model's old summary is not shown) */}
+      <div id="project-insights" className="scroll-mt-32">
       {points.length > 0 ? (
         <div className="mt-6"><ProjectPoints p={p} updated={updated} /></div>
       ) : answer && (
@@ -1195,6 +1221,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           </p>
         </div>
       )}
+      </div>
 
       {/* a person's note from the site, right under the opening: the one part of the page only a visit gives (2026-11-20) */}
       {p.site_visit && <div className="mt-6"><OnTheGround visit={p.site_visit} /></div>}
@@ -1202,7 +1229,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {closed && <div className="mt-8 max-w-4xl">{others}</div>}
 
       {/* pictures next: what a buyer looks for before reading (owner 2026-10-20) */}
-      <div className="mt-8"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} /></div>
+      <div id="project-photos" className="mt-8 scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview /></div>
 
       {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
       <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
@@ -1214,15 +1241,15 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
-          {!closed && <PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} />}
+          {!closed && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} /></div>}
           {/* the site from above comes right after the prices: Google's sharp view, the latest reading, the Sentinel video in the
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
           {!sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
-          {!closed && <ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} lead={{ agentSlug: leadSlug, agentName: leadName,
-            topic: enquiryTopic, waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}` }} />}
-          <LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} />
+          {!closed && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} lead={{ agentSlug: leadSlug, agentName: leadName,
+            topic: enquiryTopic, waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}` }} /></div>}
+          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}
           <ProjectProfile profile={p.profile} name={shown} part="highlights" omit={heroBhks ? ['homes'] : []} />
@@ -1241,7 +1268,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             </section>
           )}
 
-          <RecordSection p={p} shown={shown} facts={facts} linkless={!!seller} />
+          <div id="project-record" className="scroll-mt-32"><RecordSection p={p} shown={shown} facts={facts} linkless={!!seller} /></div>
 
           {!notActive && <AskPrompt name={shown} whatsappUrl={waAsk} label={PROJECT_CTA.today} />}
 
@@ -1279,7 +1306,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             </section>
           )}
 
-          <FaqBox faq={faq} />
+          <div id="project-faq" className="scroll-mt-32"><FaqBox faq={faq} /></div>
 
           <Checks p={p} offer={liveOffer(facts)} />
         </div>

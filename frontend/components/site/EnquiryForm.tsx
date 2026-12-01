@@ -86,6 +86,8 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
       const a = (e.target as Element | null)?.closest?.('a[href^="#"]')
       const h = a?.getAttribute('href')?.slice(1)
       if (h && anchors.includes(h)) setPicked(h)
+      const enquiryNote = a?.getAttribute('data-enquiry-note')
+      if (enquiryNote) setMessage(enquiryNote)
     }
     fromHash()
     window.addEventListener('hashchange', fromHash)
