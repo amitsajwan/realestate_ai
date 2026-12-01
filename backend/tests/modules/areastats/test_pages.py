@@ -104,12 +104,15 @@ async def test_an_ai_illustration_is_not_content_of_the_projects_own():
     assert pages.searchable({**written, "profile": {"photos": [{"path": "b.webp", "source": "builder"}]}})
 
 
-async def test_a_page_in_search_shows_no_ai_illustrations():
-    from app.modules.areastats import profile
+async def test_no_page_or_card_shows_an_ai_illustration():
+    # owner 2026-12-01: "no AI illustration"; the Kharadi Top list's first card showed one, as pages out of search and cards did
+    from app.modules.areastats import areamap, profile
     pics = {"photos": [{"path": "a.webp", "source": "ai"}, {"path": "b.webp", "source": "builder", "site": "x.com"}]}
-    assert [p["source"] for p in profile.public(pics)["photos"]] == ["ai", "builder"]
-    assert [p["source"] for p in profile.public(pics, drawn=False)["photos"]] == ["builder"]
-    assert profile.public({"photos": [{"path": "a.webp", "source": "ai"}]}, drawn=False) is None
+    assert [p["source"] for p in profile.public(pics)["photos"]] == ["builder"]
+    assert profile.public({"photos": [{"path": "a.webp", "source": "ai"}]}) is None
+    assert [p["source"] for p in pages.shown_pictures(pics["photos"])] == ["builder"]
+    assert areamap._photos([{"profile": {"photos": [{"path": "a.webp", "source": "ai"}]}}]) == []
+    assert len(pics["photos"]) == 2   # the drawn one stays on the record, only not shown
 
 
 async def test_web_photos_do_not_make_a_page_searchable():
@@ -129,10 +132,9 @@ async def test_photos_copied_from_other_sites_are_never_shown_but_stay_on_the_re
     stored = {"highlights": [], "photos": [{"path": "a.webp", "source": "web", "site": "housiey.com"},
                                            {"path": "b.webp", "source": "builder", "site": "lodhagroup.com"}],
               "plans": [{"path": "p.webp", "source": "web", "site": "magicbricks.com"}, {"path": "q.webp", "source": "brochure"}]}
-    for drawn in (True, False):
-        shown = profile.public(stored, drawn=drawn)
-        assert [p["url"] for p in shown["photos"]] == ["/uploads/b.webp"]
-        assert [p["url"] for p in shown["plans"]] == ["/uploads/q.webp"]
+    shown = profile.public(stored)
+    assert [p["url"] for p in shown["photos"]] == ["/uploads/b.webp"]
+    assert [p["url"] for p in shown["plans"]] == ["/uploads/q.webp"]
     assert len(stored["photos"]) == 2 and len(stored["plans"]) == 2   # the reading is kept, only not shown
     # nothing else to show: no profile at all, so the page shows its no-picture fallback
     assert profile.public({"highlights": [], "photos": [{"path": "a.webp", "source": "web"}], "plans": []}) is None

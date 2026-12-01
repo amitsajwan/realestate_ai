@@ -33,7 +33,7 @@ def facts_held(doc: dict) -> int:
     plans): what makes one waiting page worth more to a reader, and to Google, than another."""
     profile = doc.get("profile") or {}
     return sum((bool((doc.get("prices") or {}).get("rows")), bool((doc.get("web_facts") or {}).get("facts")),
-                bool(profile.get("highlights")), bool(pages.shown_pictures(profile.get("photos"), drawn=False)),
+                bool(profile.get("highlights")), bool(pages.shown_pictures(profile.get("photos"))),
                 bool(pages.shown_pictures(profile.get("plans")))))
 
 

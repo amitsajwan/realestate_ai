@@ -5,6 +5,7 @@
  * GET /api/v1/public/topics/{slug}   one topic with the reels posted about it
  * A list comes back empty on any failure; a page is null on a 404 and ok:false on an outage (never a cached 404).
  */
+import { TITLE_MAX } from './format'
 import { cleanPosts, type PublicPost } from '@/lib/posts/data'
 import { dontCacheThisRender } from './noCacheOnError'
 import { serverApiBase } from './api'
@@ -101,3 +102,16 @@ export function sayList(t: TextList | undefined, lang: Topic['lang']): string[] 
 }
 
 export const topicPath = (slug: string) => `/guides/${slug}`
+
+/** "Upper Kharadi, Pune (2026): projects, booking numbers, prices, metro and what to check before you buy" (101 characters)
+ *  as "Upper Kharadi, Pune (2026): projects, booking numbers, prices, metro": whole list items go from the end until it fits. */
+export function guideTitle(title: string): string {
+  if (title.length <= TITLE_MAX) return title
+  const colon = title.indexOf(': ')
+  if (colon < 0) return title
+  const head = title.slice(0, colon + 2)
+  const items = title.slice(colon + 2).split(/, | and /)
+  while (items.length > 1 && (head + items.join(', ')).length > TITLE_MAX) items.pop()
+  const fitted = head + items.join(', ')
+  return fitted.length <= TITLE_MAX ? fitted : title
+}

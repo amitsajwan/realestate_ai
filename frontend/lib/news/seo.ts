@@ -12,8 +12,14 @@ export function newsMetadata(cfg: MarketingConfig, item: NewsItem): Metadata {
   const path = newsPath(item.id) // the canonical address: always the current slug, also when an old one was opened
   const description = clip(item.summary || item.headline, 160)
   // a search result shows about 65 characters: the brand only when the headline leaves room for it
-  const branded = `${item.headline} | ${cfg.businessName}`
-  const title = branded.length <= 65 ? branded : clip(item.headline, 65)
+  // every weekly digest is headed "Kharadi and Wagholi this week": its title says which week, or all of them share one title in
+  // search (two found 2026-12-01)
+  const day = /^digest-/.test(item.id) ? newsDates(item).published : undefined
+  const headline = day
+    ? `${item.headline}, ${new Date(day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`
+    : item.headline
+  const branded = `${headline} | ${cfg.businessName}`
+  const title = branded.length <= 65 ? branded : clip(headline, 65)
   const base = pageMetadata(cfg, { title, description, path })
   const images = newsImages(item)
   const url = cfg.siteUrl + path

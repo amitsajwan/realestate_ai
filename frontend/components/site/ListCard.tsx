@@ -29,7 +29,7 @@ function stageTag(r: FacetRow): string | null {
 }
 
 /** A launch with nothing booked yet: "0 of 137 booked" reads as nobody wanting it, when booking has only just opened. */
-function justOpened(r: FacetRow): boolean {
+export function justOpened(r: Pick<FacetRow, 'stage' | 'units_booked' | 'units_total'>): boolean {
   return r.stage === 'new-launch' && r.units_booked === 0 && !!r.units_total
 }
 

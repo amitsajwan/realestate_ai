@@ -124,7 +124,7 @@ async def make(regno: str, lat: float, lon: float, fetch: FetchTile, map_dir: Pa
 def due(d: dict) -> Optional[Tuple[float, float]]:
     """The pin to draw when the project has none of its own pictures and no map at this pin yet; else None."""
     pin = pin_of(d)
-    if pin is None or shown_pictures((d.get("profile") or {}).get("photos"), drawn=False):
+    if pin is None or shown_pictures((d.get("profile") or {}).get("photos")):
         return None
     old = d.get("location_map") or {}
     if old.get("path") and abs((old.get("lat") or 0) - pin[0]) < MOVED and abs((old.get("lon") or 0) - pin[1]) < MOVED:

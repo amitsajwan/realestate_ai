@@ -166,9 +166,11 @@ export function registerDescription(p: RegisterProject, price?: QuotedPrice): st
   const doctor = (p.search_description || '').trim()
   if (doctor && !price && (!q || doctor.includes('₹'))) return clipWords(doctor)
   const { shown } = nameAt(p)
-  const legal = shown.toLowerCase() !== p.name.toLowerCase() ? ` (${p.name})` : ''
+  // MahaRERA's capitals in normal case ("by KRISNA NIRMAAN SKYSCRAPER LLP" in about 1 in 7 results, 2026-12-01), and no legal
+  // name the shown one already holds ("Apex Business Bay Chinchwad (APEX BUSINESS BAY)")
+  const legal = shown.toLowerCase().includes(p.name.toLowerCase()) ? '' : ` (${readableName(p.name)})`
   const area = areaName(p)
-  const by = p.builder?.name || p.promoter
+  const by = readableName(p.builder?.name || p.promoter) || null
   // the agent's sheet has its own sizes: the portals' square feet are not quoted beside its price
   const sqft = price ? '' : sqftRange(p)
   // the project's possession: for one in several registrations the earliest of theirs ("from Aug 2030"), never the main one's alone

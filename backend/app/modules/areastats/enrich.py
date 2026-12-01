@@ -360,7 +360,7 @@ def complete(d: dict) -> bool:
     e = d.get("enrichment") or {}
     if not e or any(not ((e.get("steps") or {}).get(k) or {}).get("ok") for k in STEPS):
         return False
-    return bool(d.get("cluster_primary") or pages.shown_pictures((d.get("profile") or {}).get("photos"), drawn=False))
+    return bool(d.get("cluster_primary") or pages.shown_pictures((d.get("profile") or {}).get("photos")))
 
 
 def kept_line(d: dict) -> Optional[str]:

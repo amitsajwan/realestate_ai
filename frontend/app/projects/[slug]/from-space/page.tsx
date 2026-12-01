@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Metadata } from 'next'
+import { clipWords } from '@/lib/site/format'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
@@ -40,7 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { p, view, name } = got
   return pageMetadata(getMarketingConfig(), {
     title: `${name} From Space: Satellite Timeline ${span(view)}`,
-    description: `${view.story} Month-by-month Sentinel-2 satellite video with what changed each season.`.slice(0, 300),
+    description: clipWords(`${view.story} Month-by-month Sentinel-2 satellite video with what changed each season.`),
     path: `/projects/${p.slug}/from-space`,
     image: { path: view.video!.poster, width: view.video!.width, height: view.video!.height, alt: `${name} from space` },
   })

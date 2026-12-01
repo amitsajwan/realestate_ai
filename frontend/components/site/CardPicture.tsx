@@ -19,9 +19,10 @@ export interface CardMedia {
 // sites are never sent (backend pages.shown_pictures, 2026-10-29)
 const PHOTO_NOTE: Record<string, string> = { ai: 'AI illustration', brochure: "Artist's impression" }
 
+// no AI illustration on any card (owner 2026-12-01); the backend no longer sends them (pages.shown_pictures), this is the last check
 export function cardPhotos(m: CardMedia): CardPhoto[] {
-  if (m.photos?.length) return m.photos
-  return m.photo ? [m.photo] : []
+  const all = m.photos?.length ? m.photos : m.photo ? [m.photo] : []
+  return all.filter((p) => p.source !== 'ai')
 }
 
 /** A project card's picture. With several pictures it is a slideshow the buyer steps through with the arrows (owner
@@ -84,7 +85,8 @@ export default function CardPicture({ m, name, href, rank, tag, tagTone = 'plain
       )}
       {rank != null && (
         <span className="pointer-events-none absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#0f2340] text-sm font-bold text-white">
-          <span className="sr-only">Rank </span>{rank}
+          {/* the stop after the number keeps "Rank 1" apart from the tag in the page's text ("Rank 1New launch" in Google's snippet, 2026-12-01) */}
+          <span className="sr-only">Rank </span>{rank}<span className="sr-only">.</span>
         </span>
       )}
       {many && (
@@ -96,7 +98,7 @@ export default function CardPicture({ m, name, href, rank, tag, tagTone = 'plain
             <span className={dot}><svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
           </button>
           <span className={`pointer-events-none absolute right-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white ${m.logo ? 'top-12' : 'top-2'}`} aria-live="polite">
-            <span className="sr-only">Picture </span>{at + 1} / {photos.length}
+            <span className="sr-only">Picture </span>{at + 1} / {photos.length}<span className="sr-only">.</span>
           </span>
         </>
       )}

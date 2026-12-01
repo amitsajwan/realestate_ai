@@ -245,8 +245,18 @@ export async function getHub(slug: string): Promise<ResearchRead<HubPage>> {
 
 /** The work hubs with pages: the backend answers { hubs: [...] }; a hub marked not ready is left out. */
 export async function getHubs(): Promise<HubCard[]> {
+  return getHubsOrThrow().catch(() => [])
+}
+
+/** The hubs for /work-hubs itself, which is out of search when there are none: a read that fails throws, so the page answers an
+ *  error Google retries instead of a noindex it keeps for an hour (the sitemap listed it while it said noindex, 2026-12-01). */
+export async function getHubsOrThrow(): Promise<HubCard[]> {
   const res = await getJson('/hubs')
-  const body = res && res.status < 400 ? res.body : null
+  if (!res || res.status >= 500) {
+    await dontCacheThisRender()
+    throw new Error('Work hubs are temporarily unavailable')
+  }
+  const body = res.status < 400 ? res.body : null
   const list = Array.isArray(body) ? body : (body as { hubs?: unknown } | null)?.hubs
   return Array.isArray(list) ? (list as HubCard[]).filter((h) => h && SLUG.test(h.slug) && h.ready !== false) : []
 }

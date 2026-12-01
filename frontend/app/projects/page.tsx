@@ -22,7 +22,8 @@ export const revalidate = 300
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata(getMarketingConfig(), {
     title: 'New projects in Pune, checked on MahaRERA',
-    description: 'Every MahaRERA project in Kharadi, Wagholi, Lohegaon, Hinjawadi, Wakad, Baner and more: the completion date filed, homes booked, and prices quoted by local agents.',
+    // under Google's 160 characters (it was 163, so the prices were cut off)
+    description: 'Every MahaRERA project in Kharadi, Wagholi, Lohegaon, Hinjawadi, Wakad, Baner and more, each with its possession date, homes booked and prices.',
     path: '/projects',
   })
 }

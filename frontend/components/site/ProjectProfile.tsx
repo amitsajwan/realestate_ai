@@ -48,7 +48,8 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
   // land, towers and the like are facts about the project, not amenities; land first, it is what buyers ask (owner 2026-11-04)
   const projectFacts = FACT_TOPICS.flatMap((t) => highlights.filter((h) => h.topic === t))
   const amenities = highlights.filter((h) => !FACT_TOPICS.includes(h.topic))
-  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => !skip || x.url !== skip) : []
+  // no AI illustration on any page (owner 2026-12-01): the backend no longer sends them, this is the last check
+  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => sourceOf(x) !== 'ai' && (!skip || x.url !== skip)) : []
   const drawn = photos.length > 0 && photos.every((p) => sourceOf(p) === 'ai')
   return (
     <>

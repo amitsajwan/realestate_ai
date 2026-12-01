@@ -5,7 +5,8 @@ import MarketingShell from '@/components/marketing/MarketingShell'
 import PostsGrid from '@/components/site/PostsGrid'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { articleJsonLd, breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
-import { fetchTopic, say, topicPath } from '@/lib/site/topics'
+import { fetchTopic, guideTitle, say, topicPath } from '@/lib/site/topics'
+import { clipWords } from '@/lib/site/format'
 import { Body, UI, day } from '@/components/guides/TopicBody'
 import AreaPage from '@/components/area/AreaPage'
 import { areaPhotoOgImage, getAreaPhotos } from '@/components/localities/areaPhotoData'
@@ -28,9 +29,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // an area's guide is the area's page: its picture from above (or its first photo) is the link preview, as on the other areas
   const area = areaOf(t.slug)
   const image = area ? areaOgImage(area.name, await readAreaPictures(area.slug)) ?? areaPhotoOgImage(await getAreaPhotos(area.slug)) : undefined
-  // the title carries both languages: people search in Marathi and in English
-  return pageMetadata(getMarketingConfig(), { title: t.title.en, description: `${say(t.summary, t.lang)} ${t.summary.en}`.slice(0, 300), path: topicPath(t.slug), image })
+  // an English guide said its summary twice (the local and the English text are the same) and ran to 300 characters; Google
+  // shows ~160 and ~70, so the title keeps its first list items and the description its first sentences (2026-12-01)
+  const local = say(t.summary, t.lang)
+  const summary = local === t.summary.en ? local : `${local} ${t.summary.en}`
+  return pageMetadata(getMarketingConfig(), { title: guideTitle(t.title.en), description: clipWords(summary), path: topicPath(t.slug), image })
 }
+
 
 export default async function TopicPage({ params }: Props) {
   const { slug } = await params

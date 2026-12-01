@@ -270,12 +270,15 @@ def indexable(doc: dict) -> bool:
     return bool(_day(doc.get("completion_now")) and (str(doc.get("promoter") or "").strip() or str(doc.get("pincode") or "").strip()))
 
 
-def shown_pictures(pics: Optional[List[dict]], drawn: bool = True) -> List[dict]:
+HIDDEN_SOURCES = ("web", "ai")
+
+
+def shown_pictures(pics: Optional[List[dict]]) -> List[dict]:
     """The pictures of a project profile (areastats.profile) a buyer page may show: the builder's and the brochure's. Never the
-    ones copied from other sites' pages ("web": portals and other agents, 2026-10-29); they stay on the record, unshown. AI
-    illustrations ("ai") only with `drawn`: a page in search shows real pictures or none (2026-10-27)."""
-    hidden = ("web",) if drawn else ("web", "ai")
-    return [p for p in pics or [] if p.get("source") not in hidden]
+    ones copied from other sites' pages ("web": portals and other agents, 2026-10-29), and never AI illustrations ("ai"): pages
+    in search lost them on 2026-10-27, and every other page and card on 2026-12-01 (owner: "no AI illustration", after the
+    Kharadi Top list's first card showed one). Both stay on the record, unshown."""
+    return [p for p in pics or [] if p.get("source") not in HIDDEN_SOURCES]
 
 
 def own_facts(doc: dict) -> bool:
@@ -283,7 +286,7 @@ def own_facts(doc: dict) -> bool:
     highlights, or the builder's or brochure's pictures or floor plans. Pictures the page does not show count for nothing: an AI
     illustration is not the project's own, and a picture copied from another site is that site's."""
     profile = doc.get("profile") or {}
-    pictures = shown_pictures(profile.get("photos"), drawn=False) or shown_pictures(profile.get("plans"))
+    pictures = shown_pictures(profile.get("photos")) or shown_pictures(profile.get("plans"))
     if (doc.get("web_facts") or {}).get("facts") or profile.get("highlights") or pictures:
         return True
     # flat prices and sizes are not shown on a page of offices or shops, so they are no fact of its own there
@@ -391,7 +394,7 @@ def content_counts(docs: List[dict]) -> dict:
     def kinds(d: dict) -> dict:
         profile = d.get("profile") or {}
         return {"prices": bool((d.get("prices") or {}).get("rows")), "facts": bool((d.get("web_facts") or {}).get("facts")),
-                "highlights": bool(profile.get("highlights")), "photos": bool(shown_pictures(profile.get("photos"), drawn=False)),
+                "highlights": bool(profile.get("highlights")), "photos": bool(shown_pictures(profile.get("photos"))),
                 "plans": bool(shown_pictures(profile.get("plans")))}
 
     rows = [kinds(d) for d in live]
@@ -1365,7 +1368,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
                                             out["details"])
     from .profile import public as profile_public
     # no AI pictures on any page (owner 2026-11-04); they stay on the record
-    out["profile"] = profile_public(group.get("profile"), drawn=False, doc=group)
+    out["profile"] = profile_public(group.get("profile"), doc=group)
     out["plans_3d"] = plans3d.public(group.get("plans_3d"))   # 3D drawings of its checked floor plans
     from .prices import homes_only, ideas, public as prices_public, starts   # asked prices per home size, from the builder's site or two sites
     # the area's records, each project once (its group's primary record): its prices for the rate and the usual band per size
@@ -1492,7 +1495,7 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
         rows = (homes_only(shown_prices(d.get("prices")), floor_for(d, floors)) or {}).get("rows") or []
         geo = d.get("geo") or {}
         placed = own_position(d)
-        photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos"), drawn=False) if p.get("path")), None)
+        photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos")) if p.get("path")), None)
         # all_in: the home finder's budget and price sort compare every price on the all-inclusive footing (2026-11-30)
         return {"homes": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "all_in": bool(r.get("all_in"))} for r in rows],
                 "months_later": months_later(d),
