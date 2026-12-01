@@ -19,9 +19,10 @@ export interface CardMedia {
 // sites are never sent (backend pages.shown_pictures, 2026-10-29)
 const PHOTO_NOTE: Record<string, string> = { ai: 'AI illustration', brochure: "Artist's impression" }
 
+// no AI illustration on any card (owner 2026-12-01); the backend no longer sends them (pages.shown_pictures), this is the last check
 export function cardPhotos(m: CardMedia): CardPhoto[] {
-  if (m.photos?.length) return m.photos
-  return m.photo ? [m.photo] : []
+  const all = m.photos?.length ? m.photos : m.photo ? [m.photo] : []
+  return all.filter((p) => p.source !== 'ai')
 }
 
 /** A project card's picture. With several pictures it is a slideshow the buyer steps through with the arrows (owner

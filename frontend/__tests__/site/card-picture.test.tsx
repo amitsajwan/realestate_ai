@@ -52,4 +52,11 @@ describe("a project card's picture", () => {
     expect(container.querySelector('img')).toBeNull()
     expect(container.querySelector('svg')).not.toBeNull()
   })
+
+  it('never shows an AI illustration, even if one is sent (owner 2026-12-01)', () => {
+    const { container } = render(<CardPicture m={{ photos: [pic(1, 'ai'), pic(2)] }} name="P" href="/projects/x" />)
+    expect(container.querySelector('img[src="/uploads/p/1.webp"]')).toBeNull()
+    expect(container.textContent).not.toContain('AI illustration')
+    expect(screen.queryByRole('button')).toBeNull()   // one picture left: no arrows
+  })
 })

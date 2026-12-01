@@ -15,8 +15,8 @@ For one project (a tower group is read once, on its primary record):
    page shows other projects). Each picture is downloaded once, checked (size, shape, not a logo or icon, not a near-duplicate),
    sorted into photo or floor plan by its address and alt text, and kept as WebP under uploads/project_media/<regno>/. Portal
    pictures are never taken (watermarked, theirs). Pages say where each picture came from and that renders are artist's
-   impressions. When the builder's site has none: the brochure's, else illustrations drawn by AI (source "ai", shown as such;
-   never floor plans). Pictures from other sites' pages (source "web", 2026-10-22) are no longer read (2026-10-29): pages never
+   impressions. When the builder's site has none: the brochure's. AI illustrations (source "ai") were drawn until 2026-11-05
+   (`ILLUSTRATE`, off) and are never shown since 2026-12-01. Pictures from other sites' pages (source "web", 2026-10-22) are no longer read (2026-10-29): pages never
    show them (pages.shown_pictures), so the ones stored before stay on the record unread.
 Stored on the register record as `profile` = {at, highlights: [{topic, text, official, sources: [{site, url, quote}]}],
 photos: [...], plans: [...], read: [{site, url, ok, why}]}; a round that finds nothing keeps the last good highlights or pictures.
@@ -786,15 +786,14 @@ def confirmed(h: dict) -> bool:
     return bool(h.get("official")) or len(h.get("sources") or []) >= 2
 
 
-def public(profile: Optional[dict], drawn: bool = True, doc: Optional[dict] = None) -> Optional[dict]:
+def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict]:
     """What a project page shows: highlights with their sources, pictures with where they came from; None when there is nothing.
-    Pictures copied from other sites stay on the record and are never shown (pages.shown_pictures); `drawn=False` leaves the AI
-    illustrations out too: a page in Google shows real pictures or none (2026-10-27). Only the builder's site keeps its link: the
+    Pictures copied from other sites and AI illustrations stay on the record and are never shown (pages.shown_pictures). Only the builder's site keeps its link: the
     page calls a linked source "the builder's site", which said so of property portals until 2026-11-02."""
     if profile:
         def ours(pics: List[dict]) -> List[dict]:   # the last check, for pictures saved before the reader knew better
             return [p for p in pics if not (p.get("source") == "builder" and p.get("image_url") and p.get("site") and foreign_picture(p["image_url"], p["site"]))]
-        profile = {**profile, "photos": ours(pages.shown_pictures(profile.get("photos"), drawn)),
+        profile = {**profile, "photos": ours(pages.shown_pictures(profile.get("photos"))),
                    "plans": ours(pages.shown_pictures(profile.get("plans")))}
     if not profile or not (profile.get("highlights") or profile.get("photos") or profile.get("plans")):
         return None

@@ -248,11 +248,13 @@ describe('the hero', () => {
     expect(gallery).toEqual(['/m/b.webp', '/m/c.webp'])
   })
 
-  it('never puts an AI illustration in the hero as if it were a picture of the project', () => {
+  it('never shows an AI illustration, in the hero or the gallery (owner 2026-12-01: "no AI illustration")', () => {
     const profile = { highlights: [], plans: [], read_at: null, photos: [PHOTO('/m/ai.webp', 'ai')] } as never
-    render(<RegisterProjectPage p={{ ...P, profile }} siteUrl="https://avasetu.in" facts={null} />)
+    const { container } = render(<RegisterProjectPage p={{ ...P, profile }} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.queryByTestId('hero-photo')).toBeNull()
-    expect(within(screen.getByTestId('photos')).getAllByRole('img')).toHaveLength(1)
+    expect(screen.queryByTestId('photos')).toBeNull()
+    expect(container.querySelector('img[src="/m/ai.webp"]')).toBeNull()
+    expect(container.textContent).not.toMatch(/AI illustration|made by AI/)
   })
 
   it("puts the builder's logo where the picture would be when the project has none, and only then", () => {
