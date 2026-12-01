@@ -1069,7 +1069,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
-  const faq = projectFaq(p, nearby, offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
+  // the FAQ's nearest school is the board school the schools table on the page lists first, so the two never disagree
+  const boardSchool = around?.project?.blocks.schools?.schools?.[0]
+  const faqNearby = boardSchool ? [...nearby.filter((n) => n.label !== 'School'), { label: 'School', name: boardSchool.name, km: boardSchool.km }] : nearby
+  const faq = projectFaq(p, faqNearby, offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read
   const answer = filed.date || filed.from || homesOf(p).total ? registerAnswer(p, price) : null
   const updated = projectUpdated(p)
