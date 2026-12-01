@@ -726,6 +726,19 @@ export function priceRowLabel(bhk: string): string {
   return /^all homes$/i.test(bhk.trim()) ? 'Homes' : bhk
 }
 
+/** The asked prices for the home sizes an agent's sheet does not sell: the sheet stays the page's price, and a project an agent
+ *  lists only in its 4.5 BHK duplexes still shows its 3 and 4 BHK (The Strand, 2026-12-01). An "All homes" row would be said
+ *  beside the agent's price, so it is left out. Null when every size is the agent's. */
+export function pricesBesideOffer(prices: ProjectPrices | null | undefined, o: Offer | null | undefined): ProjectPrices | null {
+  if (!prices?.rows.length) return null
+  const sold = new Set([...(o?.homes ?? []).map((h) => h.bhk), ...(o?.bhk ? [o.bhk] : [])].filter((x) => x > 0))
+  const rows = prices.rows.filter((r) => {
+    const m = r.bhk.match(/(\d+(?:\.\d+)?)\s*bhk/i)
+    return !!m && !sold.has(Number(m[1]))
+  })
+  return rows.length ? { ...prices, rows } : null
+}
+
 /** Where an asked price stands, in the words the page's answer and FAQ quote: the builder's site by name, otherwise only the date.
  *  Portals are not named in the answer AI search quotes (owner 2026-10-30: other sites are never named); the Sources panel has
  *  the kind of source, so the date is what stays beside the figure. */

@@ -251,6 +251,23 @@ def homes(doc: dict) -> bool:
     return "commercial" not in str(doc.get("project_type") or "").lower() and not clusters.commercial(doc)
 
 
+def mixed_units(doc: dict) -> Optional[Tuple[int, int]]:
+    """(homes, shops and offices) when one registration holds both, from MahaRERA's buildings: its unit and booked counts then
+    cover both, so they are units, not homes (The Strand: 285 units, 160 homes and 125 shops; 163 booked, more than its homes,
+    was said as "57% of homes booked", 2026-12-01). None for homes alone or shops alone."""
+    t = doc.get("building_totals") or {}
+    res, other = _count(t.get("units_residential")), _count(t.get("units_other"))
+    return (res, other) if res and other else None
+
+
+def unit_words(doc: dict) -> str:
+    """What MahaRERA's count of this registration is of: "homes", "units (homes, shops and offices)" or, for offices and shops
+    alone, "units"."""
+    if not homes(doc):
+        return "units"
+    return "units (homes, shops and offices)" if mixed_units(doc) else "homes"
+
+
 def buyable(doc: dict, today: Optional[date] = None) -> bool:
     """What the "top" lists rank (seo.facets): homes, not finished (is_old), with OPEN_MIN or more not booked. An unknown count
     is not shown as homes a buyer can buy."""
@@ -631,10 +648,12 @@ def paragraph(doc: dict, scope: Optional[dict] = None) -> str:
     elif now:
         out.append(f"Its filed completion date is {_long(now)}.")
     total, sold = _count(doc.get("units_total")), booked(doc)
+    word, mix = unit_words(doc), mixed_units(doc)
+    split = f" ({mix[0]} homes, {mix[1]} shops or offices)" if mix else ""
     if total and sold is not None and sold <= total:
-        out.append(f"{sold} of {total} homes were booked{when}.")
+        out.append(f"{sold} of {total} {word.split(' (')[0]}{split} were booked{when}.")
     elif total:
-        out.append(f"MahaRERA lists {total} homes; bookings were not reported{when}.")
+        out.append(f"MahaRERA lists {total} {word.split(' (')[0]}{split}; bookings were not reported{when}.")
     if completion_passed(doc):
         out.append("The filed completion date has passed: ask for the occupancy certificate (OC).")
     out.append("Check the MahaRERA record before you book, and ask the builder for the agreement's possession date in writing.")

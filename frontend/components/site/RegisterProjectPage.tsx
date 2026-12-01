@@ -35,7 +35,7 @@ import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
-  homesOf, longDay, lowestPriceInr, mainRegistration, monthYear, offerPrice, otherNames, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
+  homesOf, longDay, lowestPriceInr, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope } from '@/lib/site/register'
 import type { AgentVideo, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -439,6 +439,7 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
   help: PriceHelpText | null
 }) {
   const rows = !priced && (p.prices?.rows ?? []).length > 0
+  const besides = priced ? pricesBesideOffer(p.prices, offer) : null
   const rate = p.area_rate && p.area_rate.per_sqft > 0 ? p.area_rate : null
   // the rounded price idea only where no offer is the page's one price
   const idea = !offer && !priced && p.price_idea && (p.price_idea.rows.length || p.price_idea.area.length) ? p.price_idea : null
@@ -449,6 +450,12 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
       <div className="mt-3 space-y-4">
         {offer && <OfferBox o={offer} numbers={numbers} stage={stage} />}
         {!priced && <PriceBox prices={p.prices} stage={stage} />}
+        {besides && (
+          <div data-testid="prices-beside-offer">
+            <h3 className="mb-2 text-base font-semibold text-slate-900">Other home sizes in {shown}</h3>
+            <PriceBox prices={besides} stage={stage} />
+          </div>
+        )}
         {!offer && rows && <PublishedEmi p={p} stage={stage} />}
         {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
         {idea && <PriceIdea idea={idea} shown={shown} />}

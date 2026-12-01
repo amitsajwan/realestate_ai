@@ -810,10 +810,12 @@ def fact_sheet(doc: dict, gathered: Optional[dict], web: Optional[dict], prof: O
             add("extension", f"{pages.EXTENSION_NOTE}: that is the whole difference between the two dates; the builder did not move it")
     total, sold = _int(doc.get("units_total")), pages.booked(doc)
     housing = pages.homes(doc)
-    unit = "Homes" if housing else "Shop and office units"
+    mix = pages.mixed_units(doc)
+    unit = "Units (homes, shops and offices)" if housing and mix else "Homes" if housing else "Shop and office units"
     if total:
         whole = PART_OF_PROJECT.search(str(doc.get("name") or "")) or doc.get("cluster_id")
-        add("homes", f"{unit} in this registration: {total}" + (" (one part of a bigger project, not the whole project)" if whole else ""))
+        add("homes", f"{unit} in this registration: {total}" + (f" ({mix[0]} homes, {mix[1]} shops or offices)" if housing and mix else "")
+            + (" (one part of a bigger project, not the whole project)" if whole else ""))
     if total and sold is not None and sold <= total:
         # scoped like the line above: the model read a part's bare "booked: 0 of 168" as the whole project's (Venkatesh Vanaya,
         # 7 registrations and 745 homes, opened "Zero of 168 homes booked", 2026-11-12)
@@ -906,10 +908,10 @@ def code_points(doc: dict, sheet: List[dict]) -> Optional[dict]:
     def point(label: str, text: str, key: str) -> None:
         points.append({"heading": label, "text": text + ".", "facts": [key]})
 
-    word = "homes" if pages.homes(doc) else "units"
-    whole = re.match(r"(?:Homes|Shop and office units) across (.+?) of the project: (\d+), (\d+) of (\d+) booked \((\d+)%\)",
+    word = pages.unit_words(doc).split(" (")[0]
+    whole = re.match(r"(?:Homes|Shop and office units|Units \(homes, shops and offices\)) across (.+?) of the project: (\d+), (\d+) of (\d+) booked \((\d+)%\)",
                      by_key.get("project_homes", ""))
-    m = re.match(r"(?:Homes|Shop and office units) booked(?: in this registration)?: (\d+) of (\d+) \((\d+)%\)", by_key.get("booked", ""))
+    m = re.match(r"(?:Homes|Shop and office units|Units \(homes, shops and offices\)) booked(?: in this registration)?: (\d+) of (\d+) \((\d+)%\)", by_key.get("booked", ""))
     if whole:   # a project in several registrations: its own count, never one part's
         point(f"{whole.group(5)}% of {word} booked", f"MahaRERA shows {whole.group(3)} of {whole.group(4)} {word} booked across {whole.group(1)}",
               "project_homes")
