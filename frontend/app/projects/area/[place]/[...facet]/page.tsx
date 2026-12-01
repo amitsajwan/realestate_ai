@@ -43,19 +43,19 @@ async function load(params: Props['params']): Promise<FacetPage | null> {
 function description(p: FacetPage): string {
   const lows = p.rows.map((r) => r.price_from).filter((v): v is number => v != null)
   const names = (has: (n: number) => boolean) => {
-    const shown = p.rows.slice(0, has(2) ? 3 : has(3) ? 2 : has(6) ? 1 : 0).map((r) => r.name).join(', ')
+    const shown = p.rows.slice(0, has(2) ? 3 : has(3) ? 2 : has(6) ? 1 : 0).map((r) => readableName(r.name)).join(', ')
     return shown ? `: ${shown}` : ''
   }
   if (p.budget_label && lows.length) {
-    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Price from the builder's site, possession" : 'Possession'} filed with MahaRERA and homes booked.`)
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Each with the price the builder's site gives, its" : 'Each with its'} MahaRERA possession date and homes booked.`)
   }
   if (p.bhk && lows.length) {
-    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Price from the builder's site, possession" : 'Possession'} filed with MahaRERA and homes booked.`)
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Each with the price the builder's site gives, its" : 'Each with its'} MahaRERA possession date and homes booked.`)
   }
   if (p.intent === 'top' && p.rows.length) {
     // the Top list's snippet answers "which projects sell best here" in its first words, with the leader named (it read
     // "27 top residential projects in Kharadi, Pune from MahaRERA's records: VJ IndiLife Kharadi.", 2026-11-04)
-    return fitDescription((has) => `${p.count} projects in ${p.place.name}, Pune you can still buy, ranked by homes booked on MahaRERA${has(3) ? `: ${p.rows[0].name} leads` : ''}. Possession filed and whether it moved${has(2) ? ", the builder's date record" : ''}${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
+    return fitDescription((has) => `${p.count} projects in ${p.place.name}, Pune you can still buy, ranked by homes booked on MahaRERA${has(3) ? `: ${readableName(p.rows[0].name)} leads` : ''}. Each with its possession date and whether it moved${has(2) ? ", and the builder's date record" : ''}${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
   }
   if (p.intent === 'new-launches' && p.rows.length) {
     // Google passed over the list of fragments this page had ("...: Dnyan Tej Residency. Possession filed and whether it moved,
@@ -66,7 +66,9 @@ function description(p: FacetPage): string {
     return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune, registered with MahaRERA in the last 12 months${has(3) && newest.registered_on ? `; newest ${readableName(newest.name)}${has(1) ? ` (${longDay(newest.registered_on)})` : ''}` : ''}. ${soonest ? `Possession from ${monthYear(soonest)}` : 'Possession date'}${has(2) ? ', whether it moved' : ''} and homes booked.`)
   }
   const what = { 'new-launches': 'new projects and launches', top: 'top residential projects', 'ready-to-move': 'ready to move flats and projects', all: 'projects' }[p.intent]
-  return fitDescription((has) => `${p.count} ${what} in ${p.place.name}, Pune ${has(5) ? "from MahaRERA's records" : 'on MahaRERA'}${names(has)}. ${has(4) ? 'Registration date, possession' : 'Possession'} filed and whether it moved, homes booked${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
+  // a sentence, not a run of labels: Google passed over "...: <name>. Possession filed and whether it moved, homes booked." and
+  // quoted the cards instead (2026-12-01)
+  return fitDescription((has) => `${p.count} ${what} in ${p.place.name}, Pune ${has(5) ? "from MahaRERA's records" : 'on MahaRERA'}${names(has)}. Each with its ${has(4) ? 'registration date, ' : ''}possession date, whether it moved, and homes booked${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -106,7 +108,7 @@ function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked
           {r.units_total != null && <div><dt className="text-xs text-slate-500">Homes</dt><dd>{n(r.units_total)}</dd></div>}
           {r.units_booked != null && r.units_total ? <div><dt className="text-xs text-slate-500">Booked</dt><dd>{justOpened(r) ? 'booking just opened' : `${n(r.units_booked)} (${Math.round((100 * r.units_booked) / r.units_total)}%)`}</dd></div> : null}
         </dl>
-        <p className="mt-1 text-xs text-slate-500">MahaRERA {r.regno}{r.legal_name && r.legal_name.toLowerCase() !== r.name.toLowerCase() ? ` · registered as ${r.legal_name}` : ''}{builder.filedBy ? ` · filed by ${builder.filedBy}` : ''}</p>
+        <p className="mt-1 text-xs text-slate-500">MahaRERA {r.regno}{r.legal_name && r.legal_name.toLowerCase() !== r.name.toLowerCase() ? ` · registered as ${readableName(r.legal_name)}` : ''}{builder.filedBy ? ` · filed by ${builder.filedBy}` : ''}</p>
         <div className="mt-2"><CallbackButton topic={cardTopic(r)} /></div>
       </div>
     </li>

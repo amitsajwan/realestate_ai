@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Metadata } from 'next'
+import { clipWords } from '@/lib/site/format'
 import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import { NewsEmpty } from '@/components/news/NewsGrid'
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // people search "<thing> status": the title says it with today's date, the description is the status itself
   return pageMetadata(getMarketingConfig(), {
     title: `${TRACKER_TEXT.h1(t.name)} (${trackerDate(t.status_date)})`,
-    description: `${t.status} (as of ${trackerDate(t.status_date)})`.slice(0, 300),
+    description: `${clipWords(t.status, 140)} (as of ${trackerDate(t.status_date)})`,
     path: trackerPath(t.slug),
   })
 }

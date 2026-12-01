@@ -97,7 +97,7 @@ export default function CardPicture({ m, name, href, rank, tag, tagTone = 'plain
             <span className={dot}><svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
           </button>
           <span className={`pointer-events-none absolute right-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white ${m.logo ? 'top-12' : 'top-2'}`} aria-live="polite">
-            <span className="sr-only">Picture </span>{at + 1} / {photos.length}
+            <span className="sr-only">Picture </span>{at + 1} / {photos.length}<span className="sr-only">.</span>
           </span>
         </>
       )}

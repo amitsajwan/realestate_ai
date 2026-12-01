@@ -72,3 +72,12 @@ describe('an area list read as text, the way a search snippet quotes it', () => 
     expect(d).toBe('3 new projects in Kharadi, Pune, registered with MahaRERA in the last 12 months; newest Dnyan Tej Residency. Possession from Apr 2028 and homes booked.')
   })
 })
+
+describe('titles and descriptions that fit what Google shows', () => {
+  it('cuts a long guide title at a whole list item, not mid-phrase', () => {
+    const { guideTitle } = jest.requireActual('@/lib/site/topics')
+    expect(guideTitle('Upper Kharadi, Pune (2026): projects, booking numbers, prices, metro and what to check before you buy'))
+      .toBe('Upper Kharadi, Pune (2026): projects, booking numbers, prices, metro')
+    expect(guideTitle('Kharadi, Pune: a short title')).toBe('Kharadi, Pune: a short title')
+  })
+})
