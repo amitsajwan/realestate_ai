@@ -353,17 +353,45 @@ def foreign_picture(url: str, site: str) -> bool:
     return not websearch.site(url).endswith(IMAGE_HOSTS) and not webfacts.same_owner(url, "https://" + site)
 
 
+def builders_page(s: dict, raw: str, name: str, regno: str) -> bool:
+    """The builder's own page for this project: the address names the project, or the page prints its MahaRERA number
+    (rohanbuilders.com/pune-homes/abhilasha-4 for "Rohan Abhilasha 4 Phase 1"); never a page calling itself a marketer's, even on
+    a domain with the builder's name."""
+    if not s.get("official") or not raw:
+        return False
+    if s.get("pinned"):
+        return True
+    text = webfacts.page_text(raw)
+    return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
+
+
+BROCHURE_LINK = re.compile(r"brochure|floor[-_ ]?plans?|master[-_ ]?plan|unit[-_ ]?plans?", re.I)
+MAX_BROCHURE_LINKS = 2
+
+
+def brochure_links(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str) -> List[str]:
+    """PDFs the builder's own project page links, on its own site, that name a brochure or plans: the brochure reader
+    (propertyfacts.brochure_once) reads each once and its plans reach the page when the brochure prints this project's MahaRERA
+    number. The Strand's site hands its brochure to anyone who fills a form; the file is a plain link in its script (2026-12-01).
+    A builder's corporate profile or environment report is not a brochure of the project, so the name must say so."""
+    out: List[str] = []
+    for s in sources:
+        raw = raw_of.get(s["url"]) or ""
+        if not builders_page(s, raw, name, regno):
+            continue
+        for m in re.finditer(r"<a\b[^>]*>", raw, re.I):
+            url = urljoin(s["url"], _attr(m.group(0), "href"))
+            path = urlparse(url).path
+            if (url.startswith("http") and path.lower().endswith(".pdf") and webfacts.same_owner(s["url"], url)
+                    and BROCHURE_LINK.search(path + " " + _attr(m.group(0), "title")) and url not in out):
+                out.append(url)
+    return out[:MAX_BROCHURE_LINKS]
+
+
 async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str, fetch: FetchBytes,
                    media_dir: Path = MEDIA_DIR, page: Optional[webfacts.Fetch] = None) -> tuple:
     """(photos, plans, why): saved pictures from the builder's own project page(s) and its gallery / plans pages."""
-    # the address names the project, or the page prints its MahaRERA number (rohanbuilders.com/pune-homes/abhilasha-4 for "Rohan
-    # Abhilasha 4 Phase 1"); never a page calling itself a marketer's, even on a domain with the builder's name
-    def builders_page(s: dict) -> bool:
-        if s.get("pinned"):
-            return True
-        text = webfacts.page_text(raw_of[s["url"]])
-        return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
-    pages_ = [s for s in sources if s["official"] and raw_of.get(s["url"]) and builders_page(s)]
+    pages_ = [s for s in sources if builders_page(s, raw_of.get(s["url"]) or "", name, regno)]
     if not pages_:
         return [], [], "no builder page for the project"
     if page is not None:   # its own gallery and plans pages first: the main page spends the budget on icons
@@ -613,10 +641,12 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
         except Exception as e:
             log.exception("profile: illustrations failed for %s", regno)
             why += f"; illustrations failed ({type(e).__name__})"
+    links = brochure_links(sources, raw_of, name, regno) if sources else []
     profile = {"at": now, "name": name, "read": read, "pictures": why,
                # a round that finds nothing keeps the last good ones (a builder's site that is down for a day)
                "highlights": highlights or old.get("highlights") or [],
-               "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans"))}
+               "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans")),
+               "brochure_links": links or old.get("brochure_links") or []}
     checked = f"{len(highlights)} highlights from {sum(1 for r in read if r['ok'])} of {len(read)} sites; {why}" + webfacts.no_answer_note(read)
     if put_off:
         checked += "; highlights not read: " + ("no LLM key" if llm is None else "the model budget is spent")
