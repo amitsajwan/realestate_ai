@@ -5,6 +5,7 @@
  * A list comes back empty on any failure; a page is null on a 404 and throws on an outage (never a cached 404).
  */
 import { serverApiBase } from './api'
+import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
 
@@ -179,7 +180,8 @@ const bare = (s: string) => s.replace(COMPANY_TAIL, '').replace(/[^a-z0-9]+/gi, 
 export function builderLine(r: Pick<FacetRow, 'builder_name' | 'promoter'>): { name: string | null; filedBy: string | null } {
   const name = r.builder_name || r.promoter || null
   const filedBy = name && r.promoter && bare(r.promoter) !== bare(name) && !bare(r.promoter).startsWith(bare(name)) ? r.promoter : null
-  return { name, filedBy }
+  // MahaRERA files most companies in capitals: "by DNYAN VENTURES" read as shouting in Google's snippet (2026-12-01)
+  return { name: name && readableName(name), filedBy: filedBy && readableName(filedBy) }
 }
 
 /** The ranked card's line of facts: why it is on the list (how fast it sells) and the date record, as one sentence. The homes

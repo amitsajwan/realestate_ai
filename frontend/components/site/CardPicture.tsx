@@ -84,7 +84,8 @@ export default function CardPicture({ m, name, href, rank, tag, tagTone = 'plain
       )}
       {rank != null && (
         <span className="pointer-events-none absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#0f2340] text-sm font-bold text-white">
-          <span className="sr-only">Rank </span>{rank}
+          {/* the stop after the number keeps "Rank 1" apart from the tag in the page's text ("Rank 1New launch" in Google's snippet, 2026-12-01) */}
+          <span className="sr-only">Rank </span>{rank}<span className="sr-only">.</span>
         </span>
       )}
       {many && (
