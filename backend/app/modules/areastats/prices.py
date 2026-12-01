@@ -62,6 +62,17 @@ PER_UNIT = re.compile(r"/\s*sq|per\s*sq|psf|/\s*month|per\s*month", re.I)
 # a price line that says the taxes are in it: "84.05 Lacs All In", "₹1.2 Cr (all-inclusive)", "incl. of taxes" (owner
 # 2026-11-30: House Deal's and several sites' prices are all-inclusive; the page added GST and stamp duty a second time)
 ALL_IN = re.compile(r"\ball[\s-]*in(?:c\.?|cl\.?|clusive)?(?![a-z])|\binc(?:l|lusive)?\.?\s+of\s+(?:all\s+)?taxes", re.I)
+# sites whose every price is all-inclusive, whatever its line says: housiey.com ("All Inc. Price (Inc. of Taxes & Charges)") and
+# beyondwalls.com ("Total Price = Agreement Price + SDR + GST"). Ritzz City showed "Total Price: ₹39.83 L" from the second with GST
+# and stamp duty added again (2026-12-01): the line never says "all in".
+ALL_IN_SITES = ("housiey.com", "beyondwalls.com")
+
+
+def is_all_in(quote: str, site: Optional[str] = None) -> bool:
+    """A price that already holds GST, stamp duty and registration: its line says so, or its site always quotes that way."""
+    return bool(ALL_IN.search(quote or "")) or any((site or "").endswith(s) for s in ALL_IN_SITES)
+
+
 NOT_PRICE = re.compile(r"\b(emi|booking|token|down\s*payment|rent(?:al)?|offer|discount|cashback|stamp\s*duty|gst)\b", re.I)
 AREA = re.compile(r"(?<![\d,.])(\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\s*(?:(?:-|–|to)\s*(\d{1,2},\d{3}|\d{3,5})(?:\.\d+)?\s*)?"
                   r"(?:sq\.?\s*\.?\s*f(?:ee)?t\b\.?|sqft\b|sft\b|square\s*f(?:ee|oo)t\b)", re.I)
@@ -405,7 +416,7 @@ def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[d
         return None
     return {"read_at": at.date().isoformat(),
             "rows": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "to_inr": r.get("to_inr"), "official": r.get("official", False),
-                      "all_in": bool(r.get("all_in") or ALL_IN.search(q)),
+                      "all_in": bool(r.get("all_in") or is_all_in(q, ((r.get("sources") or [{}])[0]).get("site"))),
                       "sqft": sqft, "per_sqft": round(r["from_inr"] / sqft) if sqft else None,
                       "sources": [{"site": s["site"], "url": s["url"] if s.get("official") else None} for s in r.get("sources") or []]}
                      for r, q in rows for sqft in (sqft_of(r, q),)]}
@@ -443,7 +454,7 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
         lo, hi = per.get(r["bhk"], (None, None))
         top = r.get("to_inr") or r["from_inr"]
         if lo is None or r["from_inr"] < lo:
-            inc[r["bhk"]] = bool(ALL_IN.search(str(r.get("quote") or "")))
+            inc[r["bhk"]] = is_all_in(str(r.get("quote") or ""), r.get("site"))
         per[r["bhk"]] = (min(lo or r["from_inr"], r["from_inr"]), max(hi or top, top))
     return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None, "all_in": inc.get(b, False)} for b, (lo, hi) in per.items()]
 

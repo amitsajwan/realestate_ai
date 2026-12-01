@@ -371,8 +371,9 @@ frontend `lib/site/allin.ts` (`allInCost`, `insideAllIn`, `onAllIn`); the two mu
 
 Worked examples: ₹84.05 L all in, 827 sq ft, being built → A = (84.05 L − 0.3 L) ÷ 1.12 = ₹74.78 L, GST ₹3.74 L, stamp ₹5.23 L,
 registration ₹0.3 L. ₹95 L before taxes → footing ₹95 L × 1.12 + ₹0.3 L = ₹1.067 Cr (not "under 1 crore"). Which price is
-all-inclusive: an agent listing marked `price_all_in`, a price-sheet row (`sheet`), or a site line matching `prices.ALL_IN`
-("All In", "All inc.", "all-inclusive", "incl. of taxes").
+all-inclusive: an agent listing marked `price_all_in`, a price-sheet row (`sheet`), a site line matching `prices.ALL_IN`
+("All In", "All inc.", "all-inclusive", "incl. of taxes"), or any price from a site that always quotes all in
+(`prices.ALL_IN_SITES`: housiey.com, beyondwalls.com, whose "Total Price" is agreement + stamp duty and registration + GST).
 4. TARGET: registered sale prices (IGR Index-II) beside the asking price. The free e-Search is one search at a time behind a
    captcha and is not to be scraped; it needs a licensed Index-II data feed (owner to decide).
 

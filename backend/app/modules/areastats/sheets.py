@@ -224,6 +224,16 @@ async def read_list(fetch_xml: Optional[Fetch] = None, site: Site = SITES[0]) ->
     return [u for u in LOC.findall(raw or "") if site.project_page(u)]
 
 
+async def found_pages(store: Store, site: Site) -> List[str]:
+    """The site's project pages the price round already found through Google for our projects (prices.read): a site's own list
+    can leave a page out (beyondwalls.com's Pune list had no Ritzz City, 2026-12-01)."""
+    out: List[str] = []
+    async for d in store.projects.find({"prices.read.site": site.name}, {"prices.read": 1}):
+        out += [r["url"] for r in (d.get("prices") or {}).get("read") or []
+                if r.get("site") == site.name and r.get("url") and site.project_page(r["url"])]
+    return list(dict.fromkeys(out))
+
+
 async def _fetch_xml(url: str) -> Optional[str]:
     if not await webfacts.robots_allow(url):
         return None
@@ -258,7 +268,7 @@ async def site_cycle(db, now: datetime, site: Site, fetch: Optional[Fetch] = Non
     if not urls or not isinstance(at, datetime) or now - _aware(at) >= timedelta(days=SITEMAP_DAYS):
         got = await read_list(fetch_xml, site)
         if got:
-            urls = got
+            urls = list(dict.fromkeys(got + await found_pages(store, site)))
             await col.update_one({"_id": site.mark}, {"$set": {"urls": urls, "at": now}}, upsert=True)
     read_at = {d["_id"]: d.get("read_at") async for d in col.find({"_id": {"$in": urls}}, {"read_at": 1})}
     due_before = now - timedelta(days=REFRESH_DAYS)

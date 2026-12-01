@@ -167,3 +167,21 @@ async def test_the_first_sites_price_for_a_size_stays_and_the_second_fills_the_o
         ("2 BHK", 8_405_000, "housiey.com"), ("3 BHK", 10_200_000, "housiey.com")]
     only_second = await _db({"_id": "P52100028322"})
     assert await sheets.apply(Store(only_second), second, NOW) == 1      # a project only the second site prices gets its sheet
+
+
+def test_a_price_from_a_site_that_always_quotes_all_in_is_all_in_whatever_its_line_says():
+    """Ritzz City (2026-12-01): "Total Price: ₹39.83 L - 46.97 L" from beyondwalls.com had GST and stamp duty added again."""
+    row = {"bhk": "All homes", "from_inr": 3_983_000, "to_inr": 4_697_000, "official": False,
+           "sources": [{"site": "beyondwalls.com", "url": "u", "official": False, "quote": "Total Price: ₹ 39.83 L - 46.97 L"},
+                       {"site": "magicbricks.com", "url": "m", "official": False, "quote": "₹ 43.1 Lac - 73.4 Lac"}]}
+    assert prices.public({"at": NOW, "rows": [row]}, NOW)["rows"][0]["all_in"] is True
+    other = {**row, "sources": list(reversed(row["sources"]))}             # the price picked is the second site's: before taxes
+    assert prices.public({"at": NOW, "rows": [other]}, NOW)["rows"][0]["all_in"] is False
+    seen = {"at": NOW, "rows": [], "seen": [{"bhk": "2 BHK", "from_inr": 6_700_000, "site": "beyondwalls.com", "quote": "2 BHK ₹ 67 L"}]}
+    assert prices.ideas(seen, NOW)[0]["all_in"] is True
+
+
+async def test_the_list_takes_in_the_sites_pages_the_price_round_found_through_google():
+    db = await _db({"_id": "PR1260002500467", "prices": {"read": [
+        {"site": "beyondwalls.com", "url": BW_URL, "ok": True}, {"site": "squareyards.com", "url": "https://sq/x", "ok": False}]}})
+    assert await sheets.found_pages(Store(db), sheets.SITES[1]) == [BW_URL]
