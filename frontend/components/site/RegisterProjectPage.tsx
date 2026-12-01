@@ -1041,7 +1041,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const myLow = lowestPriceInr(p, price)
   // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
   const lowAllIn = price ? !!offer?.all_in : !!askedPrices(p)?.allIn
-  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, null, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
+  // the size of the home the lowest price is for: it decides the 1% affordable GST, as in the price section (Ritzz City's hero said
+  // ₹24,501 a month on 5% while its price section said ₹25,408 on 1%, 2026-12-01)
+  const lowSqft = price
+    ? (offer?.homes ?? []).find((h) => h.price_inr === offer?.price_inr)?.carpet_sqft ?? offer?.carpet_sqft ?? null
+    : (p.prices?.rows ?? []).filter((r) => r.from_inr === myLow).map((r) => r.sqft ?? null)[0] ?? null
+  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
   // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null

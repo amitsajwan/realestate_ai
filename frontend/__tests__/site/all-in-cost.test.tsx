@@ -192,3 +192,11 @@ it("a page whose lowest published price is all inclusive works its EMI on the ag
   expect(screen.getByTestId('published-emi')).toHaveTextContent('the agreement value inside ₹1.99 Cr')
   expect(screen.getByText('Price, all in')).toBeInTheDocument()
 })
+
+it("the hero's EMI on an all-inclusive price uses the home's size, so it says what the price section says (Ritzz City, 2026-12-01)", () => {
+  const prices = { read_at: '2026-12-01', rows: [{ ...ROW, bhk: '1 BHK', from_inr: 3_982_500, to_inr: 4_696_500, sqft: 445, all_in: true }] }
+  render(<RegisterProjectPage p={{ ...P, prices }} siteUrl="https://avasetu.in" facts={null} />)
+  const emi = formatPrice(emiFor(insideAllIn(3_982_500, 'building', 445)!.lines[0].amount!)!.emi)
+  expect(screen.getByTestId('hero-emi')).toHaveTextContent(`EMI about ${emi} a month`)
+  expect(screen.getByTestId('published-emi')).toHaveTextContent(`about ${emi} a month`)
+})
