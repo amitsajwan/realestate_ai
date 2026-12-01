@@ -384,7 +384,8 @@ async def test_a_studios_onwards_price_is_not_shown_as_the_projects_homes_or_in_
                       *[(f"P{i}", f"Peer {i}", one_bhk(6_000_000 + i * 200_000)) for i in range(2, 6)])
     page = await pages.project_page(db, "vj-indilife", now=NOW)
     assert page["prices"] is None
-    listed = {r["slug"]: r for r in await pages.listing(db, area="wagholi", only_indexable=False)}
+    # the listing dates its prices by NOW too: by the clock this test's prices aged past 45 days on 2026-12-01 and it failed
+    listed = {r["slug"]: r for r in await pages.listing(db, area="wagholi", only_indexable=False, now=NOW)}
     assert listed["vj-indilife"]["price_from"] is None and listed["vj-indilife"]["homes"] == []
     assert listed["peer-2"]["price_from"] == 6_400_000
     # with no area to judge by, the price stays

@@ -1463,15 +1463,17 @@ async def page_for(db, regno: str) -> Optional[dict]:
 
 
 async def listing(db, area: Optional[str] = None, only_indexable: bool = True, limit: int = 2000,
-                  place: Optional[str] = None) -> List[dict]:
+                  place: Optional[str] = None, now: Optional[datetime] = None) -> List[dict]:
     """Pages for the sitemap, area pages and search: {slug, regno, name, area, place, place_name, promoter, completion_now,
     checked, active, indexable}, newest listed first. `area` is one of our covered areas; `place` any Pune place (key or slug)."""
     every = await Store(db).shared_projects()
     # the sitemaps, area pages and lists ask the same few questions many times a minute: one answer per shared load (per_load)
-    return list(per_load(every, ("listing", area, only_indexable, limit, place), lambda: _listing(every, area, only_indexable, limit, place)))
+    # `now` dates the prices (45 days, prices.KEEP_DAYS); the clock by default, a fixed day in tests
+    return list(per_load(every, ("listing", area, only_indexable, limit, place, now), lambda: _listing(every, area, only_indexable, limit, place, now)))
 
 
-def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit: int, place: Optional[str]) -> List[dict]:
+def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit: int, place: Optional[str],
+             now: Optional[datetime] = None) -> List[dict]:
     ix = load_index(every)
     served = ix.hosted
     # a tower or phase whose project has a page search may list is not a page of its own (it answers 301 to it)
@@ -1487,12 +1489,12 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
     docs.sort(key=lambda d: (_day(d.get("last_modified")) or "", d.get("name", "")), reverse=True)
     stamps = load_index(every).stamps
     from .prices import floor_for, homes_only, overall_floors, price_from, public as shown_prices
-    floors = per_load(every, ("floors",), lambda: overall_floors(every))
+    floors = per_load(every, ("floors", now), lambda: overall_floors(every, now))
 
     def finder(d: dict) -> dict:
         """What the home finder filters on (owner 2026-10-30): each size's lowest published price, months the builder moved the
         filed date, and the checked map position."""
-        rows = (homes_only(shown_prices(d.get("prices")), floor_for(d, floors)) or {}).get("rows") or []
+        rows = (homes_only(shown_prices(d.get("prices"), now), floor_for(d, floors)) or {}).get("rows") or []
         geo = d.get("geo") or {}
         placed = own_position(d)
         photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos")) if p.get("path")), None)
@@ -1513,7 +1515,7 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
              "promoter": d.get("promoter") or None, "completion_now": _day(d.get("completion_now")),
              "checked": checked_count(d), "checks_total": len(CHECK_LABELS), "active": not is_old(d),
              "listed_or_updated": _day(d.get("last_modified")), "stage": stage(d), "sold_out": sold_out(d),
-             "price_from": price_from(d, floors=floors),   # the lowest asked price we publish (areastats.prices), else None
+             "price_from": price_from(d, now, floors=floors),   # the lowest asked price we publish (areastats.prices), else None
              "page_updated": cluster_updated(d, every, stamps),   # our own last change (the sitemap's lastmod; a primary: its newest tower), never MahaRERA's dates
              # `only_indexable` keeps every listable page for the area lists; this flag is the stricter one search sees
              "indexable": searchable(d),
