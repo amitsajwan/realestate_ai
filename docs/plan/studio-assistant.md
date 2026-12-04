@@ -26,7 +26,7 @@ These come from CLAUDE.md's rules and are enforced on the server, not by the ass
 
 ## 2. How it is built
 
-Two parts, so the server stays the one place that decides what is allowed.
+Two parts, so the server stays the one place that decides what is allowed (a third, for the phone, in section 7).
 
 **A. The server: an assistant key and an allowlist** (backend, new module `assistant`, apps layer)
 - A key, not a login: `ASSISTANT_KEYS` in the VM's `.env` holds SHA-256 hashes of one or more keys, each with a scope: `read` or
@@ -141,9 +141,31 @@ Each phase follows CLAUDE.md: `lint-imports` (the `assistant` module sits in the
 APIs), the full backend suite, jest and build for the Studio screen, a line in seo-system.md section 11 for the SEO tools, and
 the deploy as usual. No new `ignore_imports`. Tests use fakes and stubbed `httpx`, never the live site or Google.
 
-## 6. Questions for the owner before P2
+## 6. The owner's answers (2026-12-04)
 
-1. Should the assistant's tracker lines go live at once (logged, as on 12-04), or wait in Studio for one tap? This plan says at
-   once, within the verification rules.
-2. Restarts: is "health BAD, or load above 3.0 for 10 minutes" the right trigger, or only when asked in the chat?
-3. One key on the owner's PC, or also one for a teammate's Claude Desktop (each logged under its own name)?
+1. **Tracker lines go live at once**, within the verification rules (section 3), logged with before and after. No tap.
+2. **Restarts by the assistant's own judgement**: it decides from `server_load`, `crawler_load` and `health` when a restart helps,
+   without being asked. The hard guards stay in the server and the tools whatever it decides: never during a Deploy run, at most
+   one per service an hour and three a day, only the web containers and worker roles (never Mongo, Caddy or Qdrant), before and
+   after logged. A restart that did not bring load down is not repeated; the owner is told instead.
+3. **Keys for the PC and the phone**, each its own, logged under its own name (`pc`, `mobile`), revocable on its own.
+
+## 7. The phone (from answer 3)
+
+The Claude mobile app cannot run a local MCP server: it reaches only remote ones, added as a custom connector at claude.ai
+(Settings > Connectors) and signed in with OAuth; a phone has no config file to hold a key. So the phone needs two more pieces:
+
+- **A remote MCP endpoint on our server** (NEW, `assistant` module): `https://avasetu.in/mcp` behind Caddy, the same tools as the
+  PC's (one definition, `tools/studio-mcp` and the endpoint share the tool list), over streamable HTTP.
+- **OAuth for it** (NEW): the endpoint is an OAuth 2.1 resource; the authorization server is a small flow in the `assistant`
+  module where the owner signs in to Studio as today (the existing login, unchanged, Rule 9) and approves the connector once; the
+  token it issues maps to the `mobile` key's scope and name. Tokens expire (refresh tokens rotate); revoking the `mobile` key ends
+  them. Only the owner's account can approve a connector.
+- **Operations from the phone without gcloud**: the phone's `server_load` reads the same figures from a NEW host reporter (a cron
+  on the VM, every minute, writes load, memory, disk and `docker stats` to the `assistant` module through a local-only route);
+  its `restart_*` writes a restart request that a host script (`deploy/gcp/assistant_restart.sh`, cron every minute, root on the
+  VM) carries out with `rolling.sh` after checking the same guards. The website never runs a shell command itself.
+
+Build order changes: P1 gains **P1b, the remote endpoint and OAuth** (done when the phone's Claude answers "how is Health" from
+the live site after a one-time connector approval), and P3 gains the host reporter and restart script (done when a restart
+requested from the phone is carried out, refused inside the hour after, and refused during a Deploy run).
