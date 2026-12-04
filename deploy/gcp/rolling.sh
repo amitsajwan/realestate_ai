@@ -16,7 +16,7 @@ SWAP_WAIT_S="${SWAP_WAIT_S:-240}"
 swap_probe() {
   case "$1" in
     backend)  echo "8000 /api/v1/health" ;;
-    frontend) echo "3000 /robots.txt / /projects" ;;
+    frontend) echo "3000 /robots.txt / /projects /news /pune/kharadi /pune/wagholi /pune/upper-kharadi" ;;
     studio)   echo "3000 /join" ;;
     *)        return 1 ;;
   esac
@@ -64,6 +64,9 @@ swap() {
     sudo docker rm -f "$new" >/dev/null
     return 1
   fi
+  # the site's pages made at build time have no data (the build has no API): have them remade before anyone sees them
+  # (frontend app/internal/remake-built-pages), then render each warm page; a first visit to a remade page makes it
+  [ "$svc" = frontend ] && curl -s -o /dev/null -m 10 -X POST "http://$ip:$port/internal/remake-built-pages" || true
   for p in $warm; do curl -s -o /dev/null -m 60 "http://$ip:$port$p" || true; done
   # a graceful stop: the old container finishes the requests it holds (up to 20 s) while new ones already reach the new one
   sudo docker stop -t 20 "$old" >/dev/null && sudo docker rm "$old" >/dev/null

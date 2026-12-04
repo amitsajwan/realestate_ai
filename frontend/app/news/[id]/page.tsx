@@ -12,6 +12,13 @@ import { newsJsonLd, newsMetadata } from '@/lib/news/seo'
 
 export const revalidate = 60
 
+/** Each page is made on its first visit and then kept, remade in the background at most once per `revalidate`. Without this
+ *  (an empty list) a page with a [segment] is rendered on every visit and sent `no-store` (Next 16, generateStaticParams). */
+export async function generateStaticParams() {
+  return []
+}
+
+
 type Props = { params: Promise<{ id: string }> }
 
 /** Next hands the segment over as written in the URL in some versions and decoded in others: compare it decoded. */
