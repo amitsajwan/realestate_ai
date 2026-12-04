@@ -1,6 +1,6 @@
 import React from 'react'
 import { jsonLdString } from '@/lib/marketing/seo'
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 import { longDate } from './areaStats'
 
 /**
@@ -121,7 +121,7 @@ export async function getAreaLandmarks(slug: string): Promise<AreaLandmarksData 
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/' + encodeURIComponent(slug) + '/landmarks', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 3600 },
+      next: { revalidate: KEEP_S },
       signal: ctrl.signal,
     })
     if (!res.ok) return null

@@ -14,6 +14,8 @@ import { getRegisterPlaces, placePath } from '@/lib/site/register'
 
 type Props = { params: Promise<{ slug: string }> }
 
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
+
 export function generateStaticParams() {
   return LOCALITIES.map((l) => ({ slug: l.slug }))
 }

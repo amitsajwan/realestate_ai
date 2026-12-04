@@ -30,7 +30,7 @@ import LivingHere from '@/components/site/research/LivingHere'
 import { getPlaceResearch } from '@/lib/site/research'
 import { projectPath } from '@/lib/site/paths'
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
 /** Each page is made on its first visit and then kept, remade in the background at most once per `revalidate`. Without this
  *  (an empty list) a page with a [segment] is rendered on every visit and sent `no-store` (Next 16, generateStaticParams). */

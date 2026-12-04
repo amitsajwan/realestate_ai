@@ -29,6 +29,11 @@
 	handle @crawler_compare {
 		respond "Compare views are not for crawlers." 403
 	}
+	# The site's internal endpoints (frontend app/internal/*: remaking kept pages) are for the deploy and the backend's
+	# page_rebuild loop, which call the container directly; from outside they are not there. A remake costs a render.
+	handle /internal/* {
+		respond 404
+	}
 	handle {
 		reverse_proxy frontend:3000 {
 			lb_try_duration 30s

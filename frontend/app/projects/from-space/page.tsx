@@ -15,7 +15,7 @@ import { projectPath } from '@/lib/site/paths'
 // other sites can link to; the projects' videos are also in /video-sitemap.xml. The areas we cover come first, each a few
 // kilometres around its middle (backend areastats.areaspace), each card to the area's own watch page.
 
-export const revalidate = 600
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 const FROM_SPACE_PATH = '/projects/from-space'
 
 export function generateMetadata(): Metadata {

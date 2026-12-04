@@ -2,7 +2,7 @@
  * Our own page for every MahaRERA project (docs/plan/project-pages.md): GET /api/v1/public/register/projects/{slug} and the list.
  * The facts are Avasetu's (the register); an agent's listing in the project lives on the agent's page and uses them.
  */
-import { PAGE_DATA_MS, getCatalog, getCatalogProject, serverApiBase } from './api'
+import { PAGE_DATA_MS, getCatalog, getCatalogProject, serverApiBase, KEEP_S } from './api'
 import type { CatalogProject } from './types'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { WebFacts } from './webfacts'
@@ -520,7 +520,7 @@ async function getOnce<T>(path: string, ms: number): Promise<Got<T>> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), ms)
   try {
-    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: ctrl.signal })
+    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal })
     if (res.status === 404) return { ok: false, notFound: true }
     if (!res.ok) return badStatus(res.status)
     return { ok: true, data: (await res.json()) as T }
@@ -946,7 +946,7 @@ export async function searchPlace(q: string, signal?: AbortSignal): Promise<Plac
   const base = server ? serverApiBase() : (process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || '').replace(/\/+$/, '')
   try {
     const res = await fetch(`${base}/api/v1/public/search/place?q=${encodeURIComponent(t.slice(0, 80))}`,
-      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: 300 } } : {}) })
+      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: KEEP_S } } : {}) })
     if (!res.ok) return null
     const data = await res.json()
     return data && typeof data.path === 'string' && (data.path.startsWith('/pune/') || data.path.startsWith('/projects/area/'))
@@ -965,7 +965,7 @@ export async function searchRegister(q: string, limit = 20, signal?: AbortSignal
   const base = server ? serverApiBase() : (process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || '').replace(/\/+$/, '')
   try {
     const res = await fetch(`${base}/api/v1/public/register/search?q=${encodeURIComponent(t.slice(0, 80))}&limit=${limit}`,
-      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: 300 } } : {}) })
+      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: KEEP_S } } : {}) })
     if (!res.ok) return []
     const data = await res.json()
     return Array.isArray(data) ? (data as RegisterSearchHit[]) : []

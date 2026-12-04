@@ -15,7 +15,7 @@ import { placePath } from '@/lib/site/paths'
 // or sell an unregistered project, so this page shows no prices and takes no booking: the only ask is "tell me when it registers".
 // It stays out of search (noindex, not in any sitemap) until the project registers and gets its own register page.
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []

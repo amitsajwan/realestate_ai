@@ -13,9 +13,9 @@ import { areaCostRow, rupees, STAMP_DUTY_PATH, STAMP_PARTS, stampCost, stampFaq,
 /** Stamp duty and registration in Pune: a page buyers search for all year ("stamp duty in pune", "registration charges pune"),
  *  even when they are not yet looking at a project (owner 2026-12-04: "add pages that get more clicks, even if they don't sell
  *  property"). What no other guide has: what a usual 2 BHK costs in all in each of our areas, from our own price readings. */
-// rendered on each visit: the build runs without the API, so a page made then would show no area table until it was made again
-// (each area's prices are still cached for 5 minutes, lib/site/facets)
-export const dynamic = 'force-dynamic'
+// kept a day and remade by the rebuild loop (lib/site/api KEEP_S); the copy the build makes has no area table (no API there), so a
+// deploy has it remade before visitors see it (app/internal/remake-built-pages)
+export const revalidate = 86400
 
 const TITLE = 'Stamp Duty and Registration Charges in Pune (2026): Calculator'
 const DESCRIPTION = 'Stamp duty in Pune is 7% inside PMC and PCMC (6% for women), plus 1% registration up to ₹30,000. Work out your flat\'s cost, and see a usual 2 BHK\'s all-in cost in eight Pune areas.'

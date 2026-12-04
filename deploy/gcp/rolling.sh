@@ -66,8 +66,12 @@ swap() {
   fi
   # the site's pages made at build time have no data (the build has no API): have them remade before anyone sees them
   # (frontend app/internal/remake-built-pages), then render each warm page; a first visit to a remade page makes it
-  [ "$svc" = frontend ] && curl -s -o /dev/null -m 10 -X POST "http://$ip:$port/internal/remake-built-pages" || true
-  for p in $warm; do curl -s -o /dev/null -m 60 "http://$ip:$port$p" || true; done
+  # (the token when .env sets one, frontend lib/site/internalGate.ts; the user agent keeps these reads out of the visit log)
+  local tok
+  tok="$(grep -m1 '^SITE_INTERNAL_TOKEN=' .env 2>/dev/null | cut -d= -f2- || true)"
+  [ "$svc" = frontend ] && curl -s -o /dev/null -m 10 -X POST -H "X-Internal-Token: $tok" \
+    "http://$ip:$port/internal/remake-built-pages" || true
+  for p in $warm; do curl -s -o /dev/null -m 60 -A avasetu-rebuild "http://$ip:$port$p" || true; done
   # a graceful stop: the old container finishes the requests it holds (up to 20 s) while new ones already reach the new one
   sudo docker stop -t 20 "$old" >/dev/null && sudo docker rm "$old" >/dev/null
   echo "swap $svc: now $(sudo docker inspect -f '{{.Name}}' "$new" | tr -d /) (ready after ~${t}s)"

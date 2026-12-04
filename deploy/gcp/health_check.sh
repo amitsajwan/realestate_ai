@@ -93,6 +93,19 @@ for svc in mongo backend conversations newsroom media embedder qdrant frontend s
   else ok "container $svc"; fi
 done
 
+# The site restarts by itself when it passes its memory limit (docker-compose.yml mem_limit, 2026-12-04, in place of the 04:00
+# restart): a restart in the last 20 minutes is reported, so a leak, or a limit set too low, is seen and never loops in silence.
+for svc in frontend; do
+  for id in $($DC ps -q "$svc" 2>/dev/null); do
+    INS="$(sudo -n docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.State.StartedAt}}' "$id" 2>/dev/null || docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.State.StartedAt}}' "$id" 2>/dev/null)"
+    read -r RC OOM STARTED <<<"$INS"
+    AGO=$(( $(date +%s) - $(date -d "${STARTED:-now}" +%s 2>/dev/null || date +%s) ))
+    if [ -n "$RC" ] && [ "$RC" -gt 0 ] && [ "$AGO" -lt 1200 ]; then
+      bad "restart $svc" "restarted ${AGO}s ago (restarts: $RC, out of memory: $OOM); raise FRONTEND_MEMORY_LIMIT in .env if it repeats"
+    else ok "restart $svc" "restarts: ${RC:-?}"; fi
+  done
+done
+
 # Facebook Page token: debug_token answered by Meta. The script below runs inside the backend container and reads the
 # token from that container's environment; it prints ONLY one status word (and a short Meta error code/message).
 TOKEN_PY='

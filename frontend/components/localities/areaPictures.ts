@@ -8,7 +8,7 @@
 import { promises as fs } from 'fs'
 import path from 'path'
 
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 
 export interface AreaPicture {
   year: number
@@ -87,7 +87,7 @@ async function readApiPictures(slug: string): Promise<AreaPicture[]> {
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/' + encodeURIComponent(slug) + '/pictures', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 300 },
+      next: { revalidate: KEEP_S },
       signal: ctrl.signal,
     })
     if (!res.ok) return []

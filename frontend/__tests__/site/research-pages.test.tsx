@@ -57,7 +57,7 @@ describe('the research client', () => {
     expect(await getHub('eon-it-park')).toEqual({ ok: true, data: null })
   })
 
-  test('a page made of the research reads it fresh within minutes; a project section keeps the hour', async () => {
+  test('a page made of the research and a project section keep it a day, remade by the rebuild loop on a change', async () => {
     const calls: RequestInit[] = []
     global.fetch = jest.fn(async (_u: string, init: RequestInit) => {
       calls.push(init)
@@ -66,7 +66,7 @@ describe('the research client', () => {
     await getPlaceResearch('wagholi')
     await getProjectResearch('x-wagholi')
     const revalidate = calls.map((c) => (c as { next?: { revalidate?: number } }).next?.revalidate)
-    expect(revalidate).toEqual([300, 3600])
+    expect(revalidate).toEqual([86400, 86400])
     // never no-store: a kept page may not turn dynamic at runtime (it answered 500 on 2026-11-28)
     expect(calls.every((c) => (c as { cache?: string }).cache === undefined)).toBe(true)
   })

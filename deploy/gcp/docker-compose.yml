@@ -156,7 +156,8 @@ services:
     cpu_shares: ${MEDIA_CPU_SHARES:-128}
 
   frontend:
-    image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/frontend:${IMAGE_TAG:-latest}
+    # FRONTEND_TAG: vm_update.sh keeps the running site's image when a commit leaves its code as it was, so its kept pages stay
+    image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/frontend:${FRONTEND_TAG:-${IMAGE_TAG:-latest}}
     build:
       context: ../../frontend
       # shared/: the plain TypeScript the site and Studio both use
@@ -176,6 +177,13 @@ services:
     logging: *logging
     environment:
       SITE_API_URL: http://backend:8000
+      # the internal endpoints' token (frontend lib/site/internalGate.ts); the newsroom worker sends it (seo/rebuild.py)
+      SITE_INTERNAL_TOKEN: ${SITE_INTERNAL_TOKEN:-}
+      # Node keeps its heap under this, inside the container's limit below; past it the process ends and Docker starts it
+      # again (restart: unless-stopped). In place of the 04:00 restart for the site (2026-12-04): its kept pages now live
+      # as long as the container, so it is no longer restarted every night (nightly_restart.sh).
+      NODE_OPTIONS: --max-old-space-size=${FRONTEND_HEAP_MB:-1024}
+    mem_limit: ${FRONTEND_MEMORY_LIMIT:-1536m}
     depends_on:
       - backend
 

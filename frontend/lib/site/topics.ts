@@ -8,7 +8,7 @@
 import { TITLE_MAX } from './format'
 import { cleanPosts, type PublicPost } from '@/lib/posts/data'
 import { dontCacheThisRender } from './noCacheOnError'
-import { serverApiBase } from './api'
+import { serverApiBase, KEEP_S } from './api'
 
 /** Every text comes in the page's own language and in English. */
 export type Text = { mr?: string; hi?: string; en: string }
@@ -61,7 +61,7 @@ async function getJson(path: string): Promise<{ status: number; body: unknown } 
   const timer = setTimeout(() => ctrl.abort(), 4000)
   try {
     const res = await fetch(`${serverApiBase()}/api/v1/public/topics${path}`, {
-      headers: { Accept: 'application/json' }, next: { revalidate: 60 }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
     return { status: res.status, body: res.ok ? await res.json() : null }
   } catch {

@@ -9,8 +9,8 @@ import { getRegisterPlaces } from '@/lib/site/register'
 import { getHub, hubPath, type HubPage } from '@/lib/site/research'
 import { hubHead, hubIndexable } from '@/lib/site/researchPages'
 
-// /work-hubs/<slug>: one work hub (components/site/research/HubView). Rendered on first visit, then kept for an hour.
-export const revalidate = 600   // a research page turns found within minutes of its research (lib/site/research.ts PAGE_REVALIDATE)
+// /work-hubs/<slug>: one work hub (components/site/research/HubView). Rendered on first visit, then kept, remade on a change.
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []

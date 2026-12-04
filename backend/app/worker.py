@@ -28,14 +28,14 @@ from app.platform.leases import run_as_leader
 LoopTable = Dict[str, Callable[[], Awaitable[Any]]]
 ALL_LOOP_NAMES = (
     "engage", "newsroom", "calendar", "calendar_reels", "listing_reels", "marketing_runs", "project_enrich", "insights",
-    "answer_gaps", "inbound_messages", "token_cleanup", "radar", "seo", "communities", "knowledge_index", "lead_followups",
+    "answer_gaps", "inbound_messages", "token_cleanup", "radar", "seo", "page_rebuild", "communities", "knowledge_index", "lead_followups",
     "system_watch",
     "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "whatsapp_alerts",
     "listing_daily", "neighbourhood", "price_sheets",
 )   # render_dispatch is not among them: only the `dispatch` role starts it (it calls Cloud Run; development has none)
 ROLE_LOOPS = {
     "conversations": ("engage", "answer_gaps", "inbound_messages", "lead_followups", "system_watch", "whatsapp_alerts"),
-    "newsroom": ("newsroom", "seo", "communities", "project_enrich", "radar", "insights", "calendar", "token_cleanup",
+    "newsroom": ("newsroom", "seo", "page_rebuild", "communities", "project_enrich", "radar", "insights", "calendar", "token_cleanup",
                  "knowledge_index", "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "listing_daily",
                  "neighbourhood", "price_sheets"),
     "media": ("calendar_reels", "listing_reels", "marketing_runs"),
@@ -68,6 +68,7 @@ def loops() -> LoopTable:
     from app.modules.reels.listing_reel import loop as reels_loop
     from app.modules.communities.runner import loop as communities_loop
     from app.modules.seo.runner import loop as seo_loop
+    from app.modules.seo.rebuild import loop as page_rebuild_loop
     from app.modules.reels.render_job import dispatch_loop
     from app.modules.tracking.jobs import loop as geoip_loop
     from app.modules.press import loop as press_loop
@@ -77,7 +78,7 @@ def loops() -> LoopTable:
             "calendar_reels": calendar_reels_loop, "listing_reels": reels_loop,
             "marketing_runs": marketing_loop, "project_enrich": enrich_loop, "insights": insights_loop,
             "answer_gaps": gaps_loop, "inbound_messages": inbound_loop, "token_cleanup": token_cleanup_loop,
-            "radar": radar_loop, "seo": seo_loop,
+            "radar": radar_loop, "seo": seo_loop, "page_rebuild": page_rebuild_loop,
             "communities": communities_loop, "knowledge_index": knowledge_index_loop, "render_dispatch": dispatch_loop,
             "lead_followups": lead_followups_loop, "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
             "press": press_loop, "area_pictures": area_pictures_loop, "price_sheets": price_sheets_loop,
@@ -174,6 +175,8 @@ def expected_intervals() -> Dict[str, Optional[float]]:
     from app.modules.communities.runner import enabled as communities_on
     from app.modules.seo.runner import INTERVAL_S as SEO_INTERVAL_S
     from app.modules.seo.runner import enabled as seo_on
+    from app.modules.seo.rebuild import INTERVAL_S as PAGE_REBUILD_INTERVAL_S
+    from app.modules.seo.rebuild import enabled as page_rebuild_on
     from app.modules.reels.render_job import DISPATCH_EVERY_S
     from app.modules.tracking.jobs import INTERVAL_S as GEOIP_INTERVAL_S
     from app.modules.tracking.jobs import enabled as geoip_on
@@ -198,6 +201,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
         "token_cleanup": float(TOKEN_CLEANUP_INTERVAL_S),
         "radar": float(radar_cfg().interval_s) if radar_cfg().enabled else None,  # RADAR_ENABLED
         "seo": float(SEO_INTERVAL_S) if seo_on() else None,  # INDEXNOW_KEY or GSC_SA_KEY_B64
+        "page_rebuild": float(PAGE_REBUILD_INTERVAL_S) if page_rebuild_on() else None,  # an https PUBLIC_SITE_URL; PAGE_REBUILD=off
         "communities": float(COMMUNITIES_POLL_S) if communities_on() else None,  # COMMUNITY_ARTICLES_ENABLED
         "knowledge_index": float(KNOWLEDGE_INDEX_INTERVAL_S) if knowledge_index_on() else None,  # QDRANT_URL + EMBEDDER_URL
         "render_dispatch": float(DISPATCH_EVERY_S),  # always on where the dispatch role runs

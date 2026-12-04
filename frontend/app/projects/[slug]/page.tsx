@@ -41,8 +41,8 @@ import type { CatalogProject } from '@/lib/site/types'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { projectPath } from '@/lib/site/paths'
 
-// ISR: each project page is rendered on its first visit and kept for an hour (nothing here reads cookies or headers)
-export const revalidate = 3600
+// ISR: each project page is rendered on its first visit and kept (nothing here reads cookies or headers)
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 /** No pages at build time; an empty list (with dynamicParams) makes every slug a cached, revalidated page instead of a dynamic render. */
 export async function generateStaticParams(): Promise<{ slug: string }[]> {

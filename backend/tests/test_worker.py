@@ -107,6 +107,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     from app.modules.areastats.picturesloop import loop as area_pictures_loop
     from app.modules.radar import loop as radar_loop
     from app.modules.seo.runner import loop as seo_loop
+    from app.modules.seo.rebuild import loop as page_rebuild_loop
     from app.modules.communities.runner import loop as communities_loop
     from app.modules.whatsapp.jobs import loop as inbound_loop
     from app.services.token_cleanup_service import loop as token_cleanup_loop
@@ -129,7 +130,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
                               "project_enrich": enrich_loop, "insights": insights_loop,
                               "answer_gaps": gaps_loop, "inbound_messages": inbound_loop,
                               "token_cleanup": token_cleanup_loop, "radar": radar_loop,
-                              "seo": seo_loop, "communities": communities_loop,
+                              "seo": seo_loop, "page_rebuild": page_rebuild_loop, "communities": communities_loop,
                               "knowledge_index": knowledge_index_loop, "lead_followups": lead_followups_loop,
                               "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
                               "press": press_loop, "area_pictures": area_pictures_loop,

@@ -16,7 +16,7 @@ import { projectPath } from '@/lib/site/paths'
 // a page of its own, as an area list is; each project page alone says too little. Its title is "newly registered", so it does not
 // compete with /projects for "new projects in Pune".
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
 const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
 

@@ -22,7 +22,11 @@ function ownHost(host: string | null, referer: string): boolean {
   }
 }
 
+/** The backend's page_rebuild loop (backend app/modules/seo/rebuild.py), which remakes and reads pages: not a visit. */
+export const REBUILD_UA = 'avasetu-rebuild'
+
 export function shouldLog(ua: string, referer: string, host: string | null, utmSource: string | null): boolean {
+  if (ua.startsWith(REBUILD_UA)) return false
   return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua) || !!utmSource || (!!referer && !ownHost(host, referer))
 }
 
@@ -34,6 +38,18 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 /** Area and project addresses (lib/site/paths.ts, owner 2026-12-04): `/pune/<place>/...` is served by the page code that has always
  *  served `/projects/area/<place>/...` and `/projects/<slug>`, and those old addresses answer 308 to the new ones, so Google moves
  *  its index and every old link (WhatsApp, posts, other sites) still lands on the page. */
+/** The page route that serves a public address: `/pune/<place>[/<list>...]` is `/projects/area/<place>[/<list>...]`, and
+ *  `/pune/<place>/<slug>[/...]` is `/projects/<slug>[/...]`; any other address serves itself. A page is kept (and remade, by
+ *  app/internal/rebuild) under this route path, not the address it was asked by. route() rewrites by it. */
+export function routeOf(path: string): string {
+  const pune = /^\/pune\/([a-z0-9-]+)(?:\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*))?$/.exec(path)
+  if (!pune) return path
+  const [, place, first, rest = ''] = pune
+  if (!first) return `${OLD_PLACE_ROOT}/${place}`
+  if (LIST_SEGMENT.test(first)) return `${OLD_PLACE_ROOT}/${place}/${first}${rest}`
+  return `/projects/${first}${rest}`
+}
+
 export async function route(request: NextRequest): Promise<NextResponse> {
   const url = request.nextUrl
   const path = url.pathname.replace(/\/+$/, '') || '/'
@@ -45,12 +61,12 @@ export async function route(request: NextRequest): Promise<NextResponse> {
   const pune = /^\/pune\/([a-z0-9-]+)(?:\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*))?$/.exec(path)
   if (pune) {
     const [, place, first, rest = ''] = pune
-    if (!first) return NextResponse.rewrite(to(`${OLD_PLACE_ROOT}/${place}`))
-    if (LIST_SEGMENT.test(first)) return NextResponse.rewrite(to(`${OLD_PLACE_ROOT}/${place}/${first}${rest}`))
-    // a project: under the wrong place (it moved) or at a renamed slug, it goes to its one address
-    const known = (await addresses())?.get(first)
-    if (known && known !== `${PUNE_ROOT}/${place}/${first}`) return NextResponse.redirect(to(known + rest), 308)
-    return NextResponse.rewrite(to(`/projects/${first}${rest}`))
+    if (first && !LIST_SEGMENT.test(first)) {
+      // a project: under the wrong place (it moved) or at a renamed slug, it goes to its one address
+      const known = (await addresses())?.get(first)
+      if (known && known !== `${PUNE_ROOT}/${place}/${first}`) return NextResponse.redirect(to(known + rest), 308)
+    }
+    return NextResponse.rewrite(to(routeOf(path)))
   }
 
   const oldProject = /^\/projects\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*)$/.exec(path)

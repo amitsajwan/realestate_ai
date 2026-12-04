@@ -23,8 +23,8 @@ import { projectPath } from '@/lib/site/paths'
 
 // Area list pages (docs/plan/area-intent-pages.md): New launches, Top projects, Ready to move, Possession <year>, by builder, for
 // any Pune place. The backend makes a page live only when people search for it and enough projects match (seo/grow.py); anything
-// else is a 404. Rendered on first visit, then kept for 5 minutes, like the place pages.
-export const revalidate = 300
+// else is a 404. Rendered on first visit, then kept, remade on a change (lib/site/api KEEP_S).
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ place: string; facet: string[] }[]> {
   return []

@@ -16,8 +16,8 @@ import { projectPath } from '@/lib/site/paths'
 
 // One page per builder (docs/plan/rank-loop.md R6): every Pune project of the brand (backend areastats/brands.py), else of the
 // MahaRERA promoter, in our register, towers merged, with the date record (docs/plan/project-pages.md, from Housiey).
-// Rendered on first visit and kept for an hour, like the project pages.
-export const revalidate = 3600
+// Rendered on first visit and kept, remade on a change, like the project pages.
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []

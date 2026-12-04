@@ -12,9 +12,9 @@ import { fitDescription, fitTitle } from '@/lib/site/format'
 import { PAIR_SLUG, comparePath, getAreaCompare, type AreaCompare } from '@/lib/site/compare'
 import { placePath } from '@/lib/site/paths'
 
-// Two neighbouring areas side by side (backend areastats/compare.py): rendered on first visit and kept for an hour, like the
+// Two neighbouring areas side by side (backend areastats/compare.py): rendered on first visit and kept (remade on a change), like the
 // builder pages. Only pairs the backend makes exist; the other order of a pair is sent to its one address.
-export const revalidate = 3600
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ pair: string }[]> {
   return []

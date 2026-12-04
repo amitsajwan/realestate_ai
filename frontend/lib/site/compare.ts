@@ -5,7 +5,7 @@
  * the page or the links leave themselves out: never an error.
  */
 import { dontCacheThisRender } from './noCacheOnError'
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 
 export interface PairArea { key: string; name: string; slug: string }
 export interface AreaPair { slug: string; a: PairArea; b: PairArea; apart_km: number }
@@ -110,7 +110,7 @@ async function read(path: string): Promise<Response | null> {
   const timer = setTimeout(() => ctrl.abort(), 5000)
   try {
     return await fetch(serverApiBase() + '/api/v1/public/areas/compare' + path, {
-      headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
   } catch {
     return null
