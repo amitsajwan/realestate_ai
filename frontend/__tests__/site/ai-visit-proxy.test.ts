@@ -68,4 +68,10 @@ describe('robots wait while the machine is busy', () => {
       expect(shedRobot(ua, 5)).toBe(false)
     }
   })
+
+  it('always answers robots.txt, which the deploy reads with curl to see the new site is up', () => {
+    expect(shedRobot('curl/8.5.0', 5, '/robots.txt')).toBe(false)
+    expect(shedRobot(OAI, 5, '/robots.txt')).toBe(false)
+    expect(shedRobot('curl/8.5.0', 5, '/')).toBe(true)
+  })
 })

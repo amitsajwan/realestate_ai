@@ -31,7 +31,8 @@ swap_ready() {   # <ip> <port> <path>: the backend must say healthy, a site page
   if [ "$3" = /api/v1/health ]; then
     body="$(curl -fsS -m 10 "http://$1:$2$3" 2>/dev/null)" && printf '%s' "$body" | grep -q '"healthy"'
   else
-    [ "$(curl -s -o /dev/null -w '%{http_code}' -m 30 "http://$1:$2$3")" = 200 ]
+    # as the rebuild loop: a busy machine answers robots 429 (frontend proxy.ts shedRobot), and curl's own name is a robot's
+    [ "$(curl -s -o /dev/null -w '%{http_code}' -m 30 -A avasetu-rebuild "http://$1:$2$3")" = 200 ]
   fi
 }
 

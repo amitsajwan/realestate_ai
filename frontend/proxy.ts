@@ -40,8 +40,9 @@ export const SHED_LOAD = 1.5
 export const SHED_RETRY_S = 300
 const NEVER_SHED_UA = /googlebot|google-inspectiontool|storebot-google|facebookexternalhit|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|avasetu/i
 
-export function shedRobot(ua: string, load: number): boolean {
-  if (load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua)) return false
+export function shedRobot(ua: string, load: number, path = ''): boolean {
+  // robots.txt is always answered: it is how a robot learns the rules (and the deploy's readiness check reads it)
+  if (path === '/robots.txt' || load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua)) return false
   return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua)
 }
 
@@ -54,7 +55,7 @@ function machineLoad(): number {
 }
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
-  if (shedRobot(request.headers.get('user-agent') || '', machineLoad())) {
+  if (shedRobot(request.headers.get('user-agent') || '', machineLoad(), request.nextUrl.pathname)) {
     return new NextResponse('Busy; please come back in a few minutes.', { status: 429, headers: { 'Retry-After': String(SHED_RETRY_S) } })
   }
   logVisit(request, event)
