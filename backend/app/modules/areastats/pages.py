@@ -1426,7 +1426,8 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     # the rounded price idea (areastats.priceidea): the sizes one site prices, and the area's usual band per size
     own = group.get("prices")
     read = (own or {}).get("at")
-    out["price_idea"] = priceidea.view(ideas(own, now), area_bands, place, read.date().isoformat() if isinstance(read, datetime) else None)
+    out["price_idea"] = priceidea.view(ideas(own, now), area_bands, place, read.date().isoformat() if isinstance(read, datetime) else None,
+                                       priceidea.sizes_said(group))
     if not out["homes"]:
         # offices or shops: a flat price read under the whole project's name is its homes' price (Ganga Altus Building G showed
         # "2 & 3 BHK from ₹85 L"), and an area's rate or booked share is about homes

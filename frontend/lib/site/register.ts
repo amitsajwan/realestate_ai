@@ -455,6 +455,8 @@ export interface PriceIdea {
   place: string | null
   read_at: string | null
   rows: { bhk: string; low: number; high: number }[]
+  /** the rows price only the bigger homes: sites name smaller sizes the guide has no price for */
+  larger_only?: boolean
   area: PriceBand[]
 }
 

@@ -14,6 +14,8 @@ import math
 from statistics import median, quantiles
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from .text import home_sizes
+
 MIN_PROJECTS = 3                       # projects with a price for a size before the area has a band for it
 SANE = (0.5, 2.0)                      # a project's band starts within half to twice the area's middle, or it is a misread
 WIDEN = (0.97, 1.08)                   # one price is a floor: the band runs a little under it and further over
@@ -84,10 +86,29 @@ def project_bands(ideas: List[dict], area: List[dict]) -> List[dict]:
     return _sort(out)
 
 
-def view(ideas: List[dict], area: List[dict], place: Optional[str], read_at: Optional[str]) -> Optional[dict]:
-    """What a project page shows under its prices: {place, read_at, rows, area}; None when there is neither band."""
+def sizes_said(record: Optional[dict]) -> set:
+    """Every home size the record's readings name, as numbers: the sizes bullets and the sentences behind them, the home sizes
+    and the prices seen. Sites disagree on these, so they only tell whether smaller homes are said to exist, never which."""
+    rec = record or {}
+    texts = [str(x.get("bhk") or "") for x in (rec.get("home_sizes") or []) + ((rec.get("prices") or {}).get("seen") or [])]
+    for h in (rec.get("profile") or {}).get("highlights") or []:
+        if h.get("topic") == "homes":
+            texts += [str(h.get("text") or "")] + [str(x.get("quote") or "") for x in h.get("sources") or []]
+    return {float(n) for t in texts for n in home_sizes(t)}
+
+
+def larger_only(rows: List[dict], said: Iterable[float]) -> bool:
+    """The guide prices only the bigger homes: a site names a size below the smallest it prices. Vraja Vilas Tower's one price,
+    "7.53 Cr Onwards 4 BHK", stood alone in its guide while sites list 1 to 3 BHK homes too, and read as the project's price
+    (2026-12-04)."""
+    priced = [float(n) for r in rows for n in sorted(home_sizes(str(r.get("bhk") or "")))[:1]]
+    return bool(priced) and any(n < min(priced) for n in said)
+
+
+def view(ideas: List[dict], area: List[dict], place: Optional[str], read_at: Optional[str], said: Iterable[float] = ()) -> Optional[dict]:
+    """What a project page shows under its prices: {place, read_at, rows, area, larger_only}; None when there is neither band."""
     rows = project_bands(ideas, area)
     if not rows and not area:
         return None
-    return {"place": place, "read_at": read_at if rows else None, "rows": rows,
+    return {"place": place, "read_at": read_at if rows else None, "rows": rows, "larger_only": larger_only(rows, said),
             "area": [{k: a[k] for k in ("bhk", "low", "high", "projects")} for a in area]}

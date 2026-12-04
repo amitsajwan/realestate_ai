@@ -131,7 +131,9 @@ PART_OF_PROJECT = re.compile(r"\b(?:phase|part|tower|wing|building|bldg|block)\b
 # landing on another site read as nothing (2026-11-04)
 # web 4, profile 6, prices 4: builder sites drawn by script read from their scripts, a project's own site under its own name taken
 # as the builder's, and the brochures those pages link (2026-12-01, owner: "lets go for it"); 916 pages, hot and top lists first
-VERSIONS = {"web": 4, "profile": 6, "prices": 4}
+# web 5, profile 7, prices 5: the builder's site found under the brand property sites print, and read at the project's own page
+# reached from its home page's links (2026-12-04, Vraja Vilas Tower: sumashilp.com and its floor plans never read)
+VERSIONS = {"web": 5, "profile": 7, "prices": 5}
 # fail and move on (owner 2026-10-20: "note it and continue with others, find a solution offline later"): each reading step
 # has STEP_SECONDS, the whole round ROUND_SECONDS; a project is not taken again within MIN_GAP (urgent requests aside), and
 # after MAX_FAILS failed rounds in a row it is parked for PARK_DAYS with its reason in the owner's list (status "parked")
