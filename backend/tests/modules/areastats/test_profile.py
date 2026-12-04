@@ -205,6 +205,26 @@ def test_a_second_site_counts_only_if_its_sentence_says_what_the_bullet_says():
     assert not profile.backed("Swimming pool, gym and a clubhouse", "This locality has essential amenities.")
 
 
+def test_a_sizes_bullet_is_backed_only_by_a_sentence_naming_the_same_sizes():
+    assert profile.home_sizes("The project offers 1, 2, 3, 5 BHK homes.") == {"1", "2", "3", "5"}
+    assert profile.home_sizes("2 BHK, 2.5 BHK, and 3 BHK homes") == {"2", "2.5", "3"}
+    assert profile.home_sizes("an ensemble of 2, 3 and 4 bedroom residences") == {"2", "3", "4"}
+    assert profile.home_sizes("Premium 3-BHK Apartments on 4 acres") == {"3"}
+    assert not profile.backed("1 BHK", "The project offers 1, 2, 3, 5 BHK homes.")
+    assert not profile.backed("The project offers 3.5 BHK and 4.5 BHK apartment configurations", "Prasun Ekaanta Pune offers 2/3 BHK Flats")
+    assert not profile.backed("2/3 BHK", "2, 2.5 & 3 BHK Homes, Showroom, Office, Shop")
+    assert profile.backed("2 and 3 BHK flats", "Configurations 2, 3 BHK Flats")
+    assert profile.backed("3 BHK apartments", "The project offers 3 BHK homes. Carpet areas range from 1,246 sq.ft.")
+
+
+def test_vraja_vilas_one_bhk_bullet_is_not_shown_as_two_sites_agreeing():
+    h = {"topic": "homes", "text": "1 BHK", "official": False, "sources": [
+        {"site": "squareyards.com", "url": "https://www.squareyards.com/p", "quote": "Configuration Distribution 1 BHK"},
+        {"site": "keystonerealestateadvisory.com", "url": "https://keystonerealestateadvisory.com/p",
+         "quote": "The project offers 1, 2, 3, 5 BHK homes."}]}
+    assert profile.public({"highlights": [h]})["highlights"] == []
+
+
 def test_a_bullet_only_one_site_holds_says_one_site_and_keeps_its_wording():
     h = highlight(SIX, "6 towers on a 1.5-acre site, limited open space", "It occupies an area of 1 Acre.")
     shown = profile.shown_highlights({"highlights": [h]})
