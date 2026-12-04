@@ -4,6 +4,13 @@ import { WatchPage, watchMetadata } from '../watch'
 export const revalidate = 3600
 export const dynamicParams = true
 
+/** Each page is made on its first visit and then kept, remade in the background at most once per `revalidate`. Without this
+ *  (an empty list) a page with a [segment] is rendered on every visit and sent `no-store` (Next 16, generateStaticParams). */
+export async function generateStaticParams() {
+  return []
+}
+
+
 type Props = { params: Promise<{ slug: string; key: string }> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
