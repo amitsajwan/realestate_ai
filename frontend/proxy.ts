@@ -1,3 +1,4 @@
+import { loadavg } from 'os'
 import { NextResponse } from 'next/server'
 import type { NextFetchEvent, NextRequest } from 'next/server'
 import { LIST_SEGMENT, NOT_PROJECTS, OLD_PLACE_ROOT, PUNE_ROOT, placePath } from '@/lib/site/paths'
@@ -30,7 +31,32 @@ export function shouldLog(ua: string, referer: string, host: string | null, utmS
   return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua) || !!utmSource || (!!referer && !ownHost(host, referer))
 }
 
+/** While the machine is busy, robots wait (2026-12-04: after a deploy the new site container keeps no pages, and the crawlers
+ *  re-reading the site rendered every one of ~2,300 project pages cold: the CPU sat at 100% for hours). A robot then gets a 429
+ *  with Retry-After, which crawlers read as "slow down", and comes back; the backend's page_rebuild loop warms the pages meanwhile
+ *  at its own slow pace (same load mark, seo/rebuild.py LOAD_MAX). People are never turned away, nor are Google's crawlers
+ *  (Search ranks by them and they read ~1 page a minute) or link previews (a person sharing a link). */
+export const SHED_LOAD = 1.5
+export const SHED_RETRY_S = 300
+const NEVER_SHED_UA = /googlebot|google-inspectiontool|storebot-google|facebookexternalhit|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|avasetu/i
+
+export function shedRobot(ua: string, load: number): boolean {
+  if (load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua)) return false
+  return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua)
+}
+
+function machineLoad(): number {
+  try {
+    return loadavg()[0]
+  } catch {
+    return 0
+  }
+}
+
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (shedRobot(request.headers.get('user-agent') || '', machineLoad())) {
+    return new NextResponse('Busy; please come back in a few minutes.', { status: 429, headers: { 'Retry-After': String(SHED_RETRY_S) } })
+  }
   logVisit(request, event)
   return route(request)
 }

@@ -1,8 +1,9 @@
 // The proxy forwards only requests that may be AI fetchers or visitors from AI answers (backend app/modules/seo/aivisits.py).
 // jsdom has no Request: a request is its headers and URL, the response a marker
+jest.mock('os', () => ({ ...jest.requireActual('os'), loadavg: () => [0, 0, 0] }))   // an idle machine: robots are not shed here
 jest.mock('next/server', () => ({ NextResponse: { next: () => 'next' } }))   // routing: proxy-addresses.test.ts
 import type { NextFetchEvent, NextRequest } from 'next/server'
-import { proxy, shouldLog } from '@/proxy'
+import { proxy, shedRobot, shouldLog } from '@/proxy'
 
 function req(url: string, headers: Record<string, string>): NextRequest {
   const u = new URL(url)
@@ -45,5 +46,26 @@ describe('which requests the AI visit log sees', () => {
     calls.length = 0
     await proxy(req('https://avasetu.in/projects', { 'user-agent': 'GPTBot', rsc: '1' }), event)
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('robots wait while the machine is busy', () => {
+  const OAI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot'
+
+  it('turns AI crawlers and other robots away only above the load mark', () => {
+    for (const ua of [OAI, 'Mozilla/5.0 (compatible; GPTBot/1.2)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'Mozilla/5.0 (compatible; AhrefsBot/7.0)',
+      'meta-externalagent/1.1', 'python-requests/2.31']) {
+      expect(shedRobot(ua, 2.4)).toBe(true)
+      expect(shedRobot(ua, 1.2)).toBe(false)
+    }
+  })
+
+  it('never turns away people, Google, link previews or our own rebuild and audit', () => {
+    for (const ua of [CHROME, '', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+      'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 (compatible; Googlebot/2.1)',
+      'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)', 'facebookexternalhit/1.1', 'WhatsApp/2.23.20.0', 'avasetu-rebuild',
+      'Mozilla/5.0 (compatible; AvasetuSeoAudit-Google)']) {
+      expect(shedRobot(ua, 5)).toBe(false)
+    }
   })
 })
