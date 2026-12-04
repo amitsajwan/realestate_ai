@@ -186,7 +186,7 @@ CRAWL_SCRIPT = r"""
 cd ~/app/deploy/gcp
 sudo docker compose logs caddy --since 1h --no-log-prefix 2>/dev/null | grep -o '{.*' | python3 -c '
 import sys, json, collections
-kinds, codes, paths, n = collections.Counter(), collections.Counter(), collections.Counter(), 0
+kinds, msgs, paths, n = collections.Counter(), collections.Counter(), collections.Counter(), 0
 for line in sys.stdin:
     try: d = json.loads(line)
     except Exception: continue
@@ -195,8 +195,8 @@ for line in sys.stdin:
     n += 1
     ua = " ".join((r.get("headers") or {}).get("User-Agent") or [""]).lower()
     k = "googlebot" if "googlebot" in ua else "ai" if any(x in ua for x in ("gptbot","claudebot","perplexity","oai-searchbot","chatgpt","bytespider","ccbot","amazonbot")) else "other_bot" if any(x in ua for x in ("bot","crawl","spider","curl","python","go-http")) else "people"
-    kinds[k] += 1; codes[str(d.get("status"))] += 1; paths[(r.get("uri") or "").split("?")[0]] += 1
-print(json.dumps({"requests_last_hour": n, "by_kind": kinds, "by_status": codes, "top_paths": paths.most_common(15)}))
+    kinds[k] += 1; msgs[str(d.get("msg"))] += 1; paths[(r.get("uri") or "").split("?")[0]] += 1
+print(json.dumps({"warnings_last_hour": n, "by_kind": kinds, "by_message": msgs, "top_paths": paths.most_common(15)}))
 '
 """
 
@@ -205,9 +205,11 @@ def crawler_load(_: dict) -> dict:
     out: Dict[str, Any] = {}
     try:
         text = ssh(CRAWL_SCRIPT).strip().splitlines()
-        out["caddy_last_hour"] = json.loads(text[-1]) if text else "no Caddy access lines in the last hour"
+        out["caddy_warnings_last_hour"] = json.loads(text[-1]) if text else "no Caddy warnings in the last hour"
     except Exception as e:  # noqa: BLE001
-        out["caddy_last_hour"] = f"could not read Caddy's log: {e}"
+        out["caddy_warnings_last_hour"] = f"could not read Caddy's log: {e}"
+    out["note"] = ("Caddy keeps no access log, only warnings (aborted or failed answers, by who asked). Robot page reads come "
+                   "from the site's own visit log below; server_load shows whether the machine is busy.")
     try:
         out["robots_today"] = get("/newsroom/robots")
     except ApiError as e:
@@ -364,8 +366,9 @@ TOOLS: List[Dict[str, Any]] = [
      "schema": S(), "run": lambda a: get("/admin/overview")},
     {"name": "server_load", "description": "The VM now: load average (1/5/15 min), CPUs, memory, disk, each container's CPU "
      "and memory, restarts and OOM kills (gcloud on this PC).", "schema": S(), "run": server_load},
-    {"name": "crawler_load", "description": "Requests in the last hour by kind (people, Googlebot, AI fetchers, other bots), "
-     "status codes and top paths from Caddy's log, and today's robot visits.", "schema": S(), "run": crawler_load},
+    {"name": "crawler_load", "description": "Who strains the site: Caddy's warnings in the last hour (aborted answers) by kind "
+     "(people, Googlebot, AI fetchers, other bots) and path, and today's robot page reads from the site's visit log.",
+     "schema": S(), "run": crawler_load},
     {"name": "restart_service", "description": "Restart one service: backend, frontend or studio (no-gap swap) or a worker "
      "role (conversations, newsroom, media). Guarded: needs health bad, load >= 3.0, or owner_asked; never during a Deploy run; "
      "one per service an hour, three a day. Starts it and returns; then call restart_finish.",
