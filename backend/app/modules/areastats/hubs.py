@@ -13,7 +13,7 @@ from typing import List, Optional
 
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
-from app.core import paths
+from app.core import paths, pune_infra
 
 from . import hot
 from .enrich import km_between
@@ -133,6 +133,35 @@ async def near_projects(db, area_slug: str, slug: str, limit: int = NEAR_PROJECT
             out.append((k, d))
     out.sort(key=lambda x: (x[0], x[1].get("name", "")))
     return [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "km": round(k, 1), **fact_line(d, now)} for k, d in out[:limit]]
+
+
+NEAR_REFERENCE_KM = {"station": 1.0, "village": 2.0, "end": 2.0, "site": 5.0}   # a walk to a station; a village's own land
+NEAR_REFERENCE_MAX = 12
+
+
+async def near_reference(db, slug: str, limit: int = NEAR_REFERENCE_MAX) -> List[dict]:
+    """Project pages near a tracker's reference places (core/pune_infra: ring road villages, Line 3's open stations, the
+    airport site's villages), nearest first: [{slug, path, name, km, near, fact, source}]. Only projects whose own position was
+    checked, only places with a checked position, and for a metro line only stations that are open. Read on each request from
+    the shared project list: nothing is stored, so no second writer and no kept positions."""
+    d = pune_infra.get(slug)
+    if d is None:
+        return []
+    places = [p for p in pune_infra.placed(d) if p.get("status", "open") == "open"]
+    if not places:
+        return []
+    now, best = datetime.now(timezone.utc), {}
+    for doc in _primaries(await Store(db).shared_projects()):
+        at = _geo(doc)
+        if at is None or not indexable(doc):
+            continue
+        for p in places:
+            k = km_between(at, (float(p["lat"]), float(p["lng"])))
+            if k <= NEAR_REFERENCE_KM.get(p["kind"], 2.0) and (doc["page_slug"] not in best or k < best[doc["page_slug"]][0]):
+                best[doc["page_slug"]] = (k, p["name"], doc)
+    rows = sorted(best.values(), key=lambda x: (x[0], x[2].get("name", "")))[:limit]
+    return [{"slug": doc["page_slug"], "path": paths.project_path(doc), "name": link_name(doc), "km": round(k, 1), "near": near,
+             **fact_line(doc, now)} for k, near, doc in rows]
 
 
 # ---- builder pages (R6) ---------------------------------------------------------------------------------------------------

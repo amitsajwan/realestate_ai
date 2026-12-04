@@ -1,0 +1,45 @@
+{
+  "slug": "pune-ring-road",
+  "checked_on": "2026-12-04",
+  "heading": "Villages on the Pune Ring Road (Urse to Solu)",
+  "intro": "MSRDC's own report lists the 22 villages its 39 km stretch from Urse (on the Mumbai-Pune Expressway) to Solu runs through, in Maval and Khed talukas, and the land taken in each. It is one part of the 128.6 km ring road in the Pune Regional Plan. MSRDC has published no village list for the rest of the road that we could read; lists on other sites disagree with each other, so we do not repeat them.",
+  "sources": [
+    {"id": "msrdc-pfr", "name": "MSRDC, Pre-Feasibility Report: Pune Ring Road, 39.0 km, Urse to Solu (environment clearance filing)", "url": "https://environmentclearance.nic.in/DownloadPfdFile.aspx?FileName=i4JySKBAeQvjAGI5E1XKWI3CH%2FOF0kPCvhzKzEW2M3h+Cm7qpPciN2AgJMNa%2FPD2LwW7a372ZTYVKgq2JmlbN%2FkMRr47EPrpfiV1HKgWDkg%3D&FilePath=93ZZBm8LWEXfg+HAlQix2fE2t8z%2FpgnoBhDlYdZCxzUlDadBGu7t8v4JoQvNU6UBlSmL0YQ7WQYaxkvlQvexKQ%3D%3D", "read_on": "2026-12-04"},
+    {"id": "osm", "name": "OpenStreetMap (village positions)", "url": "https://www.openstreetmap.org", "read_on": "2026-12-04"}
+  ],
+  "facts": [
+    {"label": "Length of this stretch", "value": "39.0 km, Urse to Solu", "source": "msrdc-pfr"},
+    {"label": "Width (right of way)", "value": "110 m, 8 lanes (4+4)", "source": "msrdc-pfr"},
+    {"label": "Villages", "value": "22, in Maval and Khed talukas", "source": "msrdc-pfr"},
+    {"label": "Land for the stretch", "value": "475.72 ha: 384.82 private, 71.36 government, 19.54 forest", "source": "msrdc-pfr"},
+    {"label": "Estimated cost of the stretch", "value": "Rs 5,971.66 crore", "source": "msrdc-pfr"},
+    {"label": "Whole ring road in the Regional Plan", "value": "128.6 km", "source": "msrdc-pfr"}
+  ],
+  "unit": "ha of land taken",
+  "points": [
+    {"name": "Start of the stretch (Urse, Mumbai-Pune Expressway)", "kind": "end", "lat": 18.71161, "lng": 73.65088, "source": "msrdc-pfr"},
+    {"name": "End of the stretch (Solu)", "kind": "end", "lat": 18.66156, "lng": 73.94135, "source": "msrdc-pfr"},
+    {"name": "Parandwadi", "kind": "village", "value": 6.4854, "lat": 18.708, "lng": 73.65924, "source": "msrdc-pfr"},
+    {"name": "Urse", "kind": "village", "value": 1.0906, "lat": 18.704, "lng": 73.63913, "source": "msrdc-pfr"},
+    {"name": "Talegaon", "kind": "village", "value": 4.5505, "lat": 18.73371, "lng": 73.67286, "source": "msrdc-pfr"},
+    {"name": "Wadgaon", "kind": "village", "value": 23.8918, "lat": 18.74045, "lng": 73.63756, "source": "msrdc-pfr"},
+    {"name": "Katavi", "kind": "village", "value": 16.836, "source": "msrdc-pfr"},
+    {"name": "Ambi", "kind": "village", "value": 16.7696, "source": "msrdc-pfr"},
+    {"name": "Warale", "kind": "village", "value": 4.6847, "source": "msrdc-pfr"},
+    {"name": "Akurdi", "kind": "village", "value": 12.9969, "source": "msrdc-pfr"},
+    {"name": "Nanoli tarfe Chakan", "kind": "village", "value": 18.2827, "source": "msrdc-pfr"},
+    {"name": "Indori", "kind": "village", "value": 35.8826, "lat": 18.7369, "lng": 73.7162, "source": "msrdc-pfr"},
+    {"name": "Sudawadi", "kind": "village", "value": 26.2427, "source": "msrdc-pfr"},
+    {"name": "Sudumbre", "kind": "village", "value": 9.4733, "source": "msrdc-pfr"},
+    {"name": "Khalumbre", "kind": "village", "value": 23.7454, "source": "msrdc-pfr"},
+    {"name": "Nighoje", "kind": "village", "value": 44.1107, "source": "msrdc-pfr"},
+    {"name": "Moi", "kind": "village", "value": 30.248, "source": "msrdc-pfr"},
+    {"name": "Kuruli", "kind": "village", "value": 56.1128, "source": "msrdc-pfr"},
+    {"name": "Chimbali", "kind": "village", "value": 25.9288, "source": "msrdc-pfr"},
+    {"name": "Kelgaon", "kind": "village", "value": 29.5149, "source": "msrdc-pfr"},
+    {"name": "Alandi", "kind": "village", "value": 20.5609, "lat": 18.67724, "lng": 73.89811, "source": "msrdc-pfr"},
+    {"name": "Charholi Khurd", "kind": "village", "value": 20.5728, "source": "msrdc-pfr"},
+    {"name": "Dhanore", "kind": "village", "value": 19.0019, "source": "msrdc-pfr"},
+    {"name": "Solu", "kind": "village", "value": 28.7342, "source": "msrdc-pfr"}
+  ]
+}

@@ -44,6 +44,8 @@ export interface Tracker {
   history: TrackerStatusRow[]
   timeline: TrackerReport[]
   faq: TrackerFaq[]
+  /** Villages, the site or the stations, with sources (backend core/pune_infra); null for a tracker without them. */
+  reference?: TrackerReference | null
 }
 
 const https = (u: unknown): u is string => typeof u === 'string' && /^https:\/\//.test(u)
@@ -95,6 +97,7 @@ export function cleanTracker(raw: unknown): Tracker | null {
         : []
     }),
     timeline: (Array.isArray(r.timeline) ? r.timeline : []).flatMap((t) => { const x = report(t); return x ? [x] : [] }),
+    reference: cleanReference(r.reference),
     faq: (Array.isArray(r.faq) ? r.faq : []).flatMap((f): TrackerFaq[] => {
       const o = f as Record<string, unknown>
       return o && str(o.q).trim() && str(o.a).trim() ? [{ q: str(o.q).trim(), a: str(o.a).trim() }] : []
@@ -196,4 +199,37 @@ export const TRACKER_TEXT = {
   indexTitle: 'Pune infrastructure and rules tracker: what is changing, status today',
   indexHeading: 'What is changing in Pune',
   indexLead: 'Every road, bridge, metro line, airport, rule and rate we follow, with where it stands today and the dated reports behind it. Newest change first.',
+}
+
+/** One place in a tracker's reference section: a village (value: its land, in the section's unit), an end of a road, a
+ *  station (status: open or not open yet). lat/lng only when the position was checked: a place without one is listed, not drawn. */
+export interface ReferencePoint { name: string; kind: string; value?: number; status?: string; lat?: number; lng?: number }
+export interface TrackerReference {
+  heading: string; intro: string; checked_on: string; unit: string
+  facts: { label: string; value: string; source: string }[]
+  points: ReferencePoint[]
+  centre: { lat: number; lng: number } | null
+  sources: { name: string; url: string; read_on?: string }[]
+}
+
+const fin = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+
+export function cleanReference(raw: unknown): TrackerReference | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const points = (Array.isArray(r.points) ? r.points : []).flatMap((p): ReferencePoint[] => {
+    const o = (p ?? {}) as Record<string, unknown>
+    const name = str(o.name).trim()
+    if (!name) return []
+    const lat = fin(o.lat), lng = fin(o.lng)
+    return [{ name, kind: str(o.kind), value: fin(o.value), status: str(o.status) || undefined, ...(lat !== undefined && lng !== undefined ? { lat, lng } : {}) }]
+  })
+  const c = (r.centre ?? null) as Record<string, unknown> | null
+  return {
+    heading: str(r.heading), intro: str(r.intro), checked_on: day(r.checked_on), unit: str(r.unit),
+    facts: (Array.isArray(r.facts) ? r.facts : []).flatMap((f) => { const o = (f ?? {}) as Record<string, unknown>; return str(o.label) && str(o.value) ? [{ label: str(o.label), value: str(o.value), source: str(o.source) }] : [] }),
+    points,
+    centre: c && fin(c.lat) !== undefined && fin(c.lng) !== undefined ? { lat: c.lat as number, lng: c.lng as number } : null,
+    sources: (Array.isArray(r.sources) ? r.sources : []).flatMap((x) => { const o = (x ?? {}) as Record<string, unknown>; const url = str(o.url); return str(o.name) && /^https:\/\//.test(url) ? [{ name: str(o.name), url, read_on: day(o.read_on) || undefined }] : [] }),
+  }
 }

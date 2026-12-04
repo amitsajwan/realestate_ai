@@ -67,7 +67,8 @@ function Outlink({ l, children }: { l: TrackerLink | TrackerReport; children: Re
 
 /** The tracker page, a status page for search ("<thing> status"): the answer first (where it stands, on which day, what is
  *  expected next), then what it means, the places it touches, the reports, how the status changed and the questions buyers ask. */
-export function TrackerPage({ t }: { t: Tracker }) {
+/** `reference`: the villages, site or stations section (TrackerReference), shown after what the status means. */
+export function TrackerPage({ t, reference }: { t: Tracker; reference?: React.ReactNode }) {
   return (
     <article data-testid="tracker-page" className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
       <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
@@ -102,6 +103,8 @@ export function TrackerPage({ t }: { t: Tracker }) {
           <p className="mt-1 leading-relaxed text-slate-800">{t.means}</p>
         </section>
       )}
+
+      {reference}
 
       {t.places.length > 0 && (
         <section aria-labelledby="places-h" className="mt-8" data-testid="tracker-places">

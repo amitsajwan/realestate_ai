@@ -1,0 +1,28 @@
+{
+  "slug": "purandar-airport",
+  "checked_on": "2026-12-04",
+  "heading": "Where the Purandar airport site is",
+  "intro": "The airport site is in Purandar taluka, south-east of Pune, across seven villages. The state approved about 1,216.75 ha of their land under the Maharashtra Industrial Development Act; a further 253.21 ha in four of them is being taken for a rehabilitation zone for the families who give land. Distances below are straight lines from the middle of the site's three villages we can place on a map, not road distances.",
+  "sources": [
+    {"id": "pulse-rates", "name": "Pune Pulse: Purandar airport land acquisition, compensation rates finalised for seven villages", "url": "https://www.mypunepulse.com/pune-purandar-airport-land-acquisition-accelerates-compensation-rates-finalised-for-seven-villages/", "read_on": "2026-12-04"},
+    {"id": "fpj-rehab", "name": "Free Press Journal: land acquisition begins for 253 hectares for the Purandar airport rehabilitation zone", "url": "https://www.freepressjournal.in/pune/pune-land-acquisition-begins-for-253-hectares-for-purandar-airport-rehabilitation-zone", "read_on": "2026-12-04"},
+    {"id": "osm", "name": "OpenStreetMap (village positions)", "url": "https://www.openstreetmap.org", "read_on": "2026-12-04"}
+  ],
+  "facts": [
+    {"label": "Taluka", "value": "Purandar, Pune district", "source": "pulse-rates"},
+    {"label": "Villages", "value": "7: Vanpuri, Udachiwadi, Kumbharvalan, Ekhatpur, Pargaon, Munjwadi, Khanwadi", "source": "pulse-rates"},
+    {"label": "Land approved for the airport", "value": "about 1,216.75 ha (MIDC Act)", "source": "pulse-rates"},
+    {"label": "Rehabilitation zone", "value": "253.21 ha: Udachiwadi 182.13, Vanpuri 49.52, Khanwadi 11.18, Pargaon 10.36", "source": "fpj-rehab"}
+  ],
+  "unit": "ha identified for the airport",
+  "centre_of": ["Pargaon", "Udachiwadi", "Vanpuri"],
+  "points": [
+    {"name": "Khanwadi", "kind": "village", "value": 269.22, "source": "pulse-rates"},
+    {"name": "Kumbharvalan", "kind": "village", "value": 245.48, "source": "pulse-rates"},
+    {"name": "Ekhatpur", "kind": "village", "value": 199.03, "source": "pulse-rates"},
+    {"name": "Pargaon", "kind": "village", "value": 188.07, "lat": 18.35881, "lng": 74.1221, "source": "pulse-rates"},
+    {"name": "Vanpuri", "kind": "village", "value": 154.06, "lat": 18.37343, "lng": 74.06637, "source": "pulse-rates"},
+    {"name": "Munjwadi", "kind": "village", "value": 82.56, "source": "pulse-rates"},
+    {"name": "Udachiwadi", "kind": "village", "value": 58.34, "lat": 18.37801, "lng": 74.08025, "source": "pulse-rates"}
+  ]
+}

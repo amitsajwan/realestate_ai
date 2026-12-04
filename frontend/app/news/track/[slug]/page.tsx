@@ -5,6 +5,8 @@ import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import { NewsEmpty } from '@/components/news/NewsGrid'
 import { TrackerPage } from '@/components/news/Trackers'
+import TrackerReference from '@/components/news/TrackerReference'
+import { getNearReference } from '@/lib/news/reference'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { articleJsonLd, breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { fetchTracker, TRACKER_TEXT, TRACKERS_PATH, trackerDate, trackerFaqJsonLd, trackerPath } from '@/lib/news/trackers'
@@ -52,7 +54,8 @@ export default async function TrackerRoute({ params }: Props) {
             { name: res.tracker.name, path: trackerPath(res.tracker.slug) },
           ])) }} />
           {faq && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(faq) }} />}
-          <TrackerPage t={res.tracker} />
+          <TrackerPage t={res.tracker} reference={res.tracker.reference
+            ? <TrackerReference r={res.tracker.reference} near={await getNearReference(res.tracker.slug)} /> : undefined} />
         </>
       ) : (
         <div className="mx-auto max-w-3xl px-4 py-12"><NewsEmpty failed /></div>

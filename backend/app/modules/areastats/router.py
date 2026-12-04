@@ -215,6 +215,14 @@ async def public_near_guide(area_slug: str, slug: str, response: Response, db=De
     return await hubs.near_projects(db, area_slug, slug)
 
 
+@public_router.get("/register/near-reference/{slug}")
+async def public_near_reference(slug: str, response: Response, db=Depends(get_db)) -> list:
+    """Project pages near a tracker's reference places (ring road villages, Line 3's open stations, the airport site):
+    [{slug, path, name, km, near, fact, source}], nearest first; [] for a tracker with none."""
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return await hubs.near_reference(db, slug)
+
+
 @public_router.get("/builders")
 async def public_builders(response: Response, all: bool = False, db=Depends(get_db)) -> list:
     """Builders with a page: [{slug, name, projects, indexable, page_updated}] (the sitemap, the builders index)."""

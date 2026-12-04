@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from app.core import areas as core_areas
+from app.core import pune_infra
 from app.core import pune_places
 
 from . import presentation as pr
@@ -277,6 +278,8 @@ def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = Tr
                            "sources": list(h.get("sources") or [])} for h in reversed(hist)]
         out["timeline"] = tl[:PUBLIC_GROUPS]
         out["faq"] = _faq(defn)
+        # villages, the site, the stations (core/pune_infra): the lists and the map people search for beside the news
+        out["reference"] = pune_infra.public(defn["slug"])
     return out
 
 
