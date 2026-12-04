@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core import brand, paths
+from app.core.seo_hold import on_hold
 from app.core.config import settings
 from app.core.areas import BY_KEY
 from app.modules.listings import projectlive
@@ -1665,6 +1666,8 @@ async def places(db) -> List[dict]:
     for p in pune_places.PLACES:
         if p.key in counts:
             out.append({"key": p.key, "slug": p.slug, "name": p.name, "zone": p.zone, "spellings": list(pune_places.spellings(p)),
+                        # the searched spelling joins the title only once the title hold ends: shipped now, on by itself then
+                        "title_name": p.name if on_hold(datetime.now(timezone.utc)) else pune_places.title_name(p.key, p.name),
                         **{k: counts[p.key][k] for k in ("projects", "indexable", "current")}})
     for key, c in sorted(counts.items()):
         if key not in pune_places.BY_KEY:

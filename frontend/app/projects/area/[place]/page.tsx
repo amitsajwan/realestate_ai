@@ -57,16 +57,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // once the place has its own New launches page, that page answers "new projects in <place>" and this one is the full list
   // (docs/plan/area-intent-pages.md section 5): two of our pages never aim at the same search
   const launches = (await getFacets()).some((f) => f.place === place.key && f.intent === 'new-launches' && !f.possession && !f.builder && f.indexable)
+  const tn = place.title_name || place.name   // the searched spelling beside ours once the title hold ends
   const meta = pageMetadata(getMarketingConfig(), {
     // "flats" is in the title because people also search "flats in <place>" and "properties in <place>": Google did not show
     // this page for those while every word on it said "projects"
     // Google shows about 70 characters: a long place name keeps the search words and drops the tail
     title: fitTitle(launches
-      ? [`Flats & Residential Projects in ${place.name}, Pune: all ${place.projects} on MahaRERA`,
-        `Flats & Residential Projects in ${place.name}, Pune: ${place.projects} on MahaRERA`, `Flats & Residential Projects in ${place.name}, Pune`]
-      : [`New Projects & Flats in ${place.name}, Pune: Price, Possession, MahaRERA (${place.projects})`,
-        `New Projects & Flats in ${place.name}, Pune: Price, Possession, RERA (${place.projects})`,
-        `New Projects & Flats in ${place.name}, Pune: Price, Possession`, `New Projects & Flats in ${place.name}, Pune`]),
+      ? [`Flats & Residential Projects in ${tn}, Pune: all ${place.projects} on MahaRERA`,
+        `Flats & Residential Projects in ${tn}, Pune: ${place.projects} on MahaRERA`, `Flats & Residential Projects in ${tn}, Pune`]
+      : [`New Projects & Flats in ${tn}, Pune: Price, Possession, MahaRERA (${place.projects})`,
+        `New Projects & Flats in ${tn}, Pune: Price, Possession, RERA (${place.projects})`,
+        `New Projects & Flats in ${tn}, Pune: Price, Possession`, `New Projects & Flats in ${tn}, Pune`]),
     description: placeDescription(place, launches, (await getActive({ place: place.key })).slice(0, 2).map((a) => a.name), await getPlacePrices(place.slug)),
     path: placePath(place.slug),
   })

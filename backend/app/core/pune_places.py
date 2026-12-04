@@ -464,6 +464,18 @@ def _sounds() -> Dict[str, Tuple[str, str]]:
 SOUNDS: Dict[str, Tuple[str, str]] = _sounds()   # sound -> (place key, the name it came from, spaces dropped)
 
 
+# The spelling people type into Google when it is not ours (Google Trends, Maharashtra, 12 months, read 2026-12-04, interest as
+# a multiple of "flats in kharadi"): "flats in hinjewadi" 0.34, "flats in hinjawadi" 0.00; "flats in lohgaon" 0.07, "flats in
+# lohegaon" 0.01. A title names both, ours first ("Hinjawadi (Hinjewadi)"), once the title hold ends (core/seo_hold).
+SEARCHED_AS: Dict[str, str] = {"hinjawadi": "Hinjewadi", "lohegaon": "Lohgaon"}
+
+
+def title_name(place_key: str, name: str) -> str:
+    """The place's name for a page title: ours, with the spelling people search beside it when that differs."""
+    other = SEARCHED_AS.get(place_key)
+    return f"{name} ({other})" if other and other.lower() != name.lower() else name
+
+
 def spellings(place: Place) -> Tuple[str, ...]:
     """Other spellings of the place's name ("Lohgaon", "Lohogaon" for Lohegaon), for the page to say and its structured data;
     aliases that are another name (Amanora for Magarpatta) are not spellings."""

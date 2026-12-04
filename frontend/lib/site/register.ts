@@ -616,6 +616,9 @@ export interface RegisterPlace {
   name: string
   zone: string
   spellings?: string[]   // other spellings people search ("Lohgaon" for Lohegaon), never another place's name
+  /** The name for a title: ours with the spelling people search beside it ("Hinjawadi (Hinjewadi)"), from the day the title
+   *  hold ends (backend core/seo_hold, pune_places.SEARCHED_AS); until then, or from an older backend, the plain name. */
+  title_name?: string
   projects: number
   indexable: number
   current?: number       // being built or finished within a year: the rest are older projects, listed at the bottom of the page
