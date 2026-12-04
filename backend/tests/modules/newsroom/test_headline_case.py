@@ -29,3 +29,17 @@ def test_the_public_story_shows_the_capitals_in_its_headline_and_summary():
     v = public.view(DOC)
     assert v["headline"] == "Godrej Serene project pushes completion to October 2028"
     assert "Ravet" in v["summary"] and "30 October 2028" in v["summary"]
+
+
+def test_our_view_and_what_to_check_show_only_when_they_carry_a_fact():
+    general = "Improved metro connectivity could make nearby neighborhoods more attractive to homebuyers and renters."
+    assert public.grounded(general) == ""
+    assert public.grounded("A 12-month delay moves possession to 2028.") != ""
+    assert public.grounded("Check registration P52100047405 on the MahaRERA portal.") != ""
+    doc = {**DOC, "draft": {**DOC["draft"], "text": DOC["draft"]["text"] + "\n\nOur view: " + general}}
+    assert public.view(doc)["our_view"] == ""
+
+
+def test_what_to_check_may_point_to_the_official_record_to_open():
+    assert public.grounded("Read the official notice for the latest status.", public._RECORD_TO_OPEN) != ""
+    assert public.grounded("Read the official notice for the latest status.") == ""   # not enough for "Our view"

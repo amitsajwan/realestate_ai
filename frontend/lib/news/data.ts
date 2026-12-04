@@ -65,6 +65,13 @@ export interface NewsItem {
 export type StoryKind = 'report' | 'analysis' | 'data'
 /** A story's kind as the pages treat it: a digest has none, and a story the API did not label is a report. */
 export const storyKind = (item: Pick<NewsItem, 'kind' | 'story_kind'>): StoryKind | null => (item.kind === 'digest' ? null : item.story_kind ?? 'report')
+
+/** /news leads with what only we can print: stories from our own records and the weekly roundup, then the reports we retold
+ *  (2026-12-04, search-trends-2026-12.md N7). Order inside each part is kept (newest first). */
+export function ownFirst<T extends Pick<NewsItem, 'kind' | 'story_kind'>>(items: T[]): { ours: T[]; reports: T[] } {
+  const isOurs = (i: T) => i.kind === 'digest' || storyKind(i) === 'data'
+  return { ours: items.filter(isOurs), reports: items.filter((i) => !isOurs(i)) }
+}
 export interface NewsRecord { name: string; url: string | null }
 export interface NewsCorrection { date: string; text: string }
 /** One project near the place the story is about, as our check measured it. */
@@ -327,6 +334,8 @@ export const NEWS_TEXT = {
   tipHeading: 'Buyer tip',
   // 2026-11-28: stories of our own (data) and reports we added our own check to (analysis); corrections; how we report
   dataBadge: 'From our records',
+  oursHeading: 'From our records',
+  oursLead: 'Read by us from MahaRERA and our own pages: date moves, new registrations, the week in numbers. No outlet is behind these.',
   dataNote: 'Our own reporting from the official records listed below. No other outlet is its source.',
   analysisBadge: (source: string) => `Analysis of a news report${source ? ` by ${source}` : ''}, with our own check`,
   checkedHeading: 'Avasetu checked',

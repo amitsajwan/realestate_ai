@@ -114,6 +114,21 @@ def slug(doc: dict) -> str:
     return "-".join(words + [str(doc["_id"])[:ID_CHARS].lower()])
 
 
+# a fact a reader can act on: a figure or date, a MahaRERA registration, or the record to open
+_GROUNDED = re.compile(r"\d|maharera|registration|P5\d{10}|PR\d{6,}", re.I)
+
+
+# "What to check" may also send the reader to the record itself: the official notice, the portal, the authority's site
+_RECORD_TO_OPEN = re.compile(_GROUNDED.pattern + r"|official|notice|portal|website|gazette", re.I)
+
+
+def grounded(text: str, rule: "re.Pattern[str]" = _GROUNDED) -> str:
+    """The "Our view" or "What to check" paragraph when it carries a fact (a number, a date, a registration, a MahaRERA record),
+    else "": the same general paragraph under every story ("could make nearby neighbourhoods more attractive") reads as a
+    template, and Google News leaves such retellings out (2026-12-04, N5). Decided on each read, so older stories are fixed too."""
+    return text if text and rule.search(text) else ""
+
+
 def view(doc: dict, full: bool = True, item_ids: Optional[Dict[str, str]] = None) -> dict:
     """The public shape of one item (`full` adds the long parts the detail page needs). `item_ids` maps a digest's story ids to
     their public slugs; a digest entry without one (a MahaRERA project in a roundup, a story no longer public) is not `linked`."""
@@ -137,7 +152,8 @@ def view(doc: dict, full: bool = True, item_ids: Optional[Dict[str, str]] = None
         "buyer_line": _clean(pr.buyer_line(doc)) or None,
     }
     if full:
-        out.update({"our_view": _clean(parts.our_view), "what_to_check": _clean(parts.what_to_check), "disclaimer": policy.DISCLAIMER,
+        out.update({"our_view": grounded(_clean(parts.our_view)), "what_to_check": grounded(_clean(parts.what_to_check), _RECORD_TO_OPEN),
+                    "disclaimer": policy.DISCLAIMER,
                     # a researched article: its paragraphs after the summary, our labelled background, and every report it drew on
                     "body": [_clean(pr.proper_case(p, doc)) for p in parts.body[1:]] if len(parts.body) > 1 else [],
                     "background": _clean(parts.background),

@@ -51,12 +51,16 @@ export function isoUtc(t: string | null | undefined): string | undefined {
   return t.replace(/(\.\d{3})\d+$/, '$1') + 'Z'
 }
 
-/** Published first, then the later of the two as modified: a story re-dated by its source must never look modified before
- *  it was published (2026-11-28: published 28 Nov, "modified" 23 Nov, the source report's day). */
-export function newsDates(item: Pick<NewsItem, 'published_at' | 'as_of'>): { published?: string; modified?: string } {
+/** Published first, then the latest of it, the story's own date and its corrections as modified: a story re-dated by its
+ *  source must never look modified before it was published (2026-11-28: published 28 Nov, "modified" 23 Nov, the source
+ *  report's day), and a corrected story says it changed (2026-12-04, N6: dateModified had always equalled datePublished). */
+export function newsDates(item: Pick<NewsItem, 'published_at' | 'as_of' | 'corrections'>): { published?: string; modified?: string } {
   const published = isoUtc(item.published_at ?? item.as_of)
-  const asOf = isoUtc(item.as_of)
-  const later = published && asOf && Date.parse(asOf) > Date.parse(published) ? asOf : published
+  if (!published) return { published, modified: published }
+  const later = [item.as_of, ...(item.corrections ?? []).map((c) => c.date)]
+    .map((d) => (d ? isoUtc(d) : undefined))
+    .filter((d): d is string => !!d && !Number.isNaN(Date.parse(d)))
+    .reduce((best, d) => (Date.parse(d) > Date.parse(best) ? d : best), published)
   return { published, modified: later }
 }
 
