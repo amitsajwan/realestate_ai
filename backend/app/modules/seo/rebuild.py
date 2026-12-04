@@ -48,7 +48,8 @@ DAILY = timedelta(hours=24)
 NIGHT = (0, 6)                      # IST hours in which the daily remake runs (the site's quietest)
 LOAD_MAX = 1.5                      # the 1-minute load average above which only changed pages are remade (frontend proxy.ts
                                     # SHED_LOAD turns robots away above the same mark, so warming gets the room)
-WARM_REST = 2                       # a cold or nightly remake rests this many times its render
+WARM_REST = 4                       # a cold or nightly remake rests this many times its render (2 until 2026-12-04;
+                                    # owner: warm at half the speed)
 MARK = "page_rebuild"
 USER_AGENT = "avasetu-rebuild"      # frontend proxy.ts REBUILD_UA: not logged as a visit
 MADE = ("MISS", "REVALIDATED")
@@ -219,7 +220,7 @@ async def run_once(store: Store, now: datetime, *, transport: Optional[httpx.Asy
                     remade_at = prev.get("c")
                 pages[u] = {"m": m, "at": now, "c": remade_at}
             # a changed page rests as long as its render (half of one CPU at most); warming a new container or the nightly pass
-            # rests twice as long: ~2,300 pages take hours, not minutes, and the visitors keep the machine (2026-12-04)
+            # rests WARM_REST times as long: ~2,300 pages take hours, not minutes, and the visitors keep the machine (2026-12-04)
             await sleep(max(1.0, took * (WARM_REST if why in (COLD, DAILY_PASS) else 1)))
         # the home page lists projects and areas: made again when any of them changed this round
         if out[CHANGED] and "/" not in {urlparse(u).path for u, w in work if w == CHANGED}:

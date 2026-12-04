@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs ON THE VM from cron at 04:00 IST (install_restart_cron.ps1): every process starts fresh once a day, with no gap for visitors.
+# Runs ON THE VM from cron on Sunday night, 04:00 IST Monday (install_restart_cron.ps1; daily until 2026-12-04): every process starts fresh once a week, with no gap for visitors.
 # On 2026-11-29 the site's process, 12 hours old and growing, slowed until every page timed out; a fresh one was fast again.
 #   bash ~/app/deploy/gcp/nightly_restart.sh            # same images as now; logs to ~/restart.log
 # The web services swap (rolling.sh): a new container answers before the old one stops. The worker roles and the embedder restart

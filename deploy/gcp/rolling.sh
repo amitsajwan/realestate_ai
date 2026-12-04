@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by vm_update.sh (a deploy) and nightly_restart.sh (the 04:00 IST restart), from deploy/gcp on the VM.
+# Sourced by vm_update.sh (a deploy) and nightly_restart.sh (the weekly restart, Monday 04:00 IST), from deploy/gcp on the VM.
 #
 # swap <service>: replace a web container without a gap. A new container of the service starts beside the old one (compose
 # --scale 2, with whatever image and settings .env names now), is asked until it answers and its main pages are warm, and only

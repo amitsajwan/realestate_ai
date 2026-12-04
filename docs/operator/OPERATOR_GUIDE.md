@@ -240,8 +240,9 @@ Then add the other service keys (Google voice, Search Console, Serper, YouTube) 
 .\deploy\gcp\install_backup_cron.ps1 -Project <PROJECT> -Zone <ZONE> -Instance <VM>
 .\deploy\gcp\install_health_cron.ps1 -Project <PROJECT> -Zone <ZONE> -Instance <VM>
 ```
-Then the nightly restart, `.\deploy\gcp\install_restart_cron.ps1`: at 04:00 IST every process starts fresh with no gap for
-visitors (`nightly_restart.sh`, the same swap a deploy does; what each night did is in `~/restart.log` on the VM).
+Then the weekly restart, `.\deploy\gcp\install_restart_cron.ps1`: on Sunday night (04:00 IST Monday) every process starts
+fresh with no gap for visitors (`nightly_restart.sh`, the same swap a deploy does; what each restart did is in `~/restart.log` on
+the VM). It was daily until 2026-12-04; the site also restarts by itself at its memory limit.
 On the VM, prove a backup restores: `bash restore_test.sh` ("restores cleanly" is a pass).
 
 ### 2.9 Switch on the background loops
