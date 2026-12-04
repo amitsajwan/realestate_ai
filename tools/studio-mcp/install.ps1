@@ -84,7 +84,10 @@ cat .env.tmp > .env && rm -f .env.tmp
 echo ASSISTANT_KEYS now has `$(printf '%s' "`$new" | tr ',' '\n' | cut -d: -f1,2 | paste -sd' ' -)
 "@
   $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($remote.Replace("`r", "")))
-  gcloud compute ssh $Instance --project $Project --zone $Zone --quiet --command "echo $b64 | base64 -d | bash"
+  # gcloud writes progress to stderr, which Windows PowerShell 5.1 turns into a stopping error under "Stop"
+  $ErrorActionPreference = "Continue"
+  gcloud compute ssh $Instance --project $Project --zone $Zone --quiet --command "echo $b64 | base64 -d | bash" 2>&1 | ForEach-Object { "$_" }
+  $ErrorActionPreference = "Stop"
   if ($LASTEXITCODE -ne 0) { throw "Could not set the key on the VM; add this line to deploy/gcp/.env there: ASSISTANT_KEYS=...,$entry" }
 } else {
   Write-Host "On the VM, add this device to ASSISTANT_KEYS in ~/app/deploy/gcp/.env (comma separated), then swap the backend:" -ForegroundColor Yellow
