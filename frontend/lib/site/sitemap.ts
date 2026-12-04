@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { STAMP_DUTY_PATH } from '@/lib/site/stampDuty'
 import { INSIGHTS } from '@/lib/marketing/insights'
 import { LOCALITIES, getLocality, localitySlug } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
@@ -106,6 +107,9 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/', 1)),
     core(at('/localities', 0.8)),
     core(at('/pune-maharera-tracker', 0.8)),
+    // the project check ("maharera project search") and the stamp duty guide: pages buyers search for before they pick a project
+    core(at('/check', 0.8)),
+    core(at(STAMP_DUTY_PATH, 0.8)),
     core(at('/about', 0.5)),
     core(at('/contact', 0.5)),
     // the newsroom's masthead and published policies (lib/news/policies, 2026-11-28)
