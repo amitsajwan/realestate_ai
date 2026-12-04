@@ -18,6 +18,7 @@ MAX_PER_CYCLE per cycle so the first fill (~13k projects) runs over several shor
 import asyncio
 import hashlib
 import logging
+from app.core import paths
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
@@ -156,7 +157,7 @@ def project_chunks(doc: dict, scope: Optional[dict] = None) -> List[dict]:
     area = BY_KEY.get(doc.get("locality") or "")
     where = area.name if area else (doc.get("pune_place_name") or doc.get("taluka") or "Pune district")
     name = doc.get("search_name") or doc.get("group_name") or pages.names(doc)[0] or doc.get("name") or regno
-    title, url, akey = f"{name}, {where} (MahaRERA {regno})", f"/projects/{doc['page_slug']}", (area.key if area else doc.get("pune_place") or "")
+    title, url, akey = f"{name}, {where} (MahaRERA {regno})", paths.project_path(doc), (area.key if area else doc.get("pune_place") or "")
     # the page writer's own summary (enrich.TEXT_VERSION 2 and 3); from 4 on `page_text` is its sections joined, which have
     # their own passages below, so the record's paragraph opens instead
     sections = doc.get("page_sections") or []

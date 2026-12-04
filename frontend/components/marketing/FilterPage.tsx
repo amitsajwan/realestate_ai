@@ -14,6 +14,7 @@ import { type AnyFilter, MIN_PROJECTS, filterPath, filterProjects, filterTitle }
 import { formatPrice, groupIndian } from '@/lib/site/format'
 import { formatDay } from '@/lib/site/projects'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 /** The matching projects, or null when the area is unknown or fewer than MIN_PROJECTS match (the page is then a 404). */
 async function load(f: AnyFilter | null, areaSlug: string) {
@@ -74,7 +75,7 @@ export default async function FilterPage({ filter, areaSlug }: { filter: AnyFilt
             <tbody>
               {rows.map(({ p, h }) => (
                 <tr key={p.slug + h.label + h.carpet_sqft} className="border-t border-slate-100">
-                  <td className="px-2 py-2 sm:px-3"><Link href={`/projects/${p.slug}`} className="font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link></td>
+                  <td className="px-2 py-2 sm:px-3"><Link href={projectPath(p)} className="font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link></td>
                   <td className="px-2 py-2 sm:px-3">{h.label}</td>
                   <td className="px-2 py-2 sm:px-3">{groupIndian(h.carpet_sqft)} sq ft</td>
                   <td className="px-2 py-2 font-semibold sm:px-3">{formatPrice(h.price_inr)}</td>
@@ -91,7 +92,7 @@ export default async function FilterPage({ filter, areaSlug }: { filter: AnyFilt
         </p>
 
         <ul className="mt-8 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-          {matches.map((m) => <li key={m.project.slug}><ProjectCard p={m.project} href={`/projects/${m.project.slug}`} /></li>)}
+          {matches.map((m) => <li key={m.project.slug}><ProjectCard p={m.project} href={projectPath(m.project)} /></li>)}
         </ul>
 
         <p className="mt-8">

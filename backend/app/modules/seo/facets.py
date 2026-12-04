@@ -8,8 +8,9 @@ A facet is {place, intent, filters}:
 - filters: {"bhk": 2} (home size: projects with a published price for that size, areastats.prices), {"possession": 2027}
            (filed completion year) and/or {"builder": "<builder slug>"}; or, alone on "all", {"budget": "under-50-lakh"}
            (projects with a size whose published starting price is inside one of BUDGETS).
-Its URL is `/projects/area/<place slug>/<intent>[/<n>-bhk][/possession-<year>][/by-<builder slug>]`; "all" has no segment of
-its own (`/projects/area/kharadi/possession-2027`, `/projects/area/lohegaon/2-bhk`, `/projects/area/wagholi/under-50-lakh`). `key` is the one canonical id; `parse` turns any segment order into it.
+Its URL is `/pune/<place slug>/<intent>[/<n>-bhk][/possession-<year>][/by-<builder slug>]` (core/paths.py; before 2026-12-04
+`/projects/area/...`, which answers 308); "all" has no segment of its own (`/pune/kharadi/possession-2027`, `/pune/lohegaon/2-bhk`,
+`/pune/wagholi/under-50-lakh`). `key` is the one canonical id; `parse` turns any segment order into it.
 
 `view(db, place_slug, segments)` gives everything a page shows: the ranked rows with one sourced reason each, the answer
 paragraph written from the numbers, what changed in the last CHANGES_DAYS, the month the data last changed and page_updated.
@@ -31,6 +32,7 @@ from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, b
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 INTENTS = ("new-launches", "top", "ready-to-move", "all")
 LAUNCH_DAYS = hot.LAUNCH_DAYS        # 365: "new launch" = registered with MahaRERA in the last year
@@ -100,7 +102,7 @@ class Facet:
 
     @property
     def path(self) -> str:
-        return "/projects/area/" + "/".join([place_slug(self.place), *self.segments])
+        return paths.place_path(self.place, *self.segments)   # /pune/<place>/... (core/paths.py)
 
     @property
     def kind(self) -> str:
@@ -326,7 +328,7 @@ def picks(listed: List[Tuple[dict, str]], docs: List[dict], now: datetime) -> Li
     out: List[dict] = []
 
     def add(need: str, d: dict, fact: str) -> None:
-        out.append({"need": need, "slug": d["page_slug"], "name": link_name(d), "builder_name": builder_name(d), "fact": fact})
+        out.append({"need": need, "slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "builder_name": builder_name(d), "fact": fact})
 
     add("Selling fastest", listed[0][0], listed[0][1].split("; ")[0])
     priced = [(lp["from_inr"], lp["bhk"], i, d) for i, d in enumerate(ds) if (lp := lowest_price(d, now))]
@@ -538,7 +540,7 @@ def changes(rows: List[dict], now: datetime) -> List[dict]:
         for h in d.get("completion_history") or []:
             seen = _aware(h.get("seen_at"))
             if seen and seen >= since and h.get("to"):
-                out.append({"at": seen, "slug": d["page_slug"],
+                out.append({"at": seen, "slug": d["page_slug"], "path": paths.project_path(d),
                             "text": f"{name}'s filed completion date moved from {_long(_day(h.get('from'))) or 'an earlier date'} "
                                     f"to {_long(_day(h['to']))}"})
         hist = sorted(((t, h["booked"]) for h in d.get("booked_history") or []
@@ -546,7 +548,7 @@ def changes(rows: List[dict], now: datetime) -> List[dict]:
         before = [b for t, b in hist if t < since]
         inside = [(t, b) for t, b in hist if t >= since]
         if before and inside and inside[-1][1] > before[-1]:
-            out.append({"at": inside[-1][0], "slug": d["page_slug"],
+            out.append({"at": inside[-1][0], "slug": d["page_slug"], "path": paths.project_path(d),
                         "text": f"{inside[-1][1] - before[-1]} more homes booked at {name}"})
     out.sort(key=lambda c: c["at"], reverse=True)
     return [{**c, "at": c["at"].date().isoformat(), "source": "MahaRERA"} for c in out[:CHANGES_SHOWN]]
@@ -559,7 +561,7 @@ def _row(d: dict, why: str, n: int, now: datetime, docs: Optional[List[dict]] = 
     bookings are the whole project's (pages.project_scope), never its main registration's."""
     total = _count(d.get("units_total"))
     scope = project_scope(d, docs, load_index(docs)) if docs and d.get("cluster_id") else None
-    return {"rank": n, "slug": d["page_slug"], "name": link_name(d), "legal_name": d.get("name", ""),
+    return {"rank": n, "slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "legal_name": d.get("name", ""),
             "regno": d.get("regno") or d["_id"], "promoter": d.get("promoter") or None,
             "builder_name": builder_name(d),          # the brand buyers search; `promoter` is the company it is filed under
             "builder_slug": builder_key(d) or None,   # the brand page when there is one (areastats.brands)

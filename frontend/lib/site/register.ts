@@ -8,6 +8,7 @@ import { badStatus, failed, withRetry, type Got } from './retry'
 import type { WebFacts } from './webfacts'
 import type { ProjectProfile } from './profile'
 import { formatPrice, readableName } from './format'
+import { placePath as punePlacePath, siteAddress } from './paths'
 
 export interface RegisterProject {
   slug: string
@@ -652,7 +653,7 @@ export async function getRegisterPlacesOrThrow(): Promise<RegisterPlace[]> {
 }
 
 export function placePath(slug: string): string {
-  return `/projects/area/${slug}`
+  return punePlacePath(slug)   // /pune/<place> (lib/site/paths.ts)
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -948,7 +949,8 @@ export async function searchPlace(q: string, signal?: AbortSignal): Promise<Plac
       { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: 300 } } : {}) })
     if (!res.ok) return null
     const data = await res.json()
-    return data && typeof data.path === 'string' && data.path.startsWith('/projects/area/') ? (data as PlaceMatch) : null
+    return data && typeof data.path === 'string' && (data.path.startsWith('/pune/') || data.path.startsWith('/projects/area/'))
+      ? ({ ...data, path: siteAddress(data.path) } as PlaceMatch) : null
   } catch {
     return null
   }

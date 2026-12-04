@@ -24,6 +24,7 @@ from app.core import pune_places
 from app.modules.areastats import hot, hubs, pages, prices, spotlight
 from app.modules.areastats.areamap import card_pictures
 from app.platform.text import money
+from app.core import paths
 
 log = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ async def _register_cards(db, area: Where, req: dict, skip: set, now: datetime) 
         out.append({"id": f"project-{d.get('regno') or d['_id']}", "kind": "project", "title": pages.names(d)[0][:90],
                     "locality": " · ".join(x for x in (area.name, f"MahaRERA completion {when}" if when else None) if x),
                     "bhk": None, "carpet_sqft": None, "price_text": f"from {money(price)}" if price else None, "price_inr": price,
-                    "price_note": PUBLISHED if price else None, "sample": False, "url": f"/projects/{d['page_slug']}", "image_url": _picture(d),
+                    "price_note": PUBLISHED if price else None, "sample": False, "url": paths.project_path(d), "image_url": _picture(d),
                     "priced": bool(price), "hot": (d.get("hot_score") or 0) >= hot.HOT_MIN or d.get("page_slug") in live, **fact})
     return out
 

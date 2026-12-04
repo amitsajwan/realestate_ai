@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { longDay } from '@/lib/site/register'
 import type { BuilderPage } from '@/lib/site/hubs'
+import { projectPath } from '@/lib/site/paths'
 
 // Every completion date the builder filed later, as we saw it happen (docs/plan/seo-system.md 8b, H3). MahaRERA shows each
 // project's latest date only, so this dated list exists because we kept reading.
@@ -14,7 +15,7 @@ export default function BuilderDateMoves({ b }: { b: Pick<BuilderPage, 'name' | 
       <ol className="mt-2 list-none space-y-1 p-0">
         {moves.map((m) => (
           <li key={`${m.slug}-${m.from}-${m.to}`}>
-            <Link href={`/projects/${m.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">{m.name}</Link>
+            <Link href={projectPath(m)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">{m.name}</Link>
             <span className="ml-2 text-sm text-slate-700">{longDay(m.from)} → {longDay(m.to)}{m.seen_on ? `, seen ${longDay(m.seen_on)}` : ''}</span>
           </li>
         ))}

@@ -12,6 +12,7 @@ import { compareName, compareRows } from '@/lib/site/projectCompare'
 import { COMPARE_MAX, parseSlugs } from '@/lib/site/picks'
 import { getPageRegister } from '@/lib/site/register'
 import type { RegisterProject } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 export const revalidate = 300
 
@@ -72,7 +73,7 @@ export default async function ComparePage({ searchParams }: Props) {
                   <th scope="col" className="sticky left-0 bg-[#0f2340] px-3 py-3 font-semibold"><span className="sr-only">Fact</span></th>
                   {projects.map((p) => (
                     <th key={p.slug} scope="col" className="px-3 py-3 align-bottom font-semibold">
-                      <Link href={`/projects/${p.slug}`} className="text-white underline underline-offset-2">{compareName(p)}</Link>
+                      <Link href={projectPath(p)} className="text-white underline underline-offset-2">{compareName(p)}</Link>
                       {p.area && <span className="block text-xs font-normal text-slate-200">{p.area.name}</span>}
                       <span className="block font-mono text-xs font-normal text-slate-300">MahaRERA {p.regno}</span>
                     </th>

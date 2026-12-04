@@ -31,6 +31,7 @@ from app.modules.listings import freshness_of
 from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
 from app.platform.text import money
+from app.core import paths
 
 from . import handover
 
@@ -510,8 +511,8 @@ class InboxService:
         """The project page they enquired on (name, area, MahaRERA number), from the page the form was on; one record is read."""
         ft = lead.get("first_touch") or {}
         path = (ft.get("enquiry_page") or ft.get("landing") or "").split("?")[0]
-        m = re.match(r"^/projects/([a-z0-9-]{1,120})$", path)
-        return await project_pages.chat_brief(self.db, m.group(1)) if m else None
+        slug = paths.project_slug(path)   # either address (core/paths.py)
+        return await project_pages.chat_brief(self.db, slug) if slug else None
 
     async def handover_for(self, owner_id: str, lead_id: str) -> dict:
         """The card as the agent will get it, and the agent a rule would pick, for the owner to check before passing."""

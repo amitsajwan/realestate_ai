@@ -10,6 +10,7 @@ import { getLocality } from '@/lib/marketing/localities'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { fitDescription, fitTitle } from '@/lib/site/format'
 import { PAIR_SLUG, comparePath, getAreaCompare, type AreaCompare } from '@/lib/site/compare'
+import { placePath } from '@/lib/site/paths'
 
 // Two neighbouring areas side by side (backend areastats/compare.py): rendered on first visit and kept for an hour, like the
 // builder pages. Only pairs the backend makes exist; the other order of a pair is sent to its one address.
@@ -77,7 +78,7 @@ export default async function AreaComparePage({ params }: Props) {
 
         <section className="mt-9"><h2 className="text-xl font-semibold text-slate-900">See the projects</h2>
           <ul className="mt-3 space-y-1">
-            {[a, b].map((s) => <li key={s.area.slug}><Link href={`/projects/area/${s.area.slug}`} className="text-[#0f2340] underline underline-offset-2">Every project in {s.area.name}</Link></li>)}
+            {[a, b].map((s) => <li key={s.area.slug}><Link href={placePath(s.area.slug)} className="text-[#0f2340] underline underline-offset-2">Every project in {s.area.name}</Link></li>)}
           </ul></section>
 
         <PairLinks pairs={c.related} title="Compare other nearby areas" />

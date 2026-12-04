@@ -9,6 +9,7 @@ import { priceRange } from '@/lib/site/projects'
 import { displayName, getRegisterPlaces, getRegisterProjects, placePath, projectSummary } from '@/lib/site/register'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { getHubs, getResearchPages, hubPath, HUBS_PATH, researchPath } from '@/lib/site/research'
+import { projectPath } from '@/lib/site/paths'
 
 /** /llms.txt (llmstxt.org): a short map of the site for AI assistants, written from the same lists as the sitemap. It is a hint
  *  some assistants read, not a ranking signal; the pages themselves are what they quote (docs/plan/seo-system.md "AI search"). */
@@ -38,8 +39,8 @@ export async function GET(): Promise<Response> {
   const built = register.filter((r) => r.indexable && r.active !== false && !r.sold_out && r.area && areaKeys.has(r.area) && !soldRegnos.has(r.regno))
     .sort((a, b) => Number(!a.price_from) - Number(!b.price_from) || (b.page_updated ?? '').localeCompare(a.page_updated ?? ''))
   const projects = [
-    ...sold.map((p) => `- [${p.name}, ${p.locality}, Pune](${site}/projects/${p.slug}): by ${p.builder} · MahaRERA ${p.rera_no}${p.price_min ? ` · from ${priceRange(p)}` : ''}`),
-    ...built.map((r) => `- [${displayName(r)}, ${areaName.get(r.area as string)}, Pune](${site}/projects/${r.slug}): `
+    ...sold.map((p) => `- [${p.name}, ${p.locality}, Pune](${site}${projectPath(p)}): by ${p.builder} · MahaRERA ${p.rera_no}${p.price_min ? ` · from ${priceRange(p)}` : ''}`),
+    ...built.map((r) => `- [${displayName(r)}, ${areaName.get(r.area as string)}, Pune](${site}${projectPath(r)}): `
       + [projectSummary(r), `MahaRERA ${r.regno}`, r.price_from ? `from ${formatPrice(r.price_from)}` : ''].filter(Boolean).join(' · ')),
   ].slice(0, PROJECTS_LISTED)
   const listed = [...places].filter((p) => p.indexable > 0)

@@ -28,6 +28,7 @@ import { projectForListing } from '@/lib/site/listingProject'
 import RegisterProjectPage from '@/components/site/RegisterProjectPage'
 import { getRegisterProjectByRegno, projectPageOfListing } from '@/lib/site/register'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 interface Props {
   params: Promise<{ slug: string; id: string }>
@@ -109,7 +110,7 @@ export default async function ListingPage({ params }: Props) {
           <h1 className="mt-1 text-2xl font-bold leading-snug">{l.title}</h1>
           <p className="mt-1 text-slate-600">
             {project ? (
-              <Link href={`/projects/${project.slug}`} className="font-semibold text-[var(--site-primary)] underline underline-offset-2">{projectLabel}</Link>
+              <Link href={projectPath(project)} className="font-semibold text-[var(--site-primary)] underline underline-offset-2">{projectLabel}</Link>
             ) : projectLabel}
             {projectLabel && (l.locality || l.city) ? ', ' : ''}
             {localityHref ? (

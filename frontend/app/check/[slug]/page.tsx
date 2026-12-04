@@ -11,6 +11,7 @@ import { CHECK_STYLE, checkPill, checkState, checkVerdict, extensionMonths, mont
 import type { CheckState } from '@/lib/site/check'
 import { displayName, getRegisterProject, longDay, mainRegistration, monthYear } from '@/lib/site/register'
 import type { RegisterProject } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 /** The status card (docs/plan/project-check.md): what one project's possession date did, from MahaRERA, made to be read on a phone
  *  and shared. ?r=<regno> is the registration the buyer picked (one tower of a project MahaRERA holds tower by tower). A tool, not a
@@ -64,7 +65,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     description: `${v.sub} MahaRERA ${t.regno}. Checked on MahaRERA's public records.`,
     path: `/check/${p.slug}`,
   })
-  return { ...meta, alternates: { canonical: `${getMarketingConfig().siteUrl}/projects/${p.slug}` }, robots: { index: false, follow: true } }
+  return { ...meta, alternates: { canonical: `${getMarketingConfig().siteUrl}${projectPath(p)}` }, robots: { index: false, follow: true } }
 }
 
 const n = (v: number) => v.toLocaleString('en-IN')
@@ -179,7 +180,7 @@ export default async function CheckCardPage(props: Props) {
         <CheckNext slug={p.slug} regno={t.regno} name={name} verdict={v.title} url={url} />
 
         <div className="flex flex-wrap gap-x-5 gap-y-1">
-          <Link href={`/projects/${p.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Full project page</Link>
+          <Link href={projectPath(p)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Full project page</Link>
           <Link href="/check" className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Check another project</Link>
         </div>
         <InstallApp />

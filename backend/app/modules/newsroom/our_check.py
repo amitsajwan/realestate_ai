@@ -18,6 +18,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app.core import areas as core_areas
 from app.core import pune_places
+from app.core import paths
 
 from . import original, register as reg_text, trackers
 from .store import Store
@@ -95,7 +96,7 @@ def nearby(docs: List[dict], centre: Tuple[float, float], reg: original.Register
             continue
         homes = original.count((scope or {}).get("units_total")) if scope else original.count(d.get("units_total"))
         first = (scope or {}).get("completion_first") if scope else None
-        rows.append({"name": reg.name(d), "slug": d["page_slug"], "km": round(dist, 1), "homes": homes or None,
+        rows.append({"name": reg.name(d), "slug": d["page_slug"], "path": paths.project_path(d), "km": round(dist, 1), "homes": homes or None,
                      "possession": first or last, "possession_to": last if first and first != last else None})
     rows.sort(key=lambda r: (r["km"], r["name"]))
     return {"projects": len(rows), "homes": sum(r["homes"] or 0 for r in rows), "nearest": rows[:NEAREST]}

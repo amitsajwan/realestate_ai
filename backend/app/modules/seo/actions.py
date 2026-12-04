@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 ACTIONS = "seo_actions"
 REST_DAYS = 28                   # a page gets one fix per window, so a position move can be put down to one change
@@ -56,7 +57,7 @@ async def log_fix(store: Store, doc: dict, fix: str, now: datetime, old=None, ne
                   note: str = "") -> None:
     """One line in the log: what changed on which page, and the page's Search Console numbers before it."""
     await store.db.get_collection(ACTIONS).insert_one({
-        "path": f"/projects/{doc.get('page_slug')}", "regno": doc.get("regno") or doc["_id"], "fix": fix, "at": now,
+        "path": paths.project_path(doc), "regno": doc.get("regno") or doc["_id"], "fix": fix, "at": now,
         "phrase": phrase or (doc.get("seo_target") or {}).get("phrase"), "before": numbers(doc), "old": old, "new": new,
         "note": note, "after14": None, "after28": None, "reverted": False})
 

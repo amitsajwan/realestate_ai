@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from app.core import pune_places
 from app.core.areas import AREAS
+from app.core import paths
 
 # (band key, the band's top in rupees, how it reads): the site's BUDGETS
 BANDS = (("under-75l", 7_500_000, "under ₹75 L"), ("75l-1cr", 10_000_000, "under ₹1 Cr"), ("1-1.5cr", 15_000_000, "under ₹1.5 Cr"),
@@ -67,7 +68,7 @@ def finder_line(data: dict, site: str, lang: str = "en", places: Optional[set] =
         return None
     place = _place(data.get("locality"))
     if place and place.key in (places or ()):   # its size pages exist only where enough projects have that size, so the place's page, which links to them
-        url = f"{site.rstrip('/')}/projects/area/{place.slug}?{urlencode({'src': 'whatsapp'})}"
+        url = f"{site.rstrip('/')}{paths.place_path(place.slug)}?{urlencode({'src': 'whatsapp'})}"
         return LINE.get(lang, LINE["en"]).format(what=f"new projects in {place.name}", url=url)
     q = finder_query(data)
     if not q:

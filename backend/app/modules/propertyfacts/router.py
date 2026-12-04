@@ -171,7 +171,7 @@ async def project_videos(db) -> list:
         page = await page_for(db, str(listing["rera_no"]))
         if not page or not page.get("indexable") or any(o["slug"] == page["slug"] for o in out):
             continue
-        out.append({"slug": page["slug"], "name": str(listing.get("project_name") or listing.get("title") or "").strip()[:120],
+        out.append({"slug": page["slug"], "path": page.get("path"), "name": str(listing.get("project_name") or listing.get("title") or "").strip()[:120],
                     "video": entry["video"], "agent_videos": entry["agent_videos"]})
     return out
 

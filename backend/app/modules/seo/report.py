@@ -24,6 +24,7 @@ from app.modules.areastats import clusters, pages
 from app.modules.areastats.demand import our_host, rank_of
 from app.modules.areastats.websearch import RESULTS, site
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from . import aivisits, coverage, doctor, gaps, note, review, scoreboard, splits, targets
 from .actions import ACTIONS, gain
@@ -77,7 +78,7 @@ async def rankings(store: Store, now: datetime) -> dict:
     for d in docs[:TARGETS_SHOWN]:
         t = d["seo_target"]
         dem = await demand.find_one({"_id": t["phrase"]}) or {}
-        rows.append({"path": f"/projects/{d['page_slug']}", "name": d.get("search_name") or d.get("name", ""),
+        rows.append({"path": paths.project_path(d), "name": d.get("search_name") or d.get("name", ""),
                      "phrase": t["phrase"], "impressions": t.get("impressions"), "position": t.get("position"),
                      "page_position": d.get("gsc_position"), "clicks": d.get("gsc_clicks"),
                      "history": [{"at": _iso(h.get("at")), "position": h.get("position")} for h in (dem.get("gsc_history") or [])][-30:],

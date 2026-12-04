@@ -23,6 +23,7 @@ from typing import List, Optional
 from app.core.areas import in_search as named_in
 from app.modules.areastats import brands, searchconsole, websearch
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 MARK = "seo_gaps"
 DEMAND = "search_demand"
@@ -66,7 +67,7 @@ def template(phrase: str, builder_slugs: List[str]) -> Optional[str]:
         if b and (words.startswith(b + "-") or f"-{b}-" in f"-{words}-"):
             return f"/builders/{b}"
     if area and (PROJECTS.search(phrase) or PRICE.search(phrase)):
-        return f"/projects/area/{area.slug}"   # the place page owns "flats / projects / property prices in <area>"
+        return paths.place_path(area.slug)   # the place page owns "flats / projects / property prices in <area>"
     return None
 
 

@@ -282,7 +282,7 @@ async def test_a_place_outside_the_eight_areas_gets_its_project_pages():
     s, db = await service(ravet, IVARA)
     cards = await project_cards(db, {"localities": ["Ravet"], "bhk": 2.0, "budget_min_inr": 5_000_000, "budget_max_inr": 8_000_000}, NOW)
     assert [c["title"] for c in cards] == ["Austin Ira"]
-    assert cards[0]["url"] == "/projects/austin-ira-ravet" and cards[0]["priced"] and cards[0]["locality"].startswith("Ravet")
+    assert cards[0]["url"] == "/pune/ravet/austin-ira-ravet" and cards[0]["priced"] and cards[0]["locality"].startswith("Ravet")
 
 
 async def test_the_owners_banner_picks_lead_for_a_buyer_who_has_said_nothing():

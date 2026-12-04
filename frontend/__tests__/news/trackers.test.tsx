@@ -53,7 +53,7 @@ it('answers first: where it stands with its date, what is next, the places it to
   render(<TrackerPage t={tracker()} />)
   expect(screen.getByRole('heading', { name: 'Where it stands (23 Oct 2026)' })).toBeInTheDocument()
   expect(screen.getByTestId('tracker-next')).toHaveTextContent('Next expected: Jan 2027 · Tenders for the terminal are due.')
-  expect(within(screen.getByTestId('tracker-places')).getByRole('link', { name: 'Saswad' })).toHaveAttribute('href', '/projects/area/saswad')
+  expect(within(screen.getByTestId('tracker-places')).getByRole('link', { name: 'Saswad' })).toHaveAttribute('href', '/pune/saswad')
   expect(within(screen.getByTestId('tracker-places')).getAllByRole('link')).toHaveLength(1)   // a malformed place is dropped
   expect(within(screen.getByTestId('tracker-faq')).getByText('No opening date is set.')).toBeInTheDocument()
   expect(screen.getByTestId('tracker-updated')).toHaveTextContent('Last updated 24 Oct 2026')

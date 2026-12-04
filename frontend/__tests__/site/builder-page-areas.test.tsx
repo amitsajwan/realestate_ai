@@ -27,7 +27,7 @@ it("links each of the builder's areas to its project list, and leaves an area wi
   render(await BuilderPageView({ params: Promise.resolve({ slug: 'kolte-patil' }) }))
   const line = screen.getByText(/Our MahaRERA register holds 3 Pune projects/)
   expect(line).toHaveTextContent('in Baner, Kharadi, Wagholi; 2 still being built')
-  expect(screen.getByRole('link', { name: 'Kharadi' })).toHaveAttribute('href', '/projects/area/kharadi')
+  expect(screen.getByRole('link', { name: 'Kharadi' })).toHaveAttribute('href', '/pune/kharadi')
   expect(screen.queryByRole('link', { name: 'Baner' })).toBeNull()     // no projects listed there: no page to open
   expect(screen.queryByRole('link', { name: 'Wagholi' })).toBeNull()   // not a place we list
 })

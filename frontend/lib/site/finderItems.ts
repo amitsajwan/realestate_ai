@@ -5,6 +5,7 @@ import { readableName } from './format'
 import { firstImage } from './seo'
 import { agentPath } from './slug'
 import type { PublicListing } from './types'
+import { projectPath } from '@/lib/site/paths'
 
 /** The finder's items from the two places homes come from: an agent's listings and Avasetu's MahaRERA register. */
 
@@ -58,7 +59,7 @@ export function fromRegister(items: RegisterListItem[], offers: Map<string, Agen
     const own = offers.get(r.regno.toUpperCase())
     const agent = own ? fromListings([own.listing], 'x', [r])[0] : null
     return {
-      id: r.slug, href: `/projects/${r.slug}`, name: displayName(r),
+      id: r.slug, href: projectPath(r), name: displayName(r),
       // "INTOFINITY PROMOTERS PRIVATE LIMITED" as MahaRERA files it reads as shouting on a card
       builder: r.promoter ? readableName(r.promoter).replace(/\s+(private|pvt\.?)\s+(limited|ltd\.?)$/i, '').replace(/\s+(llp|limited|ltd\.?)$/i, '') : null,
       area: areaName(r.area, r.place_name), type: agent?.type ?? null,

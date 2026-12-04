@@ -5,6 +5,7 @@
  * page (not a cached 404) shows.
  */
 import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { projectSlugOf } from '@/lib/site/paths'
 
 export interface CommunityCard {
   area: string
@@ -94,7 +95,7 @@ export async function getCommunity(area: string, slug: string): Promise<Communit
       nearby: (Array.isArray(f.nearby) ? f.nearby : []).filter((n) => n && typeof n.name === 'string' && typeof n.km === 'number')
         .map((n) => ({ ...n, url: typeof n.url === 'string' && OSM.test(n.url) ? n.url : null, transit: cleanTransit((n as { transit?: unknown }).transit) })),
       projects: (Array.isArray(f.projects) ? f.projects : []).filter((p) => p && typeof p.name === 'string')
-        .map((p) => ({ ...p, page: typeof p.page === 'string' && /^\/projects\/[a-z0-9-]+$/.test(p.page) ? p.page : null })),
+        .map((p) => ({ ...p, page: typeof p.page === 'string' && /^\/(?:projects|pune\/[a-z0-9-]+)\/[a-z0-9-]+$/.test(p.page) && !!projectSlugOf(p.page) ? p.page : null })),
       area_projects: typeof f.area_projects === 'number' ? f.area_projects : 0,
       as_of: typeof f.as_of === 'string' ? f.as_of : null,
     },

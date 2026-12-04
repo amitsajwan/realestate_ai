@@ -6,6 +6,7 @@ import {
 } from './register'
 import type { RegisterProject } from './register'
 import { forPin, fromRecord } from './fromAbove'
+import { projectPath } from '@/lib/site/paths'
 
 /** The public side-by-side of up to three project pages (/compare): every cell is a fact the project page itself says, read
  *  through the same accessors (lib/site/register), so a page of several MahaRERA registrations is compared as the whole project
@@ -50,7 +51,7 @@ function possession(p: RegisterProject): Cell | null {
 
 /** Whether the builder moved the filed date: one registration's record, so a page of several says to see each part's. */
 function moved(p: RegisterProject): Cell | null {
-  if (wholeProject(p)) return { text: 'See each registration', sub: 'dates differ by tower or phase', href: `/projects/${p.slug}#regs-title` }
+  if (wholeProject(p)) return { text: 'See each registration', sub: 'dates differ by tower or phase', href: `${projectPath(p)}#regs-title` }
   const c = completionChange(mainRegistration(p))
   if (!c || c.kind === 'unknown') return null
   if (c.kind === 'same') return { text: 'Not moved', sub: 'same date as at registration' }
@@ -98,7 +99,7 @@ function fromSpace(p: RegisterProject): Cell | null {
   const v = forPin(fromRecord(p.from_above, p.slug), p.map)
   if (!v) return null
   const last = v.seasons[v.seasons.length - 1]
-  return { text: last ? last.label : v.updated ? `Seen ${monthYear(v.updated)}` : 'Seen from space', sub: last?.line, href: `/projects/${p.slug}/from-space` }
+  return { text: last ? last.label : v.updated ? `Seen ${monthYear(v.updated)}` : 'Seen from space', sub: last?.line, href: `${projectPath(p)}/from-space` }
 }
 
 const ROWS: { key: string; label: string; cell: (p: RegisterProject) => Cell | null }[] = [

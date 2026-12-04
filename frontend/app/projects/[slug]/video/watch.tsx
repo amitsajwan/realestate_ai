@@ -11,6 +11,7 @@ import { getPropertyFacts } from '@/lib/site/api'
 import { watchVideos, type WatchVideo } from '@/lib/site/projectVideos'
 import { areaName, displayName, getPageRegister, offerPrice, possessionLabel, type Offer, type RegisterProject } from '@/lib/site/register'
 import { fitDescription } from '@/lib/site/format'
+import { projectPath } from '@/lib/site/paths'
 
 // A project's video on a page of its own (owner 2026-11-20): Google shows a video in its video results only where the video is
 // the page's main content, so the project page plays them and these pages are the ones the video sitemap names. The first
@@ -30,7 +31,7 @@ export async function loadWatch(slug: string, key: string | null): Promise<Got |
   const facts = await getPropertyFacts({ rera: p.regno, project: p.name, locality: p.area?.name }).catch(() => null)
   const offer = (facts as unknown as { offer?: Offer } | null)?.offer
   if (!offer) return null
-  const all = watchVideos(p.slug, displayName(p), offer.main_video, offer.agent_videos)
+  const all = watchVideos(projectPath(p), displayName(p), offer.main_video, offer.agent_videos)
   const w = key === null ? all[0] : all.find((x) => x.key === key)
     ?? (offer.agent_videos?.some((a) => a.key === key) ? all[0] : undefined)   // the first agent video's key: it lives at /video
   return w ? { p, w, offer, all } : null
@@ -66,16 +67,16 @@ export async function WatchPage({ slug, key }: { slug: string; key: string | nul
   const shown = displayName(p)
   const area = areaName(p) ?? ''
   const price = offerPrice(offer)
-  const projectPath = `/projects/${p.slug}`
+  const pagePath = projectPath(p)
   const crumbs = breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
-    { name: shown, path: projectPath }, { name: 'Video', path: w.path }])
+    { name: shown, path: pagePath }, { name: 'Video', path: w.path }])
   const others = all.filter((x) => x.path !== w.path)
   return (
     <MarketingShell hot={{ area: p.area?.slug, exclude: p.slug }}>
       <div className="mx-auto max-w-3xl px-4 py-8 sm:py-10" style={AVASETU_SITE_VARS}>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(crumbs) }} />
         <nav aria-label="Breadcrumb" className="text-sm">
-          <Link href={projectPath} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">{shown}</Link>
+          <Link href={pagePath} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">{shown}</Link>
         </nav>
         <h1 className="mt-1 text-3xl font-extrabold leading-tight text-slate-900">{heading(w, area)}</h1>
         <p className="mt-2 text-slate-800" data-testid="video-page-facts">
@@ -97,7 +98,7 @@ export async function WatchPage({ slug, key }: { slug: string; key: string | nul
           </nav>
         )}
         <p className="mt-6">
-          <Link href={projectPath} className="inline-flex min-h-[48px] items-center rounded-full bg-[#f0b440] px-6 font-bold text-[#0f2340] no-underline">
+          <Link href={pagePath} className="inline-flex min-h-[48px] items-center rounded-full bg-[#f0b440] px-6 font-bold text-[#0f2340] no-underline">
             Full details, price sheet and MahaRERA status
           </Link>
         </p>

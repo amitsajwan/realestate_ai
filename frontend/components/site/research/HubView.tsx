@@ -8,6 +8,7 @@ import { HUBS_PATH, hubPath } from '@/lib/site/research'
 import type { HubCard, HubPage } from '@/lib/site/research'
 import { hubHead, hubJsonLd, kmText, minutes, rupees } from '@/lib/site/researchPages'
 import { ChangesList, SmallPrint } from './ResearchBlocks'
+import { projectPath } from '@/lib/site/paths'
 
 // The work hub pages (/work-hubs and /work-hubs/<slug>; docs/plan/pune-intelligence.md C): the IT parks and job centres Pune
 // buyers commute to, with the companies there, drive times from each place, homes and asked rent nearby. Every figure is the
@@ -79,7 +80,7 @@ export function HubBody({ h, placeName, placeLinked, siteUrl }: { h: HubPage; pl
                 x.possession ? `possession ${/^\d{4}-\d{2}/.test(x.possession) ? monthYear(x.possession) : x.possession}` : null].filter(Boolean).join(' · ')
               return (
                 <li key={x.slug}>
-                  <Link href={`/projects/${x.slug}`} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                  <Link href={projectPath(x)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                     <span className="block font-semibold text-[#0f2340]">{x.name}</span>
                     <span className="text-sm text-slate-600">{line}</span>
                   </Link>

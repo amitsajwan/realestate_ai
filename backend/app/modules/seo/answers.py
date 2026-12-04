@@ -16,6 +16,7 @@ from urllib.parse import quote_plus
 
 from app.core.areas import BY_KEY
 from app.modules.areastats.pages import names, searchable
+from app.core import paths
 
 MAX = 10
 # what people ask in threads, first: a delay or a builder's record starts a thread; a pincode does not
@@ -61,7 +62,7 @@ def to_post(projects: List[dict], site: str, now: datetime, limit: int = MAX) ->
     out = []
     for d, area, f in turn:
         shown = _shown(d)
-        url = f"{site}/projects/{d['page_slug']}?src=answer"
+        url = f"{site}{paths.project_path(d)}?src=answer"
         out.append({
             "project": shown, "area": area.name, "regno": d.get("regno") or d["_id"], "topic": f["topic"],
             "question": f["q"], "answer": f["a"], "source": f.get("source"), "page": url, "draft": draft(f["a"], url),

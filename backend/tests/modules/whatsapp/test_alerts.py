@@ -37,7 +37,7 @@ async def test_alert_with_a_place_and_size_signs_the_chat_up_and_says_how_to_sto
     r = await say(svc, "ALERT kharedi 2bhk")   # spelt by ear
     conv = await conv_of(db)
     assert conv["alert"]["place"] == "kharadi" and conv["alert"]["bhk"] == 2 and conv["alert"]["checked_at"] == NOW
-    assert "Kharadi" in r["reply"] and "ALERT OFF" in r["reply"] and "/projects/area/kharadi/2-bhk" in r["reply"]
+    assert "Kharadi" in r["reply"] and "ALERT OFF" in r["reply"] and "/pune/kharadi/2-bhk" in r["reply"]
     assert conv["lead_id"]   # the buyer who asked is a lead like any other
 
 

@@ -12,6 +12,7 @@ from typing import Dict, List, Optional
 
 from app.core.areas import AREAS, Area, get
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 IST = timezone(timedelta(hours=5, minutes=30))
 SOURCE = "MahaRERA public records"
@@ -52,7 +53,7 @@ def _units(docs: List[dict]) -> Dict[str, Optional[int]]:
 def _recent(d: dict) -> dict:
     return {"name": d.get("name", ""), "regno": d.get("regno") or d["_id"], "promoter": d.get("promoter") or None,
             "completion": _day(d.get("completion_now")), "updated": _day(d.get("last_modified")), "url": d.get("source_url") or None,
-            "page": f"/projects/{d['page_slug']}" if d.get("page_slug") else None}   # our own page first (docs/plan/project-pages.md)
+            "page": paths.project_path(d) if d.get("page_slug") else None}   # our own page first (docs/plan/project-pages.md)
 
 
 def _registered(docs: List[dict], as_of: date) -> List[dict]:

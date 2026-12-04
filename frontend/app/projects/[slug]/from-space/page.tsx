@@ -11,6 +11,7 @@ import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/se
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { forPin, fromRecord, shortMonth, videoPace, type FromAbove } from '@/lib/site/fromAbove'
 import { displayName, getPageRegister, type RegisterProject } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 // A project's site from space on a page of its own, the video first: Google shows a video in its video results only from a
 // page where the video is the main thing (owner 2026-11-20: "what we need from google so it picks quickly"). The project page
@@ -42,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMetadata(getMarketingConfig(), {
     title: `${name} From Space: Satellite Timeline ${span(view)}`,
     description: clipWords(`${view.story} Month-by-month Sentinel-2 satellite video with what changed each season.`),
-    path: `/projects/${p.slug}/from-space`,
+    path: `${projectPath(p)}/from-space`,
     image: { path: view.video!.poster, width: view.video!.width, height: view.video!.height, alt: `${name} from space` },
   })
 }
@@ -54,11 +55,11 @@ export default async function FromSpaceWatchPage({ params }: Props) {
   const video = view.video!
   const cfg = getMarketingConfig()
   const site = cfg.siteUrl.replace(/\/$/, '')
-  const path = `/projects/${p.slug}/from-space`
+  const path = `${projectPath(p)}/from-space`
   const key = mapsEmbedKey()
   const ld = [
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
-      { name, path: `/projects/${p.slug}` }, { name: 'From space', path }]),
+      { name, path: projectPath(p) }, { name: 'From space', path }]),
     { '@context': 'https://schema.org', '@type': 'VideoObject', name: `${name} from space, ${shortMonth(video.from)} to ${shortMonth(video.to)}`,
       description: view.story, contentUrl: site + video.src, thumbnailUrl: site + video.poster, uploadDate: view.updated || video.to,
       creditText: view.credit, transcript: view.seasons.map((s) => `${s.label}: ${s.line}`).join(' ') || undefined },
@@ -69,7 +70,7 @@ export default async function FromSpaceWatchPage({ params }: Props) {
         {ld.map((x, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(x) }} />)}
         <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
           <Link href="/projects" className="underline underline-offset-2">Projects</Link> /{' '}
-          <Link href={`/projects/${p.slug}`} className="underline underline-offset-2">{name}</Link>
+          <Link href={projectPath(p)} className="underline underline-offset-2">{name}</Link>
         </nav>
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{name} from space, {span(view)}</h1>
         <FromAboveVideo src={video.src} poster={video.poster} width={video.width} height={video.height}
@@ -102,7 +103,7 @@ export default async function FromSpaceWatchPage({ params }: Props) {
           </section>
         )}
         <p className="flex flex-wrap gap-x-5">
-          <Link href={`/projects/${p.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">
+          <Link href={projectPath(p)} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">
             {name}: prices, MahaRERA facts and floor plans</Link>
           <Link href="/projects/from-space" className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">
             More Pune projects from space</Link>

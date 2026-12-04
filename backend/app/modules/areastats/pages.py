@@ -16,7 +16,7 @@ from statistics import median
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from app.core import brand
+from app.core import brand, paths
 from app.core.config import settings
 from app.core.areas import BY_KEY
 from app.modules.listings import projectlive
@@ -813,7 +813,7 @@ def date_moves(docs: List[dict], today: date) -> dict:
     moves.sort(key=lambda x: (-x[0], card_name(x[1]).lower()))
     return {"with_dates": len(building), "moved": len(moves), "extension_only": sum(1 for d in building if extension_only(d)),
             "median_months": round(median(m for m, _ in moves)) if moves else None,
-            "biggest": [{"name": card_name(d), "page": f"/projects/{d['page_slug']}" if d.get("page_slug") else None,
+            "biggest": [{"name": card_name(d), "page": paths.project_path(d) if d.get("page_slug") else None,
                          "regno": d.get("regno") or d["_id"], "months": m, "from": _day(d.get("completion_at_registration")),
                          "to": _day(d.get("completion_now"))} for m, d in moves[:DATE_MOVES_SHOWN]]}
 
@@ -1002,7 +1002,7 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "checks": checks(doc), "text_checked": bool(doc.get("page_text")),
         "builder": track_record(doc, docs, ix) if docs is not None else None,
         "place": doc.get("place_locality") or None, "taluka": doc.get("taluka") or None,
-        "slug": doc.get("page_slug"), "name": doc.get("name", ""), "regno": doc.get("regno") or doc["_id"],
+        "slug": doc.get("page_slug"), "path": paths.project_path(doc), "name": doc.get("name", ""), "regno": doc.get("regno") or doc["_id"],
         "promoter": doc.get("promoter") or None, "pincode": doc.get("pincode") or None,
         "builder_slug": builder_key(doc) or None,
         "area": {"key": area.key, "slug": area.slug, "name": area.name} if area else None,
@@ -1063,7 +1063,7 @@ SAME_PROMOTER = 8
 
 def same_promoter(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> List[dict]:
     """Up to 8 other pages by the same promoter, active (not finished) first: {name, marketed_name, slug, completion_now}."""
-    return [{"name": d.get("name", ""), "marketed_name": names(d)[0], "search_name": d.get("search_name") or None, "market_name": d.get("market_name") or None, "branded_name": branded_name(d), "slug": d["page_slug"],
+    return [{"name": d.get("name", ""), "marketed_name": names(d)[0], "search_name": d.get("search_name") or None, "market_name": d.get("market_name") or None, "branded_name": branded_name(d), "slug": d["page_slug"], "path": paths.project_path(d),
              "completion_now": _day(d.get("completion_now"))} for d in promoter_pages(doc, docs, ix)]
 
 
@@ -1478,7 +1478,23 @@ async def page_for(db, regno: str) -> Optional[dict]:
     if doc is None or not in_register(doc):
         return None
     slug = await assign_slug(store, doc)
-    return {"slug": slug, "path": f"/projects/{slug}", "url": f"{brand.SITE}/projects/{slug}", "indexable": searchable(doc)}
+    path = paths.project_path(doc, slug)
+    return {"slug": slug, "path": path, "url": f"{brand.SITE}{path}", "indexable": searchable(doc)}
+
+
+def addresses(docs: List[dict]) -> Dict[str, str]:
+    """Every project page's address by slug, its old slugs too (they answer 308 to the page): what the site's proxy reads to send
+    `/projects/<slug>` to `/pune/<place>/<slug>` (core/paths.py). Pages with no place keep `/projects/<slug>` and are left out."""
+    out: Dict[str, str] = {}
+    for d in docs:
+        slug = d.get("page_slug")
+        if not slug or not in_register(d) or not paths.project_place(d):
+            continue
+        path = paths.project_path(d)
+        for old in d.get("old_slugs") or []:
+            out.setdefault(old, path)
+        out[slug] = path
+    return out
 
 
 async def listing(db, area: Optional[str] = None, only_indexable: bool = True, limit: int = 2000,
@@ -1525,7 +1541,7 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
                 # the card's picture: the first one a page may show (never one copied from another site), as the area map's
                 "photo": "/uploads/" + photo["path"] if photo else None}
 
-    return [{**finder(d), "slug": d["page_slug"], "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
+    return [{**finder(d), "slug": d["page_slug"], "path": paths.project_path(d), "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
              "search_name": d.get("search_name") or None,
              "market_name": d.get("market_name") or None,
              "branded_name": branded_name(d),
@@ -1566,7 +1582,7 @@ async def _search_rows(db) -> List[dict]:
             continue
         marketed, aliases = names(d)
         regno = d.get("regno") or d["_id"]
-        rows.append({"out": {"slug": d["page_slug"], "name": d.get("name", ""), "marketed_name": marketed, "regno": regno,
+        rows.append({"out": {"slug": d["page_slug"], "path": paths.project_path(d), "name": d.get("name", ""), "marketed_name": marketed, "regno": regno,
                              "promoter": d.get("promoter") or None,
                              "area": d.get("locality") if d.get("locality") in BY_KEY else None,
                              "place_name": d.get("pune_place_name"), "completion_now": _day(d.get("completion_now")),
@@ -1619,7 +1635,7 @@ async def from_space(db) -> List[dict]:
         if view is None:
             continue
         area = BY_KEY.get(d.get("locality") or "")
-        out.append({"slug": d.get("page_slug"), "name": names(d)[0], "place": area.name if area else d.get("pune_place_name"),
+        out.append({"slug": d.get("page_slug"), "path": paths.project_path(d), "name": names(d)[0], "place": area.name if area else d.get("pune_place_name"),
                     "story": view["story"], "video": view["video"], "picture": view["frames"][-1]["src"],
                     "years": [view["frames"][0]["year"], view["frames"][-1]["year"]], "updated": view["updated"],
                     "seasons": len(view["seasons"])})

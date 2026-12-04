@@ -11,7 +11,7 @@ import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, readableName } from './format'
 import { areaName, askedPrices, displayName, homesOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, unitWord, wholeProject } from './register'
 import type { Faq, Offer, RegisterProject } from './register'
-import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectParent, projectPath } from '@/lib/site/paths'
 
 /** Titles longer than this get cut in Google's results on phones; the first option that fits is used. */
 export const PROJECT_TITLE_MAX = 65
@@ -243,7 +243,7 @@ function offers(p: RegisterProject, name: string, offer: Offer | null | undefine
 /** The structured data for a register project page, in render order: ApartmentComplex (with its offers and builder),
  *  BreadcrumbList (the trail the page shows), FAQPage when there are questions, WebPage when the page has a dated change. */
 export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer = null, updated = null }: RegisterJsonLdInput): Ld[] {
-  const url = `${siteUrl}/projects/${p.slug}`
+  const url = `${siteUrl}${projectPath(p)}`
   const shown = displayName(p)
   const area = areaName(p)
   const builder = p.builder?.name || p.promoter
@@ -266,11 +266,10 @@ export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer
     // one tower of a marketed project registered tower by tower: the whole project is the place this one is in
     containedInPlace: p.group ? { '@type': kind, name: p.group.name, url: siteUrl + p.group.path } : undefined,
   })
-  // the same levels as the visible breadcrumb: the locality guide, else the Pune place list
-  const placeCrumb = p.area ? { name: p.area.name, path: areaGuidePath(p.area.slug) }
-    : p.pune_place?.name ? { name: p.pune_place.name, path: placePath(p.pune_place.key.replace(/_/g, '-')) } : null
+  // the same levels as the visible breadcrumb and the address: the place page the project sits under (/pune/<place>)
+  const placeCrumb = projectPlaceCrumb(p)
   const crumbs = [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' }, ...(placeCrumb ? [placeCrumb] : []),
-    { name: shown, path: `/projects/${p.slug}` }]
+    { name: shown, path: projectPath(p) }]
   return [
     complex,
     breadcrumbJsonLd(siteUrl, crumbs),
@@ -278,4 +277,13 @@ export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer
       mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }] : []),
     ...(updated ? [{ '@context': 'https://schema.org', '@type': 'WebPage', url, name: shown, dateModified: updated }] : []),
   ]
+}
+
+/** The breadcrumb level above a project: the place page its address sits under, named as that place (its Pune place, else the
+ *  area it was filed in); null for a project with no place. The visible trail and BreadcrumbList both use it, so they and the
+ *  address say one hierarchy (owner 2026-12-04: "area/project"). */
+export function projectPlaceCrumb(p: RegisterProject): { name: string; path: string } | null {
+  const path = projectParent(p)
+  const name = (p.pune_place?.key ? p.pune_place.name : null) ?? p.area?.name ?? null
+  return path && name ? { name, path } : null
 }

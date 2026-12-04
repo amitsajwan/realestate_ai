@@ -34,7 +34,7 @@ Work down this list. Stop at the first thing that explains it.
    key with `deploy/gcp/keys.ps1` (operator guide, section 6). The loops catch up by themselves.
 2. **Pages went stale**: open three project pages in Kharadi, Upper Kharadi and Wagholi. If "As of" and "Updated" are weeks old,
    enrichment is being refused. Read `pipeline=enrich` in the log (MahaRERA down, model refusing, builder site changed).
-3. **A deploy broke a page for crawlers**: look at the latest audit run and `curl -A "OAI-SearchBot" https://avasetu.in/projects/area/kharadi`
+3. **A deploy broke a page for crawlers**: look at the latest audit run and `curl -A "OAI-SearchBot" https://avasetu.in/pune/kharadi`
    (it should return 200 with an `<h1>`). Check `robots.ts`, canonical and noindex in the diff since the last good week.
 4. **The doctor's fix lost**: Rankings → fixes. A title or description that lost 5+ places is undone automatically; check
    that the undo happened.

@@ -56,7 +56,7 @@ async def test_a_place_report_gets_the_projects_being_built_within_two_km_and_th
     p = got["places"][0]
     assert p["place"] == "wagholi" and p["radius_km"] == 2.0 and p["projects"] == 3 and p["homes"] == 650
     assert [r["slug"] for r in p["nearest"]] == ["green-acres-7", "green-acres-1", "green-acres-2"]
-    assert p["nearest"][0] == {"name": "Green Acres 7", "slug": "green-acres-7", "km": 0.4, "homes": 150, "possession": "2029-06-30",
+    assert p["nearest"][0] == {"name": "Green Acres 7", "slug": "green-acres-7", "path": "/pune/wagholi/green-acres-7", "km": 0.4, "homes": 150, "possession": "2029-06-30",
                                "possession_to": None}
     assert p["drive"]["rows"][0]["am"] == [25, 40]
     assert got["lines"][0] == "3 projects being built within 2 km of the Wagholi centre, 650 homes, on our MahaRERA register."

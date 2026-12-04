@@ -1,4 +1,4 @@
-// A place research page (/projects/area/<place>/schools, /commute, /rent) is in search only when the backend's page flag is true,
+// A place research page (/pune/<place>/schools, /commute, /rent) is in search only when the backend's page flag is true,
 // and is a 404 without research (components/site/research/PlaceResearchPage)
 jest.mock('@/components/marketing/MarketingShell', () => ({ __esModule: true, default: ({ children }: { children: unknown }) => children }))
 jest.mock('@/lib/site/register', () => ({
@@ -21,7 +21,7 @@ test('noindex while the page flag is false, indexed with its own canonical once 
   expect(rent.title).toBe('Rent in Wagholi, Pune (Nov 2026): 2 BHK asked rent')
   const schools = await researchMetadata('schools', params('wagholi'))
   expect(schools.robots).toBeUndefined()
-  expect(schools.alternates?.canonical).toMatch(/\/projects\/area\/wagholi\/schools$/)
+  expect(schools.alternates?.canonical).toMatch(/\/pune\/wagholi\/schools$/)
 })
 
 test('no research, no block of that kind, or an unknown place is not found; an outage is an error, never a 404', async () => {

@@ -28,7 +28,7 @@ DOCS = [
 
 def test_budget_url_key_and_parse_round_trip():
     f = Facet("wagholi", "all", budget="under-50-lakh")
-    assert f.path == "/projects/area/wagholi/under-50-lakh" and f.key == "wagholi|all|budget=under-50-lakh"
+    assert f.path == "/pune/wagholi/under-50-lakh" and f.key == "wagholi|all|budget=under-50-lakh"
     assert facets.parse("wagholi", ["under-50-lakh"]) == f and facets.from_key(f.key) == f
     assert not f.is_place_page and f.kind == "all+budget" and f.parent() == Facet("wagholi")
 

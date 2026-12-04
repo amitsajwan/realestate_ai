@@ -16,8 +16,9 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
 
 from app.modules.newsroom.store import Store
+from app.core import paths
 
-from . import pages
+from . import pages, searchconsole
 
 WINDOW_DAYS = 14        # after this the portals have the project too, and it waits its turn like any other
 MIN_HOMES = 50          # the projects buyers search for by name; about 11 a week across Pune
@@ -73,7 +74,7 @@ def clock(d: dict, indexed: Set[str], now: datetime) -> dict:
     """The record's clock with any step first reached now added. A step keeps its first date even if the page later leaves."""
     out = dict(d.get("launch_clock") or {})
     reached = {"read": isinstance(d.get("enriched_at"), datetime), "text": bool(d.get("page_text")),
-               "search": pages.searchable(d, now), "indexed": f"/projects/{d['page_slug']}" in indexed,
+               "search": pages.searchable(d, now), "indexed": any(p in indexed for p in searchconsole.page_paths(d)),
                "shown": int(d.get("gsc_impressions") or 0) > 0}
     for step, done in reached.items():
         if done and step not in out:
@@ -113,7 +114,7 @@ def registered_in(docs: List[dict], place: str, since: date) -> List[dict]:
         scope = pages.project_scope(d, docs, ix)
         homes = (scope or {}).get("units_total") if scope else home_count(d)
         out.append({"regno": d["_id"], "name": pages.card_name(d), "builder": (d.get("promoter") or "").strip()[:60] or None,
-                    "homes": homes or None, "slug": d["page_slug"], "registered_on": day})
+                    "homes": homes or None, "slug": d["page_slug"], "path": paths.project_path(d), "registered_on": day})
     return sorted(out, key=lambda p: p["registered_on"], reverse=True)
 
 

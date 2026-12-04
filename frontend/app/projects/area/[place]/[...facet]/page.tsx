@@ -19,6 +19,7 @@ import { fitDescription, formatPrice, readableName } from '@/lib/site/format'
 import { getRegisterPlaces, longDay, monthYear, placePath } from '@/lib/site/register'
 import { HOW, HOW_PATH } from '@/lib/site/listRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 // Area list pages (docs/plan/area-intent-pages.md): New launches, Top projects, Ready to move, Possession <year>, by builder, for
 // any Pune place. The backend makes a page live only when people search for it and enough projects match (seo/grow.py); anything
@@ -95,7 +96,7 @@ function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked
     <li className="overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid sm:grid-cols-[220px_1fr]" data-testid="facet-row">
       <ListPicture r={r} rank={ranked ? r.rank : undefined} tall />
       <div className="min-w-0 p-3 sm:p-4">
-        <Link href={`/projects/${r.slug}`} className="text-lg font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link>
+        <Link href={projectPath(r)} className="text-lg font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link>
         {builder.name && (
           <span className="text-slate-700"> by {r.builder_slug ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{builder.name}</Link> : builder.name}</span>
         )}
@@ -131,13 +132,13 @@ function SoldOut({ p }: { p: FacetPage }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.slug} className="border-t border-slate-200">
-                <td className="px-3 py-2"><Link href={`/projects/${r.slug}`} className="font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link></td>
+                <td className="px-3 py-2"><Link href={projectPath(r)} className="font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link></td>
                 <td className="px-3 py-2 text-slate-700">{r.builder_slug && builderLine(r).name
                   ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{builderLine(r).name}</Link>
                   : builderLine(r).name ?? ''}</td>
                 <td className="px-3 py-2">{r.units_booked != null && r.units_total ? `${n(r.units_booked)} of ${n(r.units_total)}` : ''}</td>
                 <td className="px-3 py-2 text-slate-700">{monthYear(r.completion_now)}</td>
-                <td className="px-3 py-2 text-right"><Link href={`/projects/${r.slug}#enquire`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Ask about resale</Link></td>
+                <td className="px-3 py-2 text-right"><Link href={`${projectPath(r)}#enquire`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Ask about resale</Link></td>
               </tr>
             ))}
           </tbody>
@@ -163,7 +164,7 @@ function Picks({ p }: { p: FacetPage }) {
             {picks.map((x) => (
               <tr key={x.need} className="border-t border-slate-200 align-top">
                 <th scope="row" className="px-3 py-2 font-semibold text-slate-900">{x.need}</th>
-                <td className="px-3 py-2"><Link href={`/projects/${x.slug}`} className="font-semibold text-[#0f2340] underline underline-offset-2">{x.name}</Link>{x.builder_name ? <span className="block text-xs text-slate-600">{readableName(x.builder_name)}</span> : null}</td>
+                <td className="px-3 py-2"><Link href={projectPath(x)} className="font-semibold text-[#0f2340] underline underline-offset-2">{x.name}</Link>{x.builder_name ? <span className="block text-xs text-slate-600">{readableName(x.builder_name)}</span> : null}</td>
                 <td className="px-3 py-2 text-slate-800">{x.fact}</td>
               </tr>
             ))}
@@ -202,7 +203,7 @@ export default async function FacetPageView({ params }: Props) {
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
       { name: p.place.name, path: placePath(p.place.slug) }, { name: p.h1, path: p.path }]),
     { '@context': 'https://schema.org', '@type': 'ItemList', name: p.h1, numberOfItems: p.rows.length,
-      itemListElement: p.rows.map((r) => ({ '@type': 'ListItem', position: r.rank, url: `${cfg.siteUrl}/projects/${r.slug}`, name: r.name })) },
+      itemListElement: p.rows.map((r) => ({ '@type': 'ListItem', position: r.rank, url: `${cfg.siteUrl}${projectPath(r)}`, name: r.name })) },
     { '@context': 'https://schema.org', '@type': 'FAQPage',
       mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
     { '@context': 'https://schema.org', '@type': 'WebPage', name: p.title, url: cfg.siteUrl + p.path,
@@ -275,7 +276,7 @@ export default async function FacetPageView({ params }: Props) {
               {p.changes.map((c, i) => (
                 <li key={i} className="text-slate-800">
                   <span className="text-sm text-slate-500">{longDay(c.at)}:</span>{' '}
-                  <Link href={`/projects/${c.slug}`} className="text-[#0f2340] underline underline-offset-2">{c.text}</Link>{' '}
+                  <Link href={projectPath(c)} className="text-[#0f2340] underline underline-offset-2">{c.text}</Link>{' '}
                   <span className="text-sm text-slate-500">({c.source})</span>
                 </li>
               ))}

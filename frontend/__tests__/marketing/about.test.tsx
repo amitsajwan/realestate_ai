@@ -26,7 +26,7 @@ describe('About page', () => {
     expect(container.querySelector('#how-we-check')).toHaveTextContent('How we check every project')
     const rank = screen.getByRole('region', { name: 'How the lists are ranked' })
     for (const rule of [HOW.top, HOW['new-launches'], HOW['ready-to-move']]) expect(rank).toHaveTextContent(rule)
-    expect(within(rank).getByRole('link', { name: 'Top projects' })).toHaveAttribute('href', '/projects/area/kharadi/top')
+    expect(within(rank).getByRole('link', { name: 'Top projects' })).toHaveAttribute('href', '/pune/kharadi/top')
     expect(screen.getByRole('region', { name: 'What we never do' })).toHaveTextContent(/No builder pays to be on these lists/)
     // the phone and email are on the contact page and in the footer, not repeated in the article
     expect(container.querySelector('article')!.textContent!).not.toMatch(/(?:\+?\d[\s\-().]*){10,}|[a-z]@[a-z]+\./i)

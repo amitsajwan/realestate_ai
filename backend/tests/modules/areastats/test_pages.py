@@ -171,7 +171,7 @@ async def test_search_ranking_and_same_promoter():
     assert get("joy gera")[:2] and set(get("joy gera")) == {"P52100012345", "P52100055555"}   # all words
     assert get("j") == [] and get("  ") == []
     row = c.get("/public/register/search", params={"q": "World of Joy"}).json()[0]
-    assert set(row) == {"slug", "name", "marketed_name", "regno", "promoter", "area", "place_name", "completion_now",
+    assert set(row) == {"slug", "path", "name", "marketed_name", "regno", "promoter", "area", "place_name", "completion_now",
                         "units_total", "units_booked", "checked", "checks_total", "active", "months_later"}
     assert row["marketed_name"] == "Gera World of Joy M" and row["area"] == "wagholi"
     page = c.get(f"/public/register/projects/{row['slug']}").json()
@@ -188,8 +188,8 @@ async def test_page_for_and_the_public_api():
                              ("P3", "Thin One", "wagholi", {}), ("GULM", "Gulmohar City", None, {"watched_by": ["agent_projects"]}),
                              ("NOTOURS", "Somewhere", None, {}))
     hit = await pages.page_for(db, "p52100080076")
-    assert hit == {"slug": "rohan-abhilasha-4-wagholi", "path": "/projects/rohan-abhilasha-4-wagholi",
-                   "url": hit["url"], "indexable": True} and hit["url"].endswith("/projects/rohan-abhilasha-4-wagholi")
+    assert hit == {"slug": "rohan-abhilasha-4-wagholi", "path": "/pune/wagholi/rohan-abhilasha-4-wagholi",
+                   "url": hit["url"], "indexable": True} and hit["url"].endswith("/pune/wagholi/rohan-abhilasha-4-wagholi")
     assert (await pages.page_for(db, "GULM"))["slug"] == "gulmohar-city-pune" and await pages.page_for(db, "NOTOURS") is None
     await pages.assign_all(store)
 

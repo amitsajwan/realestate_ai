@@ -39,7 +39,9 @@ describe('Avasetu project page from the MahaRERA register', () => {
     // the hero's chip and the record's row
     expect(screen.getAllByText('244 of 416')).toHaveLength(2)
     expect(screen.getByRole('link', { name: /Kesnand Greens/ })).toHaveAttribute('href', '/projects/kesnand-greens-wagholi')
-    expect(screen.getAllByRole('link', { name: /Wagholi/ })[0]).toHaveAttribute('href', '/localities/wagholi')
+    // the trail leads to the place page the address sits under; the area guide is linked beside it
+    expect(screen.getAllByRole('link', { name: /Wagholi/ })[0]).toHaveAttribute('href', '/pune/wagholi')
+    expect(screen.getByRole('link', { name: 'Wagholi area guide' })).toHaveAttribute('href', '/localities/wagholi')
     expect(screen.getByTestId('enquiry')).toHaveTextContent('Rohan Abhilasha 4 (MahaRERA P52100080076)')
     const official = screen.getByRole('link', { name: /official MahaRERA record/ })
     expect(official).toHaveAttribute('href', P.maharera_url)
@@ -69,7 +71,7 @@ describe('Avasetu project page from the MahaRERA register', () => {
     const line = screen.getByTestId('hero-line')
     expect(line).toHaveTextContent('by Rohan Builders · Wagholi, Pune · 412207')
     expect(within(line).getByRole('link', { name: 'Rohan Builders' })).toHaveAttribute('href', '/builders/rohan-builders')
-    expect(within(line).getByRole('link', { name: 'All projects in Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi')
+    expect(within(line).getByRole('link', { name: 'All projects in Wagholi' })).toHaveAttribute('href', '/pune/wagholi')
   })
 
   it('the line under the name stays text without a builder page or a place', () => {
@@ -329,7 +331,7 @@ describe('the project page leads its text with a dated answer', () => {
     expect(screen.getByTestId('project-answer')).toHaveTextContent(/^As of 3 Oct 2026, Rohan Abhilasha 4 by Rohan Builders in Wagholi, Pune is registered with MahaRERA as P52100080076\./)
     expect(screen.getByTestId('updated')).toHaveTextContent('Updated 21 Oct 2026')
     const lds = [...container.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent || '{}'))
-    expect(lds.find((x) => x['@type'] === 'WebPage')).toMatchObject({ url: 'https://avasetu.in/projects/rohan-abhilasha-4-wagholi', dateModified: '2026-10-21' })
+    expect(lds.find((x) => x['@type'] === 'WebPage')).toMatchObject({ url: 'https://avasetu.in/pune/wagholi/rohan-abhilasha-4-wagholi', dateModified: '2026-10-21' })
   })
 
   it('a page with no dates or homes read yet has no answer and no made-up update day', () => {

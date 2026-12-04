@@ -20,6 +20,7 @@ from app.core import brand
 from app.platform.guards import PREDICT, URL, word_count
 from app.platform.text import HYPE, PHONE
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,8 @@ async def find(db, key: str) -> Optional[dict]:
     doc = await store.project(k.upper())
     if doc:
         return doc
-    slug = k.split("/projects/")[-1].split("?")[0].split("#")[0]
+    # a page address in either form (core/paths.py), or a bare slug
+    slug = paths.project_slug(k.split("avasetu.in", 1)[-1] if "://" in k else k) or k.split("/")[-1].split("?")[0].split("#")[0]
     projects = db.get_collection("projects")
     return await projects.find_one({"page_slug": slug}) or await projects.find_one({"old_slugs": slug})   # a renamed page's old address
 

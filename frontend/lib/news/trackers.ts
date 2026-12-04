@@ -1,13 +1,14 @@
 import { dontCacheThisRender } from '@/lib/site/noCacheOnError'
 import { fixturesForced, serverApiBase } from '@/lib/site/api'
 import type { NewsArea } from './data'
+import { placePath as punePlacePath } from '@/lib/site/paths'
 
 /** One link to a report: `url` may be a Google News redirect (`is_redirect`): link it, never print it. */
 export interface TrackerLink { name: string; url: string | null; is_redirect: boolean }
 /** One line of a tracker's timeline: a report's headline as its publisher wrote it, and the other publishers with the same story. */
 export interface TrackerReport { date: string; headline: string; source: string; url: string | null; is_redirect: boolean; also: TrackerLink[] }
 export interface TrackerStatusRow { date: string; stage: number | null; status: string; sources: string[] }
-/** A Pune place the tracker touches: its page is /projects/area/<slug>. */
+/** A Pune place the tracker touches: its page is /pune/<slug>. */
 export interface TrackerPlace { slug: string; name: string }
 /** The next date the tracker expects ('2027-01' or '2027-01-15') and what is expected then; only while it is still ahead. */
 export interface TrackerNext { date: string; what: string }
@@ -119,7 +120,7 @@ async function getJson(path: string): Promise<{ status: number; body: unknown } 
 export const trackerPath = (slug: string): string => `/news/track/${slug}`
 export const TRACKERS_PATH = '/news/track'
 /** A place's own page on the site (the projects there, and what is changing near it). */
-export const placePath = (slug: string): string => `/projects/area/${slug}`
+export const placePath = (slug: string): string => punePlacePath(slug)
 
 /** Every tracker, most recently changed first; `area` (an area key or page slug) keeps those that touch it plus the city-wide rates.
  *  An outage gives [] and the page renders without the block (never fake content). */

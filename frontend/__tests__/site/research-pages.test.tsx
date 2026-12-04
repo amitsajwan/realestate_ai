@@ -110,8 +110,8 @@ describe('Around <project>', () => {
       .map((id) => box.innerHTML.indexOf(`data-testid="${id}"`))
     expect(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]))).toBe(true)
     expect(box.textContent).toContain("from the project's pin")
-    expect(screen.getByRole('link', { name: 'Commute from Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi/commute')
-    expect(screen.getByRole('link', { name: 'All schools in Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi/schools')
+    expect(screen.getByRole('link', { name: 'Commute from Wagholi' })).toHaveAttribute('href', '/pune/wagholi/commute')
+    expect(screen.getByRole('link', { name: 'All schools in Wagholi' })).toHaveAttribute('href', '/pune/wagholi/schools')
     expect(screen.queryByRole('link', { name: 'Rent in Wagholi' })).toBeNull()   // pages.rent is false
     expect(screen.getByRole('link', { name: 'Wagholi elevated road' })).toHaveAttribute('href', '/news/track/wagholi-flyover')
     expect(screen.getAllByRole('link', { name: 'EON IT Park' })[0]).toHaveAttribute('href', '/work-hubs/eon-it-park')
@@ -161,7 +161,7 @@ test('the place page\'s "Living in" strip links only the research pages worth in
   render(<LivingHere research={PLACE} placeName="Wagholi" />)
   const box = screen.getByTestId('living-here')
   expect(within(box).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
-    '/projects/area/wagholi/schools', '/projects/area/wagholi/commute', '/work-hubs/eon-it-park', '/news/track/wagholi-flyover'])
+    '/pune/wagholi/schools', '/pune/wagholi/commute', '/work-hubs/eon-it-park', '/news/track/wagholi-flyover'])
   expect(render(<LivingHere research={{ ...PLACE, blocks: {}, changes: [] }} placeName="Wagholi" />).container.innerHTML).toBe('')
 })
 
@@ -209,7 +209,7 @@ describe('titles, H1s and answers', () => {
 describe('structured data', () => {
   const site = 'https://avasetu.in'
   test('schools are an ItemList of School with name and address', () => {
-    const ld = schoolsJsonLd(site, '/projects/area/wagholi/schools', 'h1', 'Wagholi', SCHOOLS) as { '@type': string; itemListElement: Array<{ item: Record<string, unknown> }> }
+    const ld = schoolsJsonLd(site, '/pune/wagholi/schools', 'h1', 'Wagholi', SCHOOLS) as { '@type': string; itemListElement: Array<{ item: Record<string, unknown> }> }
     expect(ld['@type']).toBe('ItemList')
     expect(ld.itemListElement[1].item).toEqual({ '@type': 'School', name: 'Near School', address: 'Wagholi, Pune 412207' })
     expect(ld.itemListElement[0].item.address).toBe('Wagholi, Pune')
@@ -238,7 +238,7 @@ test('the sitemap lists only the place pages the backend calls ready, and ready 
   const out = researchSitemap([{ place: 'wagholi', kind: 'schools', updated: '2026-11-18' }],
     [{ slug: 'eon', name: 'EON', place: 'kharadi', kind: 'it_park' }, { slug: 'thin', name: 'T', place: 'x', kind: 'it_park', ready: false }])
   expect(out).toEqual([
-    { group: 'area-wagholi', path: '/projects/area/wagholi/schools', date: '2026-11-18' },
+    { group: 'area-wagholi', path: '/pune/wagholi/schools', date: '2026-11-18' },
     { group: 'core', path: '/work-hubs' },
     { group: 'core', path: '/work-hubs/eon', date: undefined },
   ])

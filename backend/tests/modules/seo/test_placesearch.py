@@ -10,13 +10,13 @@ LIVE = [
 
 
 def test_an_area_name_opens_the_area_page():
-    assert placesearch.pick("kharadi", LIVE) == {"path": "/projects/area/kharadi", "label": "New projects in Kharadi", "place": "Kharadi"}
+    assert placesearch.pick("kharadi", LIVE) == {"path": "/pune/kharadi", "label": "New projects in Kharadi", "place": "Kharadi"}
 
 
 def test_a_size_opens_its_live_list_and_a_size_without_one_opens_the_area_page():
     assert placesearch.pick("2 bhk flats in kharadi", LIVE)["path"] == "/projects/area/kharadi/2-bhk"
     assert placesearch.pick("2bhk kharadi", LIVE)["label"] == "2 BHK flats in Kharadi"
-    assert placesearch.pick("4 bhk kharadi", LIVE)["path"] == "/projects/area/kharadi"
+    assert placesearch.pick("4 bhk kharadi", LIVE)["path"] == "/pune/kharadi"
 
 
 def test_top_opens_the_top_list():

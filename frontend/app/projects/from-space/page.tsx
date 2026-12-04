@@ -8,6 +8,7 @@ import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getFromSpace } from '@/lib/site/register'
 import { areaFromSpacePath, getAreasFromSpace } from '@/lib/site/areaFromSpace'
 import { videoPace } from '@/lib/site/fromAbove'
+import { projectPath } from '@/lib/site/paths'
 
 // Every Pune project page that shows its site from space (backend areastats.fromabove), on one page: what no portal shows
 // (owner 2026-11-20: "it can be our selling point, no one does it"). Each card links to the project's own section. A page
@@ -33,7 +34,7 @@ export default async function FromSpacePage() {
     { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Pune projects from space',
       itemListElement: [
         ...areas.map((x) => ({ name: `${x.name}, Pune from space`, url: `${cfg.siteUrl}${areaFromSpacePath(x.slug)}` })),
-        ...items.map((x) => ({ name: `${x.name} from space`, url: `${cfg.siteUrl}/projects/${x.slug}/from-space` })),
+        ...items.map((x) => ({ name: `${x.name} from space`, url: `${cfg.siteUrl}${projectPath(x)}/from-space` })),
       ].map((x, i) => ({ '@type': 'ListItem', position: i + 1, ...x })) },
   ]
   return (
@@ -79,7 +80,7 @@ export default async function FromSpacePage() {
           <ul className="grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3" data-testid="from-space-list">
             {items.map((x) => (
               <li key={x.slug} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                <Link href={`/projects/${x.slug}/from-space`} className="block no-underline">
+                <Link href={`${projectPath(x)}/from-space`} className="block no-underline">
                   <img src={x.picture} alt={`${x.name} from space, ${x.years[1]}`} width={600} height={600} loading="lazy"
                     className="aspect-square h-auto w-full object-cover" />
                   <div className="p-3">

@@ -142,7 +142,7 @@ describe('register project structured data', () => {
     expect(lds.map((x) => x['@type'])).toEqual(['ApartmentComplex', 'BreadcrumbList', 'FAQPage', 'WebPage'])
     const c = byType(lds, 'ApartmentComplex')!
     expect(c.name).toBe('Park Eden')
-    expect(c.url).toBe(`${SITE}/projects/park-eden-phase-i-kharadi`)
+    expect(c.url).toBe(`${SITE}/pune/kharadi/park-eden-phase-i-kharadi`)
     expect(c.alternateName).toEqual(['Park Eden Kharadi Phase 1', 'PARK EDEN PHASE I'])
     expect(c.address).toEqual({ '@type': 'PostalAddress', addressLocality: 'Kharadi, Pune', addressRegion: 'Maharashtra', postalCode: '411014', addressCountry: 'IN' })
     expect(c.geo).toEqual({ '@type': 'GeoCoordinates', latitude: 18.5512, longitude: 73.9442 })
@@ -159,7 +159,7 @@ describe('register project structured data', () => {
         itemOffered: { '@type': 'Apartment', name: 'Homes at Park Eden' } },
     ])
     expect(byType(lds, 'BreadcrumbList')!.itemListElement.map((i: { name: string; item: string }) => [i.name, i.item])).toEqual([
-      ['Home', SITE], ['Projects', `${SITE}/projects`], ['Kharadi', `${SITE}/localities/kharadi`], ['Park Eden', `${SITE}/projects/park-eden-phase-i-kharadi`]])
+      ['Home', SITE], ['Projects', `${SITE}/projects`], ['Kharadi', `${SITE}/pune/kharadi`], ['Park Eden', `${SITE}/pune/kharadi/park-eden-phase-i-kharadi`]])
     expect(byType(lds, 'FAQPage')!.mainEntity[0]).toEqual({ '@type': 'Question', name: 'What is the price of Park Eden?', acceptedAnswer: { '@type': 'Answer', text: 'From ₹1.99 Cr.' } })
     expect(byType(lds, 'WebPage')).toEqual({ '@context': 'https://schema.org', '@type': 'WebPage', url: c.url, name: 'Park Eden', dateModified: '2026-10-24' })
   })

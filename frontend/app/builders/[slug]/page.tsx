@@ -12,6 +12,7 @@ import { fitDescription, fitTitle, readableName, shortCompanyName } from '@/lib/
 import type { BuilderPage } from '@/lib/site/hubs'
 import { getRegisterPlaces, monthYear, placePath, type RegisterPlace } from '@/lib/site/register'
 import BuilderDateMoves from '@/components/site/BuilderDateMoves'
+import { projectPath } from '@/lib/site/paths'
 
 // One page per builder (docs/plan/rank-loop.md R6): every Pune project of the brand (backend areastats/brands.py), else of the
 // MahaRERA promoter, in our register, towers merged, with the date record (docs/plan/project-pages.md, from Housiey).
@@ -103,7 +104,7 @@ export default async function BuilderPageView({ params }: Props) {
   const ld = {
     '@context': 'https://schema.org', '@type': 'Organization', name: b.name, url: `${cfg.siteUrl}/builders/${b.slug}`,
     areaServed: 'Pune',
-    owns: b.projects.slice(0, 50).map((p) => ({ '@type': 'ApartmentComplex', name: p.name, url: `${cfg.siteUrl}/projects/${p.slug}` })),
+    owns: b.projects.slice(0, 50).map((p) => ({ '@type': 'ApartmentComplex', name: p.name, url: `${cfg.siteUrl}${projectPath(p)}` })),
   }
   const active = b.projects.filter((p) => p.active)
   const done = b.projects.filter((p) => !p.active)
@@ -146,7 +147,7 @@ export default async function BuilderPageView({ params }: Props) {
           {moved.length > 0 && (
             <ul className="mt-3 list-none space-y-1 p-0">
               {moved.slice(0, 10).map((p) => (
-                <li key={p.slug}><Link href={`/projects/${p.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link>
+                <li key={p.slug}><Link href={projectPath(p)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link>
                   <span className="ml-2 text-sm text-slate-600">moved {p.months_later} months later{p.completion_now ? `, now ${monthYear(p.completion_now)}` : ''}</span></li>
               ))}
             </ul>
@@ -165,7 +166,7 @@ export default async function BuilderPageView({ params }: Props) {
             <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
               {(list as typeof b.projects).map((p) => (
                 <li key={p.slug}>
-                  <Link href={`/projects/${p.slug}`} className="block h-full min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                  <Link href={projectPath(p)} className="block h-full min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                     <span className="block font-semibold text-[#0f2340]">{p.name}</span>
                     <span className="block text-sm text-slate-600">
                       {[p.area, p.completion_now ? `possession filed ${monthYear(p.completion_now)}` : null,

@@ -22,6 +22,7 @@ import httpx
 from jose import jwt
 
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 log = logging.getLogger(__name__)
 
@@ -114,16 +115,18 @@ async def week_counts(sa: dict, today: date, transport: Optional[httpx.AsyncBase
 
 
 def page_paths(doc: dict) -> List[str]:
-    """Every address a record's page has had: its own, then the ones it was renamed from (`old_slugs`, which answer 308 to it).
-    Google reports a renamed page under both for weeks, so its counts are the sum (docs/plan/one-project-one-page.md 1b)."""
-    slugs = [doc.get("page_slug"), *(doc.get("old_slugs") or [])]
-    return [f"/projects/{s}" for s in dict.fromkeys(x for x in slugs if x)]
+    """Every address a record's page has had: its own, then the ones it was renamed from (`old_slugs`, which answer 308 to it),
+    each under its place (/pune/<place>/<slug>, from 2026-12-04) and at the old /projects/<slug>. Google reports a moved page under
+    both for weeks, so its counts are the sum (docs/plan/one-project-one-page.md 1b, core/paths.py)."""
+    slugs = list(dict.fromkeys(x for x in [doc.get("page_slug"), *(doc.get("old_slugs") or [])] if x))
+    new = [paths.project_path(doc, s) for s in slugs]
+    return list(dict.fromkeys([*new, *(f"{paths.OLD_PROJECT_ROOT}/{s}" for s in slugs)]))
 
 
-def summed(counts: Dict[str, dict], paths: List[str]) -> Optional[dict]:
+def summed(counts: Dict[str, dict], addrs: List[str]) -> Optional[dict]:
     """One page's counts over its addresses: impressions and clicks added, the position weighted by impressions. None when no
     address has a row."""
-    rows = [counts[p] for p in paths if counts.get(p)]
+    rows = [counts[p] for p in addrs if counts.get(p)]
     if not rows:
         return None
     if len(rows) == 1:
@@ -158,14 +161,14 @@ async def refresh(store: Store, now: datetime, transport: Optional[httpx.AsyncBa
     weeks = await week_counts(sa, now.date(), transport)
     updated = 0
     for d in await store.all_projects():
-        paths = page_paths(d)
-        c = summed(counts, paths)
+        addrs = page_paths(d)
+        c = summed(counts, addrs)
         if c or d.get("gsc_impressions"):
             c = c or {"impressions": 0, "clicks": 0, "position": None}
             hist = (list(d.get("gsc_history") or []) + [{"at": now, "impressions": c["impressions"]}])[-HISTORY:]
             fresh = {}
             if weeks:
-                fresh = {"gsc_week": _plain(summed(weeks[0], paths)), "gsc_week_before": _plain(summed(weeks[1], paths))}
+                fresh = {"gsc_week": _plain(summed(weeks[0], addrs)), "gsc_week_before": _plain(summed(weeks[1], addrs))}
             await store.set_project(d["_id"], gsc_impressions=c["impressions"], gsc_clicks=c["clicks"], gsc_position=c.get("position"),
                                     gsc_read_at=now, gsc_history=hist, gsc_impressions_prev=_previous(hist, now), **fresh)
             updated += 1

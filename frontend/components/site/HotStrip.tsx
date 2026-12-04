@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { getListedSlugs, getSpotlight, linkListed, type SpotlightProject } from '@/lib/site/hubs'
 import HotStripStepper from './HotStripStepper'
+import { projectPath } from '@/lib/site/paths'
 
 /** The hot projects banner under the header of every public page (backend areastats/spotlight.py; picked in Studio > Admin).
  *  Server-rendered plain links, so Google reads them as internal links into the hottest project pages (that is how those pages
@@ -37,7 +38,7 @@ export function HotStripView({ items, areaName }: { items: SpotlightProject[]; a
     <ul className="hot-strip-row flex shrink-0 list-none items-center gap-6 p-0 pr-6" aria-hidden={copy || undefined}>
       {items.map((p) => { const [lead, rest] = factParts(p); return (
         <li key={p.slug} className="whitespace-nowrap">
-          <Link href={`/projects/${p.slug}`} tabIndex={copy ? -1 : undefined} data-testid={copy ? undefined : 'hot-strip-link'}
+          <Link href={projectPath(p)} tabIndex={copy ? -1 : undefined} data-testid={copy ? undefined : 'hot-strip-link'}
             className="hot-strip-link inline-flex min-h-[40px] items-center gap-1 text-sm text-white no-underline hover:underline focus-visible:underline">
             <span className="hot-strip-line"><span className="font-semibold">{p.name}</span>
               {p.area && p.area !== areaName && <span className="text-white/70"> · {p.area}</span>}</span>

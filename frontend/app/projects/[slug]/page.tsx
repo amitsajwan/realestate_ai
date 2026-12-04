@@ -39,6 +39,7 @@ import { getProfile } from '@/lib/site/profile'
 import ProjectProfile from '@/components/site/ProjectProfile'
 import type { CatalogProject } from '@/lib/site/types'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 // ISR: each project page is rendered on its first visit and kept for an hour (nothing here reads cookies or headers)
 export const revalidate = 3600
@@ -58,7 +59,7 @@ const RETIRED: Record<string, string> = {
   'amco-equa': '/projects/equa-wagholi',
   'anshul-medora': '/projects/anshul-medora-c-building-wagholi',
   'triaa-kosmic-kourtyard': '/projects/kosmic-kourtyard-phase-2-wagholi',
-  'rohan-abhilasha': '/projects/area/wagholi',
+  'rohan-abhilasha': '/pune/wagholi',
 }
 
 async function load(params: Props['params']): Promise<CatalogProject | null> {
@@ -94,7 +95,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const meta = pageMetadata(getMarketingConfig(), {
     title: registerTitle(r, price),
     description: registerDescription(r, price),
-    path: `/projects/${r.slug}`,
+    path: projectPath(r),
     ...(photo ? { image: { path: photo.url, width: photo.width as number, height: photo.height as number, alt: photo.alt } } : {}),
   })
   // thin pages stay out of search until filled in; a listed project's page was in search already and stays (owner: never prune)
@@ -135,11 +136,11 @@ export default async function SharedProjectPage({ params }: Props) {
     const listed = (await getCatalog()).find((x) => regnos.has(x.rera_no) && x.agents.length)
     // one redirect to where the project lives, never a chain: a tower's or an old address went to its primary's page and then on
     // to the shared page (docs/plan/one-project-one-page.md 1d)
-    if (listed) permanentRedirect(`/projects/${listed.slug}`)
-    if (r.slug !== slug) permanentRedirect(`/projects/${r.slug}`)
+    if (listed) permanentRedirect(projectPath(listed))
+    if (r.slug !== slug) permanentRedirect(projectPath(r))
     return <RegisterView r={r} />
   }
-  if (p.slug !== slug) permanentRedirect(`/projects/${p.slug}`) // an agent's own slug for the same project
+  if (p.slug !== slug) permanentRedirect(projectPath(p)) // an agent's own slug for the same project
   // an agent-listed project with a register record has the same page as every other project, at its listed address; the
   // partner agent is named on it from their price sheet ("Listed by House Deal"). The catalog layout below is only for a listing
   // whose MahaRERA number the register does not have (or a moment the register cannot be read).
@@ -148,7 +149,7 @@ export default async function SharedProjectPage({ params }: Props) {
   const cfg = getMarketingConfig()
   const main = mainAgent(p)
   const lead = projectLead(p)
-  const url = cfg.siteUrl + '/projects/' + p.slug
+  const url = cfg.siteUrl + projectPath(p)
   const msg = projectWhatsAppMessage(p, url)
   const wa = showDirectContact() ? whatsappLink(lead.phone, msg) : null
   const askNote = lead.slug === main.slug ? `An enquiry here goes to ${main.name}.` : ASK_NOTE
@@ -168,7 +169,7 @@ export default async function SharedProjectPage({ params }: Props) {
     { '@context': 'https://schema.org', '@type': 'FAQPage',
       mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
     breadcrumbJsonLd(cfg.siteUrl, [
-      { name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' }, { name: p.name, path: '/projects/' + p.slug },
+      { name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' }, { name: p.name, path: projectPath(p) },
     ]),
     ...(updated ? [{ '@context': 'https://schema.org', '@type': 'WebPage', url, name: p.name, dateModified: updated }] : []),
   ]
@@ -250,7 +251,7 @@ export default async function SharedProjectPage({ params }: Props) {
           <section aria-labelledby="similar-title">
             <h2 id="similar-title" className="text-xl font-bold">Other projects</h2>
             <ul className="mt-3 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-              {similar.map((x) => <li key={x.slug}><ProjectCard p={x} href={`/projects/${x.slug}`} /></li>)}
+              {similar.map((x) => <li key={x.slug}><ProjectCard p={x} href={projectPath(x)} /></li>)}
             </ul>
           </section>
         )}

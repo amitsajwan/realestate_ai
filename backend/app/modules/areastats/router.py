@@ -60,6 +60,14 @@ async def public_project_page(slug: str, response: Response, db=Depends(get_db))
     return out
 
 
+@public_router.get("/register/addresses")
+async def public_project_addresses(response: Response, db=Depends(get_db)) -> dict:
+    """{slug: "/pune/<place>/<slug>"} for every project page with a place, old slugs included (pages.addresses): the site's proxy
+    reads it every few minutes to move old addresses to new ones."""
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return {"addresses": pages.addresses(await Store(db).shared_projects())}
+
+
 @public_router.get("/register/by-regno/{regno}")
 async def public_project_by_regno(regno: str, db=Depends(get_db)) -> dict:
     out = await pages.page_for(db, regno)

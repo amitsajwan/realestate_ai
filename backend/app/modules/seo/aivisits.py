@@ -24,6 +24,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
 from app.modules.tracking import origin
+from app.core import paths
 
 COLLECTION = "seo_ai_visits"         # {_id: "<day>|<group>|<agent>", day, group, agent, count, kinds: {page kind: n}, paths: {...}}
 KEEP_PATHS = ("answer", "referral")  # groups whose pages we keep
@@ -93,6 +94,8 @@ def classify(ua: Optional[str], referer: Optional[str], utm_source: Optional[str
 def page_kind(path: str) -> str:
     """Which of our page types a path is, for the counts (never the path itself for crawlers)."""
     p = path or "/"
+    if p.startswith(paths.ROOT + "/"):
+        return "area list" if paths.is_place_page(p) else "project"
     for prefix, kind in (("/projects/area/", "area list"), ("/projects/", "project"), ("/localities/", "area guide"),
                          ("/builders/", "builder"), ("/guides/", "guide"), ("/news", "news"), ("/insights", "insight"),
                          ("/2-bhk/", "size"), ("/3-bhk/", "size"), ("/price/", "budget"), ("/agent/", "agent site")):
