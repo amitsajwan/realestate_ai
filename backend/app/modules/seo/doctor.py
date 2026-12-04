@@ -137,11 +137,13 @@ async def pick(store: Store, docs: List[dict], now: datetime, limit: int = PER_D
     pages = [d for d in docs if _served(d) and d.get("cluster_primary") not in hosted and searchable(d)
              and not ((t := _aware(d.get("page_fix_at"))) and now - t < timedelta(days=REST_DAYS))]
     by_path = {_path(d): d for d in pages}
-    rising = set()
+    rising, rising_any = set(), set()
     for p in await store.db.get_collection(DEMAND).find({"rising": True}).to_list(5000):
         for path in (p.get("gsc") or {}).get("pages") or []:
-            if path in by_path and _pos(by_path[path]) > 20:
-                rising.add(path)
+            if path in by_path:
+                rising_any.add(path)
+                if _pos(by_path[path]) > 20:
+                    rising.add(path)
     seen_min = searchconsole.NEAR_MIN_IMPRESSIONS
     groups = [
         ("near page one", [d for d in pages if searchconsole.near_page_one(d.get("gsc_position"), d.get("gsc_impressions"))]),
@@ -153,7 +155,9 @@ async def pick(store: Store, docs: List[dict], now: datetime, limit: int = PER_D
     ]
     out, taken = [], set()
     for reason, group in groups:
-        group.sort(key=lambda d: -int(d.get("gsc_impressions") or 0))
+        # a page whose search is rising goes first within its group (2026-12-04, search-trends-2026-12.md T13: "vj indilife
+        # wakad" 350 -> 1,249 impressions at 9.9): demand that grows is worth more than the same count standing still
+        group.sort(key=lambda d: (_path(d) not in rising_any, -int(d.get("gsc_impressions") or 0)))
         for d in group:
             if d["_id"] not in taken:
                 taken.add(d["_id"])
