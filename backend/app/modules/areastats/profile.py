@@ -188,12 +188,8 @@ def agree(readings: List[dict]) -> List[dict]:
 
 # ---- pictures --------------------------------------------------------------------------------------------------------------
 
-def project_page(url: str, name: str) -> bool:
-    """The builder's page for this project, not its home page or a list: the address's path names the project."""
-    path = re.sub(r"[^a-z0-9]", "", urlparse(url).path.lower())
-    skip = {"the", "by", "and", "of", "at", "in", "pune", "phase", "project", "tower", "wing", "building"}
-    words = [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in skip and not w.isdigit() and len(w) >= 3]
-    return bool(words) and all(w in path for w in words[:2])
+# moved to webfacts (2026-12-04), which follows a builder's home page to the project's page with it
+project_page = webfacts.project_page
 
 
 def _attr(tag: str, name: str) -> str:

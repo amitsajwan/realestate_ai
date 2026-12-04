@@ -452,6 +452,14 @@ def official(link: str, builder_word) -> bool:
     return False
 
 
+def project_page(url: str, name: str) -> bool:
+    """The builder's page for this project, not its home page or a list: the address's path names the project."""
+    path = re.sub(r"[^a-z0-9]", "", urlsplit(url).path.lower())
+    skip = {"the", "by", "and", "of", "at", "in", "pune", "phase", "project", "tower", "wing", "building"}
+    words = [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in skip and not w.isdigit() and len(w) >= 3]
+    return bool(words) and all(w in path for w in words[:2])
+
+
 def builder_word(promoter: str) -> str:
     words = re.findall(r"[A-Za-z0-9]+", promoter or "")
     return words[0].lower() if words else ""
