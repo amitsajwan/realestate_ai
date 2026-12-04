@@ -19,10 +19,12 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, Dict, List, Optional
 
+from app.core import pune_infra
 from app.core.database import get_database
 from app.modules.areastats import owner as areastats_owner
 from app.modules.areastats.enrich import load as enrich_cfg
 from app.modules.engage.config import load as engage_cfg
+from app.modules.newsroom.store import Store as NewsStore
 from app.modules.notifications import notify
 from app.platform import heartbeats
 from app.platform.heartbeats import heartbeat
@@ -60,6 +62,7 @@ async def _watch_rows(db, now: datetime) -> List[dict]:
     from app.modules.areastats import fromabove
     rows.append(health.from_above_row(fromabove.enabled(), await db.get_collection("newsroom_status").find_one({"_id": fromabove.MARK}),
                                       now))
+    rows.append(await _trackers_row(db, now))
     kept = await db.get_collection(COLLECTION).find_one({"_id": "_loops"}) or {}
     rows.append(kept.get("row"))
     beat = (await heartbeats.read_all(db)).get(NAME)
@@ -128,10 +131,34 @@ REPEAT = timedelta(hours=24)          # a problem that lasts is told again once 
 DAILY_HOUR = 9                        # IST
 IST = timezone(timedelta(hours=5, minutes=30))
 # warnings worth a phone alert: each turns into a stop within days (credits run out, reads keep coming back empty)
-ALARM_WARN = frozenset({"google_search", "reading", "from_above"})
+ALARM_WARN = frozenset({"google_search", "reading", "from_above", "trackers"})
 SCREEN = {"screen": "/studio/admin"}
 
 Tell = Callable[[str, str], Awaitable[None]]
+
+
+async def _trackers_row(db, now: datetime) -> dict:
+    """The Trackers row: lines held for the owner too long, big trackers gone quiet, reference facts due a check."""
+    store = NewsStore(db)
+    held, quiet = [], []
+    for st in await store.tracker_states():
+        sug = st.get("suggestion") or {}
+        at = sug.get("at")
+        at = at.replace(tzinfo=timezone.utc) if isinstance(at, datetime) and at.tzinfo is None else at
+        if sug.get("held") and not sug.get("applied_at") and isinstance(at, datetime) and now - at > timedelta(hours=health.HELD_HOURS):
+            held.append(st["_id"])
+    stale = []
+    for slug in ("pune-ring-road", "purandar-airport", "pune-metro-line-3"):
+        ref = pune_infra.get(slug)
+        if ref is None:
+            continue
+        if pune_infra.stale(ref, now.date()):
+            stale.append(slug)
+        latest = (await store.tracker_reports(slug, limit=1) or [{}])[0].get("date")
+        latest = latest.replace(tzinfo=timezone.utc) if isinstance(latest, datetime) and latest.tzinfo is None else latest
+        if not isinstance(latest, datetime) or now - latest > timedelta(days=health.QUIET_DAYS):
+            quiet.append(slug)
+    return health.trackers_row(sorted(held), quiet, stale)
 
 
 def alarms(rows: List[dict]) -> Dict[str, dict]:

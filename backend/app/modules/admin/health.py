@@ -134,6 +134,24 @@ def pictures_row(on: bool, summary: Optional[Dict]) -> Dict:
 FROM_ABOVE_STUCK_DAYS = 2   # stopped this long (Gemini not answering, every Copernicus account spent): red, and the watch tells
 
 
+HELD_HOURS = 48     # a tracker line waiting for the owner longer than this is told
+QUIET_DAYS = 21     # a tracker with reference facts and no new report this long: its searches likely stopped answering
+
+
+def trackers_row(held: List[str], quiet: List[str], stale: List[str]) -> Dict:
+    """Trackers that stopped moving (2026-12-04: Line 3's lines waited a month for the owner, Purandar had no report for 16 days):
+    `held` lines waiting for the owner over HELD_HOURS, `quiet` trackers with reference facts and no report in QUIET_DAYS,
+    `stale` reference facts (core/pune_infra) not checked in 90 days."""
+    label = "Trackers"
+    parts = ([f"waiting for you: {', '.join(held)}"] if held else []) + ([f"no new report in {QUIET_DAYS} days: {', '.join(quiet)}"] if quiet else [])         + ([f"facts to check again: {', '.join(stale)}"] if stale else [])
+    if not parts:
+        return _row("trackers", label, OK, "Every tracker is moving")
+    fix = "; ".join(x for x in ([("Studio > News > Trackers: put the waiting line live or dismiss it") if held else ""]
+                                + [("check the tracker's searches in the newsroom log (google_news: searches failed)") if quiet else ""]
+                                + [("re-read the sources and edit backend/app/core/data/infra/<tracker>.json, then its checked_on") if stale else ""]) if x)
+    return _row("trackers", label, WARN, "; ".join(parts), fix)
+
+
 def from_above_row(on: bool, mark: Optional[Dict], now: datetime) -> Dict:
     """"Site from above" (areastats.fromabove): pages showing, what the last daily pass did, and why it stopped when it did.
     The pass stops rather than publish without Gemini's lines (owner 2026-11-20), so a stop must be seen."""
