@@ -18,6 +18,7 @@ from app.models.user import User
 from app.modules.newsroom.config import load as newsroom_config
 from app.modules.seo import indexnow
 
+from . import allowlist
 from . import log as alog
 from .config import load
 
@@ -45,7 +46,22 @@ async def whoami(request: Request, user: User = Depends(owner_only)) -> dict:
     """Which device's key this is and what it may do: the MCP server's first call, to check its key."""
     name = caller(request)
     scope = next((k.scope for k in load().keys.values() if k.name == name), "owner")
-    return {"name": name, "scope": scope}
+    return {"name": name, "scope": scope, **powers(scope)}
+
+
+NEVER = ("publish anything (posts, reels, news)", "send anything to a person", "delete anything",
+         "change settings, controls, the spotlight or money", "deploy or roll back", "touch login",
+         "see buyers' phone numbers or names", "use Google's Indexing API")
+
+
+def powers(scope: str) -> dict:
+    """What this scope may do, read from the allowlist itself so it cannot drift from what the gate lets through."""
+    reads = sorted({r.action for r in allowlist.RULES if r.tier == "read"})
+    acts = sorted({r.action for r in allowlist.RULES if r.tier == "act"}) if scope in ("act", "owner") else []
+    return {"may_read": reads, "may_change": acts, "never": list(NEVER),
+            "on_the_server_through_gcloud": "server_load and crawler_load read; restart_service only with act scope and "
+                                            "inside the guards (one a service an hour, three a day, never during a deploy)"
+            if acts else "server_load and crawler_load read only"}
 
 
 @router.get("/actions")

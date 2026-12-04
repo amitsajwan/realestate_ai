@@ -177,3 +177,10 @@ async def test_the_key_gets_only_the_health_part_of_the_overview_never_agents_or
         by_owner = (await c.get("/api/v1/admin/overview")).json()
     assert by_key == {"counts": {"leads": 3}, "health": [{"name": "Site", "status": "OK"}]}
     assert "agents" in by_owner
+
+
+def test_whoami_lists_what_a_scope_may_change_from_the_allowlist_itself():
+    from app.modules.assistant.router import powers
+    act, read = powers("act"), powers("read")
+    assert "tracker_set_status" in act["may_change"] and read["may_change"] == []
+    assert "trackers" in read["may_read"] and any("publish" in n for n in act["never"])
