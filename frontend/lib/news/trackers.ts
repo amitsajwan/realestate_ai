@@ -29,6 +29,9 @@ export interface Tracker {
   status: string
   /** The day the status is true from (YYYY-MM-DD) and the publishers it was written from. */
   status_date: string
+  /** The last day the status was known to hold (its own date, the owner's check, or a checked "no change" on new reports):
+   *  what the title and "Status as of" say, so a status that still holds does not look weeks old. */
+  as_of: string
   status_sources: string[]
   next: TrackerNext | null
   means: string
@@ -82,7 +85,7 @@ export function cleanTracker(raw: unknown): Tracker | null {
       return o && typeof o.slug === 'string' && /^[a-z0-9-]+$/.test(o.slug) && str(o.name).trim() ? [{ slug: o.slug, name: str(o.name).trim() }] : []
     }),
     next: nextOf(r.next),
-    stages, stage, status: str(r.status).trim(), status_date: day(r.status_date), status_sources: names(r.status_sources),
+    stages, stage, status: str(r.status).trim(), status_date: day(r.status_date), as_of: day(r.as_of) || day(r.status_date), status_sources: names(r.status_sources),
     means: str(r.means), updated: day(r.updated), report_count: num(r.report_count), newer_reports: num(r.newer_reports),
     latest: report(r.latest),
     history: (Array.isArray(r.history) ? r.history : []).flatMap((h): TrackerStatusRow[] => {

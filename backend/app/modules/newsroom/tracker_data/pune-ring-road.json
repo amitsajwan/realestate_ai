@@ -7,7 +7,7 @@
   "areas": [],
   "places": [],
   "stages": [],
-  "match": {"all": ["ring road"], "any": ["pune|msrdc|pmrda|soratapwadi|varve"], "not": ["inner ring road", "bengaluru|peripheral|delhi|mumbai|hyderabad"]},
+  "match": {"all": ["ring road"], "any": ["pune|msrdc|pmrda|soratapwadi|varve|hinjewadi|hinjawadi|chakan|talegaon|urse|khed|maval|mulshi|haveli|bhor|purandar|wagholi|shirur|solu|kesnand"], "not": ["inner ring road", "bengaluru|peripheral|delhi|mumbai|hyderabad"]},
   "queries": ["Pune ring road MSRDC", "Pune ring road land acquisition"],
   "means": "Ring Road news is mostly money and land so far. Before you count it in a home's location, ask how far the nearest planned entry point is and check the latest stage here.",
   "history": [

@@ -1,5 +1,6 @@
 """Google News RSS search feeds for our areas and corridors, and for each tracker. Nothing is resolved over the network:
 the item url is the news.google.com article link as given in the feed."""
+import logging
 from typing import Iterable, List
 from urllib.parse import quote_plus
 
@@ -15,17 +16,19 @@ BUYER_QUERIES = ["Pune property prices", "Pune housing sales", "Pune real estate
                  "MahaRERA refund Pune", "Pune ready reckoner rate", "Maharashtra stamp duty", "home loan rates",
                  "Pune redevelopment society", "Lohegaon water supply", "Wagholi water supply", "Kharadi traffic"]
 
+log = logging.getLogger(__name__)
+
 
 def build_queries() -> List[str]:
-    """Area and corridor phrases from policy, a few combinations, the buyer searches and every tracker's own searches
-    (tracker_topics.queries), de-duplicated, order kept."""
-    terms: List[str] = []
+    """Every tracker's own searches first (tracker_topics.queries), then the area and corridor phrases from policy, a few
+    combinations and the buyer searches, de-duplicated, order kept. Trackers lead because searches late in a long round come
+    back empty when Google slows us down: Purandar's (71st to 73rd of 83) brought no report from 2026-11-18 to 12-04."""
+    terms: List[str] = list(tracker_topics.queries())
     for words in policy.AREA_KEYWORDS.values():
         terms.extend(words)
     terms.extend(policy.CORRIDOR_KEYWORDS)
     terms.extend(EXTRA_QUERIES)
     terms.extend(BUYER_QUERIES)
-    terms.extend(tracker_topics.queries())
     seen, out = set(), []
     for t in terms:
         key = t.strip().lower()
@@ -79,14 +82,17 @@ class GoogleNewsSource:
         self.queries = list(queries) if queries is not None else build_queries()
 
     async def fetch(self, get: Fetcher) -> List[RawItem]:
-        seen, out = set(), []
+        seen, out, failed = set(), [], []
         for q in self.queries:
             try:
                 body = await get(feed_url(q))
             except Exception:
+                failed.append(q)
                 continue
             for it in parse_google_feed(body or ""):
                 if it.id not in seen:
                     seen.add(it.id)
                     out.append(it)
+        if failed:   # said, not swallowed: a search that keeps failing starves the tracker that relies on it
+            log.warning("google_news: %d of %d searches failed this round (first: %s)", len(failed), len(self.queries), failed[0])
         return out

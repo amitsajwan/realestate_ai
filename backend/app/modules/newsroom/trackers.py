@@ -237,6 +237,18 @@ def _faq(defn: dict) -> List[dict]:
             if isinstance(f, dict) and f.get("q") and f.get("a")]
 
 
+def as_of(status_day: str, state: Optional[dict]) -> str:
+    """The day the status was last known to hold: its own date, the owner's last check, or the last day the model read the new
+    reports and found nothing changed (a checked "no change"). The page title carries it, so a status that still holds does not
+    look weeks old beside news sites. Worked out on each read: nothing is written."""
+    s = state or {}
+    sug = s.get("suggestion") or {}
+    days = [status_day, _day(_utc(s.get("checked_at")))]
+    if sug.get("ok") and sug.get("changed") is False:
+        days.append(_day(_utc(sug.get("at"))))
+    return max(d for d in days if d)
+
+
 def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = True) -> dict:
     """The public shape of one tracker. `full` adds the history and the timeline the tracker page shows."""
     hist = history(defn, state)
@@ -258,6 +270,7 @@ def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = Tr
         "report_count": sum(1 + len(g["also"]) for g in tl), "newer_reports": len(newer),
         "latest": tl[0] if tl else None,
         "checked_at": _day(_utc((state or {}).get("checked_at"))) or None,
+        "as_of": as_of(status_day, state),
     }
     if full:
         out["history"] = [{"date": _day(h.get("date")), "stage": _stage(defn, h.get("stage")), "status": pr.one_line(h["status"]),
@@ -392,7 +405,10 @@ async def suggest_due(store: Store, llm, now: datetime) -> int:
         return 0
     states = {d["_id"]: d for d in await store.tracker_states()}
     made = asked = 0
-    for slug, defn in definitions().items():
+    # the tracker asked longest ago goes first: in file order the busy early ones (home-loan-rates, hcmtr) took every turn
+    order = sorted(definitions().items(), key=lambda kv: _utc(((states.get(kv[0]) or {}).get("suggestion") or {}).get("at"))
+                   or datetime.min.replace(tzinfo=timezone.utc))
+    for slug, defn in order:
         if asked >= SUGGEST_PER_RUN:
             break
         state = states.get(slug)
@@ -419,11 +435,16 @@ _OPEN_CLAIM = re.compile(r"\b(open\w*|inaugurat\w*|running|runs|start(s|ed)?\s+o
 
 def needs_owner(defn: dict, state: Optional[dict], suggestion: dict) -> Optional[str]:
     """Why a checked suggestion still waits for the owner, or None when it may go live by itself: a move to the tracker's last
-    stage ('Open'), or a line that says it opened, was inaugurated, runs or started operations."""
+    stage ('Open'), or a line that says it opened, was inaugurated, runs or started operations while the tracker is not at its
+    last stage yet. Once the owner has put it at 'Open', "19 of 23 stations open" is the news, not a claim to hold: Line 3's lines
+    all waited from 2026-11-04 to 12-04 for saying "open"."""
     stages = defn.get("stages") or []
     last = len(stages) - 1
-    if stages and suggestion.get("stage") == last and current_stage(defn, history(defn, state)) != last:
+    at_last = bool(stages) and current_stage(defn, history(defn, state)) == last
+    if stages and suggestion.get("stage") == last and not at_last:
         return f"moves it to the last stage ({stages[last]})"
+    if at_last and suggestion.get("stage") in (last, None):
+        return None
     m = _OPEN_CLAIM.search(str(suggestion.get("status") or ""))
     if m:
         return f"says '{m.group(0)}'"

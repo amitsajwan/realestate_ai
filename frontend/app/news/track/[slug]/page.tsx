@@ -27,8 +27,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = res.tracker
   // people search "<thing> status": the title says it with today's date, the description is the status itself
   return pageMetadata(getMarketingConfig(), {
-    title: `${TRACKER_TEXT.h1(t.name)} (${trackerDate(t.status_date)})`,
-    description: `${clipWords(t.status, 140)} (as of ${trackerDate(t.status_date)})`,
+    title: `${TRACKER_TEXT.h1(t.name)} (${trackerDate(t.as_of)})`,
+    description: `${clipWords(t.status, 140)} (as of ${trackerDate(t.as_of)})`,
     path: trackerPath(t.slug),
   })
 }
@@ -43,9 +43,9 @@ export default async function TrackerRoute({ params }: Props) {
     <MarketingShell>
       {res.ok ? (
         <>
-          {/* dateModified is the day the status line is true from: a new report alone does not change what the page says */}
+          {/* dateModified is the last day the status was known to hold: a new report alone does not change it, a check does */}
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(articleJsonLd(cfg, {
-            title: TRACKER_TEXT.h1(res.tracker.name), summary: res.tracker.status, path: trackerPath(res.tracker.slug), updated: res.tracker.status_date,
+            title: TRACKER_TEXT.h1(res.tracker.name), summary: res.tracker.status, path: trackerPath(res.tracker.slug), updated: res.tracker.as_of,
           })) }} />
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbJsonLd(cfg.siteUrl, [
             { name: 'Home', path: '/' }, { name: 'News', path: '/news' }, { name: TRACKER_TEXT.all, path: TRACKERS_PATH },

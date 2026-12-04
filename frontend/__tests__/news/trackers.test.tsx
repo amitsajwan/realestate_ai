@@ -70,3 +70,11 @@ it('a tracker without places, a next date or questions shows none of those block
   expect(trackerFaqJsonLd(t)).toBeNull()
   expect(trackerFaqJsonLd(tracker())).toMatchObject({ '@type': 'FAQPage', mainEntity: [{ name: 'When will Purandar airport open?' }] })
 })
+
+test('the status shows the last day it was known to hold, and falls back to its own date', () => {
+  expect(cleanTracker(RAW)!.as_of).toBe('2026-10-23')
+  const checked = cleanTracker({ ...RAW, as_of: '2026-12-04' })!
+  expect(checked.as_of).toBe('2026-12-04')
+  render(<TrackerPage t={checked} />)
+  expect(screen.getAllByText(trackerDate('2026-12-04')).length).toBeGreaterThan(0)
+})

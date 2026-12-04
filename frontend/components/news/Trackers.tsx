@@ -47,7 +47,7 @@ export function TrackerCard({ t }: { t: Tracker }) {
       <div className="mt-3"><StageBar stages={t.stages} stage={t.stage} /></div>
       <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-slate-800">{t.status}</p>
       <p className="mt-auto pt-3 text-xs font-medium text-slate-600">
-        {TRACKER_TEXT.statusAsOf} <time dateTime={t.status_date}>{trackerDate(t.status_date)}</time>
+        {TRACKER_TEXT.statusAsOf} <time dateTime={t.as_of}>{trackerDate(t.as_of)}</time>
         {t.report_count > 0 && <> &middot; {TRACKER_TEXT.reports(t.report_count)}</>}
         {t.newer_reports > 0 && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900">New report</span>}
       </p>
@@ -81,11 +81,11 @@ export function TrackerPage({ t }: { t: Tracker }) {
       <p className="mt-2 text-xs font-medium text-slate-600" data-testid="tracker-updated">{TRACKER_TEXT.updated(trackerDate(t.updated || t.status_date))}</p>
 
       <section aria-labelledby="now-h" className="mt-7 rounded-3xl bg-[#0f2340] p-5 text-white sm:p-7">
-        <h2 id="now-h" className="text-xs font-bold uppercase tracking-[0.14em] text-[#f6d58a]">{TRACKER_TEXT.whereItStands(trackerDate(t.status_date))}</h2>
+        <h2 id="now-h" className="text-xs font-bold uppercase tracking-[0.14em] text-[#f6d58a]">{TRACKER_TEXT.whereItStands(trackerDate(t.as_of))}</h2>
         {t.stage !== null && <div className="mt-3"><StageBar stages={t.stages} stage={t.stage} tone="dark" /></div>}
         <p className="mt-4 text-lg font-semibold leading-relaxed sm:text-xl" data-testid="tracker-status">{t.status}</p>
         <p className="mt-3 text-sm text-white/75">
-          {TRACKER_TEXT.statusAsOf} <time dateTime={t.status_date}>{trackerDate(t.status_date)}</time>
+          {TRACKER_TEXT.statusAsOf} <time dateTime={t.as_of}>{trackerDate(t.as_of)}</time>
           {t.status_sources.length > 0 && <> &middot; {TRACKER_TEXT.sources} {t.status_sources.join(', ')}</>}
         </p>
         {t.next && (
