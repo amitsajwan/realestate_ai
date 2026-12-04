@@ -18,6 +18,15 @@
 			lb_try_interval 500ms
 		}
 	}
+	# A robot that runs our pages' scripts (OAI-SearchBot does) also fetches the background prefetch of every link on the page:
+	# each one a full server render that no search index keeps. On 2026-12-04 these held the site's CPU at 100% for hours. A
+	# robot gets the pages themselves; its prefetches get a short 403 (a person's browser never names itself a bot).
+	@robot_prefetch {
+		expression {http.request.header.User-Agent}.matches('(?i)bot|crawler|spider|externalagent') && ({http.request.header.RSC} != '' || {http.request.header.Next-Router-Prefetch} != '')
+	}
+	handle @robot_prefetch {
+		respond "Prefetches are not for robots." 403
+	}
 	# Crawlers walking /projects?compare=a,b,c try endless combinations, and each one renders the whole project register:
 	# on 2026-11-29 a handful at a time held the site's CPU at 100% and every page timed out. Compare views are for
 	# people, and these crawlers pose as browsers and send our own pages as Referer, so a compare view is served only to

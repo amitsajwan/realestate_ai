@@ -1,4 +1,4 @@
-import robots, { CRAWL_TRAPS, PRIVATE_PATHS } from '@/app/robots'
+import robots, { CRAWL_TRAPS, PRIVATE_PATHS, TRAINING_ONLY } from '@/app/robots'
 
 // robots.txt rules match by prefix: '/register' also shuts '/registered-...', so a new private path must never be the start of a
 // page buyers and Google should reach. Every public page family, with a real-looking path each.
@@ -34,6 +34,18 @@ describe('robots.txt never shuts a public page', () => {
     expect(shut('/compare?projects=a%2Cb')).toBe(true)
     expect(PUBLIC.filter(shut)).toEqual([])
     expect(shut('/projects?bhk=2')).toBe(false)
+  })
+
+  it('shuts the training-only crawlers out and leaves every AI search and answer fetcher open', () => {
+    const r = robots()
+    const rules = Array.isArray(r.rules) ? r.rules : [r.rules]
+    expect(rules).toContainEqual({ userAgent: TRAINING_ONLY, disallow: '/' })
+    expect(TRAINING_ONLY).toEqual(expect.arrayContaining(['GPTBot', 'ClaudeBot', 'meta-externalagent', 'CCBot']))
+    const named = rules.flatMap((rule) => [rule.userAgent].flat()).map((ua) => String(ua).toLowerCase())
+    for (const fetcher of ['oai-searchbot', 'chatgpt-user', 'perplexitybot', 'perplexity-user', 'claude-searchbot', 'claude-user',
+      'bingbot', 'googlebot', 'google-extended']) {
+      expect(named).not.toContain(fetcher)
+    }
   })
 
   it('has no Host line, which Google ignores and Search Console flags (the canonical tags name the domain)', () => {
