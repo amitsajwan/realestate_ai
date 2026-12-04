@@ -15,6 +15,8 @@ from typing import Optional
 
 from app.modules.newsroom.store import Store
 from app.core import paths
+# the title hold lives in core (areastats waits for the same date); its names stay importable from here
+from app.core.seo_hold import HOLD_UNTIL, on_hold  # noqa: F401
 
 ACTIONS = "seo_actions"
 REST_DAYS = 28                   # a page gets one fix per window, so a position move can be put down to one change
@@ -22,15 +24,6 @@ REST_DAYS = 28                   # a page gets one fix per window, so a position
 FIELD = {"title": "search_name", "description": "seo_description", "rival": "seo_description", "name": "market_name"}
 
 
-# No new title or description fixes until then: after the site-wide drop of 2026-10-26 Google should see a still site while
-# the thin pages leave search (seo-system.md section 11). Measuring and undoing earlier fixes go on. Moved from 11-17 on 2026-11-07:
-# no fix had earned its keep (185 titles measured: median gain 0; link slot -0.2; refresh -1.05), so read them again first.
-HOLD_UNTIL = datetime(2026, 12, 15, tzinfo=timezone.utc)
-
-
-def on_hold(now: datetime) -> bool:
-    """True while new fixes wait (HOLD_UNTIL)."""
-    return now < HOLD_UNTIL
 
 
 def numbers(doc: dict) -> dict:
