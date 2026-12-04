@@ -25,7 +25,8 @@ export default function LivingHere({ research, placeName }: { research: PlaceRes
   }
   const hubs = (b.jobs?.hubs ?? []).filter((h) => h.hub_slug)
   const changes = (research.changes ?? []).slice(0, 4)
-  if (!cards.length && !hubs.length && !changes.length) return null
+  const air = b.air?.pm25 ? b.air : null
+  if (!cards.length && !hubs.length && !changes.length && !air) return null
   return (
     <section aria-labelledby="living-title" className="mt-10" data-testid="living-here">
       <h2 id="living-title" className="text-2xl font-bold text-slate-900">Living in {placeName}</h2>
@@ -50,6 +51,12 @@ export default function LivingHere({ research, placeName }: { research: PlaceRes
               <Link href={hubPath(h.hub_slug as string)} className="font-semibold text-[#0f2340] underline underline-offset-2">{h.hub}</Link> ({kmText(h.km)})
             </React.Fragment>
           ))}
+        </p>
+      )}
+      {air && air.pm25 && (
+        <p className="mt-2 text-slate-800" data-testid="living-air">
+          Air in {monthLabel(air.month)}: fine particles (PM2.5) averaged {air.pm25.mean} µg/m³ at the {air.station} station
+          ({kmText(air.km)} away), against India&apos;s 24-hour standard of {air.pm25.standard_24h}.
         </p>
       )}
       {changes.length > 0 && (

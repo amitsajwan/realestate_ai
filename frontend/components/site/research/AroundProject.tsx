@@ -2,7 +2,7 @@ import React from 'react'
 import { researchPath } from '@/lib/site/research'
 import type { PlaceResearch, ProjectResearch } from '@/lib/site/research'
 import { measuredFrom } from '@/lib/site/researchPages'
-import { BeingBuilt, ChangesList, CommuteTable, RentTable, SchoolsList, WorkNearby } from './ResearchBlocks'
+import { AirNearby, BeingBuilt, ChangesList, CommuteTable, RentTable, SchoolsList, WorkNearby } from './ResearchBlocks'
 
 /** "Around <project>" after Location on a project page (docs/plan/pune-intelligence.md C): commute, what is changing nearby,
  *  being built, schools, asked rent, work nearby, in that order, each only when the backend measured it. Distances and drive
@@ -14,7 +14,7 @@ export default function AroundProject({ research, name, placeName, pages = null 
   if (!research) return null
   const b = research.blocks ?? {}
   const changes = research.changes ?? []
-  const any = !!(b.commute?.rows?.length || changes.length || b.being_built?.projects || b.schools?.schools?.length || b.rent?.rows?.length || b.jobs?.hubs?.length)
+  const any = !!(b.commute?.rows?.length || changes.length || b.being_built?.projects || b.schools?.schools?.length || b.rent?.rows?.length || b.jobs?.hubs?.length || b.air?.pm25)
   if (!any) return null
   const from = measuredFrom(research.pinned, placeName)
   const more = (kind: 'schools' | 'commute' | 'rent', label: string) => (pages?.[kind] ? { href: researchPath(research.place, kind), label } : null)
@@ -29,6 +29,7 @@ export default function AroundProject({ research, name, placeName, pages = null 
         <SchoolsList b={b.schools} from={from} more={more('schools', `All schools in ${placeName}`)} />
         <RentTable b={b.rent} more={more('rent', `Rent in ${placeName}`)} />
         <WorkNearby b={b.jobs} />
+        <AirNearby b={b.air} />
       </div>
     </section>
   )

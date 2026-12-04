@@ -104,6 +104,19 @@ export interface JobsBlock extends BlockBase {
   hubs: Array<{ hub: string; hub_slug?: string; km: number; companies: string[]; companies_count?: number }>
 }
 
+/** Air quality (backend neighbourhood/researchers/air.py): the nearest official station within 5 km and its last full month,
+ *  in µg/m³, with India's 24-hour standard beside each figure (CPCB NAAQS). */
+export interface AirReading { mean: number; days: number; standard_24h: number }
+export interface AirBlock extends BlockBase {
+  station: string
+  provider?: string
+  km: number
+  month: string // YYYY-MM
+  url?: string
+  pm25?: AirReading
+  pm10?: AirReading
+}
+
 /** A tracker (/news/track/<slug>) that touches the place: roads, metro, rules being built or changing. */
 export interface ChangeLine {
   slug: string
@@ -120,6 +133,7 @@ export interface ResearchBlocks {
   profile?: ProfileBlock
   being_built?: BeingBuiltBlock
   jobs?: JobsBlock
+  air?: AirBlock
 }
 
 export interface PlaceResearch {

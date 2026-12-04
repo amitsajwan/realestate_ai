@@ -39,6 +39,7 @@ class Config:
     school_details_per_run: int = 100   # CBSE (SARAS) details pages read in one run, for each school's pincode
     rent_searches_per_run: int = 10     # Serper searches the rent researcher may spend in one loop cycle
     serper_key: str = ""
+    openaq_key: str = ""                # air quality (researchers/air.py): off until set
 
 
 def load() -> Config:
@@ -51,4 +52,5 @@ def load() -> Config:
                   school_geocodes_per_run=_int("NEIGHBOURHOOD_SCHOOL_GEOCODES_PER_RUN", 300),
                   school_details_per_run=_int("NEIGHBOURHOOD_SCHOOL_DETAILS_PER_RUN", 100),
                   rent_searches_per_run=_int("NEIGHBOURHOOD_RENT_SEARCHES_PER_RUN", 10),
-                  serper_key=(os.environ.get("SERPER_API_KEY") or "").strip())
+                  serper_key=(os.environ.get("SERPER_API_KEY") or "").strip(),
+                  openaq_key=(os.environ.get("OPENAQ_API_KEY") or "").strip())

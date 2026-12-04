@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { trackerPath } from '@/lib/news/trackers'
 import { longDay, monthYear } from '@/lib/site/register'
 import { hubPath } from '@/lib/site/research'
-import type { BeingBuiltBlock, ChangeLine, CommuteBlock, JobsBlock, RentBlock, SchoolsBlock, Source } from '@/lib/site/research'
+import type { AirBlock, BeingBuiltBlock, ChangeLine, CommuteBlock, JobsBlock, RentBlock, SchoolsBlock, Source } from '@/lib/site/research'
 import { boardLabel, boardsOf, kmText, minutes, monthLabel, rentListings, rupees, uniqueSources } from '@/lib/site/researchPages'
 import { projectPath } from '@/lib/site/paths'
 
@@ -200,6 +200,35 @@ export function WorkNearby({ b }: { b?: JobsBlock }) {
         })}
       </ul>
       <SmallPrint sources={b.sources} updated={b.updated} note="Companies from each hub's own tenant list; straight-line distance." />
+    </section>
+  )
+}
+
+/** The month's air at the nearest official station: the figure and India's 24-hour standard beside it, never a word of ours
+ *  ("clean", "polluted"). Hidden when no station is within 5 km or the month had too few readings (backend air.py). */
+export function AirNearby({ b }: { b?: AirBlock }) {
+  if (!b?.station || !b.pm25) return null
+  const row = (label: string, r?: AirBlock['pm25']) => r && (
+    <li className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="font-semibold text-slate-900">{label}</span>
+        <span className="whitespace-nowrap font-semibold text-slate-900">{r.mean} µg/m³</span>
+      </span>
+      <span className="mt-1 block text-slate-700">Average of {r.days} days. India&apos;s 24-hour standard: {r.standard_24h} µg/m³.</span>
+    </li>
+  )
+  return (
+    <section aria-labelledby="air-title" data-testid="research-air">
+      <Head id="air-title" title={`Air in ${monthLabel(b.month)}`} />
+      <p className="mt-1 text-sm text-slate-700">
+        At the {b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2">{b.station}</a> : b.station} monitoring
+        station{b.provider ? ` (${b.provider})` : ''}, {kmText(b.km)} away.
+      </p>
+      <ul className="mt-2 grid list-none gap-2 p-0 sm:grid-cols-2">
+        {row('Fine particles (PM2.5)', b.pm25)}
+        {row('Coarse particles (PM10)', b.pm10)}
+      </ul>
+      <SmallPrint sources={b.sources} updated={b.updated} note="A month's average at one station; a street can differ. Standards: CPCB, National Ambient Air Quality Standards." />
     </section>
   )
 }
