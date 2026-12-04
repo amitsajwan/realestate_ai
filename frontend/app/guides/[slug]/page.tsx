@@ -14,7 +14,7 @@ import { areaOgImage, readAreaPictures } from '@/components/localities/areaPictu
 import { getLocality } from '@/lib/marketing/localities'
 import { AREA_GUIDES } from '@/lib/site/areaGuide'
 
-export const revalidate = 60
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
 /** Each page is made on its first visit and then kept, remade in the background at most once per `revalidate`. Without this
  *  (an empty list) a page with a [segment] is rendered on every visit and sent `no-store` (Next 16, generateStaticParams). */

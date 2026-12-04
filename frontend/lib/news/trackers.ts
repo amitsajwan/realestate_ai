@@ -104,11 +104,11 @@ function nextOf(raw: unknown): TrackerNext | null {
   return o && typeof o.date === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(o.date) && str(o.what).trim() ? { date: o.date, what: str(o.what).trim() } : null
 }
 
-async function getJson(path: string): Promise<{ status: number; body: unknown } | null> {
+async function getJson(path: string, keep = 60): Promise<{ status: number; body: unknown } | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 4000)
   try {
-    const res = await fetch(`${serverApiBase()}/api/v1/public/trackers${path}`, { headers: { Accept: 'application/json' }, next: { revalidate: 60 }, signal: ctrl.signal })
+    const res = await fetch(`${serverApiBase()}/api/v1/public/trackers${path}`, { headers: { Accept: 'application/json' }, next: { revalidate: keep }, signal: ctrl.signal })
     return { status: res.status, body: res.ok ? await res.json() : null }
   } catch {
     return null
@@ -124,9 +124,11 @@ export const placePath = (slug: string): string => punePlacePath(slug)
 
 /** Every tracker, most recently changed first; `area` (an area key or page slug) keeps those that touch it plus the city-wide rates.
  *  An outage gives [] and the page renders without the block (never fake content). */
-export async function fetchTrackers(area?: string): Promise<Tracker[]> {
+/** `keep`: how long the read lasts; an area guide passes its own window (lib/site/api KEEP_S), so its tracker strip does not
+ *  have the whole guide remade every minute. */
+export async function fetchTrackers(area?: string, keep = 60): Promise<Tracker[]> {
   if (fixturesForced()) return []
-  const res = await getJson(area ? `?area=${encodeURIComponent(area)}` : '')
+  const res = await getJson(area ? `?area=${encodeURIComponent(area)}` : '', keep)
   if (!res || res.status >= 400) { await dontCacheThisRender(); return [] }
   return (Array.isArray(res.body) ? res.body : []).flatMap((t) => { const x = cleanTracker(t); return x ? [x] : [] })
 }

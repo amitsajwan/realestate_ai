@@ -5,7 +5,7 @@
  * section, /localities/<slug>/from-space as a page of its own with the video first (the one the video sitemap names), and
  * /projects/from-space lists every area with one. Pictures stored for another area, or fewer than three years: nothing.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 import { shortMonth, type FromAboveFrame, type FromAboveSeason, type FromAboveVideo } from '@/lib/site/fromAbove'
 import { esriPastFrom, type EsriPast } from '@/lib/site/esriPast'
 
@@ -101,7 +101,7 @@ async function fetchJson(path: string): Promise<unknown> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 5000)
   try {
-    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: 600 }, signal: ctrl.signal })
+    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal })
     return res.ok ? await res.json() : null
   } catch {
     return null

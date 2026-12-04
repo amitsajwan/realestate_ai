@@ -9,6 +9,7 @@ jest.mock('@/lib/site/api', () => ({
   getCatalog: (locality?: string) => mockCatalog(locality),
   getLocalityListings: (locality: string) => mockListings(locality),
   fixturesForced: () => false,
+  KEEP_S: 86400,
   serverApiBase: () => 'http://api',
 }))
 jest.mock('@/components/marketing/MarketingShell', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
@@ -63,13 +64,13 @@ beforeEach(() => {
 })
 
 describe('area feed data', () => {
-  it('asks for this area by key, revalidated like the other public data', async () => {
+  it('asks for this area by key, kept a day like the page, remade by the rebuild loop on a change', async () => {
     routes({ '/public/posts': { status: 200, body: POSTS }, '/public/news': { status: 200, body: NEWS } })
     await getAreaPosts(KESHAV, 6)
     await getAreaNews(KESHAV, 5)
     expect(mockFetch.mock.calls[0][0]).toBe('http://api/api/v1/public/posts?limit=6&area=keshav_nagar')
     expect(mockFetch.mock.calls[1][0]).toBe('http://api/api/v1/public/news?limit=5&area=keshav_nagar')
-    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 30 } })
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 86400 } })
   })
 
   it('keeps only posts tagged with this area that have a valid slug; unknown fields are ignored', async () => {

@@ -12,7 +12,7 @@
  * cache; a list read comes back empty on any failure.
  */
 import { dontCacheThisRender } from './noCacheOnError'
-import { serverApiBase } from './api'
+import { KEEP_S, serverApiBase } from './api'
 import { placePath } from './paths'
 
 export interface Source {
@@ -181,11 +181,12 @@ export interface ResearchPageRow {
 export type ResearchRead<T> = { ok: true; data: T | null } | { ok: false }
 
 const SLUG = /^[a-z0-9-]{1,80}$/
-const REVALIDATE = 3600   // research changes at most daily; an hour keeps a page in step without a read per visit
-/** A page made of the research (an area's /schools, /commute, /rent; a hub page) reads it at most this old, so a page that was
- *  "not found" before its research ran turns found within minutes. Not no-store: a kept (ISR) page may not turn dynamic at
- *  runtime (2026-11-28: unstable_noStore on a not-found answered 500, "Page changed from static to dynamic"). */
-export const PAGE_REVALIDATE = 300
+const REVALIDATE = KEEP_S   // research changes at most daily; a changed page is remade by the rebuild loop (lib/site/api KEEP_S)
+/** A page made of the research (an area's /schools, /commute, /rent; a hub page) reads it at most this old. A page that was "not
+ *  found" before its research ran turns found when it enters the sitemap: the rebuild loop remakes every page that enters it
+ *  (2026-12-04; until then 300 s, so a 404 kept from before the first run cleared within minutes). Not no-store: a kept (ISR)
+ *  page may not turn dynamic at runtime (2026-11-28: unstable_noStore on a not-found answered 500). */
+export const PAGE_REVALIDATE = KEEP_S
 
 async function getJson(path: string, fresh = false): Promise<{ status: number; body: unknown } | null> {
   const ctrl = new AbortController()

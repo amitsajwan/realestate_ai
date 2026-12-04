@@ -17,7 +17,7 @@ import { projectPath } from '@/lib/site/paths'
 // page where the video is the main thing (owner 2026-11-20: "what we need from google so it picks quickly"). The project page
 // keeps its section; the video sitemap points here. Made by the backend's daily pass (areastats/fromabove.py).
 
-export const revalidate = 3600
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []

@@ -11,7 +11,10 @@ exec >>"$LOG" 2>&1
 echo "$(date -u +%FT%TZ) nightly restart: start"
 . ./rolling.sh
 failed=""
-for svc in backend frontend studio; do
+# Not the site (frontend): since 2026-12-04 its pages are kept as long as its container lives and remade only when they change
+# (backend seo/rebuild.py), so a nightly fresh container would start every page cold. Its memory limit restarts it if it ever
+# grows (docker-compose.yml mem_limit). The backend and Studio still restart here until their memory has been watched a week.
+for svc in backend studio; do
   swap "$svc" || failed="$failed $svc"
 done
 for svc in conversations newsroom media embedder; do

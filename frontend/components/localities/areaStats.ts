@@ -3,7 +3,7 @@
  * Server-side, revalidated like the other public data in lib/site/api.ts. Anything unexpected (outage, 404, 0 projects, a
  * malformed body) gives null and the page simply leaves the section out: it must never break or show an error.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 import type { FacetLink } from '@/lib/site/facets'
 import { placePath, type RegisterPlace } from '@/lib/site/register'
 import { projectSlugOf } from '@/lib/site/paths'
@@ -94,7 +94,7 @@ export async function getAreaStats(slug: string): Promise<AreaStats | null> {
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/' + encodeURIComponent(slug) + '/stats', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 30 },
+      next: { revalidate: KEEP_S },
       signal: ctrl.signal,
     })
     if (!res.ok) return null
@@ -144,7 +144,7 @@ export async function getCityStats(): Promise<CityStats | null> {
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/stats', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 300 },
+      next: { revalidate: KEEP_S },
       signal: AbortSignal.timeout(8000),
     })
     const city = res.ok ? cleanCityStats(await res.json()) : null

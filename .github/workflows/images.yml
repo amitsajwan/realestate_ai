@@ -45,9 +45,14 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      # the git trees the image is built from: deploy/gcp/vm_update.sh keeps the running site when a commit leaves them as they were
+      - id: src
+        run: echo "tree=$(git rev-parse HEAD:${{ matrix.image }})-$(git rev-parse HEAD:shared)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.image }}
+          labels: avasetu.source=${{ steps.src.outputs.tree }}
           # shared/: the plain TypeScript the website and Studio both use (COPY --from=shared in their Dockerfiles)
           build-contexts: shared=./shared
           push: true

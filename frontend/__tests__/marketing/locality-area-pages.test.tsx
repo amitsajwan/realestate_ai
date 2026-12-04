@@ -9,6 +9,7 @@ jest.mock('@/lib/site/api', () => ({
   getCatalog: (locality?: string) => mockCatalog(locality),
   getLocalityListings: (locality: string) => mockListings(locality),
   fixturesForced: () => false,
+  KEEP_S: 86400,
   serverApiBase: () => 'http://api',
 }))
 // the area's lists (seo facets) come from their own endpoint, retried on failure: none here
@@ -57,11 +58,11 @@ beforeEach(() => {
 })
 
 describe('area stats from MahaRERA', () => {
-  it('reads the stats for the slug, revalidated like the other public data', async () => {
+  it('reads the stats for the slug, kept a day like the page, remade by the rebuild loop on a change', async () => {
     respond(200, STATS)
     const s = await getAreaStats('wagholi')
     expect(mockFetch.mock.calls[0][0]).toBe('http://api/api/v1/public/areas/wagholi/stats')
-    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 30 } })
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 86400 } })
     expect(s?.projects).toBe(41)
     expect(s?.completing.map((c) => c.year)).toEqual([2026, 2027])
     expect(s?.recent[1].url).toBeNull() // only MahaRERA links are shown as links

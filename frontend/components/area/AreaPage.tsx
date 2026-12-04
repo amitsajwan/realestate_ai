@@ -33,6 +33,7 @@ import { localitiesByTier, localitySource, localitySourceFromSlug, type Locality
 import { articleJsonLd, breadcrumbJsonLd, jsonLdString } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { fetchTrackers } from '@/lib/news/trackers'
+import { KEEP_S } from '@/lib/site/api'
 import { getCatalog, getLocalityListings } from '@/lib/site/api'
 import { getAreaFromSpace } from '@/lib/site/areaFromSpace'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -132,7 +133,7 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
     area ? getFacets() : Promise.resolve([]),
     area ? getAreaMap(l.key) : Promise.resolve(null),
     area ? getListed() : Promise.resolve(new Map<string, ListedProject>()),
-    area ? fetchTrackers(l.key) : Promise.resolve([]),
+    area ? fetchTrackers(l.key, KEEP_S) : Promise.resolve([]),
     area ? getRegisterPlaces() : Promise.resolve([]),
     area ? getAreaLandmarks(l.slug) : Promise.resolve(null),
     area ? getAreaPairs() : Promise.resolve([]),

@@ -4,7 +4,7 @@
  * GET /api/v1/public/facets/{place}/{rest}      one page, or { redirect_to } for its one URL
  * A list comes back empty on any failure; a page is null on a 404 and throws on an outage (never a cached 404).
  */
-import { serverApiBase } from './api'
+import { serverApiBase, KEEP_S } from './api'
 import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
@@ -114,7 +114,7 @@ async function getOnce<T>(path: string): Promise<Got<T>> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 8000)
   try {
-    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: ctrl.signal })
+    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal })
     if (res.status === 404) return { ok: false, notFound: true }
     if (!res.ok) return badStatus(res.status)
     return { ok: true, data: (await res.json()) as T }

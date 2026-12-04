@@ -4,7 +4,7 @@
  * come back. Lists hide themselves on any failure; one article is null only on a real 404, and an outage throws so the error
  * page (not a cached 404) shows.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 import { projectSlugOf } from '@/lib/site/paths'
 
 export interface CommunityCard {
@@ -59,7 +59,7 @@ export async function getCommunities(area?: string): Promise<CommunityCard[]> {
   if (fixturesForced()) return []
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/communities' + (area ? '?area=' + encodeURIComponent(area) : ''), {
-      headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: AbortSignal.timeout(5000),
     })
     if (!res.ok) return []
     const body = await res.json()
@@ -72,7 +72,7 @@ export async function getCommunities(area?: string): Promise<CommunityCard[]> {
 export async function getCommunity(area: string, slug: string): Promise<Community | null> {
   if (fixturesForced() || !SLUG.test(area) || !SLUG.test(slug)) return null
   const res = await fetch(serverApiBase() + `/api/v1/public/communities/${area}/${slug}`, {
-    headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: AbortSignal.timeout(5000),
+    headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: AbortSignal.timeout(5000),
   })
   if (res.status === 404) return null
   if (!res.ok) throw new Error('Neighbourhood article temporarily unavailable')

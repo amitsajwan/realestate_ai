@@ -1,4 +1,4 @@
-import { serverApiBase } from './api'
+import { serverApiBase, KEEP_S } from './api'
 import { projectPath } from './paths'
 import type { AgentVideo, MainVideo } from './register'
 
@@ -62,7 +62,7 @@ export async function getProjectVideos(): Promise<ProjectVideoItem[]> {
   const timer = setTimeout(() => ctrl.abort(), 8000)
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/project-videos', {
-      headers: { Accept: 'application/json' }, next: { revalidate: 600 }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
     if (!res.ok) return []
     const data = (await res.json()) as { items?: ProjectVideoItem[] }
