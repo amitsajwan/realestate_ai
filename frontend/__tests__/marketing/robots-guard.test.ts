@@ -33,7 +33,23 @@ describe('robots.txt never shuts a public page', () => {
     expect(shut('/projects?bhk=2&compare=a%2Cb')).toBe(true)
     expect(shut('/compare?projects=a%2Cb')).toBe(true)
     expect(PUBLIC.filter(shut)).toEqual([])
-    expect(shut('/projects?bhk=2')).toBe(false)
+  })
+
+  it("keeps crawlers off the home finder's filtered views and leaves the plain pages open", () => {
+    const r = robots()
+    const rule = Array.isArray(r.rules) ? r.rules[0] : r.rules
+    expect(rule.disallow).toEqual(expect.arrayContaining(['/agent/*?', '/projects?']))
+    const shut = (path: string) => CRAWL_TRAPS.some((p) => new RegExp('^' + p.replace(/[.?+^$()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')).test(path))
+    // what Search Console's 403 and never-crawled lists held on 2026-12-04
+    expect(shut('/agent/house-deal?area=wagholi&movein=2028-29&type=apartment&held=1')).toBe(true)
+    expect(shut('/agent/house-deal?bhk=3&video=1&sort=price')).toBe(true)
+    expect(shut('/agent/house-deal/listings/abc123?src=whatsapp')).toBe(true)
+    expect(shut('/projects?bhk=2')).toBe(true)
+    expect(shut('/projects?area=ravet&budget=80')).toBe(true)
+    for (const open of ['/agent/house-deal', '/agent/house-deal/listings/abc123', '/agent/house-deal/projects/godrej-ivara',
+      '/projects', '/projects/upcoming', '/projects/from-space', '/pune/kharadi', '/pune/kharadi/godrej-ivara-pune']) {
+      expect([open, shut(open)]).toEqual([open, false])
+    }
   })
 
   it('shuts the training-only crawlers out and leaves every AI search and answer fetcher open', () => {

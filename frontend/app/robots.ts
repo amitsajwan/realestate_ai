@@ -10,10 +10,17 @@ export const PRIVATE_PATHS = [
   '/dashboard', '/onboarding', '/profile', '/properties', '/analytics', '/social-publishing',
 ]
 
+/** The home finder's filtered views (components/site/finder): area x size x budget x move-in x type x sort x view, each its own
+ *  address, on /projects and on every agent's site. Each names the plain page as canonical, and its links are nofollow, yet
+ *  Search Console (2026-12-04) knew ~41,000 addresses for ~6,600 real pages, the 403 list was all /agent/house-deal?... views,
+ *  and 845 real pages (builders, area comparisons, guides, news) sat "Discovered, not crawled". The plain /projects and
+ *  /agent/<slug>, and an agent's listing and project pages without a query, stay open. */
+export const FINDER_FILTERS = ['/agent/*?', '/projects?']
+
 /** Views made of other pages, in more combinations than a crawler could ever finish: a compare list of any 2-3 of ~1,900 projects.
  *  On 2026-11-29 crawlers walking them held the site's CPU at 100% until every page timed out; each project they show has its own
  *  page, open to every crawler. Caddy turns away the crawlers that ignore this (deploy/gcp/Caddyfile). */
-export const CRAWL_TRAPS = ['/*?*compare=', '/compare']
+export const CRAWL_TRAPS = ['/*?*compare=', '/compare', ...FINDER_FILTERS]
 
 /** Crawlers that only collect text for model training: they bring no search visits and no citations, and on 2026-12-04 they made
  *  ~5,000 of the ~14,000 robot page loads by 07:00 while the site's CPU sat at 100%. The AI search and answer fetchers
