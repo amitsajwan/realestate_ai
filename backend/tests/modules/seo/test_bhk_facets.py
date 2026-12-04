@@ -127,8 +127,11 @@ async def test_a_size_without_a_live_page_is_shown_without_a_link():
     from fastapi.testclient import TestClient
     from app.modules.seo import router as sr
     db = FakeDb()
+    # the endpoint reads the clock, so the prices are dated from it, not from NOW: a price over KEEP_DAYS old is not shown
+    today = datetime.now(timezone.utc)
     for d in DOCS:
-        await Store(db).projects.insert_one(dict(d))
+        at = d["prices"]["at"] - NOW + today
+        await Store(db).projects.insert_one({**d, "prices": {**d["prices"], "at": at}})
     app = FastAPI()
     app.include_router(sr.public_router, prefix="/p")
     app.dependency_overrides[sr.get_db] = lambda: db
