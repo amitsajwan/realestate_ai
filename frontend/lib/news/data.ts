@@ -229,9 +229,9 @@ export function cleanNewsList(raw: unknown): NewsItem[] {
   return (Array.isArray(raw) ? raw : []).flatMap((r) => { const n = cleanNewsItem(r); return n ? [n] : [] })
 }
 
-async function getJson(path: string): Promise<{ status: number; body: unknown } | null> {
+async function getJson(path: string, timeoutMs = 4000): Promise<{ status: number; body: unknown } | null> {
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 4000)
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
     const res = await fetch(`${serverApiBase()}/api/v1/public/news${path}`, { headers: { Accept: 'application/json' }, next: { revalidate: 60 }, signal: ctrl.signal })
     return { status: res.status, body: res.ok || res.status === 410 ? await res.json() : null }
@@ -247,12 +247,12 @@ export const newsPath = (id: string): string => `/news/${encodeURIComponent(id)}
 
 /** Server-side list, cached 60 s. An outage is reported as ok:false (shown honestly), never as fake content. `area` (an area key
  *  from app/core/areas.py, e.g. "upper_kharadi") keeps the stories about that area. */
-export async function fetchNews(limit = 20, area?: string): Promise<NewsListResult> {
+export async function fetchNews(limit = 20, area?: string, timeoutMs?: number): Promise<NewsListResult> {
   if (fixturesForced()) {
     const items = area ? FIXTURE_NEWS.filter((n) => n.kind === 'story' && n.areas.some((a) => a.key === area || a.slug === area)) : FIXTURE_NEWS
     return { ok: true, items: items.slice(0, limit) }
   }
-  const res = await getJson(`?limit=${limit}${area ? `&area=${encodeURIComponent(area)}` : ''}`)
+  const res = await getJson(`?limit=${limit}${area ? `&area=${encodeURIComponent(area)}` : ''}`, timeoutMs)
   if (!res || res.status >= 400) { await dontCacheThisRender(); return { ok: false, items: [] } }
   return { ok: true, items: cleanNewsList(res.body) }
 }
