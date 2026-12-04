@@ -155,7 +155,7 @@ async def test_highlights_are_read_from_pages_naming_the_whole_project_and_not_f
     pages_by_url = {"https://a.example/p": f"<p>Pristine O2 World in Wagholi, Pune. RERA registered. {line}</p>",
                     "https://b.example/p": f"<p>Pristine O2 World in Baner, Pune. RERA registered. {line}</p>"}
 
-    async def stored(store, d, name, search, now):
+    async def stored(store, d, name, search, now, fetch=None):
         assert name == "Pristine O2 World Part 3"   # the search stays under the exact name
         return [{"type": "organic", "position": n + 1, "link": u, "title": "Pristine O2 World", "snippet": ""}
                 for n, u in enumerate(pages_by_url)]

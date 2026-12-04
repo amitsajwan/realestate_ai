@@ -455,8 +455,7 @@ def official(link: str, builder_word) -> bool:
 def project_page(url: str, name: str) -> bool:
     """The builder's page for this project, not its home page or a list: the address's path names the project."""
     path = re.sub(r"[^a-z0-9]", "", urlsplit(url).path.lower())
-    skip = {"the", "by", "and", "of", "at", "in", "pune", "phase", "project", "tower", "wing", "building"}
-    words = [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in skip and not w.isdigit() and len(w) >= 3]
+    words = project_words(name)
     return bool(words) and all(w in path for w in words[:2])
 
 
@@ -471,16 +470,67 @@ def whole_name(company: str) -> str:
     return "".join(words) if len(words) >= 2 else ""
 
 
-def builder_words(doc: dict) -> tuple:
+# words a Google result title puts before a project's name that are never a builder's brand
+NOT_A_BRAND = COMPANY_WORDS | set(
+    "a about acre acres apartment apartments at bhk brochure buy by commercial cr crore details east floor flat flats for from home "
+    "homes in info is launch launched lakh luxury maharera move near new north of office offices on ongoing onwards plan plans plot "
+    "plots possession premium price prices project projects pune ready rent resale residential review reviews rera sale shops south "
+    "sq ft status the to upcoming villa villas west what where with".split())
+TITLE_BRAND_MIN = 2                   # result titles that must print a brand before it counts
+
+
+def title_brands(results: List[dict], names: List[str]) -> tuple:
+    """The brand property sites print beside the project's name, run together: "Suma Shilp Vraja Vilas Tower" and "Vraja Vilas
+    Tower by Suma Shilp Ltd" give "sumashilp". MahaRERA files many projects under a company formed for one project (Vraja Vilas
+    Tower: Supra Home Private Limited), so the promoter's name never reached sumashilp.com, the builder's site with its floor plans
+    (2026-12-04). A brand counts when TITLE_BRAND_MIN titles print it; a site taken as the builder's only by it is checked on
+    its page (`confirm_own_site`)."""
+    firsts = {project_words(n)[0] for n in names if project_words(n)}
+    seen: Dict[str, set] = {}
+    for i, r in enumerate(results):
+        toks = re.findall(r"[a-z0-9]+", str(r.get("title") or "").lower())
+        found = set()
+        for at, t in enumerate(toks):
+            if t not in firsts:
+                continue
+            for k in (1, 2):
+                before = toks[max(0, at - k):at]
+                if len(before) == k and not any(b in NOT_A_BRAND or b.isdigit() for b in before):
+                    found.add("".join(before))
+        by = re.search(r"\bby\s+((?:[a-z0-9]+\s*){1,3})", " ".join(toks))
+        if by:
+            words = [b for b in by.group(1).split() if b not in NOT_A_BRAND and not b.isdigit()]
+            found.update("".join(words[:k]) for k in range(1, len(words) + 1))
+        for b in found:
+            if len(b) >= 4:
+                seen.setdefault(b, set()).add(i)
+    return tuple(b for b, where in seen.items() if len(where) >= TITLE_BRAND_MIN)
+
+
+def project_words(name: str) -> List[str]:
+    """The words of a project's name an address or a title must carry (`project_page`)."""
+    skip = {"the", "by", "and", "of", "at", "in", "pune", "phase", "project", "tower", "wing", "building"}
+    return [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in skip and not w.isdigit() and len(w) >= 3]
+
+
+def builder_words(doc: dict, results: Optional[List[dict]] = None) -> tuple:
     """What the builder's own domain may be called: the first word and the whole name of the promoter and, when the project is
     sold under a brand (areastats.brands), of the brand, with the brand's sites checked by hand. MahaRERA often files a project
     under a company formed for it (Godrej Ivara: Manjari Housing Projects LLP), whose word is not the builder's site, and a first
-    word alone never reached koltepatil.com or katemozzeassociates.com."""
+    word alone never reached koltepatil.com or katemozzeassociates.com. With the project's Google results, also the brand their
+    titles print (`title_brands`)."""
     b, promoter = brands.of(doc), doc.get("promoter") or ""
     found = [builder_word(promoter), whole_name(promoter)]
     if b:
         found += [builder_word(b.name), whole_name(b.name), *brands.SITES.get(b.slug, ())]
+    if results:
+        found += title_brands(results, project_names(doc))
     return tuple(dict.fromkeys(w for w in found if w))
+
+
+def project_names(doc: dict) -> List[str]:
+    """The names a builder's page may give the project: MahaRERA's as buyers write it and the whole project's."""
+    return [n for n in dict.fromkeys([pages.names(doc)[0], pages.family_name(doc)]) if n]
 
 
 def prints_regno(doc: dict, text: str) -> bool:
@@ -506,7 +556,11 @@ def confirm_own_site(doc: dict, src: dict, text: str) -> dict:
     (abodes.thestrand.in for The Strand, by SSPL Landmarks LLP), which `official` cannot know from the address. Its address
     carries the project's name, the page prints this project's MahaRERA number, and it prints no agent's registration and does
     not call itself a marketer's: an agent must print their number on an advert, a builder does not. Changed in place, as the
-    readers' sources and the pictures step share one list."""
+    readers' sources and the pictures step share one list. A site taken as the builder's only by the brand result titles print
+    (`by_title`) stays so only when its page does not show an agent's registration or call itself a marketer's."""
+    if src.pop("by_title", False) and (marketer_page(text) or AGENT_NO.search(text or "")):
+        src["official"] = False
+        return src
     if src.get("official") or not doc or not websearch.marketer(src["url"]) or src["site"].endswith(SKIP_SITES):
         return src
     host = re.sub(r"[^a-z0-9]", "", urlsplit(src["url"]).netloc.lower())
@@ -522,7 +576,7 @@ def confirm_own_site(doc: dict, src: dict, text: str) -> dict:
 def pick_sources(results: List[dict], name: str, word, limit: int = MAX_SOURCES) -> List[dict]:
     """[{url, site, official}]: the builder's own site first, then other sites whose result names the project; one per site."""
     organic = sorted((r for r in results if r.get("type", "organic") == "organic" and r.get("link")),
-                     key=lambda r: int(r.get("position") or 99))
+                     key=lambda r: 99 if r.get("position") is None else int(r["position"]))   # 0: the builder's page (`builder_page`)
     out, seen = [], set()
     for want_official in (True, False):
         for r in organic:
@@ -543,7 +597,11 @@ def sources_for(doc: dict, results: List[dict], name: str, limit: int = MAX_SOUR
     pinned = [{"url": u, "site": websearch.site(u), "official": True, "pinned": True} for u in doc.get("builder_pages") or []
               if isinstance(u, str) and u.startswith("http")]
     seen = {p["site"] for p in pinned}
-    rest = [r for r in pick_sources(results, name, builder_words(doc), limit=limit) if r["site"] not in seen]
+    own = builder_words(doc)
+    rest = [r for r in pick_sources(results, name, builder_words(doc, results), limit=limit) if r["site"] not in seen]
+    for r in rest:
+        if r["official"] and not official(r["url"], own):
+            r["by_title"] = True
     return (pinned + rest)[:max(limit, len(pinned))]
 
 
@@ -757,19 +815,79 @@ async def regno_results(store, doc: dict, search: Optional[websearch.Search], no
             if low in " ".join(str(r.get(k) or "") for k in ("title", "snippet", "link")).lower()]
 
 
-async def results_for(store, doc: dict, name: str, search: Optional[websearch.Search], now: datetime) -> List[dict]:
+async def results_for(store, doc: dict, name: str, search: Optional[websearch.Search], now: datetime,
+                      fetch: Optional[Fetch] = None) -> List[dict]:
     """The Google results for this project: those for its MahaRERA number first, then the stored ones (newest search first)
     from searches made under the name buyers use (a search under MahaRERA's legal name, "Kharadi New Project - Tower 1", finds
-    other pages); one new search when there are none."""
+    other pages); one new search when there are none. With `fetch`, the builder's page for the project goes first when the
+    builder's site was found only at another of its pages (`builder_page`)."""
     found = await regno_results(store, doc, search, now) + await named_results(store, doc, name, search, now)
-    return await builder_results(store, doc, name, search, now, found) + found
+    found = await builder_results(store, doc, name, search, now, found) + found
+    return (await builder_page(store, doc, found, now, fetch) if fetch else []) + found
+
+
+HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"'#\s]+)""", re.I)
+
+
+def _same_site(url: str, host: str) -> bool:
+    h = websearch.site(url)
+    return bool(host) and (h == host or h.endswith("." + host))
+
+
+def project_link(raw: str, base: str, names: List[str]) -> Optional[str]:
+    """The link on a builder's page to the project's own page (its address names the project, `project_page`), on the same site;
+    the shortest address when several do (the project, not its gallery)."""
+    host = websearch.site(base)
+    links = {urljoin(base, h) for h in HREF.findall(raw or "")}
+    hits = [u for u in links if u.startswith("http") and _same_site(u, host) and any(project_page(u, n) for n in names)]
+    return min(hits, key=lambda u: (urlsplit(u).path.rstrip("/").count("/"), len(u))) if hits else None
+
+
+async def builder_page(store, doc: dict, results: List[dict], now: datetime, fetch: Fetch) -> List[dict]:
+    """[a result for the builder's page for this project], or []: when the builder's site turns up only at its home, contact or
+    projects page, the project's own page is found from that page's links, then from the site's front page. 113 of the 200
+    pages in search whose builder's site was read had no builder pictures, most because what was read was such a page ("page
+    does not name the project": koltepatil.com, goelganga.com, javdekars.com/connect-with-us.html, 2026-12-04). Found once and
+    kept REGNO_SEARCH_DAYS on the project's builder search record, so the four readers do not each fetch it."""
+    names = project_names(doc)
+    words = builder_words(doc, results)
+    links = [r["link"] for r in results if r.get("link") and official(r["link"], words)]
+    if not links or not names or any(project_page(u, n) for u in links for n in names):
+        return []
+    regno = doc.get("regno") or doc["_id"]
+    coll, key = store.db.get_collection(websearch.RESULTS), f"builder:{regno}"
+    kept = await coll.find_one({"_id": key}) or {}
+    at, start = kept.get("page_at"), links[0]
+    if isinstance(at, datetime) and kept.get("page_from") == start and \
+            now - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) < timedelta(days=REGNO_SEARCH_DAYS):
+        url = kept.get("page")
+    else:
+        url = None
+        front = f"{urlsplit(start).scheme or 'https'}://{urlsplit(start).netloc}/"
+        for page in dict.fromkeys([start, front]):
+            try:
+                raw = await fetch(page)
+            except Exception:
+                log.exception("webfacts: builder page not read: %s", page)
+                raw = None
+            url = project_link(raw or "", page, names)
+            if url:
+                break
+        body = {"page": url, "page_from": start, "page_at": now}
+        if kept:
+            await coll.update_one({"_id": key}, {"$set": body})
+        else:
+            await coll.insert_one({"_id": key, "kind": "builder", "regno": regno, "area": doc.get("locality"), "results": [], **body})
+        if url:
+            log.info("webfacts: builder's page for %s found at %s", regno, url)
+    return [{"link": url, "title": names[0], "position": 0, "type": "organic", "builder_page": True}] if url else []
 
 
 async def builder_results(store, doc: dict, name: str, search: Optional[websearch.Search], now: datetime, found: List[dict]) -> List[dict]:
     """The builder's own pages when a project's results do not reach them: Google's page one for a project is portals, and only 69
     of 277 projects read their builder's site (2026-11-04), the one source a fact needs alone. One search, kept REGNO_SEARCH_DAYS,
     and only the builder's own domain is taken from it."""
-    words, company = builder_words(doc), doc.get("promoter") or ""
+    words, company = builder_words(doc, found), doc.get("promoter") or ""
     if not company or any(official(r.get("link") or "", words) for r in found):
         return []
     coll, key = store.db.get_collection(websearch.RESULTS), f"builder:{doc.get('regno') or doc['_id']}"
@@ -788,6 +906,7 @@ async def builder_results(store, doc: dict, name: str, search: Optional[websearc
             await coll.update_one({"_id": key}, {"$set": body})
         else:
             await coll.insert_one({"_id": key, **body})
+    words = builder_words(doc, found + results)
     return [r for r in results if official(r.get("link") or "", words)]
 
 
@@ -829,7 +948,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[Fetch] = 
     # sites write about the project, not one registration of it (2026-11-02: 42 of 87 east Pune pages found nothing under "Ganga
     # Arcadia A Building" and the like); the search itself stays under the exact name
     exact, name = pages.names(doc)[0], pages.family_name(doc)
-    results = await results_for(store, doc, exact, search if search is not None else websearch.provider(), now)
+    results = await results_for(store, doc, exact, search if search is not None else websearch.provider(), now, fetch or read_page)
     sources = sources_for(doc, results, name, limit=MAX_TRIES)
     if not sources:
         return {"ok": False, "at": now, "checked": "no web results name the project"}, {}

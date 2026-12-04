@@ -34,7 +34,7 @@ async def collect(store, doc: dict, now: datetime, fetch: Optional[webfacts.Fetc
     image = image or profile.fetch_bytes
     name = pages.names(doc)[0]
     regno = str(doc.get("regno") or doc["_id"])
-    results = await webfacts.results_for(store, doc, name, search if search is not None else websearch.provider(), now)
+    results = await webfacts.results_for(store, doc, name, search if search is not None else websearch.provider(), now, fetch)
     sources = webfacts.sources_for(doc, results, name, limit=webfacts.MAX_TRIES)
     folder = uploads / "project_media" / (re.sub(r"[^A-Za-z0-9]", "", regno).lower() + "-src")
     plans, read, hashes, tried = [], [], [], 0

@@ -328,7 +328,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     exact, name = pages.names(doc)[0], pages.family_name(doc)
     if search is None and allow_search:
         search = websearch.provider()
-    results = await webfacts.results_for(store, doc, exact, search if allow_search else None, now)
+    results = await webfacts.results_for(store, doc, exact, search if allow_search else None, now, fetch or webfacts.read_page)
     sources = webfacts.sources_for(doc, results, name, limit=webfacts.MAX_TRIES)
     if not sources:
         return {"ok": False, "at": now, "checked": "no web results name the project"}, {}

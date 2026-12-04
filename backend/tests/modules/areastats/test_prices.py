@@ -186,7 +186,7 @@ class _Llm:
 
 
 def _gather(monkeypatch, doc, pages_by_url, results, llm):
-    async def stored(store, d, name, search, now):
+    async def stored(store, d, name, search, now, fetch=None):
         return results
 
     async def fetch(url):
@@ -225,7 +225,7 @@ def test_a_page_with_the_shorter_name_elsewhere_gives_no_price(monkeypatch):
 
 
 def _web(monkeypatch, doc, urls, results, llm):
-    async def stored(store, d, name, search, now):
+    async def stored(store, d, name, search, now, fetch=None):
         return results
 
     async def fetch(url):

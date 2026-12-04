@@ -40,6 +40,7 @@ from PIL import Image
 from app.core.areas import AREAS, BY_KEY
 
 from . import pages, webfacts, websearch
+from .text import home_sizes
 
 log = logging.getLogger(__name__)
 
@@ -583,7 +584,8 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     # as the last round found them
     deferred = getattr(llm, "deferred", 0)
     exact, name = pages.names(doc)[0], pages.family_name(doc)   # sites write about the whole project (webfacts.gather)
-    results = await webfacts.results_for(store, doc, exact, search if search is not None else websearch.provider(), now)
+    results = await webfacts.results_for(store, doc, exact, search if search is not None else websearch.provider(), now,
+                                          fetch or webfacts.read_page)
     sources = webfacts.sources_for(doc, results, name, limit=webfacts.MAX_TRIES)
     regno = doc.get("regno") or doc["_id"]
     old = doc.get("profile") or {}
@@ -714,15 +716,6 @@ def _terms(text: str) -> set:
     return {w.rstrip("s") for w in re.findall(r"[a-z0-9]+", _digits(text).lower()) if w not in _NOT_A_TERM}
 
 
-# a run of home sizes: "2, 3 and 4 BHK", "2/3 BHK", "3-BHK", "2 and 3 bedroom"; every number in the run is a size on offer
-_SIZE_RUN = re.compile(r"\d(?:\.5)?(?:\s*(?:,|/|&|\+|\band\b|\bor\b|\bto\b|-)\s*\d(?:\.5)?)*\s*-?\s*(?:bhk|bedrooms?\b)", re.I)
-
-
-def home_sizes(text: str) -> frozenset:
-    """The home sizes a sentence names, as "2", "2.5", "3": empty when it names none."""
-    return frozenset(n for run in _SIZE_RUN.findall(_digits(text or "")) for n in re.findall(r"\d(?:\.5)?", run))
-
-
 def backed(text: str, quote: str) -> bool:
     """Does this sentence say what the bullet says? Two sites "agreeing" used to mean each said anything on the same topic: "2 towers"
     was backed by "The project consists of 3 towers", "six towers on 1.5 acres" by "It occupies an area of 1 Acre" (2026-11-02).
@@ -733,8 +726,8 @@ def backed(text: str, quote: str) -> bool:
     numbers = {n.replace(",", "") for n in NUM.findall(_digits(text))}
     if not terms or not numbers <= {n.replace(",", "") for n in NUM.findall(_digits(quote))}:
         return False
-    sizes = home_sizes(text)
-    if sizes and home_sizes(quote) != sizes:
+    sizes = home_sizes(_digits(text))
+    if sizes and home_sizes(_digits(quote)) != sizes:
         return False
     return len(terms & _terms(quote)) / len(terms) >= BACKED_SHARE
 

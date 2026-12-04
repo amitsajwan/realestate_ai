@@ -136,3 +136,12 @@ def group_name(names: list) -> str:
         return " ".join(_cased(_tokens(names[0])[:len(base)])) if base else ""
     source = next((n for n in names if not n.isupper() and words(n)[:k] == lists[0][:k]), names[0])
     return " ".join(_cased(_tokens(source)[:k]))
+
+
+# a run of home sizes: "2, 3 and 4 BHK", "2/3 BHK", "3-BHK", "2 and 3 bedroom"; every number in the run is a size on offer
+_SIZE_RUN = re.compile(r"\d(?:\.5)?(?:\s*(?:,|/|&|\+|\band\b|\bor\b|\bto\b|-)\s*\d(?:\.5)?)*\s*-?\s*(?:bhk|bedrooms?\b)", re.I)
+
+
+def home_sizes(text: str) -> frozenset:
+    """The home sizes a sentence names, as "2", "2.5", "3": empty when it names none. Numbers in words ("two") are not read."""
+    return frozenset(n for run in _SIZE_RUN.findall(text or "") for n in re.findall(r"\d(?:\.5)?", run))
