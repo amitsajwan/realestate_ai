@@ -2,11 +2,11 @@ import React from 'react'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import MarketingShell from '@/components/marketing/MarketingShell'
-import HomePlanForm, { RESULT_PATH } from '@/components/site/homeplan/HomePlanForm'
+import HomePlanForm from '@/components/site/homeplan/HomePlanForm'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
-import { hubSummaries, NEAR_KM, parsePlan, toPlanSearch, type HubSummary } from '@/lib/site/homeplan'
+import { hubSummaries, NEAR_KM, parsePlan, RESULT_PATH, toPlanSearch, type HubSummary } from '@/lib/site/homeplan'
 import { eastItems } from '@/lib/site/homeplanData'
 import { longDay } from '@/lib/site/register'
 
@@ -39,7 +39,7 @@ function hubAnswer(s: HubSummary, asOf: string): string {
 const HOW = 'We take every MahaRERA project in East Pune that is still being sold and keep the ones with a home of your size in your '
   + 'budget, within 25 km of your office. They are ranked on facts only: distance to your office, whether the builder has moved the '
   + 'MahaRERA completion date, how many homes are booked, and how soon it is due when you have young children or parents at home. '
-  + 'An agent listing a project does not move it up.'
+  + 'A partner agent listing a project does not move it up.'
 
 /** The plan's questions, with what the register says about each office, and the plan's own rules. "Edit answers" on a plan links
  *  here with the answers in the address, so the form starts filled in. */

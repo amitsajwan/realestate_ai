@@ -3,9 +3,7 @@
 import React, { useState } from 'react'
 import { ChipGroup } from '@/components/site/EnquiryForm'
 import { BHKS, BUDGETS, MOVE_INS } from '@/lib/site/finder'
-import { ELDERS, KIDS, WORK, complete, type PlanAnswers } from '@/lib/site/homeplan'
-
-export const RESULT_PATH = '/home-plan/result'
+import { ELDERS, KIDS, RESULT_PATH, WORK, complete, type PlanAnswers } from '@/lib/site/homeplan'
 
 /**
  * The six questions as taps. The plan comes first and asks for nothing (owner 2026-10-31: "show the plan before asking for

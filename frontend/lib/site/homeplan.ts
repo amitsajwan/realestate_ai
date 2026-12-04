@@ -291,6 +291,10 @@ export function familyNearby(a: PlanAnswers, nearby: Nearby[] | null | undefined
 
 export const NEAR_KM = 10
 
+/** Where a plan is shown. Kept here, not in the form: a server page that imports a value from a 'use client' file gets a client
+ *  reference instead of the string, and its links went to an error text that 404'd. */
+export const RESULT_PATH = '/home-plan/result'
+
 export interface HubSummary {
   key: WorkKey
   hub: string
