@@ -5,6 +5,9 @@ name: Watchdog (live site)
 # owner, when the site is down, the watch has stopped, or a loop, the Serper credits or the project reading is red: the case
 # the watch cannot report itself (a dead server, a dead conversations worker). Three tries over two minutes first, so a deploy
 # restarting the containers does not count. Reads two URLs; free.
+# A second step reads the site as Google first does (2026-12-04): robots.txt answers 200 and does not shut the whole site to every
+# crawler, and the home page carries no noindex. Search Console's host status showed robots.txt fetch failures in mid October and
+# mid November, when impressions fell to under 120 a day; Google stops crawling a site whose robots.txt fails, and nothing told us.
 on:
   schedule:
     - cron: '23 */3 * * *'
@@ -32,5 +35,28 @@ jobs:
             echo "### Avasetu needs a look"
             echo "Home page: $home. System watch: $code $body"
             echo "Open Studio -> Admin -> Health. failing names the red rows; system_watch means the watch itself stopped."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: What Google reads first (robots.txt and the home page's robots tag)
+        if: always()
+        env:
+          SITE: ${{ vars.SEO_SITE_URL || 'https://avasetu.in' }}
+        run: |
+          for try in 1 2 3; do
+            code=$(curl -s -o robots.txt -w '%{http_code}' --max-time 30 "$SITE/robots.txt" || echo 000)
+            curl -s -o home.html --max-time 30 "$SITE/" || true
+            # the rules for every crawler: from "User-Agent: *" to the first blank line
+            all=$(awk 'tolower($0) ~ /^user-agent: \*/ {on=1} on && /^[[:space:]]*$/ {exit} on' robots.txt)
+            shut=$(echo "$all" | grep -ciE '^disallow:[[:space:]]*/[[:space:]]*$' || true)
+            noindex=$(grep -ciE '<meta[^>]+name="robots"[^>]+noindex' home.html || true)
+            echo "try $try: robots.txt $code, whole site shut $shut, home noindex $noindex"
+            if [ "$code" = "200" ] && [ -n "$all" ] && [ "$shut" = "0" ] && [ "$noindex" = "0" ]; then exit 0; fi
+            [ "$try" -lt 3 ] && sleep 60
+          done
+          {
+            echo "### Google may not be able to read Avasetu"
+            echo "robots.txt answered $code; rules for every crawler shut the whole site: $shut; home page noindex: $noindex."
+            echo "Google stops crawling when robots.txt fails. Check the site container and frontend/app/robots.ts."
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1

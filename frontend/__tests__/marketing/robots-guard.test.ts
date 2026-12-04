@@ -52,6 +52,15 @@ describe('robots.txt never shuts a public page', () => {
     }
   })
 
+  it("keeps crawlers off Next.js's page data for clicks, and off no page", () => {
+    const shut = (path: string) => CRAWL_TRAPS.some((p) => new RegExp('^' + p.replace(/[.?+^$()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')).test(path))
+    expect(shut('/builders?_rsc=1x2y3')).toBe(true)
+    expect(shut('/about?_rsc=abc')).toBe(true)
+    expect(shut('/pune/kharadi/godrej-ivara-pune?src=whatsapp&_rsc=abc')).toBe(true)
+    expect(PUBLIC.filter(shut)).toEqual([])
+    expect(shut('/pune/kharadi?src=whatsapp')).toBe(false)
+  })
+
   it('shuts the training-only crawlers out and leaves every AI search and answer fetcher open', () => {
     const r = robots()
     const rules = Array.isArray(r.rules) ? r.rules : [r.rules]
