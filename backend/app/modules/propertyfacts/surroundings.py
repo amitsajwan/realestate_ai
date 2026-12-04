@@ -41,7 +41,9 @@ NEARBY_FIELDS = "places.displayName,places.location,places.googleMapsUri,places.
 GOOGLE_TYPES: Dict[str, Tuple[str, ...]] = {
     "hospital": ("hospital",), "school": ("school", "primary_school", "secondary_school"), "college": ("university",),
     "railway": ("train_station",), "bus": ("bus_station",),
-    "market": ("shopping_mall", "supermarket")}
+    "market": ("shopping_mall", "supermarket"),
+    # a night out is part of "what is near" (owner, 2026-12-04: malls, movie theatres); its own row, not folded into Shopping
+    "cinema": ("movie_theater",)}
 WORK_QUERY = "IT park"   # "Near work" wants the places people drive to, not an OSM polygon named "CTR"
 KNOWN_REVIEWS = 100      # a place with this many Google reviews is one buyers know; schools show none, so popularity alone ranks them
 KEEP_COLLECTION = "nearby_places"   # Nearby's answers by position: a re-gathered project does not ask Google again
@@ -58,6 +60,7 @@ CATEGORIES: Dict[str, Tuple[str, Tuple[str, ...], str]] = {
     "industry": ("Industrial area", ('["landuse"="industrial"]',), "industrial"),
     "market": ("Shopping", ('["shop"~"^(mall|supermarket)$"]', '["amenity"="marketplace"]'), "supermarket"),
     "bank": ("Bank", ('["amenity"="bank"]',), "bank"),
+    "cinema": ("Cinema", ('["amenity"="cinema"]',), "cinema"),
 }
 # Never on a nearby list, not even from facts gathered before 2026-11-28: listing places of worship beside a home says who is
 # expected to live there (owner 2026-11-28, docs/plan/pune-intelligence.md). Readers drop these kinds with `shown`.
@@ -100,6 +103,8 @@ def category(tags: Dict[str, str]) -> Optional[str]:
         return "market"
     if a == "bank":
         return "bank"
+    if a == "cinema":
+        return "cinema"
     return None
 
 

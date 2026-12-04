@@ -137,3 +137,11 @@ async def test_around_without_google_still_asks_osm():
     rs, _notes = await around(_osm_json(), LAT, LON)
     assert {r.key for r in rs} == {"nearby.school", "nearby.bank"}
     assert all(r.source == "osm" for r in rs)
+
+
+def test_a_cinema_is_its_own_nearby_row_from_google_and_from_openstreetmap():
+    from app.modules.propertyfacts.surroundings import CATEGORIES, category, label
+    assert GOOGLE_TYPES["cinema"] == ("movie_theater",)
+    assert category({"amenity": "cinema", "name": "PVR Phoenix Marketcity"}) == "cinema"
+    assert label("cinema") == "Cinema" and "cinema" in CATEGORIES
+    assert category({"shop": "mall", "name": "Phoenix Marketcity"}) == "market"   # a mall stays under Shopping
