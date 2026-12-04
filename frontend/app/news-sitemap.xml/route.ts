@@ -1,13 +1,9 @@
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { fetchNews } from '@/lib/news/data'
-import { newsSitemapXml } from '@/lib/news/sitemap'
+import { NEWS_SITEMAP_TIMEOUT_MS, newsSitemapXml } from '@/lib/news/sitemap'
 
 // Built when Google asks (never at build time, when the API is not there); the news list itself is cached for a minute
 export const dynamic = 'force-dynamic'
-
-/** The list call waits longer than a page does (the first call after a quiet spell took 5.5 s on 2026-12-04, past the 4 s a page
- *  waits) and is tried once more before giving up. */
-export const NEWS_SITEMAP_TIMEOUT_MS = 9000
 
 /** The Google News sitemap: the stories of the last two days (lib/news/sitemap.ts). Named in robots.txt beside the index.
  *  When the news API cannot be read it answers 503 with Retry-After and no cache: an empty 200 (what it sent before, cached for

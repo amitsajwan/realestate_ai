@@ -35,3 +35,5 @@ test('a slow first call that works on the second try still serves the stories', 
   expect(res.status).toBe(200)
   expect(await res.text()).toContain('<urlset')
 })
+
+export {}

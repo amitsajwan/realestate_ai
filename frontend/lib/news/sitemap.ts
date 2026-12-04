@@ -6,6 +6,10 @@ export const NEWS_SITEMAP_WINDOW_MS = 2 * 24 * 60 * 60 * 1000
 /** Stories listed when none is inside the window: Search Console reads a sitemap with no <url> as broken ("Missing XML tag"),
  *  and Google News simply leaves out the older ones. */
 export const NEWS_SITEMAP_FALLBACK = 3
+/** How long the sitemap's list call waits, longer than a page does (the first call after a quiet spell took 5.5 s on 2026-12-04,
+ *  past the 4 s a page waits); the route tries once more before answering 503. In this file because a route file may export
+ *  only its handlers. */
+export const NEWS_SITEMAP_TIMEOUT_MS = 9000
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const when = (d?: string | null): Date | null => {
