@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from . import policy
+from .stages.check import COMMON
 
 URL = re.compile(r"https?://\S+|www\.\S+", re.I)
 TAG = re.compile(r"#\w+")
@@ -190,15 +191,53 @@ def _cut_clause(text: str, limit: int) -> str:
     return best or " ".join(words(text)[:limit])
 
 
+_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
+_WORD = re.compile(r"[A-Za-z][A-Za-z']*")
+# a month beside a number ("30 october 2028", "october 2028"): "may" alone is a verb and stays as written
+_DATE_MONTH = re.compile(r"(?<=\d )(%s)\b|\b(%s)(?= \d)" % ("|".join(_MONTH_NAMES), "|".join(_MONTH_NAMES)))
+
+
+def _names(doc: dict) -> dict:
+    """The names a story's sources write with a capital (project, builder, place), lower-case word -> the source's spelling.
+    Read from the source's sentences and our checked facts, never its headline: publishers write headlines in Title Case ("Rs 106
+    Crore in Refunds"). A word the sources also write in lower case, or one that starts sentences ("The", "Earlier": COMMON), is
+    an ordinary word."""
+    raw = doc.get("raw") or {}
+    texts = [str(raw.get("text") or "")] + [str(f.get("text", "")) for f in (doc.get("facts") or {}).get("facts") or []]
+    found = [w for t in texts for w in _WORD.findall(t)]
+    lower = {w for w in found if w.islower()}
+    out: dict = {}
+    for w in found:
+        low = w.lower()
+        if w[0].isupper() and low not in COMMON and low not in lower and len(w) > 2 and low not in out:
+            out[low] = w
+    return out
+
+
+def proper_case(text: str, doc: dict) -> str:
+    """Names and months as the sources write them. The model writes sentence case and sometimes lowers names with it ("Godrej
+    serene project pushes completion to october 2028", 2026-12-01): a lower-case project name or month reads as machine output.
+    Only words the sources capitalise (or a month beside a number) are touched; the first letter of the text is always a capital."""
+    if not text:
+        return text
+    names = _names(doc)
+
+    def fix(m: "re.Match[str]") -> str:
+        w = m.group(0)
+        return names.get(w, w) if w.islower() else w
+    out = _WORD.sub(fix, _DATE_MONTH.sub(lambda m: m.group(0).capitalize(), text))
+    return out[:1].upper() + out[1:]
+
+
 def headline(doc: dict) -> str:
     """Our own plain headline: the stored draft title, else the first checked fact (our wording), never the source's headline."""
     d = doc.get("draft") or {}
     t = one_line(d.get("title"))
     if t:
-        return t.rstrip(".")
+        return proper_case(t.rstrip("."), doc)
     fact = _first_fact(doc)
     if fact:
-        return _cut_clause(fact, 18)
+        return proper_case(_cut_clause(fact, 18), doc)
     return one_line(split_text(d.get("text", "")).summary)[:90] or "Local update"
 
 
