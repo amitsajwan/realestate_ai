@@ -1,3 +1,4 @@
+import { STAMP_DUTY_PATH } from '@/lib/site/stampDuty'
 import { getAreaLandmarks, metroAnswer } from '@/components/localities/AreaLandmarks'
 import { LOCALITIES } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
@@ -86,6 +87,8 @@ export async function GET(): Promise<Response> {
     `- [All Pune projects](${site}/projects)`,
     `- [East Pune home plan](${site}/home-plan): projects near EON IT Park, Magarpatta and the airport, and a free shortlist for a family's office, budget and size`,
     `- [Builders in Pune](${site}/builders)`,
+    `- [Check a project on MahaRERA](${site}/check): possession date, whether it moved, homes booked`,
+    `- [Stamp duty and registration charges in Pune](${site}${STAMP_DUTY_PATH}): rates, a calculator and a usual 2 BHK's all-in cost by area`,
     `- [News](${site}/news)`,
     `- [Editorial policy](${site}/editorial-policy): how our news is sourced, checked and corrected, and how we make money`,
     `- [About Avasetu: how we check projects and rank the lists](${site}/about)`,

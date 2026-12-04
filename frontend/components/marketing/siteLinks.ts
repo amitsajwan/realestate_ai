@@ -5,6 +5,7 @@
  * pitch pages (/agents, /for-agents, /trial) still show it as an example.
  */
 import { socialLinks } from '@/lib/marketing/social'
+import { STAMP_DUTY_PATH } from '@/lib/site/stampDuty'
 
 export interface SiteLink {
   href: string
@@ -42,6 +43,8 @@ export function siteLinks() {
   const homePlan: SiteLink = { href: '/home-plan', label: 'Home plan' }
   const builders: SiteLink = { href: '/builders', label: 'Builders' }
   const check: SiteLink = { href: '/check', label: 'Check your project' }
+  // stamp duty and registration (app/stamp-duty-pune): a guide buyers search for, linked from every page's footer
+  const stampDuty: SiteLink = { href: STAMP_DUTY_PATH, label: 'Stamp duty in Pune' }
   const insights: SiteLink = { href: '/insights', label: 'Insights' }
   // what Avasetu is and how the lists are ranked (app/about): in the footer and the phone menu, where people look for it
   const about: SiteLink = { href: '/about', label: 'About us' }
@@ -60,7 +63,7 @@ export function siteLinks() {
     // no Posts: each one repeats a Facebook or Instagram post and is out of search (seo-system.md), so buyers lose nothing
     menu: [projects, homePlan, builders, check, areas, news, insights, about, contact, forAgents, signIn, ig, fb],
     footerAgents: [forAgents, invite, signIn],
-    footerExplore: [projects, homePlan, builders, check, areas, news, insights, about, contact],
+    footerExplore: [projects, homePlan, builders, check, stampDuty, areas, news, insights, about, contact],
     footerFollow: [ig, fb],
   }
 }
