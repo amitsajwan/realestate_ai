@@ -137,6 +137,18 @@ async def remade_pages(store: Store) -> Optional[Dict[str, dict]]:
     return {p["u"]: p for p in (await store.get_mark(REBUILD_MARK)).get("pages") or [] if p.get("u")}
 
 
+async def send(urls: List[str], transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[int]:
+    """Tell IndexNow about these pages now (the owner's assistant asking for a page out of the index; the loop below sends
+    changed pages by itself). The status IndexNow answered, or None when IndexNow is off."""
+    k = key()
+    if k is None or not urls:
+        return None
+    base = site()
+    body = {"host": urlparse(base).netloc, "key": k, "keyLocation": base + KEY_FILE, "urlList": urls[:BATCH]}
+    async with httpx.AsyncClient(timeout=30, transport=transport) as c:
+        return (await c.post(ENDPOINT, json=body)).status_code
+
+
 async def run_once(store: Store, now: datetime, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[dict]:
     """One round: read the sitemap, send what changed. None when switched off."""
     k = key()

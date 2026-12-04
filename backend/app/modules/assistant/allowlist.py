@@ -1,0 +1,72 @@
+"""Every route the assistant's key may call, one line each, reviewed like code (docs/plan/studio-assistant.md section 3).
+
+A route not on this list answers 403 to the key whatever its scope. Nothing here publishes, sends a message to a person,
+deletes, changes a setting or money, or deploys (section 1 of the plan): approving a story, adding a tracker, the controls, the
+spotlight and every send stay the owner's. Paths are after /api/v1.
+"""
+import re
+from dataclasses import dataclass
+from typing import Optional, Tuple
+from urllib.parse import parse_qs
+
+SEG = r"[^/]+"
+
+
+@dataclass(frozen=True)
+class Rule:
+    method: str
+    pattern: str
+    action: str     # the tool's name in the log
+    tier: str       # read | act
+    query: Tuple[Tuple[str, str], ...] = ()   # query parameters the call must carry, e.g. the lead board's agent view
+    keep: Tuple[str, ...] = ()   # when set, only these top-level fields of the JSON answer reach the key (the rest is the owner's)
+
+    def matches(self, method: str, path: str, query: str) -> bool:
+        if method != self.method or not re.fullmatch(self.pattern, path):
+            return False
+        got = parse_qs(query or "")
+        return all(got.get(k, [""])[0].lower() == v for k, v in self.query)
+
+
+RULES: Tuple[Rule, ...] = (
+    # health, visits, leads (counts and the agents' anonymised board only: no phone numbers or names)
+    Rule("GET", "/admin/overview", "health", "read", keep=("generated_at", "counts", "health")),   # not agents or invite requests
+    Rule("GET", "/admin/site-visits", "site_visits", "read"),   # the team's notes from project visits
+    Rule("GET", "/inbox/origins", "leads_by_source", "read"),   # visitors, chats and leads counted by where they came from
+    Rule("GET", "/lead-board", "leads_board", "read", query=(("as_agent", "true"),)),
+    Rule("GET", "/newsroom/robots", "crawlers_today", "read"),
+    # Google search
+    Rule("GET", "/newsroom/insights/rankings", "search_week", "read"),
+    Rule("GET", "/newsroom/insights/audit", "search_pages", "read"),
+    Rule("GET", "/newsroom/insights/pages", "area_pages", "read"),
+    Rule("GET", "/newsroom/insights/demand", "search_queries", "read"),
+    Rule("GET", "/newsroom/insights/gaps", "search_gaps", "read"),
+    Rule("GET", "/newsroom/insights/index", "index_status", "read"),
+    Rule("GET", "/newsroom/insights/hot", "hot_projects", "read"),
+    Rule("POST", "/newsroom/insights/rankings/revert", "revert_fix", "act"),
+    Rule("POST", f"/newsroom/insights/hot/{SEG}/refresh", "refresh_project", "act"),
+    Rule("POST", "/newsroom/insights/pages/status", "page_status", "act"),
+    Rule("POST", "/assistant/ask-index", "ask_index", "act"),
+    Rule("GET", "/assistant/ask-index", "index_asks", "read"),
+    # trackers and news
+    Rule("GET", "/newsroom/trackers", "trackers", "read"),
+    Rule("POST", f"/newsroom/trackers/{SEG}/status", "tracker_set_status", "act"),
+    Rule("POST", f"/newsroom/trackers/{SEG}/checked", "tracker_checked", "act"),
+    Rule("POST", f"/newsroom/trackers/{SEG}/reports/{SEG}/hide", "tracker_hide_report", "act"),
+    Rule("GET", "/newsroom/queue", "news_queue", "read"),
+    Rule("POST", f"/newsroom/items/{SEG}/corrections", "news_correct", "act"),
+    Rule("GET", "/newsroom/project-enrichment", "enrichment_status", "read"),
+    # the assistant's own record: its log, and the server operations it did from the PC (restarts), so the guards hold
+    # across devices
+    Rule("GET", "/assistant/whoami", "whoami", "read"),
+    Rule("GET", "/assistant/actions", "assistant_log", "read"),
+    Rule("GET", "/assistant/ops", "ops_history", "read"),
+    Rule("POST", "/assistant/ops", "ops_record", "act"),
+)
+
+
+def find(method: str, path: str, query: str = "") -> Optional[Rule]:
+    for r in RULES:
+        if r.matches(method.upper(), path, query):
+            return r
+    return None

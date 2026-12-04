@@ -62,7 +62,7 @@ class _Cursor:
         self.docs = docs
 
     def sort(self, field, direction=1):
-        self.docs.sort(key=lambda d: d[field], reverse=direction < 0)
+        self.docs.sort(key=lambda d: _get(d, field) if "." in field else d[field], reverse=direction < 0)
         return self
 
     def limit(self, n):

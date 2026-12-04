@@ -1,4 +1,31 @@
-# Studio assistant: Claude Desktop as the owner's second pair of hands (2026-12-04, PLAN, for the team building it)
+# Studio assistant: Claude Desktop as the owner's second pair of hands (2026-12-04; P0-P3 BUILT for the PC, P1b and P4 TARGET)
+
+## Status (2026-12-04)
+
+| Phase | State | Where |
+|---|---|---|
+| P0 server: keys, gate, allowlist, log, limits, NEW read routes | LIVE once deployed | `backend/app/modules/assistant/` (gate.py, allowlist.py, log.py, router.py); `seo/router.py` `/insights/demand`, `/insights/gaps`, `/insights/index` |
+| P1 PC tools + install | BUILT | `tools/studio-mcp/server.py` (stdlib Python, stdio), `install.ps1` |
+| P2 acts (trackers with the verification check, corrections, SEO acts) | BUILT | the same; `test_server.py` replays the 12-04 Line 3 round |
+| P3 ops (`server_load`, `crawler_load`, `restart_service` + `restart_finish`) | BUILT | gcloud from the PC; guards in the tool and on the server (`POST /assistant/ops` refuses a second restart of a service within the hour or a fourth a day) |
+| P1b phone (remote MCP + OAuth) | TARGET | not started |
+| P4 Studio > Admin > Assistant screen, Health row, morning line | TARGET | the log is readable now at `GET /api/v1/assistant/actions` (owner login) or the `assistant_log` tool |
+
+Differences from the plan below, decided while building:
+- The key runs as the owner: the gate swaps it for a two-minute owner token, so records with a `by` show the owner's id; the
+  log says it was the assistant. No route was changed.
+- `/admin/overview` reaches the key cut down to `health`, `counts`, `generated_at` (no agents or invite requests).
+- Leads: `leads_by_source` (`/inbox/origins`, counts) and the agents' anonymised board (`/lead-board?as_agent=true`) only.
+- A restart runs detached on the VM and is read back by `restart_finish`, since a swap takes longer than a tool call may wait.
+- `resubmit_sitemaps` is not built: our Search Console service account reads only.
+- Acts log the request and the route's answer (trimmed), which for tracker acts is the tracker after; `tracker_set_status` also
+  returns the line before.
+
+Revoke a device: remove its entry from `ASSISTANT_KEYS` in the VM's `deploy/gcp/.env` and swap the backend
+(`cd ~/app/deploy/gcp && . ./rolling.sh && swap backend`). Install or replace a key: `tools/studio-mcp/install.ps1 -SetOnVm`.
+
+---
+
 
 Owner, 2026-12-04: "Can we make our Claude Desktop Studio owner who can do all the admin stuff ... reading Google search, asking
 for index, tracking trackers, approving after verifying, checking CPU, if required restarting. Just create a plan and we will get

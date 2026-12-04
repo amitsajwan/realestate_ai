@@ -1,0 +1,179 @@
+"""The assistant's key opens only the allowlisted owner routes, inside its scope and limits, runs them as the owner, and every
+call is logged (docs/plan/studio-assistant.md, phase P0)."""
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import pytest
+from fastapi_users.jwt import decode_jwt
+from fastapi_users.authentication import JWTStrategy
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from app.modules.assistant import log as alog
+from app.modules.assistant.config import Config, digest, parse_keys
+from app.modules.assistant.gate import AssistantGate
+
+from ..fakes import FakeDb
+
+NOW = datetime(2026, 12, 4, 6, 0, tzinfo=timezone.utc)
+SECRET = "test-secret"
+OWNER = "64b000000000000000000001"
+PC, MOBILE = "pc-key-123", "mobile-key-456"
+
+
+def config(**kw) -> Config:
+    keys = parse_keys(f"pc:act:{digest(PC)},mobile:read:{digest(MOBILE)}")
+    return Config(keys=keys, owner_id=kw.get("owner_id", OWNER), calls_per_minute=kw.get("per_minute", 60),
+                  acts_per_day=kw.get("per_day", 200))
+
+
+async def echo(request: Request):
+    """Stands in for an owner route: says what auth it was handed and what body it got."""
+    return JSONResponse({"auth": request.headers.get("authorization"), "name": request.headers.get("x-assistant-name"),
+                         "cookie": request.headers.get("cookie"), "body": (await request.body()).decode()})
+
+
+inner = Starlette(routes=[Route(p, echo, methods=["GET", "POST"]) for p in (
+    "/api/v1/admin/overview", "/api/v1/newsroom/trackers", "/api/v1/newsroom/trackers/{slug}/status",
+    "/api/v1/admin/controls", "/api/v1/lead-board", "/api/v1/newsroom/items/{id}/approve")])
+
+
+def client(db, **kw):
+    gate = AssistantGate(inner, get_db=lambda: db, clock=lambda: NOW, config=lambda: config(**kw),
+                         strategy=JWTStrategy(secret=SECRET, lifetime_seconds=120))
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=gate), base_url="http://t")
+
+
+@pytest.mark.asyncio
+async def test_a_call_without_the_key_passes_untouched_and_cannot_claim_a_device_name():
+    db = FakeDb()
+    async with client(db) as c:
+        r = await c.get("/api/v1/admin/overview", headers={"Authorization": "Bearer owner", "X-Assistant-Name": "pc"})
+    assert r.json()["auth"] == "Bearer owner" and r.json()["name"] is None
+    assert db.get_collection(alog.ACTIONS).docs == []
+
+
+@pytest.mark.asyncio
+async def test_a_read_key_runs_an_allowlisted_read_as_the_owner_with_a_short_token():
+    db = FakeDb()
+    async with client(db) as c:
+        r = await c.get("/api/v1/newsroom/trackers", headers={"X-Assistant-Key": MOBILE, "Authorization": "Bearer x", "Cookie": "s=1"})
+    assert r.status_code == 200
+    token = r.json()["auth"].removeprefix("Bearer ")
+    assert decode_jwt(token, SECRET, ["fastapi-users:auth"])["sub"] == OWNER
+    assert r.json()["name"] == "mobile" and r.json()["cookie"] is None
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_or_revoked_key_is_401_and_logged():
+    db = FakeDb()
+    async with client(db) as c:
+        r = await c.get("/api/v1/admin/overview", headers={"X-Assistant-Key": "removed-key"})
+    assert r.status_code == 401
+    assert db.get_collection(alog.ACTIONS).docs[0]["status"] == 401
+
+
+@pytest.mark.asyncio
+async def test_a_route_off_the_allowlist_is_403_whatever_the_scope():
+    db = FakeDb()
+    async with client(db) as c:
+        controls = await c.post("/api/v1/admin/controls", headers={"X-Assistant-Key": PC}, json={"x": 1})
+        approve = await c.post("/api/v1/newsroom/items/abc/approve", headers={"X-Assistant-Key": PC})
+        board = await c.get("/api/v1/lead-board", headers={"X-Assistant-Key": PC})   # only the agents' anonymised view
+        agent_view = await c.get("/api/v1/lead-board?as_agent=true", headers={"X-Assistant-Key": PC})
+    assert (controls.status_code, approve.status_code, board.status_code, agent_view.status_code) == (403, 403, 403, 200)
+
+
+@pytest.mark.asyncio
+async def test_a_read_key_cannot_act():
+    db = FakeDb()
+    async with client(db) as c:
+        r = await c.post("/api/v1/newsroom/trackers/metro-line-3/status", headers={"X-Assistant-Key": MOBILE}, json={})
+    assert r.status_code == 403
+    assert db.get_collection(alog.ACTIONS).docs[0]["action"] == "tracker_set_status"
+
+
+@pytest.mark.asyncio
+async def test_an_act_reaches_the_route_with_its_body_and_is_logged_with_arguments_and_answer():
+    db = FakeDb()
+    async with client(db) as c:
+        r = await c.post("/api/v1/newsroom/trackers/metro-line-3/status", headers={"X-Assistant-Key": PC},
+                         json={"status": "17 stations open"})
+    assert r.status_code == 200 and "17 stations open" in r.json()["body"]
+    row = db.get_collection(alog.ACTIONS).docs[0]
+    assert (row["key"], row["action"], row["tier"], row["status"]) == ("pc", "tracker_set_status", "act", 200)
+    assert "17 stations open" in row["args"] and "17 stations open" in row["answer"]
+
+
+@pytest.mark.asyncio
+async def test_reads_are_logged_as_one_counted_row_per_tool_per_hour():
+    db = FakeDb()
+    async with client(db) as c:
+        for _ in range(3):
+            await c.get("/api/v1/newsroom/trackers", headers={"X-Assistant-Key": PC})
+    rows = db.get_collection(alog.ACTIONS).docs
+    assert len(rows) == 1 and rows[0]["count"] == 3 and rows[0]["action"] == "trackers"
+
+
+@pytest.mark.asyncio
+async def test_acts_over_the_day_limit_and_calls_over_the_minute_limit_are_429():
+    db = FakeDb()
+    async with client(db, per_day=2) as c:
+        codes = [(await c.post("/api/v1/newsroom/trackers/x/status", headers={"X-Assistant-Key": PC}, json={})).status_code
+                 for _ in range(3)]
+    assert codes == [200, 200, 429]
+    async with client(FakeDb(), per_minute=2) as c:
+        codes = [(await c.get("/api/v1/admin/overview", headers={"X-Assistant-Key": PC})).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+@pytest.mark.asyncio
+async def test_without_an_owner_account_the_key_gets_503_not_someone_elses_rights():
+    db = FakeDb()
+    async with client(db, owner_id=None) as c:
+        r = await c.get("/api/v1/admin/overview", headers={"X-Assistant-Key": PC})
+    assert r.status_code == 503
+
+
+# ---- restart guards and the hand list ----------------------------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_a_second_restart_of_a_service_inside_the_hour_is_refused_and_a_fourth_in_a_day():
+    db = FakeDb()
+    await alog.record_op(db, "pc", {"op": "restart", "phase": "check", "service": "backend"}, NOW)
+    await alog.record_op(db, "pc", {"op": "restart", "phase": "done", "service": "backend"}, NOW)
+    with pytest.raises(alog.OpRefused):
+        await alog.record_op(db, "mobile", {"op": "restart", "phase": "check", "service": "backend"}, NOW + timedelta(minutes=30))
+    for n, svc in enumerate(("studio", "newsroom")):
+        await alog.record_op(db, "pc", {"op": "restart", "phase": "done", "service": svc}, NOW + timedelta(minutes=n + 1))
+    with pytest.raises(alog.OpRefused, match="3 restarts today"):
+        await alog.record_op(db, "pc", {"op": "restart", "phase": "check", "service": "media"}, NOW + timedelta(hours=2))
+
+
+@pytest.mark.asyncio
+async def test_the_request_indexing_list_takes_ten_pages_a_day_once_each():
+    db = FakeDb()
+    for n in range(10):
+        assert (await alog.add_ask(db, "pc", f"https://avasetu.in/p/{n}", "", NOW))["added"]
+    again = await alog.add_ask(db, "pc", "https://avasetu.in/p/1", "", NOW)
+    eleventh = await alog.add_ask(db, "pc", "https://avasetu.in/p/10", "", NOW)
+    assert (again["added"], eleventh["added"]) == (False, False)
+
+
+async def overview(request: Request):
+    return JSONResponse({"health": [{"name": "Site", "status": "OK"}], "counts": {"leads": 3},
+                         "agents": [{"name": "A. Agent", "phone": "+91 90000 00000"}], "invite_requests": [{"phone": "x"}]})
+
+
+@pytest.mark.asyncio
+async def test_the_key_gets_only_the_health_part_of_the_overview_never_agents_or_invite_phones():
+    app = Starlette(routes=[Route("/api/v1/admin/overview", overview)])
+    gate = AssistantGate(app, get_db=lambda: FakeDb(), clock=lambda: NOW, config=config,
+                         strategy=JWTStrategy(secret=SECRET, lifetime_seconds=120))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=gate), base_url="http://t") as c:
+        by_key = (await c.get("/api/v1/admin/overview", headers={"X-Assistant-Key": PC})).json()
+        by_owner = (await c.get("/api/v1/admin/overview")).json()
+    assert by_key == {"counts": {"leads": 3}, "health": [{"name": "Site", "status": "OK"}]}
+    assert "agents" in by_owner

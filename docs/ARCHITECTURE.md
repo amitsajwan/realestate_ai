@@ -99,6 +99,10 @@ and the reply checks still refuse any number not in them. Unset `QDRANT_URL`/`EM
 **Apps** (top layer, may use any domain): operator console (concierge, admin), public site API, HTTP routers.
 The operator console owns `concierge_agents` and `concierge_audit`; the platform owns `admin_settings` (controls) and
 `worker_leases`.
+The owner's assistant (`assistant`, the top layer, docs/plan/studio-assistant.md) owns `assistant_actions` (every call its key
+made), `assistant_ops` (its restarts, for the guards) and `assistant_index_asks` (the owner's "Request indexing" list). Its gate
+(`assistant/gate.py`, ASGI middleware) is the only way a key reaches a route: allowlisted routes run as the owner with a
+two-minute token; login itself is untouched.
 
 ## 5. Module rules
 

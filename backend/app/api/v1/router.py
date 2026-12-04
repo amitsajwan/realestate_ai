@@ -59,6 +59,7 @@ from app.modules.areaphotos.router import public_router as area_photos_public_ro
 from app.modules.neighbourhood.router import public_router as neighbourhood_public_router
 from app.api.v1.endpoints.listing_sellers import router as listing_sellers_router
 from app.modules.seo.router import owner_router as seo_owner_router
+from app.modules.assistant import router as assistant_router
 from app.modules.seo.router import public_router as seo_public_router
 from app.modules.communities.router import public_router as communities_public_router
 from app.modules.propertyfacts.router import public_router as propertyfacts_public_router, router as propertyfacts_router
@@ -134,6 +135,7 @@ api_router.include_router(area_photos_public_router, prefix="/public", tags=["pu
 api_router.include_router(seo_public_router, prefix="/public", tags=["public"])
 api_router.include_router(admin_public_router, prefix="/public", tags=["public"])
 api_router.include_router(seo_owner_router, prefix="/newsroom", tags=["newsroom"])
+api_router.include_router(assistant_router, prefix="/assistant", tags=["assistant"])
 api_router.include_router(communities_public_router, prefix="/public", tags=["public"])
 api_router.include_router(propertyfacts_public_router, prefix="/public", tags=["public"])
 api_router.include_router(listing_sellers_router, prefix="/listings", tags=["listing-sellers"])

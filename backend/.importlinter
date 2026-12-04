@@ -37,6 +37,7 @@ type = layers
 containers =
     app.modules
 layers =
+    assistant
     admin : concierge : propertyfacts : neighbourhood
     newsroom : calendar : insights : showcase : marketing : creative : reels : photoquality : areaphotos : buyermind : engage : chat : whatsapp : knowledge : notifications
     social

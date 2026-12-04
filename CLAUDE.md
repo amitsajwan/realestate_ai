@@ -47,6 +47,7 @@ CSS today.) Background loops: `python -m app.worker --role <conversations|newsro
   `studio/app/studio/`, components in `studio/components/app/`, API client and rules in `studio/lib/app/`.
 - `shared/`: plain TypeScript both apps import as `@shared/*` (brand, site types, localities, Studio's strings, the login token).
   No React, no Next, only relative imports inside it.
+- `tools/studio-mcp/`: the owner's Claude Desktop assistant (MCP server on the PC); its server side is `modules/assistant/`.
 - `deploy/gcp/`: the production deploy. Older scripts at the repo root (`deploy*.sh`, `*.ps1`, ngrok files) don't match production.
 
 Don't touch:
@@ -107,3 +108,4 @@ The procedures live in `.claude/skills/`: `add-module` (a new domain module or e
 loop), `fix-failing-test`, `deploy` (a push to `main` goes live by itself once its images and both test runs are green;
 deploying or rolling back by hand; checking a release), `seo-upkeep` (SEO and AI-search health, a ranking drop, any SEO
 change).
+`studio-assistant` (the owner's Claude Desktop assistant: its key, allowlist and tools in `tools/studio-mcp/`).
