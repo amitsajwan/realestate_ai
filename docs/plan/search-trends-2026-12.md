@@ -1,4 +1,4 @@
-# What Pune searches, and which pages to add for it (2026-12-04, PROPOSED)
+# What Pune searches, and which pages to add for it (2026-12-04, BUILT except T8)
 
 Owner, 2026-12-04: "do fresh, you know the project, Google Trends etc, plan". An earlier Google Trends read was not kept anywhere
 we can open, so this one is new. It reads three sources side by side and ends in a short list of page work, in order. Nothing here
@@ -143,6 +143,24 @@ the 10-26 filter. One thing on our side is broken:
 
 Bylines stay "Avasetu team" (owner rule, no personal names); `/about/newsroom` should then say plainly who runs the desk, how
 stories are checked, and how to send a correction, since Google News reads that page in place of named authors.
+
+## 3c. Status (2026-12-04, built the same night; seo-system.md section 11 has a line for each)
+
+| Item | Status |
+|---|---|
+| T1 trackers current | BUILT: open lines go live once a tracker is open, oldest-asked first, tracker searches first, failed searches logged, `as_of` title date; the ring road rule takes the towns on the road |
+| T2-T4 reference sections | BUILT: `core/pune_infra` + `core/data/infra/*.json`; MSRDC's 22 Urse-Solu villages (6 placed), Purandar's 7 villages (3 placed), Line 3's stations; our own map, distances from our areas, projects near |
+| T5 spellings | BUILT, on by itself 2026-12-15: "Hinjawadi (Hinjewadi)", "Lohegaon (Lohgaon)" |
+| T6 Wakad PMC/PCMC | BUILT: the FAQ asks it as people search it |
+| T7 Kharadi/Wakad lists | via T13 and the doctor after the hold; nothing separate |
+| T8 projects near Line 3 page | WAITING: build once the Line 3 section has been live a week and shows which projects are near open stations |
+| T9 MHADA result date | WAITING for MHADA to publish the 2026 result date |
+| T10 monthly Trends | BUILT: `scripts/trends_report.py`, by hand on the 1st |
+| T11 air quality | BUILT: `neighbourhood/researchers/air.py`, OpenAQ key on the VM |
+| T12 cinemas | BUILT |
+| T13 rising first | BUILT: the doctor treats rising searches first in each group |
+| N1, N3, N5-N7 | BUILT (N2 was a misread: a picture path, not a link) |
+| Watch | BUILT: Health "Trackers" row, told by the system watch |
 
 ## 4. How we will know
 
