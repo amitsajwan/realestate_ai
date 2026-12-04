@@ -9,7 +9,8 @@ their completion dates. Each step:
    discover: one project number seen in Google results that we lack is looked up on MahaRERA by name (areastats.discover);
    a found one joins the watch list in the next part;
 3. details: reads MahaRERA's project API for up to `details` records: completion dates and homes booked, again every
-   DETAILS_MAX_AGE_DAYS because builders file updates. A changed completion date is appended to the record's
+   DETAILS_MAX_AGE_DAYS because builders file updates (every SELLING_MAX_AGE_DAYS for a project still selling, so its dated
+   sold count is a true record of how fast it sells: MahaRERA keeps no such history, so we build it). A changed completion date is appended to the record's
    `completion_history` ({from, to, seen_at}), which the date-watch reels (calendar/delay_reels.py) read. A changed homes-booked
    count is also kept, dated, in `booked_history` (how fast a project sells: areastats.hot).
 Requests are spaced by PAUSE seconds: MahaRERA is a public service and must not feel us.
@@ -45,6 +46,7 @@ DETAILS_PER_STEP = 15
 CATCHUP_PAGES = 10              # while behind: about 10 x 2 s of searches and 50 x 2 s of project reads per step
 CATCHUP_DETAILS = 50
 DETAILS_MAX_AGE_DAYS = 30
+SELLING_MAX_AGE_DAYS = 7          # a project still selling: read weekly so the dated sold count is a true record of its pace
 OLD_DETAILS_MAX_AGE_DAYS = 180   # finished projects (pages.is_old): their record rarely changes
 DETAILS_RETRY_DAYS = 1  # after a failed read
 PAUSE = 2.0  # seconds between MahaRERA requests; tests set it to 0
@@ -137,12 +139,27 @@ async def relabel(store: Store, docs: Optional[List[dict]] = None) -> int:
     return changed
 
 
+def _selling(d: dict) -> bool:
+    """A project with homes still to sell: MahaRERA's count has some booked and some unsold (0 <= booked < total). Its sold
+    count is the one field that keeps moving, so we read it weekly (SELLING_MAX_AGE_DAYS) to keep a true record of how fast it
+    sells. No portal keeps this history, so starting the clock early is the point (docs/plan/avasetu-intelligence.md)."""
+    total, booked = d.get("units_total"), d.get("units_booked")
+    return isinstance(total, int) and isinstance(booked, int) and 0 <= booked < total
+
+
+def _wait_days(d: dict, now: datetime) -> int:
+    if not d.get("details_ok"):
+        return DETAILS_RETRY_DAYS
+    if project_pages.is_old(d, now.date()):   # finished: its record rarely changes, even with unsold resale stock
+        return OLD_DETAILS_MAX_AGE_DAYS
+    return SELLING_MAX_AGE_DAYS if _selling(d) else DETAILS_MAX_AGE_DAYS
+
+
 def _due(d: dict, now: datetime) -> bool:
     at = d.get("details_checked_at")
     if not isinstance(at, datetime):
         return True
-    wait = (OLD_DETAILS_MAX_AGE_DAYS if project_pages.is_old(d, now.date()) else DETAILS_MAX_AGE_DAYS) if d.get("details_ok") else DETAILS_RETRY_DAYS
-    return now - _aware(at) >= timedelta(days=wait)
+    return now - _aware(at) >= timedelta(days=_wait_days(d, now))
 
 
 def _wanted(d: dict) -> bool:
@@ -160,8 +177,10 @@ async def behind(store: Store, now: datetime, docs: Optional[List[dict]] = None)
 
 
 async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: int = DETAILS_PER_STEP,
-                  docs: Optional[List[dict]] = None) -> dict:
-    """Fill completion dates and homes from MahaRERA's project API for the records that need it most (never read first, newest first)."""
+                  docs: Optional[List[dict]] = None, fetch_status: Optional[project_api.Fetch] = None) -> dict:
+    """Fill completion dates and homes from MahaRERA's project API for the records that need it most (never read first, newest
+    first). When `fetch_status` is given, each read also keeps MahaRERA's current status (Active / deregistered / in abeyance),
+    the buyer's red flag the page shows when it is not Active."""
     docs = docs if docs is not None else await store.all_projects()
     due = [d for d in docs if _wanted(d) and _due(d, now)]
     # our areas and watched projects first, then the rest of Pune; within each, never read first, newest first
@@ -204,8 +223,17 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
         if move:   # the builder filed a new date: kept as history for the date-watch reels
             await store.add_date_move(d["_id"], move)
             out["moved"] = out.get("moved", 0) + 1
+        status_fields: dict = {}
+        if fetch_status is not None and mid is not None:   # MahaRERA's open current-status answer (second request, spaced)
+            await asyncio.sleep(PAUSE)
+            st = project_api.parse_status(await fetch_status(mid), mid)
+            if st is not None:
+                status_fields = {"maharera_status": st["status"], "maharera_deregistered": st["deregistered"],
+                                 "maharera_abeyance": st["abeyance"], "maharera_status_at": now}
+                if st["deregistered"] or st["abeyance"]:
+                    out["flagged"] = out.get("flagged", 0) + 1
         await store.set_project(d["_id"], **fields, details_checked_at=now, details_ok=True, details_error=None,
-                                **_booked(d, fields, now), **readings.details_changed(d, fields, now))
+                                **_booked(d, fields, now), **readings.details_changed(d, fields, now), **status_fields)
     return out
 
 
@@ -213,7 +241,7 @@ _booked = readings.booked  # moved to areastats.readings, which enrich shares
 
 
 async def step(store: Store, get, fetch: project_api.Fetch, now: datetime, pages: Optional[int] = None,
-               limit: Optional[int] = None) -> dict:
+               limit: Optional[int] = None, fetch_status: Optional[project_api.Fetch] = None) -> dict:
     """One round: sweep, relabel, the watch list, details, page slugs for new records. Batch sizes follow `behind` unless given. A failing part is logged
     and never stops the others."""
     catching_up = (pages is None or limit is None) and await behind(store, now)
@@ -221,8 +249,10 @@ async def step(store: Store, get, fetch: project_api.Fetch, now: datetime, pages
     limit = limit if limit is not None else (CATCHUP_DETAILS if catching_up else DETAILS_PER_STEP)
     out: dict = {"mode": "catch-up" if catching_up else "steady"}
     for name, part in (("sweep", lambda: sweep(store, get, now, pages)), ("relabel", lambda: relabel(store)),
-                       ("discover", lambda: discover.resolve(store, get, now)), ("watch", lambda: watchlist.sync(store, now)), ("details", lambda: details(store, fetch, now, limit)),
-                       ("pages", lambda: project_pages.assign_all(store))):
+                       ("discover", lambda: discover.resolve(store, get, now)), ("watch", lambda: watchlist.sync(store, now)), ("details", lambda: details(store, fetch, now, limit, fetch_status=fetch_status)),
+                       ("pages", lambda: project_pages.assign_all(store)),
+                       # after the groups: a page moves to its selling name's address, a few a day (one-project-one-page.md 1c)
+                       ("addresses", lambda: project_pages.rename_addresses(store, now))):
         try:
             out[name] = await part()
         except Exception as e:

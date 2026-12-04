@@ -106,6 +106,6 @@ describe('search descriptions fit what Google shows', () => {
     const meta = await facetMetadata({ params: Promise.resolve({ place: 'upper-kharadi', facet: ['top'] }) })
     const d = String(meta.description)
     expect(d.length).toBeLessThanOrEqual(160)
-    expect(d).toBe("23 projects in Upper Kharadi, Pune you can still buy, ranked by homes booked on MahaRERA. Possession filed and whether it moved.")
+    expect(d).toBe("23 projects in Upper Kharadi, Pune you can still buy, ranked by homes booked on MahaRERA. Each with its possession date and whether it moved.")
   })
 })

@@ -3,9 +3,10 @@
  * Server-side, revalidated like the other public data in lib/site/api.ts. Anything unexpected (outage, 404, 0 projects, a
  * malformed body) gives null and the page simply leaves the section out: it must never break or show an error.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 import type { FacetLink } from '@/lib/site/facets'
 import { placePath, type RegisterPlace } from '@/lib/site/register'
+import { projectSlugOf } from '@/lib/site/paths'
 
 export interface AreaStatsProject {
   name: string
@@ -48,7 +49,7 @@ export function cleanDateMoves(raw: unknown): DateMoves | null {
   if (!n(r.with_dates) || !n(r.moved) || !n(r.extension_only) || r.moved + r.extension_only > r.with_dates) return null
   const biggest = (Array.isArray(r.biggest) ? r.biggest : []).filter((b): b is DateMove => !!b && typeof b.name === 'string'
     && typeof b.regno === 'string' && n(b.months) && DAY_RE.test(b.from) && DAY_RE.test(b.to))
-    .map((b) => ({ ...b, page: typeof b.page === 'string' && /^\/projects\/[a-z0-9-]+$/.test(b.page) ? b.page : null }))
+    .map((b) => ({ ...b, page: typeof b.page === 'string' && /^\/(?:projects|pune\/[a-z0-9-]+)\/[a-z0-9-]+$/.test(b.page) && !!projectSlugOf(b.page) ? b.page : null }))
   return { with_dates: r.with_dates, moved: r.moved, extension_only: r.extension_only,
     median_months: n(r.median_months) ? r.median_months : null, biggest }
 }
@@ -77,7 +78,7 @@ export function cleanAreaStats(raw: unknown, slug: string): AreaStats | null {
     .filter((p): p is AreaStatsProject => !!p && typeof p.name === 'string' && p.name.trim() !== '' && typeof p.regno === 'string')
     .slice(0, 5)
     .map((p) => ({ ...p, url: typeof p.url === 'string' && /^https:\/\/[a-z0-9.-]*maharera[a-z0-9.-]*\.gov\.in\//i.test(p.url) ? p.url : null,
-      page: typeof p.page === 'string' && /^\/projects\/[a-z0-9-]+$/.test(p.page) ? p.page : null }))
+      page: typeof p.page === 'string' && /^\/(?:projects|pune\/[a-z0-9-]+)\/[a-z0-9-]+$/.test(p.page) && !!projectSlugOf(p.page) ? p.page : null }))
   return {
     area, as_of: r.as_of, projects: r.projects, completing, registered,
     units_total: booked === null ? null : total, units_booked: booked,
@@ -93,7 +94,7 @@ export async function getAreaStats(slug: string): Promise<AreaStats | null> {
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/' + encodeURIComponent(slug) + '/stats', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 30 },
+      next: { revalidate: KEEP_S },
       signal: ctrl.signal,
     })
     if (!res.ok) return null
@@ -115,7 +116,7 @@ export function recordLinks(area: { key: string; slug: string }, places: Registe
   const years: Record<number, string> = {}
   for (const f of facets) {
     if (f.place === area.key && f.intent === 'all' && f.possession && !f.builder && !f.bhk && !f.budget
-      && /^\/projects\/area\/[a-z0-9-]+\/possession-\d{4}$/.test(f.path)) years[f.possession] = f.path
+      && /^\/(?:pune|projects\/area)\/[a-z0-9-]+\/possession-\d{4}$/.test(f.path)) years[f.possession] = f.path
   }
   return { all: place ? placePath(place.slug) : null, years }
 }
@@ -143,7 +144,7 @@ export async function getCityStats(): Promise<CityStats | null> {
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/stats', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 300 },
+      next: { revalidate: KEEP_S },
       signal: AbortSignal.timeout(8000),
     })
     const city = res.ok ? cleanCityStats(await res.json()) : null

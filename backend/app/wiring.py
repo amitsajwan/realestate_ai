@@ -52,12 +52,35 @@ def wire() -> None:
     from app.modules.calendar import topics as calendar_topics
     from app.modules.knowledge import index as knowledge_index
     knowledge_index.configure(topics=calendar_topics.load, caption_text=calendar_public._text, caption_title=calendar_public._title)
+    # the chat knows each place's research (drive times, schools, rent, being built) as passages
+    from app.modules.neighbourhood.views import knowledge_passages
+    knowledge_index.configure_research(knowledge_passages)
     # newsroom research gives a story background from our verified area guide (conversations' knowledge)
     from app.modules.newsroom.stages import research as news_research
     news_research.configure(area_facts=_area_guide_facts)
     # a published story also goes to our YouTube channel as a Short drawn from its cards, with reels' slide renderer
     from app.modules.newsroom import adapters as news_adapters
     news_adapters.configure(render_short=_render_news_short)
+    # the neighbourhood pages say what is changing near a place: the newsroom's trackers that name it (pune-intelligence.md A.5)
+    from app.modules.neighbourhood import views as neighbourhood_views
+    from app.modules.newsroom import changes_for_place as tracker_changes
+    neighbourhood_views.set_changes(tracker_changes)
+    # the news desk's stories from our own records read the register by areastats' rules (names, pages, whole-project counts,
+    # filed date moves, pins) and the places' research (centres, drive times, rent): both sit above the newsroom
+    from app.modules.areastats import brands as area_brands
+    from app.modules.areastats import pages as area_pages
+    from app.modules.neighbourhood import places as neighbourhood_places
+    from app.modules.newsroom import desk as news_desk
+    from app.modules.newsroom.original import Register as NewsRegister
+    news_desk.configure(
+        register=NewsRegister(
+            name=area_pages.card_name,
+            page=lambda d, docs: area_pages.primary_of(d, docs, area_pages.load_index(docs)),
+            scope=lambda d, docs: area_pages.project_scope(d, docs, area_pages.load_index(docs)),
+            homes=area_pages.homes, moves=area_pages.completion_moves, pin=area_pages.checked_pin,
+            brand=lambda d: (b.name if (b := area_brands.of(d)) else None)),
+        research=news_desk.Research(centre=neighbourhood_places.centre, area_view=neighbourhood_views.area_view,
+                                    places=neighbourhood_places.all_places))
     # comment replies know which posts are our agent promos (content's rule, calendar.reach)
     from app.modules.reels.agent_reels import source_tag as agent_reel_source
     engage_service.configure(listing_facts=Facts.from_docs, audience=calendar_reach.audience, reel_source=agent_reel_source)
@@ -111,8 +134,18 @@ def wire() -> None:
     from app.modules.areastats import fromabove
     from app.modules.calendar import site_timelapse
     fromabove.configure(render=lambda name, place, shots, story, credit, out: site_timelapse.page_video(
-        name, place, [site_timelapse.Shot(day, pic, say) for day, pic, say in shots], story, credit, out))
+        name, place, [site_timelapse.Shot(*shot) for shot in shots], story, credit, out))
     project_enrich.add_daily("site from above", fromabove.refresh)
+    # each area from space, month by month, the same way over a few kilometres around its middle (areastats.areaspace);
+    # no ring on its video: there is no pin, the whole picture is the area
+    from app.modules.areastats import areaspace
+    areaspace.configure(render=lambda name, place, shots, story, credit, out: site_timelapse.page_video(
+        name, place, [site_timelapse.Shot(*shot) for shot in shots], story, credit, out, ring=False))
+    project_enrich.add_daily("area from space", areaspace.refresh)
+    # Esri's sharp past pictures, about one a year, for every page and area showing its ground from space
+    # (areastats.esripast): which releases to draw, from Esri's metadata; the pictures are drawn by Esri in the browser
+    from app.modules.areastats import esripast
+    project_enrich.add_daily("esri past pictures", esripast.refresh)
     # the agents' own listing videos, copied to our server for video search (propertyfacts.agentvideos, owner 2026-11-20)
     from app.modules.propertyfacts import agentvideos
     project_enrich.add_daily("agent videos", agentvideos.turn)

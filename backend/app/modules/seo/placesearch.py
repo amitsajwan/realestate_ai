@@ -9,6 +9,7 @@ from typing import List, Optional
 
 from app.core import pune_places
 from app.core.areas import BY_KEY as OUR_AREAS
+from app.core import paths
 
 from . import facets
 
@@ -36,4 +37,4 @@ def pick(q: str, live: List[dict]) -> Optional[dict]:
                      and not p.get("builder") and not (want_intent == "all" and not want_bhk)), None)
         if page:
             return {"path": page["path"], "label": f"{page['label']} in {place.name}", "place": place.name}
-    return {"path": f"/projects/area/{facets.place_slug(place.key)}", "label": f"New projects in {place.name}", "place": place.name}
+    return {"path": paths.place_path(place.key), "label": f"New projects in {place.name}", "place": place.name}

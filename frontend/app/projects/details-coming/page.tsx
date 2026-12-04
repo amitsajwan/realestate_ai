@@ -9,13 +9,14 @@ import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { DETAILS_COMING_PATH, detailsComing, elsewhereComing } from '@/lib/site/detailsComing'
 import { agentOffers } from '@/lib/site/offers'
 import { displayName, getRegisterProjects, longDay, placePath, projectSummary } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 // Our areas' new projects whose pages are not in search yet, on one page instead of hidden (lib/site/detailsComing). This page is in
 // search though they are not (owner 2026-11-19: "what is preventing to have this page indexed"): one list of dated MahaRERA records is
 // a page of its own, as an area list is; each project page alone says too little. Its title is "newly registered", so it does not
 // compete with /projects for "new projects in Pune".
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
 const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
 
@@ -39,7 +40,7 @@ export default async function DetailsComingPage() {
   const ld = [
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' }, { name: 'Newly registered', path: DETAILS_COMING_PATH }]),
     { '@context': 'https://schema.org', '@type': 'ItemList', name: 'Newly registered MahaRERA projects in Pune',
-      itemListElement: groups.flatMap((g) => g.items).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: displayName(r), url: `${cfg.siteUrl}/projects/${r.slug}` })) },
+      itemListElement: groups.flatMap((g) => g.items).map((r, i) => ({ '@type': 'ListItem', position: i + 1, name: displayName(r), url: `${cfg.siteUrl}${projectPath(r)}` })) },
   ]
   return (
     <MarketingShell>
@@ -67,7 +68,7 @@ export default async function DetailsComingPage() {
                     const line = projectSummary(r)
                     return (
                       <li key={r.slug}>
-                        <Link href={`/projects/${r.slug}`} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                        <Link href={projectPath(r)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                           <span className="block font-semibold text-[#0f2340]">{displayName(r)}</span>
                           {line && <span className="text-sm text-slate-600">{line}</span>}
                         </Link>

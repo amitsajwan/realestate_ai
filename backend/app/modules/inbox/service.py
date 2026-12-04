@@ -19,6 +19,7 @@ template says the team will call instead. Messaging a New lead moves it to Conta
 """
 import base64
 import binascii
+import logging
 import re
 from datetime import datetime, timedelta
 from typing import Callable, List, Optional
@@ -26,10 +27,15 @@ from urllib.parse import quote
 
 from app.core import brand
 from app.modules.areastats import pages as project_pages
+from app.modules.listings import freshness_of
+from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
+from app.platform.text import money
+from app.core import paths
 
 from . import handover
 
+log = logging.getLogger(__name__)
 _ask_post = None   # app.wiring: the boost, keep or remove question (propertyfacts.run_news), a domain above this one
 
 
@@ -45,7 +51,9 @@ MAX_REPLY = 1000
 MAX_COMMENTS = 300
 COMMENT_CHANNEL = {"facebook": "facebook_comment", "instagram": "instagram_comment"}
 COMMENT_TROUBLE = ("capped", "failed")   # the bot could not answer: a person should
+AGENT_FIT_VERSION = "agent-fit-v1"
 TEMPLATE_GAP = timedelta(hours=24)
+CHECKIN_QUIET = timedelta(days=3)   # a buyer who wrote to us this lately is in touch: no check-in
 FOLLOWUP_OLD = "enquiry_followup_v1"       # approved UTILITY template on our WABA; each body below must match Meta's copy
 FOLLOWUP_OLD_BODY = ("Namaste {} ji, this is Avasetu. You asked about a {} in Pune ({}). Thank you!\n\n"
                      "To shortlist the right homes, could you tell us:\n"
@@ -253,6 +261,25 @@ class InboxService:
             raise InboxError("Conversation not found", 404)
         return kind, doc
 
+    async def _cards(self, ids: set, slug: Optional[str]) -> dict:
+        """The cards a chat showed, as the visitor saw them: {id: {title, url, price}}. The chat stores only their ids
+        ("project-<MahaRERA no.>" or a listing's id), and the Inbox showed the text alone (owner, 2026-11-30)."""
+        out = {}
+        for cid in ids:
+            if cid.startswith("project-"):
+                regno = cid.removeprefix("project-")
+                doc = await project_pages.Store(self.db).project(regno.upper())
+                page = await project_pages.page_for(self.db, regno) if doc else None
+                if page:
+                    out[cid] = {"title": project_pages.names(doc)[0], "url": page["path"], "price": None}
+            else:
+                doc = await self.c("listings").find_one({"_id": cid})
+                if doc:
+                    price = doc.get("price_inr")
+                    out[cid] = {"title": (doc.get("title") or "Home")[:90], "url": f"/agent/{slug}/listings/{cid}" if slug else None,
+                                "price": money(price) if isinstance(price, int) else None}
+        return out
+
     async def thread(self, agent_id: str, tid: str) -> dict:
         if tid.startswith("cm-"):
             docs = await self._comments(agent_id, _dec(tid)[1])
@@ -274,7 +301,10 @@ class InboxService:
             channel = (doc.get("platform") or "messenger") if kind == "dm" else "website"
             head = self._row(kind, doc, channel, (doc.get("data") or {}).get("name"), "", "buyer", opted_out=bool(doc.get("opted_out")), viewer=agent_id)
             msgs = [{"from": _who(m.get("role", ""), m.get("sent_by")), "text": m.get("text") or "", "at": _iso(m.get("ts")),
-                     "status": m.get("status"), "error": None} for m in (doc.get("messages") or [])][-MAX_MESSAGES:]
+                     "status": m.get("status"), "error": None, "cards": m.get("cards") or []} for m in (doc.get("messages") or [])][-MAX_MESSAGES:]
+            named = await self._cards({c for m in msgs for c in m["cards"]}, doc.get("agent_slug"))
+            for m in msgs:
+                m["cards"] = [named[c] for c in m["cards"] if c in named]
         other = doc.get("passed_to") if head["passed"] == "out" else None
         prof = await self.c("agent_public_profiles").find_one({"agent_id": other}) if other else None
         head["passed_to_name"] = self._agent_name(prof) if prof else None
@@ -372,6 +402,47 @@ class InboxService:
                 "stage": "contacted", "contacted_at": now, "follow_up_due_at": now + timedelta(days=2), "last_activity_at": now}})
         return {"id": tid, "sent": True}
 
+    # ---- the week's check-in (whatsapp/checkin.py; sent by followups.checkins) -------------------------------------------
+    async def checkin(self, lead: dict) -> dict:
+        """The check-in template to one lead from our number: {status: sent | dry_run | failed | skipped, why}. Skipped when they
+        replied STOP or wrote to us lately (they are in touch: no need to ask). The template's record carries the lead and what
+        they asked about, so a tap on its buttons is answered as a check-in (whatsapp/service.py)."""
+        digits = _wa_digits(lead.get("phone"))
+        if not digits:
+            return {"status": "skipped", "why": "no Indian mobile"}
+        if self.whatsapp is None or not self.whatsapp.cfg.phone_number_id:
+            raise InboxError("WhatsApp is not connected", 503)
+        now = self.now()
+        pid = str(self.whatsapp.cfg.phone_number_id)
+        cid = f"{pid}:{digits}"
+        conv = await self.c("whatsapp_conversations").find_one({"_id": cid})
+        if conv and conv.get("opted_out"):
+            return {"status": "skipped", "why": "replied STOP"}
+        if conv and conv.get("last_inbound_at") and now - conv["last_inbound_at"] < CHECKIN_QUIET:
+            return {"status": "skipped", "why": "wrote to us lately"}
+        if conv and conv.get("checkin_sent_at"):   # one buyer, two enquiries: asked once
+            return {"status": "skipped", "why": "asked already"}
+        if not conv:
+            name = (lead.get("name") or "").strip()[:60]
+            from app.modules.whatsapp import adapters
+            conv = {"_id": cid, "wa_id": digits, "phone_number_id": pid, "agent_id": lead.get("passed_by") or lead.get("agent_id"),
+                    "routed_by": "lead_checkin", "name": name, "data": adapters.new_chat_state("+" + digits, name or None), "messages": [],
+                    "created_at": now, "opted_out": False, "notice_sent_at": None, "lead_id": lead["_id"], "context": None, "language": None,
+                    "needs_human_notified": False, "replies": []}
+            await self.c("whatsapp_conversations").insert_one(conv)
+        project = await self.project_of(lead)
+        about = project_params(lead, project)[1] if project else asked_params(lead, conv)[1]
+        params = [_first_name(lead), _day_month(lead.get("created_at") or now), about]
+        text = wa_checkin.BODY.format(*params)
+        rec = await self.whatsapp.send_template(conv, wa_checkin.TEMPLATE, "en", params, text, now)
+        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": "auto", "checkin_lead": lead["_id"], "about": about}})
+        if rec["status"] not in ("sent", "dry_run"):
+            return {"status": "failed", "why": rec.get("error") or rec["status"], "record": rec["_id"]}
+        msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": "auto", "text": text, "ts": now, "status": rec["status"]}]
+        await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": {
+            "messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead["_id"], "template_sent_at": now, "checkin_sent_at": now, "updated_at": now}})
+        return {"status": rec["status"], "why": None}
+
     # ---- a lead's conversations (the lead page shows them) -----------------------------------------------------------
     async def for_lead(self, agent_id: str, lead_id: str) -> List[dict]:
         """Every chat with this lead, newest first: WhatsApp (by lead or by their mobile on our number), Messenger/Instagram (by
@@ -440,8 +511,8 @@ class InboxService:
         """The project page they enquired on (name, area, MahaRERA number), from the page the form was on; one record is read."""
         ft = lead.get("first_touch") or {}
         path = (ft.get("enquiry_page") or ft.get("landing") or "").split("?")[0]
-        m = re.match(r"^/projects/([a-z0-9-]{1,120})$", path)
-        return await project_pages.chat_brief(self.db, m.group(1)) if m else None
+        slug = paths.project_slug(path)   # either address (core/paths.py)
+        return await project_pages.chat_brief(self.db, slug) if slug else None
 
     async def handover_for(self, owner_id: str, lead_id: str) -> dict:
         """The card as the agent will get it, and the agent a rule would pick, for the owner to check before passing."""
@@ -451,7 +522,106 @@ class InboxService:
         project = await self.project_of(lead)
         tids = await self._lead_tids(owner_id, lead)
         return {"card": await self._card(owner_id, lead, project, tids), "project": project,
-                "rule": await self.route_for(owner_id, lead, project), "areas": self._areas(lead, project)}
+                "rule": await self.route_for(owner_id, lead, project), "areas": self._areas(lead, project),
+                "shortlist": await self.agent_shortlist(owner_id, lead, project)}
+
+    async def agent_shortlist(self, owner_id: str, lead: dict, project: Optional[dict] = None,
+                              include_unmatched: bool = False) -> List[dict]:
+        """A deterministic, owner-facing shortlist. It ranks only observable area and current-listing fit signals.
+
+        Availability, capacity, and recommendation opt-in are not captured reliably yet, so every candidate says that
+        those facts are unknown. This is an aid to the owner, not an automatic assignment or a claim of agent quality.
+        """
+        areas = [str(a).strip().casefold() for a in self._areas(lead, project) if str(a).strip()]
+        req = lead.get("requirement") or {}
+        rows = []
+        for candidate in await self.agents(owner_id):
+            agent_id = candidate["agent_id"]
+            profile = await self.c("agent_public_profiles").find_one({"agent_id": agent_id}) or {}
+            branding = profile.get("branding_data") or {}
+            declared_areas = branding.get("areas") or []
+            if not declared_areas:
+                declared_areas = profile.get("areas") or []
+            declared = {str(a).strip().casefold() for a in declared_areas if str(a).strip()}
+            listings = await self.c("listings").find(
+                {"agent_id": agent_id, "status": {"$in": ["live", "under_offer"]}}
+            ).to_list(200)
+            area_listings = []
+            unconfirmed_area_listings = []
+            hidden_area_listings = 0
+            for listing in listings:
+                if str(listing.get("locality") or "").strip().casefold() not in areas:
+                    continue
+                freshness, age_days = freshness_of(listing, self.now())
+                if freshness == "hidden":
+                    hidden_area_listings += 1
+                elif freshness == "fresh" and age_days is not None:
+                    area_listings.append(listing)
+                else:
+                    # The listing either needs agent confirmation or has no freshness timestamp. Neither is fresh evidence.
+                    unconfirmed_area_listings.append(listing)
+            reasons = []
+            if areas and declared.intersection(areas):
+                matched = next(str(a) for a in self._areas(lead, project) if str(a).casefold() in declared)
+                reasons.append(f"Agent-declared service area: {matched}")
+            if area_listings:
+                localities = list(dict.fromkeys(str(l.get("locality")) for l in area_listings if l.get("locality")))
+                reasons.append(f"{len(area_listings)} fresh active listing{'s' if len(area_listings) != 1 else ''} in " + ", ".join(localities))
+                bhk = req.get("bhk")
+                def same_bhk(value) -> bool:
+                    try:
+                        return bhk is not None and value is not None and float(value) == float(bhk)
+                    except (TypeError, ValueError):
+                        return False
+                if bhk is not None and any(
+                    same_bhk(l.get("bhk")) or any(isinstance(c, dict) and same_bhk(c.get("bhk"))
+                                                   for c in (l.get("configurations") or []))
+                    for l in area_listings
+                ):
+                    reasons.append(f"Has an active listing in the requested {float(bhk):g} BHK configuration")
+                lo, hi = req.get("budget_min_inr"), req.get("budget_max_inr")
+                if lo is not None or hi is not None:
+                    def in_budget(listing: dict) -> bool:
+                        prices = [listing.get("price_inr")]
+                        prices += [c.get("price_inr") for c in listing.get("configurations") or [] if isinstance(c, dict)]
+                        return any(isinstance(p, int) and (lo is None or p >= lo) and (hi is None or p <= hi) for p in prices)
+                    if any(in_budget(l) for l in area_listings):
+                        reasons.append("Has an active listing within the buyer's stated budget")
+            unknowns = ["Current availability and capacity are not recorded",
+                        "Agent recommendation opt-in is not recorded",
+                        "Buyer language preference is not recorded"]
+            if unconfirmed_area_listings:
+                unknowns.append(f"{len(unconfirmed_area_listings)} area listing(s) need freshness confirmation or have no freshness date")
+            if hidden_area_listings:
+                unknowns.append(f"{hidden_area_listings} area listing(s) excluded by freshness rules")
+            rows.append({**candidate, "reasons": reasons, "evidence_count": len(reasons), "unknowns": unknowns})
+        rows.sort(key=lambda a: (-a["evidence_count"], a["name"].casefold(), a["agent_id"]))
+        rows = rows if include_unmatched else [row for row in rows if row["evidence_count"] > 0]
+        return rows if include_unmatched else rows[:5]
+
+    async def _record_agent_choice(self, owner_id: str, lead_id: str, selected_agent: str, by: str,
+                                   candidates: List[dict], shown_agent_ids: List[str], now: datetime,
+                                   rule: Optional[dict] = None) -> None:
+        """Keep a minimal snapshot for evaluating operator choices. Never copy buyer contact details or conversation text."""
+        selected = next((a for a in candidates if a["agent_id"] == selected_agent
+                         and a["agent_id"] in shown_agent_ids and a["evidence_count"] > 0), None)
+        await self.c("agent_recommendation_events").insert_one({
+            "owner_id": owner_id,
+            "lead_id": lead_id,
+            "event": "lead_passed",
+            "fit_version": AGENT_FIT_VERSION,
+            "candidate_count": len(candidates),
+            "candidates": [{"agent_id": a["agent_id"], "reasons": list(a["reasons"]),
+                            "evidence_count": a["evidence_count"], "unknowns": list(a["unknowns"])}
+                           for a in candidates],
+            "selected_agent_id": selected_agent,
+            "selected_from_shortlist": selected is not None,
+            "selected_reasons": list(selected["reasons"]) if selected else [],
+            "decision_by": by,
+            "route_rule": {k: rule[k] for k in ("kind", "label") if rule and rule.get(k)},
+            "at": now,
+            "outcome": None,
+        })
 
     async def _card(self, agent_id: str, lead: dict, project: Optional[dict], tids: List[str]) -> dict:
         chats = []
@@ -477,6 +647,8 @@ class InboxService:
         prof = await self._live_agent(to_agent)
         now = self.now()
         project = await self.project_of(lead)
+        candidates = await self.agent_shortlist(owner_id, lead, project, include_unmatched=True)
+        shown_agent_ids = [a["agent_id"] for a in candidates if a["evidence_count"] > 0][:5]
         tids = await self._lead_tids(owner_id, lead)
         card = await self._card(owner_id, lead, project, tids)   # read before anything moves: the chats are still the owner's
         mark = {"passed_by": owner_id, "passed_to": to_agent, "passed_at": now}
@@ -490,6 +662,11 @@ class InboxService:
         sent = await self._tell_agent(prof, card, now)
         await self.c("contacts").update_one({"_id": kept}, {"$set": {"handover": {
             "to": to_agent, "by": by, "rule": rule, "at": now, "text": card["text"], **sent}}})
+        try:
+            await self._record_agent_choice(owner_id, lead_id, to_agent, by, candidates, shown_agent_ids, now, rule)
+        except Exception:
+            # A failed audit write must not turn a completed lead transfer into an apparent failed pass.
+            log.exception("agent recommendation audit write failed for lead %s", lead_id)
         who = (lead.get("name") or "A buyer").strip()
         about = next((x["value"] for x in card["lines"] if x["label"] == "Project"), "")
         from app.modules.notifications.service import notify
@@ -698,6 +875,11 @@ def project_params(lead: dict, project: dict) -> List[str]:
     where = f", {project['area']}" if project.get("area") else ""
     want = PROJECT_WANT.get(handover.ask_of(lead.get("message"))["want"] or "", "the price sheet and floor plans")
     return [_first_name(lead), re.sub(r"\s+", " ", f"{project['name']}{where}").strip()[:100], want]
+
+
+def _day_month(d: datetime) -> str:
+    """'18 November': the check-in's {{2}}, the day they asked."""
+    return f"{d.day} {d.strftime('%B')}"
 
 
 def asked_params(lead: dict, conv: dict) -> List[str]:

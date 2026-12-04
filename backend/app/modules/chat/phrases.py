@@ -152,11 +152,11 @@ P: Dict[str, Dict[str, str]] = {
         "mr_latn": "{builder} che project pahat aahat? Konta project, kiwa konta bhag hava te sanga.",
     },
     "greet_agent": {   # only on the pages for agents (/agents, /trial, /request-invite, /for-agents)
-        "en": f"Hi! I am the {brand.NAME} assistant for agents. Ask me how we bring you buyer leads, what it costs, or how to start your free trial.",
-        "hinglish": f"Namaste! Main agents ke liye {brand.NAME} ka assistant hoon. Mujhse poochhiye hum aapko buyer leads kaise dete hain, kitna lagta hai, ya free trial kaise shuru karein.",
-        "hi": f"नमस्ते! मैं एजेंटों के लिए {brand.NAME_DEVANAGARI} का सहायक हूँ। मुझसे पूछिए कि हम आपको खरीदारों की लीड कैसे देते हैं, इसका खर्च कितना है, या फ्री ट्रायल कैसे शुरू करें।",
-        "mr": f"नमस्कार! मी एजंटसाठी {brand.NAME_DEVANAGARI} चा सहाय्यक आहे. आम्ही तुम्हाला खरेदीदारांच्या लीड कशा देतो, खर्च किती आहे, किंवा फ्री ट्रायल कसा सुरू करायचा ते मला विचारा.",
-        "mr_latn": f"Namaskar! Mi agent sathi {brand.NAME} cha sahayyak aahe. Aamhi tumhala buyer leads kasha deto, kharch kiti aahe, kiwa free trial kasa suru karaycha te mala vichara.",
+        "en": f"Hi! I am the {brand.NAME} assistant for agents. Ask me how we bring you buyer leads, what it costs, or how to join, free.",
+        "hinglish": f"Namaste! Main agents ke liye {brand.NAME} ka assistant hoon. Mujhse poochhiye hum aapko buyer leads kaise dete hain, kitna lagta hai, ya free mein kaise judein.",
+        "hi": f"नमस्ते! मैं एजेंटों के लिए {brand.NAME_DEVANAGARI} का सहायक हूँ। मुझसे पूछिए कि हम आपको खरीदारों की लीड कैसे देते हैं, इसका खर्च कितना है, या फ्री में कैसे जुड़ें।",
+        "mr": f"नमस्कार! मी एजंटसाठी {brand.NAME_DEVANAGARI} चा सहाय्यक आहे. आम्ही तुम्हाला खरेदीदारांच्या लीड कशा देतो, खर्च किती आहे, किंवा फ्री कसं सामील व्हायचं ते मला विचारा.",
+        "mr_latn": f"Namaskar! Mi agent sathi {brand.NAME} cha sahayyak aahe. Aamhi tumhala buyer leads kasha deto, kharch kiti aahe, kiwa free madhe kasa samil vhaycha te mala vichara.",
     },
     "for_agents": {   # someone says they are an agent on a page for buyers: one line, then the chat stays a buyer chat
         "en": "For agents, see /agents.",
@@ -240,6 +240,36 @@ P: Dict[str, Dict[str, str]] = {
         "hi": "अपना मोबाइल नंबर दें, {team} टीम आपको कॉल करके साइट विज़िट तय करेगी।",
         "mr": "तुमचा मोबाइल नंबर द्या, {team} टीम तुम्हाला कॉल करून साइट व्हिजिट ठरवेल.",
         "mr_latn": "Tumcha mobile number dya, {team} team tumhala call karun site visit tharavel.",
+    },
+    # a project page's own prices, said before anything is promised (areastats.prices.for_chat): {said} is English, so only English says it
+    "page_prices": {
+        "en": "{name} on this page: {prices} ({said}; today's price can differ).",
+        "hinglish": "Is page par {name}: {prices} (aaj ka price alag ho sakta hai).",
+        "hi": "इस पेज पर {name}: {prices} (आज की कीमत अलग हो सकती है)।",
+        "mr": "या पेजवर {name}: {prices} (आजची किंमत वेगळी असू शकते).",
+        "mr_latn": "Ya page var {name}: {prices} (aajchi kimat vegli asu shakte).",
+    },
+    # what they want, asked once before the chat goes to the team (owner 2026-11-30: find out the budget and the size first)
+    "need_size_budget": {
+        "en": "So the team sends the right details: which size are you looking at, and roughly what budget?",
+        "hinglish": "Team sahi details bheje, isliye: kaunsa size chahiye, aur budget lagbhag kitna hai?",
+        "hi": "ताकि टीम सही जानकारी भेजे: कौन सा साइज़ चाहिए, और बजट लगभग कितना है?",
+        "mr": "टीमने योग्य माहिती पाठवावी म्हणून: कोणता साईज हवा, आणि बजेट साधारण किती आहे?",
+        "mr_latn": "Team ne yogya mahiti pathvavi mhanun: konta size hava, ani budget sadharan kiti aahe?",
+    },
+    "need_bhk": {
+        "en": "So the team sends the right details: which size are you looking at?",
+        "hinglish": "Team sahi details bheje, isliye: kaunsa size chahiye?",
+        "hi": "ताकि टीम सही जानकारी भेजे: कौन सा साइज़ चाहिए?",
+        "mr": "टीमने योग्य माहिती पाठवावी म्हणून: कोणता साईज हवा?",
+        "mr_latn": "Team ne yogya mahiti pathvavi mhanun: konta size hava?",
+    },
+    "need_budget": {
+        "en": "So the team sends the right details: roughly what budget do you have in mind?",
+        "hinglish": "Team sahi details bheje, isliye: budget lagbhag kitna hai?",
+        "hi": "ताकि टीम सही जानकारी भेजे: बजट लगभग कितना है?",
+        "mr": "टीमने योग्य माहिती पाठवावी म्हणून: बजेट साधारण किती आहे?",
+        "mr_latn": "Team ne yogya mahiti pathvavi mhanun: budget sadharan kiti aahe?",
     },
     "handed_no_number": {   # a website chat handed to the team, with no number to reach them on
         "en": "The {team} team can only reach you on your mobile number. Share it here whenever you are ready.",
@@ -453,7 +483,7 @@ QUICK = {
     "try_plan": {"en": "Try the home plan", "hinglish": "Home plan try karein", "hi": "होम प्लान आज़माएँ", "mr": "होम प्लॅन वापरून पहा",
                  "mr_latn": "Home plan vaprun paha"},
     # an agent page's asks: English only, since each is a keyword of its answer in knowledge/site.py
-    "agent_trial": {"en": "Free trial"},
+    "agent_trial": {"en": "Join free"},
     "agent_price": {"en": "Pricing"},
     "agent_start": {"en": "How do I start?"},
 }

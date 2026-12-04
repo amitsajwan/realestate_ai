@@ -20,6 +20,7 @@ from typing import Any, Awaitable, Callable, List, Optional
 from app.core import pune_places
 from app.core.database import get_database
 from app.platform.heartbeats import heartbeat
+from app.core import paths
 
 from . import adapters, lang as L
 
@@ -94,7 +95,7 @@ def asked(text: str) -> bool:
 
 def _link(key: str, bhk: Optional[int]) -> str:
     slug = key.replace("_", "-")
-    return f"{adapters.site_url()}/projects/area/{slug}" + (f"/{bhk}-bhk" if bhk else "")
+    return adapters.site_url() + paths.place_path(slug, f"{bhk}-bhk" if bhk else "")
 
 
 def turn(conv: dict, text: str, lang: str, now: datetime) -> str:

@@ -8,14 +8,16 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getBuilder } from '@/lib/site/hubs'
+import { fitDescription, fitTitle, readableName, shortCompanyName } from '@/lib/site/format'
 import type { BuilderPage } from '@/lib/site/hubs'
 import { getRegisterPlaces, monthYear, placePath, type RegisterPlace } from '@/lib/site/register'
 import BuilderDateMoves from '@/components/site/BuilderDateMoves'
+import { projectPath } from '@/lib/site/paths'
 
 // One page per builder (docs/plan/rank-loop.md R6): every Pune project of the brand (backend areastats/brands.py), else of the
 // MahaRERA promoter, in our register, towers merged, with the date record (docs/plan/project-pages.md, from Housiey).
-// Rendered on first visit and kept for an hour, like the project pages.
-export const revalidate = 3600
+// Rendered on first visit and kept, remade on a change, like the project pages.
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []
@@ -28,7 +30,8 @@ const n = (v: number | null | undefined) => (v == null ? null : v.toLocaleString
 async function load(slug: string): Promise<BuilderPage | null> {
   const b = await getBuilder(slug)
   if (b && 'redirect' in b) permanentRedirect(`/builders/${b.redirect}`)   // a company now counted under its brand
-  return b
+  // MahaRERA files half the builders in capitals: "JAGRUTSARA STRUCTURES LLP Projects in Pune" read as shouting in search (2026-12-01)
+  return b && { ...b, name: readableName(b.name), companies: b.companies.map((c) => ({ ...c, name: readableName(c.name) })) }
 }
 
 /** The record in one sentence; null when too few projects have both dates to state one. */
@@ -61,10 +64,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const b = await load((await params).slug)
   if (!b) return { title: 'Builder not found', robots: { index: false } }
   const rec = b.record_ok ? ` ${b.moved_later} of ${b.with_dates} moved their completion date ${b.moved_min}+ months.` : ''
+  // 30 of 98 builder titles ran past Google's 70 characters (2026-12-01): a long company name loses "Private Limited" first
+  const short = shortCompanyName(b.name)
   const meta = pageMetadata(getMarketingConfig(), {
-    title: b.record_ok ? `${b.name} Projects in Pune (${b.projects_count}): Possession Dates and Delays`
-      : `${b.name} projects in Pune: ${b.projects_count} on MahaRERA`,
-    description: `Every Pune project by ${b.name} on MahaRERA: ${b.projects_count} projects, completion dates, homes booked.${rec}`,
+    title: fitTitle(b.record_ok
+      ? [`${b.name} Projects in Pune (${b.projects_count}): Possession Dates and Delays`, `${short} Projects in Pune (${b.projects_count}): Possession Dates and Delays`,
+        `${short} Projects in Pune (${b.projects_count}): Possession and Delays`, `${short} Projects in Pune (${b.projects_count})`]
+      : [`${b.name} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune`]),
+    description: fitDescription((has) => `Every Pune project by ${has(1) ? b.name : short} on MahaRERA: ${b.projects_count} projects, completion dates, homes booked.${rec}`),
     path: `/builders/${b.slug}`,
   })
   return b.indexable ? meta : { ...meta, robots: { index: false, follow: true } }   // one project only: the project page is enough
@@ -97,7 +104,7 @@ export default async function BuilderPageView({ params }: Props) {
   const ld = {
     '@context': 'https://schema.org', '@type': 'Organization', name: b.name, url: `${cfg.siteUrl}/builders/${b.slug}`,
     areaServed: 'Pune',
-    owns: b.projects.slice(0, 50).map((p) => ({ '@type': 'ApartmentComplex', name: p.name, url: `${cfg.siteUrl}/projects/${p.slug}` })),
+    owns: b.projects.slice(0, 50).map((p) => ({ '@type': 'ApartmentComplex', name: p.name, url: `${cfg.siteUrl}${projectPath(p)}` })),
   }
   const active = b.projects.filter((p) => p.active)
   const done = b.projects.filter((p) => !p.active)
@@ -140,7 +147,7 @@ export default async function BuilderPageView({ params }: Props) {
           {moved.length > 0 && (
             <ul className="mt-3 list-none space-y-1 p-0">
               {moved.slice(0, 10).map((p) => (
-                <li key={p.slug}><Link href={`/projects/${p.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link>
+                <li key={p.slug}><Link href={projectPath(p)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link>
                   <span className="ml-2 text-sm text-slate-600">moved {p.months_later} months later{p.completion_now ? `, now ${monthYear(p.completion_now)}` : ''}</span></li>
               ))}
             </ul>
@@ -159,7 +166,7 @@ export default async function BuilderPageView({ params }: Props) {
             <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
               {(list as typeof b.projects).map((p) => (
                 <li key={p.slug}>
-                  <Link href={`/projects/${p.slug}`} className="block h-full min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                  <Link href={projectPath(p)} className="block h-full min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                     <span className="block font-semibold text-[#0f2340]">{p.name}</span>
                     <span className="block text-sm text-slate-600">
                       {[p.area, p.completion_now ? `possession filed ${monthYear(p.completion_now)}` : null,

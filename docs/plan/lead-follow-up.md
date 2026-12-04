@@ -173,3 +173,24 @@ nothing went, because the automatic follow-up took form leads only. Website chat
 template. A lead with no name (the chat saves "Website visitor") is greeted "Sir", never "Website ji" (`inbox.service._first_name`).
 The same day the chat also learned to take a mobile typed with the leading 0 ("09767971656"), which it had refused.
 
+
+## The week's check-in (2026-11-30)
+
+Owner, after reading the chats: "connect to our visitors after a week, asking if someone connected you with details, a humble query,
+and see if they are still interested". Most leads are passed to an agent, and until now nothing told us whether anyone called.
+
+- **Who**: a lead of the owner's, or one he passed to an agent, 7 to 30 days old, not won or lost, with consent (not withdrawn) and an
+  Indian mobile. Once per lead (`checkin_at`, `checkin_status`) and once per phone (`checkin_sent_at` on the chat). Not a buyer who
+  replied STOP, nor one who wrote to us in the last 3 days (they are in touch). Step 5 of `inbox/followups.py`, every 5 minutes.
+- **What**: UTILITY template `lead_checkin_v1` from our number (`whatsapp/checkin.py`): "Namaste {{1}} ji, this is Avasetu. On {{2}}
+  you asked us about {{3}}. Did anyone reach you with the details you needed? If you are still looking, reply here and we will help.
+  Avasetu team", with three buttons.
+- **The answers** (`whatsapp/checkin.py`, kept on the lead as `checkin_answer`):
+  - "Yes, got the details": thanked.
+  - "No, nobody called": the owner and the agent the lead was passed to each get a `lead_checkin_not_reached` alert at once ("Asha
+    says nobody has reached them since they asked about Kohinoor Riverdale, Kharadi. Please call them today"), the lead is due today,
+    and the buyer is told someone will call today. The bot stays in the chat.
+  - "Not looking now": thanked and never asked again. The stage is left for a person.
+  - Anything typed goes to the bot as usual.
+- **Until Meta approves the template** the send fails with 132001: the lead is left for later, the failed record is removed, and no send
+  is tried for an hour. The 24 leads aged 7 to 30 days on 2026-11-30 go out once it is approved.

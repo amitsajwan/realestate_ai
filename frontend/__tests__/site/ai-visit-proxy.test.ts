@@ -1,6 +1,6 @@
 // The proxy forwards only requests that may be AI fetchers or visitors from AI answers (backend app/modules/seo/aivisits.py).
 // jsdom has no Request: a request is its headers and URL, the response a marker
-jest.mock('next/server', () => ({ NextResponse: { next: () => 'next' } }))
+jest.mock('next/server', () => ({ NextResponse: { next: () => 'next' } }))   // routing: proxy-addresses.test.ts
 import type { NextFetchEvent, NextRequest } from 'next/server'
 import { proxy, shouldLog } from '@/proxy'
 
@@ -36,14 +36,14 @@ describe('which requests the AI visit log sees', () => {
     const waits: Promise<unknown>[] = []
     const event = { waitUntil: (p: Promise<unknown>) => waits.push(p) } as unknown as NextFetchEvent
     process.env.SITE_API_URL = 'http://backend:8000'
-    const res = proxy(req('https://avasetu.in/projects/area/lohegaon/2-bhk?utm_source=chatgpt.com', { 'user-agent': CHROME, host: 'avasetu.in' }), event)
+    const res = await proxy(req('https://avasetu.in/projects?utm_source=chatgpt.com', { 'user-agent': CHROME, host: 'avasetu.in' }), event)
     expect(res).toBe('next')
     await Promise.all(waits)
     expect(calls[0][0]).toBe('http://backend:8000/internal/seo/visit')
-    expect(JSON.parse(String(calls[0][1].body))).toEqual({ ua: CHROME, referer: '', path: '/projects/area/lohegaon/2-bhk', utm_source: 'chatgpt.com' })
+    expect(JSON.parse(String(calls[0][1].body))).toEqual({ ua: CHROME, referer: '', path: '/projects', utm_source: 'chatgpt.com' })
 
     calls.length = 0
-    proxy(req('https://avasetu.in/projects', { 'user-agent': 'GPTBot', rsc: '1' }), event)
+    await proxy(req('https://avasetu.in/projects', { 'user-agent': 'GPTBot', rsc: '1' }), event)
     expect(calls).toHaveLength(0)
   })
 })

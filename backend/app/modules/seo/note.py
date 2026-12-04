@@ -26,6 +26,7 @@ from app.modules.insights.collector import owner_ids
 from app.modules.newsroom.store import Store
 from app.modules.notifications.service import notify
 from app.modules.tracking.origin import leads_from_ai
+from app.core import paths
 
 from . import aivisits, coverage, review, scoreboard, targets
 
@@ -33,6 +34,7 @@ MARK = "seo_note"
 KIND = "seo_week"
 EVERY = timedelta(days=7)
 PER_DAY = 10
+RESEARCH_PAGES = paths.RESEARCH_KINDS   # /pune/<place>/<kind> (neighbourhood research)
 WAITING = ("Discovered - currently not indexed", "URL is unknown to Google", "Crawled - currently not indexed")
 
 
@@ -45,8 +47,18 @@ def _aware(d) -> Optional[datetime]:
 def _rank(path: str, p: dict) -> tuple:
     """Sort key and label for one waiting page; `p` is its register record when it is a project page."""
     segs = [x for x in path.split("/") if x]
-    if path.startswith("/projects/area/") and len(segs) >= 3:
-        ours, deep = segs[2] in BY_SLUG, len(segs) - 3
+    # a place page or list at either address (/pune/<place>/..., /projects/area/<place>/..., core/paths.py)
+    place = paths.place_of_path(path)
+    # the research pages (pune-intelligence.md): an area's schools/commute/rent page, a tracker's status page, a work hub page.
+    # New page types with facts nobody else lists, so they get the first Request-indexing turns after the area pages
+    if place and len(place[1]) == 1 and place[1][0] in RESEARCH_PAGES:
+        return (1, 3 if place[0] in BY_SLUG else 4, path), "area research page"
+    if path.startswith("/news/track"):
+        return (1, 5, path), "tracker status page"
+    if path.startswith("/work-hubs"):
+        return (1, 6, path), "work hub page"
+    if place:
+        ours, deep = place[0] in BY_SLUG, len(place[1])
         if not ours:
             return (4, len(segs), path), "other area list" if deep else "other area page"
         return ((1, 0, path), "area page") if not deep else ((2, deep, path), "area list")
@@ -77,14 +89,16 @@ async def request_list(store: Store, n: int = PER_DAY * 7) -> List[dict]:
 
     def ranked(doc: dict):
         path = urlparse(doc["_id"]).path.rstrip("/") or "/"
-        p = (by_slug.get(path.rsplit("/", 1)[-1]) if path.startswith("/projects/") else None) or {}
+        slug = paths.project_slug(path)
+        p = (by_slug.get(slug) if slug else None) or {}
         return _rank(path, p)
 
     def offered(doc: dict) -> bool:
         path = urlparse(doc["_id"]).path.rstrip("/")
-        if not path.startswith("/projects/") or path.startswith("/projects/area/"):
+        slug = paths.project_slug(path)
+        if not slug:
             return True
-        p = by_slug.get(path.rsplit("/", 1)[-1])
+        p = by_slug.get(slug)
         return p is None or (searchable(p) and not p.get("cluster_primary"))
 
     rows = sorted(((ranked(d), d) for d in docs if offered(d)), key=lambda r: r[0][0])

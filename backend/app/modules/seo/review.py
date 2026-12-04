@@ -29,6 +29,7 @@ import httpx
 from app.core.areas import BY_KEY
 from app.modules.areastats import budget, enrich, pages, pricing, profile
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from .config import load
 
@@ -318,7 +319,7 @@ async def run_once(store: Store, now: datetime, http: Optional[httpx.AsyncClient
         for doc in chosen:
             if time.monotonic() - started > TIME_CAP_S:
                 break
-            slug, url = doc["page_slug"], f"{cfg.site}/projects/{doc['page_slug']}"
+            slug, url = doc["page_slug"], f"{cfg.site}{paths.project_path(doc)}"
             ask = reader.ask(pricing.tier_of(doc, now), "review") if reader else None
             try:
                 res = await check(store.db, doc, url, _others(doc, docs), client, ask, wait_s,

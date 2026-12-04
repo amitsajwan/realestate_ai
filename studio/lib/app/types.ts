@@ -92,6 +92,8 @@ export interface Listing {
   configurations?: Configuration[] | null
   /** The builder's payment plan as written: "20:20:30:30". */
   payment_plan?: string | null
+  /** The prices already hold GST, stamp duty and registration ("all inclusive"): pages say so and never add those taxes again. */
+  price_all_in?: boolean | null
   amenities: string[]
   media: Media[]
   about?: About | null

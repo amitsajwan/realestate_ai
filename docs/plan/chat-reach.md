@@ -71,7 +71,23 @@ and `project_enquiry_v2`. `inbox/service.py` tries v2, then v1, so no lead waits
 After two weeks (`chat_sessions`): notes shown per `data.nudge_key`, how many became a chat, how many gave a number, against the 14 chats
 and 1 lead above. If notes bring no chats in four weeks, or visitors dismiss most of them, they go.
 
-## 7. Next
+## 7. The page's prices, and the size and budget before the team (2026-11-30, LIVE)
+
+Owner, after reading the chats: "dont you think bot should have handled properly, finding what user needs, budget etc". The chat told
+a buyer "the prices are not listed here" beside Kohinoor Riverdale's page, which showed 2 BHK from ₹97.5 L, right after they said
+"2 BHK, around 1 crore"; on Archana, Vedanta and Oxy Flora buyers were asked for a number at once; "ongoing projects in Chinchwad" went
+to the team with nothing known of what the buyer wanted.
+
+- **The page's prices reach the chat** (`areastats/prices.for_chat`): the same rows the page shows (an agent's price sheet first, else the
+  sites' rows that pass the page's checks, never an overall price under the area's floor, none for offices), with when they were
+  checked. The model may say them and say which sizes fit the buyer's size or budget; that is an answer, not a hand-off.
+- **"Price sheet & floor plans" on a project page** says the page's prices first, then asks once "which size, and roughly what budget?";
+  their next message, whatever it says, hands off with the price-sheet line and the number ask. "Compare them" and "<project> price
+  sheet" (after reading two pages) still hand off at once.
+- **A question the model cannot answer** asks the size and budget once before the hand-off, when they are not known. A call, a visit, a
+  number, or a chat already handed off goes to the team at once. Asked once a chat (`need_asked`), even if the greeting asked the size.
+
+## 8. Next
 
 1. Studio count of notes shown, chats and leads by kind.
 2. Compare two projects inside the chat, from their facts, instead of handing off.

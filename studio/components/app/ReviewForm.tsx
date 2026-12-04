@@ -345,6 +345,12 @@ export function ReviewForm({ value, onChange, confidence = {}, missing = [], err
     <Field key="plan" label="Payment plan (optional)" htmlFor="plan">
       <input id="plan" className={inputCls} maxLength={60} placeholder="20:20:30:30" value={value.payment_plan ?? ''}
         onChange={(e) => set({ payment_plan: e.target.value || null })} />
+      {/* many agents quote all-inclusive prices: unticked, the project page adds GST, stamp duty and registration on top */}
+      <label className="mt-2 flex min-h-[44px] items-center gap-2 text-sm">
+        <input type="checkbox" className="h-5 w-5" checked={!!value.price_all_in} data-testid="price-all-in"
+          onChange={(e) => set({ price_all_in: e.target.checked || null })} />
+        All inclusive: GST, stamp duty and registration are in the amounts above
+      </label>
     </Field>
   )
   const amenities = <ChipPicker key="amenities" label="Amenities" options={AMENITIES} value={value.amenities ?? []} onChange={(a) => set({ amenities: a })} />

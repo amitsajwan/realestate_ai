@@ -22,7 +22,8 @@ export const revalidate = 300
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata(getMarketingConfig(), {
     title: 'New projects in Pune, checked on MahaRERA',
-    description: 'Every MahaRERA project in Kharadi, Wagholi, Lohegaon, Hinjawadi, Wakad, Baner and more: the completion date filed, homes booked, and prices quoted by local agents.',
+    // under Google's 160 characters (it was 163, so the prices were cut off)
+    description: 'Every MahaRERA project in Kharadi, Wagholi, Lohegaon, Hinjawadi, Wakad, Baner and more, each with its possession date, homes booked and prices.',
     path: '/projects',
   })
 }
@@ -45,7 +46,10 @@ export default async function ProjectsPage({ searchParams }: Props) {
     else acc.push([p.zone, [p]])
     return acc
   }, [])
-  const ours = all.filter((r) => r.area && ((r.indexable && r.active !== false) || offers.has(r.regno.toUpperCase())))
+  // a place outside our areas joins the finder when the address asks for it: the WhatsApp bot sent "?area=ravet" (2026-11-30)
+  const askedPlace = fq.area ? fq.area.replace(/-/g, '_') : null
+  const inFinder = (r: (typeof all)[number]) => !!r.area || (!!askedPlace && r.place === askedPlace)
+  const ours = all.filter((r) => inFinder(r) && ((r.indexable && r.active !== false) || offers.has(r.regno.toUpperCase())))
   const finished = all.filter((r) => r.area && r.active === false).length
   const items = fromRegister(ours, offers)
   // the new projects left out above are not hidden: one page shows what we have of them (owner 2026-11-19)

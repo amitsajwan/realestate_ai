@@ -26,7 +26,7 @@ def test_one_price_becomes_a_rounded_band_never_the_site_figure():
 def test_a_size_one_site_prices_is_an_idea_and_a_published_size_is_not():
     p = {"at": NOW - timedelta(days=2), "rows": [agreed("4 BHK", 27_700_000)],
          "seen": [seen("3 BHK", 23_400_000), seen("4 BHK", 27_700_000), seen("3 BHK", 24_000_000, 26_000_000, site="b.example")]}
-    assert prices.ideas(p, NOW) == [{"bhk": "3 BHK", "from_inr": 23_400_000, "to_inr": 26_000_000}]
+    assert prices.ideas(p, NOW) == [{"bhk": "3 BHK", "from_inr": 23_400_000, "to_inr": 26_000_000, "all_in": False}]
     assert prices.starts(p, NOW) == {"3 BHK": 23_400_000, "4 BHK": 27_700_000}
 
 
@@ -56,3 +56,19 @@ def test_upper_kharadi_and_wagholi_prices_read_before_seen_are_due_once_more():
     assert pricing.priority({**d, "prices": {**read, "seen": []}}, NOW) is None
     # a read tried since that failed (no `prices` written) waits its normal turn instead of coming up every round
     assert pricing.priority({**d, "prices_tried_at": NOW - timedelta(hours=1)}, NOW) is None
+
+
+# Vraja Vilas Tower as read on 2026-11-20: one site's 4 BHK price, sites naming 1 to 5 BHK homes
+VRAJA = {"home_sizes": [{"bhk": "5 BHK"}],
+         "prices": {"seen": [{"bhk": "4 BHK", "from_inr": 75_300_000, "quote": "7.53 Cr Onwards 4 BHK Apartment"}]},
+         "profile": {"highlights": [{"topic": "homes", "text": "1 BHK", "sources": [
+             {"quote": "Configuration Distribution 1 BHK"}, {"quote": "The project offers 1, 2, 3, 5 BHK homes."}]}]}}
+
+
+def test_a_guide_pricing_only_the_bigger_homes_says_so():
+    said = priceidea.sizes_said(VRAJA)
+    assert said == {1.0, 2.0, 3.0, 4.0, 5.0}
+    assert priceidea.larger_only([{"bhk": "4 BHK", "low": 72_500_000, "high": 82_500_000}], said)
+    assert not priceidea.larger_only([{"bhk": "1 BHK", "low": 6_000_000, "high": 7_000_000}], said)
+    assert not priceidea.larger_only([], said)
+    assert not priceidea.larger_only([{"bhk": "3 BHK", "low": 1, "high": 2}], priceidea.sizes_said({"home_sizes": [{"bhk": "3 BHK"}]}))

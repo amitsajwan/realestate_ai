@@ -5,6 +5,8 @@ file that could not be read stays "could not read": nothing tries it again by it
 anything unless the owner says so. Marketing runs, chat and the page writer never open the PDF.
 
     sweep     a brochure attached to a listing gets a job in `brochure_jobs` (the dispatch loop asks every 20 s)
+              so does a brochure a builder's own project page links (areastats.profile.brochure_links: a `site:<regno>`
+              job, downloaded under robots.txt, held to the project's own number like an agent's)
     run_once  the Cloud Run renderer takes one job: pages, Gemini labels, the useful pages read, stored in `brochure_reads`
     adopt     Brochures.adopt turns the reading into the listing's kit, so the confirm actions, the posts' images and the
               project page's plans work as they always did
@@ -26,7 +28,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from app.modules.areastats import budget
+import httpx
+
+from app.modules.areastats import budget, webfacts
 from app.platform import gemini
 
 from . import brochure as br
@@ -315,15 +319,43 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
                       for c in facts]}
 
 
+SITE = "site:"              # a job for a brochure a builder's site links, not one an agent attached
+SITE_BROCHURES = 2
+MAX_PDF_BYTES = 60_000_000
+
+
+async def download_pdf(url: str, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[bytes]:
+    """A builder's brochure, read as the project pages read the builder's site (its robots.txt, our bot's name), or None when it
+    is not allowed, not there, too large or not a PDF."""
+    if not await webfacts.robots_allow(url, transport):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=120, follow_redirects=True, transport=transport, headers={"User-Agent": webfacts.UA}) as c:
+            async with c.stream("GET", url) as r:
+                if r.status_code != 200 or not webfacts.same_owner(url, str(r.url)):
+                    return None
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > MAX_PDF_BYTES:
+                        return None
+    except Exception as e:
+        log.info("brochure: %s not downloaded (%s)", url, type(e).__name__)
+        return None
+    return body if body.startswith(b"%PDF") else None
+
+
 class BrochureReads:
     def __init__(self, db, uploads_dir: Any, kits: Any, now: Callable[[], datetime] = datetime.utcnow,
-                 read: Callable[..., Awaitable[Dict[str, Any]]] = read_file):
-        self.db, self.uploads_dir, self.kits, self.now, self.read = db, Path(uploads_dir), kits, now, read
+                 read: Callable[..., Awaitable[Dict[str, Any]]] = read_file,
+                 download: Callable[[str], Awaitable[Optional[bytes]]] = download_pdf):
+        self.db, self.uploads_dir, self.kits, self.now, self.read, self.download = db, Path(uploads_dir), kits, now, read, download
         self.reads, self.jobs = db.get_collection(READS), db.get_collection(JOBS)
         self.listings = db.get_collection("listings")
 
     async def sweep(self) -> int:
-        """Queue every attached brochure file not seen yet. -> how many."""
+        """Queue every attached brochure file not seen yet, and every brochure a builder's own project page links
+        (areastats.profile.brochure_links). -> how many."""
         added = 0
         async for doc in self.listings.find({"media.kind": "document"}, {"media": 1, "agent_id": 1}):
             pdf = files.brochure_pdf(doc, self.uploads_dir)
@@ -336,6 +368,18 @@ class BrochureReads:
             await self.jobs.insert_one({"_id": jid, "listing_id": doc["_id"], "agent_id": doc.get("agent_id"), "file": pdf.name,
                                         "status": "queued", "tries": 0, "not_before": now, "created_at": now})
             added += 1
+        async for doc in self.db.get_collection("projects").find({"profile.brochure_links.0": {"$exists": True}},
+                                                                {"profile.brochure_links": 1, "name": 1, "regno": 1}):
+            regno = str(doc.get("regno") or doc["_id"])
+            for url in ((doc.get("profile") or {}).get("brochure_links") or [])[:SITE_BROCHURES]:
+                jid = f"{SITE}{regno}:{url}"
+                if not isinstance(url, str) or not url.startswith("https://") or await self.jobs.find_one({"_id": jid}):
+                    continue
+                now = self.now()
+                await self.jobs.insert_one({"_id": jid, "listing_id": f"{SITE}{regno}", "agent_id": None, "regno": regno, "url": url,
+                                            "name": doc.get("name") or "", "file": url.rsplit("/", 1)[-1][:120] or "brochure.pdf",
+                                            "status": "queued", "tries": 0, "not_before": now, "created_at": now})
+                added += 1
         return added
 
     async def fail_stale(self) -> None:
@@ -407,12 +451,19 @@ class BrochureReads:
         if not job:
             return False
         try:
-            listing = await self.listings.find_one({"_id": job["listing_id"]})
-            pdf = files.brochure_pdf(listing, self.uploads_dir) if listing else None
-            if not pdf or pdf.name != job["file"]:
-                await self._close(job, "dropped", "The brochure is no longer on this listing.")
-                return True
-            data = await asyncio.to_thread(pdf.read_bytes)
+            if job.get("url"):   # a builder's brochure: read as an agent's would be, for the project's own number only
+                data = await self.download(job["url"])
+                if data is None:
+                    await self._close(job, "failed", "The builder's brochure could not be downloaded.")
+                    return True
+                listing = {"_id": job["listing_id"], "agent_id": None, "rera_no": job["regno"], "project_name": job.get("name") or ""}
+            else:
+                listing = await self.listings.find_one({"_id": job["listing_id"]})
+                pdf = files.brochure_pdf(listing, self.uploads_dir) if listing else None
+                if not pdf or pdf.name != job["file"]:
+                    await self._close(job, "dropped", "The brochure is no longer on this listing.")
+                    return True
+                data = await asyncio.to_thread(pdf.read_bytes)
             sha = hashlib.sha256(data).hexdigest()
             await self.jobs.update_one({"_id": job["_id"]}, {"$set": {"sha256": sha}})
             job["sha256"] = sha

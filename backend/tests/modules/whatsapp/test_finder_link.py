@@ -21,3 +21,15 @@ def test_nothing_known_renting_or_an_area_we_do_not_cover_gives_no_area():
     assert finder_query({"locality": "Nashik"}) is None
     assert finder_query({"locality": "Nashik", "bhk": 5.0}) == {"bhk": "4", "words": "4+ BHK"}
     assert finder_query({"budget_max": 40_000_000}) == {"budget": "above-2.5cr", "words": "new projects above ₹2.5 Cr"}
+
+
+def test_a_pune_place_outside_the_eight_areas_gets_its_own_page_not_the_finder():
+    # the finder lists only the 8 areas: /projects?area=ravet showed no projects (2026-11-30)
+    line = finder_line({"bhk": 2.0, "locality": "Ravet", "budget_max": 8_000_000}, SITE, places={"ravet"})
+    assert line == "All new projects in Ravet, with prices and MahaRERA checks: https://avasetu.in/pune/ravet?src=whatsapp"
+    assert finder_line({"bhk": 2.0, "locality": "Ravet", "tx": "rent"}, SITE) is None
+
+
+def test_a_place_with_no_page_of_its_own_gets_the_all_pune_finder_not_a_404():
+    line = finder_line({"bhk": 2.0, "locality": "Kesnand", "budget_max": 8_000_000}, SITE, places={"ravet"})
+    assert line.endswith("/projects?budget=75l-1cr&bhk=2&src=whatsapp#find") and "Kesnand" not in line

@@ -35,7 +35,7 @@ async def test_gaps_lists_searched_phrases_where_we_are_absent():
     got = {i["phrase"]: i for i in mark["items"]}
     assert set(got) == {"new launch projects in kharadi pune", "2 bhk flats in wagholi pune"}
     k = got["new launch projects in kharadi pune"]
-    assert (k["source"], k["position"], k["area"], k["page"]) == ("searched", None, "kharadi", "/projects/area/kharadi")
+    assert (k["source"], k["position"], k["area"], k["page"]) == ("searched", None, "kharadi", "/pune/kharadi")
     assert got["2 bhk flats in wagholi pune"]["page"] == "/2-bhk/wagholi"
     assert mark["searched"] == 2
 

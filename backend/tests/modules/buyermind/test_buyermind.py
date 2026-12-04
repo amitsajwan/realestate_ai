@@ -144,7 +144,7 @@ def test_prices_are_given_as_the_buyer_reads_them_so_the_draft_can_be_checked():
 
 
 async def test_a_missing_project_is_told_to_the_model():
-    project_facts = tools.tools(lambda s: _none(), lambda q: _empty())[0]
+    project_facts = next(t for t in tools.tools(lambda s: _none(), lambda q: _empty()) if t.name == "project_facts")
     assert "error" in await project_facts.run(slug="/projects/nowhere")
 
 
@@ -168,3 +168,26 @@ def test_settings_are_off_by_default_and_bounded(monkeypatch):
     monkeypatch.setenv("BUYER_MIND_EFFORT", "max")
     s = config.load()
     assert not s.enabled and s.max_rounds == 10 and s.effort == "medium"
+
+
+async def test_after_a_pass_the_agent_who_has_the_buyer_reads_the_brief_and_nobody_else_does():
+    db = FakeDb()
+    await db.get_collection("lead_briefs").insert_one({"_id": LEAD, "agent_id": AGENT, "at": NOW, "brief": {"buyer": "2 BHK in Ravet"}})
+    await db.get_collection("contacts").insert_one({**RAHUL, "agent_id": "HD", "passed_by": AGENT, "passed_to": "HD"})
+    m = mind(Model(), db)
+    assert (await m.view("HD", LEAD))["brief"] == {"buyer": "2 BHK in Ravet"}
+    assert (await m.view(AGENT, LEAD))["brief"] == {"buyer": "2 BHK in Ravet"}
+    assert (await m.view("SOMEONE", LEAD))["brief"] is None
+
+
+async def test_the_mind_can_find_projects_that_fit_an_area_size_and_budget():
+    # a brief said Ravet 2 BHK started at 77.8 L while 28 Ravet pages had one at 80 L or less, from 56 L (2026-11-30)
+    asked = []
+
+    async def fit(req):
+        asked.append(req)
+        return [{"title": "Elite Crown", "url": "/projects/elite-crown-ravet", "price_text": "from ₹56 Lakh", "locality": "Ravet"}]
+    fits = next(t for t in tools.tools(lambda s: _none(), lambda q: _empty(), fit) if t.name == "projects_that_fit")
+    out = await fits.run(area="Ravet", bhk=2, budget_max_lakh=80)
+    assert asked[0]["localities"] == ["Ravet"] and asked[0]["bhk"] == 2.0 and asked[0]["budget_max_inr"] == 8_000_000
+    assert out == {"projects": [{"slug": "elite-crown-ravet", "name": "Elite Crown", "from": "from ₹56 Lakh", "where": "Ravet"}]}

@@ -19,6 +19,7 @@ from typing import List, Optional
 from app.core import brand
 from app.modules.tracking import origin
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
+from app.core import paths
 
 IST = timedelta(hours=5, minutes=30)
 AGENT_TEMPLATE = "lead_passed_v2"   # UTILITY template on our WABA; the body below must match Meta's copy
@@ -36,7 +37,8 @@ SITE_BODY = ("New buyer enquiry on your {} website.\n\n"
              "Avasetu team")
 FINANCING_LABEL = {"home_loan": "Home loan", "own_funds": "Own funds", "undecided": "Not decided"}
 SOURCE_LABEL = {"google": "Google search", "bing": "Bing search", "instagram": "Instagram", "facebook": "Facebook",
-                "whatsapp": "WhatsApp", "direct": "Opened the link directly", "youtube": "YouTube", **origin.AI_NAMES}
+                "whatsapp": "WhatsApp", "direct": "Opened the link directly", "youtube": "YouTube", **origin.AI_NAMES,
+                **origin.PAID_NAMES, "qr": "A QR code on print", "answer": "A Reddit or Quora answer", "bio": "Your Instagram or WhatsApp bio"}
 MAX_SAID = 300
 MAX_BODY = 1024   # WhatsApp's limit on a template body with its parameters filled in
 PRIVATE_LINE = "This buyer's details are for you only. Please do not share or forward them."
@@ -83,7 +85,7 @@ def ask_of(message: Optional[str]) -> dict:
 
 def source_text(lead: dict) -> str:
     ft = lead.get("first_touch") or {}
-    key = origin.source_key(lead.get("source") or origin.ai_utm(lead.get("utm")) or (lead.get("utm") or {}).get("utm_source")
+    key = origin.source_key(lead.get("source") or origin.utm_source(lead.get("utm")) or (lead.get("utm") or {}).get("utm_source")
                             or ft.get("app"), ft.get("referrer"))
     key = "chatgpt" if "chatgpt" in (key or "") else key
     return SOURCE_LABEL.get(key or "", key or "Not known")
@@ -142,7 +144,7 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     areas = ", ".join(req.get("localities") or []) or (str(data["locality"]).replace("_", " ").title() if data.get("locality") else "")
     said = [ask["said"]] if ask["said"] else []
     said += [m["text"] for c in chats for m in c.get("thread") or [] if m.get("from") == "them" and m.get("text")][-3:]
-    wants = ask["want"] or ("Price sheet and floor plans" if (page or "").startswith("/projects/") else None)
+    wants = ask["want"] or ("Price sheet and floor plans" if paths.project_slug(page or "") else None)
     links = page_links(page, pages, site)
     lines = [
         ("Name", (lead.get("name") or "").strip() or "Not given"),

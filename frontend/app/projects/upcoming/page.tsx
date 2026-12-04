@@ -11,7 +11,7 @@ import { getUpcoming, getUpcomingBriefs } from '@/lib/site/hubs'
 
 // Every project on the coming-soon band, in one place. Out of search like each project's own page (areastats/upcoming.py).
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
 export function generateMetadata(): Metadata {
   const meta = pageMetadata(getMarketingConfig(), {

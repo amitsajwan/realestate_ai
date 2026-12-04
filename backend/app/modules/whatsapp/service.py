@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from . import adapters, alerts, lang as L
+from . import adapters, alerts, checkin, lang as L
 from .brain import ChatBrain
 from .config import WhatsAppConfig
 from .graph import WhatsAppGraphError
@@ -61,13 +61,13 @@ def mask(phone: str) -> str:
     return f"+{digits[:2]} {digits[2:4]}******{digits[-2:]}" if len(digits) >= 8 else "******"
 
 
-# an agent who is not signed up yet starts the free trial right here, by sending TRIAL
+# an agent who is not signed up yet joins right here, free, by sending TRIAL (the word stays: old posts and QR codes say it)
 TRIAL_HERE = {
-    "en": "Free trial for agents, 1 month free: reply TRIAL here and we send your sign-up code. Details: {url}",
-    "hi": "एजेंट्स के लिए फ्री ट्रायल, 1 महीना फ्री: यहीं TRIAL लिखकर भेजें, हम आपका साइन-अप कोड भेज देंगे। जानकारी: {url}",
-    "hinglish": "Agents ke liye free trial, 1 mahina free: yahin TRIAL likh kar bhejein, hum aapka sign-up code bhej denge. Details: {url}",
-    "mr": "एजंटसाठी फ्री ट्रायल, 1 महिना फ्री: इथेच TRIAL लिहून पाठवा, आम्ही तुमचा साइन-अप कोड पाठवू. माहिती: {url}",
-    "mr_latn": "Agents sathi free trial, 1 mahina free: ithech TRIAL lihun pathva, aamhi tumcha sign-up code pathvu. Mahiti: {url}",
+    "en": "For agents anywhere in Pune, open and free to join: reply TRIAL here and we send your sign-up code. Details: {url}",
+    "hi": "पुणे के एजेंट्स के लिए जुड़ना फ्री है: यहीं TRIAL लिखकर भेजें, हम आपका साइन-अप कोड भेज देंगे। जानकारी: {url}",
+    "hinglish": "Pune ke agents ke liye judna free hai: yahin TRIAL likh kar bhejein, hum aapka sign-up code bhej denge. Details: {url}",
+    "mr": "पुण्यातील एजंटसाठी सामील होणं फ्री आहे: इथेच TRIAL लिहून पाठवा, आम्ही तुमचा साइन-अप कोड पाठवू. माहिती: {url}",
+    "mr_latn": "Punyatil agents sathi samil hona free aahe: ithech TRIAL lihun pathva, aamhi tumcha sign-up code pathvu. Mahiti: {url}",
 }
 
 
@@ -161,9 +161,10 @@ class WhatsAppService(ChatBrain):
         mtype = msg.get("type") or "unknown"
         text = self._text_of(msg).strip()[:MAX_TEXT]
         sent_at = _ts(msg.get("timestamp")) or now
+        asked = None
         if mtype == "button":   # a tap on a template's button: say which listing it answers
             asked = await self.messages.find_one({"_id": str((msg.get("context") or {}).get("id") or "")})
-            if asked and asked.get("about"):
+            if asked and asked.get("about") and not asked.get("checkin_lead"):
                 text = f"{text} ({asked['about']})"
 
         cid = f"{pid}:{wa_id}"
@@ -208,6 +209,10 @@ class WhatsAppService(ChatBrain):
                                       f"{who} claimed the free trial on WhatsApp" + ("" if status == "issued" else " (today's trials are full, request saved)"),
                                       {"conversation_id": cid, "screen": "/studio/agents?tab=signedup"}, now)
             return await self._finish(conv, mid, reply, "trial", now, text, mtype)
+        if asked and asked.get("checkin_lead"):   # an answer to the week's check-in (checkin.py): recorded even while a person answers here
+            reply = await checkin.answer(self.db, conv, asked, text, lang, self.cfg.owner_agent_id, now)
+            if reply:
+                return await self._finish(conv, mid, reply, "checkin", now, text, mtype)
         if conv.get("human_until") and conv["human_until"] > now:   # a person on our side answered here (Studio inbox): the bot stays quiet
             to = conv.get("agent_id") or self.cfg.owner_agent_id
             if to:

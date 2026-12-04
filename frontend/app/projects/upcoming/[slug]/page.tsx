@@ -9,12 +9,13 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getActive, getUpcoming, type UpcomingProject } from '@/lib/site/hubs'
+import { placePath } from '@/lib/site/paths'
 
 // An upcoming project MahaRERA has not registered yet (backend areastats/upcoming.py). The RERA Act does not let anyone advertise
 // or sell an unregistered project, so this page shows no prices and takes no booking: the only ask is "tell me when it registers".
 // It stays out of search (noindex, not in any sitemap) until the project registers and gets its own register page.
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []
@@ -75,7 +76,7 @@ export default async function UpcomingProjectPage({ params }: Props) {
       <div className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:py-10" style={AVASETU_SITE_VARS}>
         <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
           <Link href="/" className="underline underline-offset-2">Home</Link> / <Link href="/projects" className="underline underline-offset-2">Projects</Link>
-          {' / '}<Link href={`/projects/area/${u.area_slug}`} className="underline underline-offset-2">{u.area_name}</Link>
+          {' / '}<Link href={placePath(u.area_slug)} className="underline underline-offset-2">{u.area_name}</Link>
         </nav>
 
         <header>

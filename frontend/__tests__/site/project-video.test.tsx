@@ -34,7 +34,7 @@ describe('the listing video on the project page', () => {
     const ld = Array.from(container.querySelectorAll('script[type="application/ld+json"]')).map((s) => JSON.parse(s.innerHTML))
     const vo = ld.find((x) => x['@type'] === 'VideoObject')
     expect(vo).toMatchObject({ contentUrl: 'https://avasetu.in' + VIDEO.url, thumbnailUrl: 'https://avasetu.in' + VIDEO.poster,
-      uploadDate: '2026-11-20', duration: 'PT24S', url: 'https://avasetu.in/projects/unique-uni-89-mundhwa' })
+      uploadDate: '2026-11-20', duration: 'PT24S', url: 'https://avasetu.in/pune/mundhwa/unique-uni-89-mundhwa' })
   })
 
   it('shows no video section when the listing has none', () => {
@@ -59,11 +59,11 @@ describe('the listing videos sitemap', () => {
   it('names each watch page with its video, picture, length and date, and leaves out a video with no picture', () => {
 
     const xml = projectVideoSitemapXml('https://avasetu.in/', [
-      { slug: 'unique-uni-89-mundhwa', name: 'Unique UNI 89 & Co', video: VIDEO },
+      { slug: 'unique-uni-89-mundhwa', path: '/pune/mundhwa/unique-uni-89-mundhwa', name: 'Unique UNI 89 & Co', video: VIDEO },
       { slug: 'no-picture', name: 'X', video: { ...VIDEO, poster: null } },
     ])
     expect(xml).toContain('xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"')
-    expect(xml).toContain('<loc>https://avasetu.in/projects/unique-uni-89-mundhwa/video</loc>')
+    expect(xml).toContain('<loc>https://avasetu.in/pune/mundhwa/unique-uni-89-mundhwa/video</loc>')
     expect(xml).toContain(`<video:content_loc>https://avasetu.in${VIDEO.url}</video:content_loc>`)
     expect(xml).toContain(`<video:thumbnail_loc>https://avasetu.in${VIDEO.poster}</video:thumbnail_loc>`)
     expect(xml).toContain('<video:title>Unique UNI 89 &amp; Co: homes, prices and MahaRERA details</video:title>')
@@ -74,7 +74,7 @@ describe('the listing videos sitemap', () => {
 
   it('the project page links the video to its own page', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={facts(VIDEO)} />)
-    expect(screen.getByTestId('project-video-page')).toHaveAttribute('href', '/projects/unique-uni-89-mundhwa/video')
+    expect(screen.getByTestId('project-video-page')).toHaveAttribute('href', '/pune/mundhwa/unique-uni-89-mundhwa/video')
   })
 })
 
@@ -90,16 +90,17 @@ const THREE = kept('bbbbbbbbbbbb', SITE_THREE, '3 BHK sample flat', { width: 192
 
 describe("the agents' own videos", () => {
   it('each gets a watch page: the first at /video, the rest at /video/<key>, after the campaign video when there is one', () => {
-    expect(watchVideos('medora', 'Anshul Medora', null, [TWO, THREE]).map((w) => [w.path, w.title, w.portrait])).toEqual([
-      ['/projects/medora/video', 'Anshul Medora: 2 BHK sample flat video', true],
-      ['/projects/medora/video/bbbbbbbbbbbb', 'Anshul Medora: 3 BHK sample flat video', false],
+    expect(watchVideos('/pune/kharadi/medora', 'Anshul Medora', null, [TWO, THREE]).map((w) => [w.path, w.title, w.portrait])).toEqual([
+      ['/pune/kharadi/medora/video', 'Anshul Medora: 2 BHK sample flat video', true],
+      ['/pune/kharadi/medora/video/bbbbbbbbbbbb', 'Anshul Medora: 3 BHK sample flat video', false],
     ])
-    expect(watchVideos('medora', 'Anshul Medora', VIDEO, [TWO]).map((w) => w.path))
-      .toEqual(['/projects/medora/video', '/projects/medora/video/aaaaaaaaaaaa'])
+    expect(watchVideos('/pune/kharadi/medora', 'Anshul Medora', VIDEO, [TWO]).map((w) => w.path))
+      .toEqual(['/pune/kharadi/medora/video', '/pune/kharadi/medora/video/aaaaaaaaaaaa'])
   })
 
   it('the sitemap names every one of them with our file and poster', () => {
     const xml = projectVideoSitemapXml('https://avasetu.in', [{ slug: 'medora', name: 'Anshul Medora', video: null, agent_videos: [TWO, THREE] }])
+    // a page the backend gave no address or place stays at /projects/<slug> (proxy.ts moves it on)
     expect(xml).toContain('<loc>https://avasetu.in/projects/medora/video</loc>')
     expect(xml).toContain('<loc>https://avasetu.in/projects/medora/video/bbbbbbbbbbbb</loc>')
     expect(xml).toContain(`<video:content_loc>https://avasetu.in${THREE.url}</video:content_loc>`)
@@ -115,6 +116,6 @@ describe("the agents' own videos", () => {
     expect(players[0]).toHaveAttribute('src', TWO.url)
     expect(players[0]).toHaveAttribute('poster', TWO.poster)
     expect(players[1]).toHaveAttribute('src', SITE_THREE + '#t=0.1')
-    expect(screen.getByTestId('videos').querySelector('a')).toHaveAttribute('href', '/projects/unique-uni-89-mundhwa/video')
+    expect(screen.getByTestId('videos').querySelector('a')).toHaveAttribute('href', '/pune/mundhwa/unique-uni-89-mundhwa/video')
   })
 })

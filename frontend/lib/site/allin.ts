@@ -74,3 +74,39 @@ export function allInCost(price: number, stage: Stage, sqft?: number | null, com
 
 export const BUILDER_CHARGES_NOTE = 'Not included: parking, club house, maintenance deposit, legal and society charges. They differ by '
   + 'project: ask the builder for the full cost sheet. If a price already includes GST or stamp duty, do not add them twice.'
+
+/** The same parts worked back out of a price that already holds them: many Pune agents quote "all inclusive", meaning GST, stamp
+ *  duty and registration are in the figure (House Deal, 2026-11-30; their sheets sat 10-15% above the builders' own base prices).
+ *  Adding the taxes on top of such a price counted them twice, about ₹10-15 L on a ₹1 Cr flat. `total` is the quoted price; the
+ *  agreement value is what is left once the taxes are taken out, at the rates above. A shop or office, or a home past its
+ *  completion date, has a GST that cannot be known here, so no split is given: null. */
+export function insideAllIn(total: number, stage: Stage, sqft?: number | null, commercial = false): AllIn | null {
+  if (commercial || stage === 'completion_passed' || !(total > 0)) return null
+  const base = (gst: number) => {
+    const capped = (total - REGISTRATION_CAP) / (1 + gst + STAMP_DUTY)
+    return REGISTRATION * capped >= REGISTRATION_CAP ? capped : total / (1 + gst + STAMP_DUTY + REGISTRATION)
+  }
+  const small = sqft != null && sqft > 0 && sqft <= AFFORDABLE_MAX_SQFT
+  const cheap = small ? base(GST_AFFORDABLE) : 0
+  const affordable = small && cheap <= AFFORDABLE_MAX_PRICE
+  const price = affordable ? cheap : base(GST_BUILDING)
+  const lines: CostLine[] = [
+    { key: 'price', label: 'Agreement value, about', amount: rupees(price), note: 'What is left of the price once the taxes below are taken out.' },
+    affordable
+      ? { key: 'gst', label: 'GST (1%)', amount: rupees(GST_AFFORDABLE * price), note: 'The affordable-home rate: up to ₹45 L and 90 sq m (968 sq ft) carpet.' }
+      : { key: 'gst', label: 'GST (5%)', amount: rupees(GST_BUILDING * price), note: 'On a home being built.' },
+    { key: 'stamp', label: 'Stamp duty (7%)', amount: rupees(STAMP_DUTY * price), note: 'The rate inside PMC and PCMC limits; 6% if a woman buys.' },
+    { key: 'registration', label: 'Registration (1%, at most ₹30,000)', amount: rupees(Math.min(REGISTRATION * price, REGISTRATION_CAP)), note: '' },
+  ]
+  return { lines, total: rupees(total), gstLeftOut: false }
+}
+
+export const ALL_IN_NOTE = 'The agent quotes this price all inclusive: GST, stamp duty and registration are in it, so do not add them again. '
+  + 'The split is worked back at the rates the law fixes; the builder\'s cost sheet gives the exact one, and says whether parking or club '
+  + 'house charges are in too.'
+
+/** A price on the all-inclusive footing every comparison between projects uses (backend areastats.pagefacts.all_in): as quoted
+ *  when it is all-inclusive, else with GST (5%), stamp duty (7%) and registration (1%, at most ₹30,000) added. */
+export function onAllIn(price: number, allIn: boolean): number {
+  return allIn ? price : Math.round(price * (1 + GST_BUILDING + STAMP_DUTY) + Math.min(REGISTRATION * price, REGISTRATION_CAP))
+}

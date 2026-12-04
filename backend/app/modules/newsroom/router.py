@@ -2,7 +2,7 @@
 from app.core import brand
 import inspect
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,8 +11,9 @@ from pydantic import BaseModel
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
+from app.platform.text import PHONE
 
-from . import codec, preview, trackers
+from . import codec, preview, public, topic_finder, trackers
 from .config import load
 from .store import Store
 
@@ -35,8 +36,25 @@ class TrackerStatusBody(BaseModel):
     sources: List[str] = []
 
 
+class CorrectionBody(BaseModel):
+    text: str
+
+
 class HideBody(BaseModel):
     hidden: bool = True
+
+
+class NewTrackerBody(BaseModel):
+    """The owner's edits to a topic finder draft; anything left out keeps the draft's."""
+    name: Optional[str] = None
+    status: Optional[str] = None
+    date: Optional[str] = None
+    stage: Optional[int] = None
+    stages: Optional[List[str]] = None
+    kind: Optional[str] = None
+    places: List[str] = []
+    means: Optional[str] = None
+    summary: Optional[str] = None
 
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
@@ -195,6 +213,30 @@ async def approve(id: str, body: ApproveBody, user: User = Depends(owner_only), 
     return {"id": id, "status": "approved", "edited": edited}
 
 
+CORRECTION_MAX = 600
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+@router.post("/items/{id}/corrections")
+async def add_correction(id: str, body: CorrectionBody, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
+    """The owner's correction to a public story (its stored id or its public address): dated, shown on the story and in the
+    site's corrections log (GET /public/news/corrections). The story's text is not changed here; the correction says what was wrong."""
+    doc = await store.get(id) or await public.find(store, id)
+    if not doc:
+        raise HTTPException(404, "Item not found")
+    if doc.get("status") not in public.PUBLIC_STATES:
+        raise HTTPException(409, f"Item is {doc.get('status')}: only a public story takes a correction")
+    text = " ".join((body.text or "").split())
+    if len(text) < 10 or len(text) > CORRECTION_MAX:
+        raise HTTPException(422, f"A correction is 10 to {CORRECTION_MAX} characters")
+    if PHONE.search(text):
+        raise HTTPException(422, "No phone numbers in a correction")
+    now = datetime.now(timezone.utc)
+    correction = {"date": now.astimezone(IST).date().isoformat(), "text": text, "at": now, "by": str(user.id)}
+    await store.add_correction(doc["_id"], correction)
+    return {"id": doc["_id"], "slug": public.slug(doc), "corrections": public.corrections({"corrections": (doc.get("corrections") or []) + [correction]})}
+
+
 @router.post("/items/{id}/reject")
 async def reject(id: str, body: Optional[RejectBody] = None, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     await _pending(store, id)
@@ -217,9 +259,36 @@ async def tracker_list(user: User = Depends(owner_only), store: Store = Depends(
     return await trackers.studio_views(store)
 
 
+@router.get("/trackers/candidates")
+async def tracker_candidates(user: User = Depends(owner_only), store: Store = Depends(get_store)) -> List[dict]:
+    """The topic finder's "new tracker?" items this week: subjects with several reports that no tracker follows, each with a
+    draft definition (topic_finder.py)."""
+    return await topic_finder.candidates(store)
+
+
+@router.post("/trackers/candidates/{key}/add")
+async def tracker_candidate_add(key: str, body: NewTrackerBody, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
+    """Add a draft as a tracker (saved in Mongo beside the files): its page is live at once, with the reports it matches."""
+    now = datetime.now(timezone.utc)
+    try:
+        slug = await topic_finder.add(store, key, body.model_dump(exclude_none=True), now)
+    except trackers.StatusError as e:
+        raise HTTPException(422, str(e))
+    return trackers.studio_view(trackers.get(slug), await store.tracker_state(slug), await store.tracker_reports(slug))
+
+
+@router.post("/trackers/candidates/{key}/dismiss")
+async def tracker_candidate_dismiss(key: str, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
+    """Not a tracker: the subject is not suggested again."""
+    if not await topic_finder.dismiss(store, key):
+        raise HTTPException(404, "That suggestion is gone")
+    return {"key": key, "dismissed": True}
+
+
 @router.post("/trackers/{slug}/status")
 async def tracker_status(slug: str, body: TrackerStatusBody, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     """The owner's new status line: it becomes the tracker's status on the public page at once (the site caches a minute)."""
+    await trackers.refresh(store)
     defn = _tracker(slug)
     now = datetime.now(timezone.utc)
     try:
@@ -234,6 +303,7 @@ async def tracker_status(slug: str, body: TrackerStatusBody, user: User = Depend
 @router.post("/trackers/{slug}/checked")
 async def tracker_checked(slug: str, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     """The owner read the new reports and the status still holds: they stop counting as new."""
+    await trackers.refresh(store)
     defn = _tracker(slug)
     await store.set_tracker_checked(slug, datetime.now(timezone.utc))
     return trackers.studio_view(defn, await store.tracker_state(slug), await store.tracker_reports(slug))
@@ -242,6 +312,7 @@ async def tracker_checked(slug: str, user: User = Depends(owner_only), store: St
 @router.post("/trackers/{slug}/reports/{item_id}/hide")
 async def tracker_hide(slug: str, item_id: str, body: HideBody, user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     """Take a wrongly matched report off the tracker's page (or put it back)."""
+    await trackers.refresh(store)
     defn = _tracker(slug)
     if not await store.hide_tracker_report(slug, item_id, body.hidden):
         raise HTTPException(404, "That report is not on this tracker")

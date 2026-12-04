@@ -4,7 +4,8 @@
  * come back. Lists hide themselves on any failure; one article is null only on a real 404, and an outage throws so the error
  * page (not a cached 404) shows.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
+import { projectSlugOf } from '@/lib/site/paths'
 
 export interface CommunityCard {
   area: string
@@ -58,7 +59,7 @@ export async function getCommunities(area?: string): Promise<CommunityCard[]> {
   if (fixturesForced()) return []
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/communities' + (area ? '?area=' + encodeURIComponent(area) : ''), {
-      headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: AbortSignal.timeout(5000),
     })
     if (!res.ok) return []
     const body = await res.json()
@@ -71,7 +72,7 @@ export async function getCommunities(area?: string): Promise<CommunityCard[]> {
 export async function getCommunity(area: string, slug: string): Promise<Community | null> {
   if (fixturesForced() || !SLUG.test(area) || !SLUG.test(slug)) return null
   const res = await fetch(serverApiBase() + `/api/v1/public/communities/${area}/${slug}`, {
-    headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: AbortSignal.timeout(5000),
+    headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: AbortSignal.timeout(5000),
   })
   if (res.status === 404) return null
   if (!res.ok) throw new Error('Neighbourhood article temporarily unavailable')
@@ -94,7 +95,7 @@ export async function getCommunity(area: string, slug: string): Promise<Communit
       nearby: (Array.isArray(f.nearby) ? f.nearby : []).filter((n) => n && typeof n.name === 'string' && typeof n.km === 'number')
         .map((n) => ({ ...n, url: typeof n.url === 'string' && OSM.test(n.url) ? n.url : null, transit: cleanTransit((n as { transit?: unknown }).transit) })),
       projects: (Array.isArray(f.projects) ? f.projects : []).filter((p) => p && typeof p.name === 'string')
-        .map((p) => ({ ...p, page: typeof p.page === 'string' && /^\/projects\/[a-z0-9-]+$/.test(p.page) ? p.page : null })),
+        .map((p) => ({ ...p, page: typeof p.page === 'string' && /^\/(?:projects|pune\/[a-z0-9-]+)\/[a-z0-9-]+$/.test(p.page) && !!projectSlugOf(p.page) ? p.page : null })),
       area_projects: typeof f.area_projects === 'number' ? f.area_projects : 0,
       as_of: typeof f.as_of === 'string' ? f.as_of : null,
     },

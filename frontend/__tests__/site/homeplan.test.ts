@@ -12,7 +12,7 @@ const FAR_EON = { lat: 18.3532, lon: 73.9497 }       // ~22 km
 const OUT_OF_REACH = { lat: 18.2532, lon: 73.9497 }  // ~33 km
 
 const item = (id: string, homes: [number | null, number | null][], extra: Partial<FinderItem> = {}): FinderItem => ({
-  id, href: '/projects/' + id, name: id, area: 'Kharadi', type: 'apartment', homes: homes.map(([bhk, price]) => ({ bhk, price })),
+  id, href: '/projects/' + id, name: id, area: 'Kharadi', type: 'apartment', homes: homes.map(([bhk, price]) => ({ bhk, price, allIn: true })),   // all in: these test the plan's rules; footing: finder.test
   possession: '2029-06-30', monthsLater: 0, booked: 50, total: 100, video: false, map: MID_EON, ...extra,
 })
 
@@ -24,7 +24,7 @@ it('picks only homes whose own price row fits the size and the budget, and says 
   const wrongSize = item('wrong-size', [[3, 9_500_000]])
   const picks = planHomes([fits, dear, wrongSize], FAMILY, TODAY)
   expect(picks.map((p) => p.item.id)).toEqual(['fits'])
-  expect(picks[0].home).toEqual({ bhk: 2, price: 8_900_000 })
+  expect(picks[0].home).toEqual({ bhk: 2, price: 8_900_000, allIn: true })
   expect(picks[0].reasons[0]).toBe('2 BHK from ₹89 L, the asking price published online')
 })
 

@@ -18,6 +18,7 @@ import httpx
 
 from app.modules.areastats import searchconsole
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from . import actions, coverage
 
@@ -48,6 +49,8 @@ def kind_of(path: str) -> str:
         return "home"
     if path in HUBS:
         return "hub"
+    if path.startswith(paths.ROOT + "/"):   # /pune/<place>[/<list>] or /pune/<place>/<project> (core/paths.py)
+        return "area" if paths.is_place_page(path) else "project"
     for prefix, kind in KINDS:
         if path == prefix or path.startswith(prefix):
             return kind

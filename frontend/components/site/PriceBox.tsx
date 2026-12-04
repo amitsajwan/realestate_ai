@@ -12,7 +12,8 @@ const sqft = (x: number) => `${x.toLocaleString('en-IN')} sq ft`
  *  per size with its size, price range and ₹ per sq ft, and when it was read. The section around it (the register page's "<name>
  *  price") gives the heading and the panel that says who gets the exact price. Only the builder's site is named on a row and
  *  linked (owner 2026-10-20: we do not send buyers to portals); the other sources are in the page's Sources panel, so a row does
- *  not read as copied from another site. Each price folds out its all-in cost (CostBreakdown); a plot's does not (GST and the
+ *  not read as copied from another site. Each price folds out its all-in cost (CostBreakdown), or what an all-inclusive price
+ *  holds (`all_in`, 2026-11-30); a plot's does not (GST and the
  *  affordable rate work differently). */
 export default function PriceBox({ prices, stage }: { prices: ProjectPrices | null | undefined; stage: Stage }) {
   if (!prices || !prices.rows.length) return null
@@ -28,6 +29,7 @@ export default function PriceBox({ prices, stage }: { prices: ProjectPrices | nu
             <p className="mt-1 text-lg font-bold text-slate-900">
               {r.to_inr && r.to_inr !== r.from_inr ? `${formatPrice(r.from_inr)} – ${formatPrice(r.to_inr)}` : `From ${formatPrice(r.from_inr)}`}
             </p>
+            {r.all_in ? <p className="mt-0.5 text-sm font-semibold text-emerald-800" data-testid="price-all-in">All inclusive (GST, stamp duty, registration)</p> : null}
             {(r.sqft || r.per_sqft) ? (
               <p className="mt-0.5 text-sm text-slate-700">
                 {[r.sqft ? `from ${sqft(r.sqft)}` : null, r.per_sqft ? `${formatPrice(r.per_sqft)}/sq ft` : null].filter(Boolean).join(' · ')}
@@ -37,7 +39,7 @@ export default function PriceBox({ prices, stage }: { prices: ProjectPrices | nu
               <p className="mt-1 text-xs text-slate-600">As listed on <SourceKind sources={[builder]} />{read ? `, ${read}` : ''}</p>
             ) : read ? <p className="mt-1 text-xs text-slate-600">Last checked {read}</p> : null}
             {r.bhk !== 'Plot' && (
-              <CostBreakdown brief price={r.from_inr} stage={stage} sqft={r.sqft}
+              <CostBreakdown brief price={r.from_inr} stage={stage} sqft={r.sqft} included={!!r.all_in}
                 what={`${/^all homes$/i.test(r.bhk) ? 'a home' : `the ${r.bhk}`} at ${formatPrice(r.from_inr)}`} />
             )}
           </li>

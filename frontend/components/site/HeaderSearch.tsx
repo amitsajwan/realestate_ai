@@ -10,6 +10,7 @@ import { displayName } from '@/lib/site/register'
 import type { RegisterSearchHit } from '@/lib/site/register'
 import { useRegisterSearch } from '@/lib/site/useRegisterSearch'
 import { PlaceRow } from '@/components/site/ProjectSearch'
+import { projectPath } from '@/lib/site/paths'
 
 const SHOWN = 8
 const PHONE = '(max-width: 1023px)'   // below Tailwind's lg: the full-screen sheet; from lg up a panel under the trigger
@@ -29,7 +30,7 @@ function Row({ it, q, onPick }: { it: RegisterSearchHit; q: string; onPick: () =
   const s = checkState(it.completion_now, it.months_later)
   return (
     <li className="flex items-stretch">
-      <Link href={`/projects/${it.slug}`} onClick={onPick} data-testid="header-search-hit"
+      <Link href={projectPath(it)} onClick={onPick} data-testid="header-search-hit"
         className="flex min-h-[64px] min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-2 no-underline hover:bg-slate-50 focus-visible:bg-slate-50">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-[#0f2340]">{name}</span>

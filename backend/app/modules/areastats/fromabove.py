@@ -67,7 +67,7 @@ PX = 300                        # 600 m at 2 m a pixel, before the 2x classic up
 CLEAR_MIN = 0.97                # share of the picture a month's median must cover (at least one clear pass per pixel)
 FIRST_YEAR = sitepics.FIRST_YEAR
 LOOK_VERSION = fromabove_view.VERSION   # 4: monthly medians, season lines by Gemini (2026-11-20); older looks are made again
-VIDEO_VERSION = 4               # 4: the page video ends on the newest pass, which is its poster (2026-11-20)
+VIDEO_VERSION = 5               # 5: the timeline starts a year before the project registered (2026-11-21); 4: ends on the newest pass
 REDRAWS_PER_DAY = 60            # older videos drawn again from their kept pictures and lines: no request, no Gemini
 NEW_LAUNCH_DAYS = 548
 GEMINI_RETRY_S = 90             # a busy Gemini (503): wait this long and ask once more before the pass stops
@@ -201,13 +201,14 @@ class Copernicus:
             r = self.client.post(PROCESS_URL, json=body, headers=headers(), timeout=180)
         return r
 
-    def month(self, box, start: str, end: str) -> Optional[Dict[str, np.ndarray]]:
+    def month(self, box, start: str, end: str, px: int = PX) -> Optional[Dict[str, np.ndarray]]:
+        """One month's median picture of `box`, `px` square (a project's 600 m at PX; an area's few km, areaspace)."""
         body = {"input": {"bounds": {"bbox": sitepics.bbox(box), "properties": {"crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"}},
                           "data": [{"type": sitepics.SENTINEL_COLLECTION,
                                     "dataFilter": {"timeRange": {"from": f"{start}T00:00:00Z", "to": f"{end}T23:59:59Z"},
                                                    "maxCloudCoverage": 60},
                                     "processing": {"upsampling": "BICUBIC", "downsampling": "BICUBIC"}}]},
-                "output": {"width": PX, "height": PX, "responses": [{"identifier": k, "format": {"type": "image/png"}}
+                "output": {"width": px, "height": px, "responses": [{"identifier": k, "format": {"type": "image/png"}}
                                                                     for k in ("rgb", "ir", "n")]},
                 "evalscript": MONTH_EVALSCRIPT}
         r = self._post(body)
@@ -218,6 +219,29 @@ class Copernicus:
             for m in t.getmembers():
                 got[m.name.split(".")[0]] = np.array(Image.open(t.extractfile(m)))
         return got if {"rgb", "ir", "n"} <= set(got) else None
+
+
+def registered(d: dict, docs: Sequence[dict]) -> Optional[str]:
+    """The earliest MahaRERA registration day ("2024-03-01") of the page and every registration standing behind it."""
+    days = [str(x.get("registered_on") or "")[:10] for x in [d, *docs] if x is d or x.get("cluster_primary") == d["_id"]]
+    days = [v for v in days if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)]
+    return min(days) if days else None
+
+
+def first_year(opened: Optional[str]) -> int:
+    """The first year the timeline shows: the year before the project's first registration, one season of the ground before
+    work could start (owner 2026-11-21: a project registered in 2026, due years later, gains nothing from five years of
+    field). Never before FIRST_YEAR; unknown registration, FIRST_YEAR."""
+    return max(FIRST_YEAR, int(opened[:4]) - 1) if opened else FIRST_YEAR
+
+
+def window(months: Sequence[str], since: int) -> List[str]:
+    """The months from January of `since`, or from earlier when that leaves fewer than three January to March seasons (the
+    yearly row needs three: a new launch still shows its ground, starting earlier)."""
+    jan = sorted({int(m[:4]) for m in months if sitepics.SEASONS[int(m[5:7])] == 1})
+    if len(jan) >= 3:
+        since = min(since, jan[-3])
+    return [m for m in months if int(m[:4]) >= since]
 
 
 def dry_months(first_year: int, today: date) -> List[str]:
@@ -271,11 +295,12 @@ def save_kept(folder: Path, pin: Tuple[float, float], kept: dict) -> None:
     (folder / "reads.json").write_text(json.dumps({**kept, "kind": "monthly", "lat": pin[0], "lon": pin[1]}), encoding="utf-8")
 
 
-def read_new(sat: Copernicus, box, kept: dict, folder: Path, today: date) -> dict:
-    """Ask for each dry month not read before (and again for the month still running at the last look)."""
+def read_new(sat: Copernicus, box, kept: dict, folder: Path, today: date, since: int = FIRST_YEAR) -> dict:
+    """Ask for each dry month from January of `since` not read before (and again for the month still running at the last
+    look)."""
     months = dict(kept.get("months") or {})
     current = today.strftime("%Y-%m")
-    for m in dry_months(FIRST_YEAR, today):
+    for m in dry_months(since, today):
         if m in months and m != kept.get("partial"):
             continue
         start, end = month_bounds(m)
@@ -314,8 +339,9 @@ class Season:
     plants: int
 
 
-def seasons(months: Sequence[str], folder: Path) -> List[Season]:
-    """Each dry season's picture: the median of its months' medians."""
+def seasons(months: Sequence[str], folder: Path, measure: Callable[[np.ndarray], int] = plants) -> List[Season]:
+    """Each dry season's picture: the median of its months' medians, its plant cover by `measure` (inside the ring for a
+    project; areaspace measures the whole picture)."""
     groups: Dict[Tuple[int, int], List[str]] = {}
     for m in months:
         y, mo = int(m[:4]), int(m[5:7])
@@ -327,7 +353,7 @@ def seasons(months: Sequence[str], folder: Path) -> List[Season]:
         ir = np.median(np.stack([np.array(Image.open(folder / "raw" / f"{m}-ir.png").convert("RGB")) for m in ms]), axis=0)
         ir8 = ir.astype(np.uint8)
         out.append(Season(key, f"{SEASON_NAMES[key[1]]} {key[0]}", f"{ms[0]}-01", ms, Image.fromarray(rgb.astype(np.uint8)),
-                          Image.fromarray(ir8), plants(ir8)))
+                          Image.fromarray(ir8), measure(ir8)))
     return out
 
 
@@ -353,8 +379,10 @@ the median of every clear pass of that season (Oct-Dec, Jan-Mar, Apr-May; the mo
 season you also get an infrared picture, where plants show bright red. You get the project's MahaRERA facts: every
 registration behind this page, with its dates, homes and buildings.
 
-For each season write one line of at most 14 words: what is visible in and near the ring and what changed since the
-season before. Then a summary of at most 35 words. Then a pin check.
+For each season write one line of at most 14 words: what is visible in and near the ring and what is different from the
+same season a year before (for the first year's seasons: what the ground is then). Change at a site is slow: compare across
+years, not only with the season before. Then a summary of at most 35 words: what changed from the first picture to the last.
+Then a pin check.
 
 Rules:
 1. Say only what the pictures show: ground cleared, plants gone or grown, new building footprints, roads, the dark
@@ -364,7 +392,7 @@ Rules:
    taller, planned, on track or delayed: at 10 m none of that can be seen.
 4. If buildings stand in the ring in seasons before the project's first registration, say the ring may show an older
    neighbouring phase, and mark the pin as doubtful.
-5. A season that looks like the one before: "Little change".
+5. A season where nothing differs from a year before: an empty string "". Never write "Little change" or "No change".
 6. You may mention one clear change just outside the ring: a project's other phases often sit there.
 
 Answer strict JSON: {"seasons": {"<label as given>": "<line>", ...}, "summary": "...", "pin": "ok" or "doubtful",
@@ -419,8 +447,10 @@ async def describe(ask: Any, d: dict, docs: Sequence[dict], shown: Sequence[Seas
         raise Waiting(f"Gemini failed ({type(e).__name__})")
     if not isinstance(out, dict) or not isinstance(out.get("seasons"), dict):
         raise Waiting("Gemini gave no usable answer")
-    lines = {s.label: checked(out["seasons"].get(s.label), LINE_WORDS) for s in shown}
-    return {"lines": {k: v for k, v in lines.items() if v}, "dropped": sum(1 for v in lines.values() if not v),
+    said = {s.label: out["seasons"].get(s.label) for s in shown}
+    # "" (or a line saying nothing changed): the season has no line, and the code's own words do not stand in for it
+    lines = {k: ("" if fromabove_view.quiet(v) or v == "" else checked(v, LINE_WORDS)) for k, v in said.items()}
+    return {"lines": {k: v for k, v in lines.items() if v is not None}, "dropped": sum(1 for v in lines.values() if v is None),
             "summary": checked(out.get("summary"), SUMMARY_WORDS),
             "pin": "doubtful" if out.get("pin") == "doubtful" else "ok",
             "pin_reason": str(out.get("pin_reason") or "")[:300]}
@@ -452,32 +482,33 @@ class Gathered:
     months: List[str] = field(default_factory=list)
     shown: List[Season] = field(default_factory=list)
     pics: Dict[str, Image.Image] = field(default_factory=dict)        # season label -> picture as shown
-    month_pics: Dict[str, Image.Image] = field(default_factory=dict)  # month -> picture as shown
     years: List[dict] = field(default_factory=list)                   # {day, green}: each Jan-Mar season, for clearing
     frames: List[dict] = field(default_factory=list)
 
 
-def gather(d: dict, pin: Tuple[float, float], sat: Optional[Copernicus], today: date, out_dir: Path = OUT_DIR) -> Gathered:
+def gather(d: dict, pin: Tuple[float, float], sat: Optional[Copernicus], today: date, out_dir: Path = OUT_DIR,
+           opened: Optional[str] = None) -> Gathered:
     """Read the new months, make the seasons and the pictures as they will be shown, save the yearly row (sync: a thread).
-    `sat` None: only the months already kept (a redraw)."""
+    `sat` None: only the months already kept (a redraw). `opened`, the project's first registration day, starts the timeline
+    the year before it (`first_year`, `window`)."""
+    since = first_year(opened)
     lat, lon = pin
     box = sitepics.box_around(lat, lon, sitepics.FRAME_SIDE_M)
     folder = folder_of(d["_id"], out_dir)
     kept = load_kept(folder, pin)
     if sat is not None:
-        kept = read_new(sat, box, kept, folder, today)
+        # two years more than the window, in case the newest January to March seasons are under cloud (`window`)
+        kept = read_new(sat, box, kept, folder, today, max(FIRST_YEAR, since - 2))
         save_kept(folder, pin, kept)
-    months = usable(kept, folder)
+    months = window(usable(kept, folder), since)
     shown = seasons(months, folder)
-    base = {"lat": lat, "lon": lon, "months": len(months), "version": LOOK_VERSION}
+    base = {"lat": lat, "lon": lon, "months": len(months), "version": LOOK_VERSION, "registered": opened}
     years = [s for s in shown if s.key[1] == 1]
     if len(shown) < 3 or len(years) < 3:
         return Gathered({**base, "none": True})        # too few clear seasons to show anything
-    raw_months = {m: Image.open(folder / "raw" / f"{m}-rgb.png").convert("RGB") for m in months}
     st = stretch_for([s.rgb for s in shown])            # one colour stretch for the whole series: changes are the ground's
     g = Gathered(base, months, shown)
     g.pics = {s.label: classic(enhance(s.rgb, st)) for s in shown}
-    g.month_pics = {m: classic(enhance(img, st)) for m, img in raw_months.items()}
     g.years = [{"day": s.day, "green": s.plants} for s in years]
     for s in years:
         f = folder / f"{s.key[0]}.webp"
@@ -491,15 +522,17 @@ def gather(d: dict, pin: Tuple[float, float], sat: Optional[Copernicus], today: 
 def finish(d: dict, g: Gathered, words: dict, today: date, folder: Path) -> dict:
     """The record to store, and the video drawn (sync: a thread)."""
     code_lines = sitepics.captions(g.years, [s.day for s in g.shown])
-    season_lines = [{"label": s.label, "day": s.day, "line": words["lines"].get(s.label) or code_lines.get(s.day) or ""}
+    # Gemini's line, "" where it saw nothing new; the code's own line only where Gemini wrote none that passed its checks
+    said = {s.label: words["lines"][s.label] if s.label in words["lines"] else code_lines.get(s.day) or "" for s in g.shown}
+    season_lines = [{"label": s.label, "day": s.day, "line": "" if fromabove_view.quiet(said[s.label]) else said[s.label]}
                     for s in g.shown]
     if new_launch(d, today):
         story = sitepics.baseline(d["registered_on"])
     else:
         story = words.get("summary") or sitepics.sentence(g.years, g.shown[0].day, g.shown[-1].day)
     credit = f"{sitepics.CREDIT} {g.months[0][:4]}-{g.months[-1][:4]}"
-    by_month = {m: line["line"] for line in season_lines for m in next(s.months for s in g.shown if s.label == line["label"])}
-    shots = [(f"{m}-01", g.month_pics[m], by_month.get(m, "")) for m in g.months]
+    # one picture a season, its months' median (owner 2026-11-21: month after month "looks same")
+    shots = [(s.day, g.pics[s.label], line["line"], s.label) for s, line in zip(g.shown, season_lines)]
     video = None
     render = _deps.get("render")
     if render and len(shots) >= 3:
@@ -508,7 +541,7 @@ def finish(d: dict, g: Gathered, words: dict, today: date, folder: Path) -> dict
         with Image.open(poster) as im:
             vw, vh = im.size
         video = {"path": _rel(Path(mp4)), "poster": _rel(Path(poster)), "width": vw, "height": vh, "from": shots[0][0],
-                 "to": shots[-1][0], "months": len(shots), "version": VIDEO_VERSION}
+                 "to": shots[-1][0], "months": len(g.months), "seasons": len(shots), "version": VIDEO_VERSION}
     return {**g.base, "story": story, "where": sitepics.where(), "credit": credit, "frames": g.frames,
             "seasons": season_lines, "video": video, "pin": words["pin"], "pin_reason": words["pin_reason"],
             "words": {"gemini": len(words["lines"]), "dropped": words["dropped"]}}
@@ -516,7 +549,7 @@ def finish(d: dict, g: Gathered, words: dict, today: date, folder: Path) -> dict
 
 async def look(d: dict, docs: Sequence[dict], pin: Tuple[float, float], sat: Copernicus, ask: Any, today: date,
                out_dir: Path = OUT_DIR) -> dict:
-    g = await asyncio.to_thread(gather, d, pin, sat, today, out_dir)
+    g = await asyncio.to_thread(gather, d, pin, sat, today, out_dir, registered(d, docs))
     if g.base.get("none"):
         return g.base
     try:
@@ -536,17 +569,22 @@ def stale_video(d: dict) -> bool:
             and int((old.get("video") or {}).get("version") or 1) < VIDEO_VERSION)
 
 
-def redraw(d: dict, today: date, out_dir: Path = OUT_DIR) -> Optional[dict]:
-    """The look's record with its video drawn again from the kept months and the stored lines (sync: a thread); None when the
-    kept pictures no longer make one. The look's day and words stay as they were."""
+def redraw(d: dict, today: date, out_dir: Path = OUT_DIR, opened: Optional[str] = None) -> Optional[dict]:
+    """The look's record with its video and yearly row drawn again from the kept months and the stored lines, in the window
+    from the year before `opened` (sync: a thread); None when the kept pictures no longer make one. The look's day and words
+    stay as they were."""
     old = d["from_above"]
-    g = gather(d, (float(old["lat"]), float(old["lon"])), None, today, out_dir)
-    if g.base.get("none") or len(g.months) != int(old.get("months") or 0):
+    lines = {s["label"]: s["line"] for s in old.get("seasons") or []}
+    g = gather(d, (float(old["lat"]), float(old["lon"])), None, today, out_dir, opened)
+    if g.base.get("none") or any(s.label not in lines for s in g.shown):
         return None   # the kept pictures changed under the record: the next look makes both again
-    words = {"lines": {s["label"]: s["line"] for s in old.get("seasons") or []}, "summary": old.get("story") or "",
-             "pin": old.get("pin"), "pin_reason": old.get("pin_reason"), "dropped": (old.get("words") or {}).get("dropped", 0)}
+    words = {"lines": lines, "summary": old.get("story") or "", "pin": old.get("pin"), "pin_reason": old.get("pin_reason"),
+             "dropped": (old.get("words") or {}).get("dropped", 0)}
     got = finish(d, g, words, today, folder_of(d["_id"], out_dir))
-    return {**old, "video": got["video"]} if got.get("video") else None
+    if not got.get("video"):
+        return None
+    keep = ("frames", "seasons", "video", "credit", "months", "registered")
+    return {**old, **{k: got[k] for k in keep}, "story": old.get("story") or got["story"]}
 
 
 # --- the pass -------------------------------------------------------------------------------------------------------------
@@ -615,7 +653,7 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
     out["redrawn"] = 0
     for d in [d for d in _primaries(docs) if d["_id"] not in looked and stale_video(d)][:REDRAWS_PER_DAY]:
         try:
-            got = await asyncio.to_thread(redraw, d, now.date(), out_dir)
+            got = await asyncio.to_thread(redraw, d, now.date(), out_dir, registered(d, docs))
         except Exception:
             log.exception("from above: %s, its video was not drawn again", d["_id"])
             continue

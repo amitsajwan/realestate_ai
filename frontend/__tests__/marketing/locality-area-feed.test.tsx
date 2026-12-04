@@ -9,11 +9,13 @@ jest.mock('@/lib/site/api', () => ({
   getCatalog: (locality?: string) => mockCatalog(locality),
   getLocalityListings: (locality: string) => mockListings(locality),
   fixturesForced: () => false,
+  KEEP_S: 86400,
   serverApiBase: () => 'http://api',
 }))
 jest.mock('@/components/marketing/MarketingShell', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
 jest.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NOT_FOUND') },
+  permanentRedirect: (to: string) => { throw new Error(`REDIRECT ${to}`) },
   usePathname: () => '/',
   useRouter: () => ({ push: jest.fn() }),
 }))
@@ -62,13 +64,13 @@ beforeEach(() => {
 })
 
 describe('area feed data', () => {
-  it('asks for this area by key, revalidated like the other public data', async () => {
+  it('asks for this area by key, kept a day like the page, remade by the rebuild loop on a change', async () => {
     routes({ '/public/posts': { status: 200, body: POSTS }, '/public/news': { status: 200, body: NEWS } })
     await getAreaPosts(KESHAV, 6)
     await getAreaNews(KESHAV, 5)
     expect(mockFetch.mock.calls[0][0]).toBe('http://api/api/v1/public/posts?limit=6&area=keshav_nagar')
     expect(mockFetch.mock.calls[1][0]).toBe('http://api/api/v1/public/news?limit=5&area=keshav_nagar')
-    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 30 } })
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 86400 } })
   })
 
   it('keeps only posts tagged with this area that have a valid slug; unknown fields are ignored', async () => {
@@ -159,7 +161,7 @@ describe('area page as the hub', () => {
     render(await LocalityPage({ params: Promise.resolve({ slug: 'wagholi' }) }))
     const other = screen.getByRole('region', { name: 'Other affordable areas we cover' })
     expect(within(other).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
-      ['/localities/upper-kharadi', '/localities/lohegaon', '/localities/keshav-nagar', '/localities'])
+      ['/guides/upper-kharadi', '/localities/lohegaon', '/localities/keshav-nagar', '/localities'])
   })
 
   it('names the IT corridor for IT areas', async () => {
@@ -191,9 +193,8 @@ describe('area page as the hub', () => {
     expect(String(m.alternates?.canonical)).toMatch(/\/localities\/keshav-nagar$/)
   })
 
-  it('names the area guide as its canonical page when the area has one, so search sees one page per area', async () => {
-    routes({ '/public/topics': { status: 200, body: [{ slug: 'upper-kharadi' }] } })
-    const m = await generateMetadata({ params: Promise.resolve({ slug: 'upper-kharadi' }) })
-    expect(String(m.alternates?.canonical)).toMatch(/\/guides\/upper-kharadi$/)
+  it('sends an area with its own guide to the guide for good, so search keeps one page per area', async () => {
+    // naming the guide canonical was not enough: Google kept /localities/upper-kharadi as its own canonical (2026-11-23)
+    await expect(LocalityPage({ params: Promise.resolve({ slug: 'upper-kharadi' }) })).rejects.toThrow('REDIRECT /guides/upper-kharadi')
   })
 })

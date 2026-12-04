@@ -73,6 +73,7 @@ class Grounding:
     advice: List[str] = field(default_factory=list)
     sources: List[str] = field(default_factory=list)   # audit only: where the statements come from
     locality: Optional[str] = None
+    prices: Optional[dict] = None  # a project page's prices as the page shows them (areastats.prices.for_chat): {lines, said}
     guide: bool = False            # our own educational post (a scheme, a how-to): what it does not cover is promised as a later post, not sent to an agent
 
     @property

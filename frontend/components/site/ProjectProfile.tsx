@@ -38,9 +38,9 @@ function Points({ items }: { items: Profile['highlights'] }) {
   )
 }
 
-export default function ProjectProfile({ profile, name, part, lead, skip, omit = [], plans3d = [] }: {
+export default function ProjectProfile({ profile, name, part, lead, skip, omit = [], plans3d = [], photoPreview = false }: {
   profile: Profile | null | undefined; name: string; part?: 'highlights' | 'photos' | 'plans'; lead?: PlansLead; skip?: string | null
-  omit?: string[]; plans3d?: Drawing[]
+  omit?: string[]; plans3d?: Drawing[]; photoPreview?: boolean
 }) {
   const showPlans = (!part || part === 'plans') && !!lead
   if (!profile) return showPlans && lead ? <FloorPlansLock plans={[]} drawn={plans3d} name={name} lead={lead} /> : null
@@ -48,7 +48,8 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
   // land, towers and the like are facts about the project, not amenities; land first, it is what buyers ask (owner 2026-11-04)
   const projectFacts = FACT_TOPICS.flatMap((t) => highlights.filter((h) => h.topic === t))
   const amenities = highlights.filter((h) => !FACT_TOPICS.includes(h.topic))
-  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => !skip || x.url !== skip) : []
+  // no AI illustration on any page (owner 2026-12-01): the backend no longer sends them, this is the last check
+  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => sourceOf(x) !== 'ai' && (!skip || x.url !== skip)) : []
   const drawn = photos.length > 0 && photos.every((p) => sourceOf(p) === 'ai')
   return (
     <>
@@ -74,12 +75,22 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
         <section aria-labelledby="photos-title" data-testid="photos">
           <h2 id="photos-title" className="text-xl font-bold">{drawn ? 'What it could look like' : 'Pictures'}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {photos.map((p, i) => (
+            {photos.slice(0, photoPreview ? 4 : undefined).map((p, i) => (
               <div key={p.url} className={i === 0 ? 'col-span-2 aspect-[16/9] sm:col-span-3' : 'aspect-[4/3]'}>
                 <Picture pic={p} eager={i === 0} />
               </div>
             ))}
           </div>
+          {photoPreview && photos.length > 4 && (
+            <details className="mt-3">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-300 px-4 font-semibold text-[#0f2340]">
+                See all {photos.length} photos
+              </summary>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {photos.slice(4).map((p) => <div key={p.url} className="aspect-[4/3]"><Picture pic={p} /></div>)}
+              </div>
+            </details>
+          )}
           <Credit pics={photos} name={name} />
         </section>
       )}

@@ -11,6 +11,14 @@ jest.mock('@/components/site/PostsSection', () => ({ __esModule: true, default: 
 jest.mock('@/components/news/NewsSection', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/components/marketing/BuyerProjectLinks', () => ({ __esModule: true, default: () => null }))
 
+// the team's ways to reach it are the site's settings (lib/site/team): production's values
+const teamEnv = { wa: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER, email: process.env.NEXT_PUBLIC_CONTACT_EMAIL }
+beforeAll(() => { process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = '919834256406'; process.env.NEXT_PUBLIC_CONTACT_EMAIL = 'hello@avasetu.in' })
+afterAll(() => {
+  if (teamEnv.wa === undefined) delete process.env.NEXT_PUBLIC_WHATSAPP_NUMBER; else process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = teamEnv.wa
+  if (teamEnv.email === undefined) delete process.env.NEXT_PUBLIC_CONTACT_EMAIL; else process.env.NEXT_PUBLIC_CONTACT_EMAIL = teamEnv.email
+})
+
 const cfg = buildMarketingConfig({})
 const EXPECTED: Array<[RegExp, string]> = [
   [/^for agents$/i, '/agents'],
@@ -52,10 +60,10 @@ describe('site header', () => {
     expect(within(screen.getByRole('banner')).getByTestId('header-cta').className).not.toContain('max-md:hidden')
   })
 
-  it('agent pages get "Claim your free trial"; the invite page itself gets no button', () => {
+  it('agent pages get "Join free"; the invite page itself gets no button', () => {
     const { unmount } = render(<SiteHeader businessName="Avasetu" cta="agent" />)
     const cta = within(screen.getByRole('banner')).getByTestId('header-cta')
-    expect(cta).toHaveTextContent('Claim your free trial')
+    expect(cta).toHaveTextContent('Join free')
     expect(cta).toHaveAttribute('href', '/trial')
     expect(within(screen.getByRole('banner')).queryByRole('link', { name: /tell us what you need/i })).toBeNull()
     unmount()
@@ -90,19 +98,19 @@ describe('site footer', () => {
     render(<SiteFooter cfg={cfg} />)
     const footer = screen.getByRole('contentinfo')
     for (const [name, href] of EXPECTED) expect(hrefOf(footer, name)).toBe(href)
-    expect(hrefOf(footer, /^claim your free trial$/i)).toBe('/trial')
+    expect(hrefOf(footer, /^join free$/i)).toBe('/trial')
     for (const [name, href] of [[/^privacy$/i, '/privacy'], [/^terms$/i, '/terms'], [/^data deletion$/i, '/data-deletion']] as const) {
       expect(hrefOf(footer, name)).toBe(href)
     }
     const hrefs = within(footer).getAllByRole('link').map((a) => a.getAttribute('href'))
     expect(hrefs).toEqual(expect.arrayContaining([socialLinks().instagram, socialLinks().facebook]))
-    // the team behind the site (House Deal, lib/site/team): its office, phone, email and MahaRERA number, and no other number
+    // the team behind the site (lib/site/team): the Avasetu team and its email, no agent as the team or partner (owner 2026-11-27)
     const team = within(footer).getByTestId('team-block')
-    expect(team).toHaveTextContent('House Deal, MahaRERA agent A031262502865')
-    expect(team).toHaveTextContent('1107, RTC Silver, Upper Kharadi, Wagholi, Pune 412207')
-    expect(Array.from(footer.querySelectorAll('a[href^="tel:"]')).map((a) => a.getAttribute('href'))).toEqual(['tel:+917447212121'])
-    expect(within(team).getByRole('link', { name: 'housedealofficial@gmail.com' })).toHaveAttribute('href', 'mailto:housedealofficial@gmail.com')
+    expect(team).toHaveTextContent('Avasetu team, Pune')
+    expect(within(team).getByRole('link', { name: 'hello@avasetu.in' })).toHaveAttribute('href', 'mailto:hello@avasetu.in')
     expect(within(team).getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
+    expect(footer.textContent).not.toMatch(/House Deal|A031262502865|RTC Silver/)
+    expect(footer.querySelector('a[href^="tel:"]')).toBeNull()
     expect(hrefOf(footer, /^contact$/i)).toBe('/contact')
     const outside = footer.cloneNode(true) as HTMLElement
     outside.querySelector('[data-testid="team-block"]')!.remove()
@@ -114,9 +122,9 @@ describe('site footer', () => {
 })
 
 describe('landing hero', () => {
-  it('leads with "Claim your free trial" and offers "See a sample agent page" second', () => {
+  it('leads with "Join free" and offers "See a sample agent page" second', () => {
     render(<LandingPage />)
-    expect(screen.getAllByRole('link', { name: /^claim your free trial$/i })[0]).toHaveAttribute('href', '/trial') // WhatsApp TRIAL, code back at once
+    expect(screen.getAllByRole('link', { name: /^join free$/i })[0]).toHaveAttribute('href', '/trial') // WhatsApp TRIAL, code back at once
     expect(within(document.getElementById('hero-ctas')!).getByRole('link', { name: /^see a sample agent page$/i })).toHaveAttribute('href', '/agent/house-deal')
   })
 })

@@ -5,10 +5,11 @@
     1. waits until GitHub has built the images of git HEAD (HEAD must be pushed),
     2. copies the TRACKED files of deploy/ to the VM (compose file, Caddyfile, scripts; the VM's own deploy/gcp/.env with the
        secrets is untouched) and sets IMAGE_TAG in that .env to the commit,
-    3. pulls the images and restarts the containers (no build on the VM), then checks the public health address.
+    3. pulls the images and restarts the containers (no build on the VM; vm_update.sh: the backend, the site and Studio swap with
+       no gap, rolling.sh), then checks the public health address.
   Old images unused for 3 days are removed from the VM (any of them can be pulled again from Artifact Registry).
   The same VM steps run by themselves after every push to main once the automatic deploy is on (.github/workflows/deploy.yml,
-  deploy/gcp/ci_deploy.sh and vm_update.sh; turn on with ci_deploy_setup.ps1): keep vm_update.sh in step with step 3 here.
+  deploy/gcp/ci_deploy.sh and vm_update.sh; turn on with ci_deploy_setup.ps1): step 3 here runs that same vm_update.sh.
 
   Usage (from the repo root, with your changes COMMITTED and PUSHED):
     .\deploy\gcp\deploy.ps1 -DryRun     # prints every step, contacts nothing
@@ -44,7 +45,8 @@ Step "Checking the working tree"
 $dirty = git status --porcelain --untracked-files=no
 if ($dirty) { throw "You have uncommitted changes to tracked files. Commit them first (the bundle is built from git HEAD):`n$dirty" }
 $head = git rev-parse --short HEAD
-$sha = if ($Tag) { $Tag } else { git rev-parse HEAD }
+# the images are tagged with the full commit id (vm_update.sh checks it), so a short -Tag is spelled out here
+$sha = if ($Tag) { $full = git rev-parse --verify --quiet "$Tag^{commit}"; if ($full) { $full } else { $Tag } } else { git rev-parse HEAD }
 Write-Host "Deploying commit $head$(if ($Tag) { " with the images of $Tag" })"
 
 if (-not $Build -and -not $Tag) {
@@ -95,9 +97,9 @@ if ($Build) {
   $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; $prune cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}sudo docker compose up -d --build --remove-orphans || { echo first up failed, retrying; sleep 10; sudo docker compose up -d; }; sleep 8; sudo docker compose up -d; sudo docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile || { echo Caddyfile changed: recreating caddy; sudo docker compose up -d --force-recreate --no-deps caddy; }; sudo docker compose ps; rm -f ~/pune-property.tgz"
 } else {
   Step "Unpacking deploy/, pulling the images of $sha and restarting (secrets in deploy/gcp/.env are kept)"
-  $setTag = SetEnv "IMAGE_TAG" $sha
-  $login = "sudo gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet >/dev/null 2>&1; "
-  $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}${setTag}${login}sudo docker compose pull backend conversations newsroom media embedder qdrant frontend studio; sudo docker compose up -d --no-build --remove-orphans || { echo first up failed, retrying; sleep 10; sudo docker compose up -d --no-build; }; sleep 8; sudo docker compose up -d --no-build; sudo docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile || { echo Caddyfile changed: recreating caddy; sudo docker compose up -d --no-build --force-recreate --no-deps caddy; }; sudo docker compose ps; sudo docker image prune -a -f --filter until=72h >/dev/null; rm -f ~/pune-property.tgz"
+  # the same steps as the automatic deploy, from the bundle just unpacked: set IMAGE_TAG, pull, swap the web containers with no
+  # gap (rolling.sh), recreate the rest
+  $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}bash vm_update.sh $sha"
 }
 Run "gcloud compute ssh $target $common --command `"$remote`""
 

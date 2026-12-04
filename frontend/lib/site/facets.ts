@@ -4,9 +4,11 @@
  * GET /api/v1/public/facets/{place}/{rest}      one page, or { redirect_to } for its one URL
  * A list comes back empty on any failure; a page is null on a 404 and throws on an outage (never a cached 404).
  */
-import { serverApiBase } from './api'
+import { serverApiBase, KEEP_S } from './api'
+import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
+import { placePath, siteAddress } from './paths'
 
 export type Intent = 'new-launches' | 'top' | 'ready-to-move' | 'all'
 
@@ -49,6 +51,8 @@ export interface FacetRow {
   source: string
   price_from?: number | null
   price_to?: number | null
+  /** whether price_from as quoted includes GST, stamp duty and registration; lists rank on the all-inclusive footing (2026-11-30) */
+  price_all_in?: boolean | null
   /** Homes not booked (MahaRERA); null when the count is unknown. */
   units_open?: number | null
   /** For the card: where the project is, its cheapest published price and one picture with where it came from. */
@@ -110,7 +114,7 @@ async function getOnce<T>(path: string): Promise<Got<T>> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 8000)
   try {
-    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: ctrl.signal })
+    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal })
     if (res.status === 404) return { ok: false, notFound: true }
     if (!res.ok) return badStatus(res.status)
     return { ok: true, data: (await res.json()) as T }
@@ -129,18 +133,23 @@ export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[];
 export async function getPlacePrices(placeSlug: string): Promise<PlacePrices | null> {
   if (!SEG.test(placeSlug)) return null
   const r = await get<PlacePrices>(`/api/v1/public/place-prices/${placeSlug}`)
-  return r.ok && r.data && Array.isArray(r.data.sizes) ? r.data : null
+  return r.ok && r.data && Array.isArray(r.data.sizes)
+    ? { ...r.data, sizes: r.data.sizes.map((x) => (x?.path ? { ...x, path: siteAddress(x.path) } : x)) } : null
 }
 
 export async function getFacets(): Promise<FacetLink[]> {
   const r = await get<FacetLink[]>('/api/v1/public/facets')
-  return r.ok && Array.isArray(r.data) ? r.data : []
+  return r.ok && Array.isArray(r.data) ? r.data.map((f) => (f?.path ? { ...f, path: siteAddress(f.path) } : f)) : []
 }
 
 export async function getFacet(place: string, segments: string[]): Promise<FacetPage | { redirect_to: string } | null> {
   if (!SEG.test(place) || !segments.length || segments.length > 4 || !segments.every((s) => SEG.test(s))) return null
   const r = await get<FacetPage | { redirect_to: string }>(`/api/v1/public/facets/${place}/${segments.join('/')}`)
-  if (r.ok) return r.data
+  if (r.ok) {
+    const d = r.data
+    if (d && 'redirect_to' in d) return { redirect_to: siteAddress(d.redirect_to) }
+    return d && typeof d.path === 'string' ? { ...d, path: siteAddress(d.path) } : d
+  }
   if (r.notFound) return null
   throw new Error('This list is temporarily unavailable')
 }
@@ -177,7 +186,8 @@ const bare = (s: string) => s.replace(COMPANY_TAIL, '').replace(/[^a-z0-9]+/gi, 
 export function builderLine(r: Pick<FacetRow, 'builder_name' | 'promoter'>): { name: string | null; filedBy: string | null } {
   const name = r.builder_name || r.promoter || null
   const filedBy = name && r.promoter && bare(r.promoter) !== bare(name) && !bare(r.promoter).startsWith(bare(name)) ? r.promoter : null
-  return { name, filedBy }
+  // MahaRERA files most companies in capitals: "by DNYAN VENTURES" read as shouting in Google's snippet (2026-12-01)
+  return { name: name && readableName(name), filedBy: filedBy && readableName(filedBy) }
 }
 
 /** The ranked card's line of facts: why it is on the list (how fast it sells) and the date record, as one sentence. The homes
@@ -196,8 +206,10 @@ export function facetFaq(p: FacetPage): { q: string; a: string }[] {
   if (p.budget && p.budget_label) {
     out.push({ q: `Which new projects in ${place}, Pune have flats ${p.budget_label}?`, a: `${p.answer} Cheapest first: ${names}.` })
     out.push({ q: `Is the price ${p.budget_label} the full cost?`,
-      a: "No. It is the starting price the builder's own site states or two property sites agree on, read in the last 45 days. " +
-         'Parking, GST on homes being built, stamp duty and registration usually come on top: ask the builder for the full cost sheet.' })
+      a: "Not always. It is the starting price the builder's own site states, two property sites agree on, or a property site's " +
+         'full price sheet gives, read in the last 45 days. Some prices already include GST, stamp duty and registration (the ' +
+         "project's page says all inclusive); for the others they come on top. Parking and club house charges differ: ask the " +
+         'builder for the full cost sheet.' })
   } else if (p.bhk) {
     out.push({ q: `Which new projects in ${place}, Pune have ${p.bhk} BHK flats?`, a: `${p.answer} Cheapest first: ${names}.` })
     out.push({ q: `What is the price of a ${p.bhk} BHK flat in ${place}?`,
@@ -257,7 +269,7 @@ export function placeChips(
   return [
     ...mine.map((f) => ({ path: f.path, label: label(f), count: f.count })),
     ...withoutMovedSizePages(filterPages, all).filter((p) => p.area.slug === place.slug).map((p) => ({ path: p.path, label: p.title.replace(/ in .*$/, ''), count: p.count })),
-    { path: `/projects/area/${place.slug}`, label: 'All projects' },
+    { path: placePath(place.slug), label: 'All projects' },
     ...(guide ? [{ path: guide, label: 'Area guide' }] : []),
   ]
 }

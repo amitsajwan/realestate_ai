@@ -14,6 +14,7 @@ from typing import Dict, List
 from app.modules.areastats import clusters, pages, samegroup
 from app.modules.areastats.text import group_name, promoter_key, words
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 SHOWN = 40
 MIN_SHARED_WORDS = 2       # "Aldea Annexo C2" and "Aldea Annexo D": one word ("Suyog") is only a builder's name
@@ -55,14 +56,14 @@ def one_project(docs: List[dict]) -> bool:
 
 
 def _slug(path: str) -> str:
-    return path.split("/projects/", 1)[1] if path.startswith("/projects/") else ""
+    return paths.project_slug(path) or ""
 
 
 def _page(path: str, by_slug: Dict[str, dict]) -> dict:
     doc = by_slug.get(_slug(path))
     if doc:
         return {"path": path, "kind": "project", "label": doc.get("name") or _slug(path)}
-    kind = "area" if path.startswith(("/projects/area/", "/localities/")) else "builder" if path.startswith("/builders/") else "other"
+    kind = "area" if paths.is_place_page(path) or path.startswith("/localities/") else "builder" if path.startswith("/builders/") else "other"
     return {"path": path, "kind": kind, "label": path.rstrip("/").rsplit("/", 1)[-1].replace("-", " ").capitalize()}
 
 

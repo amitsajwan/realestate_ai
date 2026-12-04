@@ -8,7 +8,7 @@
  * filter by `area` (or does not yet send `area`/`slug`) gives an empty list, never another area's items. Anything unexpected
  * (outage, error status, malformed body) also gives an empty list, and the page leaves the block out.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 
 export interface AreaRef { key: string; slug: string }
 
@@ -77,7 +77,7 @@ async function getList(path: string): Promise<unknown> {
   try {
     const res = await fetch(serverApiBase() + path, {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 30 },
+      next: { revalidate: KEEP_S },
       signal: ctrl.signal,
     })
     return res.ok ? await res.json() : null

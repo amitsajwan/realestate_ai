@@ -3,6 +3,9 @@ import { displayName, getRegisterProjectByRegno } from '@/lib/site/register'
 
 // Drawn when asked (the register is not there at build time); the picture is kept a day by browsers and the CDN in front of sites
 export const dynamic = 'force-dynamic'
+// made on each request, so its reads are too: the site's reads are kept a day for the kept pages (lib/site/api KEEP_S), and a
+// sitemap read from them would not move when a page changes (the rebuild loop and IndexNow read it)
+export const fetchCache = 'force-no-store'
 
 type Props = { params: Promise<{ file: string }> }
 

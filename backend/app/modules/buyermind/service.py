@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable, Optional
 
 from app.modules.areastats import pages as project_pages
+from app.modules.chat.projects import project_cards
 from app.modules.inbox.service import InboxService
 from app.modules.knowledge import vectors
 from app.platform import llm as gateway
@@ -28,10 +29,12 @@ LeadReader = Callable[[str, str], Awaitable[dict]]   # (agent_id, lead_id) -> {"
 
 class BuyerMind:
     def __init__(self, db, llm: Any, read_lead: LeadReader, project: tools.ProjectReader, area_search: tools.AreaSearch,
-                 settings: Optional[config.Settings] = None, now: Callable[[], datetime] = datetime.utcnow):
+                 settings: Optional[config.Settings] = None, now: Callable[[], datetime] = datetime.utcnow,
+                 fit_search: Optional[tools.FitSearch] = None):
         self.briefs, self.profiles = db.get_collection("lead_briefs"), db.get_collection("buyer_profiles")
+        self.leads = db.get_collection("contacts")   # read only: who holds the lead now
         self.llm, self.read_lead, self.now = llm, read_lead, now
-        self.tools = tools.tools(project, area_search)
+        self.tools = tools.tools(project, area_search, fit_search)
         self.settings = settings or config.load()
 
     async def think(self, agent_id: str, lead_id: str) -> dict:
@@ -78,8 +81,11 @@ class BuyerMind:
 
     async def view(self, agent_id: str, lead_id: str) -> dict:
         """The brief and the profile as Studio shows them; nulls when the mind has not thought about this lead yet."""
-        doc = await self.briefs.find_one({"_id": lead_id, "agent_id": agent_id})
-        prof = await self.profiles.find_one({"_id": lead_id, "agent_id": agent_id})
+        # the brief belongs to the lead: after a pass the agent who has the buyer reads the one written before it (2026-11-30)
+        lead = await self.leads.find_one({"_id": lead_id}) or {}
+        mine = agent_id in (lead.get("agent_id"), lead.get("passed_by"), lead.get("passed_to"))
+        doc = await self.briefs.find_one({"_id": lead_id} if mine else {"_id": lead_id, "agent_id": agent_id})
+        prof = await self.profiles.find_one({"_id": lead_id} if mine else {"_id": lead_id, "agent_id": agent_id})
         return {"brief": (doc or {}).get("brief"), "at": _iso((doc or {}).get("at")), "outcome": (doc or {}).get("outcome"),
                 "lookups": [x["tool"] for x in (doc or {}).get("lookups") or [] if x.get("ok")],
                 "profile": {k: prof.get(k) for k in ("said", "implied", "unknown")} if prof else None}
@@ -144,4 +150,7 @@ def build(db, llm: Any = None) -> BuyerMind:
     async def project(slug: str) -> Optional[dict]:
         return await project_pages.project_page(db, slug)
 
-    return BuyerMind(db, llm if llm is not None else gateway.default_llm(), read_lead, project, _area_search)
+    async def fit_search(req: dict) -> list:   # the chat's own search: every Pune place, size and budget (a brief said Ravet started at 77.8 L)
+        return await project_cards(db, req)
+
+    return BuyerMind(db, llm if llm is not None else gateway.default_llm(), read_lead, project, _area_search, fit_search=fit_search)

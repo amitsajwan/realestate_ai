@@ -11,7 +11,9 @@ def _doc(i, rows, completion="2028-06-30", place="wagholi", name=None):
     return {"_id": f"P{i}", "regno": f"P{i}", "name": name or f"Project {i}", "page_slug": f"project-{i}", "pune_place": place,
             "promoter": f"Builder {i}", "completion_now": completion, "registered_on": "2025-03-01", "units_total": 100,
             "page_text": "Written.", "search_state": {"in": True, "at": NOW - timedelta(days=60)}, "prices": {"at": NOW - timedelta(days=3), "rows": [
-                {"bhk": b, "from_inr": lo, "to_inr": None, "official": True, "sources": [{"site": "builder.in"}]} for b, lo in rows]}}
+                # all inclusive, so these tests check the lists' mechanics; mixed footings: test_all_in_lists.py
+                {"bhk": b, "from_inr": lo, "to_inr": None, "official": True, "all_in": True, "sources": [{"site": "builder.in"}]}
+                for b, lo in rows]}}
 
 
 DOCS = [
@@ -26,7 +28,7 @@ DOCS = [
 
 def test_budget_url_key_and_parse_round_trip():
     f = Facet("wagholi", "all", budget="under-50-lakh")
-    assert f.path == "/projects/area/wagholi/under-50-lakh" and f.key == "wagholi|all|budget=under-50-lakh"
+    assert f.path == "/pune/wagholi/under-50-lakh" and f.key == "wagholi|all|budget=under-50-lakh"
     assert facets.parse("wagholi", ["under-50-lakh"]) == f and facets.from_key(f.key) == f
     assert not f.is_place_page and f.kind == "all+budget" and f.parent() == Facet("wagholi")
 
@@ -40,7 +42,7 @@ def test_a_budget_list_stands_alone():
 def test_members_are_projects_with_a_size_priced_in_the_band_cheapest_first():
     listed = facets.members(Facet("wagholi", "all", budget="under-50-lakh"), DOCS, NOW)
     assert [d["_id"] for d, _ in listed] == ["P1", "P3", "P2"]
-    assert listed[0][1] == "1 BHK from ₹39 lakh"
+    assert listed[0][1] == "1 BHK from ₹39 lakh all in"
     mid = facets.members(Facet("wagholi", "all", budget="50-lakh-to-1-crore"), DOCS, NOW)
     assert [d["_id"] for d, _ in mid] == ["P1"]   # a project with homes in two bands is on both
 
@@ -50,7 +52,7 @@ def test_budget_view_title_h1_answer_and_card_price():
     assert v["title"].startswith("Flats Under 50 Lakh in Wagholi, Pune") and "3 Projects" in v["title"] and len(v["title"]) <= 62
     assert v["h1"] == "New projects with flats under 50 lakh in Wagholi, Pune"
     assert v["budget"] == "under-50-lakh" and v["budget_label"] == "under 50 lakh" and v["indexable"]
-    assert v["rows"][0]["price_from"] == 3_900_000 and v["rows"][0]["budget_sizes"] == [{"bhk": 1, "from_inr": 3_900_000}]
+    assert v["rows"][0]["price_from"] == 3_900_000 and v["rows"][0]["budget_sizes"] == [{"bhk": 1, "from_inr": 3_900_000, "all_in": True, "cmp_inr": 3_900_000}]
     assert "3 projects" in v["answer"] and "₹39 lakh to ₹48 lakh" in v["answer"]
 
 

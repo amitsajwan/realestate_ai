@@ -15,8 +15,8 @@ For one project (a tower group is read once, on its primary record):
    page shows other projects). Each picture is downloaded once, checked (size, shape, not a logo or icon, not a near-duplicate),
    sorted into photo or floor plan by its address and alt text, and kept as WebP under uploads/project_media/<regno>/. Portal
    pictures are never taken (watermarked, theirs). Pages say where each picture came from and that renders are artist's
-   impressions. When the builder's site has none: the brochure's, else illustrations drawn by AI (source "ai", shown as such;
-   never floor plans). Pictures from other sites' pages (source "web", 2026-10-22) are no longer read (2026-10-29): pages never
+   impressions. When the builder's site has none: the brochure's. AI illustrations (source "ai") were drawn until 2026-11-05
+   (`ILLUSTRATE`, off) and are never shown since 2026-12-01. Pictures from other sites' pages (source "web", 2026-10-22) are no longer read (2026-10-29): pages never
    show them (pages.shown_pictures), so the ones stored before stay on the record unread.
 Stored on the register record as `profile` = {at, highlights: [{topic, text, official, sources: [{site, url, quote}]}],
 photos: [...], plans: [...], read: [{site, url, ok, why}]}; a round that finds nothing keeps the last good highlights or pictures.
@@ -40,6 +40,7 @@ from PIL import Image
 from app.core.areas import AREAS, BY_KEY
 
 from . import pages, webfacts, websearch
+from .text import home_sizes
 
 log = logging.getLogger(__name__)
 
@@ -188,12 +189,8 @@ def agree(readings: List[dict]) -> List[dict]:
 
 # ---- pictures --------------------------------------------------------------------------------------------------------------
 
-def project_page(url: str, name: str) -> bool:
-    """The builder's page for this project, not its home page or a list: the address's path names the project."""
-    path = re.sub(r"[^a-z0-9]", "", urlparse(url).path.lower())
-    skip = {"the", "by", "and", "of", "at", "in", "pune", "phase", "project", "tower", "wing", "building"}
-    words = [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in skip and not w.isdigit() and len(w) >= 3]
-    return bool(words) and all(w in path for w in words[:2])
+# moved to webfacts (2026-12-04), which follows a builder's home page to the project's page with it
+project_page = webfacts.project_page
 
 
 def _attr(tag: str, name: str) -> str:
@@ -353,17 +350,45 @@ def foreign_picture(url: str, site: str) -> bool:
     return not websearch.site(url).endswith(IMAGE_HOSTS) and not webfacts.same_owner(url, "https://" + site)
 
 
+def builders_page(s: dict, raw: str, name: str, regno: str) -> bool:
+    """The builder's own page for this project: the address names the project, or the page prints its MahaRERA number
+    (rohanbuilders.com/pune-homes/abhilasha-4 for "Rohan Abhilasha 4 Phase 1"); never a page calling itself a marketer's, even on
+    a domain with the builder's name."""
+    if not s.get("official") or not raw:
+        return False
+    if s.get("pinned"):
+        return True
+    text = webfacts.page_text(raw)
+    return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
+
+
+BROCHURE_LINK = re.compile(r"brochure|floor[-_ ]?plans?|master[-_ ]?plan|unit[-_ ]?plans?", re.I)
+MAX_BROCHURE_LINKS = 2
+
+
+def brochure_links(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str) -> List[str]:
+    """PDFs the builder's own project page links, on its own site, that name a brochure or plans: the brochure reader
+    (propertyfacts.brochure_once) reads each once and its plans reach the page when the brochure prints this project's MahaRERA
+    number. The Strand's site hands its brochure to anyone who fills a form; the file is a plain link in its script (2026-12-01).
+    A builder's corporate profile or environment report is not a brochure of the project, so the name must say so."""
+    out: List[str] = []
+    for s in sources:
+        raw = raw_of.get(s["url"]) or ""
+        if not builders_page(s, raw, name, regno):
+            continue
+        for m in re.finditer(r"<a\b[^>]*>", raw, re.I):
+            url = urljoin(s["url"], _attr(m.group(0), "href"))
+            path = urlparse(url).path
+            if (url.startswith("http") and path.lower().endswith(".pdf") and webfacts.same_owner(s["url"], url)
+                    and BROCHURE_LINK.search(path + " " + _attr(m.group(0), "title")) and url not in out):
+                out.append(url)
+    return out[:MAX_BROCHURE_LINKS]
+
+
 async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str, fetch: FetchBytes,
                    media_dir: Path = MEDIA_DIR, page: Optional[webfacts.Fetch] = None) -> tuple:
     """(photos, plans, why): saved pictures from the builder's own project page(s) and its gallery / plans pages."""
-    # the address names the project, or the page prints its MahaRERA number (rohanbuilders.com/pune-homes/abhilasha-4 for "Rohan
-    # Abhilasha 4 Phase 1"); never a page calling itself a marketer's, even on a domain with the builder's name
-    def builders_page(s: dict) -> bool:
-        if s.get("pinned"):
-            return True
-        text = webfacts.page_text(raw_of[s["url"]])
-        return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
-    pages_ = [s for s in sources if s["official"] and raw_of.get(s["url"]) and builders_page(s)]
+    pages_ = [s for s in sources if builders_page(s, raw_of.get(s["url"]) or "", name, regno)]
     if not pages_:
         return [], [], "no builder page for the project"
     if page is not None:   # its own gallery and plans pages first: the main page spends the budget on icons
@@ -559,7 +584,8 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     # as the last round found them
     deferred = getattr(llm, "deferred", 0)
     exact, name = pages.names(doc)[0], pages.family_name(doc)   # sites write about the whole project (webfacts.gather)
-    results = await webfacts.results_for(store, doc, exact, search if search is not None else websearch.provider(), now)
+    results = await webfacts.results_for(store, doc, exact, search if search is not None else websearch.provider(), now,
+                                          fetch or webfacts.read_page)
     sources = webfacts.sources_for(doc, results, name, limit=webfacts.MAX_TRIES)
     regno = doc.get("regno") or doc["_id"]
     old = doc.get("profile") or {}
@@ -580,6 +606,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
                 read.append({"site": src["site"], "url": src["url"], "official": src["official"], "ok": False, "why": "page not read"})
                 continue
             text = webfacts.page_text(raw)
+            webfacts.confirm_own_site(doc, src, text)
             ok, not_ok = webfacts.about_whole_project(doc, name, text, src)
             if not ok:
                 read.append({"site": src["site"], "url": src["url"], "official": src["official"], "ok": False, "why": not_ok})
@@ -612,10 +639,12 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
         except Exception as e:
             log.exception("profile: illustrations failed for %s", regno)
             why += f"; illustrations failed ({type(e).__name__})"
+    links = brochure_links(sources, raw_of, name, regno) if sources else []
     profile = {"at": now, "name": name, "read": read, "pictures": why,
                # a round that finds nothing keeps the last good ones (a builder's site that is down for a day)
                "highlights": highlights or old.get("highlights") or [],
-               "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans"))}
+               "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans")),
+               "brochure_links": links or old.get("brochure_links") or []}
     checked = f"{len(highlights)} highlights from {sum(1 for r in read if r['ok'])} of {len(read)} sites; {why}" + webfacts.no_answer_note(read)
     if put_off:
         checked += "; highlights not read: " + ("no LLM key" if llm is None else "the model budget is spent")
@@ -689,10 +718,16 @@ def _terms(text: str) -> set:
 
 def backed(text: str, quote: str) -> bool:
     """Does this sentence say what the bullet says? Two sites "agreeing" used to mean each said anything on the same topic: "2 towers"
-    was backed by "The project consists of 3 towers", "six towers on 1.5 acres" by "It occupies an area of 1 Acre" (2026-11-02)."""
+    was backed by "The project consists of 3 towers", "six towers on 1.5 acres" by "It occupies an area of 1 Acre" (2026-11-02).
+    A bullet naming home sizes needs a sentence naming the same sizes, no more and no fewer: Vraja Vilas Tower showed "1 BHK"
+    (one portal's table, cut after its first row) backed by "The project offers 1, 2, 3, 5 BHK homes", beside a 4 BHK price, and
+    221 of 754 such bullets on pages in search had a second site listing other sizes (2026-12-04)."""
     terms = _terms(text)
     numbers = {n.replace(",", "") for n in NUM.findall(_digits(text))}
     if not terms or not numbers <= {n.replace(",", "") for n in NUM.findall(_digits(quote))}:
+        return False
+    sizes = home_sizes(_digits(text))
+    if sizes and home_sizes(_digits(quote)) != sizes:
         return False
     return len(terms & _terms(quote)) / len(terms) >= BACKED_SHARE
 
@@ -786,15 +821,14 @@ def confirmed(h: dict) -> bool:
     return bool(h.get("official")) or len(h.get("sources") or []) >= 2
 
 
-def public(profile: Optional[dict], drawn: bool = True, doc: Optional[dict] = None) -> Optional[dict]:
+def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict]:
     """What a project page shows: highlights with their sources, pictures with where they came from; None when there is nothing.
-    Pictures copied from other sites stay on the record and are never shown (pages.shown_pictures); `drawn=False` leaves the AI
-    illustrations out too: a page in Google shows real pictures or none (2026-10-27). Only the builder's site keeps its link: the
+    Pictures copied from other sites and AI illustrations stay on the record and are never shown (pages.shown_pictures). Only the builder's site keeps its link: the
     page calls a linked source "the builder's site", which said so of property portals until 2026-11-02."""
     if profile:
         def ours(pics: List[dict]) -> List[dict]:   # the last check, for pictures saved before the reader knew better
             return [p for p in pics if not (p.get("source") == "builder" and p.get("image_url") and p.get("site") and foreign_picture(p["image_url"], p["site"]))]
-        profile = {**profile, "photos": ours(pages.shown_pictures(profile.get("photos"), drawn)),
+        profile = {**profile, "photos": ours(pages.shown_pictures(profile.get("photos"))),
                    "plans": ours(pages.shown_pictures(profile.get("plans")))}
     if not profile or not (profile.get("highlights") or profile.get("photos") or profile.get("plans")):
         return None

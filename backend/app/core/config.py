@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # RUN_BACKGROUND_LOOPS: the API process starts the background loops (engage, newsroom, calendar, listing reels).
     # Set false where `python -m app.worker` runs them (deploy/gcp/docker-compose.yml). Leases keep it safe if both run.
     run_background_loops: bool = True
+    # areastats.sheets: property-site price sheets read by MahaRERA number (free, robots.txt-allowed reads, 2 s apart). PRICE_SHEETS=false stops it
+    price_sheets: bool = True
     # the media container's worker role (deploy/gcp/docker-compose.yml): "media" draws reels on the VM, "dispatch" only starts
     # the Cloud Run renderer. The system watch expects the loops of the roles that run (app.worker.deployed_intervals).
     media_role: str = "media"
@@ -152,7 +154,10 @@ class Settings(BaseSettings):
     enable_email_notifications: bool = False
     enable_analytics: bool = True
     enable_ai_features: bool = True
-    
+    # project page addresses moved to their selling name each day (areastats.pages.rename_addresses; 0 stops it).
+    # docs/plan/one-project-one-page.md 1c: a steady trickle, never a site-wide move
+    project_renames_per_day: int = 25
+
     # =============================================================================
     # EXTERNAL SERVICES
     # =============================================================================

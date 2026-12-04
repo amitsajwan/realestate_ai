@@ -248,7 +248,9 @@ describe('SEO', () => {
     expect(ld.isBasedOn.url).toBeUndefined()
     expect(JSON.stringify(ld)).not.toMatch(/news\.google\.com/)
     expect(ld.author.name).toBe('Avasetu team')
-    expect(ld.dateModified).toBe(ring.as_of)
+    // the source report (as_of, 06:30) is older than our story (09:00): modified is never before published
+    expect(ld.dateModified).toBe(ld.datePublished)
+    expect(ld.publisher.logo.url.startsWith('https://')).toBe(true)
     expect((newsJsonLd(cfg, direct) as any).isBasedOn.url).toBe(direct.source_url)
     expect((newsJsonLd(cfg, digest) as any).isBasedOn).toBeUndefined()
   })

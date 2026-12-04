@@ -68,7 +68,7 @@ async def test_refresh_scores_our_projects_once_a_day_and_top_explains_why():
     assert "hot_score" not in p2 and "hot_score" not in await store.project("P3")
     assert await hot.refresh(store, NOW + timedelta(hours=3)) is None        # once a day
     top = await hot.top(store)
-    assert [t["regno"] for t in top] == ["P1"] and top[0]["page"] == "/projects/camelot-kharadi"
+    assert [t["regno"] for t in top] == ["P1"] and top[0]["page"] == "/pune/kharadi/camelot-kharadi"
     assert {w["source"] for w in top[0]["why"]} == {"MahaRERA"}
     assert await hot.top(store, area="wagholi") == []
 

@@ -39,7 +39,9 @@ describe('Avasetu project page from the MahaRERA register', () => {
     // the hero's chip and the record's row
     expect(screen.getAllByText('244 of 416')).toHaveLength(2)
     expect(screen.getByRole('link', { name: /Kesnand Greens/ })).toHaveAttribute('href', '/projects/kesnand-greens-wagholi')
-    expect(screen.getAllByRole('link', { name: /Wagholi/ })[0]).toHaveAttribute('href', '/localities/wagholi')
+    // the trail leads to the place page the address sits under; the area guide is linked beside it
+    expect(screen.getAllByRole('link', { name: /Wagholi/ })[0]).toHaveAttribute('href', '/pune/wagholi')
+    expect(screen.getByRole('link', { name: 'Wagholi area guide' })).toHaveAttribute('href', '/localities/wagholi')
     expect(screen.getByTestId('enquiry')).toHaveTextContent('Rohan Abhilasha 4 (MahaRERA P52100080076)')
     const official = screen.getByRole('link', { name: /official MahaRERA record/ })
     expect(official).toHaveAttribute('href', P.maharera_url)
@@ -53,7 +55,8 @@ describe('Avasetu project page from the MahaRERA register', () => {
     expect(screen.getByTestId('verify-rera')).toHaveAttribute('href', P.maharera_url)
     // ₹1.2 Cr: an 80% loan at 8.5% for 20 years
     expect(screen.getByTestId('hero-emi')).toHaveTextContent('EMI about ₹83,311 a month')
-    expect(screen.getByTestId('price-gap')).toHaveTextContent('Starts ₹22 L lower than Rohan Abhilasha 4')
+    // both before taxes, compared all in (x1.12 + registration): ₹1.347 Cr against ₹1.1006 Cr
+    expect(screen.getByTestId('price-gap')).toHaveTextContent('Starts ₹25 L lower than Rohan Abhilasha 4')
   })
 
   it('the hero says no EMI without a price, and no Verify link without the record', () => {
@@ -68,7 +71,7 @@ describe('Avasetu project page from the MahaRERA register', () => {
     const line = screen.getByTestId('hero-line')
     expect(line).toHaveTextContent('by Rohan Builders · Wagholi, Pune · 412207')
     expect(within(line).getByRole('link', { name: 'Rohan Builders' })).toHaveAttribute('href', '/builders/rohan-builders')
-    expect(within(line).getByRole('link', { name: 'All projects in Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi')
+    expect(within(line).getByRole('link', { name: 'All projects in Wagholi' })).toHaveAttribute('href', '/pune/wagholi')
   })
 
   it('the line under the name stays text without a builder page or a place', () => {
@@ -97,6 +100,9 @@ describe('Avasetu project page from the MahaRERA register', () => {
     const { container } = render(<RegisterProjectPage p={g} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Gera World of Joy, Wagholi')
     expect(screen.getByTestId('legal-name')).toHaveTextContent('Filed on MahaRERA as Geras World of Joy M')
+    // the enquiry form asks about the name buyers know, not the filing name (Lodha Camelot read "Kharadi New Project - Tower 1")
+    expect(screen.getAllByRole('heading', { name: /floor plans for Gera World of Joy$/ }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('heading', { name: /Geras World of Joy M/ })).toBeNull()
     expect(screen.getByTestId('aka')).toHaveTextContent('Also known as: World of Joy Kharadi')
     expect(within(screen.getByTestId('same-promoter')).getByRole('link', { name: /Gera Song of Joy/ })).toHaveAttribute('href', '/projects/gera-song-of-joy')
     const lds = [...container.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent || '{}'))
@@ -172,6 +178,10 @@ describe('asking about a project without scrolling to the end', () => {
   it('makes WhatsApp the first action, with the form after it', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl="https://wa.me/919800000000" />)
     expect(screen.getByTestId('hero-whatsapp')).toHaveTextContent("Get today's price sheet on WhatsApp")
+    // on a phone the full label wrapped to two lines inside the button: the short one there
+    expect(within(screen.getByTestId('hero-whatsapp')).getByText('Price sheet on WhatsApp')).toHaveClass('sm:hidden')
+    // and the side column's box, a narrow one, says the short action, which fits on one line
+    expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Get price & plans' })).toHaveAttribute('href', '#enquire')
     expect(screen.getByTestId('hero-form')).toHaveAttribute('href', '#enquire')
     expect(within(screen.getByTestId('sticky-join')).getByText('Form').closest('a')).toHaveAttribute('href', '#enquire')
   })
@@ -240,11 +250,13 @@ describe('the hero', () => {
     expect(gallery).toEqual(['/m/b.webp', '/m/c.webp'])
   })
 
-  it('never puts an AI illustration in the hero as if it were a picture of the project', () => {
+  it('never shows an AI illustration, in the hero or the gallery (owner 2026-12-01: "no AI illustration")', () => {
     const profile = { highlights: [], plans: [], read_at: null, photos: [PHOTO('/m/ai.webp', 'ai')] } as never
-    render(<RegisterProjectPage p={{ ...P, profile }} siteUrl="https://avasetu.in" facts={null} />)
+    const { container } = render(<RegisterProjectPage p={{ ...P, profile }} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.queryByTestId('hero-photo')).toBeNull()
-    expect(within(screen.getByTestId('photos')).getAllByRole('img')).toHaveLength(1)
+    expect(screen.queryByTestId('photos')).toBeNull()
+    expect(container.querySelector('img[src="/m/ai.webp"]')).toBeNull()
+    expect(container.textContent).not.toMatch(/AI illustration|made by AI/)
   })
 
   it("puts the builder's logo where the picture would be when the project has none, and only then", () => {
@@ -319,7 +331,7 @@ describe('the project page leads its text with a dated answer', () => {
     expect(screen.getByTestId('project-answer')).toHaveTextContent(/^As of 3 Oct 2026, Rohan Abhilasha 4 by Rohan Builders in Wagholi, Pune is registered with MahaRERA as P52100080076\./)
     expect(screen.getByTestId('updated')).toHaveTextContent('Updated 21 Oct 2026')
     const lds = [...container.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent || '{}'))
-    expect(lds.find((x) => x['@type'] === 'WebPage')).toMatchObject({ url: 'https://avasetu.in/projects/rohan-abhilasha-4-wagholi', dateModified: '2026-10-21' })
+    expect(lds.find((x) => x['@type'] === 'WebPage')).toMatchObject({ url: 'https://avasetu.in/pune/wagholi/rohan-abhilasha-4-wagholi', dateModified: '2026-10-21' })
   })
 
   it('a page with no dates or homes read yet has no answer and no made-up update day', () => {
@@ -381,7 +393,8 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(document.querySelectorAll('section[id="enquire"], section[id="visit"]')).toHaveLength(1)
     const visit = document.getElementById('visit')!
     expect(document.getElementById('enquire')).toContainElement(visit)
-    expect(visit).toHaveAttribute('data-title', 'Book a site visit to PARK EDEN PHASE I')
+    // the buyer reads the page's name; the team's topic keeps the MahaRERA filing name and number
+    expect(visit).toHaveAttribute('data-title', 'Book a site visit to Park Eden')
     expect(visit).toHaveAttribute('data-topic', 'Site visit: PARK EDEN PHASE I (MahaRERA P52100055555)')
     expect(visit).toHaveAttribute('data-submit', 'Book a site visit')
   })
@@ -412,7 +425,7 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     // the kind of source, never a site's name (owner 2026-10-30: no portals or builder domains printed on our pages)
     expect(rows[0]).toHaveTextContent("As listed on the builder's site, 20 Oct 2026")
     expect(rows[0]).not.toHaveTextContent('parkeden.example')
-    expect(screen.getByTestId('area-rate')).toHaveTextContent('Kharadi average ₹12,400/sq ft across 14 projects')
+    expect(screen.getByTestId('area-rate')).toHaveTextContent('Kharadi average ₹12,400/sq ft, all inclusive, across 14 projects')
     expect(screen.getByTestId('ask-offer')).toHaveTextContent('Ask for the current offer')
     expect(screen.getByTestId('ask-offer')).toHaveAttribute('href', '#enquire')
   })

@@ -1,10 +1,13 @@
-import { serverApiBase } from './api'
+import { serverApiBase, KEEP_S } from './api'
+import { projectPath } from './paths'
 import type { AgentVideo, MainVideo } from './register'
 
 /** A project page with videos we keep (backend propertyfacts, `GET /public/project-videos`): the listing's campaign video
  *  (mainvideo.py) and the agent's own videos copied to our server (agentvideos.py). */
 export interface ProjectVideoItem {
   slug: string
+  /** the project page's address (core/paths.project_path) */
+  path?: string | null
   name: string
   video?: MainVideo | null
   agent_videos?: AgentVideo[] | null
@@ -20,10 +23,10 @@ export interface WatchVideo {
   portrait: boolean
 }
 
-/** The watch page of a project's video: the video is its main content, which is what Google shows in video results. The
- *  first video of a project is at /video, each further one at /video/<key>. */
-export const videoPagePath = (slug: string, key?: string | null): string =>
-  key ? `/projects/${slug}/video/${key}` : `/projects/${slug}/video`
+/** The watch page of a project's video, under the project's page (`page`, its address): the video is its main content, which is
+ *  what Google shows in video results. The first video of a project is at /video, each further one at /video/<key>. */
+export const videoPagePath = (page: string, key?: string | null): string =>
+  key ? `${page}/video/${key}` : `${page}/video`
 
 const agentTitle = (name: string, label: string): string => {
   const what = (label || 'Video').trim()
@@ -31,8 +34,8 @@ const agentTitle = (name: string, label: string): string => {
 }
 
 /** A project's videos in watch-page order: the campaign video first, then the agent's in the listing's order. The first one
- *  has the project's /video page; each later agent video its own /video/<key>. */
-export function watchVideos(slug: string, name: string, main?: MainVideo | null, agent?: AgentVideo[] | null): WatchVideo[] {
+ *  has the project page's /video page; each later agent video its own /video/<key>. */
+export function watchVideos(page: string, name: string, main?: MainVideo | null, agent?: AgentVideo[] | null): WatchVideo[] {
   const out: Omit<WatchVideo, 'path'>[] = []
   if (main?.url) {
     out.push({
@@ -50,7 +53,7 @@ export function watchVideos(slug: string, name: string, main?: MainVideo | null,
       video: { url: a.url, poster: a.poster ?? null, seconds: a.seconds ?? null, headline: label, uploaded_at: a.uploaded_at ?? null },
     })
   }
-  return out.map((w, i) => ({ ...w, key: i === 0 ? null : w.key, path: videoPagePath(slug, i === 0 ? null : w.key) }))
+  return out.map((w, i) => ({ ...w, key: i === 0 ? null : w.key, path: videoPagePath(page, i === 0 ? null : w.key) }))
 }
 
 /** Every project page with a video, newest first; [] when the API cannot be reached (a sitemap or page then lists none). */
@@ -59,7 +62,7 @@ export async function getProjectVideos(): Promise<ProjectVideoItem[]> {
   const timer = setTimeout(() => ctrl.abort(), 8000)
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/project-videos', {
-      headers: { Accept: 'application/json' }, next: { revalidate: 600 }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
     if (!res.ok) return []
     const data = (await res.json()) as { items?: ProjectVideoItem[] }
@@ -78,7 +81,7 @@ const esc = (s: string): string =>
  *  no picture is left out (Google requires the thumbnail). */
 export function projectVideoSitemapXml(base: string, items: ProjectVideoItem[]): string {
   const site = base.replace(/\/$/, '')
-  const rows = items.flatMap((x) => watchVideos(x.slug, x.name || x.slug, x.video, x.agent_videos)).filter((w) => w.video.poster).map((w) => {
+  const rows = items.flatMap((x) => watchVideos(projectPath(x), x.name || x.slug, x.video, x.agent_videos)).filter((w) => w.video.poster).map((w) => {
     const v = w.video
     const tags = [
       `<video:thumbnail_loc>${esc(site + v.poster)}</video:thumbnail_loc>`,

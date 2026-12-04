@@ -232,7 +232,7 @@ async def test_a_round_stores_buildings_and_the_checks(monkeypatch):
     assert steps["maharera_general"]["checked"] == "regno matches" and steps["buildings"]["count"] == 2
     assert steps["places"]["located_from"] == "locality" and doc["geo"]["km_from_pincode"] < 15
     listed = await enrich.status_list(store)
-    assert listed["counts"]["ok"] == 1 and listed["items"][0]["page"].startswith("/projects/")
+    assert listed["counts"]["ok"] == 1 and listed["items"][0]["page"].startswith("/pune/wagholi/")
     page = await pages.project_page(db, doc["page_slug"])
     assert page["details"]["towers"] == 2 and page["builder"]["count"] == 1
     assert page["map"] is None   # the fact sheet's position is the locality's, not measured on the project (2026-11-01)

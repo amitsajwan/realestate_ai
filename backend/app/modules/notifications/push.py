@@ -45,6 +45,7 @@ TITLES = {
     "lead_waiting": "A lead is waiting",
     "agent_site_enquiry": "Enquiry on an agent's site",
     "lead_auto_passed": "A lead was passed on",
+    "lead_checkin_not_reached": "A buyer says nobody called",   # the week's check-in (whatsapp/checkin.py)
     "lead_asked": "An agent asked for a lead",
     "trial_claimed": "New trial claimed",
     "invite_request": "New invite request",

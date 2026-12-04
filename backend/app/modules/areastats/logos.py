@@ -312,7 +312,7 @@ def due(mine: List[dict], now: datetime) -> bool:
 
 
 def pictureless(d: dict) -> bool:
-    return not shown_pictures((d.get("profile") or {}).get("photos"), drawn=False)
+    return not shown_pictures((d.get("profile") or {}).get("photos"))
 
 
 async def refresh(store: Store, now: datetime, per_day: int = PER_DAY, searches: int = SEARCHES, force: bool = False,

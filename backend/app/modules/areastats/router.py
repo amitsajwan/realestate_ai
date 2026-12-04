@@ -60,6 +60,14 @@ async def public_project_page(slug: str, response: Response, db=Depends(get_db))
     return out
 
 
+@public_router.get("/register/addresses")
+async def public_project_addresses(response: Response, db=Depends(get_db)) -> dict:
+    """{slug: "/pune/<place>/<slug>"} for every project page with a place, old slugs included (pages.addresses): the site's proxy
+    reads it every few minutes to move old addresses to new ones."""
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return {"addresses": pages.addresses(await Store(db).shared_projects())}
+
+
 @public_router.get("/register/by-regno/{regno}")
 async def public_project_by_regno(regno: str, db=Depends(get_db)) -> dict:
     out = await pages.page_for(db, regno)
@@ -149,6 +157,53 @@ async def public_area_landmarks(slug: str, response: Response) -> dict:
     out = landmarks.public(slug)
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown area")
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return out
+
+
+from . import compare  # noqa: E402
+
+
+@public_router.get("/areas/compare")
+async def public_area_pairs(response: Response) -> list:
+    """Every pair of neighbouring areas we compare: [{slug, a, b, apart_km}] (compare.py). Fixed by the code, no database."""
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return compare.listing()
+
+
+@public_router.get("/areas/compare/{pair}")
+async def public_area_compare(pair: str, response: Response, db=Depends(get_db)) -> dict:
+    """Two neighbouring areas side by side ("kharadi-vs-wagholi"): MahaRERA counts, possession dates moved, distances to the same
+    places. 404 for any other pair or the other order; `canonical` in the 404 says which address the site should send it to."""
+    found = compare.find(pair)
+    if found is None:
+        raise HTTPException(status_code=404, detail={"error": "Unknown pair", "canonical": compare.canonical(pair)})
+    a, b = found
+    stats = {x.key: await area_stats(db, x.key) for x in found}
+    docs = await Store(db).shared_projects()
+    today = datetime.now(IST).date()
+    moves = {x.key: date_moves([d for d in docs if d.get("locality") == x.key], today) for x in found}
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return compare.compare(a, b, stats, moves)
+
+
+from . import areaspace  # noqa: E402
+
+
+@public_router.get("/areas/from-space")
+async def public_areas_from_space(response: Response, db=Depends(get_db)) -> list:
+    """Every area showing its ground from space, in menu order: the from-space hub and the video sitemap (areaspace.every)."""
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return await areaspace.every(db)
+
+
+@public_router.get("/areas/{slug}/from-space")
+async def public_area_from_space(slug: str, response: Response, db=Depends(get_db)) -> dict:
+    """The area from space, month by month (areaspace.public_view): its guide's section and its watch page. 404 for an area
+    we do not cover or one with nothing to show yet."""
+    out = await areaspace.one(db, slug)
+    if out is None:
+        raise HTTPException(status_code=404, detail="Nothing from space for this area")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
     return out
 

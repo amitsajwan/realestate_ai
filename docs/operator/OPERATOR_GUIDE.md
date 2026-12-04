@@ -103,7 +103,10 @@ loops check the owner's pause switch (Admin → Controls, stored in the `admin_s
 | Newsroom: collects property news (publishers, Google News, MahaRERA), drafts and checks posts for owner review, publishes approved items (cap 2 a day), builds a weekly digest on Sunday evening. Each cycle also takes one gentle step of the **MahaRERA register** (`modules/areastats/refresh.py`): sweeps our areas' pincodes, adds projects first seen by number in Google results (`discover.py`, one lookup per step), refreshes completion dates and homes booked, gives every project its `/projects/<slug>` page | `modules/newsroom` | `NEWSROOM_ENABLED` | 3 h | Pause news |
 | Project pages and **hot projects**: once a day scores every project (new launch, homes booked lately, news, Search Console, Google results, YouTube; `modules/areastats/hot.py`, `websearch.py`), then a facts round (MahaRERA, place, pictures; no model) for one project every 5 minutes, hot projects first, and the model's reading (web facts, highlights, prices, page text) within a daily budget (`modules/areastats/budget.py`: Gemini at most Rs 50 a day) | `modules/areastats/enrich.py` | `PROJECT_ENRICH_ENABLED` | 1 min poll | none |
 | Pictures from above: each area's earliest (from 2017) and latest completed dry-season Sentinel-2 picture, the code checks then Gemini vision judging it strictly-JSON usable/not, kept append-only in `area_pictures`; the owner approves only the first area's first pair in Studio > Admin, after which a picture that passes both goes live by itself (`docs/plan/area-pictures.md` step 3) | `modules/areastats/pictures.py`, `picturesloop.py` | `AREA_FROM_ABOVE` (also needs `COPERNICUS_CLIENT_ID`/`COPERNICUS_CLIENT_SECRET`) | 24 h poll | none |
+| Price sheets: two property sites' Pune project pages (housiey.com ~900 first, beyondwalls.com ~1,900 filling the rest) read by code (no model), 2 s apart and only as robots.txt allows; each page's MahaRERA numbers give its price sheet, marked all-inclusive, to the records they name; kept in `price_sheets` | `modules/areastats/sheets.py` | `PRICE_SHEETS` | 10 min (40 pages), each page every 14 days | none |
 | Site from space on project pages: once a day inside enrichment, for pages with their own Google pin, 300+ homes and not finished (our areas first): a median picture a dry month from Sentinel-2, season lines written by Gemini from the pictures and every MahaRERA registration (checked), a month-by-month video, all kept under `uploads/from_above/<regno>/`. Stops without Gemini or when every Copernicus account's month is spent; Studio > Admin > Health "Site from above" says why (docs/plan/satellite-view.md) | `modules/areastats/fromabove.py` | on whenever `COPERNICUS_CLIENT_ID`/`COPERNICUS_CLIENT_SECRET` are set (a second account `COPERNICUS_CLIENT_ID_2`/`_SECRET_2` takes over when the first is spent) and `PROJECT_ENRICH_ENABLED` | daily, in enrichment | none |
+| Each area from space (the 8 areas we cover): the same pass for a square of 4 to 6 km around the area's middle, a median picture a dry month since 2019, Gemini's checked line a season from the area's MahaRERA counts, a video with no ring; two areas a day until all have one, then each season; kept under `uploads/area_space/<slug>/` and the collection `area_from_space`; the last run's summary is the `area_from_space` document in `newsroom_status` (docs/plan/area-pictures.md step 5) | `modules/areastats/areaspace.py` | on with the same Copernicus accounts and `PROJECT_ENRICH_ENABLED` | daily, in enrichment | none |
+| Esri's sharp past pictures: for every project page with a checked pin and every area showing its ground from space, Esri's public metadata says which Wayback releases hold a different capture at the pin; about one a year over three years is kept as release numbers and dates (no picture stored), and the page draws them from Esri's tiles. Up to 30,000 metadata questions a day (about 500 pages, four at a time), redone monthly; the last run's summary is the `esri_past` document in `newsroom_status` (docs/plan/satellite-view.md) | `modules/areastats/esripast.py` | on with `PROJECT_ENRICH_ENABLED`; no key | daily, in enrichment | none |
 | Listing reels: renders walkthrough reels in the background | `modules/reels/listing_reel.py` | on (needs a request) | continuous | none |
 | Marketing runs: an agent's campaign from the facts sheet to scheduled posts | `modules/propertyfacts/jobs.py` | on (needs a request) | continuous | none |
 | Insights: reads Meta's numbers for every published post at 1 h, 24 h, 72 h and 7 days | `modules/insights/collector.py` | `INSIGHTS_ENABLED` (on) | 15 min | off in dry run |
@@ -237,6 +240,8 @@ Then add the other service keys (Google voice, Search Console, Serper, YouTube) 
 .\deploy\gcp\install_backup_cron.ps1 -Project <PROJECT> -Zone <ZONE> -Instance <VM>
 .\deploy\gcp\install_health_cron.ps1 -Project <PROJECT> -Zone <ZONE> -Instance <VM>
 ```
+Then the nightly restart, `.\deploy\gcp\install_restart_cron.ps1`: at 04:00 IST every process starts fresh with no gap for
+visitors (`nightly_restart.sh`, the same swap a deploy does; what each night did is in `~/restart.log` on the VM).
 On the VM, prove a backup restores: `bash restore_test.sh` ("restores cleanly" is a pass).
 
 ### 2.9 Switch on the background loops
@@ -284,6 +289,10 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | empty | Google Search Console's "HTML tag" code (only the `content="..."` value). Read at build time, so redeploy after setting it. Not needed if the domain is verified with a DNS TXT record. |
 | `SEO_PAGE_REVIEW` | on | The daily page check (`seo/review.py`): up to 20 live project pages against their sources, reports only. `off` stops it. It needs `PUBLIC_SITE_URL` to be an https address, and its model calls come out of the enrichment budget. |
 | `INDEXNOW_KEY` | empty (off) | Turns on IndexNow: the worker's `seo` loop tells Bing and other engines about new and changed pages within 30 minutes (docs/plan/seo.md). Any 8 to 128 letters, digits or dashes, e.g. `openssl rand -hex 16`; served at `/indexnow-key.txt`. Restart the backend and worker after setting it. |
+| `PAGE_REBUILD` | on (with an https `PUBLIC_SITE_URL`) | The newsroom worker's `page_rebuild` loop (`seo/rebuild.py`): the site keeps every page a day, and this remakes a page when its sitemap date moves, it enters or leaves the sitemap, a new site container starts, and nightly. `off` stops it; pages then change only when their day runs out. |
+| `SITE_INTERNAL_TOKEN` | empty | A shared secret for the site's `/internal/*` endpoints (remake pages), read by the frontend and the newsroom worker from `.env`. Caddy already answers those 404 from outside; set it (e.g. `openssl rand -hex 24`) for a second gate. Restart frontend and newsroom after setting it. |
+| `FRONTEND_MEMORY_LIMIT`, `FRONTEND_HEAP_MB` | `1536m`, `1024` | The site container's memory limit and Node's heap inside it. Kept pages live in its memory, so it is no longer restarted nightly. **Not yet measured**: after a week, run `sudo docker stats --no-stream` and `free -m` on the VM and set the limit about 1.5x the site's steady use. `health_check.sh` alerts when the site restarted (and says if it was killed for memory). |
+| `FRONTEND_TAG` | `IMAGE_TAG` | The site's image tag. `vm_update.sh` keeps the running one when the new image's source (label `avasetu.source`) is the same, so a backend-only release does not empty the site's kept pages. |
 | `COMMUNITY_ARTICLES_ENABLED`, `COMMUNITY_ARTICLES_PER_DAY` | off, `3` | The neighbourhood article bot: finds the named neighbourhoods in each area weekly and writes facts-only pages at `/localities/<area>/<neighbourhood>`, a few a day (docs/plan/seo.md). Needs an AI provider. Restart the worker after changing. |
 | `MONGO_PASSWORD` | none (required) | Password of the `app` root user, used by Compose to build `MONGODB_URL`. Applies only when the database volume is first created. |
 | `MONGODB_URL` | set by Compose | Do not set by hand on the VM. |
@@ -423,11 +432,29 @@ Steps: `docs/MESSENGER_SETUP.md`. Same Meta app and Page token as posting.
 | `ENRICH_GEMINI_INR_PER_DAY` | `50` | Rupees a day the enrichment may spend on Gemini (needs `GEMINI_API_KEY`), metered from each answer's tokens; half is kept for campaigns, hot projects, pages Google shows and Upper Kharadi / Kharadi / Wagholi. Chat uses the same key and is not counted here: keep a budget alert on the key in Google Cloud. |
 | `ENRICH_FREE_CALLS_PER_DAY` | `400` | Calls a day the enrichment may make to the free tiers (Groq, GitHub Models, SambaNova, Cloudflare). |
 | `AREA_FROM_ABOVE` | off | Starts the pictures-from-above loop (`modules/areastats/picturesloop.py`): each area's earliest and latest Sentinel-2 picture, judged by the code checks and Gemini vision. Also off without both `COPERNICUS_CLIENT_ID` and `COPERNICUS_CLIENT_SECRET` set. Shares the enrichment's Gemini budget above (a handful of calls a year; see docs/plan/area-pictures.md). |
+| `PRICE_SHEETS` | on | The price-sheets loop (`modules/areastats/sheets.py`). `false` stops it; prices already read stay until they lapse (45 days). |
 | `USD_INR` | `88` | The rate the Gemini meter prices tokens at. |
 | `GSC_SA_KEY_B64` | empty | **Secret.** Search Console service-account key file, base64 (set it with `keys.ps1`, which reads the file). Add the account's e-mail in Search Console as a Restricted user. |
 | `GSC_SITE` | `sc-domain:avasetu.in` | The Search Console property. |
 | `SERPER_API_KEY` | empty | **Secret.** Google results through Serper.dev (about 20 searches a day; 2,500 free, then about $50 per 50,000). Off without it. Google's own search API is closed to new customers. |
 | `YOUTUBE_API_KEY` | empty | **Secret.** YouTube Data API key: videos about the hottest projects (20 searches a day of the free 10,000-unit quota). Off without it. |
+
+### Neighbourhood research (`modules/neighbourhood`, newsroom worker role)
+| Variable | Default | What it does |
+|---|---|---|
+| `NEIGHBOURHOOD_ENABLED` | on | Runs the research loop once an hour: each researcher (commute, schools, rent, profile, being built, jobs) for the places whose data is due, at most `NEIGHBOURHOOD_PLACES_PER_CYCLE` places each. Reads only; publishes nothing. |
+| `NEIGHBOURHOOD_PLACES_PER_CYCLE` | `10` | Places one researcher handles per cycle, so a cycle stays short. |
+| `NEIGHBOURHOOD_ROUTES` | on when `GOOGLE_MAPS_API_KEY` is set | Drive times with Google's Routes API (computeRouteMatrix, typical traffic). **The key must have the Routes API allowed**: on 2026-11-28 it answered 403 PERMISSION_DENIED, so no drive times are measured until it is enabled for the key in Google Cloud. |
+| `NEIGHBOURHOOD_ROUTE_ELEMENTS_PER_MONTH` | `2000` | Route reads a month at most (counted in `area_research` under `commute_budget|YYYY-MM`). A place costs 20 (5 hubs x 9 am and 6 pm x Google's low and high), so about 100 places a month; at the traffic-aware price (about $15 per 1,000 after the free 1,000) this is about Rs 1,000-1,300 a month. Over the cap, places wait for next month and pages keep the last times. |
+| `NEIGHBOURHOOD_SCHOOLS`, `NEIGHBOURHOOD_RENT` | on | The schools and rent researchers (see docs/plan/pune-intelligence.md). |
+### Neighbourhood research: schools and rent (docs/plan/pune-intelligence.md B)
+| Variable | Default | What it does |
+|---|---|---|
+| `NEIGHBOURHOOD_SCHOOLS` | on | The schools researcher: CBSE (SARAS) and CISCE lists for Pune district every 90 days, each school placed on Google Maps (needs `GOOGLE_MAPS_API_KEY`; without it only CISCE's own positions are shown). Runs every 6 hours until every school is placed, then makes no outside call until a list or a position is due. |
+| `NEIGHBOURHOOD_SCHOOL_GEOCODES_PER_RUN` | `300` | Google Places calls a schools run (Text Search to place a school, Place Details to re-read a position after 30 days as Google's terms ask). About 500 schools: the first fill is about $16 once, re-reads about $3 a month. |
+| `NEIGHBOURHOOD_SCHOOL_DETAILS_PER_RUN` | `100` | CBSE details pages read a run, one per school, for its pincode (read once per school). |
+| `NEIGHBOURHOOD_RENT` | on | The rent researcher: asked rent per place from MagicBricks, NoBroker and Square Yards (and our agents' rent listings) every 30 days, at most `NEIGHBOURHOOD_PLACES_PER_CYCLE` places an hour. |
+| `NEIGHBOURHOOD_RENT_SEARCHES_PER_RUN` | `10` | Serper searches an hour the rent researcher may spend finding a portal's page for a place whose address it cannot guess (uses `SERPER_API_KEY`; each found address is kept, so a place costs one search at most once). |
 
 ### Photo quality
 | Variable | Default | What it does |
@@ -532,7 +559,9 @@ backend and the worker and prints a status line. They never print a secret, and 
 ### 5.2 Deploy
 **Automatic (ON since 2026-10-25).** Merge or push to `main`: GitHub builds the images (`images.yml`) and runs both checks; when
 all three are green and the commit is still the newest on `main`, `deploy.yml` puts it live over ssh and checks
-`/api/v1/health`, putting the previous commit back if that fails. About 10 minutes from push. Each commit shows three Deploy
+`/api/v1/health`, putting the previous commit back if that fails. About 10 minutes from push, with **no gap** for visitors: the backend, the site and Studio each start a new container beside
+the old one, which stops only once the new one answers (`deploy/gcp/rolling.sh`; a new one that never answers is removed and
+the old one keeps serving). The worker roles restart in place. Each commit shows three Deploy
 runs: two say "Waiting for ...", the last deploys. A red check means nothing deploys (fix and push again).
 
 **By hand** (a redeploy, a rollback, or while the automatic deploy is off):

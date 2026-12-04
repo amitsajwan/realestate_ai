@@ -72,6 +72,7 @@ from app.modules.newsroom import register
 from app.modules.newsroom.policy import AREA_PINCODES, SHARED_PINCODES, UPPER_KHARADI_PINCODES
 from app.modules.newsroom.store import Store
 from app.platform import trace
+from app.core import paths
 
 from . import brands, budget, entry, hot, launches, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
 from .websearch import mentions as websearch_mentions
@@ -128,7 +129,11 @@ PART_OF_PROJECT = re.compile(r"\b(?:phase|part|tower|wing|building|bldg|block)\b
 # from maha rera, then map with online data"); of 103 projects on the east Pune Top lists only 10 had text, highlights, prices and photos
 # web 3, profile 5, prices 3: the builder's site looked for on its own, sites that never give anything left out, and an address
 # landing on another site read as nothing (2026-11-04)
-VERSIONS = {"web": 3, "profile": 5, "prices": 3}
+# web 4, profile 6, prices 4: builder sites drawn by script read from their scripts, a project's own site under its own name taken
+# as the builder's, and the brochures those pages link (2026-12-01, owner: "lets go for it"); 916 pages, hot and top lists first
+# web 5, profile 7, prices 5: the builder's site found under the brand property sites print, and read at the project's own page
+# reached from its home page's links (2026-12-04, Vraja Vilas Tower: sumashilp.com and its floor plans never read)
+VERSIONS = {"web": 5, "profile": 7, "prices": 5}
 # fail and move on (owner 2026-10-20: "note it and continue with others, find a solution offline later"): each reading step
 # has STEP_SECONDS, the whole round ROUND_SECONDS; a project is not taken again within MIN_GAP (urgent requests aside), and
 # after MAX_FAILS failed rounds in a row it is parked for PARK_DAYS with its reason in the owner's list (status "parked")
@@ -360,7 +365,7 @@ def complete(d: dict) -> bool:
     e = d.get("enrichment") or {}
     if not e or any(not ((e.get("steps") or {}).get(k) or {}).get("ok") for k in STEPS):
         return False
-    return bool(d.get("cluster_primary") or pages.shown_pictures((d.get("profile") or {}).get("photos"), drawn=False))
+    return bool(d.get("cluster_primary") or pages.shown_pictures((d.get("profile") or {}).get("photos")))
 
 
 def kept_line(d: dict) -> Optional[str]:
@@ -810,10 +815,12 @@ def fact_sheet(doc: dict, gathered: Optional[dict], web: Optional[dict], prof: O
             add("extension", f"{pages.EXTENSION_NOTE}: that is the whole difference between the two dates; the builder did not move it")
     total, sold = _int(doc.get("units_total")), pages.booked(doc)
     housing = pages.homes(doc)
-    unit = "Homes" if housing else "Shop and office units"
+    mix = pages.mixed_units(doc)
+    unit = "Units (homes, shops and offices)" if housing and mix else "Homes" if housing else "Shop and office units"
     if total:
         whole = PART_OF_PROJECT.search(str(doc.get("name") or "")) or doc.get("cluster_id")
-        add("homes", f"{unit} in this registration: {total}" + (" (one part of a bigger project, not the whole project)" if whole else ""))
+        add("homes", f"{unit} in this registration: {total}" + (f" ({mix[0]} homes, {mix[1]} shops or offices)" if housing and mix else "")
+            + (" (one part of a bigger project, not the whole project)" if whole else ""))
     if total and sold is not None and sold <= total:
         # scoped like the line above: the model read a part's bare "booked: 0 of 168" as the whole project's (Venkatesh Vanaya,
         # 7 registrations and 745 homes, opened "Zero of 168 homes booked", 2026-11-12)
@@ -867,7 +874,8 @@ def fact_sheet(doc: dict, gathered: Optional[dict], web: Optional[dict], prof: O
                 add(f"size_{str(r['bhk']).replace(' ', '')}", f"{r['bhk']} size from {sqft} sq ft, {size_kind(quote)}", where, src.get("url"), quote)
     if pinned:
         for i, x in enumerate(((gathered or {}).get("nearby") or [])[:10]):
-            if x.get("name") and isinstance(x.get("km"), (int, float)):
+            # never a place of worship (owner 2026-11-28), even on a sheet gathered before propertyfacts dropped them
+            if x.get("name") and isinstance(x.get("km"), (int, float)) and str(x.get("label") or "").lower() != "temple":
                 add(f"near{i}", f"{str(x.get('label') or 'place').capitalize()}: {x['name']}, {x['km']} km in a straight line", "Google Maps")
     for i, line in enumerate(worth_asking(doc, web)):
         add(f"ask{i}", line.replace("Worth asking: ", ""), "worked out from MahaRERA")
@@ -905,10 +913,10 @@ def code_points(doc: dict, sheet: List[dict]) -> Optional[dict]:
     def point(label: str, text: str, key: str) -> None:
         points.append({"heading": label, "text": text + ".", "facts": [key]})
 
-    word = "homes" if pages.homes(doc) else "units"
-    whole = re.match(r"(?:Homes|Shop and office units) across (.+?) of the project: (\d+), (\d+) of (\d+) booked \((\d+)%\)",
+    word = pages.unit_words(doc).split(" (")[0]
+    whole = re.match(r"(?:Homes|Shop and office units|Units \(homes, shops and offices\)) across (.+?) of the project: (\d+), (\d+) of (\d+) booked \((\d+)%\)",
                      by_key.get("project_homes", ""))
-    m = re.match(r"(?:Homes|Shop and office units) booked(?: in this registration)?: (\d+) of (\d+) \((\d+)%\)", by_key.get("booked", ""))
+    m = re.match(r"(?:Homes|Shop and office units|Units \(homes, shops and offices\)) booked(?: in this registration)?: (\d+) of (\d+) \((\d+)%\)", by_key.get("booked", ""))
     if whole:   # a project in several registrations: its own count, never one part's
         point(f"{whole.group(5)}% of {word} booked", f"MahaRERA shows {whole.group(3)} of {whole.group(4)} {word} booked across {whole.group(1)}",
               "project_homes")
@@ -1505,7 +1513,7 @@ async def status_list(store: Store, status: Optional[str] = None, limit: int = 3
             "failed": [k for k in STEPS if not ((e.get("steps") or {}).get(k) or {}).get("ok")] if e else [],
             "checks": {k: ((e.get("steps") or {}).get(k) or {}).get("checked") or (((e.get("steps") or {}).get(k) or {}).get("refused_reasons") or None)
                        for k in STEPS + ("web", "profile", "prices")} if e else {},
-            "page": f"/projects/{d['page_slug']}" if d.get("page_slug") else None,
+            "page": paths.project_path(d) if d.get("page_slug") else None,
             "error": d.get("enrich_error"), "fails": int(d.get("enrich_fails") or 0),
             "parked_until": _iso(d.get("enrich_parked_until")), "outdated": outdated(d),
             "reading_due": bool(d.get("reading_due")), "read_at": _iso(d.get("read_at")),

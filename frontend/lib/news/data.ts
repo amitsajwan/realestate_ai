@@ -47,7 +47,30 @@ export interface NewsItem {
   /** The projects the story clearly names (by MahaRERA number, or full name in a story about their area), detail only: the page
    *  links their project pages. Absent from older replies and fixtures. */
   projects?: Array<{ regno: string; slug: string }>
+  /** What kind of story it is (a story only; a digest has none). 'report': our summary of another outlet's report, as every story
+   *  was before 2026-11-28; 'analysis': that report plus facts we checked ourselves (`our_check`); 'data': our own records (a
+   *  weekly table), based on no outlet. The API sends it as `kind` ("report" | "analysis" | "data" | "digest"); older replies say
+   *  "story" or nothing, which reads as 'report'. */
+  story_kind?: StoryKind
+  /** Facts we added to an outside report ourselves (analysis); absent when there are none. */
+  our_check?: OurCheck
+  /** A data story's table; absent otherwise. */
+  table?: NewsTable
+  /** The official records the story was read from (MahaRERA pages, PMC/PMRDA/MahaMetro documents): https links only. */
+  records?: NewsRecord[]
+  /** Corrections made after publishing, oldest first. */
+  corrections?: NewsCorrection[]
 }
+
+export type StoryKind = 'report' | 'analysis' | 'data'
+/** A story's kind as the pages treat it: a digest has none, and a story the API did not label is a report. */
+export const storyKind = (item: Pick<NewsItem, 'kind' | 'story_kind'>): StoryKind | null => (item.kind === 'digest' ? null : item.story_kind ?? 'report')
+export interface NewsRecord { name: string; url: string | null }
+export interface NewsCorrection { date: string; text: string }
+/** One project near the place the story is about, as our check measured it. */
+export interface CheckedProject { name: string; slug: string | null; distance_km: number | null; homes: number | null; possession: string | null }
+export interface OurCheck { projects: CheckedProject[]; drive_time: string; maharera: string; lines: string[] }
+export interface NewsTable { caption: string; columns: string[]; rows: string[][] }
 
 export type NewsListResult = { ok: true; items: NewsItem[] } | { ok: false; items: [] }
 /** `movedTo`: a story we took down; its address sends readers to this site path (its area's page, or /news). */
@@ -55,6 +78,93 @@ export type NewsItemResult = { ok: true; item: NewsItem } | { ok: false; notFoun
 
 const https = (u: unknown): u is string => typeof u === 'string' && /^https:\/\//.test(u)
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+const lines = (v: unknown): string[] => (Array.isArray(v) ? v : []).flatMap((x) => (typeof x === 'string' && x.trim() ? [x.trim()] : []))
+const cell = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('en-IN') : '')
+
+/** The story's kind from the API's `kind` (or a `story_kind` some replies may carry); undefined when neither says, which pages
+ *  read as a plain report (`storyKind`). */
+function storyKindOf(r: Record<string, unknown>): StoryKind | undefined {
+  if (r.kind === 'digest') return undefined
+  const k = r.kind === 'analysis' || r.kind === 'data' || r.kind === 'report' ? r.kind : r.story_kind
+  return k === 'analysis' || k === 'data' || k === 'report' ? k : undefined
+}
+
+/** Our own check of an outside report. Read defensively: an object with `projects` / `drive_time` / `maharera` / `lines` (other
+ *  spellings the backend may use are taken too), or a plain list of sentences. Nothing usable gives undefined. */
+export function cleanOurCheck(v: unknown): OurCheck | undefined {
+  if (Array.isArray(v)) { const l = lines(v); return l.length ? { projects: [], drive_time: '', maharera: '', lines: l } : undefined }
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  const project = (x: unknown): CheckedProject[] => {
+    const p = x as Record<string, unknown>
+    if (!p || typeof p !== 'object' || !str(p.name).trim()) return []
+    const slug = str(p.slug)
+    return [{ name: str(p.name).trim(), slug: /^[a-z0-9-]+$/.test(slug) ? slug : null, distance_km: num(p.distance_km ?? p.km),
+      homes: num(p.homes ?? p.units_total), possession: str(p.possession ?? p.completion).trim() || null }]
+  }
+  // the newsroom (backend newsroom/our_check) sends `places`: [{name, nearest: [...], drive: {from, rows: [{hub, am, pm}]}}]
+  const places = (Array.isArray(o.places) ? o.places : []) as Array<Record<string, unknown>>
+  const flat = Array.isArray(o.projects) ? o.projects : Array.isArray(o.nearby) ? o.nearby
+    : places.flatMap((pl) => (pl && Array.isArray(pl.nearest) ? pl.nearest : []))
+  const projects = flat.flatMap(project).slice(0, 6)
+  let drive = typeof o.drive_time === 'string' ? o.drive_time.trim() : typeof o.drive === 'string' ? o.drive.trim() : ''
+  if (!drive) {
+    const d = places.map((pl) => pl?.drive as Record<string, unknown> | undefined).find((x) => x && Array.isArray(x.rows) && x.rows.length)
+    if (d) {
+      const span = (r: unknown) => (Array.isArray(r) && r.length === 2 ? (r[0] === r[1] ? `${r[0]}` : `${r[0]} to ${r[1]}`) : '')
+      const rows = (d.rows as Array<Record<string, unknown>>).slice(0, 3)
+        .flatMap((r) => (str(r.hub) && span(r.am) ? [`${str(r.hub)} ${span(r.am)} min at 9 am`] : []))
+      drive = rows.length ? `From ${str(d.from) || 'the place centre'}: ${rows.join('; ')} (Google, typical traffic).` : ''
+    }
+  }
+  let maharera = typeof o.maharera === 'string' ? o.maharera.trim() : typeof o.maharera_check === 'string' ? o.maharera_check.trim() : ''
+  if (!maharera && Array.isArray(o.maharera) && o.maharera.length) {
+    const named = o.maharera as Array<Record<string, unknown>>
+    const on = named.filter((m) => m && m.on_record === true).length
+    maharera = `${on} of ${named.length} project${named.length === 1 ? '' : 's'} named in the report ${on === 1 ? 'is' : 'are'} on the MahaRERA record.`
+  }
+  const out = { projects, drive_time: drive, maharera, lines: lines(o.lines) }
+  return out.projects.length || out.drive_time || out.maharera || out.lines.length ? out : undefined
+}
+
+/** A data story's table: `columns` + `rows` (lists of cells), or rows as objects whose keys become the columns. */
+export function cleanTable(v: unknown): NewsTable | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  const raw = Array.isArray(o.rows) ? o.rows : Array.isArray(v) ? v : []
+  // columns as names, or as {key, label} (the newsroom's data stories): headers show the label, cells are read by the key
+  const colObjs = (Array.isArray(o.columns) ? o.columns : []).filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && !Array.isArray(c))
+  const keys = colObjs.map((c) => str(c.key)).filter(Boolean)
+  let columns = keys.length ? keys : lines(o.columns ?? o.headers)
+  if (!columns.length) {
+    const first = raw.find((r) => r && typeof r === 'object' && !Array.isArray(r)) as Record<string, unknown> | undefined
+    columns = first ? Object.keys(first) : []
+  }
+  if (!columns.length) return undefined
+  const rows = raw.flatMap((r): string[][] => {
+    const cells = Array.isArray(r) ? r.map(cell) : r && typeof r === 'object' ? columns.map((c) => cell((r as Record<string, unknown>)[c])) : []
+    return cells.some(Boolean) ? [columns.map((_, i) => cells[i] ?? '')] : []
+  })
+  const headers = keys.length ? colObjs.map((c) => str(c.label) || str(c.key)) : columns
+  return rows.length ? { caption: str(o.caption ?? o.title).trim(), columns: headers, rows } : undefined
+}
+
+export function cleanRecords(v: unknown): NewsRecord[] | undefined {
+  const out = (Array.isArray(v) ? v : []).flatMap((x): NewsRecord[] => {
+    const o = x as Record<string, unknown>
+    return o && typeof o === 'object' && str(o.name).trim() ? [{ name: str(o.name).trim(), url: https(o.url) ? o.url : null }] : []
+  })
+  return out.length ? out : undefined
+}
+
+export function cleanCorrections(v: unknown): NewsCorrection[] | undefined {
+  const out = (Array.isArray(v) ? v : []).flatMap((x): NewsCorrection[] => {
+    const o = x as Record<string, unknown>
+    return o && typeof o === 'object' && str(o.text).trim() ? [{ date: str(o.date ?? o.at).trim(), text: str(o.text).trim() }] : []
+  })
+  return out.length ? out : undefined
+}
 
 /** Keep only well-formed rows; unsafe or non-https links are dropped, so a bad row can never become a broken or unsafe link. */
 export function cleanNewsItem(raw: unknown): NewsItem | null {
@@ -80,6 +190,17 @@ export function cleanNewsItem(raw: unknown): NewsItem | null {
     const paragraphs = (o && Array.isArray(o.paragraphs) ? o.paragraphs : []).map(str).filter((p) => p.trim())
     return o && str(o.heading).trim() && paragraphs.length ? [{ heading: str(o.heading).trim(), paragraphs }] : []
   })
+  const extra: Partial<NewsItem> = {}
+  const storyKind = storyKindOf(r)
+  if (storyKind) extra.story_kind = storyKind
+  const check = cleanOurCheck(r.our_check)
+  if (check) extra.our_check = check
+  const table = cleanTable(r.table)
+  if (table) extra.table = table
+  const records = cleanRecords(r.records)
+  if (records) extra.records = records
+  const corrections = cleanCorrections(r.corrections)
+  if (corrections) extra.corrections = corrections
   return {
     id: r.id, kind: r.kind === 'digest' ? 'digest' : 'story', headline: r.headline.trim(), summary: str(r.summary),
     pillar: str(r.pillar), pillar_label: str(r.pillar_label) || 'News', areas,
@@ -100,6 +221,7 @@ export function cleanNewsItem(raw: unknown): NewsItem | null {
       const o = x as Record<string, unknown>
       return o && typeof o.regno === 'string' && typeof o.slug === 'string' && /^[a-z0-9-]+$/.test(o.slug) ? [{ regno: o.regno, slug: o.slug }] : []
     }),
+    ...extra,
   }
 }
 
@@ -203,4 +325,18 @@ export const NEWS_TEXT = {
   all: 'All news',
   digestHeading: 'In this digest',
   tipHeading: 'Buyer tip',
+  // 2026-11-28: stories of our own (data) and reports we added our own check to (analysis); corrections; how we report
+  dataBadge: 'From our records',
+  dataNote: 'Our own reporting from the official records listed below. No other outlet is its source.',
+  analysisBadge: (source: string) => `Analysis of a news report${source ? ` by ${source}` : ''}, with our own check`,
+  checkedHeading: 'Avasetu checked',
+  checkedNote: "Our own facts, not from the report: projects from the MahaRERA register, measured from each project's map pin; drive times from Google Maps.",
+  checkedProject: (km: number | null, homes: number | null, possession: string | null) =>
+    [km !== null ? `${km.toLocaleString('en-IN', { maximumFractionDigits: 1 })} km away` : '', homes !== null ? `${homes.toLocaleString('en-IN')} homes` : '', possession ? `possession ${possession} (filed with MahaRERA)` : '']
+      .filter(Boolean).join(', '),
+  recordsHeading: 'Our records',
+  officialHeading: 'Official records',
+  correctionsHeading: 'Corrections',
+  corrected: (date: string) => (date ? `Corrected ${date}: ` : 'Corrected: '),
+  reportingHeading: 'About our reporting',
 }

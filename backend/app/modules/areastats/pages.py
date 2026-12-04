@@ -7,6 +7,7 @@ when it has a filed completion date and a promoter or pincode; bookings are opti
 Other modules get a project's page with `page_for(db, regno)`; a project the register does not have yet is added through the watch
 list first (areastats.watch), and then has its page at once.
 """
+import logging
 import re
 import time
 from functools import lru_cache
@@ -15,13 +16,17 @@ from statistics import median
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from app.core import brand
+from app.core import brand, paths
+from app.core.config import settings
 from app.core.areas import BY_KEY
+from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
-from . import brands, clusters, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
+from . import brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
 from .service import _count, _day
 from .text import ascii_text, builder_slug, promoter_key, words
+
+log = logging.getLogger(__name__)
 
 SAME_AREA = 6
 SAME_AREA_FINISHED = 10   # a finished project's page has no form: the projects still being built are what it offers
@@ -57,6 +62,88 @@ def base_slug(doc: dict) -> str:
     if " ".join(tail) not in " ".join(picked):
         picked += tail
     return "-".join(picked)[:80].strip("-")
+
+
+def address_name(doc: dict) -> Optional[str]:
+    """The stable name a page's address is made of (docs/plan/one-project-one-page.md): the owner's name for it, else the name
+    sites printing its MahaRERA number sell it under, else the name its registrations share; with the builder's brand in front
+    when buyers search it that way and the name lacks it. Never the search name, which the rank loop changes as it tunes titles.
+    None when only the registered name is known, or when the name is only place and filler words ("Kharadi New Project", Lodha
+    Camelot's registrations): then the address stays as first given."""
+    name = next((" ".join(str(v).split()) for v in (doc.get("marketed_name_override"), doc.get("market_name"), doc.get("group_name"))
+                 if v and str(v).strip()), None)
+    if not name:
+        return None
+    # what a site adds to the selling name: "Majestique 27 Grand Residences Tower 1 in Balewadi", "Geras Planet of Joy Project"
+    bare = re.sub(r"\s+in\s+\S+(?:\s+\S+){0,2}$", "", name, flags=re.I) if len(name.split()) > 3 else name
+    last = ""
+    while bare != last:
+        last, bare = bare, re.sub(r"\s+(?:ph|phase|part|towers?|wing|building|bldg|block)\.?(?:\s+[a-z0-9]{1,3})?$", "",
+                                  _REGISTRATION_TAIL.sub("", bare).strip(), flags=re.I)
+    name = bare if len(re.findall(r"[a-z0-9]+", bare.lower())) >= 2 else name
+    places = set(re.findall(r"[a-z]+", f"{doc.get('pune_place_name') or ''} {doc.get('pune_place') or ''} {doc.get('locality') or ''} "
+                                       f"{(BY_KEY.get(doc.get('locality') or '') or None) and BY_KEY[doc['locality']].name or ''}".lower()))
+    if not (doc.get("marketed_name_override") or "").strip():
+        b = brands.of(doc)
+        have = set(re.findall(r"[a-z0-9]+", name.lower()))
+        if b and not b.search.search(" ".join(re.findall(r"[a-z0-9]+", name.lower()))) and not have & set(re.findall(r"[a-z0-9]+", brand_word(b).lower())):
+            name = f"{brand_word(b)} {name}"
+    own = set(re.findall(r"[a-z0-9]+", name.lower())) - places - _GENERIC
+    # one word names nothing a buyer types ("Bramha", read off a site); the owner's own name is taken as it is
+    if not own or (len(own) < 2 and not (doc.get("marketed_name_override") or "").strip()):
+        return None
+    return name
+
+
+def address_slug(doc: dict) -> str:
+    """The address a page should have: from its stable name (address_name) when it has one, else from its registered name."""
+    name = address_name(doc)
+    return base_slug({**doc, "name": name}) if name else base_slug(doc)
+
+
+RENAME_MARK = "project_renames"
+
+
+async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = None, docs: Optional[List[dict]] = None) -> dict:
+    """Moves up to `limit` (settings.project_renames_per_day) project pages a day to the address their stable name gives
+    (address_slug), the pages Google shows least first, so a mistake shows where it matters least and Google sees a trickle. The old
+    address stays in `old_slugs` and answers 308; the sitemap, links and Search Console counts follow (searchconsole.page_paths).
+    Only a project's own page (a group's primary or a page standing alone), once by code (`address_from` marks it); never onto an
+    address another page has or had, or an agent catalog page's. Returns {renamed, left, day}."""
+    cap = settings.project_renames_per_day if limit is None else limit
+    day = now.date().isoformat()
+    mark = await store.get_mark(RENAME_MARK)
+    done = int(mark.get("done") or 0) if mark.get("day") == day else 0
+    if cap <= done:
+        return {"renamed": 0, "left": None, "day": day}
+    docs = docs if docs is not None else await store.all_projects()
+    taken = {s for d in docs for s in [d.get("page_slug"), *(d.get("old_slugs") or [])] if s}
+    taken |= {d.get("slug") for d in await store.db.get_collection(clusters.AGENTPROJECTS).find({}, {"slug": 1}).to_list(None) if d.get("slug")}
+    due = []
+    for d in docs:
+        if not d.get("page_slug") or d.get("cluster_primary") or d.get("address_from") or not in_register(d):
+            continue
+        if address_name(d) is None:   # no selling name: the address stays (a wrong area is the place check's to fix)
+            continue
+        new = address_slug(d)
+        was, now_words = set(d["page_slug"].split("-")), set(new.split("-"))
+        b = brands.of(d)
+        if was <= now_words and now_words - was <= set(re.findall(r"[a-z0-9]+", brand_word(b).lower()) if b else []):
+            continue   # only the brand added: not worth a redirect
+        if new != d["page_slug"] and new not in taken:
+            due.append((int(d.get("gsc_impressions") or 0), d.get("regno") or d["_id"], d, new))
+    due.sort(key=lambda x: (x[0], x[1]))
+    renamed = 0
+    for _, _, d, new in due[:cap - done]:
+        if new in taken:   # two pages wanting one address today: the first takes it
+            continue
+        await store.projects.update_one({"_id": d["_id"]}, {"$set": {"page_slug": new, "address_from": d["page_slug"], "address_at": now},
+                                                            "$addToSet": {"old_slugs": d["page_slug"]}})
+        taken.add(new)
+        renamed += 1
+        log.info("project address: %s now at /projects/%s (was %s)", d.get("name"), new, d["page_slug"])
+    await store.set_mark(RENAME_MARK, day=day, done=done + renamed, at=now)
+    return {"renamed": renamed, "left": max(len(due) - renamed, 0), "day": day}
 
 
 async def assign_slug(store: Store, doc: dict) -> str:
@@ -164,6 +251,23 @@ def homes(doc: dict) -> bool:
     return "commercial" not in str(doc.get("project_type") or "").lower() and not clusters.commercial(doc)
 
 
+def mixed_units(doc: dict) -> Optional[Tuple[int, int]]:
+    """(homes, shops and offices) when one registration holds both, from MahaRERA's buildings: its unit and booked counts then
+    cover both, so they are units, not homes (The Strand: 285 units, 160 homes and 125 shops; 163 booked, more than its homes,
+    was said as "57% of homes booked", 2026-12-01). None for homes alone or shops alone."""
+    t = doc.get("building_totals") or {}
+    res, other = _count(t.get("units_residential")), _count(t.get("units_other"))
+    return (res, other) if res and other else None
+
+
+def unit_words(doc: dict) -> str:
+    """What MahaRERA's count of this registration is of: "homes", "units (homes, shops and offices)" or, for offices and shops
+    alone, "units"."""
+    if not homes(doc):
+        return "units"
+    return "units (homes, shops and offices)" if mixed_units(doc) else "homes"
+
+
 def buyable(doc: dict, today: Optional[date] = None) -> bool:
     """What the "top" lists rank (seo.facets): homes, not finished (is_old), with OPEN_MIN or more not booked. An unknown count
     is not shown as homes a buyer can buy."""
@@ -183,12 +287,15 @@ def indexable(doc: dict) -> bool:
     return bool(_day(doc.get("completion_now")) and (str(doc.get("promoter") or "").strip() or str(doc.get("pincode") or "").strip()))
 
 
-def shown_pictures(pics: Optional[List[dict]], drawn: bool = True) -> List[dict]:
+HIDDEN_SOURCES = ("web", "ai")
+
+
+def shown_pictures(pics: Optional[List[dict]]) -> List[dict]:
     """The pictures of a project profile (areastats.profile) a buyer page may show: the builder's and the brochure's. Never the
-    ones copied from other sites' pages ("web": portals and other agents, 2026-10-29); they stay on the record, unshown. AI
-    illustrations ("ai") only with `drawn`: a page in search shows real pictures or none (2026-10-27)."""
-    hidden = ("web",) if drawn else ("web", "ai")
-    return [p for p in pics or [] if p.get("source") not in hidden]
+    ones copied from other sites' pages ("web": portals and other agents, 2026-10-29), and never AI illustrations ("ai"): pages
+    in search lost them on 2026-10-27, and every other page and card on 2026-12-01 (owner: "no AI illustration", after the
+    Kharadi Top list's first card showed one). Both stay on the record, unshown."""
+    return [p for p in pics or [] if p.get("source") not in HIDDEN_SOURCES]
 
 
 def own_facts(doc: dict) -> bool:
@@ -196,7 +303,7 @@ def own_facts(doc: dict) -> bool:
     highlights, or the builder's or brochure's pictures or floor plans. Pictures the page does not show count for nothing: an AI
     illustration is not the project's own, and a picture copied from another site is that site's."""
     profile = doc.get("profile") or {}
-    pictures = shown_pictures(profile.get("photos"), drawn=False) or shown_pictures(profile.get("plans"))
+    pictures = shown_pictures(profile.get("photos")) or shown_pictures(profile.get("plans"))
     if (doc.get("web_facts") or {}).get("facts") or profile.get("highlights") or pictures:
         return True
     # flat prices and sizes are not shown on a page of offices or shops, so they are no fact of its own there
@@ -304,7 +411,7 @@ def content_counts(docs: List[dict]) -> dict:
     def kinds(d: dict) -> dict:
         profile = d.get("profile") or {}
         return {"prices": bool((d.get("prices") or {}).get("rows")), "facts": bool((d.get("web_facts") or {}).get("facts")),
-                "highlights": bool(profile.get("highlights")), "photos": bool(shown_pictures(profile.get("photos"), drawn=False)),
+                "highlights": bool(profile.get("highlights")), "photos": bool(shown_pictures(profile.get("photos"))),
                 "plans": bool(shown_pictures(profile.get("plans")))}
 
     rows = [kinds(d) for d in live]
@@ -341,6 +448,9 @@ def page_updated(doc: dict) -> Optional[str]:
     if above.get("story") and not above.get("none"):   # the site from above went on the page or was renewed (fromabove)
         stamps.append(above.get("at"))
     stamps.append(sitevisits.saved_at(doc))   # a person's note from the site went on the page (2026-11-20)
+    past = doc.get("esri_past") or {}
+    if len(past.get("shown") or []) >= 2:   # a new sharp picture of the site went on the page (areastats.esripast)
+        stamps.append(past.get("changed_at"))
     return _latest(stamps)
 
 
@@ -538,10 +648,12 @@ def paragraph(doc: dict, scope: Optional[dict] = None) -> str:
     elif now:
         out.append(f"Its filed completion date is {_long(now)}.")
     total, sold = _count(doc.get("units_total")), booked(doc)
+    word, mix = unit_words(doc), mixed_units(doc)
+    split = f" ({mix[0]} homes, {mix[1]} shops or offices)" if mix else ""
     if total and sold is not None and sold <= total:
-        out.append(f"{sold} of {total} homes were booked{when}.")
+        out.append(f"{sold} of {total} {word.split(' (')[0]}{split} were booked{when}.")
     elif total:
-        out.append(f"MahaRERA lists {total} homes; bookings were not reported{when}.")
+        out.append(f"MahaRERA lists {total} {word.split(' (')[0]}{split}; bookings were not reported{when}.")
     if completion_passed(doc):
         out.append("The filed completion date has passed: ask for the occupancy certificate (OC).")
     out.append("Check the MahaRERA record before you book, and ask the builder for the agreement's possession date in writing.")
@@ -631,6 +743,38 @@ MOVED_MIN = 3     # months later (net of blanket extensions) that count as a mov
 RECORD_MIN = 5    # projects with both dates before a builder's record is stated as a record
 
 
+def price_family(doc: dict) -> Any:
+    """What one price belongs to, so an area counts each project's price once: the price sheet's page when its prices came from
+    one (areastats.sheets gives a page printing four MahaRERA numbers to four records: Solitaire World's World One to Four made
+    Bibwewadi's "4.5 BHK about ₹9.25 - 10.5 Cr (4 projects)" one project counted four times, 2026-11-30), else the project's
+    whole name and builder (sites price a project, not one registration), else the record."""
+    rows = (doc.get("prices") or {}).get("rows") or []
+    url = next((s["url"] for r in rows if r.get("sheet") for s in r.get("sources") or [] if s.get("url")), None)
+    if url:
+        return url
+    return (family_name(doc).lower(), builder_key(doc)) if family_name(doc) else doc["_id"]
+
+
+def keep_first(doc: dict) -> tuple:
+    """Which record of one priced project a list or table keeps, best first: the one Google shows most (Search Console
+    impressions; the page an agent's listing points its canonical to gathers them), then the one with most homes, then by name."""
+    return (-int(doc.get("gsc_impressions") or 0), -int(_count(doc.get("units_total")) or 0), str(doc.get("name") or ""))
+
+
+def one_price_each(docs: List[dict]) -> List[dict]:
+    """`docs` with one record per price_family (keep_first picks which), in their first record's place."""
+    best: Dict[Any, dict] = {}
+    order: List[Any] = []
+    for d in docs:
+        k = price_family(d)
+        if k not in best:
+            order.append(k)
+            best[k] = d
+        elif keep_first(d) < keep_first(best[k]):
+            best[k] = d
+    return [best[k] for k in order]
+
+
 def builder_key(doc: dict) -> str:
     """The builder page a record belongs to (/builders/<key>): its brand (areastats.brands), else its MahaRERA promoter."""
     return _builder_key(str(doc.get("promoter") or ""), str(doc.get("name") or ""))
@@ -669,7 +813,7 @@ def date_moves(docs: List[dict], today: date) -> dict:
     moves.sort(key=lambda x: (-x[0], card_name(x[1]).lower()))
     return {"with_dates": len(building), "moved": len(moves), "extension_only": sum(1 for d in building if extension_only(d)),
             "median_months": round(median(m for m, _ in moves)) if moves else None,
-            "biggest": [{"name": card_name(d), "page": f"/projects/{d['page_slug']}" if d.get("page_slug") else None,
+            "biggest": [{"name": card_name(d), "page": paths.project_path(d) if d.get("page_slug") else None,
                          "regno": d.get("regno") or d["_id"], "months": m, "from": _day(d.get("completion_at_registration")),
                          "to": _day(d.get("completion_now"))} for m, d in moves[:DATE_MOVES_SHOWN]]}
 
@@ -824,6 +968,16 @@ def checked_count(doc: dict) -> Optional[int]:
     return sum(1 for k in CHECK_LABELS if (steps.get(k) or {}).get("ok"))
 
 
+def status_flag(doc: dict) -> Optional[str]:
+    """MahaRERA's status when it is a buyer's warning: 'deregistered' or 'abeyance' (read by areastats.refresh). None when the
+    project is Active or we have not read a status. MahaRERA's own label and the date we read stay on the record for the report."""
+    if doc.get("maharera_deregistered"):
+        return "deregistered"
+    if doc.get("maharera_abeyance"):
+        return "abeyance"
+    return None
+
+
 def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix: Optional["LoadIndex"] = None,
          scope: Optional[dict] = None) -> dict:
     area = BY_KEY.get(doc.get("locality") or "")
@@ -841,18 +995,22 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "location_picture": location_picture(doc),
         # the site from above, year by year and month by month (areastats.fromabove), only at the page's own pin
         "from_above": fromabove_view.public_view(doc, (geo["lat"], geo["lon"]) if own else None),
+        # Esri's sharp past pictures at the same pin, about one a year (areastats.esripast): release numbers and dates only
+        "esri_past": esripast_view.public_view(doc, (geo["lat"], geo["lon"]) if own else None),
         # what a person saw at the site, dated and signed (areastats.sitevisits): never model-written
         "site_visit": sitevisits.public(doc),
         "checks": checks(doc), "text_checked": bool(doc.get("page_text")),
         "builder": track_record(doc, docs, ix) if docs is not None else None,
         "place": doc.get("place_locality") or None, "taluka": doc.get("taluka") or None,
-        "slug": doc.get("page_slug"), "name": doc.get("name", ""), "regno": doc.get("regno") or doc["_id"],
+        "slug": doc.get("page_slug"), "path": paths.project_path(doc), "name": doc.get("name", ""), "regno": doc.get("regno") or doc["_id"],
         "promoter": doc.get("promoter") or None, "pincode": doc.get("pincode") or None,
         "builder_slug": builder_key(doc) or None,
         "area": {"key": area.key, "slug": area.slug, "name": area.name} if area else None,
         "pune_place": {"key": doc["pune_place"], "name": doc.get("pune_place_name")} if doc.get("pune_place") else None,
         "completion_now": _day(doc.get("completion_now")), "completion_at_registration": _day(doc.get("completion_at_registration")),
         "units_total": _count(doc.get("units_total")), "units_booked": booked(doc), "completion_passed": completion_passed(doc),
+        # MahaRERA's status when it is a warning (deregistered / in abeyance): the page leads with it; None when Active
+        "maharera_status": status_flag(doc),
         "stage": stage(doc), "sold_out": sold_out(doc), "extension_only": extension_only(doc),
         # offices or shops only: the page says units, not homes, and shows no flat prices
         "homes": homes(doc),
@@ -905,7 +1063,7 @@ SAME_PROMOTER = 8
 
 def same_promoter(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> List[dict]:
     """Up to 8 other pages by the same promoter, active (not finished) first: {name, marketed_name, slug, completion_now}."""
-    return [{"name": d.get("name", ""), "marketed_name": names(d)[0], "search_name": d.get("search_name") or None, "market_name": d.get("market_name") or None, "branded_name": branded_name(d), "slug": d["page_slug"],
+    return [{"name": d.get("name", ""), "marketed_name": names(d)[0], "search_name": d.get("search_name") or None, "market_name": d.get("market_name") or None, "branded_name": branded_name(d), "slug": d["page_slug"], "path": paths.project_path(d),
              "completion_now": _day(d.get("completion_now"))} for d in promoter_pages(doc, docs, ix)]
 
 
@@ -1189,9 +1347,11 @@ def _area_of(doc: dict) -> tuple:
 async def chat_brief(db, slug: str) -> Optional[dict]:
     """A project page as the website chat sees it: the name shown on the page, its area, the MahaRERA number and the page's own
     paragraph. One record is read, never the whole register (a chat message must stay cheap). None when the slug is not a page."""
-    doc = await Store(db).projects.find_one({"page_slug": slug})
+    projects = Store(db).projects
+    doc = await projects.find_one({"page_slug": slug}) or await projects.find_one({"old_slugs": slug})   # a renamed page's old address
     if doc is None or not in_register(doc):
         return None
+    slug = doc["page_slug"]
     area = BY_KEY.get(doc.get("locality") or "")
     # a page for several registrations: its group's records only (a handful), so the chat says the whole project's counts
     group = [d async for d in Store(db).projects.find({"cluster_id": doc["cluster_id"]})] if doc.get("cluster_id") else []
@@ -1227,7 +1387,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
                                             out["details"])
     from .profile import public as profile_public
     # no AI pictures on any page (owner 2026-11-04); they stay on the record
-    out["profile"] = profile_public(group.get("profile"), drawn=False, doc=group)
+    out["profile"] = profile_public(group.get("profile"), doc=group)
     out["plans_3d"] = plans3d.public(group.get("plans_3d"))   # 3D drawings of its checked floor plans
     from .prices import homes_only, ideas, public as prices_public, starts   # asked prices per home size, from the builder's site or two sites
     # the area's records, each project once (its group's primary record): its prices for the rate and the usual band per size
@@ -1235,22 +1395,29 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     mine = doc.get("cluster_primary") or doc["_id"]
     area_docs = ix.by_area.get((field, doc[field]), []) if field else []
     others = [d for d in area_docs if not d.get("cluster_primary") and d["_id"] != mine and d.get("prices")]
-    area_bands = priceidea.area_bands(starts(d.get("prices"), now) for d in others if not is_old(d, (now or datetime.now(timezone.utc)).date()))
+    selling = one_price_each([d for d in others if not is_old(d, (now or datetime.now(timezone.utc)).date())])
+    # the bands buyers read are on one footing, all inclusive (prices.all_in); the floor below keeps the prices as read
+    area_bands = priceidea.area_bands(starts(d.get("prices"), now, on_all_in=True) for d in selling)
     # an overall price far under the area's cheapest homes is a studio's, an office's or a booking amount (VJ IndiLife's "35 Lacs*
     # Onwards", headed "Studio Apartments, Office Space" on the site, read as "Homes from ₹35 L", 2026-11-03)
-    floor = priceidea.overall_floor(area_bands)
+    floor = priceidea.overall_floor(priceidea.area_bands(starts(d.get("prices"), now) for d in selling))
     out["prices"] = homes_only(prices_public(group.get("prices"), now), floor)
     # the compare list: each other project's lowest published price and the sizes it is priced for
     for row, s in zip(out["same_area"], similar):
         shown = homes_only(prices_public(s.get("prices"), now), floor)
-        row["price_from"], row["bhk"] = pagefacts.price_from(shown), pagefacts.sizes_label(shown)
+        row.update(pagefacts.card_price(shown))   # the price as quoted, whether it is all in, and on the all-in footing
+        row["bhk"] = pagefacts.sizes_label(shown)
+    # a project an agent sells leads its own page with the agent's sheet, so its card says the same: Lodha Camelot's card on Godrej
+    # Ivara's page said "4 BHK from ₹2.6 Cr" from the sites while its page and the hot banner said "3 & 4 BHK from ₹2.25 Cr" (2026-11-27)
+    await agent_prices(db, out["same_area"], similar, ix)
     # the builder's other projects the same way, from their size rows only: they may be in another area, whose overall prices
     # this area's floor cannot judge (a studio or booking amount read as "Homes from")
     for row, s in zip(out["same_promoter"], promoter_pages(doc, docs, ix)):
         shown = prices_public(s.get("prices"), now)
         sized = {**shown, "rows": [r for r in shown["rows"] if r.get("bhk") != "All homes"]} if shown else None
-        row["price_from"], row["bhk"] = pagefacts.price_from(sized), pagefacts.sizes_label(sized)
-    out["area_rate"] = pagefacts.area_rate(place, (prices_public(d.get("prices"), now) for d in others))
+        row.update(pagefacts.card_price(sized))
+        row["bhk"] = pagefacts.sizes_label(sized)
+    out["area_rate"] = pagefacts.area_rate(place, (prices_public(d.get("prices"), now) for d in one_price_each(others)))
     # this project beside the rest of its area: booked share and date move (the area's records, each project once)
     neighbours = [d for d in area_docs if not d.get("cluster_primary") and d["_id"] != mine]
     # the comparison is one record's booked share and date move: for a page of several registrations it would set one part
@@ -1259,7 +1426,8 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     # the rounded price idea (areastats.priceidea): the sizes one site prices, and the area's usual band per size
     own = group.get("prices")
     read = (own or {}).get("at")
-    out["price_idea"] = priceidea.view(ideas(own, now), area_bands, place, read.date().isoformat() if isinstance(read, datetime) else None)
+    out["price_idea"] = priceidea.view(ideas(own, now), area_bands, place, read.date().isoformat() if isinstance(read, datetime) else None,
+                                       priceidea.sizes_said(group))
     if not out["homes"]:
         # offices or shops: a flat price read under the whole project's name is its homes' price (Ganga Altus Building G showed
         # "2 & 3 BHK from ₹85 L"), and an area's rate or booked share is about homes
@@ -1281,6 +1449,29 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     return out
 
 
+def _regnos(d: dict, ix: Optional["LoadIndex"]) -> List[str]:
+    """Every MahaRERA number a page stands for: its registrations' when it is one of several, else its own."""
+    cid = d.get("cluster_id")
+    group = (ix.by_cluster.get(cid) if ix and cid else None) or [d]
+    return list(dict.fromkeys(x.get("regno") or x["_id"] for x in [d, *group]))
+
+
+async def agent_prices(db, rows: List[dict], docs: List[dict], ix: Optional["LoadIndex"] = None) -> None:
+    """Sets price_from and bhk on each card row (rows[i] is docs[i]'s card) from the most complete live listing of any of its
+    registrations, when an agent sells it; a card with no such listing keeps the sites' prices."""
+    regnos = {id(d): _regnos(d, ix) for d in docs}
+    live = await projectlive.live_for_projects(db, (r for rs in regnos.values() for r in rs))
+    if not live:
+        return
+    for row, d in zip(rows, docs):
+        listing = projectlive.best([x for r in regnos[id(d)] for x in live.get(r, [])])
+        low, sizes = projectlive.card_price(listing)
+        if low:
+            inc = bool(listing.get("price_all_in"))   # House Deal's sheets are all-inclusive (2026-11-30)
+            row.update({"price_from": low, "price_all_in": inc, "price_cmp": pagefacts.all_in(low, inc)})
+            row["bhk"] = sizes or row.get("bhk")
+
+
 async def page_for(db, regno: str) -> Optional[dict]:
     """{slug, path, url, indexable} for a project in the register (in our areas or watched); None when it is not there."""
     store = Store(db)
@@ -1288,19 +1479,37 @@ async def page_for(db, regno: str) -> Optional[dict]:
     if doc is None or not in_register(doc):
         return None
     slug = await assign_slug(store, doc)
-    return {"slug": slug, "path": f"/projects/{slug}", "url": f"{brand.SITE}/projects/{slug}", "indexable": searchable(doc)}
+    path = paths.project_path(doc, slug)
+    return {"slug": slug, "path": path, "url": f"{brand.SITE}{path}", "indexable": searchable(doc)}
+
+
+def addresses(docs: List[dict]) -> Dict[str, str]:
+    """Every project page's address by slug, its old slugs too (they answer 308 to the page): what the site's proxy reads to send
+    `/projects/<slug>` to `/pune/<place>/<slug>` (core/paths.py). Pages with no place keep `/projects/<slug>` and are left out."""
+    out: Dict[str, str] = {}
+    for d in docs:
+        slug = d.get("page_slug")
+        if not slug or not in_register(d) or not paths.project_place(d):
+            continue
+        path = paths.project_path(d)
+        for old in d.get("old_slugs") or []:
+            out.setdefault(old, path)
+        out[slug] = path
+    return out
 
 
 async def listing(db, area: Optional[str] = None, only_indexable: bool = True, limit: int = 2000,
-                  place: Optional[str] = None) -> List[dict]:
+                  place: Optional[str] = None, now: Optional[datetime] = None) -> List[dict]:
     """Pages for the sitemap, area pages and search: {slug, regno, name, area, place, place_name, promoter, completion_now,
     checked, active, indexable}, newest listed first. `area` is one of our covered areas; `place` any Pune place (key or slug)."""
     every = await Store(db).shared_projects()
     # the sitemaps, area pages and lists ask the same few questions many times a minute: one answer per shared load (per_load)
-    return list(per_load(every, ("listing", area, only_indexable, limit, place), lambda: _listing(every, area, only_indexable, limit, place)))
+    # `now` dates the prices (45 days, prices.KEEP_DAYS); the clock by default, a fixed day in tests
+    return list(per_load(every, ("listing", area, only_indexable, limit, place, now), lambda: _listing(every, area, only_indexable, limit, place, now)))
 
 
-def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit: int, place: Optional[str]) -> List[dict]:
+def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit: int, place: Optional[str],
+             now: Optional[datetime] = None) -> List[dict]:
     ix = load_index(every)
     served = ix.hosted
     # a tower or phase whose project has a page search may list is not a page of its own (it answers 301 to it)
@@ -1316,21 +1525,24 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
     docs.sort(key=lambda d: (_day(d.get("last_modified")) or "", d.get("name", "")), reverse=True)
     stamps = load_index(every).stamps
     from .prices import floor_for, homes_only, overall_floors, price_from, public as shown_prices
-    floors = per_load(every, ("floors",), lambda: overall_floors(every))
+    floors = per_load(every, ("floors", now), lambda: overall_floors(every, now))
 
     def finder(d: dict) -> dict:
         """What the home finder filters on (owner 2026-10-30): each size's lowest published price, months the builder moved the
         filed date, and the checked map position."""
-        rows = (homes_only(shown_prices(d.get("prices")), floor_for(d, floors)) or {}).get("rows") or []
+        rows = (homes_only(shown_prices(d.get("prices"), now), floor_for(d, floors)) or {}).get("rows") or []
         geo = d.get("geo") or {}
         placed = own_position(d)
-        photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos"), drawn=False) if p.get("path")), None)
-        return {"homes": [{"bhk": r["bhk"], "from_inr": r["from_inr"]} for r in rows], "months_later": months_later(d),
+        photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos")) if p.get("path")), None)
+        # all_in: the home finder's budget and price sort compare every price on the all-inclusive footing (2026-11-30)
+        return {"homes": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "all_in": bool(r.get("all_in"))} for r in rows],
+                "months_later": months_later(d),
+                **{k: v for k, v in pagefacts.card_price({"rows": rows}).items() if k != "price_from"},
                 "map": {"lat": geo["lat"], "lon": geo["lon"]} if placed else None,
                 # the card's picture: the first one a page may show (never one copied from another site), as the area map's
                 "photo": "/uploads/" + photo["path"] if photo else None}
 
-    return [{**finder(d), "slug": d["page_slug"], "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
+    return [{**finder(d), "slug": d["page_slug"], "path": paths.project_path(d), "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
              "search_name": d.get("search_name") or None,
              "market_name": d.get("market_name") or None,
              "branded_name": branded_name(d),
@@ -1339,7 +1551,7 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
              "promoter": d.get("promoter") or None, "completion_now": _day(d.get("completion_now")),
              "checked": checked_count(d), "checks_total": len(CHECK_LABELS), "active": not is_old(d),
              "listed_or_updated": _day(d.get("last_modified")), "stage": stage(d), "sold_out": sold_out(d),
-             "price_from": price_from(d, floors=floors),   # the lowest asked price we publish (areastats.prices), else None
+             "price_from": price_from(d, now, floors=floors),   # the lowest asked price we publish (areastats.prices), else None
              "page_updated": cluster_updated(d, every, stamps),   # our own last change (the sitemap's lastmod; a primary: its newest tower), never MahaRERA's dates
              # `only_indexable` keeps every listable page for the area lists; this flag is the stricter one search sees
              "indexable": searchable(d),
@@ -1371,7 +1583,7 @@ async def _search_rows(db) -> List[dict]:
             continue
         marketed, aliases = names(d)
         regno = d.get("regno") or d["_id"]
-        rows.append({"out": {"slug": d["page_slug"], "name": d.get("name", ""), "marketed_name": marketed, "regno": regno,
+        rows.append({"out": {"slug": d["page_slug"], "path": paths.project_path(d), "name": d.get("name", ""), "marketed_name": marketed, "regno": regno,
                              "promoter": d.get("promoter") or None,
                              "area": d.get("locality") if d.get("locality") in BY_KEY else None,
                              "place_name": d.get("pune_place_name"), "completion_now": _day(d.get("completion_now")),
@@ -1424,7 +1636,7 @@ async def from_space(db) -> List[dict]:
         if view is None:
             continue
         area = BY_KEY.get(d.get("locality") or "")
-        out.append({"slug": d.get("page_slug"), "name": names(d)[0], "place": area.name if area else d.get("pune_place_name"),
+        out.append({"slug": d.get("page_slug"), "path": paths.project_path(d), "name": names(d)[0], "place": area.name if area else d.get("pune_place_name"),
                     "story": view["story"], "video": view["video"], "picture": view["frames"][-1]["src"],
                     "years": [view["frames"][0]["year"], view["frames"][-1]["year"]], "updated": view["updated"],
                     "seasons": len(view["seasons"])})

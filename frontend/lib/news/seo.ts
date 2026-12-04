@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import type { MarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
-import { isGoogleRedirect, newsPath, type NewsItem } from './data'
+import { LOGO } from '@/lib/brand'
+import { isGoogleRedirect, newsPath, storyKind, type NewsItem } from './data'
+import { policyJsonLd } from './policies'
 
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…')
 
@@ -10,8 +12,14 @@ export function newsMetadata(cfg: MarketingConfig, item: NewsItem): Metadata {
   const path = newsPath(item.id) // the canonical address: always the current slug, also when an old one was opened
   const description = clip(item.summary || item.headline, 160)
   // a search result shows about 65 characters: the brand only when the headline leaves room for it
-  const branded = `${item.headline} | ${cfg.businessName}`
-  const title = branded.length <= 65 ? branded : clip(item.headline, 65)
+  // every weekly digest is headed "Kharadi and Wagholi this week": its title says which week, or all of them share one title in
+  // search (two found 2026-12-01)
+  const day = /^digest-/.test(item.id) ? newsDates(item).published : undefined
+  const headline = day
+    ? `${item.headline}, ${new Date(day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`
+    : item.headline
+  const branded = `${headline} | ${cfg.businessName}`
+  const title = branded.length <= 65 ? branded : clip(headline, 65)
   const base = pageMetadata(cfg, { title, description, path })
   const images = newsImages(item)
   const url = cfg.siteUrl + path
@@ -19,7 +27,7 @@ export function newsMetadata(cfg: MarketingConfig, item: NewsItem): Metadata {
     ...base,
     openGraph: {
       title: item.headline, description, url, siteName: cfg.businessName, type: 'article', locale: 'en_IN',
-      publishedTime: item.published_at ?? undefined, modifiedTime: item.as_of ?? undefined, section: item.pillar_label,
+      publishedTime: newsDates(item).published, modifiedTime: newsDates(item).modified, section: item.pillar_label,
       images: images.length ? images : base.openGraph?.images,
     },
     twitter: { card: 'summary_large_image', title: item.headline, description, images: images.length ? [images[0].url] : undefined },
@@ -35,31 +43,69 @@ export function newsImages(item: NewsItem): Array<{ url: string; width: number; 
   return out
 }
 
-/** schema.org NewsArticle that says what it is: our own summary of someone else's report, with that source named (isBasedOn).
- *  The original link is included only when it is a real article address, never a Google redirect. */
+/** An ISO time with its zone. The backend sends UTC without one ("2026-11-28T15:53:14.609000"), which a reader may take as
+ *  India time, 5.5 hours off: a news date must say Z. A date alone or a time that has a zone passes as it is. */
+export function isoUtc(t: string | null | undefined): string | undefined {
+  if (!t) return undefined
+  if (!/T\d/.test(t) || /(Z|[+-]\d\d:?\d\d)$/.test(t)) return t
+  return t.replace(/(\.\d{3})\d+$/, '$1') + 'Z'
+}
+
+/** Published first, then the later of the two as modified: a story re-dated by its source must never look modified before
+ *  it was published (2026-11-28: published 28 Nov, "modified" 23 Nov, the source report's day). */
+export function newsDates(item: Pick<NewsItem, 'published_at' | 'as_of'>): { published?: string; modified?: string } {
+  const published = isoUtc(item.published_at ?? item.as_of)
+  const asOf = isoUtc(item.as_of)
+  const later = published && asOf && Date.parse(asOf) > Date.parse(published) ? asOf : published
+  return { published, modified: later }
+}
+
+/** A correction's date for the markup: a day stays a day, a time gets its zone. */
+const correctionDate = (d: string): string | undefined => (/^\d{4}-\d{2}-\d{2}/.test(d) ? isoUtc(d) : undefined)
+
+/** schema.org markup that says what the story is (2026-11-28, `storyKind`):
+ *  - report (and older stories): our own summary of someone else's report, `creativeWorkStatus` Summary, the source named in
+ *    isBasedOn. The original link is included only when it is a real article address, never a Google redirect.
+ *  - analysis: an AnalysisNewsArticle, still based on that report, with facts we checked ourselves; not a summary.
+ *  - data: our own reporting from official records, cited in `citation`: no outlet behind it, so no isBasedOn and no Summary.
+ *  The publisher is a NewsMediaOrganization carrying our published policies, and corrections are listed as CorrectionComments. */
 export function newsJsonLd(cfg: MarketingConfig, item: NewsItem): Record<string, unknown> {
-  const source: Record<string, unknown> | undefined = item.source_name && item.kind !== 'digest' ? {
+  const kind = storyKind(item)
+  const source: Record<string, unknown> | undefined = item.source_name && kind && kind !== 'data' ? {
     '@type': 'NewsArticle', name: `${item.source_name} report`, publisher: { '@type': 'Organization', name: item.source_name },
     url: item.source_url && !isGoogleRedirect(item.source_url) ? item.source_url : undefined,
   } : undefined
+  const citation = item.records?.map((r) => ({ '@type': 'CreativeWork', name: r.name, url: r.url ?? undefined }))
+  const abstract = kind === 'data'
+    ? `Written by the ${cfg.businessName} team from our own reading of the official records listed in citation.`
+    : kind === 'analysis'
+      ? `Written by the ${cfg.businessName} team from the report named in isBasedOn, with facts we checked ourselves against MahaRERA and Google Maps.`
+      : `A short summary written by the ${cfg.businessName} team. The facts are from the source named in isBasedOn.`
   return {
     '@context': 'https://schema.org',
-    '@type': 'NewsArticle',
+    '@type': kind === 'analysis' ? 'AnalysisNewsArticle' : 'NewsArticle',
     headline: clip(item.headline, 110),
     description: clip(item.summary || item.headline, 300),
-    abstract: `A short summary written by the ${cfg.businessName} team. The facts are from the source named in isBasedOn.`,
+    abstract,
     articleSection: item.pillar_label,
     inLanguage: 'en-IN',
     mainEntityOfPage: cfg.siteUrl + newsPath(item.id),
     url: cfg.siteUrl + newsPath(item.id),
-    datePublished: item.published_at ?? item.as_of ?? undefined,
-    dateModified: item.as_of ?? item.published_at ?? undefined,
+    datePublished: newsDates(item).published,
+    dateModified: newsDates(item).modified,
     image: newsImages(item).length ? newsImages(item).map((i) => i.url) : undefined,
-    author: { '@type': 'Organization', name: `${cfg.businessName} team` },
-    publisher: { '@type': 'Organization', name: cfg.businessName, url: cfg.siteUrl },
+    author: { '@type': 'Organization', name: `${cfg.businessName} team`, url: `${cfg.siteUrl}/about/newsroom` },
+    publisher: {
+      '@type': 'NewsMediaOrganization', name: cfg.businessName, url: cfg.siteUrl, logo: { '@type': 'ImageObject', url: cfg.siteUrl + LOGO.icon512 },
+      ...policyJsonLd(cfg.siteUrl),
+    },
     isBasedOn: source,
+    citation: citation?.length ? citation : undefined,
     contentLocation: item.areas.length ? item.areas.map((a) => ({ '@type': 'Place', name: `${a.name}, Pune` })) : undefined,
-    creativeWorkStatus: 'Summary',
+    creativeWorkStatus: kind === 'report' || kind === null ? 'Summary' : undefined,
+    correction: item.corrections?.length
+      ? item.corrections.map((c) => ({ '@type': 'CorrectionComment', text: c.text, datePublished: correctionDate(c.date) }))
+      : undefined,
     isAccessibleForFree: true,
   }
 }

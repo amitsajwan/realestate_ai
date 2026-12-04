@@ -71,9 +71,11 @@ Decided and built (N1, most of N2 and N3):
 - **Reports attach by rules, not by a model** (`trackers.attach_new`, every newsroom cycle): every collected headline is matched to the
   trackers' `all`/`any`/`not` patterns, whatever the news filter decided; MahaRERA records never. A dry run over all 1,478 stored headlines
   matched 114, none wrong (the Bengaluru and Delhi "ring road" stories and "Mumbai Metro Line 4" are excluded by `not`).
-- **The status line is ours and only the owner changes it** (Studio, Newsroom, **Trackers** tab): the new reports since the last check,
-  "Update the status" (stage, sentence, date, sources), "Read them: the status still holds", and "Not about this: hide it" for a wrong
-  match. The older lines stay as "How the status changed". No model writes a status: a page must never say "open" because a headline did.
+- **The status line is ours** (Studio, Newsroom, **Trackers** tab): the new reports since the last check, "Update the status" (stage,
+  sentence, date, sources), "Read them: the status still holds", and "Not about this: hide it" for a wrong match. The older lines stay
+  as "How the status changed". Since 2026-11-28 (pune-intelligence.md A.1, `NEWSROOM_TRACKER_AUTO`) the model's suggested line goes
+  up by itself once it passes the checks; a line saying the thing opened or runs, or a move to the last stage, still waits for the
+  owner: a page must never say "open" because a headline did.
 - **Pages:** `/news/track/<slug>` (where it stands, stage bar, what it means, reports newest first with the same story from several
   publishers as one line, status history), `/news` leads with the trackers and keeps "Our full reports" below, area pages show
   "What is changing near <area>" when a tracker names the area (the city-wide rate trackers come along, never alone).
@@ -107,6 +109,71 @@ auto-approval of full reports are unchanged. Watch: stories published a day, and
 Later the same day (owner: "publication needs to be automated"): the weekly digest is auto-approved too once it has passed
 its check (`runner._weekly_digest`), and every published story and digest also goes to YouTube as a Short drawn from its cards
 (`adapters.to_youtube`, after Facebook or Instagram, never in a dry run, shared 5-a-day cap). Nothing waits for the owner now.
+
+## Trust pages, 2026-11-28 (BUILT on branch news/trust, not deployed)
+
+Owner: Google credits the outlets we summarise; we are building news authority. The byline stays "Avasetu team" (chosen over a
+named editor): no person is named anywhere. Trust comes from a masthead and published policies (`frontend/lib/news/policies.ts`):
+`/about/newsroom` (masthead), `/editorial-policy` (coverage, sources, how AI is used, how we make money, what we never do),
+`/how-we-check` (each kind of fact), `/corrections` (report a mistake, fixed within 1 working day with a dated note, and the log from
+`GET /api/v1/public/news/corrections`). Linked from the footer, from every story's "About our reporting" box and from /about.
+Stories now say what they are: report (our summary), analysis (the report plus an "Avasetu checked" box) or data ("From our
+records", with its table and records, based on no outlet), each with its own structured data, and corrections at the end.
+## Original reporting (BUILT 2026-11-28 on `news/desk`, not deployed)
+
+Owner, 2026-11-28: our news was summaries of other outlets ("creativeWorkStatus: Summary", isBasedOn the outlet), so Google credits
+the outlet. Authority comes from publishing what only we have. Byline stays "Avasetu team" (owner's choice over a named editor;
+never a personal name). Every item now says what it is (`kind` in `GET /public/news[/{id}]`):
+
+| kind | What | Its source |
+|---|---|---|
+| `report` | an outside report, summarised (as before) | the outlet (isBasedOn) |
+| `analysis` | an outside report with `our_check` beside it | the outlet, plus our records for `our_check` |
+| `data` | a story from our own records (`desk.py`, `original.py`) | MahaRERA records and our pages (`records`); no outlet |
+| `digest` | the weekly digest and the MahaRERA roundup | the stories in it |
+
+How a `data` story is made: code picks it and gathers its facts from the register, as "label: value" lines with their records; the
+model may write the prose only through the article writer (`stages/draft.write_article`) from those lines, and the text must pass
+the same check as every story (`stages/check.check`: no figure, date or name outside the facts, nothing copied, no hype, no
+forecast). When the model has nothing or fails the check, the story's fixed text, written by code from the same facts, is
+checked and used; when that fails too the story is not written and is tried again after 20 hours. Checked stories are
+auto-approved as checked reports are (`NEWSROOM_AUTO_APPROVE`), so they reach /news at once and the social channels within the
+shared daily cap. Switches in `newsroom/config.py`: `NEWSROOM_DATA_STORIES` (on), `NEWSROOM_DATA_DAILY_CAP` (3), `NEWSROOM_ANALYSIS` (on).
+
+1. **Launch stories (BUILT):** a Pune registration of 50+ homes (the whole project's, when its page stands for several
+   registrations) with a page of ours, registered with MahaRERA in the last 3 days: builder (promoter, and brand where we know
+   it), project, place, homes, buildings and floors when read, the filed completion date, the MahaRERA number and record, our
+   page. Biggest first; a registration (or any registration of its project) is told once. A MahaRERA record alone is still not
+   news: under 50 homes, outside Pune, without a page, deregistered or in abeyance, or MHADA, it is left out. Wording: "registered
+   with MahaRERA", never "launched" (the check refuses "launch" on a MahaRERA source).
+2. **Filed completion date moved (BUILT):** a registration of 50+ homes whose filed completion date moved 3+ months later, seen in
+   the last 7 days (`completion_history`, read by `areastats.pages.completion_moves`), not MahaRERA's own 2026 extension, the new
+   date not yet passed: project and registration (named, rule 11), old and new date, months, homes and homes booked in that
+   registration, the day we saw it. 3+ in one place in one ISO week are one story with a table. Wording: "filed a later completion
+   date with MahaRERA"; never fault, blame or a legal claim.
+3. **The week's numbers (BUILT):** Monday from 07:00 IST, "Pune homes this week": projects registered and homes by place, and
+   filed dates moved, Monday to Sunday of the week before, with a table (`table.rows`, `table.total`). When the neighbourhood
+   research has an earlier reading of a place (kept on `newsroom_status` `desk_research`, as the research keeps only its latest),
+   the asked rent medians and 9 am drive times that moved go in a second table (`table.more`); with none, that part is left out.
+4. **Our check on outside reports (BUILT):** a report checked for publishing that is about a place or a tracked road (pillars
+   infrastructure, locality life, new supply, or a tracker of kind project) gets `our_check`: for the tracker's places, else the
+   places its headline names, else its areas (3 at most): projects being built within 2 km of the place's centre (pinned only),
+   their homes, the nearest 3 with filed completion dates, and the 9 am drive times from the research; and for each project the
+   report names (MahaRERA number, or linked by name), what its record says and whether the report carries the same homes count
+   and completion year. Such an item is `kind: "analysis"`; the outlet stays its source.
+5. **Corrections (BUILT):** the owner adds one in Studio (`POST /newsroom/items/{id}/corrections {text}`, 10-600 characters, no
+   phone number, a public story only); it is dated, shown on the story (`corrections`), moves `updated_at`, and is listed by
+   `GET /public/news/corrections` for the site's corrections log.
+
+The register and the research rules belong to areastats and neighbourhood, which sit above the newsroom: `app/wiring.py` passes them
+in (`desk.configure`).
+
+Replayed on production's register for 2026-10-29 to 2026-11-28 (read only, a cycle every 3 hours, cap 3 a day): 53 stories,
+37 launches and 16 filed dates moved, about 1.8 a day; 32 registrations of 50+ homes and 16 moves of 3+ months on registrations
+of 50+ homes in that time (29 moves of any size; 100 more were MahaRERA's blanket extension). No three moves in one place fell in
+one week before the first was written, so no group story formed. The four weekly stories: 20, 27, 10 and 13 projects registered
+(1,970, 3,515, 608 and 1,529 homes) and 0, 0, 18 and 8 dates moved. Watch: data stories published a day, model text against
+fixed text (`desk.written_by`), and corrections.
 
 ## Next (TARGET, in order)
 

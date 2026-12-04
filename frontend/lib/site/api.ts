@@ -10,6 +10,16 @@ export function serverApiBase(): string {
   return (env || 'http://localhost:8000').replace(/\/+$/, '')
 }
 
+/** How long a kept public page (project, area, list, guide, research) and the reads it is made from last before a visit has it
+ *  remade: a day. Not how fresh pages are: the backend's page_rebuild loop (backend/app/modules/seo/rebuild.py) has a page remade
+ *  within minutes of its sitemap date moving, and once a night in any case, so a visit, a crawler's included, never waits on a
+ *  render and never starts one (2026-12-04, docs/plan/seo-system.md section 11). A page is remade at the shortest of its own
+ *  `revalidate` and its reads' windows, so every read of such a page uses this; pages repeat the number as a literal (Next
+ *  reads `export const revalidate` at build time) and __tests__/site/page-caching.test.ts keeps them equal. */
+export const KEEP_S = 86400
+/** Agents' own pages and listings: an agent's edit shows within this. */
+const AGENT_S = 30
+
 export const fixturesForced = (): boolean => process.env.SITE_USE_FIXTURES === '1'
 const isDev = (): boolean => process.env.NODE_ENV !== 'production'
 
@@ -17,17 +27,17 @@ type Result<T> = Got<T>
 
 /** Retried (./retry): while a deploy restarts the API the page waits for it, and a slow or failed call gets one more try: a slow
  *  page is better than an error page for buyers and for Google, which slows its crawl after 5xx answers. A 404 is final. */
-async function getJson<T>(path: string, ms = 5000): Promise<Result<T>> {
-  return withRetry(() => getJsonOnce<T>(path, ms))
+async function getJson<T>(path: string, ms = 5000, keep = AGENT_S): Promise<Result<T>> {
+  return withRetry(() => getJsonOnce<T>(path, ms, keep))
 }
 
-async function getJsonOnce<T>(path: string, ms: number): Promise<Result<T>> {
+async function getJsonOnce<T>(path: string, ms: number, keep: number): Promise<Result<T>> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), ms)
   try {
     const res = await fetch(serverApiBase() + path, {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 30 },
+      next: { revalidate: keep },
       signal: ctrl.signal,
     })
     if (res.status === 404) return { ok: false, notFound: true }
@@ -114,7 +124,7 @@ export async function getProject(slug: string, project: string): Promise<PublicP
 /** Real (never sample) listings in a locality across all public agents; empty on any outage so the page still renders. */
 export async function getLocalityListings(locality: string): Promise<PublicListing[]> {
   if (fixturesForced()) return []
-  const r = await getJson<ListingsPage>('/api/v1/public/localities/' + encodeURIComponent(locality) + '/listings?limit=12')
+  const r = await getJson<ListingsPage>('/api/v1/public/localities/' + encodeURIComponent(locality) + '/listings?limit=12', 5000, KEEP_S)
   return r.ok ? r.data.items || [] : []
 }
 
@@ -145,7 +155,7 @@ export async function getSitemapEntries(): Promise<SitemapEntries> {
  *  says there is nothing yet rather than failing). */
 export async function getCatalog(locality?: string): Promise<CatalogProject[]> {
   if (fixturesForced()) return []
-  const r = await getJson<{ items: CatalogProject[] }>('/api/v1/public/projects' + (locality ? '?locality=' + encodeURIComponent(locality) : ''))
+  const r = await getJson<{ items: CatalogProject[] }>('/api/v1/public/projects' + (locality ? '?locality=' + encodeURIComponent(locality) : ''), 5000, KEEP_S)
   return r.ok ? r.data.items : []
 }
 
@@ -157,7 +167,7 @@ export const PAGE_DATA_MS = 15000
 /** One shared project page, or null when there is no such project. An outage throws (see unavailable()). */
 export async function getCatalogProject(slug: string): Promise<CatalogProject | null> {
   if (fixturesForced()) return null
-  const r = await getJson<CatalogProject>('/api/v1/public/projects/' + encodeURIComponent(slug), PAGE_DATA_MS)
+  const r = await getJson<CatalogProject>('/api/v1/public/projects/' + encodeURIComponent(slug), PAGE_DATA_MS, KEEP_S)
   if (r.ok) return r.data
   if (r.notFound) return null
   return unavailable()
@@ -171,6 +181,7 @@ export async function getPropertyFacts(q: { rera?: string | null; project?: stri
   if (q.project) p.set('project', q.project)
   if (q.locality) p.set('locality', q.locality)
   if (q.listing) p.set('listing', q.listing)   // that listing's own price sheet and photos, not the project's latest listing
-  const r = await getJson<PropertyFactsView>('/api/v1/public/property-facts?' + p.toString())
+  // a project page's facts are kept with the page; one listing's (an agent's page) follow the agent's edits
+  const r = await getJson<PropertyFactsView>('/api/v1/public/property-facts?' + p.toString(), 5000, q.listing ? AGENT_S : KEEP_S)
   return r.ok ? r.data : null
 }

@@ -2,11 +2,13 @@
  * Our own page for every MahaRERA project (docs/plan/project-pages.md): GET /api/v1/public/register/projects/{slug} and the list.
  * The facts are Avasetu's (the register); an agent's listing in the project lives on the agent's page and uses them.
  */
-import { PAGE_DATA_MS, getCatalog, serverApiBase } from './api'
+import { PAGE_DATA_MS, getCatalog, getCatalogProject, serverApiBase, KEEP_S } from './api'
+import type { CatalogProject } from './types'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { WebFacts } from './webfacts'
 import type { ProjectProfile } from './profile'
 import { formatPrice, readableName } from './format'
+import { placePath as punePlacePath, siteAddress } from './paths'
 
 export interface RegisterProject {
   slug: string
@@ -21,7 +23,7 @@ export interface RegisterProject {
   /** the promoter's other projects in our register */
   same_promoter?: { name: string; marketed_name?: string | null; search_name?: string | null; market_name?: string | null; slug: string; completion_now: string | null
     /** its lowest published size price and the sizes priced (backend pages.project_page), like same_area */
-    price_from?: number | null; bhk?: string | null }[]
+    price_from?: number | null; bhk?: string | null; price_all_in?: boolean | null; price_cmp?: number | null }[]
   regno: string
   promoter: string | null
   pincode: string | null
@@ -31,6 +33,9 @@ export interface RegisterProject {
   units_total: number | null
   units_booked: number | null
   completion_passed?: boolean
+  /** MahaRERA's status when it is a warning: 'deregistered' or 'abeyance' (backend reads it on the project register). Absent or
+   *  null when the project is Active or no status has been read. The page leads with it and drops the enquiry form. */
+  maharera_status?: 'deregistered' | 'abeyance' | null
   details_read_at: string | null
   listed_or_updated: string | null
   maharera_url: string | null
@@ -40,7 +45,9 @@ export interface RegisterProject {
    *  same_area holds the projects still being built nearby, soonest possession first */
   finished?: boolean
   /** other projects in the area; price_from (rupees) and bhk ("2, 3 BHK") from their published prices, when there are any */
-  same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null }[]
+  same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null
+    /** whether price_from includes the taxes, and the lowest price on the all-inclusive footing (backend pagefacts.card_price) */
+    price_all_in?: boolean | null; price_cmp?: number | null }[]
   source: string
   details?: ProjectDetailsGrid
   buildings?: RegisterBuilding[]
@@ -49,6 +56,7 @@ export interface RegisterProject {
   location_picture?: { url: string; width: number; height: number } | null
   /** the site from above, stored by the daily pass (backend areastats/fromabove.py); checked by lib/site/fromAbove fromRecord */
   from_above?: unknown
+  esri_past?: unknown   // Esri's sharp past pictures at the pin (lib/site/esriPast.ts)
   /** what a person saw at the site, dated and signed, never model-written (backend areastats/sitevisits.py) */
   site_visit?: { visited_on: string; by: string; text: string } | null
   builder?: BuilderRecord | null
@@ -447,6 +455,8 @@ export interface PriceIdea {
   place: string | null
   read_at: string | null
   rows: { bhk: string; low: number; high: number }[]
+  /** the rows price only the bigger homes: sites name smaller sizes the guide has no price for */
+  larger_only?: boolean
   area: PriceBand[]
 }
 
@@ -455,8 +465,9 @@ export interface ProjectPrices {
   /** url only for the builder's own site: property sites are named, not linked */
   /** sqft: the size the lowest price is for, when the site's line states it (carpet or saleable: sites differ) */
   /** per_sqft: ₹ per sq ft of the lowest price when its sqft is known (rounded) */
+  /** all_in: the price already holds GST, stamp duty and registration (the site's line says "All In"): never add them again */
   rows: { bhk: string; from_inr: number; to_inr: number | null; official: boolean; sqft?: number | null; per_sqft?: number | null;
-    sources: { site: string; url: string | null }[] }[]
+    all_in?: boolean; sources: { site: string; url: string | null }[] }[]
 }
 
 export interface RegisterListItem {
@@ -495,7 +506,7 @@ export interface RegisterListItem {
   page_updated?: string | null
   indexable: boolean
   /** for the home finder: each size's lowest published price, months the builder moved the filed date, the checked position */
-  homes?: { bhk: string; from_inr: number }[]
+  homes?: { bhk: string; from_inr: number; all_in?: boolean }[]
   months_later?: number | null
   map?: { lat: number; lon: number } | null
   /** the card's picture: the builder's or the brochure's (never copied from another site, never an AI drawing) */
@@ -511,7 +522,7 @@ async function getOnce<T>(path: string, ms: number): Promise<Got<T>> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), ms)
   try {
-    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: ctrl.signal })
+    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal })
     if (res.status === 404) return { ok: false, notFound: true }
     if (!res.ok) return badStatus(res.status)
     return { ok: true, data: (await res.json()) as T }
@@ -539,6 +550,24 @@ export async function getRegisterProjectByRegno(regno: string | null | undefined
   if (!/^P[A-Z0-9]{6,20}$/.test(n)) return null
   const r = await get<{ slug: string }>('/api/v1/public/register/by-regno/' + encodeURIComponent(n))
   return r.ok && r.data?.slug ? getRegisterProject(r.data.slug).catch(() => null) : null
+}
+
+/** The register record an agent-listed project's page draws, under the listed page's own address so its URL and canonical
+ *  stay (owner 2026-11-27: every project page has one layout; the partner agent shows as "Listed by" from its price sheet).
+ *  Null when the project has no register record or it cannot be read: the catalog layout still serves it then. */
+export async function registerOfListing(p: CatalogProject): Promise<RegisterProject | null> {
+  const r = await Promise.resolve().then(() => getRegisterProjectByRegno(p.rera_no)).catch(() => null)
+  return r ? { ...r, slug: p.slug } : null
+}
+
+/** A project's register record by either address of its page: its register slug, or an agent-listed page's slug (Lodha
+ *  Camelot is /projects/lodha-camelot, its register slug the filing name). The record keeps its register slug, so a sub-page
+ *  (/video, /from-space) reached from the listed page names the same canonical address as the one in the sitemaps. */
+export async function getPageRegister(slug: string): Promise<RegisterProject | null> {
+  const r = await getRegisterProject(slug)
+  if (r) return r
+  const listed = await getCatalogProject(slug).catch(() => null)
+  return listed?.agents.length ? getRegisterProjectByRegno(listed.rera_no).catch(() => null) : null
 }
 
 /** The project page an agent's listing of this MahaRERA number shows and names as its canonical page: the number's register page
@@ -626,7 +655,7 @@ export async function getRegisterPlacesOrThrow(): Promise<RegisterPlace[]> {
 }
 
 export function placePath(slug: string): string {
-  return `/projects/area/${slug}`
+  return punePlacePath(slug)   // /pune/<place> (lib/site/paths.ts)
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -700,6 +729,19 @@ export function priceRowLabel(bhk: string): string {
   return /^all homes$/i.test(bhk.trim()) ? 'Homes' : bhk
 }
 
+/** The asked prices for the home sizes an agent's sheet does not sell: the sheet stays the page's price, and a project an agent
+ *  lists only in its 4.5 BHK duplexes still shows its 3 and 4 BHK (The Strand, 2026-12-01). An "All homes" row would be said
+ *  beside the agent's price, so it is left out. Null when every size is the agent's. */
+export function pricesBesideOffer(prices: ProjectPrices | null | undefined, o: Offer | null | undefined): ProjectPrices | null {
+  if (!prices?.rows.length) return null
+  const sold = new Set([...(o?.homes ?? []).map((h) => h.bhk), ...(o?.bhk ? [o.bhk] : [])].filter((x) => x > 0))
+  const rows = prices.rows.filter((r) => {
+    const m = r.bhk.match(/(\d+(?:\.\d+)?)\s*bhk/i)
+    return !!m && !sold.has(Number(m[1]))
+  })
+  return rows.length ? { ...prices, rows } : null
+}
+
 /** Where an asked price stands, in the words the page's answer and FAQ quote: the builder's site by name, otherwise only the date.
  *  Portals are not named in the answer AI search quotes (owner 2026-10-30: other sites are never named); the Sources panel has
  *  the kind of source, so the date is what stays beside the figure. */
@@ -711,10 +753,12 @@ export function askedSource(a: { official: boolean; on: string | null }): string
 /** The asked prices we publish (backend areastats/prices.py) in words: per home size, the lowest price, whether the builder's site gives it. Null when none.
  *  `bhks` names only the rows that are a BHK size ("3, 4 BHK"); an "All homes" or "Plot" row is not one, so `bhks` is "" when no
  *  row is (a page once read "All homes BHK from ₹1.99 Cr"). A row's `text` reads "2 BHK: ₹69 L to ₹80 L", or "Homes from ₹1.99 Cr". */
-export function askedPrices(p: Pick<RegisterProject, 'prices'>): { rows: { bhk: string; range: string; text: string }[]; from: string; bhks: string; official: boolean; on: string | null } | null {
+export function askedPrices(p: Pick<RegisterProject, 'prices'>): { rows: { bhk: string; range: string; text: string }[]; from: string; bhks: string; official: boolean; on: string | null; allIn?: boolean } | null {
   const rows = (p.prices?.rows ?? []).filter((r) => r.from_inr > 0)
   if (!rows.length) return null
   const lowest = Math.min(...rows.map((r) => r.from_inr))
+  // the hero's "from" price says all in when that price is an all-inclusive one (2026-11-30)
+  const allIn = !!rows.find((r) => r.from_inr === lowest)?.all_in
   const sized = Array.from(new Set(rows.map((r) => BHK_ROW.exec(r.bhk.trim())?.[1]).filter(Boolean)))
   return {
     rows: rows.map((r) => {
@@ -725,6 +769,7 @@ export function askedPrices(p: Pick<RegisterProject, 'prices'>): { rows: { bhk: 
     bhks: sized.length ? sized.join(', ') + ' BHK' : '',
     official: rows.some((r) => r.sources.some((s) => s.url)),
     on: p.prices?.read_at ?? null,
+    ...(allIn ? { allIn: true } : {}),
   }
 }
 
@@ -799,6 +844,8 @@ export interface Offer {
   /** the live listing's price sheet: every home type with its size and price (a project listed with several) */
   homes?: { bhk: number; label: string; carpet_sqft?: number | null; price_inr?: number | null }[] | null
   payment_plan?: string | null
+  /** the prices already hold GST, stamp duty and registration (the agent quotes them "all inclusive"): never add them again */
+  all_in?: boolean | null
   /** the agent who lists it: the page names them, never with their number (owner 2026-10-31: enquiries come through us) */
   agent?: { slug: string; name: string; listing_id: string } | null
   /** the listing's photos (our /uploads copies), shown before the builder's */
@@ -861,11 +908,11 @@ export function priceGap(mine: number | null | undefined, theirs: number | null 
   return `Starts ${formatPrice(Math.round(Math.abs(d) / 100000) * 100000)} ${d < 0 ? 'lower' : 'higher'} than ${name}`
 }
 
-export function offerPrice(o: Offer | null | undefined): { from: string; bhks: string; inr: number } | null {
+export function offerPrice(o: Offer | null | undefined): { from: string; bhks: string; inr: number; allIn?: boolean } | null {
   if (!o?.price_inr || o.price_inr <= 0 || o.transaction === 'rent') return null
   const sheet = o.homes && o.homes.length > 1 ? o.homes : null
   const bhks = sheet ? bhkRange(sheet) : o.bhk ? `${o.bhk} BHK` : /plot/i.test(o.property_type || '') ? 'Plot' : ''
-  return { from: formatPrice(o.price_inr), bhks, inr: o.price_inr }
+  return { from: formatPrice(o.price_inr), bhks, inr: o.price_inr, ...(o.all_in ? { allIn: true } : {}) }
 }
 
 // The search title and description (registerTitle, registerDescription) live in projectSeo.ts with the page's structured data.
@@ -901,10 +948,11 @@ export async function searchPlace(q: string, signal?: AbortSignal): Promise<Plac
   const base = server ? serverApiBase() : (process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || '').replace(/\/+$/, '')
   try {
     const res = await fetch(`${base}/api/v1/public/search/place?q=${encodeURIComponent(t.slice(0, 80))}`,
-      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: 300 } } : {}) })
+      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: KEEP_S } } : {}) })
     if (!res.ok) return null
     const data = await res.json()
-    return data && typeof data.path === 'string' && data.path.startsWith('/projects/area/') ? (data as PlaceMatch) : null
+    return data && typeof data.path === 'string' && (data.path.startsWith('/pune/') || data.path.startsWith('/projects/area/'))
+      ? ({ ...data, path: siteAddress(data.path) } as PlaceMatch) : null
   } catch {
     return null
   }
@@ -919,7 +967,7 @@ export async function searchRegister(q: string, limit = 20, signal?: AbortSignal
   const base = server ? serverApiBase() : (process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || '').replace(/\/+$/, '')
   try {
     const res = await fetch(`${base}/api/v1/public/register/search?q=${encodeURIComponent(t.slice(0, 80))}&limit=${limit}`,
-      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: 300 } } : {}) })
+      { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: KEEP_S } } : {}) })
     if (!res.ok) return []
     const data = await res.json()
     return Array.isArray(data) ? (data as RegisterSearchHit[]) : []

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { readableName } from '@/lib/site/format'
 import type { AreaMapData, ListedProject } from '@/lib/site/hubs'
 import AreaMapView, { type Shown } from './AreaMapView'
+import { projectPath } from '@/lib/site/paths'
 
 /** "Most active projects in <area>" on the area's street map (backend areastats/areamap.py; docs/plan/area-maps.md). Only projects
  *  whose position was checked are pinned; the rest are counted under the map. An agent-listed project links its shared page
@@ -21,8 +22,8 @@ export default function AreaMap({ data, listed, allHref, className = 'mt-9' }:
     // MahaRERA's names in capitals ("See ZEN ELITE", "RION BUILDTECH PRIVATE LIMITED") read as shouting next to the cards
     const p = { ...raw, name: readableName(raw.name), page_name: raw.page_name && readableName(raw.page_name), builder: raw.builder && readableName(raw.builder) }
     const own = p.regnos.map((r) => listed.get(r)).find(Boolean)
-    return own ? { ...p, href: `/projects/${own.slug}`, listed: true, price_from: own.price_min ?? p.price_from }
-      : { ...p, href: `/projects/${p.slug}`, listed: false }
+    return own ? { ...p, href: projectPath(own), listed: true, price_from: own.price_min ?? p.price_from }
+      : { ...p, href: projectPath(p), listed: false }
   })
   return (
     <section className={className} aria-labelledby="area-map-title" data-testid="area-map">

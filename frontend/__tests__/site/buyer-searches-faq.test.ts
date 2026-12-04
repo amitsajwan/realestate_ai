@@ -14,7 +14,8 @@ describe('budget list FAQ', () => {
     const qs = facetFaq(p)
     expect(qs[0].q).toBe('Which new projects in Wagholi, Pune have flats under 50 lakh?')
     expect(qs[0].a).toContain('Cheapest first: Gagan Micasaa, Equa.')
-    expect(qs[1].a).toContain('stamp duty and registration usually come on top')
+    expect(qs[1].a).toContain('Some prices already include GST, stamp duty and registration')
+    expect(qs[1].a).toContain('for the others they come on top')
   })
 })
 

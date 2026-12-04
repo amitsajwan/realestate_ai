@@ -5,7 +5,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import FacetChips from '@/components/site/FacetChips'
 import CallbackButton from '@/components/site/CallbackButton'
-import { cardTopic, ListPicture, RailCard, RankedCard } from '@/components/site/ListCard'
+import { cardTopic, justOpened, ListPicture, RailCard, RankedCard } from '@/components/site/ListCard'
 import ProjectRail, { READY_SUB, READY_TITLE } from '@/components/site/ProjectRail'
 import { getLocality } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
@@ -15,14 +15,16 @@ import { getCatalog } from '@/lib/site/api'
 import { builderLine, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
 import type { FacetPage, FacetRow } from '@/lib/site/facets'
 import { livePages } from '@/lib/site/filters'
-import { fitDescription, formatPrice } from '@/lib/site/format'
+import { fitDescription, formatPrice, readableName } from '@/lib/site/format'
 import { getRegisterPlaces, longDay, monthYear, placePath } from '@/lib/site/register'
 import { HOW, HOW_PATH } from '@/lib/site/listRules'
+import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 // Area list pages (docs/plan/area-intent-pages.md): New launches, Top projects, Ready to move, Possession <year>, by builder, for
 // any Pune place. The backend makes a page live only when people search for it and enough projects match (seo/grow.py); anything
-// else is a 404. Rendered on first visit, then kept for 5 minutes, like the place pages.
-export const revalidate = 300
+// else is a 404. Rendered on first visit, then kept, remade on a change (lib/site/api KEEP_S).
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ place: string; facet: string[] }[]> {
   return []
@@ -42,22 +44,32 @@ async function load(params: Props['params']): Promise<FacetPage | null> {
 function description(p: FacetPage): string {
   const lows = p.rows.map((r) => r.price_from).filter((v): v is number => v != null)
   const names = (has: (n: number) => boolean) => {
-    const shown = p.rows.slice(0, has(2) ? 3 : has(3) ? 2 : has(6) ? 1 : 0).map((r) => r.name).join(', ')
+    const shown = p.rows.slice(0, has(2) ? 3 : has(3) ? 2 : has(6) ? 1 : 0).map((r) => readableName(r.name)).join(', ')
     return shown ? `: ${shown}` : ''
   }
   if (p.budget_label && lows.length) {
-    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Price from the builder's site, possession" : 'Possession'} filed with MahaRERA and homes booked.`)
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Each with the price the builder's site gives, its" : 'Each with its'} MahaRERA possession date and homes booked.`)
   }
   if (p.bhk && lows.length) {
-    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Price from the builder's site, possession" : 'Possession'} filed with MahaRERA and homes booked.`)
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Each with the price the builder's site gives, its" : 'Each with its'} MahaRERA possession date and homes booked.`)
   }
   if (p.intent === 'top' && p.rows.length) {
     // the Top list's snippet answers "which projects sell best here" in its first words, with the leader named (it read
     // "27 top residential projects in Kharadi, Pune from MahaRERA's records: VJ IndiLife Kharadi.", 2026-11-04)
-    return fitDescription((has) => `${p.count} projects in ${p.place.name}, Pune you can still buy, ranked by homes booked on MahaRERA${has(3) ? `: ${p.rows[0].name} leads` : ''}. Possession filed and whether it moved${has(2) ? ", the builder's date record" : ''}${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
+    return fitDescription((has) => `${p.count} projects in ${p.place.name}, Pune you can still buy, ranked by homes booked on MahaRERA${has(3) ? `: ${readableName(p.rows[0].name)} leads` : ''}. Each with its possession date and whether it moved${has(2) ? ", and the builder's date record" : ''}${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
   }
-  const what = { 'new-launches': 'new launch projects and flats', top: 'top residential projects', 'ready-to-move': 'ready to move flats and projects', all: 'projects' }[p.intent]
-  return fitDescription((has) => `${p.count} ${what} in ${p.place.name}, Pune ${has(5) ? "from MahaRERA's records" : 'on MahaRERA'}${names(has)}. ${has(4) ? 'Registration date, possession' : 'Possession'} filed and whether it moved, homes booked${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
+  if (p.intent === 'new-launches' && p.rows.length) {
+    // Google passed over the list of fragments this page had ("...: Dnyan Tej Residency. Possession filed and whether it moved,
+    // homes booked.") and quoted the cards instead (2026-12-01): one sentence saying what the list is, its newest and its dates
+    const newest = p.rows.reduce((a, r) => ((r.registered_on ?? '') > (a.registered_on ?? '') ? r : a))
+    // the earliest date only when every row is here: a longer list sends its first rows, which need not hold it
+    const soonest = p.rows.length >= p.count ? p.rows.map((r) => r.completion_now).filter((d): d is string => !!d).sort()[0] : undefined
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune, registered with MahaRERA in the last 12 months${has(3) && newest.registered_on ? `; newest ${readableName(newest.name)}${has(1) ? ` (${longDay(newest.registered_on)})` : ''}` : ''}. ${soonest ? `Possession from ${monthYear(soonest)}` : 'Possession date'}${has(2) ? ', whether it moved' : ''} and homes booked.`)
+  }
+  const what = { 'new-launches': 'new projects and launches', top: 'top residential projects', 'ready-to-move': 'ready to move flats and projects', all: 'projects' }[p.intent]
+  // a sentence, not a run of labels: Google passed over "...: <name>. Possession filed and whether it moved, homes booked." and
+  // quoted the cards instead (2026-12-01)
+  return fitDescription((has) => `${p.count} ${what} in ${p.place.name}, Pune ${has(5) ? "from MahaRERA's records" : 'on MahaRERA'}${names(has)}. Each with its ${has(4) ? 'registration date, ' : ''}possession date, whether it moved, and homes booked${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -75,27 +87,29 @@ function moved(r: FacetRow): string | null {
   return `moved from ${monthYear(r.completion_at_registration)}`
 }
 
-function Row({ r, priceList }: { r: FacetRow; priceList: boolean }) {
+// `ranked`: only the Top list is ordered by merit; numbering a list ordered by date or price read as "Rank 1" for the newest
+// launch in Google's snippet (2026-12-01)
+function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked: boolean }) {
   const m = moved(r)
   const builder = builderLine(r)
   return (
     <li className="overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid sm:grid-cols-[220px_1fr]" data-testid="facet-row">
-      <ListPicture r={r} rank={r.rank} tall />
+      <ListPicture r={r} rank={ranked ? r.rank : undefined} tall />
       <div className="min-w-0 p-3 sm:p-4">
-        <Link href={`/projects/${r.slug}`} className="text-lg font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link>
+        <Link href={projectPath(r)} className="text-lg font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link>
         {builder.name && (
           <span className="text-slate-700"> by {r.builder_slug ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{builder.name}</Link> : builder.name}</span>
         )}
         {/* on a size list the reason is the price, which the Price cell already shows */}
         {!priceList && <p className="mt-1 text-sm font-medium text-slate-800">{r.reason}</p>}
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-4">
-          {r.price_from != null && <div><dt className="text-xs text-slate-500">Price</dt><dd><span className="font-semibold text-slate-900">{formatPrice(r.price_from)}{r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}</span></dd></div>}
+          {r.price_from != null && <div><dt className="text-xs text-slate-500">Price</dt><dd><span className="font-semibold text-slate-900">{formatPrice(r.price_from)}{r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}</span>{r.price_all_in != null && <span className="ml-1 text-xs text-slate-600" data-testid="price-footing">{r.price_all_in ? 'all in' : '+ taxes'}</span>}</dd></div>}
           {r.registered_on && <div><dt className="text-xs text-slate-500">Registered</dt><dd>{monthYear(r.registered_on)}</dd></div>}
           {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd>{monthYear(r.completion_now)}{m ? <span className="block text-xs text-amber-800">{m}</span> : null}</dd></div>}
           {r.units_total != null && <div><dt className="text-xs text-slate-500">Homes</dt><dd>{n(r.units_total)}</dd></div>}
-          {r.units_booked != null && r.units_total ? <div><dt className="text-xs text-slate-500">Booked</dt><dd>{n(r.units_booked)} ({Math.round((100 * r.units_booked) / r.units_total)}%)</dd></div> : null}
+          {r.units_booked != null && r.units_total ? <div><dt className="text-xs text-slate-500">Booked</dt><dd>{justOpened(r) ? 'booking just opened' : `${n(r.units_booked)} (${Math.round((100 * r.units_booked) / r.units_total)}%)`}</dd></div> : null}
         </dl>
-        <p className="mt-1 text-xs text-slate-500">MahaRERA {r.regno}{r.legal_name && r.legal_name.toLowerCase() !== r.name.toLowerCase() ? ` · registered as ${r.legal_name}` : ''}{builder.filedBy ? ` · filed by ${builder.filedBy}` : ''}</p>
+        <p className="mt-1 text-xs text-slate-500">MahaRERA {r.regno}{r.legal_name && r.legal_name.toLowerCase() !== r.name.toLowerCase() ? ` · registered as ${readableName(r.legal_name)}` : ''}{builder.filedBy ? ` · filed by ${builder.filedBy}` : ''}</p>
         <div className="mt-2"><CallbackButton topic={cardTopic(r)} /></div>
       </div>
     </li>
@@ -118,13 +132,13 @@ function SoldOut({ p }: { p: FacetPage }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.slug} className="border-t border-slate-200">
-                <td className="px-3 py-2"><Link href={`/projects/${r.slug}`} className="font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link></td>
+                <td className="px-3 py-2"><Link href={projectPath(r)} className="font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link></td>
                 <td className="px-3 py-2 text-slate-700">{r.builder_slug && builderLine(r).name
                   ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{builderLine(r).name}</Link>
                   : builderLine(r).name ?? ''}</td>
                 <td className="px-3 py-2">{r.units_booked != null && r.units_total ? `${n(r.units_booked)} of ${n(r.units_total)}` : ''}</td>
                 <td className="px-3 py-2 text-slate-700">{monthYear(r.completion_now)}</td>
-                <td className="px-3 py-2 text-right"><Link href={`/projects/${r.slug}#enquire`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Ask about resale</Link></td>
+                <td className="px-3 py-2 text-right"><Link href={`${projectPath(r)}#enquire`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Ask about resale</Link></td>
               </tr>
             ))}
           </tbody>
@@ -150,7 +164,7 @@ function Picks({ p }: { p: FacetPage }) {
             {picks.map((x) => (
               <tr key={x.need} className="border-t border-slate-200 align-top">
                 <th scope="row" className="px-3 py-2 font-semibold text-slate-900">{x.need}</th>
-                <td className="px-3 py-2"><Link href={`/projects/${x.slug}`} className="font-semibold text-[#0f2340] underline underline-offset-2">{x.name}</Link>{x.builder_name ? <span className="block text-xs text-slate-600">{x.builder_name}</span> : null}</td>
+                <td className="px-3 py-2"><Link href={projectPath(x)} className="font-semibold text-[#0f2340] underline underline-offset-2">{x.name}</Link>{x.builder_name ? <span className="block text-xs text-slate-600">{readableName(x.builder_name)}</span> : null}</td>
                 <td className="px-3 py-2 text-slate-800">{x.fact}</td>
               </tr>
             ))}
@@ -167,7 +181,7 @@ export default async function FacetPageView({ params }: Props) {
   if (!p) notFound()
   const cfg = getMarketingConfig()
   const [all, catalog, places] = await Promise.all([getFacets(), getCatalog().catch(() => []), getRegisterPlaces()])
-  const guide = getLocality(p.place.slug) ? `/localities/${p.place.slug}` : null
+  const guide = getLocality(p.place.slug) ? areaGuidePath(p.place.slug) : null
   const chips = placeChips(p.place, all, livePages(catalog), guide)
   const zone = places.find((x) => x.key === p.place.key)?.zone
   const zoneKeys = new Set(places.filter((x) => x.zone === zone).map((x) => x.key))
@@ -189,7 +203,7 @@ export default async function FacetPageView({ params }: Props) {
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
       { name: p.place.name, path: placePath(p.place.slug) }, { name: p.h1, path: p.path }]),
     { '@context': 'https://schema.org', '@type': 'ItemList', name: p.h1, numberOfItems: p.rows.length,
-      itemListElement: p.rows.map((r) => ({ '@type': 'ListItem', position: r.rank, url: `${cfg.siteUrl}/projects/${r.slug}`, name: r.name })) },
+      itemListElement: p.rows.map((r) => ({ '@type': 'ListItem', position: r.rank, url: `${cfg.siteUrl}${projectPath(r)}`, name: r.name })) },
     { '@context': 'https://schema.org', '@type': 'FAQPage',
       mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
     { '@context': 'https://schema.org', '@type': 'WebPage', name: p.title, url: cfg.siteUrl + p.path,
@@ -236,7 +250,7 @@ export default async function FacetPageView({ params }: Props) {
               ? `More projects with homes open (${rest.length})`
               : <>{p.count} project{p.count === 1 ? '' : 's'}{p.count > p.rows.length ? `, first ${p.rows.length}` : ''}</>}</h2>
             <ol className="mt-3 grid list-none gap-3 p-0" data-testid="facet-rows">
-              {rest.map((r) => <Row key={r.slug} r={r} priceList={!!p.bhk && p.intent === 'all'} />)}
+              {rest.map((r) => <Row key={r.slug} r={r} priceList={!!p.bhk && p.intent === 'all'} ranked={p.intent === 'top'} />)}
             </ol>
           </section>
         ) : cards.length > 0 ? null : (
@@ -262,7 +276,7 @@ export default async function FacetPageView({ params }: Props) {
               {p.changes.map((c, i) => (
                 <li key={i} className="text-slate-800">
                   <span className="text-sm text-slate-500">{longDay(c.at)}:</span>{' '}
-                  <Link href={`/projects/${c.slug}`} className="text-[#0f2340] underline underline-offset-2">{c.text}</Link>{' '}
+                  <Link href={projectPath(c)} className="text-[#0f2340] underline underline-offset-2">{c.text}</Link>{' '}
                   <span className="text-sm text-slate-500">({c.source})</span>
                 </li>
               ))}

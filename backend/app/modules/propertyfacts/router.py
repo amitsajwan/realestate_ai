@@ -119,6 +119,9 @@ async def with_sheet(db, out: Optional[dict], listing_id: Optional[str] = None, 
         offer["price_inr"] = homes.from_price(listing) or offer.get("price_inr")
     if homes.payment_plan(listing):
         offer["payment_plan"] = homes.payment_plan(listing)
+    # the agent's prices hold the taxes already: the page works them back out of the price instead of adding them on top
+    if listing.get("price_all_in"):
+        offer["all_in"] = True
     video = await main_video(db, listing["_id"])
     if video:
         offer["main_video"] = video
@@ -168,7 +171,7 @@ async def project_videos(db) -> list:
         page = await page_for(db, str(listing["rera_no"]))
         if not page or not page.get("indexable") or any(o["slug"] == page["slug"] for o in out):
             continue
-        out.append({"slug": page["slug"], "name": str(listing.get("project_name") or listing.get("title") or "").strip()[:120],
+        out.append({"slug": page["slug"], "path": page.get("path"), "name": str(listing.get("project_name") or listing.get("title") or "").strip()[:120],
                     "video": entry["video"], "agent_videos": entry["agent_videos"]})
     return out
 

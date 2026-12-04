@@ -49,7 +49,8 @@ async def test_the_area_rate_is_the_median_of_three_other_projects_each_counted_
         ("P6", "Tower B", {"cluster_primary": "P2", "prices": priced(("2 BHK", 4_000_000, "2 BHK 1,000 sq ft ₹ 40 L"))}),
         ("P7", "Far Away", {"locality": "baner", "prices": priced(("2 BHK", 4_000_000, "2 BHK 1,000 sq ft ₹ 40 L"))}))
     page = await pages.project_page(db, "our-project", now=NOW)
-    assert page["area_rate"] == {"place": "Wagholi", "per_sqft": 8000, "projects": 3}
+    # all inclusive since 2026-11-30: these before-taxes rates carry GST and stamp duty (x1.12), so 8,000 reads 8,960
+    assert page["area_rate"] == {"place": "Wagholi", "per_sqft": 8960, "projects": 3}
     assert page["prices"]["rows"][0]["per_sqft"] == 20000
 
 
@@ -59,7 +60,7 @@ async def test_the_area_rate_uses_the_pune_place_when_the_record_has_one():
     db = await seeded(("P1", "Our Project", place), *[(f"P{i}", f"Peer {i}", {**place, **rate(6_000_000 + i * 100_000)})
                                                       for i in (2, 3, 4)])
     page = await pages.project_page(db, "our-project", now=NOW)
-    assert page["area_rate"] == {"place": "Ravet", "per_sqft": 6300, "projects": 3}
+    assert page["area_rate"] == {"place": "Ravet", "per_sqft": 7056, "projects": 3}   # 6,300 before taxes, all inclusive
 
 
 async def test_no_area_rate_from_fewer_than_three_other_projects():
@@ -72,7 +73,7 @@ async def test_no_area_rate_from_fewer_than_three_other_projects():
 def test_area_rate_needs_a_place():
     shown = {"rows": [{"per_sqft": 8000}]}
     assert pagefacts.area_rate(None, [shown] * 3) is None
-    assert pagefacts.area_rate("Wagholi", [shown] * 3) == {"place": "Wagholi", "per_sqft": 8000, "projects": 3}
+    assert pagefacts.area_rate("Wagholi", [shown] * 3) == {"place": "Wagholi", "per_sqft": 8960, "projects": 3}   # 8,000 + taxes
 
 
 # ---- sales -------------------------------------------------------------------------------------------------------------
@@ -159,6 +160,21 @@ async def test_compared_projects_show_their_lowest_price_and_sizes():
     page = await pages.project_page(db, "our-project", now=NOW)
     got = {s["slug"]: (s["price_from"], s["bhk"]) for s in page["same_area"]}
     assert got == {"sized": (7_000_000, "2, 3 BHK"), "overall-only": (8_000_000, None), "unpriced": (None, None)}
+
+
+async def test_a_compared_project_an_agent_sells_shows_the_agents_price_as_its_own_page_does():
+    # Lodha Camelot's card said "4 BHK from ₹2.6 Cr" from the sites while its page said House Deal's "3 & 4 BHK from ₹2.25 Cr"
+    db = await seeded(("P1", "Our Project", {}),
+                      ("P2", "Listed", {"prices": priced(("4 BHK", 26_000_000, "4 BHK from ₹ 2.6 Cr"))}),
+                      ("P3", "Rented", {"prices": priced(("2 BHK", 7_000_000, "2 BHK from ₹ 70 L"))}))
+    listings = db.get_collection("listings")
+    await listings.insert_one({"_id": "L1", "rera_no": "P2", "status": "live", "price_inr": 22_500_000, "configurations": [
+        {"bhk": 4, "carpet_sqft": 1800, "price_inr": 30_000_000}, {"bhk": 3, "carpet_sqft": 1400, "price_inr": 22_500_000}]})
+    await listings.insert_one({"_id": "L2", "rera_no": "P2", "status": "draft", "price_inr": 10_000_000})
+    await listings.insert_one({"_id": "L3", "rera_no": "P3", "status": "live", "transaction": "rent", "price_inr": 40_000})
+    page = await pages.project_page(db, "our-project", now=NOW)
+    got = {s["slug"]: (s["price_from"], s["bhk"]) for s in page["same_area"]}
+    assert got == {"listed": (22_500_000, "3, 4 BHK"), "rented": (7_000_000, "2 BHK")}
 
 
 async def test_the_builders_other_projects_show_their_lowest_size_price_never_an_overall_one():
@@ -368,7 +384,8 @@ async def test_a_studios_onwards_price_is_not_shown_as_the_projects_homes_or_in_
                       *[(f"P{i}", f"Peer {i}", one_bhk(6_000_000 + i * 200_000)) for i in range(2, 6)])
     page = await pages.project_page(db, "vj-indilife", now=NOW)
     assert page["prices"] is None
-    listed = {r["slug"]: r for r in await pages.listing(db, area="wagholi", only_indexable=False)}
+    # the listing dates its prices by NOW too: by the clock this test's prices aged past 45 days on 2026-12-01 and it failed
+    listed = {r["slug"]: r for r in await pages.listing(db, area="wagholi", only_indexable=False, now=NOW)}
     assert listed["vj-indilife"]["price_from"] is None and listed["vj-indilife"]["homes"] == []
     assert listed["peer-2"]["price_from"] == 6_400_000
     # with no area to judge by, the price stays

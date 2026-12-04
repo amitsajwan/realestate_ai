@@ -9,13 +9,20 @@
  * address, so an agent can send "2 BHK in Wagholi under 1 Cr" as a link.
  */
 
+import { onAllIn } from './allin'
+
 export type HomeType = 'apartment' | 'villa' | 'plot' | 'commercial'
 
 export interface FinderHome {
   bhk: number | null
   sqft?: number | null
   price: number | null
+  /** the price holds GST, stamp duty and registration: budget and price sort compare on that footing (2026-11-30) */
+  allIn?: boolean
 }
+
+/** A home's price on the all-inclusive footing (lib/site/allin.ts onAllIn): what the budget and price sort compare. */
+const cmp = (h: FinderHome) => (h.price == null ? null : onAllIn(h.price, !!h.allIn))
 
 export interface FinderItem {
   id: string
@@ -155,13 +162,14 @@ const bhkOk = (h: FinderHome, bhk?: string) =>
 const budgetOk = (h: FinderHome, budget?: BudgetKey) => {
   if (!budget) return true
   const b = BUDGETS.find((x) => x.key === budget)!
-  return h.price != null && h.price >= b.min && h.price < b.max
+  const c = cmp(h)
+  return c != null && c >= b.min && c < b.max
 }
 
 /** The item's homes that fit the BHK and budget asked, cheapest first. */
 export function matchingHomes(item: FinderItem, q: Pick<FinderQuery, 'bhk' | 'budget'>): FinderHome[] {
   return item.homes.filter((h) => bhkOk(h, q.bhk) && budgetOk(h, q.budget))
-    .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity))
+    .sort((a, b) => (cmp(a) ?? Infinity) - (cmp(b) ?? Infinity))
 }
 
 const year = (d: string | null) => (d ? d.slice(0, 10) : null)
@@ -195,7 +203,7 @@ export function findHomes(items: FinderItem[], q: FinderQuery): FinderItem[] {
 }
 
 export function sortItems(items: FinderItem[], q: FinderQuery): FinderItem[] {
-  const price = (i: FinderItem) => matchingHomes(i, q)[0]?.price ?? i.homes.find((h) => h.price != null)?.price ?? Infinity
+  const price = (i: FinderItem) => cmp(matchingHomes(i, q)[0] ?? i.homes.find((h) => h.price != null) ?? { bhk: null, price: null }) ?? Infinity
   const by: Record<SortKey, (a: FinderItem, b: FinderItem) => number> = {
     match: (a, b) => (a.rank ?? 0) - (b.rank ?? 0),
     price: (a, b) => price(a) - price(b),

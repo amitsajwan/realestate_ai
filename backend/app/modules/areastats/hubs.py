@@ -13,6 +13,7 @@ from typing import List, Optional
 
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from . import hot
 from .enrich import km_between
@@ -87,7 +88,7 @@ async def active(db, area: Optional[str] = None, place: Optional[str] = None, li
         return []
     docs = [d for d in docs if indexable(d) and not is_old(d)]
     docs.sort(key=lambda d: (not _slot(d, now), -(d.get("hot_score") or 0), -int(d.get("gsc_impressions") or 0), d.get("name", "")))
-    return [{"slug": d["page_slug"], "name": link_name(d), **fact_line(d, now)} for d in docs[:limit]]
+    return [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), **fact_line(d, now)} for d in docs[:limit]]
 
 
 def _geo(d: dict) -> Optional[tuple]:
@@ -131,7 +132,7 @@ async def near_projects(db, area_slug: str, slug: str, limit: int = NEAR_PROJECT
         if k <= NEAR_KM:
             out.append((k, d))
     out.sort(key=lambda x: (x[0], x[1].get("name", "")))
-    return [{"slug": d["page_slug"], "name": link_name(d), "km": round(k, 1), **fact_line(d, now)} for k, d in out[:limit]]
+    return [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "km": round(k, 1), **fact_line(d, now)} for k, d in out[:limit]]
 
 
 # ---- builder pages (R6) ---------------------------------------------------------------------------------------------------
@@ -180,7 +181,7 @@ def date_moves(mine: List[dict]) -> List[dict]:
     """[{slug, name, seen_on, from, to}]: every completion date the builder filed later over these projects, as we saw each one
     (pages.completion_moves), newest first; MahaRERA's 2026 blanket extension is left out, it is not the builder's
     (docs/plan/seo-system.md 8b, H3). MahaRERA shows only each project's latest date."""
-    out = [{"slug": d["page_slug"], "name": link_name(d), "seen_on": m["seen_on"], "from": m["from"], "to": m["to"]}
+    out = [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "seen_on": m["seen_on"], "from": m["from"], "to": m["to"]}
            for d in mine if d.get("page_slug") for m in completion_moves(d) if not m["blanket"] and m["to"] > m["from"]]
     out.sort(key=lambda r: (r["seen_on"] or "", r["slug"]), reverse=True)
     return out[:DATE_MOVES_SHOWN]
@@ -245,7 +246,7 @@ async def builder_page(db, slug: str) -> Optional[dict]:
         **delivery(mine), "moved_min": MOVED_MIN, "brand": slug in brand_list.BY_SLUG, "companies": _companies(mine),
         "date_moves": date_moves(mine), "logo": builder_logo(mine),
         "indexable": n_index >= BUILDER_MIN, "page_updated": max(stamps) if stamps else None, "source": "MahaRERA public records",
-        "projects": [{"slug": d["page_slug"], "name": link_name(d), "legal_name": d.get("name", ""), "regno": d.get("regno") or d["_id"],
+        "projects": [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "legal_name": d.get("name", ""), "regno": d.get("regno") or d["_id"],
                       "area": BY_KEY[d["locality"]].name if d.get("locality") in BY_KEY else d.get("pune_place_name"),
                       "completion_now": _day(d.get("completion_now")), "months_later": months_later(d),
                       "units_total": _count(d.get("units_total")), "units_booked": booked(d), "active": not is_old(d),

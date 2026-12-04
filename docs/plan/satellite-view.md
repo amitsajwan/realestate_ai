@@ -226,7 +226,119 @@ condition for a video result) with the live view under it. The video now ends on
 nothing but the ring and the credit over it (`site_timelapse.page_keys`), and that frame is the poster. Videos drawn before
 (VIDEO_VERSION < 4) are drawn again by the daily pass from the kept months and the stored lines: no request, no Gemini.
 
-### 3. The site over time, from Sentinel-2: a trial on five projects (code, then the owner decides)
+### Google first, the timeline as proof (2026-11-21)
+
+Owner, with an outside note: "keep the Copernicus imagery on the page, but stop treating it as a primary visual feature;
+demote it to a secondary verification badge below the clear Google Maps view", "analyse current satellite view to provide
+current update", and "remember the possession date: after 5 years why check from 2021".
+
+- **Order on the project page** (`ProjectFromAbove.tsx`): "<name> from above, today"; Google's satellite embed; the latest
+  reading (the newest season's line, its season and the day of the last look, then "Registered with MahaRERA <month> ·
+  possession filed for <month>", the possession through `possessionLabel`, the whole project's); the summary; the three
+  seasons before. Then a closed badge, "Construction proof from space: <from> to <to>, Copernicus Sentinel-2"
+  (`FromAboveProof.tsx`): opening it makes the video and the yearly row (neither is in the page before, so nothing
+  downloads), and holds the earlier season lines, the method and the links.
+- **For search nothing is lost**: every season line is in the server HTML (the earlier ones inside the badge), and the
+  ImageObject and VideoObject data with the transcript stay. The watch page `/projects/<slug>/from-space`, the hub and the
+  video sitemap are unchanged.
+- **"Current update"**: from the newest Sentinel season, not from Google's picture. Google's imagery may only be shown through
+  its embed (Rules above: never downloaded or read), and it carries no date: it can be older than our newest pass. The
+  caption under it says so.
+- **The window**: a timeline starts in January of the year before the project's first registration, the earliest across the
+  page and the registrations behind it (`fromabove.registered`, `first_year`): one look at the ground before work could
+  start. It starts earlier only when that would leave fewer than three January to March seasons, the yearly row's minimum
+  (`window`), so a new launch still shows. A look reads two spare years before the window, not every month since 2021 (fewer
+  Copernicus requests). The record keeps `registered`; the page shows it.
+- **Looks made before**: VIDEO_VERSION 5 makes the daily redraw cut each to its window from the kept pictures, with the
+  stored lines (no request, no Gemini): yearly row, season lines, video and credit years. Its summary stays as written until
+  the next look (85 days), and may still name an earlier year.
+- Tests: `test_fromabove.py` (window, new launch, redraw cut), `__tests__/site/from-above.test.tsx` (order, closed badge
+  downloads nothing, latest reading with registration and possession, every line in the page).
+
+### The video in the open while the project is being built (2026-11-21)
+
+Owner, on seeing the video hidden in the badge: show it. On a project still being built (`!p.finished`) the video sits in
+the open right under the latest reading, before the summary: the latest line says where the ground is now, the video shows
+how it got there. The badge then holds only the yearly row, the earlier lines and the method. A finished project keeps the
+video in the badge as before. The video still loads only when it nears the screen (`FromAboveVideo`), so the open place
+costs no download for a reader who stops at the prices. Test: `from-above.test.tsx` (open under the latest reading, drawn
+once).
+
+### One picture a season in the video (2026-11-21)
+
+Owner: neighbouring months "look same, don't matter much". A video drawn from now shows one picture a season (the median of
+its months, the picture the season's line was written from), dated by its season ("Jan-Mar 2024"), for projects and areas
+alike: about 15 pictures where there were 40-odd. The video record keeps `months` (clear months behind it) and adds
+`seasons` (pictures in it); the pages say "season by season, N seasons" for these and "month by month" for a video drawn
+before (`videoPace`). Owner: "don't change existing videos, their turn will come later": no version bump, so a video is
+drawn the new way at its project's next look (each season) or redraw, never all at once for this.
+
+### No "Little change" lines (2026-11-21)
+
+Owner, on Kharadi's area section: 23 seasons of "Little change." "don't make sense ... I see green going down and construction
+happening" (its measured green fell from 28% in 2021 to 18% in 2026). Gemini was told to compare each season with the one
+before, where change is too slow to see; 38% of all project season lines said the same (80 of 205 pages, half or more).
+- Gemini now compares each season with the same season a year before, and leaves a season with nothing new empty ("");
+  "Little change" and "No change" are named only as forbidden (projects and areas).
+- A line saying nothing changed (`fromabove_view.quiet`) is never shown, on the page, in the transcript or on a video frame,
+  and the code's own words do not stand in for an empty season. This hides the stored ones at once, with no new Gemini call.
+- Areas: areaspace VERSION 2 looks at both areas again under the new words (their pictures are kept: one Gemini call each).
+  Projects keep their lines until their next look (85 days), with the "Little change" ones hidden.
+- Areas, second look the same day: Kharadi's lines came right; Upper Kharadi's came back with one line and a summary of
+  "minimal visible structural transformation" over pictures where the north and east filled with buildings. So an area's
+  answer that sees almost nothing (lines for under a third of its seasons, or a summary saying nothing changed,
+  `areaspace.SAYS_NONE`) is asked once more, pointed at the first and last pictures; a summary saying nothing changed is never
+  kept (the code's sentence stands, measured from the greenest year when the first was dry: Kharadi 28% in 2021, 18% in 2026).
+
+### Esri's sharp past pictures, on tap (2026-11-21)
+
+Owner, 2026-11-21: "embed esri". Under Google's view on the project section, a **Compare sharp past pictures** button makes
+Esri's public World Imagery Wayback viewer in a frame, centred on the checked pin in its swipe mode
+(`EsriWaybackOnTap.tsx`, `https://livingatlas.arcgis.com/wayback/#mapCenter=<lon>,<lat>,17&mode=swipe`, the hash read from the
+viewer's own code 2026-11-21; it sends no frame-blocking header). Sharp (about 1 m a pixel at level 17), dated per release, with
+a list of the releases that changed at this spot: on Kohinoor Riverdale's pin, 2014 against Nov 2026, newest local change
+Sep 2026. On a phone the viewer opens in its plain explore view.
+
+- Shown from Esri's viewer with Esri's credits, never stored or read by us (the same rule as Google's). Made on the first tap,
+  so a reader who never taps costs no request; the tap is sent as `satellite_open`.
+- Only where the section shows, so only at a checked pin.
+- The caption says two releases may look the same: Esri does not refresh every spot each release, so no years are promised.
+- **Terms not confirmed.** Esri's product terms (E300, read 2026-11-21) say nothing about framing the public Wayback viewer,
+  and the World Imagery item's terms page renders by script and could not be read here. Owner: check Esri's World Imagery
+  terms of use, or ask Esri; if framing is not allowed, the button becomes a link to the same address.
+
+### Esri's sharp past pictures, year by year (2026-11-21, replaces the framed viewer where looked up)
+
+Owner, 2026-11-21, on the framed viewer: "can we not have screenshot last 3 years. This ui of Wayback is not very user
+friendly", then "have esri also ... think seo and user advantage. Don't worry about license if it don't cost".
+
+- **Which pictures** (`areastats/esripast.py`, a daily pass in enrichment): Esri's public metadata service says, for a point
+  and a release, when that release's picture of the point was taken (`SRC_DATE2`). The date only moves forward release by
+  release, so each change is found with a galloping search over the ~110 releases since 2019: about 58 questions a page, up
+  to 30,000 a day (about 500 pages, four at a time), redone monthly. Kept: the newest capture, then about one a year back three and a half
+  years, four at most (Kohinoor Riverdale: Nov 2022, Jan 2024, Feb 2025, Apr 2026, about 0.3 m a pixel, Maxar and Vantor).
+  Stored as release numbers and dates only (`esri_past` on the record; on `area_from_space` for an area). No picture is
+  stored or read by us.
+- **Which pages**: every project page with its own checked pin, not only those with a Sentinel timeline (the areas showing
+  theirs first, then pages showing their site from space, then our areas' and the hottest), and every area showing its
+  ground from space (at its middle).
+- **On the page** (`EsriPastPictures.tsx`): a 2 x 2 grid, oldest to newest, each picture drawn in the reader's browser from
+  Esri's tile service for its release (three by three tiles, two across, centred on the pin: about 580 m at zoom 17, the
+  Sentinel frame's size; an area 1.2 km at zoom 16, since further out the sharp pictures blur to Sentinel's level), with the
+  100 m ring on a project. In the from-space section it takes the framed viewer's place; on a page without a timeline it sits
+  under the location map; on the area section and the area watch page likewise. Until a page is looked up, the framed
+  viewer stays.
+- **For search**: the dates are page text ("Sharp satellite pictures taken in Nov 2022, Jan 2024, Feb 2025 and Apr 2026"),
+  and each picture's middle tile has an alt naming the place and the month. When the captures shown change (a new Esri
+  release with a newer picture), `changed_at` moves and so does the page's sitemap date (`pages.page_updated`).
+- **Credit**: Esri's standard wording, "Map image is the intellectual property of Esri and is used herein under license.
+  Copyright © <year> Esri and its licensors (imagery: Maxar, Vantor). All rights reserved." (2026-11-21), and a link to Esri's
+  viewer ("Compare every release"). The owner
+  was ready to drop it; it stays, as it costs nothing and showing the pictures without it is what would get the tiles blocked.
+- **Terms**: still not confirmed for a commercial site; the owner accepts that. If Esri ever blocks the tiles,
+  the pictures fail to load and the "Compare every release" link still works; remove the section then.
+
+
 
 1. A script, not a loop: `backend/scripts/sentinel_trial.py --regno <n>`. For the checked pin, a 1 km square, it asks the
    Copernicus Data Space for the least cloudy true-colour picture of each quarter since the project's registration date, and

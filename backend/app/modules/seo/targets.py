@@ -24,6 +24,7 @@ from app.modules.areastats import hot, searchconsole
 from app.modules.areastats.pages import _served, can_host, names, searchable
 from app.modules.areastats.websearch import mentions
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from .actions import REST_DAYS, blocked, log_fix, on_hold, stamp
 
@@ -135,7 +136,8 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
             conflicts.append({**row, "pages": pages})
     docs = await store.all_projects()
     hosted = {d["_id"] for d in docs if can_host(d)}
-    slug_cluster = {d["page_slug"]: d.get("cluster_id") for d in docs if d.get("page_slug")}
+    # which project each address is: a renamed page's old addresses are the same page, and a cluster's towers one project
+    slug_cluster = {paths.project_slug(p): d.get("cluster_id") or d["_id"] for d in docs for p in searchconsole.page_paths(d)}
     targeted = changed = 0
     for doc in () if held else docs:
         if not _served(doc) or doc.get("cluster_primary") in hosted:
@@ -146,7 +148,8 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
                           note="names something else: words the record does not call the project by")
             await store.set_project(doc["_id"], search_name=None, search_name_at=now)
             doc = {**doc, "search_name": None}
-        best = pick(doc, by_path.get(f"/projects/{doc['page_slug']}", []))
+        # the phrases of every address the page has had (docs/plan/one-project-one-page.md 1b)
+        best = pick(doc, [r for p in searchconsole.page_paths(doc) for r in by_path.get(p, [])])
         if best is None:
             continue
         targeted += 1
@@ -166,7 +169,7 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
     # R2: two of our pages for one search; one project's towers are merged already (same cluster)
     report = []
     for c in sorted(conflicts, key=lambda c: -c["impressions"]):
-        slugs = [p.split("/projects/", 1)[1] for p in c["pages"] if p.startswith("/projects/")]
+        slugs = [s for s in (paths.project_slug(p) for p in c["pages"]) if s]
         clusters = {slug_cluster.get(s) for s in slugs}
         same = len(slugs) == len(c["pages"]) and len(clusters) == 1 and None not in clusters
         if not same:

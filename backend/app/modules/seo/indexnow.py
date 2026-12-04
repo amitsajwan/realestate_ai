@@ -7,18 +7,24 @@ Google does not read IndexNow; it reads the same sitemap (robots.txt names it).
 
 Off until INDEXNOW_KEY is set (8 to 128 letters, digits or dashes). The sitemap is read from INDEXNOW_SITEMAP_URL, else
 PUBLIC_SITE_URL + /sitemap.xml. A refused send (bad key, 4xx, 5xx) is retried on the next round with the same pages.
+
+While the page_rebuild loop runs (rebuild.py), a changed page is sent only once that loop has remade it at its new date: the site
+keeps every page a day, and Bing told "changed" would otherwise read the old copy. Its record (newsroom_status `page_rebuild`)
+is read here directly rather than through rebuild.py, which reads this module's sitemap reader.
 """
 import logging
 import os
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
 
 from app.modules.newsroom.store import Store
+
+from .config import load as seo_cfg
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +32,7 @@ ENDPOINT = "https://api.indexnow.org/indexnow"
 BATCH = 10000                       # IndexNow's most URLs per request
 SLACK = timedelta(hours=1)          # pages dated just before the last send are sent again rather than missed
 MARK = "indexnow"                   # newsroom_status document: {at, sent, status}
+REBUILD_MARK = "page_rebuild"       # rebuild.MARK: {pages: [{u, m, at, c}]}
 KEY_FILE = "/indexnow-key.txt"
 _KEY = re.compile(r"^[A-Za-z0-9-]{8,128}$")
 _NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
@@ -100,13 +107,34 @@ async def read_sitemap(c: httpx.AsyncClient, url: str) -> List[Tuple[str, Option
     return [(u, d) for _, u, d in await read_sitemaps(c, url)]
 
 
-def due(entries: List[Tuple[str, Optional[datetime]]], since: Optional[datetime], host: str) -> List[str]:
-    """Our pages to send: all of them the first time, then those dated after `since` (less SLACK). Undated pages only once."""
+def due(entries: List[Tuple[str, Optional[datetime]]], since: Optional[datetime], host: str,
+        remade: Optional[Dict[str, dict]] = None) -> List[str]:
+    """Our pages to send: all of them the first time, then those dated after `since` (less SLACK). Undated pages only once.
+
+    With `remade` (the page_rebuild record, {url: {m, c}}), a page after the first send is sent once it was remade at the date
+    the sitemap now gives it, and that remake came after `since` (less SLACK): its kept copy is the changed one."""
     ours = [(u, d) for u, d in entries if urlparse(u).netloc == host]
     if since is None:
         return list(dict.fromkeys(u for u, _ in ours))
     after = since - SLACK
-    return list(dict.fromkeys(u for u, d in ours if d is not None and d > after))
+    if remade is None:
+        return list(dict.fromkeys(u for u, d in ours if d is not None and d > after))
+    out = []
+    for u, d in ours:
+        r = remade.get(u) or {}
+        c = r.get("c")
+        if isinstance(c, datetime) and c.tzinfo is None:
+            c = c.replace(tzinfo=timezone.utc)
+        if d is not None and r.get("m") == d.astimezone(timezone.utc).isoformat() and isinstance(c, datetime) and c > after:
+            out.append(u)
+    return list(dict.fromkeys(out))
+
+
+async def remade_pages(store: Store) -> Optional[Dict[str, dict]]:
+    """The page_rebuild record when that loop is on, else None (pages are sent by their sitemap date alone)."""
+    if not seo_cfg().rebuild_on:
+        return None
+    return {p["u"]: p for p in (await store.get_mark(REBUILD_MARK)).get("pages") or [] if p.get("u")}
 
 
 async def run_once(store: Store, now: datetime, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[dict]:
@@ -120,7 +148,8 @@ async def run_once(store: Store, now: datetime, transport: Optional[httpx.AsyncB
     base = site()
     host = urlparse(base).netloc
     async with httpx.AsyncClient(timeout=30, transport=transport, follow_redirects=True) as c:
-        urls = due(await read_sitemap(c, sitemap_url()), since if isinstance(since, datetime) else None, host)
+        urls = due(await read_sitemap(c, sitemap_url()), since if isinstance(since, datetime) else None, host,
+                   await remade_pages(store))
         for i in range(0, len(urls), BATCH):
             body = {"host": host, "key": k, "keyLocation": base + KEY_FILE, "urlList": urls[i:i + BATCH]}
             sent = await c.post(ENDPOINT, json=body)

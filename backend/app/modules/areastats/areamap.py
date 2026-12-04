@@ -20,6 +20,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from .hubs import _primaries, _slot, link_name
 from .pages import _served, booked, builder_logo, indexable, is_old, location_picture, shown_pictures, stage
@@ -219,7 +220,7 @@ async def public(db, area: Optional[str], now: Optional[datetime] = None, limit:
         at = xy(m, g["lat"], g["lon"])
         # the card links ONE phase's page (the most active), so it names that page and says how many phases its homes add up: a
         # card reading "21 of 384 booked" opened Phase 9's page, "0 of 192 booked" (2026-10-25)
-        items.append({"n": len(items) + 1, "slug": d["page_slug"], "name": g["name"], "page_name": d.get("name") or link_name(d),
+        items.append({"n": len(items) + 1, "slug": d["page_slug"], "path": paths.project_path(d), "name": g["name"], "page_name": d.get("name") or link_name(d),
                       "phases": len(known), "builder": d.get("promoter") or None,
                       "regnos": [x.get("regno") or x["_id"] for x in group], "lat": g["lat"], "lon": g["lon"], "x": at[0], "y": at[1],
                       "stage": st, "stage_label": STAGES.get(st or "", "Being built"),

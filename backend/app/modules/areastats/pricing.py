@@ -46,6 +46,7 @@ REFRESH_DAYS = 30                     # read again well before prices.KEEP_DAYS
 RETRY_DAYS = 1
 EMPTY_DAYS = 14                       # a read that found no price (no results, no price lines) is tried again after this
 SEARCHES_PER_DAY = 10
+BIG_HOMES = 200                       # a project this big in search with no price read yet goes first (big_gap)
 ROUND_SECONDS = 240
 MARK = "prices_round"
 
@@ -131,6 +132,13 @@ def unread_by_family(d: dict) -> bool:
     return (family != pages.names(d)[0] and d.get("prices_read_as") != family and not (d.get("prices") or {}).get("rows"))
 
 
+def big_gap(d: dict, never: bool, now: datetime) -> bool:
+    """A big project (BIG_HOMES or more) Google already shows, never read for prices: first in the round, whatever its place
+    (2026-11-30: 56 of the 76 big projects in search without a price had never been read; the round reaches about 96 projects a
+    day and starts from Kharadi, so Life Republic, Moshi or Ravet waited weeks)."""
+    return never and pages.searchable(d, now) and (pages._count(d.get("units_total")) or 0) >= BIG_HOMES
+
+
 def priority(d: dict, now: datetime) -> Optional[tuple]:
     """Sort key (lower first) for a project whose prices are due, or None when they are not."""
     if not selling(d, now):
@@ -148,7 +156,8 @@ def priority(d: dict, now: datetime) -> Optional[tuple]:
         return None   # read by the page rewrite lately
     never = tried is None and read_at is None
     when = (tried or read_at or now).timestamp()
-    return (1 if pages.nearly_sold(d) else 0, 0 if on_top(d, now) else 1, area_rank(d), 0 if new_or_hot(d, now) else 1,
+    return (1 if pages.nearly_sold(d) else 0, 0 if big_gap(d, never, now) else 1, 0 if on_top(d, now) else 1, area_rank(d),
+            0 if new_or_hot(d, now) else 1,
             0 if never else 1,
             when if not never else 0, -int(d.get("hot_score") or 0), -int(d.get("gsc_impressions") or 0), -pages.recency(d))
 

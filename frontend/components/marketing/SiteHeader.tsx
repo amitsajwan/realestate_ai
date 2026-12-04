@@ -20,7 +20,7 @@ function NavLink({ l, className }: { l: SiteLink; className: string }) {
 /** Which button the header shows: the buyer's 'Tell us what you need', the agent's 'Request an invite', or none (the invite page itself). */
 export type HeaderCta = Audience | 'none'
 
-const button = 'flex min-h-[44px] items-center whitespace-nowrap rounded-lg bg-[#f0b440] px-3 font-bold text-[#0f2340] no-underline hover:bg-[#f5c75e] sm:px-4'
+const button = 'flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 font-bold no-underline sm:px-4'
 
 /** Navy header: mark + name, the main links on wide screens, a Menu disclosure on phones (no JavaScript needed), and one gold button
  *  chosen by the page's audience: buyer pages (the default) ask what the visitor needs, agent pages offer the invite. `search` adds
@@ -46,15 +46,13 @@ export default function SiteHeader({ businessName, cta = 'buyer', search = false
           {cta === 'buyer' && (
             // the accessible name contains both visible labels ('Enquire' on phones, the full label on wider screens), so
             // voice control users can say what they see
-            <a href={s.need.href} aria-label={`Enquire: ${s.need.label.toLowerCase()}`} data-testid="header-cta" className={button + (bottomBar ? ' max-md:hidden' : '')}>
+            <a href={s.need.href} aria-label={`Enquire: ${s.need.label.toLowerCase()}`} data-testid="header-cta"
+              className={button + (bottomBar ? ' max-md:hidden border border-white/60 bg-transparent text-white hover:bg-white/10' : ' bg-[#f0b440] text-[#0f2340] hover:bg-[#f5c75e]')}>
               <span className="sm:hidden">Enquire</span><span className="hidden sm:inline">{s.need.label}</span>
             </a>
           )}
           {cta === 'agent' && (
-            // the full label does not fit beside the name and Menu on a phone: 'Free trial' there, same accessible name
-            <Link href={s.invite.href} aria-label={NAV.requestInvite} data-testid="header-cta" className={button}>
-              <span className="sm:hidden">Free trial</span><span className="hidden sm:inline">{NAV.requestInvite}</span>
-            </Link>
+            <Link href={s.invite.href} data-testid="header-cta" className={button}>{NAV.requestInvite}</Link>
           )}
           <details className="group relative lg:hidden">
             <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 font-semibold text-white [&::-webkit-details-marker]:hidden">

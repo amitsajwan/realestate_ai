@@ -21,9 +21,11 @@ LEGAL = re.compile(r"\b(m s|private|pvt|limited|ltd|llp|the|and|co|company|corpo
 # The separator may mix spaces and dashes ("WING – N", "PHASE -5"), and one label may name several ("WING- G & H").
 # A letter and a number name one tower too ("WING C1 & C2", "TOWER T-3"): unread, "The Unicorn Building C Wing C1 & C2" kept
 # "wing c1 c2" in its base name and never met its sibling towers (docs/plan/rival-housiey-ravet.md L3, 2026-11-06).
+# A number may also be glued to the label ("R2 Tower4", "PHASE2"): unread, VTP Beaumonde Nation's towers 4 and 5 (one promoter,
+# one pincode) stayed on separate pages (2026-11-23). Only a number: a glued letter would read "Grand Wings" as wing "s".
 _ID = r"(?:[a-z]-?[0-9]+[a-z]?|[0-9]+[a-z]?|[ivxlcdm]+|[a-z])"
 TOWER_LABEL = re.compile(
-    r"\b(towers?|wings?|buildings?|phases?)[\s\-–]+" + _ID + r"(?:\s*[&,/]\s*" + _ID + r")*\b",
+    r"\b(towers?|wings?|buildings?|phases?)(?:[\s\-–]+" + _ID + r"|[0-9]+[a-z]?)(?:\s*[&,/]\s*" + _ID + r")*\b",
     re.IGNORECASE,
 )
 # A note in brackets is not part of the name: "(MHADA)", "(Commercial)"
@@ -134,3 +136,12 @@ def group_name(names: list) -> str:
         return " ".join(_cased(_tokens(names[0])[:len(base)])) if base else ""
     source = next((n for n in names if not n.isupper() and words(n)[:k] == lists[0][:k]), names[0])
     return " ".join(_cased(_tokens(source)[:k]))
+
+
+# a run of home sizes: "2, 3 and 4 BHK", "2/3 BHK", "3-BHK", "2 and 3 bedroom"; every number in the run is a size on offer
+_SIZE_RUN = re.compile(r"\d(?:\.5)?(?:\s*(?:,|/|&|\+|\band\b|\bor\b|\bto\b|-)\s*\d(?:\.5)?)*\s*-?\s*(?:bhk|bedrooms?\b)", re.I)
+
+
+def home_sizes(text: str) -> frozenset:
+    """The home sizes a sentence names, as "2", "2.5", "3": empty when it names none. Numbers in words ("two") are not read."""
+    return frozenset(n for run in _SIZE_RUN.findall(text or "") for n in re.findall(r"\d(?:\.5)?", run))

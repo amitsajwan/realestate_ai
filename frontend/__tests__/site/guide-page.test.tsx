@@ -5,7 +5,22 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 const mockFetchTopic = jest.fn()
 jest.mock('@/lib/site/topics', () => ({ ...jest.requireActual('@/lib/site/topics'), fetchTopic: (slug: string) => mockFetchTopic(slug) }))
 jest.mock('@/components/marketing/MarketingShell', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
-jest.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND') } }))
+jest.mock('next/navigation', () => ({
+  notFound: () => { throw new Error('NOT_FOUND') },
+  permanentRedirect: (to: string) => { throw new Error(`REDIRECT ${to}`) },
+  usePathname: () => '/',
+  useRouter: () => ({ push: jest.fn() }),
+}))
+// an area's guide is the area's page (components/area/AreaPage), which also reads the area's projects and listings: none here,
+// and every other read answers 404 (each section then leaves itself out)
+const mockCatalog = jest.fn(async () => [] as unknown[])
+jest.mock('@/lib/site/api', () => ({
+  getCatalog: () => mockCatalog(),
+  getLocalityListings: async () => [],
+  fixturesForced: () => false,
+  serverApiBase: () => 'http://api',
+}))
+beforeAll(() => { global.fetch = jest.fn(async () => ({ ok: false, status: 404, json: async () => ({}) })) as unknown as typeof fetch })
 jest.mock('@/components/site/PostsGrid', () => ({ __esModule: true, default: () => null }))
 
 // the area's landmarks, counts and photos (an area guide names this page canonical, so they are shown here too)
@@ -14,6 +29,10 @@ jest.mock('@/components/localities/AreaLandmarks', () => ({
   __esModule: true, ...jest.requireActual('@/components/localities/AreaLandmarks'), getAreaLandmarks: () => mockLandmarks() }))
 jest.mock('@/components/localities/areaStats', () => ({ ...jest.requireActual('@/components/localities/areaStats'), getAreaStats: async () => null }))
 jest.mock('@/components/localities/areaPhotoData', () => ({ ...jest.requireActual('@/components/localities/areaPhotoData'), getAreaPhotos: async () => [] }))
+
+// the area's lists in search (the place page's own chips)
+const mockFacets = jest.fn(async () => [] as unknown[])
+jest.mock('@/lib/site/facets', () => ({ ...jest.requireActual('@/lib/site/facets'), getFacets: () => mockFacets() }))
 
 import TopicPage from '@/app/guides/[slug]/page'
 import { cleanAreaLandmarks } from '@/components/localities/AreaLandmarks'
@@ -99,8 +118,26 @@ test("an area's guide shows its landmarks and metro, and asks the area's questio
   const { container } = render(await TopicPage({ params: Promise.resolve({ slug: 'upper-kharadi' }) }))
   expect(screen.getByTestId('metro-answer').textContent).toBe(
     'The nearest running metro station to Upper Kharadi is Ramwadi (Aqua Line (Line 2)), about 6.5 km west of the middle of Upper Kharadi, as of November 2026.')
-  expect(screen.getByRole('heading', { name: 'More questions about Upper Kharadi' })).toBeInTheDocument()
+  // one list of questions: the guide's, the area's own, then the ones its landmarks answer; shown and in the FAQPage data alike
+  const list = screen.getByRole('heading', { name: 'Questions people ask' }).closest('section')!
+  const shown = Array.from(list.querySelectorAll('summary')).map((x) => x.textContent!.replace(/\+$/, ''))
   const faq = [...container.querySelectorAll('script[type="application/ld+json"]')].map((x) => JSON.parse(x.textContent || '{}'))
     .find((x) => x['@type'] === 'FAQPage')
-  expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(['Is there a metro station near Upper Kharadi?', 'Which IT parks and offices are near Upper Kharadi?'])
+  expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(shown)
+  expect(shown).toEqual(expect.arrayContaining(['What is the difference between Kharadi and Upper Kharadi?',
+    'Is there a metro station near Upper Kharadi?', 'Which IT parks and offices are near Upper Kharadi?']))
+})
+
+test('an area guide links the place page and its lists in search, which own "projects in X"', async () => {
+  const facet = (intent: string, path: string, indexable: boolean, bhk: number | null = null) => ({ key: path, path, place: path.split('/')[2].replace(/-/g, '_'),
+    place_slug: path.split('/')[2], intent, possession: null, builder: null, bhk, label: bhk ? `${bhk} BHK Flats` : intent, count: 9, indexable, page_updated: null })
+  mockFacets.mockResolvedValueOnce([facet('top', '/pune/upper-kharadi/top', true), facet('all', '/pune/upper-kharadi/2-bhk', true, 2),
+    facet('ready-to-move', '/pune/upper-kharadi/ready-to-move', false), facet('top', '/pune/wagholi/top', true)])
+  await page()
+  const block = screen.getByRole('heading', { name: 'Projects and flats in Upper Kharadi' }).closest('section')!
+  const hrefs = Array.from(block.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+  expect(within(block).getByRole('link', { name: 'See every project in Upper Kharadi' }).getAttribute('href')).toBe('/pune/upper-kharadi')
+  expect(hrefs).toEqual(expect.arrayContaining(['/pune/upper-kharadi/top', '/pune/upper-kharadi/2-bhk']))
+  expect(hrefs).not.toContain('/pune/upper-kharadi/ready-to-move')   // not in search
+  expect(hrefs).not.toContain('/pune/wagholi/top')
 })

@@ -1,11 +1,14 @@
 import React from 'react'
 import Link from 'next/link'
-import { formatNewsDate, NEWS_TEXT, newsPath, type NewsItem } from '@/lib/news/data'
+import { formatNewsDate, NEWS_TEXT, newsPath, storyKind, type NewsItem } from '@/lib/news/data'
+import { POLICY_LINKS, REPORTING_LINE } from '@/lib/news/policies'
 import type { StoryProject } from '@/lib/news/projects'
 import { policyDisclaimer } from '@/lib/news/disclaimer'
 import BuyerLine from './BuyerLine'
 import InterestStrip from './InterestStrip'
 import { TEAM } from '@/lib/brand'
+import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 const CHANNEL = { facebook: 'Facebook', instagram: 'Instagram' } as const
 
@@ -19,12 +22,16 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
   const sources = item.sources.length > 0 ? item.sources : [{ name: item.source_name, url: item.source_url, is_redirect: false }]
   // otherwise the full story (sections) replaces the short 'our view' and 'what to check' boxes, which it covers
   const full = !article && item.article.length > 0
+  // what the story is (2026-11-28): our summary of a report, that report with our own check (analysis), or our own records (data)
+  const kind = storyKind(item)
+  const data = kind === 'data'
+  const records = item.records ?? []
   return (
     <article data-testid="news-article" className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
       <p className="text-sm"><Link href="/news" className="text-[#0f2340] underline underline-offset-2">{NEWS_TEXT.all}</Link></p>
       <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className="rounded-full bg-[#f0b440] px-2.5 py-1 font-bold uppercase tracking-wide text-[#0f2340]">News &middot; {item.pillar_label}</span>
-        {item.areas.map((a) => <Link key={a.slug} href={`/localities/${a.slug}`} className="font-semibold uppercase tracking-wide text-slate-700 underline-offset-2 hover:underline">{a.name}</Link>)}
+        {item.areas.map((a) => <Link key={a.slug} href={areaGuidePath(a.slug)} className="font-semibold uppercase tracking-wide text-slate-700 underline-offset-2 hover:underline">{a.name}</Link>)}
       </p>
       <h1 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-[#0f2340] sm:text-4xl">{item.headline}</h1>
       <p className="mt-3 text-sm text-slate-700">
@@ -32,7 +39,9 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
       </p>
       {!digest && (
         <p className="mt-1 text-sm font-medium text-slate-600" data-testid="summary-badge">
-          {article ? NEWS_TEXT.articleBadge(sources.length) : <>{NEWS_TEXT.badge}{item.source_name && <> by {item.source_name}</>}</>}
+          {data ? NEWS_TEXT.dataBadge
+            : kind === 'analysis' ? NEWS_TEXT.analysisBadge(article ? '' : item.source_name)
+            : article ? NEWS_TEXT.articleBadge(sources.length) : <>{NEWS_TEXT.badge}{item.source_name && <> by {item.source_name}</>}</>}
         </p>
       )}
 
@@ -73,7 +82,47 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
               {item.body.map((p, i) => <p key={i}>{p}</p>)}
             </div>
           )}
-          <p className="mt-3 text-xs text-slate-600">{article ? NEWS_TEXT.articleNote : NEWS_TEXT.summaryNote}</p>
+          <p className="mt-3 text-xs text-slate-600">{data ? NEWS_TEXT.dataNote : article ? NEWS_TEXT.articleNote : NEWS_TEXT.summaryNote}</p>
+
+          {item.table && (
+            <figure className="mt-6 overflow-x-auto" data-testid="news-table">
+              <table className="w-full border-collapse text-left text-sm">
+                {item.table.caption && <caption className="mb-2 text-left font-semibold text-slate-900">{item.table.caption}</caption>}
+                <thead>
+                  <tr>{item.table.columns.map((c, i) => <th key={`${c}-${i}`} scope="col" className="border-b-2 border-slate-300 px-2 py-2 font-semibold text-slate-900">{c}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {item.table.rows.map((r, i) => (
+                    <tr key={i} className="border-b border-slate-200">
+                      {r.map((v, j) => (j === 0
+                        ? <th key={j} scope="row" className="px-2 py-2 font-medium text-slate-900">{v}</th>
+                        : <td key={j} className="px-2 py-2 tabular-nums text-slate-800">{v}</td>))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </figure>
+          )}
+
+          {kind === 'analysis' && item.our_check && (
+            <section className="mt-6 rounded-xl border-2 border-[#0f2340] p-4" data-testid="avasetu-checked" aria-labelledby="checked-h">
+              <h2 id="checked-h" className="text-sm font-bold uppercase tracking-wide text-[#0f2340]">{NEWS_TEXT.checkedHeading}</h2>
+              {item.our_check.projects.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-800">
+                  {item.our_check.projects.map((p) => (
+                    <li key={p.name}>
+                      {p.slug ? <Link href={projectPath(p)} className="font-semibold text-[#0f2340] underline underline-offset-2">{p.name}</Link> : <b>{p.name}</b>}
+                      {NEWS_TEXT.checkedProject(p.distance_km, p.homes, p.possession) && <>: {NEWS_TEXT.checkedProject(p.distance_km, p.homes, p.possession)}</>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {[item.our_check.drive_time, item.our_check.maharera, ...item.our_check.lines].filter(Boolean).map((l, i) => (
+                <p key={i} className="mt-2 text-slate-800">{l}</p>
+              ))}
+              <p className="mt-2 text-xs text-slate-600">{NEWS_TEXT.checkedNote}</p>
+            </section>
+          )}
 
           {full && item.article.map((s, i) => (
             <section key={i} className="mt-8" aria-labelledby={`art-h-${i}`} data-testid="news-section">
@@ -106,7 +155,7 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
             </section>
           )}
 
-          <section className="mt-6 border-t border-slate-200 pt-5" aria-labelledby="source-h">
+          {!data && <section className="mt-6 border-t border-slate-200 pt-5" aria-labelledby="source-h">
             <h2 id="source-h" className="text-lg font-semibold text-slate-900">{NEWS_TEXT.sourcesHeading(sources.length)}</h2>
             {date && <p className="mt-1 text-sm text-slate-700">{NEWS_TEXT.asOf} {date}</p>}
             <ul className="mt-1 list-none p-0" data-testid="news-sources">
@@ -121,7 +170,25 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
                 </li>
               ))}
             </ul>
-          </section>
+          </section>}
+
+          {records.length > 0 && (
+            <section className="mt-6 border-t border-slate-200 pt-5" aria-labelledby="records-h" data-testid="news-records">
+              <h2 id="records-h" className="text-lg font-semibold text-slate-900">{data ? NEWS_TEXT.recordsHeading : NEWS_TEXT.officialHeading}</h2>
+              {data && date && <p className="mt-1 text-sm text-slate-700">{NEWS_TEXT.asOf} {date}</p>}
+              <ul className="mt-1 list-none p-0">
+                {records.map((r, i) => (
+                  <li key={`${r.name}-${i}`} className="text-sm text-slate-700">
+                    {r.url ? (
+                      <a href={r.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">
+                        {r.name}<span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    ) : <span className="inline-flex min-h-[44px] items-center">{r.name}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
 
@@ -141,7 +208,7 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
           <ul className="mt-2 list-none space-y-2 p-0">
             {projects.map((p) => (
               <li key={p.slug}>
-                <Link href={`/projects/${p.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">{p.name}</Link>
+                <Link href={projectPath(p)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">{p.name}</Link>
                 {p.line && <p className="text-sm text-slate-600">{p.line}</p>}
               </li>
             ))}
@@ -152,12 +219,36 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
       {item.areas.length > 0 && (
         <nav aria-label="Areas in this story" data-testid="news-areas" className="mt-6 flex flex-wrap gap-x-5 text-sm">
           {item.areas.map((a) => (
-            <Link key={a.slug} href={`/localities/${a.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">
+            <Link key={a.slug} href={areaGuidePath(a.slug)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">
               {NEWS_TEXT.moreAbout(a.name)}
             </Link>
           ))}
         </nav>
       )}
+
+      {item.corrections && item.corrections.length > 0 && (
+        <section className="mt-8 border-t border-slate-200 pt-5" aria-labelledby="corrections-h" data-testid="news-corrections">
+          <h2 id="corrections-h" className="text-lg font-semibold text-slate-900">{NEWS_TEXT.correctionsHeading}</h2>
+          <ul className="mt-2 list-none space-y-2 p-0">
+            {item.corrections.map((c, i) => (
+              <li key={i} className="text-sm text-slate-800">
+                <b>{NEWS_TEXT.corrected(formatNewsDate(c.date) || c.date)}</b>{c.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* how we report, said on every story: what this one is, and the policies it follows (owner 2026-11-28) */}
+      <aside className="mt-8 rounded-xl border border-slate-200 p-4" aria-labelledby="reporting-h" data-testid="about-our-reporting">
+        <h2 id="reporting-h" className="text-sm font-bold uppercase tracking-wide text-slate-700">{NEWS_TEXT.reportingHeading}</h2>
+        <p className="mt-1 text-sm text-slate-800">{REPORTING_LINE[kind ?? 'digest']} Written and checked by the {TEAM}.</p>
+        <ul className="mt-2 flex list-none flex-wrap gap-x-5 p-0 text-sm">
+          {POLICY_LINKS.map((l) => (
+            <li key={l.href}><Link href={l.href} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">{l.label}</Link></li>
+          ))}
+        </ul>
+      </aside>
 
       <p data-testid="news-disclaimer" className="mt-8 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">{item.disclaimer || policyDisclaimer}</p>
       <InterestStrip areas={item.areas} />

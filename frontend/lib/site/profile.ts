@@ -1,4 +1,4 @@
-import { serverApiBase, fixturesForced } from './api'
+import { serverApiBase, fixturesForced, KEEP_S } from './api'
 
 /** A project's profile (backend areastats/profile.py): highlights checked against the builder's site (or two sites), and
  *  pictures and floor plans from the builder's own project page. Read only while the project is being built. */
@@ -31,7 +31,7 @@ export async function getProfile(regno: string | null | undefined): Promise<Proj
   const timer = setTimeout(() => ctrl.abort(), 4000)
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/register/profile/' + encodeURIComponent(regno), {
-      headers: { Accept: 'application/json' }, next: { revalidate: 3600 }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
     if (!res.ok) return null
     const body = (await res.json()) as ProjectProfile

@@ -34,6 +34,7 @@ from app.modules.areastats.hubs import active
 from app.modules.areastats.pages import _long, _served, booked, can_host, names, searchable
 from app.modules.areastats.service import _count, _day
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from . import coverage, questions, rival
 from .actions import ACTIONS, FIELD, REST_DAYS, blocked, gain, log_fix, numbers, on_hold, stamp, undo
@@ -64,7 +65,7 @@ def _pos(d: dict) -> float:
 
 
 def _path(d: dict) -> str:
-    return f"/projects/{d['page_slug']}"
+    return paths.project_path(d)
 
 
 # ---- measure ----------------------------------------------------------------------------------------------------------------
@@ -193,7 +194,7 @@ async def applicable(store: Store, doc: dict, docs: List[dict], now: datetime, s
     if faq and {f["topic"] for f in faq} - have:
         out["faq"] = {"new": faq}
     if not _aware(doc.get("seo_link_slot_until")) or _aware(doc["seo_link_slot_until"]) <= now:
-        if _path(doc) not in slotted:
+        if doc.get("page_slug") not in slotted:
             out["links"] = {}
     enriched = _aware(doc.get("enriched_at"))
     stale = enriched is None or now - enriched > timedelta(days=STALE_DAYS) or not (doc.get("web_facts") or {}).get("facts")
@@ -256,7 +257,7 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
     for doc, reason in await pick(store, docs, now, rivals=rivals):
         area = doc.get("locality")
         if area and area not in slotted_areas:   # pages already in the area's "Most active" list do not need a slot
-            slotted_areas[area] = {f"/projects/{r['slug']}" for r in await active(store.db, area=area, now=now)}
+            slotted_areas[area] = {r["slug"] for r in await active(store.db, area=area, now=now)}
         fixes = await applicable(store, doc, docs, now, slotted_areas.get(area, set()), states.get(_path(doc)),
                                  rivals.get(doc.get("regno") or doc["_id"]))
         here = menu if reason != RIVAL else ["rival", "refresh"] + [f for f in menu if f not in ("rival", "refresh")]

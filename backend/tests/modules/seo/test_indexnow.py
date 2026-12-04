@@ -35,6 +35,7 @@ def configured(monkeypatch):
     monkeypatch.setenv("INDEXNOW_KEY", KEY)
     monkeypatch.setenv("PUBLIC_SITE_URL", "https://avasetu.in/")
     monkeypatch.delenv("INDEXNOW_SITEMAP_URL", raising=False)
+    monkeypatch.setenv("PAGE_REBUILD", "off")   # pages sent by their sitemap date alone; test_rebuild.py has the gated sends
     return Store(FakeDb())
 
 

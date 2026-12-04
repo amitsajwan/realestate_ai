@@ -20,9 +20,10 @@ import { breadcrumbJsonLd, jsonLdString } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog, getCatalogProject, getPropertyFacts } from '@/lib/site/api'
 import { getFacets } from '@/lib/site/facets'
-import RegisterProjectPage, { ASK_NOTE } from '@/components/site/RegisterProjectPage'
+import RegisterProjectPage, { ASK_NOTE, type Around } from '@/components/site/RegisterProjectPage'
+import { getPlaceResearch, getProjectResearch } from '@/lib/site/research'
 import { pageMetadata } from '@/lib/marketing/seo'
-import { getRegisterProject, getRegisterProjectByRegno, longDay, offerPrice } from '@/lib/site/register'
+import { getRegisterProject, getRegisterProjectByRegno, longDay, offerPrice, registerOfListing, type RegisterProject } from '@/lib/site/register'
 import ListThisProject from '@/components/site/ListThisProject'
 import { registerDescription, registerTitle } from '@/lib/site/projectSeo'
 import type { Offer } from '@/lib/site/register'
@@ -37,9 +38,11 @@ import ProjectPoints, { HomeSizes } from '@/components/site/ProjectPoints'
 import { getProfile } from '@/lib/site/profile'
 import ProjectProfile from '@/components/site/ProjectProfile'
 import type { CatalogProject } from '@/lib/site/types'
+import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
-// ISR: each project page is rendered on its first visit and kept for an hour (nothing here reads cookies or headers)
-export const revalidate = 3600
+// ISR: each project page is rendered on its first visit and kept (nothing here reads cookies or headers)
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 /** No pages at build time; an empty list (with dynamicParams) makes every slug a cached, revalidated page instead of a dynamic render. */
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
@@ -56,7 +59,7 @@ const RETIRED: Record<string, string> = {
   'amco-equa': '/projects/equa-wagholi',
   'anshul-medora': '/projects/anshul-medora-c-building-wagholi',
   'triaa-kosmic-kourtyard': '/projects/kosmic-kourtyard-phase-2-wagholi',
-  'rohan-abhilasha': '/projects/area/wagholi',
+  'rohan-abhilasha': '/pune/wagholi',
 }
 
 async function load(params: Props['params']): Promise<CatalogProject | null> {
@@ -80,8 +83,9 @@ async function loadRegister(params: Props['params']) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load(params)
-  if (p && p.agents.length) return catalogProjectMetadata(p, priceRange(p) + ', ' + bhkRange(p.bhk_options), await getWebFacts(p.rera_no))
-  const r = await loadRegister(params)
+  const listed = p && p.agents.length ? await registerOfListing(p) : null
+  if (p && p.agents.length && !listed) return catalogProjectMetadata(p, priceRange(p) + ', ' + bhkRange(p.bhk_options), await getWebFacts(p.rera_no))
+  const r = listed ?? await loadRegister(params)
   if (!r) return { title: 'Project not found', robots: { index: false } }
   // the first builder picture is the preview of a shared link and the page's image in search, else the brand card
   const photo = r.profile?.photos?.find((x) => (x.source ?? 'builder') === 'builder' && x.url.startsWith('/') && x.width && x.height)
@@ -91,10 +95,33 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const meta = pageMetadata(getMarketingConfig(), {
     title: registerTitle(r, price),
     description: registerDescription(r, price),
-    path: `/projects/${r.slug}`,
+    path: projectPath(r),
     ...(photo ? { image: { path: photo.url, width: photo.width as number, height: photo.height as number, alt: photo.alt } } : {}),
   })
-  return r.indexable ? meta : { ...meta, robots: { index: false, follow: true } }   // thin pages stay out of search until filled in
+  // thin pages stay out of search until filled in; a listed project's page was in search already and stays (owner: never prune)
+  return r.indexable || listed ? meta : { ...meta, robots: { index: false, follow: true } }
+}
+
+/** "Around this project": the project's research and its place's page flags. Research is an extra: an outage or nothing
+ *  measured yet leaves the section out, never the page. */
+async function aroundOf(slug: string): Promise<Around | null> {
+  const got = await getProjectResearch(slug).catch(() => null)
+  const project = got?.ok ? got.data : null
+  if (!project) return null
+  const place = await getPlaceResearch(project.place, true).catch(() => null)
+  return { project, pages: place?.ok ? place.data?.pages ?? null : null }
+}
+
+/** Avasetu's project page drawn from the register record: every project's one layout, agent-listed or not. */
+async function RegisterView({ r }: { r: RegisterProject }) {
+  const [facts, around] = await Promise.all([getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null), aroundOf(r.slug)])
+  return (
+    <MarketingShell hot={{ area: r.area?.slug, exclude: r.slug }} stickyBar>
+      <RegisterProjectPage p={r} siteUrl={getMarketingConfig().siteUrl} facts={facts} whatsappUrl={chatWhatsAppUrl()}
+        lists={r.pune_place ? (await getFacets()).filter((f) => f.place === r.pune_place?.key && f.indexable && !f.builder) : []} around={around} />
+      <ComingSoonDock items={await comingSoonFor(r.pune_place?.key)} bottomBar />
+    </MarketingShell>
+  )
 }
 
 export default async function SharedProjectPage({ params }: Props) {
@@ -104,25 +131,25 @@ export default async function SharedProjectPage({ params }: Props) {
   if (!p || !p.agents.length) {
     const r = await loadRegister(params)
     if (!r) notFound()
-    if (r.slug !== slug) permanentRedirect(`/projects/${r.slug}`)
     // an agent lists this project: its shared page (with the agents) is the project's page
     const regnos = new Set([r.regno, ...(r.towers ?? []).map((t) => t.regno)])   // any tower of the project
     const listed = (await getCatalog()).find((x) => regnos.has(x.rera_no) && x.agents.length)
-    if (listed) permanentRedirect(`/projects/${listed.slug}`)
-    const facts = await getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null)
-    return (
-      <MarketingShell hot={{ area: r.area?.slug, exclude: r.slug }} stickyBar>
-        <RegisterProjectPage p={r} siteUrl={getMarketingConfig().siteUrl} facts={facts} whatsappUrl={chatWhatsAppUrl()}
-          lists={r.pune_place ? (await getFacets()).filter((f) => f.place === r.pune_place?.key && f.indexable && !f.builder) : []} />
-        <ComingSoonDock items={await comingSoonFor(r.pune_place?.key)} bottomBar />
-      </MarketingShell>
-    )
+    // one redirect to where the project lives, never a chain: a tower's or an old address went to its primary's page and then on
+    // to the shared page (docs/plan/one-project-one-page.md 1d)
+    if (listed) permanentRedirect(projectPath(listed))
+    if (r.slug !== slug) permanentRedirect(projectPath(r))
+    return <RegisterView r={r} />
   }
-  if (p.slug !== slug) permanentRedirect(`/projects/${p.slug}`) // an agent's own slug for the same project
+  if (p.slug !== slug) permanentRedirect(projectPath(p)) // an agent's own slug for the same project
+  // an agent-listed project with a register record has the same page as every other project, at its listed address; the
+  // partner agent is named on it from their price sheet ("Listed by House Deal"). The catalog layout below is only for a listing
+  // whose MahaRERA number the register does not have (or a moment the register cannot be read).
+  const listedRegister = await registerOfListing(p)
+  if (listedRegister) return <RegisterView r={listedRegister} />
   const cfg = getMarketingConfig()
   const main = mainAgent(p)
   const lead = projectLead(p)
-  const url = cfg.siteUrl + '/projects/' + p.slug
+  const url = cfg.siteUrl + projectPath(p)
   const msg = projectWhatsAppMessage(p, url)
   const wa = showDirectContact() ? whatsappLink(lead.phone, msg) : null
   const askNote = lead.slug === main.slug ? `An enquiry here goes to ${main.name}.` : ASK_NOTE
@@ -142,7 +169,7 @@ export default async function SharedProjectPage({ params }: Props) {
     { '@context': 'https://schema.org', '@type': 'FAQPage',
       mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
     breadcrumbJsonLd(cfg.siteUrl, [
-      { name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' }, { name: p.name, path: '/projects/' + p.slug },
+      { name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' }, { name: p.name, path: projectPath(p) },
     ]),
     ...(updated ? [{ '@context': 'https://schema.org', '@type': 'WebPage', url, name: p.name, dateModified: updated }] : []),
   ]
@@ -153,7 +180,7 @@ export default async function SharedProjectPage({ params }: Props) {
         {ld.map((x, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(x) }} />)}
         <nav aria-label="Breadcrumb" className="text-sm">
           <Link href="/projects" className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">All projects</Link>
-          {area && <> <span aria-hidden className="px-1 text-slate-400">/</span> <Link href={`/localities/${area.slug}`} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">{area.name}</Link></>}
+          {area && <> <span aria-hidden className="px-1 text-slate-400">/</span> <Link href={areaGuidePath(area.slug)} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">{area.name}</Link></>}
         </nav>
 
         <header id="project-hero">
@@ -168,7 +195,7 @@ export default async function SharedProjectPage({ params }: Props) {
           {updated && <p className="mt-1 text-sm text-slate-600">Updated {longDay(updated)}</p>}
           {area && (
             <p className="mt-2 text-sm">
-              <Link href={`/localities/${area.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary)] underline underline-offset-2">
+              <Link href={areaGuidePath(area.slug)} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary)] underline underline-offset-2">
                 Buyer guide to {area.name}: who it suits, commute and what to check
               </Link>
             </p>
@@ -224,7 +251,7 @@ export default async function SharedProjectPage({ params }: Props) {
           <section aria-labelledby="similar-title">
             <h2 id="similar-title" className="text-xl font-bold">Other projects</h2>
             <ul className="mt-3 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-              {similar.map((x) => <li key={x.slug}><ProjectCard p={x} href={`/projects/${x.slug}`} /></li>)}
+              {similar.map((x) => <li key={x.slug}><ProjectCard p={x} href={projectPath(x)} /></li>)}
             </ul>
           </section>
         )}

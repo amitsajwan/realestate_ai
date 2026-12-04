@@ -9,9 +9,11 @@ from typing import Any, Awaitable, Callable, Optional
 
 from app.platform.text import money
 from app.platform.toolloop import Tool
+from app.core import paths
 
 ProjectReader = Callable[[str], Awaitable[Optional[dict]]]          # slug -> areastats.pages.project_page
 AreaSearch = Callable[[str], Awaitable[list]]                       # question -> knowledge.vectors.search passages
+FitSearch = Callable[[dict], Awaitable[list]]                       # requirement -> chat.projects.project_cards
 
 MAX_PRICE_ROWS = 8
 MAX_SAME_AREA = 6
@@ -73,7 +75,7 @@ def project_summary(page: dict) -> dict:
     return {k: v for k, v in out.items() if v not in (None, "", [], {})}
 
 
-def tools(project: ProjectReader, area_search: AreaSearch) -> list[Tool]:
+def tools(project: ProjectReader, area_search: AreaSearch, fit_search: Optional[FitSearch] = None) -> list[Tool]:
     async def project_facts(slug: str) -> dict:
         page = await project(str(slug).strip().strip("/").split("/")[-1])
         return project_summary(page) if page else {"error": f"no project page for {slug!r}"}
@@ -86,7 +88,22 @@ def tools(project: ProjectReader, area_search: AreaSearch) -> list[Tool]:
         rows = [r for r in rows if r["text"]]
         return {"passages": rows} if rows else {"passages": [], "note": "nothing we publish answers this"}
 
+    async def projects_that_fit(area: str, bhk: Optional[float] = None, budget_max_lakh: Optional[float] = None) -> dict:
+        req = {"localities": [str(area)], "bhk": float(bhk) if bhk else None,
+               "budget_max_inr": int(float(budget_max_lakh) * 100_000) if budget_max_lakh else None, "transaction": "sale"}
+        cards = await fit_search(req) if fit_search else []
+        rows = [{"slug": paths.project_slug(c["url"]), "name": c["title"], "from": c.get("price_text"), "where": c.get("locality")}
+                for c in cards if paths.project_slug(c.get("url") or "")]
+        return {"projects": rows} if rows else {"projects": [], "note": "no project page we hold fits this"}
+
     return [
+        Tool("projects_that_fit",
+             "Projects in a Pune area (any place, e.g. 'Ravet') whose published price fits a size and budget, best fits first. "
+             "Use it before saying nothing fits or where prices start.",
+             {"type": "object", "properties": {"area": {"type": "string"}, "bhk": {"type": "number"},
+                                               "budget_max_lakh": {"type": "number", "description": "the top of their budget in lakh"}},
+              "required": ["area"]},
+             projects_that_fit),
         Tool("project_facts",
              "A project's facts from our page for it: builder, area, MahaRERA stage and possession dates, homes, published "
              "prices with their date and source, and other projects in the same area (with slugs you can look up).",

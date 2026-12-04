@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, List, Optional
 
 from app.core import areas
+from app.core import paths
 
 from . import contact as contactmod, device, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
@@ -165,9 +166,9 @@ class TrackingService:
                 "_id": uuid.uuid4().hex,
                 "agent_id": agent_id, "name": i.name, "phone": i.phone, "message": i.message,
                 "anon_ids": [i.anon_id], "stage": "new",
-                # a tagged link (src=) wins; else an AI assistant's utm_source; else the outside site that sent them (google,
-                # instagram, ...)
-                "source": i.source or origin.ai_utm(i.utm) or origin.referrer_source(came_from["referrer"]) or came_from["app"],
+                # a tagged link (src=) wins; else an ad's tags or an AI assistant's utm_source; else the outside site that
+                # sent them (google, instagram, ...)
+                "source": i.source or origin.utm_source(i.utm) or origin.referrer_source(came_from["referrer"]) or came_from["app"],
                 "utm": i.utm,
                 "first_touch": came_from, "channel": i.channel,
                 "first_listing_id": i.listing_id,
@@ -238,17 +239,18 @@ class TrackingService:
         return fields, sources
 
     async def _page_area(self, path: Optional[str]) -> Optional[str]:
-        """The area of the page a form was on: /projects/area/<area>/... by its slug, /projects/<slug> by the project's area."""
+        """The area of the page a form was on: a place page or list (/pune/<area>/..., before 2026-12-04 /projects/area/<area>/...)
+        by its slug, a project page (either address, core/paths.py) by the project's area."""
         path = (path or "").split("?")[0]
-        m = re.match(r"^/projects/area/([a-z0-9-]{1,60})(/|$)", path)
-        if m:
-            area = areas.get(m.group(1))
+        place = paths.place_of_path(path)
+        if place:
+            area = areas.get(place[0])
             return area.name if area else None
-        m = re.match(r"^/projects/([a-z0-9-]{1,120})$", path)
-        if not m or _project_area is None:
+        slug = paths.project_slug(path)
+        if not slug or _project_area is None:
             return None
         try:   # a lookup failure never loses the enquiry
-            return await _project_area(self.db, m.group(1))
+            return await _project_area(self.db, slug)
         except Exception:
             logger.exception("project area lookup failed for %s", path)
             return None

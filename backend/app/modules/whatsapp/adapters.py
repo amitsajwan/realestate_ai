@@ -12,6 +12,7 @@ from typing import Optional
 
 from app.core import brand
 from app.modules.chat import carry, engine, phrases
+from app.modules.chat.projects import places_with_pages as _places_with_pages
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import requirement as rq
@@ -96,6 +97,11 @@ async def carry_from_website(db, conv: dict, ref: Optional[str] = None) -> Optio
         log.info("whatsapp could not read the website chat: %s", type(e).__name__)
         data["carried"] = True
         return None
+
+
+async def places_with_pages(db) -> set:
+    """Keys of the Pune places whose own page exists, for the finder link."""
+    return await _places_with_pages(db)
 
 
 def site_url() -> str:
@@ -307,7 +313,18 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
     fields, sources = requirement_fields(data)
     text = summary(data)
     existing = await contacts.find_one({"agent_id": agent_id, "phone": phone})
+    if not existing:
+        # a lead this agent passed on is still this buyer: a second lead here split them, and the budget they gave 25 seconds after
+        # the pass never reached the agent who had them (Ravet, 2026-11-30)
+        existing = await contacts.find_one({"passed_by": agent_id, "phone": phone})
     if existing:
+        if existing.get("passed_to") and existing.get("passed_by") == agent_id and fields:
+            before = existing.get("requirement") or {}
+            added = [k for k, v in fields.items() if v not in (None, []) and before.get(k) in (None, [])]
+            if added:
+                await notify(db, existing["passed_to"], "lead_update",
+                             f"The buyer you were passed ({phone}) added on WhatsApp: {summary(data)}",
+                             {"lead_id": existing["_id"]}, now)
         wa = {**(existing.get("whatsapp") or {"opted_out": False}), "wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text,
               "last_inbound_at": now}
         changes = {"last_activity_at": now, "last_message": message[:1000], "whatsapp": wa}
@@ -364,20 +381,34 @@ async def mark_lead_opt_out(db, contact_id: Optional[str], opted_out: bool, now:
     await contacts.update_one({"_id": contact_id}, {"$set": changes})
 
 
+async def record_checkin(db, contact_id: str, answer: str, now: datetime) -> Optional[dict]:
+    """The buyer's answer to the week's check-in (whatsapp/checkin.py) on their lead: 'not_reached' makes the lead due today. Returns
+    the lead, or None when it is gone."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": contact_id})
+    if not doc:
+        return None
+    changes = {"checkin_answer": answer, "checkin_answered_at": now, "last_activity_at": now}
+    if answer == "not_reached":
+        changes["follow_up_due_at"] = now
+    await contacts.update_one({"_id": contact_id}, {"$set": changes})
+    return {**doc, **changes}
+
+
 # ---- notifications ------------------------------------------------------------------------------------------------
 async def notify(db, agent_id: str, kind: str, text: str, ref: dict, now: datetime) -> None:
     from app.modules.notifications.service import notify as _notify
     await _notify(db, agent_id, kind, text, ref, now)
 
 
-# ---- claim your free trial (agents) --------------------------------------------------------------------------------
+# ---- join free (agents; the keyword is still TRIAL) --------------------------------------------------------------------------------
 TRIAL_TEXT = {
     "issued": {
-        "en": "Your {brand} free trial is ready. 1 month free, every property, no card.\n\nYour sign-up code: {code}\n"
+        "en": "Welcome to {brand}. Joining is free, every property, no card.\n\nYour sign-up code: {code}\n"
               "Sign in here: {join} (enter this WhatsApp number and the code).",
-        "hi": "आपका {brand} फ्री ट्रायल तैयार है। 1 महीना फ्री, हर प्रॉपर्टी, कोई कार्ड नहीं।\n\nआपका साइन-अप कोड: {code}\n"
+        "hi": "{brand} में आपका स्वागत है। जुड़ना फ्री है, हर प्रॉपर्टी, कोई कार्ड नहीं।\n\nआपका साइन-अप कोड: {code}\n"
               "यहाँ साइन इन करें: {join} (यही WhatsApp नंबर और कोड डालें)।",
-        "mr": "तुमचा {brand} फ्री ट्रायल तयार आहे. 1 महिना फ्री, प्रत्येक प्रॉपर्टी, कार्ड नको.\n\nतुमचा साइन-अप कोड: {code}\n"
+        "mr": "{brand} मध्ये तुमचं स्वागत आहे. सामील होणं फ्री आहे, प्रत्येक प्रॉपर्टी, कार्ड नको.\n\nतुमचा साइन-अप कोड: {code}\n"
               "इथे साइन इन करा: {join} (हाच WhatsApp नंबर आणि कोड टाका).",
     },
     "too_soon": {
@@ -386,14 +417,14 @@ TRIAL_TEXT = {
         "mr": "तुमचा साइन-अप कोड थोड्या वेळापूर्वी पाठवला आहे, तो अजून चालेल. इथे साइन इन करा: {join}",
     },
     "full": {
-        "en": "Today's free trials are all taken. We have saved your request and will send your code here soon.",
-        "hi": "आज के सभी फ्री ट्रायल भर गए हैं। आपकी रिक्वेस्ट सेव है, आपका कोड जल्दी यहीं भेजेंगे।",
-        "mr": "आजचे सगळे फ्री ट्रायल भरले आहेत. तुमची विनंती सेव्ह आहे, तुमचा कोड लवकरच इथे पाठवू.",
+        "en": "Today's sign-ups are all taken. We have saved your request and will send your code here soon.",
+        "hi": "आज के सभी साइन-अप भर गए हैं। आपकी रिक्वेस्ट सेव है, आपका कोड जल्दी यहीं भेजेंगे।",
+        "mr": "आजचे सगळे साइन-अप भरले आहेत. तुमची विनंती सेव्ह आहे, तुमचा कोड लवकरच इथे पाठवू.",
     },
     "blocked": {
-        "en": "This number cannot start a trial. Please reply here if you think this is a mistake.",
-        "hi": "इस नंबर से ट्रायल शुरू नहीं हो सकता। अगर यह गलती है तो यहीं जवाब दें।",
-        "mr": "या नंबरवरून ट्रायल सुरू होऊ शकत नाही. ही चूक वाटत असेल तर इथेच उत्तर द्या.",
+        "en": "This number cannot sign up. Please reply here if you think this is a mistake.",
+        "hi": "इस नंबर से साइन-अप नहीं हो सकता। अगर यह गलती है तो यहीं जवाब दें।",
+        "mr": "या नंबरवरून साइन-अप होऊ शकत नाही. ही चूक वाटत असेल तर इथेच उत्तर द्या.",
     },
 }
 

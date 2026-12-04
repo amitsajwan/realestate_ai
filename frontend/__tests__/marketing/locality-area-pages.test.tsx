@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 
 // The area page reads listings, projects and the MahaRERA area stats from the API: replaced here.
 const mockFetch = jest.fn()
@@ -9,6 +9,7 @@ jest.mock('@/lib/site/api', () => ({
   getCatalog: (locality?: string) => mockCatalog(locality),
   getLocalityListings: (locality: string) => mockListings(locality),
   fixturesForced: () => false,
+  KEEP_S: 86400,
   serverApiBase: () => 'http://api',
 }))
 // the area's lists (seo facets) come from their own endpoint, retried on failure: none here
@@ -57,11 +58,11 @@ beforeEach(() => {
 })
 
 describe('area stats from MahaRERA', () => {
-  it('reads the stats for the slug, revalidated like the other public data', async () => {
+  it('reads the stats for the slug, kept a day like the page, remade by the rebuild loop on a change', async () => {
     respond(200, STATS)
     const s = await getAreaStats('wagholi')
     expect(mockFetch.mock.calls[0][0]).toBe('http://api/api/v1/public/areas/wagholi/stats')
-    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 30 } })
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 86400 } })
     expect(s?.projects).toBe(41)
     expect(s?.completing.map((c) => c.year)).toEqual([2026, 2027])
     expect(s?.recent[1].url).toBeNull() // only MahaRERA links are shown as links
@@ -110,14 +111,14 @@ describe('the "In the MahaRERA records" section', () => {
     const stats = cleanAreaStats(STATS, 'wagholi')!
     const links = recordLinks(stats.area,
       [{ key: 'wagholi', slug: 'wagholi', name: 'Wagholi', zone: 'East', projects: 41, indexable: 40 }],
-      [{ key: 'w27', path: '/projects/area/wagholi/possession-2027', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2027,
+      [{ key: 'w27', path: '/pune/wagholi/possession-2027', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2027,
         builder: null, label: '', count: 11, indexable: true, page_updated: null },
-       { key: 'k26', path: '/projects/area/kharadi/possession-2026', place: 'kharadi', place_slug: 'kharadi', intent: 'all', possession: 2026,
+       { key: 'k26', path: '/pune/kharadi/possession-2026', place: 'kharadi', place_slug: 'kharadi', intent: 'all', possession: 2026,
         builder: null, label: '', count: 4, indexable: true, page_updated: null }])
     render(<AreaRecords name="Wagholi" stats={stats} links={links} />)
     const s = screen.getByRole('region', { name: 'In the MahaRERA records' })
-    expect(within(s).getByRole('link', { name: 'See the projects in Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi')
-    expect(within(s).getByRole('link', { name: 'Projects in Wagholi with completion filed for 2027' })).toHaveAttribute('href', '/projects/area/wagholi/possession-2027')
+    expect(within(s).getByRole('link', { name: 'See the projects in Wagholi' })).toHaveAttribute('href', '/pune/wagholi')
+    expect(within(s).getByRole('link', { name: 'Projects in Wagholi with completion filed for 2027' })).toHaveAttribute('href', '/pune/wagholi/possession-2027')
     expect(within(s).queryByRole('link', { name: /filed for 2026/ })).toBeNull()   // another area's 2026 list is not Wagholi's
     expect(recordLinks(stats.area, [], [])).toEqual({ all: null, years: {} })
   })
@@ -139,6 +140,15 @@ describe('area pages', () => {
     render(await LocalityPage({ params: Promise.resolve({ slug: 'wagholi' }) }))
     expect(screen.getByRole('region', { name: 'In the MahaRERA records' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Tell us what you are looking for' })).toHaveAttribute('href', '/enquire?src=locality_wagholi')
+  })
+
+  it("shows the east Pune corridor on east Pune's guides only (it left the home page 2026-11-21)", async () => {
+    respond(200, STATS)
+    render(await LocalityPage({ params: Promise.resolve({ slug: 'wagholi' }) }))
+    expect(within(screen.getByTestId('area-corridor')).getByRole('heading', { name: 'What is coming to east Pune' })).toBeInTheDocument()
+    cleanup()
+    render(await LocalityPage({ params: Promise.resolve({ slug: 'baner' }) }))
+    expect(screen.queryByTestId('area-corridor')).toBeNull()
   })
 
   it('still renders the page, without the section, when the stats call fails', async () => {
@@ -176,7 +186,7 @@ describe('area pages', () => {
 
   it('sends a place with no guide or listing but MahaRERA projects to its project list', async () => {
     mockPlaces.mockResolvedValue([{ key: 'wanowrie', slug: 'wanowrie', name: 'Wanowrie' }])
-    await expect(LocalityPage({ params: Promise.resolve({ slug: 'wanowrie' }) })).rejects.toThrow('REDIRECT /projects/area/wanowrie')
+    await expect(LocalityPage({ params: Promise.resolve({ slug: 'wanowrie' }) })).rejects.toThrow('REDIRECT /pune/wanowrie')
   })
 
   it('groups the index into affordable homes and the IT corridor', () => {
@@ -184,7 +194,7 @@ describe('area pages', () => {
     const affordable = screen.getByRole('region', { name: 'Affordable homes' })
     const it = screen.getByRole('region', { name: 'IT corridor' })
     expect(within(affordable).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
-      ['/localities/upper-kharadi', '/localities/wagholi', '/localities/lohegaon', '/localities/keshav-nagar'])
+      ['/guides/upper-kharadi', '/localities/wagholi', '/localities/lohegaon', '/localities/keshav-nagar'])
     expect(within(it).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
       ['/localities/kharadi', '/localities/hinjawadi', '/localities/wakad', '/localities/baner'])
   })

@@ -18,6 +18,22 @@
 			lb_try_interval 500ms
 		}
 	}
+	# Crawlers walking /projects?compare=a,b,c try endless combinations, and each one renders the whole project register:
+	# on 2026-11-29 a handful at a time held the site's CPU at 100% and every page timed out. Compare views are for
+	# people, and these crawlers pose as browsers and send our own pages as Referer, so a compare view is served only to
+	# the site's own app (a click inside it fetches with the RSC header); anything else gets a short 403 before it
+	# reaches the site. Until the page stops reading the whole register per view, a pasted compare link is refused too.
+	@crawler_compare {
+		expression ({http.request.uri.query}.contains('compare=') || {http.request.uri.path}.startsWith('/compare')) && {http.request.header.RSC} != '1'
+	}
+	handle @crawler_compare {
+		respond "Compare views are not for crawlers." 403
+	}
+	# The site's internal endpoints (frontend app/internal/*: remaking kept pages) are for the deploy and the backend's
+	# page_rebuild loop, which call the container directly; from outside they are not there. A remake costs a render.
+	handle /internal/* {
+		respond 404
+	}
 	handle {
 		reverse_proxy frontend:3000 {
 			lb_try_duration 30s

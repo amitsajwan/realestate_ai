@@ -28,15 +28,16 @@ from app.platform.leases import run_as_leader
 LoopTable = Dict[str, Callable[[], Awaitable[Any]]]
 ALL_LOOP_NAMES = (
     "engage", "newsroom", "calendar", "calendar_reels", "listing_reels", "marketing_runs", "project_enrich", "insights",
-    "answer_gaps", "inbound_messages", "token_cleanup", "radar", "seo", "communities", "knowledge_index", "lead_followups",
+    "answer_gaps", "inbound_messages", "token_cleanup", "radar", "seo", "page_rebuild", "communities", "knowledge_index", "lead_followups",
     "system_watch",
     "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "whatsapp_alerts",
-    "listing_daily",
+    "listing_daily", "neighbourhood", "price_sheets",
 )   # render_dispatch is not among them: only the `dispatch` role starts it (it calls Cloud Run; development has none)
 ROLE_LOOPS = {
     "conversations": ("engage", "answer_gaps", "inbound_messages", "lead_followups", "system_watch", "whatsapp_alerts"),
-    "newsroom": ("newsroom", "seo", "communities", "project_enrich", "radar", "insights", "calendar", "token_cleanup",
-                 "knowledge_index", "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "listing_daily"),
+    "newsroom": ("newsroom", "seo", "page_rebuild", "communities", "project_enrich", "radar", "insights", "calendar", "token_cleanup",
+                 "knowledge_index", "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "listing_daily",
+                 "neighbourhood", "price_sheets"),
     "media": ("calendar_reels", "listing_reels", "marketing_runs"),
     # on the VM in place of media once reels are drawn by the Cloud Run Job (reels.render_job): it only starts that job
     "dispatch": ("render_dispatch",),
@@ -49,6 +50,7 @@ def loops() -> LoopTable:
     from app.modules.admin.watch import loop_with as system_watch_loop
     from app.modules.areastats.enrich import loop as enrich_loop
     from app.modules.areastats.picturesloop import loop as area_pictures_loop
+    from app.modules.areastats.sheets import loop as price_sheets_loop
     from app.modules.calendar.runner import loop as calendar_loop
     from app.modules.calendar.runner import render_loop as calendar_reels_loop
     from app.modules.engage.runner import loop as engage_loop
@@ -66,20 +68,22 @@ def loops() -> LoopTable:
     from app.modules.reels.listing_reel import loop as reels_loop
     from app.modules.communities.runner import loop as communities_loop
     from app.modules.seo.runner import loop as seo_loop
+    from app.modules.seo.rebuild import loop as page_rebuild_loop
     from app.modules.reels.render_job import dispatch_loop
     from app.modules.tracking.jobs import loop as geoip_loop
     from app.modules.press import loop as press_loop
     from app.modules.areaphotos.runner import loop as area_photo_scout_loop
+    from app.modules.neighbourhood.runner import loop as neighbourhood_loop
     return {"engage": engage_loop, "newsroom": newsroom_loop, "calendar": calendar_loop,
             "calendar_reels": calendar_reels_loop, "listing_reels": reels_loop,
             "marketing_runs": marketing_loop, "project_enrich": enrich_loop, "insights": insights_loop,
             "answer_gaps": gaps_loop, "inbound_messages": inbound_loop, "token_cleanup": token_cleanup_loop,
-            "radar": radar_loop, "seo": seo_loop,
+            "radar": radar_loop, "seo": seo_loop, "page_rebuild": page_rebuild_loop,
             "communities": communities_loop, "knowledge_index": knowledge_index_loop, "render_dispatch": dispatch_loop,
             "lead_followups": lead_followups_loop, "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
-            "press": press_loop, "area_pictures": area_pictures_loop,
+            "press": press_loop, "area_pictures": area_pictures_loop, "price_sheets": price_sheets_loop,
             "area_photo_scout": area_photo_scout_loop, "whatsapp_alerts": whatsapp_alerts_loop,
-            "listing_daily": listing_daily_loop,
+            "listing_daily": listing_daily_loop, "neighbourhood": neighbourhood_loop,
             # in the conversations worker, apart from the newsroom loops it watches; given this table's intervals
             "system_watch": system_watch_loop(deployed_intervals)}
 
@@ -147,6 +151,8 @@ def expected_intervals() -> Dict[str, Optional[float]]:
     from app.modules.areastats.enrich import load as enrich_cfg
     from app.modules.areastats.picturesloop import POLL_SECONDS as AREA_PICTURES_INTERVAL_S
     from app.modules.areastats.picturesloop import enabled as area_pictures_on
+    from app.modules.areastats.sheets import POLL_SECONDS as PRICE_SHEETS_INTERVAL_S
+    from app.modules.areastats.sheets import enabled as price_sheets_on
     from app.modules.calendar.config import load as calendar_cfg
     from app.modules.calendar.runner import PRERENDER_INTERVAL_S
     from app.modules.engage.config import load as engage_cfg
@@ -169,6 +175,8 @@ def expected_intervals() -> Dict[str, Optional[float]]:
     from app.modules.communities.runner import enabled as communities_on
     from app.modules.seo.runner import INTERVAL_S as SEO_INTERVAL_S
     from app.modules.seo.runner import enabled as seo_on
+    from app.modules.seo.rebuild import INTERVAL_S as PAGE_REBUILD_INTERVAL_S
+    from app.modules.seo.rebuild import enabled as page_rebuild_on
     from app.modules.reels.render_job import DISPATCH_EVERY_S
     from app.modules.tracking.jobs import INTERVAL_S as GEOIP_INTERVAL_S
     from app.modules.tracking.jobs import enabled as geoip_on
@@ -176,6 +184,8 @@ def expected_intervals() -> Dict[str, Optional[float]]:
     from app.modules.press.runner import enabled as press_on
     from app.modules.areaphotos.config import load as photo_scout_cfg
     from app.modules.areaphotos.runner import INTERVAL_S as PHOTO_SCOUT_INTERVAL_S
+    from app.modules.neighbourhood.config import load as neighbourhood_cfg
+    from app.modules.neighbourhood.runner import INTERVAL_S as NEIGHBOURHOOD_INTERVAL_S
     e, n, c = engage_cfg(), newsroom_cfg(), calendar_cfg()
     return {
         "engage": float(e.interval_s) if (e.enabled and e.page_id and e.page_token) else None,  # as engage/runner.py
@@ -191,6 +201,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
         "token_cleanup": float(TOKEN_CLEANUP_INTERVAL_S),
         "radar": float(radar_cfg().interval_s) if radar_cfg().enabled else None,  # RADAR_ENABLED
         "seo": float(SEO_INTERVAL_S) if seo_on() else None,  # INDEXNOW_KEY or GSC_SA_KEY_B64
+        "page_rebuild": float(PAGE_REBUILD_INTERVAL_S) if page_rebuild_on() else None,  # an https PUBLIC_SITE_URL; PAGE_REBUILD=off
         "communities": float(COMMUNITIES_POLL_S) if communities_on() else None,  # COMMUNITY_ARTICLES_ENABLED
         "knowledge_index": float(KNOWLEDGE_INDEX_INTERVAL_S) if knowledge_index_on() else None,  # QDRANT_URL + EMBEDDER_URL
         "render_dispatch": float(DISPATCH_EVERY_S),  # always on where the dispatch role runs
@@ -202,6 +213,8 @@ def expected_intervals() -> Dict[str, Optional[float]]:
         "press": float(PRESS_INTERVAL_S) if press_on() else None,  # PRESS_AGENT (the monthly press story and pitch drafts)
         "area_pictures": float(AREA_PICTURES_INTERVAL_S) if area_pictures_on() else None,  # AREA_FROM_ABOVE + Copernicus creds
         "area_photo_scout": float(PHOTO_SCOUT_INTERVAL_S) if photo_scout_cfg().enabled else None,  # AREA_PHOTO_SCOUT
+        "neighbourhood": float(NEIGHBOURHOOD_INTERVAL_S) if neighbourhood_cfg().enabled else None,  # NEIGHBOURHOOD_ENABLED
+        "price_sheets": float(PRICE_SHEETS_INTERVAL_S) if price_sheets_on() else None,  # PRICE_SHEETS (on by default)
         "system_watch": float(SYSTEM_WATCH_INTERVAL_S),  # always on: tells the owner when any loop here stops
     }
 

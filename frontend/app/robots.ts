@@ -10,10 +10,15 @@ export const PRIVATE_PATHS = [
   '/dashboard', '/onboarding', '/profile', '/properties', '/analytics', '/social-publishing',
 ]
 
+/** Views made of other pages, in more combinations than a crawler could ever finish: a compare list of any 2-3 of ~1,900 projects.
+ *  On 2026-11-29 crawlers walking them held the site's CPU at 100% until every page timed out; each project they show has its own
+ *  page, open to every crawler. Caddy turns away the crawlers that ignore this (deploy/gcp/Caddyfile). */
+export const CRAWL_TRAPS = ['/*?*compare=', '/compare']
+
 export default function robots(): MetadataRoute.Robots {
   const base = getMarketingConfig().siteUrl
   return {
-    rules: [{ userAgent: '*', allow: '/', disallow: PRIVATE_PATHS }],
+    rules: [{ userAgent: '*', allow: '/', disallow: [...PRIVATE_PATHS, ...CRAWL_TRAPS] }],
     sitemap: [`${base}/sitemap.xml`, `${base}/news-sitemap.xml`, `${base}/video-sitemap.xml`],
   }
 }

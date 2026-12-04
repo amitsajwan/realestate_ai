@@ -7,6 +7,7 @@ import { displayName } from './theme'
 import { formatDay } from './projects'
 import type { AgentProfile, CatalogProject, PublicListing, PublicProject } from './types'
 import { earliestPossession, webFact, type WebFacts } from './webfacts'
+import { projectPath } from '@/lib/site/paths'
 
 export function firstImage(l: PublicListing): string | undefined {
   const imgs = (l.media || []).filter((m) => m.kind === 'image').sort((a, b) => a.order - b.order)
@@ -173,7 +174,7 @@ export function catalogProjectMetadata(p: CatalogProject, priceText: string, web
     'MahaRERA ' + p.rera_no,
   ].filter(Boolean).join('. '))
   const image = p.media.find((m) => m.kind === 'image' && !m.slide)?.url
-  return build(title, description, '/projects/' + p.slug, image ? absolute(image) : undefined)
+  return build(title, description, projectPath(p), image ? absolute(image) : undefined)
 }
 
 const absolute = (u: string): string => (/^https?:/.test(u) ? u : siteOrigin() + u)

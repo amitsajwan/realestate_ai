@@ -22,7 +22,7 @@ def plan_png(shade: int) -> bytes:
 async def test_plan_pictures_of_pages_about_the_project_are_kept_as_web_sources(tmp_path, monkeypatch):
     doc = {"_id": "P52100000001", "regno": "P52100000001", "name": "SUN EMERALD", "pune_place": "kharadi", "promoter": "Sun"}
 
-    async def results(store, d, name, search, now):
+    async def results(store, d, name, search, now, fetch=None):
         return [{"link": "https://housiey.com/projects/sun-emerald"}, {"link": "https://other.example/x"}]
     monkeypatch.setattr(webfacts, "results_for", results)
     monkeypatch.setattr(webfacts, "sources_for", lambda d, r, n, limit=0: [

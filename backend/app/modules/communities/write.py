@@ -25,6 +25,7 @@ from app.modules.newsroom.store import Store
 from app.modules.propertyfacts.place import GetJson
 from app.modules.propertyfacts.surroundings import CATEGORIES, OVERPASS, from_local, from_overpass
 from app.modules.propertyfacts.surroundings import query as nearby_query
+from app.core import paths
 
 from .discover import COLLECTION, area_of, projects_named
 
@@ -101,7 +102,7 @@ def facts_for(doc: dict, nearby: dict, named: List[dict], stats: Optional[dict])
     for p in named[:MAX_PROJECTS]:
         projects.append({"name": p.get("name"), "regno": p.get("regno") or p.get("_id"), "promoter": p.get("promoter"),
                          "completion": str(p.get("completion_now") or "")[:10] or None,
-                         "page": f"/projects/{p['page_slug']}" if p.get("page_slug") else None})
+                         "page": paths.project_path(p) if p.get("page_slug") else None})
     return "\n".join(ask_lines), {"nearby": near, "projects": projects, "area_projects": (stats or {}).get("projects") or 0,
                                   "as_of": (stats or {}).get("as_of")}
 

@@ -25,9 +25,21 @@ COUNTS = {"towers": "towers", "homes_total": "units_total"}
 FLOORS_LOW = 0.8
 
 
+TAXES = 0.12         # GST 5% (a home being built) + stamp duty 7%: what a before-taxes price lacks against an all-inclusive one
+ALL_IN_RATE = 1 + TAXES   # a before-taxes rate on the all-inclusive footing; registration is too small per sq ft
+
+
+def all_in(inr: int, included: bool) -> int:
+    """A price on the all-inclusive footing: as it is when the site says so, else with GST, stamp duty and registration added
+    (frontend lib/site/allin.ts, at the building rate). Anything that compares projects by price uses this one footing: since
+    2026-11-30 most read prices are all-inclusive, and a before-taxes price beside them looked 12% cheaper than it is."""
+    return inr if included else int(round(inr * (1 + TAXES) + min(0.01 * inr, 30_000)))
+
+
 def rate_of(shown: Optional[dict]) -> Optional[float]:
-    """One project's ₹ per sq ft: the median of its published sizes that state one (prices.public rows' per_sqft)."""
-    rates = [r["per_sqft"] for r in (shown or {}).get("rows") or [] if r.get("per_sqft")]
+    """One project's ₹ per sq ft, all inclusive: the median of its published sizes that state one (prices.public rows'
+    per_sqft), a before-taxes rate raised by the taxes, so an area's rate sets projects side by side on one footing."""
+    rates = [r["per_sqft"] * (1 if r.get("all_in") else ALL_IN_RATE) for r in (shown or {}).get("rows") or [] if r.get("per_sqft")]
     return median(rates) if rates else None
 
 
@@ -163,3 +175,15 @@ def sizes_label(shown: Optional[dict]) -> Optional[str]:
 def price_from(shown: Optional[dict]) -> Optional[int]:
     rows = (shown or {}).get("rows") or []
     return min(r["from_inr"] for r in rows) if rows else None
+
+
+def card_price(shown: Optional[dict]) -> dict:
+    """A list card's price fields from a project's published rows: {price_from, price_all_in, price_cmp}. `price_from` is the
+    lowest price as quoted (what the card shows), `price_all_in` whether that price is all-inclusive, `price_cmp` the lowest on
+    the all-inclusive footing (what "starts ₹20 L lower" compares, 2026-11-30); None for each when there is no price."""
+    rows = (shown or {}).get("rows") or []
+    if not rows:
+        return {"price_from": None, "price_all_in": None, "price_cmp": None}
+    low = min(rows, key=lambda r: r["from_inr"])
+    return {"price_from": low["from_inr"], "price_all_in": bool(low.get("all_in")),
+            "price_cmp": min(all_in(r["from_inr"], bool(r.get("all_in"))) for r in rows)}

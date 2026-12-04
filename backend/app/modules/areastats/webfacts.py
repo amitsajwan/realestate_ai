@@ -5,11 +5,12 @@ For one project (a tower group is read once, on its primary record):
 1. sources: the Google results stored for the project (areastats.websearch, `web_search_results`); when there are none and a
    results provider is configured, ONE search "<name buyers use> <area> Pune" is made and stored. The builder's own site comes
    first (`official`: its domain is the builder's word, alone or with "group", "developers", ...; a microsite such as
-   "lodhacamelot.in" is not), then other sites whose result names the project, in Google's order: up to MAX_SOURCES pages that
-   answer, out of MAX_TRIES.
+   "lodhacamelot.in" is not by its address alone, but `confirm_own_site` takes it as the builder's once its page proves it), then
+   other sites whose result names the project, in Google's order: up to MAX_SOURCES pages that answer, out of MAX_TRIES.
 2. each page is read once (`read_page`: only what its robots.txt allows, SITE_GAP_S between reads of one site; a plain GET, size
-   and time capped) and cut to the lines that can hold a fact (`relevant`, over `fact_lines`: long blocks cut into sentences,
-   labels joined to their values, other projects' cards left out).
+   and time capped; a page drawn by script is read from its own scripts, `with_script`) and cut to the lines that can hold a
+   fact (`relevant`, over `fact_lines`: long blocks cut into sentences, labels joined to their values, other projects' cards
+   left out).
 3. ONE model call per page answers a fixed list of facts (KEYS), each with the sentence it came from.
 4. checks: the sentence must be on the page (`on_page`) and the value must be in that sentence. A fact is published when the
    builder's site says it, or when two sites agree (`agree`; numbers within 5%; a site copying the other's sentence is one source). Sites that disagree publish nothing and the
@@ -25,7 +26,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Dict, Iterator, List, Optional, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -168,9 +169,155 @@ async def read_page(url: str, transport: Optional[httpx.AsyncBaseTransport] = No
         if wait > 0:
             await asyncio.sleep(wait)
         try:
-            return await fetch_page(url, transport)
+            raw = await fetch_page(url, transport)
+            if raw and len(page_text(raw)) < SCRIPT_PAGE_CHARS:
+                raw = await with_script(url, raw, transport)
+            return raw
         finally:
             _last_read[site] = time.monotonic()
+
+
+# A site that draws itself by script sends a page with almost no words: abodes.thestrand.in, The Strand's own site, gave 63
+# characters while its script held the homes, sizes, price, amenities, MahaRERA number, pictures and brochure (2026-12-01).
+# Gemini's own URL reader could not open it either. What the script shows is added to the page as plain HTML (lines, <img>,
+# <a>), so every reader (facts, highlights, prices, pictures) reads it with the same checks as any page.
+SCRIPT_PAGE_CHARS = 400               # a page with fewer visible characters than this is taken to draw itself by script
+MAX_SCRIPTS = 2
+MAX_SCRIPT_BYTES = 5_000_000
+SCRIPT_TEXT_CHARS = 60_000
+SCRIPT_PICTURES = 40
+JS_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|`(?:[^`\\]|\\.)*`')
+JS_CODE = re.compile(r"[{}<>]|;\S|=>|===|!==|&&|\|\||\$\{|\bfunction\s*\(|\btypeof\s|\bvar\(|://")
+CSS_WORDS = {"flex", "grid", "block", "inline", "hidden", "relative", "absolute", "fixed", "sticky", "rounded", "border", "shadow",
+             "italic", "uppercase", "lowercase", "capitalize", "underline", "truncate", "container", "transition", "transform",
+             "group", "peer", "outline", "ring", "antialiased", "visible", "invisible", "static", "contents", "isolate"}
+SCRIPT_FILE = re.compile(r"\.(?:jpe?g|png|webp|avif|pdf)$", re.I)
+SCRIPT_PICTURE_SKIP = re.compile(r"logo|icon|favicon|qr|whatsapp|map\b|^map|play|award|arrow|sprite|placeholder|avatar|blog", re.I)
+ONE_WORD = re.compile(r"[A-Z][A-Za-z.&']+|P[RMPC]?\d{11,13}|₹?\s?[\d.,]+\s?(?i:cr|l|lakh|lakhs|crore|sq\.?\s?ft|km|m|acres?|%|ft)?\.?\*?")
+
+
+def script_words(js: str) -> Tuple[List[str], List[str]]:
+    """(lines, files) of a site's script: the string literals that read as words, in order, and the picture and PDF files it
+    names. Code, CSS class lists and single lowercase words are left out."""
+    lines: List[str] = []
+    files: List[str] = []
+    for m in JS_STRING.finditer(js or ""):
+        s = m.group(0)[1:-1].replace("\\/", "/").replace("\\n", " ").replace('\\"', '"').replace("\\'", "'")
+        s = re.sub(r"\\u([0-9a-fA-F]{4})", lambda x: chr(int(x.group(1), 16)), s).strip()
+        if len(s) < 300 and SCRIPT_FILE.search(s.split("?")[0]) and (" " not in s or s.startswith(("/", "./", "assets/"))):
+            files.append(s)
+            continue
+        if len(s) < 2 or not re.search(r"[A-Za-z0-9]", s) or JS_CODE.search(s):
+            continue
+        words = s.split()
+        if len(words) == 1:
+            if ONE_WORD.fullmatch(s):
+                lines.append(s)
+            continue
+        if sum(1 for w in words if "-" in w or ":" in w or "[" in w or w.lower() in CSS_WORDS) > len(words) / 2:
+            continue
+        lines.append(" ".join(words))
+    lines = articles_last(list(dict.fromkeys(lines)))
+    out, size = [], 0
+    for ln in lines:
+        size += len(ln) + 1
+        if size > SCRIPT_TEXT_CHARS:
+            break
+        out.append(ln)
+    return out, list(dict.fromkeys(files))
+
+
+ARTICLE_LINE = 150                    # a paragraph this long or longer ...
+ARTICLE_GAP = 2                       # ... with at most this many short lines (headings) between two of them ...
+ARTICLE_RUN = 4                       # ... this many or more is an article (the site's blog), not the project's own page
+
+
+def articles_last(lines: List[str]) -> List[str]:
+    """`lines` with the site's articles moved to the end: a script holds every page of the site, and The Strand's six blog posts
+    (4 to 40 paragraphs each, headings between) came before its home page (at most 2 in a row) and filled what the readers send to
+    the model, leaving out the homes and the amenities."""
+    longs = [i for i, ln in enumerate(lines) if len(ln) >= ARTICLE_LINE]
+    article = set()
+    run: List[int] = []
+    for i in longs + [None]:
+        if run and (i is None or i - run[-1] - 1 > ARTICLE_GAP):
+            if len(run) >= ARTICLE_RUN:
+                article.update(range(run[0], run[-1] + 1))
+            run = []
+        if i is not None:
+            run.append(i)
+    return [ln for i, ln in enumerate(lines) if i not in article] + [ln for i, ln in enumerate(lines) if i in article]
+
+
+def _file_words(path: str) -> str:
+    """A file's name as words, without the build's hash: "/assets/TheStrandAbodes-LivingROom-DQdslH2s.webp" -> "TheStrandAbodes
+    LivingROom"."""
+    stem = path.split("?")[0].rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    stem = re.sub(r"-[A-Za-z0-9_-]{8}$", "", stem)   # Vite's hash can hold a dash: "1d-R4-GSPBz"
+    return " ".join(w for w in re.split(r"[-_\s]+", stem) if w)
+
+
+def script_html(lines: List[str], files: List[str]) -> str:
+    """The script's words and files as HTML a reader takes like any page: named pictures first (a render called "Pool" or
+    "Lobby" before a gallery's "1a"), maps, logos and icons left out, PDFs as links."""
+    pics = [f for f in files if not f.lower().split("?")[0].endswith(".pdf") and not SCRIPT_PICTURE_SKIP.search(_file_words(f))]
+    pics.sort(key=lambda f: 0 if re.search(r"[A-Za-z]{4}", _file_words(f)) else 1)
+    pdfs = [f for f in files if f.lower().split("?")[0].endswith(".pdf")]
+    parts = ['<div data-from="script">']
+    parts += [f"<p>{html.escape(ln)}</p>" for ln in lines]
+    parts += [f'<img src="{html.escape(f)}" alt="{html.escape(_file_words(f))}">' for f in pics[:SCRIPT_PICTURES]]
+    parts += [f'<a href="{html.escape(f)}" title="{html.escape(_file_words(f))}">{html.escape(_file_words(f))}</a>' for f in pdfs]
+    parts.append("</div>")
+    return "\n".join(parts)
+
+
+def own_scripts(url: str, raw: str) -> List[str]:
+    """The page's script files on its own site (a CDN of another name is not read)."""
+    out: List[str] = []
+    for m in re.finditer(r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", raw or "", re.I):
+        u = urljoin(url, html.unescape(m.group(1)))
+        if u.startswith("http") and same_owner(url, u) and u not in out:
+            out.append(u)
+    return out[:MAX_SCRIPTS]
+
+
+async def fetch_script(url: str, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[str]:
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=True, transport=transport, headers={"User-Agent": UA}) as c:
+            async with c.stream("GET", url) as r:
+                if r.status_code != 200 or not same_owner(url, str(r.url)):
+                    return None
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > MAX_SCRIPT_BYTES:
+                        return None
+                return body.decode(r.charset_encoding or "utf-8", errors="replace")
+    except Exception as e:
+        log.info("webfacts: script %s not read (%s)", url, type(e).__name__)
+        return None
+
+
+async def with_script(url: str, raw: str, transport: Optional[httpx.AsyncBaseTransport] = None) -> str:
+    """`raw` with what its own scripts show added before </body>; `raw` unchanged when they show nothing. Called under the
+    site's lock, so each script read keeps SITE_GAP_S from the last read of the site."""
+    lines: List[str] = []
+    files: List[str] = []
+    for src in own_scripts(url, raw):
+        if not await robots_allow(src, transport):
+            continue
+        await asyncio.sleep(SITE_GAP_S)
+        js = await fetch_script(src, transport)
+        if js:
+            got, named = script_words(js)
+            lines += got
+            files += named
+    if not lines and not files:
+        return raw
+    added = script_html(list(dict.fromkeys(lines)), list(dict.fromkeys(files)))
+    log.info("webfacts: %s draws itself by script: %d lines and %d files read from it", url, len(lines), len(files))
+    at = raw.lower().rfind("</body>")
+    return raw[:at] + added + raw[at:] if at >= 0 else raw + added
 
 
 def memo(fetch: Fetch) -> Fetch:
@@ -305,6 +452,13 @@ def official(link: str, builder_word) -> bool:
     return False
 
 
+def project_page(url: str, name: str) -> bool:
+    """The builder's page for this project, not its home page or a list: the address's path names the project."""
+    path = re.sub(r"[^a-z0-9]", "", urlsplit(url).path.lower())
+    words = project_words(name)
+    return bool(words) and all(w in path for w in words[:2])
+
+
 def builder_word(promoter: str) -> str:
     words = re.findall(r"[A-Za-z0-9]+", promoter or "")
     return words[0].lower() if words else ""
@@ -316,16 +470,67 @@ def whole_name(company: str) -> str:
     return "".join(words) if len(words) >= 2 else ""
 
 
-def builder_words(doc: dict) -> tuple:
+# words a Google result title puts before a project's name that are never a builder's brand
+NOT_A_BRAND = COMPANY_WORDS | set(
+    "a about acre acres apartment apartments at bhk brochure buy by commercial cr crore details east floor flat flats for from home "
+    "homes in info is launch launched lakh luxury maharera move near new north of office offices on ongoing onwards plan plans plot "
+    "plots possession premium price prices project projects pune ready rent resale residential review reviews rera sale shops south "
+    "sq ft status the to upcoming villa villas west what where with".split())
+TITLE_BRAND_MIN = 2                   # result titles that must print a brand before it counts
+
+
+def title_brands(results: List[dict], names: List[str]) -> tuple:
+    """The brand property sites print beside the project's name, run together: "Suma Shilp Vraja Vilas Tower" and "Vraja Vilas
+    Tower by Suma Shilp Ltd" give "sumashilp". MahaRERA files many projects under a company formed for one project (Vraja Vilas
+    Tower: Supra Home Private Limited), so the promoter's name never reached sumashilp.com, the builder's site with its floor plans
+    (2026-12-04). A brand counts when TITLE_BRAND_MIN titles print it; a site taken as the builder's only by it is checked on
+    its page (`confirm_own_site`)."""
+    firsts = {project_words(n)[0] for n in names if project_words(n)}
+    seen: Dict[str, set] = {}
+    for i, r in enumerate(results):
+        toks = re.findall(r"[a-z0-9]+", str(r.get("title") or "").lower())
+        found = set()
+        for at, t in enumerate(toks):
+            if t not in firsts:
+                continue
+            for k in (1, 2):
+                before = toks[max(0, at - k):at]
+                if len(before) == k and not any(b in NOT_A_BRAND or b.isdigit() for b in before):
+                    found.add("".join(before))
+        by = re.search(r"\bby\s+((?:[a-z0-9]+\s*){1,3})", " ".join(toks))
+        if by:
+            words = [b for b in by.group(1).split() if b not in NOT_A_BRAND and not b.isdigit()]
+            found.update("".join(words[:k]) for k in range(1, len(words) + 1))
+        for b in found:
+            if len(b) >= 4:
+                seen.setdefault(b, set()).add(i)
+    return tuple(b for b, where in seen.items() if len(where) >= TITLE_BRAND_MIN)
+
+
+def project_words(name: str) -> List[str]:
+    """The words of a project's name an address or a title must carry (`project_page`)."""
+    skip = {"the", "by", "and", "of", "at", "in", "pune", "phase", "project", "tower", "wing", "building"}
+    return [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in skip and not w.isdigit() and len(w) >= 3]
+
+
+def builder_words(doc: dict, results: Optional[List[dict]] = None) -> tuple:
     """What the builder's own domain may be called: the first word and the whole name of the promoter and, when the project is
     sold under a brand (areastats.brands), of the brand, with the brand's sites checked by hand. MahaRERA often files a project
     under a company formed for it (Godrej Ivara: Manjari Housing Projects LLP), whose word is not the builder's site, and a first
-    word alone never reached koltepatil.com or katemozzeassociates.com."""
+    word alone never reached koltepatil.com or katemozzeassociates.com. With the project's Google results, also the brand their
+    titles print (`title_brands`)."""
     b, promoter = brands.of(doc), doc.get("promoter") or ""
     found = [builder_word(promoter), whole_name(promoter)]
     if b:
         found += [builder_word(b.name), whole_name(b.name), *brands.SITES.get(b.slug, ())]
+    if results:
+        found += title_brands(results, project_names(doc))
     return tuple(dict.fromkeys(w for w in found if w))
+
+
+def project_names(doc: dict) -> List[str]:
+    """The names a builder's page may give the project: MahaRERA's as buyers write it and the whole project's."""
+    return [n for n in dict.fromkeys([pages.names(doc)[0], pages.family_name(doc)]) if n]
 
 
 def prints_regno(doc: dict, text: str) -> bool:
@@ -342,10 +547,36 @@ def marketer_page(text: str) -> bool:
     return MARKETER_WORDS.search(text or "") is not None
 
 
+AGENT_NO = re.compile(r"\bA\d{11,12}\b")   # a MahaRERA agent's registration (A51700000043): an agent's page must print it
+OWN_NAME_CHARS = 6
+
+
+def confirm_own_site(doc: dict, src: dict, text: str) -> dict:
+    """`src` marked as the builder's own (official) when its page proves it: a project's own site under the project's name
+    (abodes.thestrand.in for The Strand, by SSPL Landmarks LLP), which `official` cannot know from the address. Its address
+    carries the project's name, the page prints this project's MahaRERA number, and it prints no agent's registration and does
+    not call itself a marketer's: an agent must print their number on an advert, a builder does not. Changed in place, as the
+    readers' sources and the pictures step share one list. A site taken as the builder's only by the brand result titles print
+    (`by_title`) stays so only when its page does not show an agent's registration or call itself a marketer's."""
+    if src.pop("by_title", False) and (marketer_page(text) or AGENT_NO.search(text or "")):
+        src["official"] = False
+        return src
+    if src.get("official") or not doc or not websearch.marketer(src["url"]) or src["site"].endswith(SKIP_SITES):
+        return src
+    host = re.sub(r"[^a-z0-9]", "", urlsplit(src["url"]).netloc.lower())
+    marketed, aliases = pages.names(doc)
+    keys = (re.sub(r"[^a-z0-9]", "", n.lower()) for n in [marketed, *aliases, pages.family_name(doc)])
+    named = any(len(k) >= OWN_NAME_CHARS and k in host for k in keys)
+    if named and prints_regno(doc, text) and not marketer_page(text) and not AGENT_NO.search(text or ""):
+        src["official"] = True
+        src["own_site"] = True
+    return src
+
+
 def pick_sources(results: List[dict], name: str, word, limit: int = MAX_SOURCES) -> List[dict]:
     """[{url, site, official}]: the builder's own site first, then other sites whose result names the project; one per site."""
     organic = sorted((r for r in results if r.get("type", "organic") == "organic" and r.get("link")),
-                     key=lambda r: int(r.get("position") or 99))
+                     key=lambda r: 99 if r.get("position") is None else int(r["position"]))   # 0: the builder's page (`builder_page`)
     out, seen = [], set()
     for want_official in (True, False):
         for r in organic:
@@ -366,7 +597,11 @@ def sources_for(doc: dict, results: List[dict], name: str, limit: int = MAX_SOUR
     pinned = [{"url": u, "site": websearch.site(u), "official": True, "pinned": True} for u in doc.get("builder_pages") or []
               if isinstance(u, str) and u.startswith("http")]
     seen = {p["site"] for p in pinned}
-    rest = [r for r in pick_sources(results, name, builder_words(doc), limit=limit) if r["site"] not in seen]
+    own = builder_words(doc)
+    rest = [r for r in pick_sources(results, name, builder_words(doc, results), limit=limit) if r["site"] not in seen]
+    for r in rest:
+        if r["official"] and not official(r["url"], own):
+            r["by_title"] = True
     return (pinned + rest)[:max(limit, len(pinned))]
 
 
@@ -427,6 +662,7 @@ async def read_source(llm, src: dict, name: str, fetch: Fetch, doc: Optional[dic
     if not raw:
         return [], "page not read"
     text = page_text(raw)
+    confirm_own_site(doc or {}, src, text)
     ok, why = about_whole_project(doc, name, text, src) if doc else about_project({}, name, text, src)
     if not ok:
         return [], why
@@ -579,19 +815,79 @@ async def regno_results(store, doc: dict, search: Optional[websearch.Search], no
             if low in " ".join(str(r.get(k) or "") for k in ("title", "snippet", "link")).lower()]
 
 
-async def results_for(store, doc: dict, name: str, search: Optional[websearch.Search], now: datetime) -> List[dict]:
+async def results_for(store, doc: dict, name: str, search: Optional[websearch.Search], now: datetime,
+                      fetch: Optional[Fetch] = None) -> List[dict]:
     """The Google results for this project: those for its MahaRERA number first, then the stored ones (newest search first)
     from searches made under the name buyers use (a search under MahaRERA's legal name, "Kharadi New Project - Tower 1", finds
-    other pages); one new search when there are none."""
+    other pages); one new search when there are none. With `fetch`, the builder's page for the project goes first when the
+    builder's site was found only at another of its pages (`builder_page`)."""
     found = await regno_results(store, doc, search, now) + await named_results(store, doc, name, search, now)
-    return await builder_results(store, doc, name, search, now, found) + found
+    found = await builder_results(store, doc, name, search, now, found) + found
+    return (await builder_page(store, doc, found, now, fetch) if fetch else []) + found
+
+
+HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"'#\s]+)""", re.I)
+
+
+def _same_site(url: str, host: str) -> bool:
+    h = websearch.site(url)
+    return bool(host) and (h == host or h.endswith("." + host))
+
+
+def project_link(raw: str, base: str, names: List[str]) -> Optional[str]:
+    """The link on a builder's page to the project's own page (its address names the project, `project_page`), on the same site;
+    the shortest address when several do (the project, not its gallery)."""
+    host = websearch.site(base)
+    links = {urljoin(base, h) for h in HREF.findall(raw or "")}
+    hits = [u for u in links if u.startswith("http") and _same_site(u, host) and any(project_page(u, n) for n in names)]
+    return min(hits, key=lambda u: (urlsplit(u).path.rstrip("/").count("/"), len(u))) if hits else None
+
+
+async def builder_page(store, doc: dict, results: List[dict], now: datetime, fetch: Fetch) -> List[dict]:
+    """[a result for the builder's page for this project], or []: when the builder's site turns up only at its home, contact or
+    projects page, the project's own page is found from that page's links, then from the site's front page. 113 of the 200
+    pages in search whose builder's site was read had no builder pictures, most because what was read was such a page ("page
+    does not name the project": koltepatil.com, goelganga.com, javdekars.com/connect-with-us.html, 2026-12-04). Found once and
+    kept REGNO_SEARCH_DAYS on the project's builder search record, so the four readers do not each fetch it."""
+    names = project_names(doc)
+    words = builder_words(doc, results)
+    links = [r["link"] for r in results if r.get("link") and official(r["link"], words)]
+    if not links or not names or any(project_page(u, n) for u in links for n in names):
+        return []
+    regno = doc.get("regno") or doc["_id"]
+    coll, key = store.db.get_collection(websearch.RESULTS), f"builder:{regno}"
+    kept = await coll.find_one({"_id": key}) or {}
+    at, start = kept.get("page_at"), links[0]
+    if isinstance(at, datetime) and kept.get("page_from") == start and \
+            now - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) < timedelta(days=REGNO_SEARCH_DAYS):
+        url = kept.get("page")
+    else:
+        url = None
+        front = f"{urlsplit(start).scheme or 'https'}://{urlsplit(start).netloc}/"
+        for page in dict.fromkeys([start, front]):
+            try:
+                raw = await fetch(page)
+            except Exception:
+                log.exception("webfacts: builder page not read: %s", page)
+                raw = None
+            url = project_link(raw or "", page, names)
+            if url:
+                break
+        body = {"page": url, "page_from": start, "page_at": now}
+        if kept:
+            await coll.update_one({"_id": key}, {"$set": body})
+        else:
+            await coll.insert_one({"_id": key, "kind": "builder", "regno": regno, "area": doc.get("locality"), "results": [], **body})
+        if url:
+            log.info("webfacts: builder's page for %s found at %s", regno, url)
+    return [{"link": url, "title": names[0], "position": 0, "type": "organic", "builder_page": True}] if url else []
 
 
 async def builder_results(store, doc: dict, name: str, search: Optional[websearch.Search], now: datetime, found: List[dict]) -> List[dict]:
     """The builder's own pages when a project's results do not reach them: Google's page one for a project is portals, and only 69
     of 277 projects read their builder's site (2026-11-04), the one source a fact needs alone. One search, kept REGNO_SEARCH_DAYS,
     and only the builder's own domain is taken from it."""
-    words, company = builder_words(doc), doc.get("promoter") or ""
+    words, company = builder_words(doc, found), doc.get("promoter") or ""
     if not company or any(official(r.get("link") or "", words) for r in found):
         return []
     coll, key = store.db.get_collection(websearch.RESULTS), f"builder:{doc.get('regno') or doc['_id']}"
@@ -610,6 +906,7 @@ async def builder_results(store, doc: dict, name: str, search: Optional[websearc
             await coll.update_one({"_id": key}, {"$set": body})
         else:
             await coll.insert_one({"_id": key, **body})
+    words = builder_words(doc, found + results)
     return [r for r in results if official(r.get("link") or "", words)]
 
 
@@ -651,7 +948,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[Fetch] = 
     # sites write about the project, not one registration of it (2026-11-02: 42 of 87 east Pune pages found nothing under "Ganga
     # Arcadia A Building" and the like); the search itself stays under the exact name
     exact, name = pages.names(doc)[0], pages.family_name(doc)
-    results = await results_for(store, doc, exact, search if search is not None else websearch.provider(), now)
+    results = await results_for(store, doc, exact, search if search is not None else websearch.provider(), now, fetch or read_page)
     sources = sources_for(doc, results, name, limit=MAX_TRIES)
     if not sources:
         return {"ok": False, "at": now, "checked": "no web results name the project"}, {}

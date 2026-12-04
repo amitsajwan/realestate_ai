@@ -3,6 +3,9 @@ import { indexXml, sitemapGroups } from '@/lib/site/sitemap'
 
 // Built when a crawler asks (never at build time, when the API is not there); lib/site/sitemap.ts keeps it for 10 minutes
 export const dynamic = 'force-dynamic'
+// made on each request, so its reads are too: the site's reads are kept a day for the kept pages (lib/site/api KEEP_S), and a
+// sitemap read from them would not move when a page changes (the rebuild loop and IndexNow read it)
+export const fetchCache = 'force-no-store'
 
 /** The sitemap index robots.txt names: core pages, agents, builders, one sitemap per Pune place (/sitemaps/<name>.xml), and the
  *  listing videos' video sitemap. */

@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react'
 import React from 'react'
 import PriceBox from '@/components/site/PriceBox'
 import RegisterProjectPage from '@/components/site/RegisterProjectPage'
-import { allInCost, isCommercial } from '@/lib/site/allin'
+import { allInCost, insideAllIn, isCommercial } from '@/lib/site/allin'
+import { formatPrice } from '@/lib/site/format'
+import { emiFor, ownCashAllIn } from '@/lib/site/upfront'
 import type { RegisterProject } from '@/lib/site/register'
 
 jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: () => <div /> }))
@@ -72,6 +74,14 @@ describe('prices on a project page fold out their all-in cost', () => {
     expect(within(box).getByText('Ask')).toBeInTheDocument()
   })
 
+  it("says a site's all-inclusive price is all inclusive and shows what it holds instead of adding the taxes (2026-11-30)", () => {
+    render(<PriceBox stage="building" prices={{ read_at: '2026-11-30', rows: [{ ...ROW, bhk: '2 BHK', from_inr: 8_405_000, to_inr: 8_878_000, sqft: 827, all_in: true }] }} />)
+    expect(screen.getByTestId('price-all-in')).toHaveTextContent('All inclusive (GST, stamp duty, registration)')
+    expect(screen.queryByTestId('all-in')).toBeNull()
+    expect(screen.getByTestId('all-in-included')).toHaveTextContent('The 2 BHK at ₹84.05 L is all inclusive')
+    expect(screen.getByTestId('all-in-total')).toHaveTextContent('₹84.05 L')
+  })
+
   it('gives a plot no breakdown', () => {
     render(<PriceBox stage="building" prices={{ read_at: null, rows: [{ ...ROW, bhk: 'Plot', from_inr: 2_000_000, to_inr: null }] }} />)
     expect(screen.queryByTestId('all-in')).toBeNull()
@@ -133,4 +143,60 @@ it('a shop or office pays neither home rate: its GST is asked of the builder and
   expect(c.total).toBe(5_500_000 + 385_000 + 30_000)
   expect(isCommercial('office')).toBe(true)
   expect(isCommercial('apartment')).toBe(false)
+})
+
+describe("an agent's all-inclusive price (House Deal, 2026-11-30: their prices already hold GST, stamp duty and registration)", () => {
+  it('takes the taxes out of the price instead of adding them on top, and the parts add back up to it', () => {
+    const c = insideAllIn(8_400_000, 'building', 827)!
+    const parts = Object.fromEntries(c.lines.map((l) => [l.key, l.amount]))
+    expect(parts).toEqual({ price: 7_473_214, gst: 373_661, stamp: 523_125, registration: 30_000 })
+    expect(c.total).toBe(8_400_000)
+    expect(Math.abs(c.lines.reduce((t, l) => t + (l.amount ?? 0), 0) - 8_400_000)).toBeLessThanOrEqual(2)
+  })
+
+  it('undoes allInCost exactly, at the 1% affordable rate, the 5% rate and an uncapped registration', () => {
+    for (const [price, sqft] of [[4_000_000, 650], [9_600_000, 750], [2_500_000, 500], [4_500_000, 1200]] as const) {
+      const quoted = allInCost(price, 'building', sqft).total
+      expect(Math.abs(insideAllIn(quoted, 'building', sqft)!.lines[0].amount! - price)).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('gives no split when the GST cannot be known: past the completion date, or a shop', () => {
+    expect(insideAllIn(8_400_000, 'completion_passed', 827)).toBeNull()
+    expect(insideAllIn(8_400_000, 'building', 827, true)).toBeNull()
+  })
+
+  it('says the offer is all inclusive and works the own cash and the EMI on the agreement value inside it', () => {
+    const sheet = { offer: { property_type: 'apartment', price_inr: 8_400_000, all_in: true, source: "the agent's listing",
+      agent: { slug: 'house-deal', name: 'House Deal', listing_id: 'L1' },
+      homes: [{ bhk: 2, label: '2 BHK', carpet_sqft: 827, price_inr: 8_400_000 }, { bhk: 3, label: '3 BHK', carpet_sqft: 1028, price_inr: 10_200_000 }] },
+      numbers: { emi: { emi: 72_900, loan: 6_720_000, rate: 8.5, years: 20 } } } as never
+    render(<RegisterProjectPage p={{ ...P, prices: null }} siteUrl="https://avasetu.in" facts={sheet} />)
+    const box = within(screen.getByTestId('offer'))
+    expect(box.queryByTestId('all-in')).toBeNull()                       // nothing added on top
+    expect(box.getByTestId('offer-all-in')).toHaveTextContent('These prices are all inclusive: GST, stamp duty and registration are in them, as House Deal quotes.')
+    expect(box.getByTestId('all-in-included')).toHaveTextContent('The 2 BHK at ₹84 L is all inclusive: what the price holds')
+    expect(box.getByTestId('all-in-total')).toHaveTextContent('₹84 L')
+    expect(box.getByText('Price, all in')).toBeInTheDocument()
+    expect(box.getByTestId('own-cash')).toHaveTextContent(formatPrice(ownCashAllIn(8_400_000, 7_473_214)))
+    expect(box.getByTestId('emi')).toHaveTextContent(`about ${formatPrice(emiFor(7_473_214)!.emi)} a month`)
+    expect(box.getByTestId('emi')).toHaveTextContent('80% of the agreement value')
+  })
+})
+
+it("a page whose lowest published price is all inclusive works its EMI on the agreement value and says all in (Address One, 2026-11-30)", () => {
+  const prices = { read_at: '2026-11-30', rows: [{ ...ROW, bhk: '3 BHK', from_inr: 19_900_000, to_inr: null, sqft: 1101, all_in: true }] }
+  render(<RegisterProjectPage p={{ ...P, prices }} siteUrl="https://avasetu.in" facts={null} />)
+  const base = insideAllIn(19_900_000, 'building', 1101)!.lines[0].amount!
+  expect(screen.getByTestId('published-emi')).toHaveTextContent(`about ${formatPrice(emiFor(base)!.emi)} a month`)
+  expect(screen.getByTestId('published-emi')).toHaveTextContent('the agreement value inside ₹1.99 Cr')
+  expect(screen.getByText('Price, all in')).toBeInTheDocument()
+})
+
+it("the hero's EMI on an all-inclusive price uses the home's size, so it says what the price section says (Ritzz City, 2026-12-01)", () => {
+  const prices = { read_at: '2026-12-01', rows: [{ ...ROW, bhk: '1 BHK', from_inr: 3_982_500, to_inr: 4_696_500, sqft: 445, all_in: true }] }
+  render(<RegisterProjectPage p={{ ...P, prices }} siteUrl="https://avasetu.in" facts={null} />)
+  const emi = formatPrice(emiFor(insideAllIn(3_982_500, 'building', 445)!.lines[0].amount!)!.emi)
+  expect(screen.getByTestId('hero-emi')).toHaveTextContent(`EMI about ${emi} a month`)
+  expect(screen.getByTestId('published-emi')).toHaveTextContent(`about ${emi} a month`)
 })

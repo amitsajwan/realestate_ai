@@ -25,8 +25,19 @@ import { getActive, getAreaMap, getListed } from '@/lib/site/hubs'
 import { displayName, getRegisterPlacesOrThrow, longDay, getRegisterProjects, placePath, projectSummary, sizePriceLine, STAGE_LABEL, STAGE_NOTE, STAGES } from '@/lib/site/register'
 import type { RegisterListItem, RegisterPlace } from '@/lib/site/register'
 import { UsualBands } from '@/components/site/PriceIdea'
+import { areaGuidePath } from '@/lib/site/areaGuide'
+import LivingHere from '@/components/site/research/LivingHere'
+import { getPlaceResearch } from '@/lib/site/research'
+import { projectPath } from '@/lib/site/paths'
 
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
+
+/** Each page is made on its first visit and then kept, remade in the background at most once per `revalidate`. Without this
+ *  (an empty list) a page with a [segment] is rendered on every visit and sent `no-store` (Next 16, generateStaticParams). */
+export async function generateStaticParams() {
+  return []
+}
+
 
 type Props = { params: Promise<{ place: string }> }
 
@@ -85,15 +96,16 @@ function Prices({ place, prices }: { place: RegisterPlace; prices: PlacePrices }
     <section aria-labelledby="prices-title" className="mt-10" data-testid="place-prices">
       <h2 id="prices-title" className="text-2xl font-bold text-slate-900">Flat prices in {place.name}</h2>
       <p className="mt-2 max-w-3xl text-slate-700">
-        Starting prices of new flats in {place.name} by size, from the builder&apos;s own site or two property sites that agree, read in
-        the last 45 days. Parking, stamp duty, registration and GST are usually extra.
+        Starting prices of new flats in {place.name} by size, all inclusive, from the builder&apos;s own site, two property sites that
+        agree or a site&apos;s price sheet, read in the last 45 days. Where a site quotes a price before taxes, GST, stamp duty and
+        registration are added, so every project compares the same way. Parking and club house charges are extra.
       </p>
       {prices.sizes.length > 0 && <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[480px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-300 text-slate-600">
               <th scope="col" className="py-2 pr-4 font-semibold">Size</th>
-              <th scope="col" className="py-2 pr-4 font-semibold">Starting price</th>
+              <th scope="col" className="py-2 pr-4 font-semibold">Starting price, all in</th>
               <th scope="col" className="py-2 pr-4 font-semibold">Lowest at</th>
               <th scope="col" className="py-2 font-semibold">Projects</th>
             </tr>
@@ -103,7 +115,7 @@ function Prices({ place, prices }: { place: RegisterPlace; prices: PlacePrices }
               <tr key={s.bhk} className="border-b border-slate-200">
                 <th scope="row" className="py-2 pr-4 font-semibold text-slate-900">{s.bhk} BHK</th>
                 <td className="py-2 pr-4 text-slate-800">{formatPrice(s.low)}{s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}</td>
-                <td className="py-2 pr-4"><Link href={`/projects/${s.cheapest.slug}`} className="text-[#0f2340] underline underline-offset-2">{s.cheapest.name}</Link></td>
+                <td className="py-2 pr-4"><Link href={projectPath(s.cheapest)} className="text-[#0f2340] underline underline-offset-2">{s.cheapest.name}</Link></td>
                 <td className="py-2">{s.path
                   ? <Link href={s.path} className="text-[#0f2340] underline underline-offset-2">{s.projects} with {s.bhk} BHK flats</Link>
                   : <>{s.projects} with {s.bhk} BHK flats</>}</td>
@@ -143,7 +155,7 @@ function GoodToKnow({ place, good, check }: { place: RegisterPlace; good: string
 function Row({ r }: { r: RegisterListItem }) {
   return (
     <li className="break-inside-avoid py-1.5">
-      <Link href={`/projects/${r.slug}`} className="font-medium text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
+      <Link href={projectPath(r)} className="font-medium text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
       {' '}<CheckBadge checked={r.checked} total={r.checks_total} compact />
       <span className="block text-sm text-slate-600">{projectSummary(r)}{sizePriceLine(r.homes) ? ` · ${sizePriceLine(r.homes)}` : r.price_from ? ` · from ${formatPrice(r.price_from)}` : ''}</span>
     </li>
@@ -157,9 +169,9 @@ export default async function PlaceProjectsPage({ params }: Props) {
   const { place, projects } = got
   const cfg = getMarketingConfig()
   const comingSoon = await comingSoonFor(place.slug)
-  const [active, facets, catalog, prices, map, listed] = await Promise.all([getActive({ place: place.key }), getFacets(), getCatalog().catch(() => []),
-    getPlacePrices(place.slug), getAreaMap(place.key), getListed()])
-  const chips = placeChips(place, facets, livePages(catalog), getLocality(place.slug) ? `/localities/${place.slug}` : null)
+  const [active, facets, catalog, prices, map, listed, research] = await Promise.all([getActive({ place: place.key }), getFacets(), getCatalog().catch(() => []),
+    getPlacePrices(place.slug), getAreaMap(place.key), getListed(), getPlaceResearch(place.slug, true).catch(() => null)])
+  const chips = placeChips(place, facets, livePages(catalog), getLocality(place.slug) ? areaGuidePath(place.slug) : null)
   const launches = facets.some((f) => f.place === place.key && f.intent === 'new-launches' && !f.possession && !f.builder && f.indexable)
   // rows of cards into the place's own lists (top, new launches, ready to move): only lists that are live in search
   const live = (intent: string) => facets.some((f) => f.place === place.key && f.intent === intent && !f.possession && !f.builder && !f.bhk && f.indexable)
@@ -195,7 +207,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString({
           '@context': 'https://schema.org', '@type': 'ItemList', name: `${launches ? 'Flats and residential projects' : 'New projects and flats'} in ${place.name}, Pune`,
           numberOfItems: building.length + soldOut.length,
-          itemListElement: [...building, ...soldOut].slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${cfg.siteUrl}/projects/${r.slug}`, name: displayName(r) })),
+          itemListElement: [...building, ...soldOut].slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${cfg.siteUrl}${projectPath(r)}`, name: displayName(r) })),
           about: { '@type': 'Place', name: `${place.name}, Pune`, ...(spellings.length ? { alternateName: spellings.map((x) => `${x}, Pune`) } : {}),
             containedInPlace: { '@type': 'City', name: 'Pune' } },
         }) }} />
@@ -236,6 +248,9 @@ export default async function PlaceProjectsPage({ params }: Props) {
         {readyList && <ProjectRail id="ready" title={READY_TITLE} sub={READY_SUB} href={readyList.path} count={readyList.count} rows={readyList.rows} />}
 
         {prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0) && <Prices place={place} prices={prices} />}
+
+        {/* the place's research pages (schools, commute, rent), its work hubs and what is changing (docs/plan/pune-intelligence.md C) */}
+        <LivingHere research={research?.ok ? research.data : null} placeName={place.name} />
 
         <GoodToKnow place={place} good={know.good} check={know.check} />
 

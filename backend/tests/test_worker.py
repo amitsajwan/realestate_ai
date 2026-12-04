@@ -107,6 +107,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     from app.modules.areastats.picturesloop import loop as area_pictures_loop
     from app.modules.radar import loop as radar_loop
     from app.modules.seo.runner import loop as seo_loop
+    from app.modules.seo.rebuild import loop as page_rebuild_loop
     from app.modules.communities.runner import loop as communities_loop
     from app.modules.whatsapp.jobs import loop as inbound_loop
     from app.services.token_cleanup_service import loop as token_cleanup_loop
@@ -118,6 +119,8 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     from app.modules.areaphotos.runner import loop as area_photo_scout_loop
     from app.modules.whatsapp.alerts import loop as whatsapp_alerts_loop
     from app.modules.propertyfacts.daily import loop as listing_daily_loop
+    from app.modules.neighbourhood.runner import loop as neighbourhood_loop
+    from app.modules.areastats.sheets import loop as price_sheets_loop
     table = worker.loops()
     watch = table.pop("system_watch")         # made with the worker's own intervals, so a new function each time
     assert callable(watch) and watch.__qualname__.startswith("loop_with")
@@ -127,12 +130,13 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
                               "project_enrich": enrich_loop, "insights": insights_loop,
                               "answer_gaps": gaps_loop, "inbound_messages": inbound_loop,
                               "token_cleanup": token_cleanup_loop, "radar": radar_loop,
-                              "seo": seo_loop, "communities": communities_loop,
+                              "seo": seo_loop, "page_rebuild": page_rebuild_loop, "communities": communities_loop,
                               "knowledge_index": knowledge_index_loop, "lead_followups": lead_followups_loop,
                               "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
                               "press": press_loop, "area_pictures": area_pictures_loop,
                               "area_photo_scout": area_photo_scout_loop, "whatsapp_alerts": whatsapp_alerts_loop,
-                              "listing_daily": listing_daily_loop}
+                              "listing_daily": listing_daily_loop, "neighbourhood": neighbourhood_loop,
+                              "price_sheets": price_sheets_loop}
 
 
 def test_worker_roles_partition_every_loop_once():

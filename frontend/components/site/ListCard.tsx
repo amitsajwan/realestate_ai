@@ -7,6 +7,8 @@ import { cardPossession, monthYear, sizePriceLine } from '@/lib/site/register'
 import CallbackButton from './CallbackButton'
 import OpenChatButton from './OpenChatButton'
 import CardPicture from './CardPicture'
+import PickButtons from './PickButtons'
+import { projectPath } from '@/lib/site/paths'
 
 /** One project as a card, the same on the Top list, the area page's rows and the home page (docs/plan/area-intent-pages.md,
  *  "Top projects" redesign 2026-10-26): picture with where it came from, stage, price or "ask", possession filed, homes open.
@@ -28,13 +30,15 @@ function stageTag(r: FacetRow): string | null {
 }
 
 /** A launch with nothing booked yet: "0 of 137 booked" reads as nobody wanting it, when booking has only just opened. */
-function justOpened(r: FacetRow): boolean {
+export function justOpened(r: Pick<FacetRow, 'stage' | 'units_booked' | 'units_total'>): boolean {
   return r.stage === 'new-launch' && r.units_booked === 0 && !!r.units_total
 }
 
 export function cardPrice(r: FacetRow): string | null {
   // a size list's own price first: the cheapest of any size put a 1 BHK price on the 2 BHK row (96 Arrcade, 2026-10-26)
-  if (r.price_from != null) return `${formatPrice(r.price_from)}${r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}`
+  // a list ranks on the all-inclusive footing, so each price says what it holds (2026-11-30)
+  const holds = r.price_all_in == null ? '' : r.price_all_in ? ' all in' : ' + taxes'
+  if (r.price_from != null) return `${formatPrice(r.price_from)}${r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}${holds}`
   // every size's starting price when there are two or more: buyers compare by size (rival-housiey-ravet.md L5)
   const sizes = sizePriceLine(r.sizes)
   if (sizes) return sizes
@@ -44,7 +48,7 @@ export function cardPrice(r: FacetRow): string | null {
 
 /** The card's picture slot (CardPicture): its pictures as a slideshow, else the project page's map or logo, else the skyline. */
 export function ListPicture({ r, rank, tall }: { r: FacetRow; rank?: number; tall?: boolean }) {
-  return <CardPicture m={r} name={readableName(r.name)} href={`/projects/${r.slug}`} rank={rank} tag={stageTag(r)}
+  return <CardPicture m={r} name={readableName(r.name)} href={projectPath(r)} rank={rank} tag={stageTag(r)}
     tagTone={r.stage === 'ready' ? 'warn' : 'plain'} height={tall ? 'h-44 sm:h-full sm:min-h-[200px]' : 'h-32'} />
 }
 
@@ -78,7 +82,7 @@ export function RankedCard({ r }: { r: FacetRow }) {
       <ListPicture r={r} rank={r.rank} tall />
       <div className="flex min-w-0 flex-col gap-2 p-4">
         <div>
-          <Link href={`/projects/${r.slug}`} className="text-xl font-bold text-[#0f2340] underline-offset-2 hover:underline">{readableName(r.name)}</Link>
+          <Link href={projectPath(r)} className="text-xl font-bold text-[#0f2340] underline-offset-2 hover:underline">{readableName(r.name)}</Link>
           {builder.name && (
             <span className="text-slate-700"> by {r.builder_slug
               ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{readableName(builder.name)}</Link>
@@ -95,11 +99,12 @@ export function RankedCard({ r }: { r: FacetRow }) {
         {facts && <p className="text-sm text-slate-800" data-testid="card-facts">{facts}</p>}
         <p className="text-xs text-slate-500">MahaRERA {r.regno}{builder.filedBy ? ` · filed by ${readableName(builder.filedBy)}` : ''}</p>
         <div className="mt-1 flex flex-wrap gap-2">
-          <Link href={`/projects/${r.slug}`} className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0f2340] px-4 text-sm font-semibold text-white no-underline">See project</Link>
-          <Link href={`/projects/${r.slug}#enquire`} className="inline-flex min-h-[44px] items-center rounded-xl border border-[#0f2340] px-4 text-sm font-semibold text-[#0f2340] no-underline">
+          <Link href={projectPath(r)} className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0f2340] px-4 text-sm font-semibold text-white no-underline">See project</Link>
+          <Link href={`${projectPath(r)}#enquire`} className="inline-flex min-h-[44px] items-center rounded-xl border border-[#0f2340] px-4 text-sm font-semibold text-[#0f2340] no-underline">
             {price ? 'Ask about floor plans' : 'Get the price'}
           </Link>
           <CallbackButton topic={cardTopic(r)} />
+          <PickButtons slug={r.slug} name={readableName(r.name)} />
         </div>
       </div>
     </li>
@@ -120,7 +125,7 @@ export function RailCard({ r, rank }: { r: FacetRow; rank?: number }) {
     <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white hover:border-[#0f2340]">
       {/* the picture links itself: its slideshow's arrows are buttons, which may not sit inside a link */}
       <ListPicture r={r} rank={rank} />
-      <Link href={`/projects/${r.slug}`} className="block no-underline">
+      <Link href={projectPath(r)} className="block no-underline">
         <span className="block px-3 pt-3">
           {/* underlined with an arrow: the card reads as a link at a glance on a phone (owner 2026-10-26) */}
           <span className="block font-bold leading-snug text-[#0f2340] underline decoration-[#f0b440] decoration-2 underline-offset-4">{name}<span aria-hidden className="ml-1">→</span></span>

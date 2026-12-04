@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Metadata } from 'next'
+import { clipWords } from '@/lib/site/format'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
@@ -8,14 +9,15 @@ import { mapsEmbedKey, satelliteSrc } from '@/components/site/mapsEmbed'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
-import { forPin, fromRecord, shortMonth, type FromAbove } from '@/lib/site/fromAbove'
-import { displayName, getRegisterProject, type RegisterProject } from '@/lib/site/register'
+import { forPin, fromRecord, shortMonth, videoPace, type FromAbove } from '@/lib/site/fromAbove'
+import { displayName, getPageRegister, type RegisterProject } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 // A project's site from space on a page of its own, the video first: Google shows a video in its video results only from a
 // page where the video is the main thing (owner 2026-11-20: "what we need from google so it picks quickly"). The project page
 // keeps its section; the video sitemap points here. Made by the backend's daily pass (areastats/fromabove.py).
 
-export const revalidate = 3600
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
   return []
@@ -26,7 +28,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+){0,15}$/
 
 async function load(slug: string): Promise<{ p: RegisterProject; view: FromAbove; name: string } | null> {
   if (!SLUG.test(slug)) return null
-  const p = await getRegisterProject(slug)
+  const p = await getPageRegister(slug)
   if (!p) return null
   const view = forPin(fromRecord(p.from_above, p.slug), p.map)
   return view?.video ? { p, view, name: displayName(p) } : null
@@ -40,8 +42,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { p, view, name } = got
   return pageMetadata(getMarketingConfig(), {
     title: `${name} From Space: Satellite Timeline ${span(view)}`,
-    description: `${view.story} Month-by-month Sentinel-2 satellite video with what changed each season.`.slice(0, 300),
-    path: `/projects/${p.slug}/from-space`,
+    description: clipWords(`${view.story} Month-by-month Sentinel-2 satellite video with what changed each season.`),
+    path: `${projectPath(p)}/from-space`,
     image: { path: view.video!.poster, width: view.video!.width, height: view.video!.height, alt: `${name} from space` },
   })
 }
@@ -53,11 +55,11 @@ export default async function FromSpaceWatchPage({ params }: Props) {
   const video = view.video!
   const cfg = getMarketingConfig()
   const site = cfg.siteUrl.replace(/\/$/, '')
-  const path = `/projects/${p.slug}/from-space`
+  const path = `${projectPath(p)}/from-space`
   const key = mapsEmbedKey()
   const ld = [
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
-      { name, path: `/projects/${p.slug}` }, { name: 'From space', path }]),
+      { name, path: projectPath(p) }, { name: 'From space', path }]),
     { '@context': 'https://schema.org', '@type': 'VideoObject', name: `${name} from space, ${shortMonth(video.from)} to ${shortMonth(video.to)}`,
       description: view.story, contentUrl: site + video.src, thumbnailUrl: site + video.poster, uploadDate: view.updated || video.to,
       creditText: view.credit, transcript: view.seasons.map((s) => `${s.label}: ${s.line}`).join(' ') || undefined },
@@ -68,11 +70,11 @@ export default async function FromSpaceWatchPage({ params }: Props) {
         {ld.map((x, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(x) }} />)}
         <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
           <Link href="/projects" className="underline underline-offset-2">Projects</Link> /{' '}
-          <Link href={`/projects/${p.slug}`} className="underline underline-offset-2">{name}</Link>
+          <Link href={projectPath(p)} className="underline underline-offset-2">{name}</Link>
         </nav>
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{name} from space, {span(view)}</h1>
         <FromAboveVideo src={video.src} poster={video.poster} width={video.width} height={video.height}
-          label={`${name} site from space, month by month, ${shortMonth(video.from)} to ${shortMonth(video.to)}`} />
+          label={`${name} site from space, ${videoPace(video).by}, ${shortMonth(video.from)} to ${shortMonth(video.to)}`} />
         <p className="text-base leading-relaxed text-slate-800">{view.story}</p>
         {/* the video ends on the newest Sentinel pass; Google's sharper view of today follows it (shown, never stored) */}
         {key && (
@@ -84,7 +86,7 @@ export default async function FromSpaceWatchPage({ params }: Props) {
           </figure>
         )}
         <p className="text-sm text-slate-600">
-          {video.months} clear months, {shortMonth(video.from)} to {shortMonth(video.to)}: every clear pass of the Sentinel-2
+          {videoPace(video).count}, {shortMonth(video.from)} to {shortMonth(video.to)}: every clear pass of the Sentinel-2
           satellite over the project&apos;s map pin, October to May (the monsoon is under cloud). A new picture is added every season.
         </p>
         {view.seasons.length > 0 && (
@@ -101,7 +103,7 @@ export default async function FromSpaceWatchPage({ params }: Props) {
           </section>
         )}
         <p className="flex flex-wrap gap-x-5">
-          <Link href={`/projects/${p.slug}`} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">
+          <Link href={projectPath(p)} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">
             {name}: prices, MahaRERA facts and floor plans</Link>
           <Link href="/projects/from-space" className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">
             More Pune projects from space</Link>

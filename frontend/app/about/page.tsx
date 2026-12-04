@@ -4,20 +4,20 @@ import type { Metadata } from 'next'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, organizationJsonLd, pageMetadata } from '@/lib/marketing/seo'
-import { socialLinks } from '@/lib/marketing/social'
+import { brandProfiles } from '@/lib/marketing/social'
 import { BRAND_NAME, BRAND_NAME_DEVANAGARI } from '@/lib/brand'
 import { HOW } from '@/lib/site/listRules'
-import { TEAM, teamAddress, teamForOrganization } from '@/lib/site/team'
+import { siteTeam, teamForOrganization } from '@/lib/site/team'
+import { POLICY_LINKS } from '@/lib/news/policies'
 
 // Who is behind the site and how its facts are made (owner 2026-11-04, the SEO review's first item): home buying is a money
 // decision, so Google and the AI assistants look for this page before trusting a site's lists, and /about answered 404.
-// Every sentence here is something the code does (backend seo/facets.py, areastats/pages.py). Who answers for it is House Deal
-// (owner 2026-11-13), with its office, phone and MahaRERA number (lib/site/team); no person is named.
+// Every sentence here is something the code does (backend seo/facets.py, areastats/pages.py). Who answers for it is the Avasetu
+// team (lib/site/team; owner 2026-11-27: no partner agent); no person is named.
 
 const PATH = '/about'
 const TITLE = `About ${BRAND_NAME}: how we check Pune's new projects`
-// the team is House Deal (owner 2026-11-13); still no person named
-const DESCRIPTION = `What ${BRAND_NAME} is, who runs it (House Deal, Upper Kharadi), where every fact comes from and how the top, new launch and ready lists are ranked.`
+const DESCRIPTION = `What ${BRAND_NAME} is, who runs it, where every fact comes from and how the top, new launch and ready lists are ranked.`
 
 export const metadata: Metadata = pageMetadata(getMarketingConfig(), { title: TITLE, description: DESCRIPTION, path: PATH })
 
@@ -27,14 +27,15 @@ const ul = 'mt-3 list-disc space-y-2 pl-6 leading-relaxed text-slate-800'
 const a = 'font-semibold text-[#0f2340] underline underline-offset-2'
 
 const LISTS: { name: string; how: string; example: string }[] = [
-  { name: 'Top projects', how: HOW.top, example: '/projects/area/kharadi/top' },
-  { name: 'New launches', how: HOW['new-launches'], example: '/projects/area/kharadi/new-launches' },
-  { name: 'Ready to move', how: HOW['ready-to-move'], example: '/projects/area/kharadi/ready-to-move' },
+  { name: 'Top projects', how: HOW.top, example: '/pune/kharadi/top' },
+  { name: 'New launches', how: HOW['new-launches'], example: '/pune/kharadi/new-launches' },
+  { name: 'Ready to move', how: HOW['ready-to-move'], example: '/pune/kharadi/ready-to-move' },
 ]
 
 export default function AboutPage() {
   const cfg = getMarketingConfig()
-  const org = { ...organizationJsonLd(cfg, DESCRIPTION, Object.values(socialLinks())), alternateName: [BRAND_NAME_DEVANAGARI], ...teamForOrganization(cfg.siteUrl) }
+  const team = siteTeam()
+  const org = { ...organizationJsonLd(cfg, DESCRIPTION, brandProfiles()), alternateName: [BRAND_NAME_DEVANAGARI], ...teamForOrganization(cfg.siteUrl, team) }
   const ld = [
     { '@context': 'https://schema.org', '@type': 'AboutPage', name: TITLE, url: cfg.siteUrl + PATH, description: DESCRIPTION, mainEntity: org },
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'About', path: PATH }]),
@@ -55,7 +56,7 @@ export default function AboutPage() {
           <h2 id="what-title" className={h2}>What you find here</h2>
           <ul className={ul}>
             <li>A page for each registered project, with its MahaRERA number, filed possession date, towers and homes booked.</li>
-            <li>Lists for each area: <Link href="/projects/area/kharadi/top" className={a}>top projects</Link>, new launches, ready to move, and homes by size and price.</li>
+            <li>Lists for each area: <Link href="/pune/kharadi/top" className={a}>top projects</Link>, new launches, ready to move, and homes by size and price.</li>
             <li>A page for each <Link href="/builders" className={a}>builder</Link>, with how often its filed dates moved.</li>
             <li><Link href="/localities" className={a}>Area guides</Link> on living in each area, and the <Link href="/pune-maharera-tracker" className={a}>Pune MahaRERA tracker</Link>.</li>
             <li>A free <Link href="/home-plan" className={a}>home plan</Link> for families working in East Pune, and a <Link href="/check" className={a}>check</Link> for a project you have already booked.</li>
@@ -109,17 +110,13 @@ export default function AboutPage() {
           </p>
         </section>
 
-        {/* the team behind the site (owner 2026-11-13: House Deal's contact is the main contact, House Deal the main team): only what
-            House Deal publishes about itself (lib/site/team); its own site is linked as theirs */}
-        <section aria-labelledby="partner-title" className="mt-10" data-testid="about-partner">
-          <h2 id="partner-title" className={h2}>Who runs {BRAND_NAME}</h2>
+        {/* who runs the site: its own team, and no agent as a partner (owner 2026-11-27); the ways to reach it are lib/site/team's */}
+        <section aria-labelledby="team-title" className="mt-10" data-testid="about-team">
+          <h2 id="team-title" className={h2}>Who runs {BRAND_NAME}</h2>
           <p className={p}>
-            The team behind {BRAND_NAME} is <a href={TEAM.page} className={a}>{TEAM.name}</a>, {TEAM.what}, registered with MahaRERA as a
-            real estate agent ({TEAM.rera}). Its office is at {teamAddress()}. The team answers the enquiries sent from this website and
-            fixes a page when someone tells us it is wrong. {TEAM.name} also sells homes in some of the projects here: its listings are
-            marked on their pages, and that never moves a project up our lists.{' '}
-            <a href="/contact" className={a}>Contact us</a> or see{' '}
-            <a href={TEAM.website} target="_blank" rel="noopener noreferrer" className={a}>House Deal&apos;s own website<span className="sr-only"> (opens in a new tab)</span></a>.
+            {BRAND_NAME} is run by the {team.name} in Pune, which {team.what}. It is not an agent&apos;s or a builder&apos;s site. Agents
+            list homes here: each listing says whose it is, and that never moves a project up our lists.{' '}
+            <a href="/contact" className={a}>Contact us</a>.
           </p>
         </section>
 
@@ -129,6 +126,17 @@ export default function AboutPage() {
             Tell us through the <a href="/enquire?src=about_correction" className={a}>enquiry form</a>, a call or an email (on the <a href="/contact" className={a}>contact page</a>), or a message on our Facebook or Instagram page, with the project&apos;s name. We
             check it against MahaRERA and the builder&apos;s documents and fix the page, which then shows the new date.
           </p>
+        </section>
+
+        {/* the newsroom's masthead and policies (lib/news/policies, owner 2026-11-28) */}
+        <section aria-labelledby="newsroom-title" className="mt-10" data-testid="about-newsroom">
+          <h2 id="newsroom-title" className={h2}>Our news</h2>
+          <p className={p}>
+            The {team.name} also writes <Link href="/news" className={a}>Pune property news</Link>, signed by the team. How we report it:
+          </p>
+          <ul className={ul}>
+            {POLICY_LINKS.map((l) => <li key={l.href}><Link href={l.href} className={a}>{l.label}</Link></li>)}
+          </ul>
         </section>
 
         <p className="mt-10 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">

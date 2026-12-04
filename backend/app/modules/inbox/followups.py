@@ -21,8 +21,14 @@ Every INTERVAL_S:
      a pass uses (InboxService.tell_agent_of_lead), to their office number when the site has one (owner, 2026-10-30: House Deal's
      enquiries reach them on WhatsApp through Avasetu). Tried once per lead (`agent_wa_at`, `agent_wa_status`). The owner follows
      these like passes: `watched_by` puts the lead in their Leads > Passed (read only) and they get one 'agent_site_enquiry' alert.
-  5. Buyer mind (BUYER_MIND=true; docs/plan/buyer-mind.md). A lead that came in, or whose buyer wrote, since the mind last
-     thought about it gets a fresh Lead Brief for its agent: `think`, passed in by app.wiring (the buyer mind sits above the
+  5. Week's check-in (always on; owner 2026-11-30: "a humble query, see if they are still interested"). A lead of the owner's, or one
+     he passed to an agent, that came in CHECKIN_AFTER to CHECKIN_UNTIL ago, has consent and an Indian mobile and is not won or lost
+     gets the approved check-in template from our number (InboxService.checkin; its buttons are answered in whatsapp/checkin.py:
+     'nobody called' alerts the owner and the agent at once). Tried once per lead (`checkin_at`, `checkin_status`). Until Meta
+     approves the template a send fails with NOT_APPROVED: the lead is left for later and no send is tried for NOT_APPROVED_WAIT.
+  6. Buyer mind (BUYER_MIND=true; docs/plan/buyer-mind.md). A lead that came in, or whose buyer wrote, since the mind last
+     thought about it gets a fresh Lead Brief for its agent, also when only the bot has answered them (owner, 2026-11-27: the bot
+     answers every WhatsApp lead, and 4 of the first 5 got no brief because they read as in touch): `think`, passed in by app.wiring (the buyer mind sits above the
      Inbox), decides whether its brief is older than that moment. At most BRIEFS_PER_CYCLE a cycle, and none started after
      BRIEF_BUDGET, so a slow model never holds up the follow-ups and alerts above (it runs last).
 Each lead is handled on its own: an error is logged and the rest go on.
@@ -50,6 +56,12 @@ PASS_DELAY = timedelta(minutes=4)
 PASSED_KIND = "lead_auto_passed"
 MAX_LEADS = 500
 AGENT_WA_WINDOW = timedelta(hours=1)    # a lead from before this step went live is not sent late
+CHECKIN_AFTER = timedelta(days=7)
+CHECKIN_UNTIL = timedelta(days=30)      # an older enquiry is not asked about out of the blue
+CHECKINS_PER_CYCLE = 20
+NOT_APPROVED = "132001"                 # Meta: the template does not exist (yet) in that language: it is still under review
+NOT_APPROVED_WAIT = timedelta(hours=1)
+_not_approved_until: Optional[datetime] = None
 BRIEFS_PER_CYCLE = 6
 BRIEF_BUDGET = timedelta(minutes=2)     # no new brief is started after this much of a cycle: each one may take 90 s
 
@@ -124,6 +136,36 @@ async def auto_passes(db, inbox, owner: str, now: datetime, notify: Optional[Cal
             log.warning("automatic pass failed for lead %s: %s", c["_id"], e)
             await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"auto_pass_error": str(e)[:200]}})
     return passed
+
+
+async def checkins(db, inbox, owner: str, now: datetime) -> int:
+    """The week's check-in to the owner's leads and those he passed, each once. Returns how many went out."""
+    global _not_approved_until
+    if _not_approved_until and now < _not_approved_until:
+        return 0
+    leads = await db.get_collection("contacts").find({
+        "$or": [{"agent_id": owner}, {"passed_by": owner}], "stage": {"$nin": ["won", "lost"]},
+        "created_at": {"$gte": now - CHECKIN_UNTIL, "$lte": now - CHECKIN_AFTER}, "checkin_at": {"$exists": False}}).to_list(MAX_LEADS)
+    leads = [c for c in leads if c.get("consent") and not (c["consent"] or {}).get("withdrawn_at")
+             and not (c.get("whatsapp") or {}).get("opted_out") and contactmod.wa_digits(c.get("phone"))]
+    sent = 0
+    for c in sorted(leads, key=lambda c: c["created_at"])[:CHECKINS_PER_CYCLE]:
+        await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"checkin_at": now}})
+        try:
+            r = await inbox.checkin(c)
+        except Exception as e:   # WhatsApp not connected, or a store error: kept on the lead, not retried
+            log.warning("check-in not sent for %s: %s", c["_id"], e)
+            await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"checkin_status": "failed", "checkin_error": str(e)[:200]}})
+            continue
+        if r["status"] == "failed" and NOT_APPROVED in str(r.get("why")):   # still under Meta's review: this lead and the rest wait
+            await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$unset": {"checkin_at": ""}})
+            await db.get_collection("whatsapp_messages").delete_one({"_id": r["record"]})   # not a message anyone got
+            _not_approved_until = now + NOT_APPROVED_WAIT
+            log.info("check-ins wait: the check-in template is not approved yet")
+            return sent
+        await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"checkin_status": r["status"], "checkin_error": r.get("why")}})
+        sent += r["status"] in ("sent", "dry_run")
+    return sent
 
 
 SITE_KIND = "agent_site_enquiry"
@@ -211,6 +253,10 @@ async def fresh_briefs(db, now: datetime, think: Optional[Think] = None, clock: 
         s = contactmod.state_of(c, convs[c["_id"]])
         if s["state"] in ("not_contacted", "waiting_you") and s["at"]:
             due.append((s["at"], c))
+        elif s["by"] == "bot":     # the bot answered, no person has yet: the brief follows the buyer's last message
+            since = contactmod.last_heard(convs[c["_id"]]) or c.get("created_at")
+            if since:
+                due.append((since, c))
     due.sort(key=lambda x: x[0], reverse=True)
     start, done = clock(), 0
     for since, c in due:
@@ -243,6 +289,9 @@ async def cycle(db, now: datetime) -> None:
         n = await agent_site_enquiries(db, inbox, owner, now)
         if n:
             log.info("lead follow-ups: %d agent site enquiries sent to the agent on WhatsApp", n)
+        n = await checkins(db, inbox, owner, now)
+        if n:
+            log.info("lead follow-ups: %d week check-ins sent", n)
     n = await waiting_alerts(db, now)
     if n:
         log.info("lead follow-ups: %d waiting alerts", n)

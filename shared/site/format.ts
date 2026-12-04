@@ -53,8 +53,12 @@ const KEEP_CAPS = new Set(['LLP', 'LLC', 'HUF', 'II', 'III', 'IV', 'VJ', 'IT', '
 export function readableName(s: string | null | undefined): string {
   const t = (s || '').trim()
   if (!/[A-Z]/.test(t) || /[a-z]/.test(t)) return t
-  return t.replace(/[A-Z0-9][A-Z0-9'&.]*/g, (w) => (KEEP_CAPS.has(w) || /\d/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()))
+  // joining words stay small after the first word ("Kumar Properties and Promoters", not "And Promoters", 2026-12-01)
+  return t.replace(/[A-Z0-9][A-Z0-9'&.]*/g, (w, at: number) => (KEEP_CAPS.has(w) || /\d/.test(w) ? w
+    : at > 0 && SMALL_WORDS.has(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase()))
 }
+
+const SMALL_WORDS = new Set(['AND', 'OF', 'THE', 'IN', 'AT', 'BY', 'FOR', 'ON', 'TO'])
 
 export function bhkLabel(bhk?: number | null, propertyType?: string): string {
   if (bhk && bhk > 0) return trim(bhk, 1) + ' BHK'

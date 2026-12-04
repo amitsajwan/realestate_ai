@@ -4,7 +4,7 @@
  * publishes them in Studio > Area photos. Server-side, revalidated like areaStats.ts. Anything unexpected (outage, 404, a
  * malformed body, a photo without its credit) gives no photo, and the page leaves the section out.
  */
-import { fixturesForced, serverApiBase } from '@/lib/site/api'
+import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 
 export interface AreaPhoto {
   id: string
@@ -69,7 +69,7 @@ export async function getAreaPhotos(slug: string): Promise<AreaPhoto[]> {
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/areas/' + encodeURIComponent(slug) + '/photos', {
       headers: { Accept: 'application/json' },
-      next: { revalidate: 300 },
+      next: { revalidate: KEEP_S },
       signal: ctrl.signal,
     })
     if (!res.ok) return []

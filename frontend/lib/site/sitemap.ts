@@ -1,12 +1,15 @@
 import type { MetadataRoute } from 'next'
+import { STAMP_DUTY_PATH } from '@/lib/site/stampDuty'
 import { INSIGHTS } from '@/lib/marketing/insights'
 import { LOCALITIES, getLocality, localitySlug } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { fetchNews } from '@/lib/news/data'
+import { POLICIES_UPDATED_ISO, POLICY_LINKS } from '@/lib/news/policies'
 import { fetchTrackers, trackerPath } from '@/lib/news/trackers'
 import { getCatalog, getSitemapEntries } from '@/lib/site/api'
 import { getFacets, withoutMovedSizePages } from '@/lib/site/facets'
 import { fetchTopics, topicPath } from '@/lib/site/topics'
+import { AREA_GUIDES } from '@/lib/site/areaGuide'
 import { livePages } from '@/lib/site/filters'
 import { getBuilders } from '@/lib/site/hubs'
 import { getRegisterProjects, getRegisterPlaces, placePath, projectPageOfListing, regnoKey } from '@/lib/site/register'
@@ -14,6 +17,10 @@ import { DETAILS_COMING_PATH } from '@/lib/site/detailsComing'
 import { agentPath } from '@/lib/site/slug'
 import { projectForListing } from '@/lib/site/listingProject'
 import { isHouseAgent } from '@/lib/brand'
+import { comparePath, getAreaPairs } from '@/lib/site/compare'
+import { getHubs, getResearchPages } from '@/lib/site/research'
+import { researchSitemap } from '@/lib/site/researchPages'
+import { projectPath } from '@/lib/site/paths'
 
 const day = (d?: string | null): Date | undefined => {
   const t = d ? new Date(d) : null
@@ -50,7 +57,8 @@ export async function buildSitemap(): Promise<Grouped> {
   const at = (path: string, priority: number, date?: string | null): SitemapEntry => ({ url: base + path, lastModified: day(date), priority })
   // the small lists first: started beside the register's 8.5 MB read, their 4-second timers ran out before they were even sent
   // (2026-10-31: no request reached the backend while the large reads did), and the sitemap lost them
-  const [newsRead, buildersRead, topicsRead, trackersRead] = await Promise.all([fetchNews(50), getBuilders(), fetchTopics(), fetchTrackers()])
+  const [newsRead, buildersRead, topicsRead, trackersRead, pairsRead, researchRead, hubsRead] = await Promise.all([fetchNews(50), getBuilders(), fetchTopics(), fetchTrackers(), getAreaPairs(),
+    getResearchPages().catch(() => []), getHubs().catch(() => [])])
   const [agents, projects, register, placesRead, facets] = await Promise.all([getSitemapEntries(), getCatalog(), getRegisterProjects(undefined, true), getRegisterPlaces(), getFacets()])
   // Without the places every project page falls into projects.xml and the area pages drop out, while the lists still make
   // area sitemaps, so the build looked good: the coverage check of 2026-11-05 counted Kharadi as its 5 lists and every project
@@ -58,7 +66,10 @@ export async function buildSitemap(): Promise<Grouped> {
   const places = lastGood('places', placesRead)
   if (!places.length) holder.__avasetuSitemapNoPlaces = true
   const news = { items: lastGood('news', newsRead.items) }
-  const [builders, topics, trackers] = [lastGood('builders', buildersRead), lastGood('topics', topicsRead), lastGood('trackers', trackersRead)]
+  const [builders, topics, trackers, pairs] = [lastGood('builders', buildersRead), lastGood('topics', topicsRead), lastGood('trackers', trackersRead), lastGood('pairs', pairsRead)]
+  // the place research pages worth indexing (one list read, never one per place) and the work hub pages
+  // (docs/plan/pune-intelligence.md C); not through lastGood, since an empty list is normal until the research has run
+  const research = researchSitemap(researchRead, hubsRead)
   const placeSlug = new Map(places.map((p) => [p.key, p.slug]))
   const placeByName = new Map(places.flatMap((p) => [[p.slug, p.slug], [localitySlug(p.name), p.slug]]))
   const area = (slug?: string | null) => (slug ? 'area-' + slug : 'projects')
@@ -74,6 +85,7 @@ export async function buildSitemap(): Promise<Grouped> {
   // Yashwin Enchante, were in agents.xml while naming the project page). A listing of a project whose page is not in search
   // names itself, so it is listed.
   const registerByRegno = new Map(register.map((r) => [regnoKey(r.regno), r]))
+  const registerBySlug = new Map(register.map((r) => [r.slug, r]))
   const listingShowsProject = async (regno?: string | null): Promise<boolean> => {
     if (!regnoKey(regno)) return false
     const row = registerByRegno.get(regnoKey(regno))
@@ -97,11 +109,20 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/', 1)),
     core(at('/localities', 0.8)),
     core(at('/pune-maharera-tracker', 0.8)),
+    // the project check ("maharera project search") and the stamp duty guide: pages buyers search for before they pick a project
+    core(at('/check', 0.8)),
+    core(at(STAMP_DUTY_PATH, 0.8)),
     core(at('/about', 0.5)),
     core(at('/contact', 0.5)),
-    // a locality with a guide of the same slug names the guide as its canonical page, so only the guide is listed
-    ...LOCALITIES.filter((l) => !topics.some((t) => t.slug === l.slug)).map((l) => core(at(`/localities/${l.slug}`, 0.8, l.updated))),
+    // the newsroom's masthead and published policies (lib/news/policies, 2026-11-28)
+    ...POLICY_LINKS.map((l) => core(at(l.href, 0.4, POLICIES_UPDATED_ISO))),
+    // an area with its own guide redirects there, so only the guide is listed (AREA_GUIDES, not the topics read: a failed read
+    // would list a redirect)
+    ...LOCALITIES.filter((l) => !AREA_GUIDES.has(l.slug)).map((l) => core(at(`/localities/${l.slug}`, 0.8, l.updated))),
+    // neighbouring areas side by side (lib/site/compare.ts): 13 pairs, each made of the two areas' own figures
+    ...pairs.map((p) => core(at(comparePath(p.slug), 0.6))),
     core(at('/news', 0.8)),
+    ...(trackers.length ? [core(at('/news/track', 0.8))] : []),
     ...trackers.map((t) => core(at(trackerPath(t.slug), 0.8, t.updated))),
     ...news.items.map((n) => core(at(`/news/${n.id}`, 0.6, n.published_at ?? n.as_of))),
     core(at('/insights', 0.7)),
@@ -114,7 +135,8 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/home-plan', 0.7)),
     // our areas' newly registered projects not yet in search, on one list that is (lib/site/detailsComing, owner 2026-11-19)
     core(at(DETAILS_COMING_PATH, 0.6)),
-    ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at('/projects/' + p.slug, 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
+    // a shared page's address is its register page's (under its Pune place), so the sitemap never lists an address that 308s
+    ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at(projectPath(registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no)) ?? p), 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
     ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7))),
     // Avasetu's own page for each MahaRERA project with real facts (thin ones are noindex and left out)
     // (dated by page_updated, when the page's facts last changed; no date when unknown; finished projects rank lower)
@@ -125,7 +147,9 @@ export async function buildSitemap(): Promise<Grouped> {
     ...facets.filter((f) => f.indexable).map((f) => ({ group: area(f.place_slug), entry: at(f.path, 0.7, f.page_updated) })),
     ...register.filter((r) => r.indexable && !listedRegnos.has(r.regno))
       .map((r) => ({ group: area(r.place ? placeSlug.get(r.place) : null),
-        entry: at('/projects/' + r.slug, r.active === false ? 0.4 : 0.7, r.page_updated) })),   // our own page date only; MahaRERA's old dates never
+        entry: at(projectPath(r), r.active === false ? 0.4 : 0.7, r.page_updated) })),   // our own page date only; MahaRERA's old dates never
+    // each place's /schools, /commute and /rent once the backend says it has enough (pages.<kind>), and the work hub pages
+    ...research.map((r) => ({ group: r.group, entry: at(r.path, 0.6, r.date) })),
     // one page per builder with two or more indexable projects (docs/plan/rank-loop.md R6)
     core(at('/builders', 0.6)),
     ...builders.filter((b) => b.indexable).map((b) => ({ group: 'builders', entry: at('/builders/' + b.slug, b.brand ? 0.8 : 0.6, b.page_updated) })),
@@ -141,7 +165,7 @@ export async function buildSitemap(): Promise<Grouped> {
   return datedHubs(all)
 }
 
-const HUB = /^\/projects\/area\/[^/]+$/
+const HUB = /^\/(?:pune|projects\/area)\/[^/]+$/
 const time = (d: SitemapEntry['lastModified']): number => (d ? new Date(d).getTime() : NaN)
 
 /** A page that lists others changes when one of them does: it is dated by the newest of them, never by the clock. Before
@@ -161,6 +185,7 @@ export function datedHubs(all: Grouped): Grouped {
     '/news': under('/news/'),
     '/insights': under('/insights/'),
     '/builders': (g) => g.group === 'builders',
+    '/work-hubs': under('/work-hubs/'),
   }
   return all.map((g) => {
     if (g.entry.lastModified) return g

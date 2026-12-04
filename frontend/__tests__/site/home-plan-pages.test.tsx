@@ -6,7 +6,7 @@ jest.mock('@/lib/site/tracking', () => ({ submitInquiry: (...args: unknown[]) =>
 const HD_LISTING = {
   id: 'l1', status: 'live', transaction: 'sale', property_type: 'apartment', title: 'Springshire', project_name: 'Springshire',
   price_inr: 8_400_000, locality: 'Wagholi', bhk: 2, rera_no: 'P2', media: [], amenities: [], description: {}, video_count: 0,
-  configurations: [{ bhk: 2, carpet_sqft: 700, price_inr: 8_400_000 }],
+  configurations: [{ bhk: 2, carpet_sqft: 700, price_inr: 8_400_000 }], price_all_in: true,
 }
 jest.mock('@/lib/site/api', () => ({
   getSitemapEntries: async () => ({ listings: [{ agent_slug: 'house-deal', id: 'l1', rera_no: 'P2' }], projects: [] }),
@@ -19,7 +19,7 @@ jest.mock('@/lib/site/api', () => ({
 jest.mock('@/components/marketing/MarketingShell', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
 const row = (slug: string, regno: string, place: string, extra: object = {}) => ({
   slug, regno, name: slug.toUpperCase(), area: null, place, place_name: place[0].toUpperCase() + place.slice(1), completion_now: '2029-06-30', listed_or_updated: null, indexable: true,
-  units_total: 100, units_booked: 60, months_later: 0, map: { lat: 18.5632, lon: 73.9497 }, homes: [{ bhk: '2 BHK', from_inr: 9_000_000 }], ...extra,
+  units_total: 100, units_booked: 60, months_later: 0, map: { lat: 18.5632, lon: 73.9497 }, homes: [{ bhk: '2 BHK', from_inr: 9_000_000, all_in: true }], ...extra,
 })
 jest.mock('@/lib/site/register', () => {
   const actual = jest.requireActual('@/lib/site/register')
@@ -54,7 +54,7 @@ it('the plan lists East Pune projects still being sold, never another zone, a so
   expect(within(picks[0]).getByText('1.1 km from EON IT Park, Kharadi in a straight line')).toBeTruthy()
   // the partner's own price sheet stands for the project, and the card says whose it is
   expect(within(picks[1]).getByText('2 BHK from ₹84 L, the asking price published online')).toBeTruthy()
-  expect(within(picks[1]).getByText('Listed by House Deal, a partner agent (not ranked higher for it)')).toBeTruthy()
+  expect(within(picks[1]).getByText('Listed by House Deal (not ranked higher for it)')).toBeTruthy()
   expect(screen.getByText('Ask which schools run buses to the society, and time the school run in the morning')).toBeTruthy()
   // school-going children: the nearest school from the pick's stored surroundings; no hospital, as parents do not live with them
   expect(within(picks[0]).getByText('Nearest school: Near School, 0.8 km in a straight line (OpenStreetMap)')).toBeTruthy()

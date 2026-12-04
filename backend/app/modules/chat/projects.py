@@ -15,13 +15,16 @@ unchanged; `locality` carries the area and the filed completion month, which the
 """
 import logging
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 from app.core import areas as area_registry
+from app.core import pune_places
 from app.modules.areastats import hot, hubs, pages, prices, spotlight
 from app.modules.areastats.areamap import card_pictures
 from app.platform.text import money
+from app.core import paths
 
 log = logging.getLogger(__name__)
 
@@ -31,11 +34,32 @@ MHADA = re.compile(r"\bmhada\b", re.I)
 PUBLISHED = "the asking price published online"
 
 
-def _area(req: dict) -> Optional[area_registry.Area]:
+@dataclass(frozen=True)
+class Where:
+    """The buyer's area as the register files it: one of our 8 areas (`locality`), else any Pune place (`pune_place`). A real chat
+    (2026-11-30) asked for 2 BHK in Ravet at 50-80 lakh and was told we had nothing, with 39 priced Ravet pages that fit."""
+    key: str
+    name: str
+    field: str   # the project field that carries `key`
+
+    def holds(self, locality: str) -> bool:
+        """Whether a free-text locality (an agent project's) names this place."""
+        if self.field == "locality":
+            found = area_registry.named_in(locality or "")
+            return bool(found) and found[0].key == self.key
+        hit = pune_places.in_search(locality or "")
+        return bool(hit) and hit[0].key == self.key
+
+
+def _area(req: dict) -> Optional[Where]:
     for name in req.get("localities") or []:
         found = area_registry.named_in(name) or ((area_registry.get(name),) if area_registry.get(name) else ())
         if found:
-            return found[0]
+            return Where(found[0].key, found[0].name, "locality")
+    for name in req.get("localities") or []:
+        place = pune_places.BY_KEY.get((name or "").strip().lower().replace(" ", "_").replace("-", "_")) or             (pune_places.in_search(name or "") or (None,))[0]
+        if place:
+            return Where(place.key, place.name, "pune_place")
     return None
 
 
@@ -58,10 +82,10 @@ def _fits(conf: dict, req: dict) -> bool:
     return True
 
 
-async def _agent_project_cards(db, area: area_registry.Area, req: dict) -> List[dict]:
+async def _agent_project_cards(db, area: Where, req: dict) -> List[dict]:
     out = []
     for p in await db.get_collection("agent_projects").find({}).to_list(200):
-        if not area_registry.named_in(p.get("locality") or "") or area_registry.named_in(p.get("locality") or "")[0].key != area.key:
+        if not area.holds(p.get("locality") or ""):
             continue
         fit = [c for c in p.get("configurations") or [] if _fits(c, req)]
         if not fit or not p.get("rera_no"):
@@ -111,10 +135,10 @@ def _picture(d: dict) -> Optional[str]:
     return next((p["url"] for p in pic["photos"]), None) or (pic.get("logo") or {}).get("url")
 
 
-async def _register_cards(db, area: area_registry.Area, req: dict, skip: set, now: datetime) -> List[dict]:
+async def _register_cards(db, area: Where, req: dict, skip: set, now: datetime) -> List[dict]:
     every = await pages.Store(db).shared_projects()   # through areastats: chat may not import newsroom (.importlinter)
     served = {d["_id"] for d in every if pages.can_host(d)}
-    docs = [d for d in every if d.get("locality") == area.key and pages.can_host(d) and d.get("cluster_primary") not in served
+    docs = [d for d in every if d.get(area.field) == area.key and pages.can_host(d) and d.get("cluster_primary") not in served
             and not pages.is_old(d) and _has_homes(d) and _open(d) and (d.get("regno") or d["_id"]) not in skip
             and not any(MHADA.search(n or "") for n in (d.get("name"), pages.names(d)[0]))]
     floors = prices.overall_floors(docs, now)
@@ -137,9 +161,19 @@ async def _register_cards(db, area: area_registry.Area, req: dict, skip: set, no
         out.append({"id": f"project-{d.get('regno') or d['_id']}", "kind": "project", "title": pages.names(d)[0][:90],
                     "locality": " · ".join(x for x in (area.name, f"MahaRERA completion {when}" if when else None) if x),
                     "bhk": None, "carpet_sqft": None, "price_text": f"from {money(price)}" if price else None, "price_inr": price,
-                    "price_note": PUBLISHED if price else None, "sample": False, "url": f"/projects/{d['page_slug']}", "image_url": _picture(d),
+                    "price_note": PUBLISHED if price else None, "sample": False, "url": paths.project_path(d), "image_url": _picture(d),
                     "priced": bool(price), "hot": (d.get("hot_score") or 0) >= hot.HOT_MIN or d.get("page_slug") in live, **fact})
     return out
+
+
+async def places_with_pages(db) -> set:
+    """Keys of the Pune places whose page (/projects/area/<slug>) exists: those our register files at least one project under.
+    11 of the 91 places outside our 8 areas had none on 2026-11-30 (Yerwada, Kesnand, NIBM...), and their page is a 404."""
+    try:
+        return {d["pune_place"] for d in await pages.Store(db).shared_projects() if d.get("pune_place") and pages.can_host(d)}
+    except Exception as e:   # a link is a help, never a reason to drop the buyer's message
+        log.info("places with pages failed: %s", type(e).__name__)
+        return set()
 
 
 async def project_cards(db, req: dict, now: Optional[datetime] = None) -> List[dict]:

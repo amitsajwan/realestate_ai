@@ -7,7 +7,7 @@
  * GET /api/v1/public/register/map?area=            an area's most active projects on its street map (areastats/areamap.py)
  * Lists come back empty on any failure; a builder page is null on a 404 and throws on an outage (never a cached 404).
  */
-import { PAGE_DATA_MS, serverApiBase } from './api'
+import { PAGE_DATA_MS, serverApiBase, KEEP_S } from './api'
 import type { BuilderLogo } from './register'
 
 export interface ActiveProject { slug: string; name: string; fact: string; source: string; km?: number }
@@ -105,7 +105,7 @@ async function get<T>(path: string, ms = 5000): Promise<{ ok: true; data: T } | 
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), ms)
   try {
-    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: 300 }, signal: ctrl.signal })
+    const res = await fetch(serverApiBase() + path, { headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal })
     if (res.status === 404) return { ok: false, notFound: true }
     if (!res.ok) return { ok: false, notFound: false }
     return { ok: true, data: (await res.json()) as T }

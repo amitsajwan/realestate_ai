@@ -11,10 +11,18 @@ import { getNearGuide } from '@/lib/site/hubs'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { INSIGHT_NOTE } from '@/lib/marketing/insights'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
+import { areaGuidePath } from '@/lib/site/areaGuide'
 
 /** A neighbourhood inside one of our areas, written by the communities bot from OpenStreetMap and MahaRERA facts only
  *  (backend/app/modules/communities). Only published, checked articles exist; anything else is a 404. */
-export const revalidate = 300
+export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
+
+/** Each page is made on its first visit and then kept, remade in the background at most once per `revalidate`. Without this
+ *  (an empty list) a page with a [segment] is rendered on every visit and sent `no-store` (Next 16, generateStaticParams). */
+export async function generateStaticParams() {
+  return []
+}
+
 
 type Props = { params: Promise<{ slug: string; community: string }> }
 
@@ -52,9 +60,9 @@ export default async function CommunityPage({ params }: Props) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(article) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbJsonLd(cfg.siteUrl, [
           { name: 'Home', path: '/' }, { name: 'Area guides', path: '/localities' },
-          { name: `${c.area_name}, Pune`, path: `/localities/${c.area_slug}` }, { name: c.name, path },
+          { name: `${c.area_name}, Pune`, path: areaGuidePath(c.area_slug) }, { name: c.name, path },
         ])) }} />
-        <p className="text-sm"><Link href={`/localities/${c.area_slug}`} className="text-[#0f2340] underline underline-offset-2">{c.area_name} area guide</Link></p>
+        <p className="text-sm"><Link href={areaGuidePath(c.area_slug)} className="text-[#0f2340] underline underline-offset-2">{c.area_name} area guide</Link></p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{c.title}</h1>
         {c.updated && <p className="mt-2 text-sm text-slate-600">Last updated: <time dateTime={c.updated}>{longDate(c.updated)}</time></p>}
         {c.paragraphs.map((p) => <p key={p} className="mt-5 text-lg leading-relaxed text-slate-800">{p}</p>)}

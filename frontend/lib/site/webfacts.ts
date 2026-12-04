@@ -1,4 +1,4 @@
-import { serverApiBase, fixturesForced } from './api'
+import { serverApiBase, fixturesForced, KEEP_S } from './api'
 import { formatPrice } from './format'
 import { bhkRange, formatDay, priceRange } from './projects'
 import type { CatalogProject } from './types'
@@ -30,7 +30,7 @@ export async function getWebFacts(regno: string | null | undefined): Promise<Web
   const timer = setTimeout(() => ctrl.abort(), 4000)
   try {
     const res = await fetch(serverApiBase() + '/api/v1/public/register/web-facts/' + encodeURIComponent(regno), {
-      headers: { Accept: 'application/json' }, next: { revalidate: 3600 }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
     if (!res.ok) return null
     const body = (await res.json()) as WebFacts

@@ -92,6 +92,13 @@ describe('Size page', () => {
     expect(rows[0].querySelector('img')).toHaveAttribute('src', '/uploads/p1.webp')
   })
 
+  it('says beside each price whether it is all in or before taxes (2026-11-30)', async () => {
+    LISTS['2-bhk'] = page('all', [row(1, { price_from: 8_405_000, price_all_in: true }), row(2, { price_from: 7_800_000, price_all_in: false })],
+      { bhk: 2, path: '/projects/area/kharadi/2-bhk' })
+    render(await FacetPageView({ params: Promise.resolve(sized) }))
+    expect(screen.getAllByTestId('price-footing').map((e) => e.textContent)).toEqual(['all in', '+ taxes'])
+  })
+
   it('follows the priced list with the others being sold, marked unconfirmed, without projects that start above the size', async () => {
     LISTS['2-bhk'] = twoBhk
     LISTS.top = page('top', [row(1), row(5), row(6, { price: { bhk: 4, from_inr: 27_700_000, to_inr: null } }), row(7, { price: { bhk: 2, from_inr: 9_000_000, to_inr: null } })])
