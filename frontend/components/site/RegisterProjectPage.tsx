@@ -13,7 +13,7 @@ import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
 import { pageWhatsApp } from '@/lib/site/links'
 import { jsonLdString } from '@/lib/marketing/seo'
-import { registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
+import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import type { RegisterProject } from '@/lib/site/register'
 import type { FacetLink } from '@/lib/site/facets'
@@ -51,6 +51,7 @@ import { DETAILS_COMING_PATH, missingDetails, sayList } from '@/lib/site/details
 import ProjectPoints, { HomeSizes, confirmedSize } from '@/components/site/ProjectPoints'
 import { backing, priceHelp, sizeHelp, type Backing, type PriceHelpText } from '@/lib/site/sellerHelp'
 import StickySubNav from '@/components/site/StickySubNav'
+import { projectPath } from '@/lib/site/paths'
 
 /** The agent's offer on the fact sheet, when it says anything (a price or a size): what campaign posts quote. */
 function liveOffer(facts: PropertyFactsView | null): Offer | null {
@@ -808,7 +809,7 @@ function BuilderRecord({ p, linkless = false }: { p: RegisterProject; linkless?:
         <ul className="mt-3 space-y-1 p-0">
           {others.map((x) => (
             <li key={x.regno} className="list-none">
-              {x.slug && !linkless ? <Link href={`/projects/${x.slug}`} className={LINK}>{x.name}</Link>
+              {x.slug && !linkless ? <Link href={projectPath(x)} className={LINK}>{x.name}</Link>
                 : <span className="font-semibold text-slate-900">{x.name}</span>}
               <span className="ml-2 text-sm text-slate-600">
                 {x.completion_now ? `completion filed ${longDay(x.completion_now)}` : x.regno}
@@ -826,8 +827,8 @@ function BuilderRecord({ p, linkless = false }: { p: RegisterProject; linkless?:
 }
 
 /** Each kept agent video's watch page by its key (the first video of a project is at /video, lib/site/projectVideos). */
-function videoPaths(slug: string, shown: string, offer?: Offer | null): Record<string, string> {
-  const watch = watchVideos(slug, shown, offer?.main_video, offer?.agent_videos)
+function videoPaths(page: string, shown: string, offer?: Offer | null): Record<string, string> {
+  const watch = watchVideos(page, shown, offer?.main_video, offer?.agent_videos)
   return Object.fromEntries((offer?.agent_videos ?? []).map((a) => [a.key, watch.find((w) => w.video.url === a.url)?.path ?? '']))
 }
 
@@ -1028,7 +1029,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const fromAboveView = forPin(fromRecord(p.from_above, p.slug), p.map)
   // Esri's sharp past pictures at the checked pin (areastats.esripast): in the from-space section, else under the location map
   const esriPast = p.map ? esriPastFrom(p.esri_past) : null
-  const url = `${siteUrl}/projects/${p.slug}`
+  const url = `${siteUrl}${projectPath(p)}`
   // the WhatsApp ask names this project; on an agent's listing page (seller) the agent's form stays first
   const waAsk = pageWhatsApp(whatsappUrl, displayName(p), p.slug)
   const leadSlug = seller?.slug ?? HOUSE_AGENT
@@ -1041,6 +1042,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // the Pune place page listing this project's neighbours (every Pune district project has one)
   const placeName = p.pune_place?.name ?? null
   const placeHref = p.pune_place ? placePath(p.pune_place.key.replace(/_/g, '-')) : null
+  const crumb = projectPlaceCrumb(p)
   // the same copies the gallery keeps (a render saved twice shows once), so the hero's picture is the one the gallery skips
   const offer = (facts as unknown as { offer?: Offer } | null)?.offer
   // the listing agent's photos come first (owner 2026-10-30: the agent sells it), then the builder's
@@ -1124,7 +1126,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
                     s.completion_now ? `possession ${monthYear(s.completion_now)}` : null].filter(Boolean).join(' · ')
                   return (
                     <li key={s.slug}>
-                      <Link href={`/projects/${s.slug}`} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                      <Link href={projectPath(s)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                         <span className="block font-semibold text-[#0f2340]">{s.name}</span>
                         {line && <span className="text-sm text-slate-600">{line}</span>}
                         {gap && <span className="block text-xs font-semibold text-slate-700" data-testid="price-gap">{gap}</span>}
@@ -1173,8 +1175,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
         <Link href="/" className="text-[#0f2340] underline underline-offset-2">Home</Link>
         <span aria-hidden className="px-1 text-slate-400">/</span>
         <Link href="/projects" className="text-[#0f2340] underline underline-offset-2">Projects</Link>
-        {p.area && <> <span aria-hidden className="px-1 text-slate-400">/</span> <Link href={areaGuidePath(p.area.slug)} className="text-[#0f2340] underline underline-offset-2">{p.area.name}</Link></>}
-        {!p.area && placeName && placeHref && <> <span aria-hidden className="px-1 text-slate-400">/</span> <Link href={placeHref} className="text-[#0f2340] underline underline-offset-2">{placeName}</Link></>}
+        {crumb && <> <span aria-hidden className="px-1 text-slate-400">/</span> <Link href={crumb.path} className="text-[#0f2340] underline underline-offset-2">{crumb.name}</Link></>}
+        {/* the area's guide beside the trail, not in it: the trail is the address's folders (/pune/<place>/<project>) */}
+        {p.area && !others && <> <span aria-hidden className="px-2 text-slate-400">·</span> <Link href={areaGuidePath(p.area.slug)} className="text-[#0f2340] underline underline-offset-2">{p.area.name} area guide</Link></>}
       </nav>
       )}
 
@@ -1236,11 +1239,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
       <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
-        paths={videoPaths(p.slug, shown, offer)} />
+        paths={videoPaths(projectPath(p), shown, offer)} />
 
       {/* our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
       {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
-        watchHref={`/projects/${p.slug}/video`} />}
+        watchHref={`${projectPath(p)}/video`} />}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
@@ -1298,7 +1301,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
                     s.completion_now ? `possession ${monthYear(s.completion_now)}` : null].filter(Boolean).join(' · ')
                   return (
                     <li key={s.slug}>
-                      <Link href={`/projects/${s.slug}`} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                      <Link href={projectPath(s)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                         <span className="block font-semibold text-[#0f2340]">{displayName(s)}</span>
                         {line && <span className="text-sm text-slate-600">{line}</span>}
                       </Link>

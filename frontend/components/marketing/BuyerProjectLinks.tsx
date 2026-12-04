@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { LOCALITIES } from '@/lib/marketing/localities'
 import { displayName, getRegisterPlaces, getRegisterProjects, placePath, projectSummary } from '@/lib/site/register'
 import type { RegisterPlace } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 /** The homepage buyers' row: our localities' project hubs (/projects/area/{place}) and up to 8 of the biggest active projects in
  *  them. An outage gives empty lists, so the row shows only the area guides around it. */
@@ -36,7 +37,7 @@ export default async function BuyerProjectLinks({ eyebrow }: { eyebrow: string }
           <ul className="mt-2 grid gap-x-6 p-0 sm:grid-cols-2" data-testid="notable-projects">
             {notable.map((r) => (
               <li key={r.slug} className="list-none py-1">
-                <Link href={`/projects/${r.slug}`} className="font-semibold text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
+                <Link href={projectPath(r)} className="font-semibold text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
                 <span className="block text-sm text-slate-600">{projectSummary(r)}</span>
               </li>
             ))}

@@ -33,10 +33,10 @@ DOCS = [
 
 def test_url_key_and_parse_round_trip():
     f = Facet("lohegaon", "all", bhk=2)
-    assert f.path == "/projects/area/lohegaon/2-bhk" and f.key == "lohegaon|all|bhk=2" and not f.is_place_page
+    assert f.path == "/pune/lohegaon/2-bhk" and f.key == "lohegaon|all|bhk=2" and not f.is_place_page
     assert facets.parse("lohegaon", ["2-bhk"]) == f and facets.from_key(f.key) == f
     g = facets.parse("lohegaon", ["possession-2027", "2-bhk", "ready-to-move"])
-    assert g.path == "/projects/area/lohegaon/ready-to-move/2-bhk/possession-2027" and g.kind == "ready-to-move+bhk+possession"
+    assert g.path == "/pune/lohegaon/ready-to-move/2-bhk/possession-2027" and g.kind == "ready-to-move+bhk+possession"
     assert facets.parse("lohegaon", ["7-bhk"]) is None
     assert f.parent() == Facet("lohegaon")
 
@@ -88,7 +88,7 @@ def test_place_prices_per_size():
     out = facets.place_prices("lohegaon", DOCS, NOW)
     two = next(s for s in out["sizes"] if s["bhk"] == 2)
     assert two == {"bhk": 2, "projects": 3, "low": 6_900_000, "high": 9_100_000, "cheapest": {"name": "Project 2", "slug": "project-2"},
-                   "path": "/projects/area/lohegaon/2-bhk", "key": "lohegaon|all|bhk=2"}
+                   "path": "/pune/lohegaon/2-bhk", "key": "lohegaon|all|bhk=2"}
     assert [s["bhk"] for s in out["sizes"]] == [2]   # one 1 BHK and one 3 BHK price is not a price range
 
 
@@ -118,7 +118,7 @@ async def test_the_live_page_list_counts_each_pages_projects_and_says_whether_se
         await Store(db).projects.insert_one(dict(d))
     await db.get_collection(grow.PAGES).insert_one({"_id": "lohegaon|all|bhk=2", "status": "live"})
     out = await grow.live_pages(db, NOW)
-    assert [(p["path"], p["count"], p["indexable"]) for p in out] == [("/projects/area/lohegaon/2-bhk", 3, True)]
+    assert [(p["path"], p["count"], p["indexable"]) for p in out] == [("/pune/lohegaon/2-bhk", 3, True)]
 
 
 async def test_a_size_without_a_live_page_is_shown_without_a_link():
@@ -138,7 +138,7 @@ async def test_a_size_without_a_live_page_is_shown_without_a_link():
     get = lambda: TestClient(app).get("/p/place-prices/lohegaon").json()["sizes"]
     assert [(s["bhk"], s["path"]) for s in get()] == [(2, None)] and "key" not in get()[0]
     await db.get_collection(grow.PAGES).insert_one({"_id": "lohegaon|all|bhk=2", "status": "live"})
-    assert get()[0]["path"] == "/projects/area/lohegaon/2-bhk"
+    assert get()[0]["path"] == "/pune/lohegaon/2-bhk"
 
 
 def test_phases_of_one_project_are_one_row_with_the_cheapest_price():

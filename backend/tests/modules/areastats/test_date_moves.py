@@ -37,7 +37,7 @@ def test_moves_count_the_builders_own_moves_once_per_project_biggest_first():
     assert got["median_months"] == 10
     assert [(b["name"], b["months"], b["from"], b["to"]) for b in got["biggest"]] == [
         ("Project 1", 14, "2027-06-30", "2028-12-31"), ("Project 4", 7, "2027-01-31", "2027-12-31")]
-    assert got["biggest"][0]["page"] == "/projects/project-1"
+    assert got["biggest"][0]["page"] == "/pune/kharadi/project-1"
 
 
 def test_an_area_with_no_dates_says_so_and_names_nothing():

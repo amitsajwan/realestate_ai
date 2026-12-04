@@ -13,6 +13,7 @@
  */
 import { dontCacheThisRender } from './noCacheOnError'
 import { serverApiBase } from './api'
+import { placePath } from './paths'
 
 export interface Source {
   name: string
@@ -271,6 +272,6 @@ export async function getResearchPages(): Promise<ResearchPageRow[]> {
     : []
 }
 
-export const researchPath = (place: string, kind: ResearchKind) => `/projects/area/${place}/${kind}`
+export const researchPath = (place: string, kind: ResearchKind) => placePath(place, kind)
 export const hubPath = (slug: string) => `/work-hubs/${slug}`
 export const HUBS_PATH = '/work-hubs'

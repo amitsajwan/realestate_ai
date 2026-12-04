@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import type { NextFetchEvent, NextRequest } from 'next/server'
+import { LIST_SEGMENT, NOT_PROJECTS, OLD_PLACE_ROOT, PUNE_ROOT, placePath } from '@/lib/site/paths'
 
 /**
  * AI search visit log (backend app/modules/seo/aivisits.py, docs/plan/seo-system.md "AI search"): a page request that may be an AI
@@ -25,10 +26,71 @@ export function shouldLog(ua: string, referer: string, host: string | null, utmS
   return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua) || !!utmSource || (!!referer && !ownHost(host, referer))
 }
 
-export function proxy(request: NextRequest, event: NextFetchEvent) {
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
+  logVisit(request, event)
+  return route(request)
+}
+
+/** Area and project addresses (lib/site/paths.ts, owner 2026-12-04): `/pune/<place>/...` is served by the page code that has always
+ *  served `/projects/area/<place>/...` and `/projects/<slug>`, and those old addresses answer 308 to the new ones, so Google moves
+ *  its index and every old link (WhatsApp, posts, other sites) still lands on the page. */
+export async function route(request: NextRequest): Promise<NextResponse> {
+  const url = request.nextUrl
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  const to = (p: string) => new URL(p + url.search, url.origin)   // the query goes along (src=whatsapp, utm_source)
+
+  const oldPlace = /^\/projects\/area\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*)$/.exec(path)
+  if (oldPlace) return NextResponse.redirect(to(placePath(oldPlace[1]) + oldPlace[2]), 308)
+
+  const pune = /^\/pune\/([a-z0-9-]+)(?:\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*))?$/.exec(path)
+  if (pune) {
+    const [, place, first, rest = ''] = pune
+    if (!first) return NextResponse.rewrite(to(`${OLD_PLACE_ROOT}/${place}`))
+    if (LIST_SEGMENT.test(first)) return NextResponse.rewrite(to(`${OLD_PLACE_ROOT}/${place}/${first}${rest}`))
+    // a project: under the wrong place (it moved) or at a renamed slug, it goes to its one address
+    const known = (await addresses())?.get(first)
+    if (known && known !== `${PUNE_ROOT}/${place}/${first}`) return NextResponse.redirect(to(known + rest), 308)
+    return NextResponse.rewrite(to(`/projects/${first}${rest}`))
+  }
+
+  const oldProject = /^\/projects\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*)$/.exec(path)
+  if (oldProject && !NOT_PROJECTS.has(oldProject[1])) {
+    const known = (await addresses())?.get(oldProject[1])
+    if (known) return NextResponse.redirect(to(known + oldProject[2]), 308)
+  }
+  return NextResponse.next()
+}
+
+// slug -> address, from the backend (GET /public/register/addresses), kept ADDRESSES_MS. A failed read keeps the last good map (or
+// none): an old address then renders where it is, with the canonical naming the new one, rather than failing.
+const ADDRESSES_MS = 5 * 60 * 1000
+let book: { at: number; map: Map<string, string> | null; loading: Promise<void> | null } = { at: 0, map: null, loading: null }
+
+async function addresses(): Promise<Map<string, string> | null> {
+  if (Date.now() - book.at > ADDRESSES_MS && !book.loading) {
+    book.loading = fetch(`${apiBase()}/api/v1/public/register/addresses`, { signal: AbortSignal.timeout(3000) })
+      .then(async (res) => {
+        const body = res.ok ? ((await res.json()) as { addresses?: Record<string, string> }) : null
+        if (body?.addresses) book.map = new Map(Object.entries(body.addresses))
+      })
+      .catch(() => undefined)
+      .finally(() => { book = { ...book, at: Date.now(), loading: null } })
+  }
+  if (!book.map && book.loading) await book.loading   // the first request after a start waits for the map once
+  return book.map
+}
+
+/** For tests: forget the map. */
+export function resetAddresses(): void {
+  book = { at: 0, map: null, loading: null }
+}
+
+const apiBase = () => (process.env.SITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
+
+function logVisit(request: NextRequest, event: NextFetchEvent): void {
   // client-side navigations and prefetches are not page loads
   if (request.headers.get('rsc') || request.headers.get('next-router-prefetch') || request.headers.get('purpose') === 'prefetch') {
-    return NextResponse.next()
+    return
   }
   const ua = request.headers.get('user-agent') || ''
   const referer = request.headers.get('referer') || ''
@@ -44,7 +106,6 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
       }).then(() => undefined, () => undefined),
     )
   }
-  return NextResponse.next()
 }
 
 export const config = {

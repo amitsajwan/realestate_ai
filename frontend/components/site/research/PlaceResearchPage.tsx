@@ -12,6 +12,7 @@ import { getRegisterPlacesOrThrow, longDay, placePath, type RegisterPlace } from
 import { getPlaceResearch, RESEARCH_KINDS, researchPath, type PlaceResearch, type ResearchKind } from '@/lib/site/research'
 import { commuteJsonLd, researchHead, researchIndexable, rentJsonLd, schoolsJsonLd, uniqueSources, type ResearchHead } from '@/lib/site/researchPages'
 import { BeingBuilt, ChangesList, CommuteTable, RentTable, SchoolsList } from './ResearchBlocks'
+import { projectPath } from '@/lib/site/paths'
 
 // A place's research pages beside its lists (/projects/area/<place>/schools, /commute, /rent; docs/plan/pune-intelligence.md C):
 // one table of measured facts, a lead answer built from its numbers, the projects nearby, sources and the day measured. Up for
@@ -120,7 +121,7 @@ export function ResearchBody({ kind, got, nearby, topPath, siteUrl }: { kind: Re
             <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
               {nearby.map((a) => (
                 <li key={a.slug}>
-                  <Link href={`/projects/${a.slug}`} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+                  <Link href={projectPath(a)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                     <span className="block font-semibold text-[#0f2340]">{a.name}</span>
                     <span className="text-sm text-slate-600">{a.fact}</span>
                   </Link>

@@ -8,6 +8,7 @@ import { serverApiBase } from './api'
 import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
+import { placePath, siteAddress } from './paths'
 
 export type Intent = 'new-launches' | 'top' | 'ready-to-move' | 'all'
 
@@ -132,18 +133,23 @@ export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[];
 export async function getPlacePrices(placeSlug: string): Promise<PlacePrices | null> {
   if (!SEG.test(placeSlug)) return null
   const r = await get<PlacePrices>(`/api/v1/public/place-prices/${placeSlug}`)
-  return r.ok && r.data && Array.isArray(r.data.sizes) ? r.data : null
+  return r.ok && r.data && Array.isArray(r.data.sizes)
+    ? { ...r.data, sizes: r.data.sizes.map((x) => (x?.path ? { ...x, path: siteAddress(x.path) } : x)) } : null
 }
 
 export async function getFacets(): Promise<FacetLink[]> {
   const r = await get<FacetLink[]>('/api/v1/public/facets')
-  return r.ok && Array.isArray(r.data) ? r.data : []
+  return r.ok && Array.isArray(r.data) ? r.data.map((f) => (f?.path ? { ...f, path: siteAddress(f.path) } : f)) : []
 }
 
 export async function getFacet(place: string, segments: string[]): Promise<FacetPage | { redirect_to: string } | null> {
   if (!SEG.test(place) || !segments.length || segments.length > 4 || !segments.every((s) => SEG.test(s))) return null
   const r = await get<FacetPage | { redirect_to: string }>(`/api/v1/public/facets/${place}/${segments.join('/')}`)
-  if (r.ok) return r.data
+  if (r.ok) {
+    const d = r.data
+    if (d && 'redirect_to' in d) return { redirect_to: siteAddress(d.redirect_to) }
+    return d && typeof d.path === 'string' ? { ...d, path: siteAddress(d.path) } : d
+  }
   if (r.notFound) return null
   throw new Error('This list is temporarily unavailable')
 }
@@ -263,7 +269,7 @@ export function placeChips(
   return [
     ...mine.map((f) => ({ path: f.path, label: label(f), count: f.count })),
     ...withoutMovedSizePages(filterPages, all).filter((p) => p.area.slug === place.slug).map((p) => ({ path: p.path, label: p.title.replace(/ in .*$/, ''), count: p.count })),
-    { path: `/projects/area/${place.slug}`, label: 'All projects' },
+    { path: placePath(place.slug), label: 'All projects' },
     ...(guide ? [{ path: guide, label: 'Area guide' }] : []),
   ]
 }

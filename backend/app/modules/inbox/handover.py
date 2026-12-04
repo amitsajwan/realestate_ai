@@ -19,6 +19,7 @@ from typing import List, Optional
 from app.core import brand
 from app.modules.tracking import origin
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
+from app.core import paths
 
 IST = timedelta(hours=5, minutes=30)
 AGENT_TEMPLATE = "lead_passed_v2"   # UTILITY template on our WABA; the body below must match Meta's copy
@@ -143,7 +144,7 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     areas = ", ".join(req.get("localities") or []) or (str(data["locality"]).replace("_", " ").title() if data.get("locality") else "")
     said = [ask["said"]] if ask["said"] else []
     said += [m["text"] for c in chats for m in c.get("thread") or [] if m.get("from") == "them" and m.get("text")][-3:]
-    wants = ask["want"] or ("Price sheet and floor plans" if (page or "").startswith("/projects/") else None)
+    wants = ask["want"] or ("Price sheet and floor plans" if paths.project_slug(page or "") else None)
     links = page_links(page, pages, site)
     lines = [
         ("Name", (lead.get("name") or "").strip() or "Not given"),

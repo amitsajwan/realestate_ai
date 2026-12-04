@@ -129,15 +129,15 @@ test("an area's guide shows its landmarks and metro, and asks the area's questio
 })
 
 test('an area guide links the place page and its lists in search, which own "projects in X"', async () => {
-  const facet = (intent: string, path: string, indexable: boolean, bhk: number | null = null) => ({ key: path, path, place: path.split('/')[3].replace(/-/g, '_'),
-    place_slug: path.split('/')[3], intent, possession: null, builder: null, bhk, label: bhk ? `${bhk} BHK Flats` : intent, count: 9, indexable, page_updated: null })
-  mockFacets.mockResolvedValueOnce([facet('top', '/projects/area/upper-kharadi/top', true), facet('all', '/projects/area/upper-kharadi/2-bhk', true, 2),
-    facet('ready-to-move', '/projects/area/upper-kharadi/ready-to-move', false), facet('top', '/projects/area/wagholi/top', true)])
+  const facet = (intent: string, path: string, indexable: boolean, bhk: number | null = null) => ({ key: path, path, place: path.split('/')[2].replace(/-/g, '_'),
+    place_slug: path.split('/')[2], intent, possession: null, builder: null, bhk, label: bhk ? `${bhk} BHK Flats` : intent, count: 9, indexable, page_updated: null })
+  mockFacets.mockResolvedValueOnce([facet('top', '/pune/upper-kharadi/top', true), facet('all', '/pune/upper-kharadi/2-bhk', true, 2),
+    facet('ready-to-move', '/pune/upper-kharadi/ready-to-move', false), facet('top', '/pune/wagholi/top', true)])
   await page()
   const block = screen.getByRole('heading', { name: 'Projects and flats in Upper Kharadi' }).closest('section')!
   const hrefs = Array.from(block.querySelectorAll('a')).map((a) => a.getAttribute('href'))
-  expect(within(block).getByRole('link', { name: 'See every project in Upper Kharadi' }).getAttribute('href')).toBe('/projects/area/upper-kharadi')
-  expect(hrefs).toEqual(expect.arrayContaining(['/projects/area/upper-kharadi/top', '/projects/area/upper-kharadi/2-bhk']))
-  expect(hrefs).not.toContain('/projects/area/upper-kharadi/ready-to-move')   // not in search
-  expect(hrefs).not.toContain('/projects/area/wagholi/top')
+  expect(within(block).getByRole('link', { name: 'See every project in Upper Kharadi' }).getAttribute('href')).toBe('/pune/upper-kharadi')
+  expect(hrefs).toEqual(expect.arrayContaining(['/pune/upper-kharadi/top', '/pune/upper-kharadi/2-bhk']))
+  expect(hrefs).not.toContain('/pune/upper-kharadi/ready-to-move')   // not in search
+  expect(hrefs).not.toContain('/pune/wagholi/top')
 })

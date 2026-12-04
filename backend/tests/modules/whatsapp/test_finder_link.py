@@ -26,7 +26,7 @@ def test_nothing_known_renting_or_an_area_we_do_not_cover_gives_no_area():
 def test_a_pune_place_outside_the_eight_areas_gets_its_own_page_not_the_finder():
     # the finder lists only the 8 areas: /projects?area=ravet showed no projects (2026-11-30)
     line = finder_line({"bhk": 2.0, "locality": "Ravet", "budget_max": 8_000_000}, SITE, places={"ravet"})
-    assert line == "All new projects in Ravet, with prices and MahaRERA checks: https://avasetu.in/projects/area/ravet?src=whatsapp"
+    assert line == "All new projects in Ravet, with prices and MahaRERA checks: https://avasetu.in/pune/ravet?src=whatsapp"
     assert finder_line({"bhk": 2.0, "locality": "Ravet", "tx": "rent"}, SITE) is None
 
 

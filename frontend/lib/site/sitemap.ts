@@ -20,6 +20,7 @@ import { isHouseAgent } from '@/lib/brand'
 import { comparePath, getAreaPairs } from '@/lib/site/compare'
 import { getHubs, getResearchPages } from '@/lib/site/research'
 import { researchSitemap } from '@/lib/site/researchPages'
+import { projectPath } from '@/lib/site/paths'
 
 const day = (d?: string | null): Date | undefined => {
   const t = d ? new Date(d) : null
@@ -84,6 +85,7 @@ export async function buildSitemap(): Promise<Grouped> {
   // Yashwin Enchante, were in agents.xml while naming the project page). A listing of a project whose page is not in search
   // names itself, so it is listed.
   const registerByRegno = new Map(register.map((r) => [regnoKey(r.regno), r]))
+  const registerBySlug = new Map(register.map((r) => [r.slug, r]))
   const listingShowsProject = async (regno?: string | null): Promise<boolean> => {
     if (!regnoKey(regno)) return false
     const row = registerByRegno.get(regnoKey(regno))
@@ -133,7 +135,8 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/home-plan', 0.7)),
     // our areas' newly registered projects not yet in search, on one list that is (lib/site/detailsComing, owner 2026-11-19)
     core(at(DETAILS_COMING_PATH, 0.6)),
-    ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at('/projects/' + p.slug, 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
+    // a shared page's address is its register page's (under its Pune place), so the sitemap never lists an address that 308s
+    ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at(projectPath(registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no)) ?? p), 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
     ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7))),
     // Avasetu's own page for each MahaRERA project with real facts (thin ones are noindex and left out)
     // (dated by page_updated, when the page's facts last changed; no date when unknown; finished projects rank lower)
@@ -144,7 +147,7 @@ export async function buildSitemap(): Promise<Grouped> {
     ...facets.filter((f) => f.indexable).map((f) => ({ group: area(f.place_slug), entry: at(f.path, 0.7, f.page_updated) })),
     ...register.filter((r) => r.indexable && !listedRegnos.has(r.regno))
       .map((r) => ({ group: area(r.place ? placeSlug.get(r.place) : null),
-        entry: at('/projects/' + r.slug, r.active === false ? 0.4 : 0.7, r.page_updated) })),   // our own page date only; MahaRERA's old dates never
+        entry: at(projectPath(r), r.active === false ? 0.4 : 0.7, r.page_updated) })),   // our own page date only; MahaRERA's old dates never
     // each place's /schools, /commute and /rent once the backend says it has enough (pages.<kind>), and the work hub pages
     ...research.map((r) => ({ group: r.group, entry: at(r.path, 0.6, r.date) })),
     // one page per builder with two or more indexable projects (docs/plan/rank-loop.md R6)
@@ -162,7 +165,7 @@ export async function buildSitemap(): Promise<Grouped> {
   return datedHubs(all)
 }
 
-const HUB = /^\/projects\/area\/[^/]+$/
+const HUB = /^\/(?:pune|projects\/area)\/[^/]+$/
 const time = (d: SitemapEntry['lastModified']): number => (d ? new Date(d).getTime() : NaN)
 
 /** A page that lists others changes when one of them does: it is dated by the newest of them, never by the clock. Before

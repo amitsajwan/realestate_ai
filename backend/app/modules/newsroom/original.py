@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core import brand, pune_places
+from app.core import paths
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -131,8 +132,9 @@ def area_keys(d: dict) -> List[str]:
     return [d["locality"]] if d.get("locality") else []
 
 
-def page_url(slug: str) -> str:
-    return f"{brand.SITE}/projects/{slug}"
+def page_url(slug: str, doc: Optional[dict] = None) -> str:
+    """The project page's full address, under its place when the record is given (core/paths.py)."""
+    return brand.SITE + paths.project_path_for(slug, paths.project_place(doc or {}))
 
 
 def _newsworthy(d: dict) -> bool:
@@ -141,7 +143,7 @@ def _newsworthy(d: dict) -> bool:
 
 def _record(d: dict, name: str, slug: Optional[str]) -> dict:
     return {"kind": "maharera", "regno": d["_id"], "name": name, "url": d.get("source_url") or None,
-            "page": f"/projects/{slug}" if slug else None}
+            "page": paths.project_path(d, slug) if slug else None}
 
 
 def _and(xs: List[str]) -> str:
@@ -220,7 +222,7 @@ def launch_story(d: dict, reg: Register, scope: Optional[dict], regnos: List[str
     paras.append(" ".join(second))
     check = ("Open the MahaRERA record before a visit, and match the completion date and the number of homes with what the sales "
              "office tells you.")
-    sources = [(SOURCE, d.get("source_url") or ""), (f"{brand.NAME} project page", page_url(slug))]
+    sources = [(SOURCE, d.get("source_url") or ""), (f"{brand.NAME} project page", page_url(slug, d))]
     title = f"{name}: {homes} homes in {place} registered with MahaRERA"
     table = {"title": "From the MahaRERA record", "columns": [{"key": "label", "label": "Fact"}, {"key": "value", "label": "Value"}],
              "rows": [{"label": "Registration number", "value": d["_id"]}, {"label": "Registered on", "value": long(on)},
@@ -229,7 +231,7 @@ def launch_story(d: dict, reg: Register, scope: Optional[dict], regnos: List[str
              + ([{"label": "Buildings", "value": towers}] if towers and n_reg == 1 else [])
              + ([{"label": "Completion date filed", "value": long(filed)}] if filed else [])}
     return Story(id=f"data-launch-{d['_id'].lower()}", kind="launch", title=title, facts=facts, paras=paras, check=check,
-                 sources=sources, link=page_url(slug), areas=area_keys(d), keys=list(regnos), regnos=list(regnos), homes=homes,
+                 sources=sources, link=page_url(slug, d), areas=area_keys(d), keys=list(regnos), regnos=list(regnos), homes=homes,
                  table=table, records=[_record(d, name, slug)])
 
 
@@ -315,7 +317,7 @@ def delay_story(r: dict) -> Story:
              f"This registration ({r['regno']}) has {r['homes']} homes"
              + (f", and {booked} of them are booked as filed with MahaRERA" if booked is not None else "") + ". "
              f"We saw the change when we read the MahaRERA record again on {long(r['seen_on'])}."]
-    sources = [(SOURCE, r["url"])] + ([(f"{brand.NAME} project page", page_url(r["slug"]))] if r["slug"] else [])
+    sources = [(SOURCE, r["url"])] + ([(f"{brand.NAME} project page", page_url(r["slug"], r["doc"]))] if r["slug"] else [])
     table = {"title": "Filed completion date", "columns": [{"key": "label", "label": "Fact"}, {"key": "value", "label": "Value"}],
              "rows": [{"label": "Registration number", "value": r["regno"]}, {"label": "Date filed before", "value": long(r["from"])},
                       {"label": "Date filed now", "value": long(r["to"])}, {"label": "Months later", "value": r["months"]},
@@ -324,7 +326,7 @@ def delay_story(r: dict) -> Story:
     return Story(id=f"data-delay-{r['regno'].lower()}-{r['to']}", kind="delay",
                  title=f"{r['name']} files a completion date {r['months']} months later with MahaRERA",
                  facts=_move_facts(r), paras=paras, check=DELAY_CHECK, sources=sources,
-                 link=page_url(r["slug"]) if r["slug"] else (r["url"] or brand.SITE + "/news"), areas=r["areas"], keys=[r["key"]],
+                 link=page_url(r["slug"], r["doc"]) if r["slug"] else (r["url"] or brand.SITE + "/news"), areas=r["areas"], keys=[r["key"]],
                  regnos=[r["regno"]], homes=r["homes"], table=table, records=[_record(r["doc"], r["name"], r["slug"])])
 
 
@@ -357,7 +359,7 @@ def group_story(rs: List[dict], year: int, week: int) -> Story:
     return Story(id=f"data-delays-{first['place']}-{year}-w{week:02d}", kind="delays",
                  title=f"{len(rs)} projects in {place} file later completion dates with MahaRERA",
                  facts=facts, paras=paras, check=DELAY_CHECK, sources=sources,
-                 link=f"{brand.SITE}/projects/area/{pune_places.BY_KEY[first['place']].slug}" if first["place"] in pune_places.BY_KEY else brand.SITE + "/news",
+                 link=f"{brand.SITE}{paths.place_path(pune_places.BY_KEY[first['place']].slug)}" if first["place"] in pune_places.BY_KEY else brand.SITE + "/news",
                  areas=list(dict.fromkeys(a for r in rs for a in r["areas"])), keys=[r["key"] for r in rs],
                  regnos=[r["regno"] for r in rs], homes=homes, table=table,
                  records=[_record(r["doc"], r["name"], r["slug"]) for r in rs])

@@ -12,6 +12,7 @@ import { briefLine, compareName } from '@/lib/site/projectCompare'
 import { COMPARE_MAX, SAVED_MAX, comparePath, parseSlugs, shortlistMessage, shortlistPath, whatsappShare } from '@/lib/site/picks'
 import { getPageRegister } from '@/lib/site/register'
 import type { RegisterProject } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 export const revalidate = 300
 
@@ -77,7 +78,7 @@ export default async function ShortlistPage({ searchParams }: Props) {
             <ol className="space-y-3 p-0" data-testid="shortlist">
               {projects.map((p) => (
                 <li key={p.slug} className="list-none rounded-2xl border border-slate-200 bg-white p-4">
-                  <Link href={`/projects/${p.slug}`} className="text-lg font-bold text-[#0f2340] underline-offset-2 hover:underline">{compareName(p)}</Link>
+                  <Link href={projectPath(p)} className="text-lg font-bold text-[#0f2340] underline-offset-2 hover:underline">{compareName(p)}</Link>
                   {p.area && <span className="text-slate-600">, {p.area.name}</span>}
                   {briefLine(p) && <p className="mt-1 text-sm text-slate-800">{briefLine(p)}</p>}
                   <p className="mt-1 font-mono text-xs text-slate-500">MahaRERA {p.regno}</p>

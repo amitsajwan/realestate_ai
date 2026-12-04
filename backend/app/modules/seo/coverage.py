@@ -40,7 +40,8 @@ COLLECTION = "seo_index"
 MARK = "gsc_coverage"
 EXAMPLES = 20
 LISTED = "in_sitemap"   # False once a page has left the sitemap: a list under its bar is noindex then, not one to ask Google for
-PROJECT_PAGE = re.compile(r"^https?://[^/]+/projects/(?!upcoming$)[^/]+$")
+# a project page in a sitemap, at its new address under its place or its old one (core/paths.py)
+PROJECT_PAGE = re.compile(r"^https?://[^/]+/(?:pune/[a-z0-9-]+/(?!(?:new-launches|top|ready-to-move|all|[1-9]-bhk|possession-\d{4}|by-[a-z0-9-]+|under-50-lakh|50-lakh-to-1-crore|1-to-2-crore|above-2-crore|schools|commute|rent)$)|projects/(?!upcoming$|area/))[a-z0-9-]+$")
 
 
 def _aware(d) -> Optional[datetime]:

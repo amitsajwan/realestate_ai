@@ -27,9 +27,9 @@ const ul = 'mt-3 list-disc space-y-2 pl-6 leading-relaxed text-slate-800'
 const a = 'font-semibold text-[#0f2340] underline underline-offset-2'
 
 const LISTS: { name: string; how: string; example: string }[] = [
-  { name: 'Top projects', how: HOW.top, example: '/projects/area/kharadi/top' },
-  { name: 'New launches', how: HOW['new-launches'], example: '/projects/area/kharadi/new-launches' },
-  { name: 'Ready to move', how: HOW['ready-to-move'], example: '/projects/area/kharadi/ready-to-move' },
+  { name: 'Top projects', how: HOW.top, example: '/pune/kharadi/top' },
+  { name: 'New launches', how: HOW['new-launches'], example: '/pune/kharadi/new-launches' },
+  { name: 'Ready to move', how: HOW['ready-to-move'], example: '/pune/kharadi/ready-to-move' },
 ]
 
 export default function AboutPage() {
@@ -56,7 +56,7 @@ export default function AboutPage() {
           <h2 id="what-title" className={h2}>What you find here</h2>
           <ul className={ul}>
             <li>A page for each registered project, with its MahaRERA number, filed possession date, towers and homes booked.</li>
-            <li>Lists for each area: <Link href="/projects/area/kharadi/top" className={a}>top projects</Link>, new launches, ready to move, and homes by size and price.</li>
+            <li>Lists for each area: <Link href="/pune/kharadi/top" className={a}>top projects</Link>, new launches, ready to move, and homes by size and price.</li>
             <li>A page for each <Link href="/builders" className={a}>builder</Link>, with how often its filed dates moved.</li>
             <li><Link href="/localities" className={a}>Area guides</Link> on living in each area, and the <Link href="/pune-maharera-tracker" className={a}>Pune MahaRERA tracker</Link>.</li>
             <li>A free <Link href="/home-plan" className={a}>home plan</Link> for families working in East Pune, and a <Link href="/check" className={a}>check</Link> for a project you have already booked.</li>

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import CheckBadge from '@/components/site/CheckBadge'
 import { displayName, projectSummary, searchPlace, searchRegister } from '@/lib/site/register'
 import type { PlaceMatch, RegisterSearchHit } from '@/lib/site/register'
+import { projectPath } from '@/lib/site/paths'
 
 /** The area page the search names ("2 bhk kharadi" opens Kharadi's 2 BHK list), above the projects. Shared with HeaderSearch. */
 export function PlaceRow({ place, onPick, className = '' }: { place: PlaceMatch; onPick?: () => void; className?: string }) {
@@ -28,7 +29,7 @@ export function SearchHitRow({ it }: { it: RegisterSearchHit }) {
   const shown = displayName(it)
   return (
     <li>
-      <Link href={`/projects/${it.slug}`} className="flex min-h-[48px] flex-col justify-center py-2 no-underline hover:bg-slate-50">
+      <Link href={projectPath(it)} className="flex min-h-[48px] flex-col justify-center py-2 no-underline hover:bg-slate-50">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-[#0f2340] underline-offset-2 hover:underline">{shown}</span>
           {it.active === false ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-300">Finished</span>
@@ -84,7 +85,7 @@ export default function ProjectSearch({ initialQ = '', initialHits = NO_HITS, in
   // /projects?q=, the full results (the form's own submit, as without JavaScript). It used to do nothing (2026-10-29).
   const submit = (e: React.FormEvent) => {
     const t = q.trim()
-    const go = place && done ? place.path : hits.length === 1 && done ? `/projects/${hits[0].slug}` : null
+    const go = place && done ? place.path : hits.length === 1 && done ? projectPath(hits[0]) : null
     if (go) { e.preventDefault(); router.push(go) }
     else if (t.length < 2) e.preventDefault()
   }

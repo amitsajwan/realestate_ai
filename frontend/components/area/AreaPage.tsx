@@ -44,6 +44,7 @@ import { getRegisterPlaces, placePath } from '@/lib/site/register'
 import { say, type Topic } from '@/lib/site/topics'
 import SectionNav, { type SectionLink } from './SectionNav'
 import type { PageLocality } from './pageLocality'
+import { projectPath } from '@/lib/site/paths'
 
 /** One page per area (2026-11-23). An area with a written guide (`/guides/<slug>`, calendar/topics) and an area without one
  *  (`/localities/<slug>`) are the same page: the guide's text is one section of it, and the map, projects, getting around, growth
@@ -199,7 +200,7 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
           {projects.length > 0 && <>
             <p className="mt-1 text-sm text-slate-600">With the completion date filed on MahaRERA and how many homes are booked.</p>
             <ul className="mt-4 grid list-none gap-4 p-0 sm:grid-cols-2">
-              {projects.slice(0, AREA_PROJECTS).map((p) => <li key={p.slug}><ProjectCard p={p} href={`/projects/${p.slug}`} /></li>)}
+              {projects.slice(0, AREA_PROJECTS).map((p) => <li key={p.slug}><ProjectCard p={p} href={projectPath(p)} /></li>)}
             </ul>
           </>}
           <p className="mt-4"><Link href={allHref ?? '/projects'} className={link}>{allHref ? `See every project in ${l.name}` : 'All projects'}</Link>

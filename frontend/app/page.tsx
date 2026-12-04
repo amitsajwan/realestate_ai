@@ -22,6 +22,7 @@ import { getFromSpace, getRegisterPlaces, placePath } from '@/lib/site/register'
 import { placeNow as now, zonesOf } from '@/lib/site/zones'
 import { WORK } from '@/lib/site/homeplan'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 // The buyers' home (2026-10-22; the agents' home moved to /agents), and since 2026-11-21 the page every profile links to
 // (LinkedIn, Instagram, Facebook), so it speaks for all of Pune: each zone and its areas, the lists by size and stage, videos,
@@ -200,8 +201,8 @@ export default async function BuyerHome() {
                 {/* a picture on top (owner 2026-11-01, "places where we don't have images"): the project's pictures as a
                     slideshow, else its street map and the builder's logo; the picture links itself, its arrows are buttons */}
                 <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:border-slate-300 hover:shadow-md">
-                  <CardPicture m={p} name={p.name} href={`/projects/${p.slug}`} />
-                  <Link href={`/projects/${p.slug}`} className="group flex flex-1 flex-col p-4 no-underline">
+                  <CardPicture m={p} name={p.name} href={projectPath(p)} />
+                  <Link href={projectPath(p)} className="group flex flex-1 flex-col p-4 no-underline">
                     <span className="flex items-start justify-between gap-3">
                       <span className="font-semibold text-slate-900 group-hover:text-[#0f2340]">{p.name}</span>
                       <Chevron className="mt-1" />
@@ -330,7 +331,7 @@ export default async function BuyerHome() {
                 <ul className="-mx-4 flex list-none snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0" data-testid="home-videos">
                   {clips.map((c) => (
                     <li key={c.slug} className="w-[42%] shrink-0 snap-start sm:w-auto">
-                      <Link href={videoPagePath(c.slug)} className="group block no-underline">
+                      <Link href={videoPagePath(projectPath(c))} className="group block no-underline">
                         <span className="relative block aspect-[9/16] overflow-hidden rounded-xl bg-slate-200">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={c.poster} alt="" loading="lazy" className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]" />

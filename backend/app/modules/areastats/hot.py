@@ -28,6 +28,7 @@ import httpx
 
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 log = logging.getLogger(__name__)
 
@@ -225,7 +226,7 @@ async def top(store: Store, area: Optional[str] = None, limit: int = 10) -> List
             and (area is None or d.get("locality") == area)]
     docs.sort(key=lambda d: -(d.get("hot_score") or 0))
     return [{"regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "area": d.get("locality"),
-             "page": f"/projects/{d['page_slug']}" if d.get("page_slug") else None, "hot_score": d["hot_score"],
+             "page": paths.project_path(d) if d.get("page_slug") else None, "hot_score": d["hot_score"],
              "why": [{"signal": s["signal"], "evidence": s["evidence"], "source": s["source"]} for s in d.get("hot_signals") or []],
              "marketed_by": d.get("web_marketers") or []}            # agent-only: never on the public page
             for d in docs[:limit]]

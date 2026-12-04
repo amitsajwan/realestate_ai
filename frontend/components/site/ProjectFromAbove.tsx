@@ -7,6 +7,7 @@ import FromAboveVideo from '@/components/site/FromAboveVideo'
 import { mapsEmbedKey, satelliteSrc } from '@/components/site/mapsEmbed'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { shortMonth, videoPace, type FromAbove } from '@/lib/site/fromAbove'
+import { projectPath } from '@/lib/site/paths'
 
 const SHOWN_SEASONS = 3   // the newest seasons as the current reading; the rest sit in the proof badge, still page text
 
@@ -132,7 +133,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
         </p>
         <p className="mt-1 flex flex-wrap gap-x-5 text-sm">
           {video && (
-            <a href={`/projects/${view.slug}/from-space`} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2"
+            <a href={`${projectPath(view)}/from-space`} className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2"
               data-testid="from-above-watch">Open the full timeline</a>
           )}
           <a href="/projects/from-space" className="inline-flex min-h-[44px] items-center font-semibold text-[var(--site-primary,#0f2340)] underline underline-offset-2">

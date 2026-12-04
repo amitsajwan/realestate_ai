@@ -23,19 +23,19 @@ const API: Record<string, unknown> = {
     { key: 'moshi', slug: 'moshi', name: 'Moshi', zone: 'Pimpri-Chinchwad', projects: 120, indexable: 9, current: 70 },
     { key: 'ravet', slug: 'ravet', name: 'Ravet', zone: 'Pimpri-Chinchwad', projects: 150, indexable: 12, current: 95 }],
   '/public/facets': [
-    { key: 'k1', path: '/projects/area/kharadi/new-launches', place: 'kharadi', place_slug: 'kharadi', intent: 'new-launches', possession: null, builder: null, label: 'New launch projects', count: 7, indexable: true, page_updated: null },
-    { key: 'w1', path: '/projects/area/wagholi/new-launches', place: 'wagholi', place_slug: 'wagholi', intent: 'new-launches', possession: null, builder: null, label: 'New launch projects', count: 9, indexable: true, page_updated: null },
-    { key: 'r1', path: '/projects/area/viman-nagar/ready-to-move', place: 'viman_nagar', place_slug: 'viman-nagar', intent: 'ready-to-move', possession: null, builder: null, label: 'Ready to move projects', count: 4, indexable: true, page_updated: null },
-    { key: 't2', path: '/projects/area/moshi/top', place: 'moshi', place_slug: 'moshi', intent: 'top', possession: null, builder: null, label: 'Top projects', count: 40, indexable: true, page_updated: null },
-    { key: 't1', path: '/projects/area/kharadi/top', place: 'kharadi', place_slug: 'kharadi', intent: 'top', possession: null, builder: null, label: 'Top projects', count: 23, indexable: true, page_updated: null },
-    { key: 'b2', path: '/projects/area/ravet/2-bhk', place: 'ravet', place_slug: 'ravet', intent: 'all', possession: null, builder: null, bhk: 2, label: '2 BHK flats', count: 31, indexable: true, page_updated: null },
-    { key: 'b3', path: '/projects/area/kharadi/3-bhk', place: 'kharadi', place_slug: 'kharadi', intent: 'all', possession: null, builder: null, bhk: 3, label: '3 BHK flats', count: 15, indexable: true, page_updated: null },
-    { key: 'k2', path: '/projects/area/kharadi/new-launches/by-lodha', place: 'kharadi', place_slug: 'kharadi', intent: 'new-launches', possession: null, builder: 'lodha', label: 'x', count: 3, indexable: true, page_updated: null },
+    { key: 'k1', path: '/pune/kharadi/new-launches', place: 'kharadi', place_slug: 'kharadi', intent: 'new-launches', possession: null, builder: null, label: 'New launch projects', count: 7, indexable: true, page_updated: null },
+    { key: 'w1', path: '/pune/wagholi/new-launches', place: 'wagholi', place_slug: 'wagholi', intent: 'new-launches', possession: null, builder: null, label: 'New launch projects', count: 9, indexable: true, page_updated: null },
+    { key: 'r1', path: '/pune/viman-nagar/ready-to-move', place: 'viman_nagar', place_slug: 'viman-nagar', intent: 'ready-to-move', possession: null, builder: null, label: 'Ready to move projects', count: 4, indexable: true, page_updated: null },
+    { key: 't2', path: '/pune/moshi/top', place: 'moshi', place_slug: 'moshi', intent: 'top', possession: null, builder: null, label: 'Top projects', count: 40, indexable: true, page_updated: null },
+    { key: 't1', path: '/pune/kharadi/top', place: 'kharadi', place_slug: 'kharadi', intent: 'top', possession: null, builder: null, label: 'Top projects', count: 23, indexable: true, page_updated: null },
+    { key: 'b2', path: '/pune/ravet/2-bhk', place: 'ravet', place_slug: 'ravet', intent: 'all', possession: null, builder: null, bhk: 2, label: '2 BHK flats', count: 31, indexable: true, page_updated: null },
+    { key: 'b3', path: '/pune/kharadi/3-bhk', place: 'kharadi', place_slug: 'kharadi', intent: 'all', possession: null, builder: null, bhk: 3, label: '3 BHK flats', count: 15, indexable: true, page_updated: null },
+    { key: 'k2', path: '/pune/kharadi/new-launches/by-lodha', place: 'kharadi', place_slug: 'kharadi', intent: 'new-launches', possession: null, builder: 'lodha', label: 'x', count: 3, indexable: true, page_updated: null },
   ],
-  '/public/facets/kharadi/top': { key: 'kharadi|top', path: '/projects/area/kharadi/top', place: { key: 'kharadi', slug: 'kharadi', name: 'Kharadi' },
+  '/public/facets/kharadi/top': { key: 'kharadi|top', path: '/pune/kharadi/top', place: { key: 'kharadi', slug: 'kharadi', name: 'Kharadi' },
     intent: 'top', count: 23, rows: [1, 2, 3].map((i) => ({ rank: i, slug: `p-${i}`, name: `Project ${i}`, units_total: 100, units_booked: 80, units_open: 20,
       completion_now: '2029-04-30', stage: 'under-construction', price: null, photo: null })) },
-  '/public/facets/moshi/top': { key: 'moshi|top', path: '/projects/area/moshi/top', place: { key: 'moshi', slug: 'moshi', name: 'Moshi' },
+  '/public/facets/moshi/top': { key: 'moshi|top', path: '/pune/moshi/top', place: { key: 'moshi', slug: 'moshi', name: 'Moshi' },
     intent: 'top', count: 40, rows: [{ rank: 1, slug: 'moshi-one', name: 'Moshi One', units_total: 200, units_booked: 150, units_open: 50,
       completion_now: '2028-12-31', stage: 'under-construction', price: null, photo: null }] },
   '/public/project-videos': { items: [{ slug: 'the-strand-kharadi', name: 'The Strand', video: { url: '/v/a.mp4', poster: '/v/a.jpg' } },
@@ -114,7 +114,7 @@ describe("buyers' home", () => {
     expect(screen.queryByTestId('hot-strip')).toBeNull()   // the section replaces the banner here: the same links once
     const zones = within(screen.getByTestId('home-zones'))
     // named as the page it opens ("Flats and residential projects in Kharadi"); "new projects" is the new-launches list's search
-    expect(zones.getByRole('link', { name: /^Projects in Kharadi/ })).toHaveAttribute('href', '/projects/area/kharadi')
+    expect(zones.getByRole('link', { name: /^Projects in Kharadi/ })).toHaveAttribute('href', '/pune/kharadi')
     // the count is of new projects: it leaves out the older ones (every registration was 303)
     expect(zones.getByRole('link', { name: /^Projects in Kharadi/ })).toHaveTextContent('180')
     expect(screen.getByTestId('home-zones')).not.toHaveTextContent('303')
@@ -124,14 +124,14 @@ describe("buyers' home", () => {
     expect(within(screen.getByTestId('home-guides')).getByRole('link', { name: 'Wagholi' })).toHaveAttribute('href', '/localities/wagholi')
     const launches = within(screen.getByTestId('home-launches')).getAllByRole('link')
     // our areas in the area list's order (east Pune first), not the biggest list first; builder lists stay on their place
-    expect(launches.map((a) => a.getAttribute('href'))).toEqual(['/projects/area/kharadi/new-launches', '/projects/area/wagholi/new-launches'])
+    expect(launches.map((a) => a.getAttribute('href'))).toEqual(['/pune/kharadi/new-launches', '/pune/wagholi/new-launches'])
     // the group label says what the list is, so a chip shows only its area and count; its name says the whole list
     expect(launches.map((a) => a.textContent)).toEqual(['Kharadi 7', 'Wagholi 9'])
     expect(launches.map((a) => a.getAttribute('aria-label'))).toEqual(['New launches in Kharadi (7)', 'New launches in Wagholi (9)'])
-    expect(screen.getByRole('link', { name: 'Ready to move in Viman Nagar (4)' })).toHaveAttribute('href', '/projects/area/viman-nagar/ready-to-move')
+    expect(screen.getByRole('link', { name: 'Ready to move in Viman Nagar (4)' })).toHaveAttribute('href', '/pune/viman-nagar/ready-to-move')
     // the size lists, each chip naming its area
-    expect(within(screen.getByTestId('home-2bhk')).getByRole('link', { name: '2 BHK in Ravet (31)' })).toHaveAttribute('href', '/projects/area/ravet/2-bhk')
-    expect(within(screen.getByTestId('home-3bhk')).getByRole('link', { name: '3 BHK in Kharadi (15)' })).toHaveAttribute('href', '/projects/area/kharadi/3-bhk')
+    expect(within(screen.getByTestId('home-2bhk')).getByRole('link', { name: '2 BHK in Ravet (31)' })).toHaveAttribute('href', '/pune/ravet/2-bhk')
+    expect(within(screen.getByTestId('home-3bhk')).getByRole('link', { name: '3 BHK in Kharadi (15)' })).toHaveAttribute('href', '/pune/kharadi/3-bhk')
     const builders = within(screen.getByTestId('home-builders')).getAllByRole('link')
     expect(builders.map((a) => a.getAttribute('href'))).toEqual(['/builders/lodha'])
   })
@@ -139,12 +139,12 @@ describe("buyers' home", () => {
   it("links the Top list of every area and shows the first of each zone's, east Pune first", async () => {
     render(await BuyerHome())
     const chips = within(screen.getByTestId('home-tops')).getAllByRole('link')
-    expect(chips.map((a) => a.getAttribute('href'))).toEqual(['/projects/area/kharadi/top', '/projects/area/moshi/top'])
+    expect(chips.map((a) => a.getAttribute('href'))).toEqual(['/pune/kharadi/top', '/pune/moshi/top'])
     const leads = screen.getByTestId('home-leads')
     expect(leads).toHaveTextContent(/most booked in each part of pune/i)
     const cards = within(leads).getAllByRole('link', { name: /Project 1|Moshi One/ }).map((a) => a.getAttribute('href'))
     expect([...new Set(cards)]).toEqual(['/projects/p-1', '/projects/moshi-one'])
-    expect(within(leads).getByRole('link', { name: 'Top 40 in Moshi' })).toHaveAttribute('href', '/projects/area/moshi/top')
+    expect(within(leads).getByRole('link', { name: 'Top 40 in Moshi' })).toHaveAttribute('href', '/pune/moshi/top')
   })
 
   it("speaks for all of Pune: each zone in the hero, east Pune first and the district's towns last", async () => {
@@ -154,7 +154,7 @@ describe("buyers' home", () => {
     expect(zones.map((a) => a.getAttribute('href'))).toEqual(['#zone-east-pune', '#zone-pimpri-chinchwad', '#zone-pune-district'])
     expect(zones[1]).toHaveTextContent(/Pimpri-Chinchwad.*Ravet, Moshi.*165/)
     // each opens its own block of areas further down
-    expect(within(document.getElementById('zone-pimpri-chinchwad')!).getByRole('link', { name: 'Projects in Ravet: 95' })).toHaveAttribute('href', '/projects/area/ravet')
+    expect(within(document.getElementById('zone-pimpri-chinchwad')!).getByRole('link', { name: 'Projects in Ravet: 95' })).toHaveAttribute('href', '/pune/ravet')
     // the east Pune corridor is on the east area guides now, not here
     expect(screen.queryByTestId('corridor-map')).toBeNull()
   })

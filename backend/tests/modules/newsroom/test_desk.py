@@ -73,7 +73,7 @@ def test_launches_are_pune_registrations_of_fifty_homes_with_a_page_registered_i
             rec(9, 400, maharera_deregistered=True), rec(10, 107, name="Signature Park Building M Mhada")]
     got = original.launches(docs, Register(), NOW, set())
     assert [s.regnos[0][-2:] for s in got] == ["01", "08"]
-    assert got[0].homes == 240 and got[0].kind == "launch" and got[0].link.endswith("/projects/skyline-heights-1")
+    assert got[0].homes == 240 and got[0].kind == "launch" and got[0].link.endswith("/pune/wagholi/skyline-heights-1")
 
 
 def test_a_launch_counts_the_whole_projects_homes_and_never_repeats_a_registration_of_it():
@@ -94,7 +94,7 @@ def test_the_launch_text_from_code_passes_the_check_and_names_promoter_place_hom
     assert res.ok, res.problems
     assert "240 homes in 2 buildings, up to 22 floors high" in d.text and "31 December 2030" in d.text
     assert "29 November 2026" in d.text and "PR1260002601001" in d.text and "Wagholi" in d.text
-    assert "maharerait.maharashtra.gov.in" in d.text and "/projects/skyline-heights-1" in d.text
+    assert "maharerait.maharashtra.gov.in" in d.text and "/pune/wagholi/skyline-heights-1" in d.text
     assert d.source_names == ["MahaRERA", "Avasetu project page"]
 
 
@@ -220,7 +220,7 @@ async def test_the_models_text_is_used_when_it_passes_the_check():
     llm = FakeLlm(good_parts(s))
     d, res, by = await desk.write(s, llm, checker, NOW)
     assert by == "model" and res.ok and "A buyer may want the filed date in writing." in d.text
-    assert d.source_names == ["MahaRERA", "Avasetu project page"] and d.link.endswith("/projects/skyline-heights-1")
+    assert d.source_names == ["MahaRERA", "Avasetu project page"] and d.link.endswith("/pune/wagholi/skyline-heights-1")
 
 
 async def test_a_model_text_with_an_invented_figure_or_name_falls_back_to_the_text_from_code():

@@ -28,6 +28,7 @@ import { UsualBands } from '@/components/site/PriceIdea'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import LivingHere from '@/components/site/research/LivingHere'
 import { getPlaceResearch } from '@/lib/site/research'
+import { projectPath } from '@/lib/site/paths'
 
 export const revalidate = 300
 
@@ -107,7 +108,7 @@ function Prices({ place, prices }: { place: RegisterPlace; prices: PlacePrices }
               <tr key={s.bhk} className="border-b border-slate-200">
                 <th scope="row" className="py-2 pr-4 font-semibold text-slate-900">{s.bhk} BHK</th>
                 <td className="py-2 pr-4 text-slate-800">{formatPrice(s.low)}{s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}</td>
-                <td className="py-2 pr-4"><Link href={`/projects/${s.cheapest.slug}`} className="text-[#0f2340] underline underline-offset-2">{s.cheapest.name}</Link></td>
+                <td className="py-2 pr-4"><Link href={projectPath(s.cheapest)} className="text-[#0f2340] underline underline-offset-2">{s.cheapest.name}</Link></td>
                 <td className="py-2">{s.path
                   ? <Link href={s.path} className="text-[#0f2340] underline underline-offset-2">{s.projects} with {s.bhk} BHK flats</Link>
                   : <>{s.projects} with {s.bhk} BHK flats</>}</td>
@@ -147,7 +148,7 @@ function GoodToKnow({ place, good, check }: { place: RegisterPlace; good: string
 function Row({ r }: { r: RegisterListItem }) {
   return (
     <li className="break-inside-avoid py-1.5">
-      <Link href={`/projects/${r.slug}`} className="font-medium text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
+      <Link href={projectPath(r)} className="font-medium text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
       {' '}<CheckBadge checked={r.checked} total={r.checks_total} compact />
       <span className="block text-sm text-slate-600">{projectSummary(r)}{sizePriceLine(r.homes) ? ` · ${sizePriceLine(r.homes)}` : r.price_from ? ` · from ${formatPrice(r.price_from)}` : ''}</span>
     </li>
@@ -199,7 +200,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString({
           '@context': 'https://schema.org', '@type': 'ItemList', name: `${launches ? 'Flats and residential projects' : 'New projects and flats'} in ${place.name}, Pune`,
           numberOfItems: building.length + soldOut.length,
-          itemListElement: [...building, ...soldOut].slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${cfg.siteUrl}/projects/${r.slug}`, name: displayName(r) })),
+          itemListElement: [...building, ...soldOut].slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${cfg.siteUrl}${projectPath(r)}`, name: displayName(r) })),
           about: { '@type': 'Place', name: `${place.name}, Pune`, ...(spellings.length ? { alternateName: spellings.map((x) => `${x}, Pune`) } : {}),
             containedInPlace: { '@type': 'City', name: 'Pune' } },
         }) }} />

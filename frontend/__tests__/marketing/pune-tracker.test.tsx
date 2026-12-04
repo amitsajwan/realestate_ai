@@ -89,14 +89,14 @@ describe('the tracker\'s counts', () => {
     mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => BODY })
     mockPlaces.mockResolvedValue([{ key: 'wagholi', slug: 'wagholi', name: 'Wagholi', zone: 'East', projects: 41, indexable: 40 }])
     mockFacets.mockResolvedValue([
-      { key: 'w27', path: '/projects/area/wagholi/possession-2027', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2027, builder: null, label: '', count: 11, indexable: true, page_updated: null },
-      { key: 'w27b', path: '/projects/area/wagholi/2-bhk/possession-2026', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2026, builder: null, bhk: 2, label: '', count: 3, indexable: true, page_updated: null },
+      { key: 'w27', path: '/pune/wagholi/possession-2027', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2027, builder: null, label: '', count: 11, indexable: true, page_updated: null },
+      { key: 'w27b', path: '/pune/wagholi/2-bhk/possession-2026', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2026, builder: null, bhk: 2, label: '', count: 3, indexable: true, page_updated: null },
     ])
     render(await TrackerPage())
     const rows = screen.getAllByRole('row')
     const wagholi = rows.find((r) => r.textContent?.startsWith('Wagholi'))!
-    expect(within(wagholi).getByRole('link', { name: '41 projects in Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi')
-    expect(within(wagholi).getByRole('link', { name: '12 projects in Wagholi due 2027' })).toHaveAttribute('href', '/projects/area/wagholi/possession-2027')
+    expect(within(wagholi).getByRole('link', { name: '41 projects in Wagholi' })).toHaveAttribute('href', '/pune/wagholi')
+    expect(within(wagholi).getByRole('link', { name: '12 projects in Wagholi due 2027' })).toHaveAttribute('href', '/pune/wagholi/possession-2027')
     expect(within(wagholi).queryByRole('link', { name: /due 2026/ })).toBeNull()   // a 2 BHK list is not the year's list
     const kharadi = rows.find((r) => r.textContent?.startsWith('Kharadi'))!
     expect(within(kharadi).getAllByRole('link')).toHaveLength(1)   // only its guide: no project list or year list here

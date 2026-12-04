@@ -5,6 +5,7 @@ import { longDay, monthYear } from '@/lib/site/register'
 import { hubPath } from '@/lib/site/research'
 import type { BeingBuiltBlock, ChangeLine, CommuteBlock, JobsBlock, RentBlock, SchoolsBlock, Source } from '@/lib/site/research'
 import { boardLabel, boardsOf, kmText, minutes, monthLabel, rentListings, rupees, uniqueSources } from '@/lib/site/researchPages'
+import { projectPath } from '@/lib/site/paths'
 
 // The research blocks (docs/plan/pune-intelligence.md C), drawn the same on a project page's "Around <name>" and on a place's
 // /schools, /commute and /rent pages. Each one draws nothing when its block is absent or empty, and each says its sources and
@@ -102,7 +103,7 @@ export function BeingBuilt({ b }: { b?: BeingBuiltBlock }) {
         <ul className="mt-2 grid list-none gap-2 p-0 sm:grid-cols-2">
           {b.biggest.map((x) => (
             <li key={x.slug}>
-              <Link href={`/projects/${x.slug}`} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
+              <Link href={projectPath(x)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
                 <span className="block font-semibold text-[#0f2340]">{x.name}</span>
                 <span className="text-sm text-slate-600">{x.homes.toLocaleString('en-IN')} homes{x.due ? ` · due ${/^\d{4}-\d{2}/.test(x.due) ? monthYear(x.due) : x.due}` : ''}</span>
               </Link>

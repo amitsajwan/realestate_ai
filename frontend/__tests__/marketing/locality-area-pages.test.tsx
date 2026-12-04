@@ -110,14 +110,14 @@ describe('the "In the MahaRERA records" section', () => {
     const stats = cleanAreaStats(STATS, 'wagholi')!
     const links = recordLinks(stats.area,
       [{ key: 'wagholi', slug: 'wagholi', name: 'Wagholi', zone: 'East', projects: 41, indexable: 40 }],
-      [{ key: 'w27', path: '/projects/area/wagholi/possession-2027', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2027,
+      [{ key: 'w27', path: '/pune/wagholi/possession-2027', place: 'wagholi', place_slug: 'wagholi', intent: 'all', possession: 2027,
         builder: null, label: '', count: 11, indexable: true, page_updated: null },
-       { key: 'k26', path: '/projects/area/kharadi/possession-2026', place: 'kharadi', place_slug: 'kharadi', intent: 'all', possession: 2026,
+       { key: 'k26', path: '/pune/kharadi/possession-2026', place: 'kharadi', place_slug: 'kharadi', intent: 'all', possession: 2026,
         builder: null, label: '', count: 4, indexable: true, page_updated: null }])
     render(<AreaRecords name="Wagholi" stats={stats} links={links} />)
     const s = screen.getByRole('region', { name: 'In the MahaRERA records' })
-    expect(within(s).getByRole('link', { name: 'See the projects in Wagholi' })).toHaveAttribute('href', '/projects/area/wagholi')
-    expect(within(s).getByRole('link', { name: 'Projects in Wagholi with completion filed for 2027' })).toHaveAttribute('href', '/projects/area/wagholi/possession-2027')
+    expect(within(s).getByRole('link', { name: 'See the projects in Wagholi' })).toHaveAttribute('href', '/pune/wagholi')
+    expect(within(s).getByRole('link', { name: 'Projects in Wagholi with completion filed for 2027' })).toHaveAttribute('href', '/pune/wagholi/possession-2027')
     expect(within(s).queryByRole('link', { name: /filed for 2026/ })).toBeNull()   // another area's 2026 list is not Wagholi's
     expect(recordLinks(stats.area, [], [])).toEqual({ all: null, years: {} })
   })
@@ -185,7 +185,7 @@ describe('area pages', () => {
 
   it('sends a place with no guide or listing but MahaRERA projects to its project list', async () => {
     mockPlaces.mockResolvedValue([{ key: 'wanowrie', slug: 'wanowrie', name: 'Wanowrie' }])
-    await expect(LocalityPage({ params: Promise.resolve({ slug: 'wanowrie' }) })).rejects.toThrow('REDIRECT /projects/area/wanowrie')
+    await expect(LocalityPage({ params: Promise.resolve({ slug: 'wanowrie' }) })).rejects.toThrow('REDIRECT /pune/wanowrie')
   })
 
   it('groups the index into affordable homes and the IT corridor', () => {

@@ -52,6 +52,7 @@ from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import live, scoring
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
+from app.core import paths
 
 from . import handover
 from .service import InboxError, InboxService, _lead_digits
@@ -74,7 +75,6 @@ NAMES_TTL = timedelta(hours=1)
 IST = timedelta(hours=5, minutes=30)
 AGENT_PAGES = handover.AGENT_PAGES
 _SKIP = handover.SKIP_PAGES
-_PROJECT = re.compile(r"^/projects/([a-z0-9-]+)/?$")
 _names: Dict[str, tuple] = {}   # project page slug -> (name, read at, area): a board read every 30 s must not re-read the register
 DEMAND_DAYS = 7
 DEMAND_TTL = timedelta(minutes=10)
@@ -151,7 +151,7 @@ def activity(events: List[dict], names: Dict[str, str]) -> dict:
         "pages": [{"label": r["label"], "minutes": round(r["read_s"] / 60)} for r in list(pages.values())[:MAX_PAGES]],
         "more_pages": max(0, len(pages) - MAX_PAGES),
         "page_count": len(pages),
-        "projects_seen": len({_path(e).rstrip("/") for e in views if _PROJECT.match(_path(e))}),
+        "projects_seen": len({paths.project_slug(_path(e)) for e in views} - {None}),   # either address (core/paths.py)
         "visits": len(live.visits_of(views)),
         "days": len({(e["ts"] + IST).date() for e in views}),
         "read_min": round(sum(e.get("read_s") or 0 for e in views) / 60),
@@ -300,7 +300,7 @@ class LeadBoard:
     async def _project_names(self, events: List[dict]) -> Dict[str, str]:
         """The names shown on the project pages in these events; one register read per slug an hour."""
         now = self.now()
-        slugs = {m.group(1) for m in (_PROJECT.match(_path(e)) for e in events) if m}
+        slugs = {s for s in (paths.project_slug(_path(e)) for e in events) if s}
         for slug in slugs:
             if slug not in _names or now - _names[slug][1] > NAMES_TTL:
                 brief = await project_pages.chat_brief(self.db, slug)

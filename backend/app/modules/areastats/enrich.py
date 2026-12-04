@@ -72,6 +72,7 @@ from app.modules.newsroom import register
 from app.modules.newsroom.policy import AREA_PINCODES, SHARED_PINCODES, UPPER_KHARADI_PINCODES
 from app.modules.newsroom.store import Store
 from app.platform import trace
+from app.core import paths
 
 from . import brands, budget, entry, hot, launches, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
 from .websearch import mentions as websearch_mentions
@@ -1510,7 +1511,7 @@ async def status_list(store: Store, status: Optional[str] = None, limit: int = 3
             "failed": [k for k in STEPS if not ((e.get("steps") or {}).get(k) or {}).get("ok")] if e else [],
             "checks": {k: ((e.get("steps") or {}).get(k) or {}).get("checked") or (((e.get("steps") or {}).get(k) or {}).get("refused_reasons") or None)
                        for k in STEPS + ("web", "profile", "prices")} if e else {},
-            "page": f"/projects/{d['page_slug']}" if d.get("page_slug") else None,
+            "page": paths.project_path(d) if d.get("page_slug") else None,
             "error": d.get("enrich_error"), "fails": int(d.get("enrich_fails") or 0),
             "parked_until": _iso(d.get("enrich_parked_until")), "outdated": outdated(d),
             "reading_due": bool(d.get("reading_due")), "read_at": _iso(d.get("read_at")),

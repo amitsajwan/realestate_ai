@@ -23,10 +23,11 @@ describe('links to an area guide', () => {
     expect(areaGuidePath('kharadi')).toBe('/localities/kharadi')
   })
 
-  it("name the guide in an Upper Kharadi project's breadcrumb", () => {
+  it("an Upper Kharadi project's breadcrumb is its address's folders, the place page above it, and the guide is linked beside it", () => {
     const crumbs = registerProjectJsonLd({ p: project('upper-kharadi', 'Upper Kharadi'), siteUrl: SITE })
       .find((x) => x['@type'] === 'BreadcrumbList') as { itemListElement: { name: string; item: string }[] }
-    expect(crumbs.itemListElement.map((i) => i.item)).toContain(`${SITE}/guides/upper-kharadi`)
+    expect(crumbs.itemListElement.map((i) => [i.name, i.item]).slice(2)).toEqual([
+      ['Upper Kharadi', `${SITE}/pune/upper-kharadi`], [expect.any(String), `${SITE}/pune/upper-kharadi/sample-heights-upper-kharadi`]])
     expect(JSON.stringify(crumbs)).not.toContain('/localities/upper-kharadi')
   })
 

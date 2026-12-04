@@ -326,4 +326,4 @@ async def test_a_website_chat_in_the_inbox_shows_the_cards_the_visitor_saw():
                      {"role": "bot", "text": "You'll see their details in the cards below.", "ts": NOW, "cards": ["project-P52100028315", "project-GONE"]}]})
     t = await InboxService(db, FakeWhatsApp(), now=lambda: NOW).thread(OWNER, _enc("web", "s1"))
     assert t["thread"][0]["cards"] == []
-    assert t["thread"][1]["cards"] == [{"title": "Mansha Phase-II", "url": "/projects/mansha-phase-ii-wagholi", "price": None}]
+    assert t["thread"][1]["cards"] == [{"title": "Mansha Phase-II", "url": "/pune/wagholi/mansha-phase-ii-wagholi", "price": None}]

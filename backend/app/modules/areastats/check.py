@@ -12,6 +12,7 @@ from datetime import date
 from typing import Optional
 
 from app.modules.newsroom.store import Store
+from app.core import paths
 
 from . import pages
 from .service import _count, _day
@@ -37,7 +38,7 @@ async def status(db, regno: str, today: Optional[date] = None) -> Optional[dict]
         return None
     now, moved = _day(doc.get("completion_now")), pages.months_later(doc)
     read = doc.get("details_checked_at")
-    return {"name": pages.names(doc)[0] or doc.get("name", ""), "regno": doc.get("regno") or doc["_id"], "slug": doc["page_slug"],
+    return {"name": pages.names(doc)[0] or doc.get("name", ""), "regno": doc.get("regno") or doc["_id"], "slug": doc["page_slug"], "path": paths.project_path(doc),
             "promoter": doc.get("promoter") or None, "place": doc.get("pune_place_name") or None,
             "state": state(now, moved, today), "completion_now": now,
             "completion_at_registration": _day(doc.get("completion_at_registration")), "months_later": moved,

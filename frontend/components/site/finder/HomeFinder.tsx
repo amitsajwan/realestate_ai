@@ -8,6 +8,7 @@ import { withParam } from '@/lib/site/links'
 import { COMPARE_MAX, comparePath } from '@/lib/site/picks'
 import { formatArea, formatPrice } from '@/lib/site/format'
 import { monthYear } from '@/lib/site/register'
+import { projectSlugOf } from '@/lib/site/paths'
 import {
   PAGE, SORTS, asked, bookedShare, byArea, describe, facets, findHomes, shareText, toSearch,
   type FinderItem, type FinderQuery, type Option,
@@ -63,7 +64,7 @@ function Choices({ label, dim, options, q, base, anchor }: { label: string; dim:
 /** The chosen projects side by side: each home type's price, possession, the date's moves, homes booked. */
 function Compare({ items, q, base, anchor }: { items: FinderItem[]; q: FinderQuery; base: string; anchor: string }) {
   if (items.length < 2) return null
-  const full = items.filter((i) => i.href.startsWith('/projects/')).map((i) => i.id).slice(0, COMPARE_MAX)
+  const full = items.filter((i) => !!projectSlugOf(i.href)).map((i) => i.id).slice(0, COMPARE_MAX)
   const bhks = Array.from(new Set(items.flatMap((i) => i.homes.map((h) => h.bhk)))).sort((a, b) => (a ?? 0) - (b ?? 0))
   const cheapest = (i: FinderItem, b: number | null) => i.homes.filter((h) => h.bhk === b && h.price != null).sort((x, y) => x.price! - y.price!)[0]
   const rows: [string, (i: FinderItem) => React.ReactNode][] = [

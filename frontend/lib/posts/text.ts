@@ -1,3 +1,4 @@
+import { projectSlugOf } from '@/lib/site/paths'
 /** A post's text for its page: paragraphs of lines, where only links to our own site become links (as site paths). */
 
 export type Piece = { text: string } | { text: string; href: string }
@@ -14,7 +15,7 @@ export function ownPath(url: string | null | undefined, siteUrl: string): string
 /** The project page a post points to, when its site link is one. */
 export function projectPath(siteUrlOfPost: string | null | undefined, siteUrl: string): string | null {
   const path = ownPath(siteUrlOfPost, siteUrl)
-  return path && /^\/(?:agent\/[^/]+\/)?projects\/[^/?#]+\/?$/.test(path) ? path : null
+  return path && (/^\/(?:agent\/[^/]+\/)?projects\/[^/?#]+\/?$/.test(path) || (/^\/pune\/[a-z0-9-]+\/[a-z0-9-]+\/?$/.test(path) && !!projectSlugOf(path))) ? path : null
 }
 
 const URL_RE = /https?:\/\/[^\s]+/g

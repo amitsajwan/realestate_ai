@@ -61,7 +61,7 @@ async def test_the_chat_gets_one_short_passage_per_kind_of_fact_for_each_place()
     got = await views.knowledge_passages(db)
     assert [p["id"] for p in got] == ["research:kharadi:commute"]
     p = got[0]
-    assert p["title"] == "Kharadi: drive times to work" and p["url"].endswith("/projects/area/kharadi")
+    assert p["title"] == "Kharadi: drive times to work" and p["url"].endswith("/pune/kharadi")
     assert "EON IT Park, Kharadi 8 to 12 min at 9 am" in p["text"] and p["area"] == "kharadi"
 
 

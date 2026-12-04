@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from app.core import brand
+from app.core import paths
 
 from . import hubs as hub_list
 from . import places
@@ -217,5 +218,5 @@ async def knowledge_passages(db) -> List[dict]:
             if text:
                 out.append({"id": f"research:{place}:{kind}", "title": f"{name}: {PASSAGE_KINDS[kind]}",
                             "text": f"{text} Measured {block.get('updated') or ''}.".strip(),
-                            "url": f"{brand.SITE}/projects/area/{place}", "area": place.replace("-", "_")})
+                            "url": f"{brand.SITE}{paths.place_path(place)}", "area": place.replace("-", "_")})
     return out

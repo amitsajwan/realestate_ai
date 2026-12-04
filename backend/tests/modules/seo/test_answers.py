@@ -18,7 +18,7 @@ def test_a_projects_possession_question_comes_before_its_pincode(monkeypatch):
     monkeypatch.setattr(answers, "searchable", lambda d, now=None: True)
     [item] = answers.to_post([project("P1", 400)], "https://avasetu.in/", NOW)
     assert item["question"] == FAQ_DATE["q"] and item["answer"] == FAQ_DATE["a"]
-    assert item["page"] == "https://avasetu.in/projects/project-p1?src=answer"
+    assert item["page"] == "https://avasetu.in/pune/upper-kharadi/project-p1?src=answer"
     assert item["draft"].startswith(FAQ_DATE["a"]) and item["page"] in item["draft"] and answers.DISCLOSE in item["draft"]
     assert item["find"]["reddit"] == "https://www.reddit.com/r/pune/search/?q=Project+P1"
     assert item["area"] == "Upper Kharadi"
