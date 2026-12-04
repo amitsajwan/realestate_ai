@@ -276,6 +276,11 @@ What keeps the lead (section 8a). About 1–2 hours a week, no money.
 
 ## 8. To build (TARGET, in order)
 
+Owner's go 2026-12-04 ("work on all of it"): [search-trends-2026-12.md](search-trends-2026-12.md), what Pune searches (Search
+Console, the gaps report, Google Trends) and the page work it asks for: trackers kept current with reference sections (ring road
+villages, Purandar site, Line 3 stations), Hinjewadi/Lohgaon spellings after the title hold, air quality and cinemas on area
+pages, and news that reads as ours (N1-N7). Its rows move into this page as they are built.
+
 Proposed 2026-11-19, waiting for the owner: [publishing-blueprint.md](publishing-blueprint.md), an outside 12-month blueprint read
 row by row against this page. Kept: a hand-written rhythm (photos and verified facts on the 8 locality guides, the H4 report
 then a quarterly one, 1-2 comparisons a month) and ₹5,000 a month for photos and outreach. Dropped: its new URL scheme, a
