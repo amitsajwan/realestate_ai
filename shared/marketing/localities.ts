@@ -188,7 +188,7 @@ export const LOCALITIES: Locality[] = [
     checks: [...COMMON_CHECKS, 'The plot on PCMC\'s development plan maps (Wakad is in Sector 7 of the revised draft plan): planned roads and reservations next to the building'],
     faqs: [
       { q: 'Is there a metro station in Wakad?', a: 'PMRDA\'s route map for Line 3 shows a station at Wakad Chowk. In September 2026 PMRDA said the Maan to Balewadi section had its safety approval; approved is not the same as running, so check the current status on the PMRDA website.' },
-      { q: 'Is Wakad in PMC or PCMC?', a: 'PCMC. Wakad comes under the Pimpri Chinchwad Municipal Corporation, not the Pune Municipal Corporation (PMC), so property tax, water and building permissions are PCMC's. Its town planning page has the development plan maps for Wakad.' },
+      { q: 'Is Wakad in PMC or PCMC?', a: 'PCMC. Wakad comes under the Pimpri Chinchwad Municipal Corporation, not the Pune Municipal Corporation (PMC), so property tax, water and building permissions are with PCMC. Its town planning page has the development plan maps for Wakad.' },
       { q: 'How far is Wakad from the Hinjawadi IT park?', a: 'It depends on the route and the time. We do not quote times here: try the trip yourself at rush hour before you decide.' },
     ],
     guides: [],
