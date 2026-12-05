@@ -9,7 +9,7 @@ from typing import Optional
 from app.core import keywords
 from app.modules.engage.config import quiet_topic
 
-from . import adapters, check_flow, lang as L
+from . import adapters, check_flow, lang as L, visit_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -211,6 +211,9 @@ class ChatBrain:
             return asked
         if PAGE_ASK.search(text):
             text = PAGE_ASK.sub(" ", text).strip()
+        booked = visit_flow.turn(conv, text, lang, self.now(), self.channel)   # VISIT, or the day and time we asked for
+        if booked is not None:
+            return booked
         checked = await check_flow.turn(self.db, conv, text, lang)   # "check my project's status" (docs/plan/project-check.md)
         if checked is not None:
             return checked
