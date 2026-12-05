@@ -418,3 +418,18 @@ async def test_the_history_says_who_logged_each_call():
     calls = [h["what"] for h in rows["cb"]["history"] if h["who"] == "call"]
     assert calls == ["Called them, no answer (who logged it not recorded)", "Called them, no answer (logged by you)",
                      "Called them, they picked up (logged by House Deal)"]
+
+
+async def test_the_owner_row_names_the_project_with_its_full_address_and_price_range(monkeypatch):
+    monkeypatch.setenv("PUBLIC_SITE_URL", "https://avasetu.in")
+    db, board, _ = await setup(callback("wa", first_touch={}, project_slug="mansha-phase-ii-wagholi"))
+    await db.get_collection("projects").update_one({"_id": "P52100028315"}, {"$set": {"prices": {
+        "at": NOW - timedelta(days=1), "seen": [],
+        "rows": [{"bhk": "2 BHK", "from_inr": 6_200_000, "sources": [{"site": "b.test", "quote": "2 BHK 650 sq ft Rs 62 L onwards"}]}]}}})
+    rows, _ = await owner_rows(board)
+    r = rows["wa"]
+    assert r["project_name"] == "Mansha Phase-II" and r["project_url"].startswith("https://avasetu.in/")
+    assert r["project_url"].endswith("mansha-phase-ii-wagholi")
+    assert (r["project_price"]["kind"], r["project_price"]["low"]) == ("checked", 6_200_000)
+    agent = (await board.cards(HD))["items"][0]
+    assert "project_url" not in agent and "project_price" not in agent

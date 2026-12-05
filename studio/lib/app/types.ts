@@ -1,3 +1,4 @@
+import type { ProjectLink } from './projectLink'
 import type { PhotoQuality } from './quality'
 /** Types mirroring docs/contracts/listing.md (frozen for Sprint 1) and the built onboarding/tracking modules. */
 
@@ -346,6 +347,8 @@ export interface Lead {
   outcome?: LeadOutcome | null
   /** Has anyone reached them, and who is waiting for whom; worked out by the server. Absent on older backends. */
   contact?: ContactStatus | null
+  /** The project page the lead is about: name, full address and its price range. Null when no project page is known. */
+  project?: ProjectLink | null
   created_at: string
   last_activity_at: string
 }

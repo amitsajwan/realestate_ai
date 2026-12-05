@@ -2,12 +2,14 @@
 import Link from 'next/link'
 import React, { useEffect, useMemo, useState } from 'react'
 import { PassBox } from '@/components/app/PassBox'
+import { ProjectLine } from '@/components/app/ProjectLine'
 import { STAGES } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
 import { contactLine } from '@/lib/app/leads'
+import { expectedPrice } from '@/lib/app/projectLink'
 import {
-  OWNER_TABS, boardApi, byWaiting, inRange, isLate, matchesSearch, needLine, onTab, reachedLine, waitedText,
-  type BoardCard, type BoardTotals, type OwnerTab, type Range,
+  OWNER_TABS, SORTS, boardApi, inRange, isLate, matchesSearch, needLine, onTab, projectOf, reachedLine, sortCards, waitedText,
+  type BoardCard, type BoardTotals, type OwnerTab, type Range, type SortKey,
 } from '@/lib/app/leadBoard'
 
 /**
@@ -24,6 +26,7 @@ const PASSED_BY: Record<string, string> = { owner: 'by you', board: 'from the bo
 export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]; totals?: BoardTotals; onChange: () => void }) {
   const [tab, setTab] = useState<OwnerTab>('act')
   const [range, setRange] = useState<Range>(7)
+  const [sort, setSort] = useState<SortKey>('wait')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   // a computer shows a panel beside the table for one lead at a time, the first one until another is picked; Assign opens it on
@@ -40,7 +43,7 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
   const counts = useMemo(() => Object.fromEntries(OWNER_TABS.map(({ key }) => [key, items.filter((c) => kept(c, key)).length])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, range, q, now])
-  const shown = byWaiting(items.filter((c) => kept(c, tab)))
+  const shown = sortCards(items.filter((c) => kept(c, tab)), sort)
   const today = new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
 
   const selected = shown.find((c) => c.ref === picked?.ref) ?? shown[0]
@@ -50,7 +53,7 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
       <div className="space-y-3 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-4 lg:space-y-0">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold text-gray-900 lg:text-[28px]">Lead board</h1>
-        <p className="text-sm text-gray-600">{today} · sorted by who has waited longest for us</p>
+        <p className="text-sm text-gray-600">{today} · sorted by {SORTS.find((o) => o.key === sort)!.label.toLowerCase()}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
         <div role="group" aria-label="Date range" className="flex rounded-xl border border-gray-200 bg-white p-0.5">
@@ -59,6 +62,12 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
               className={`min-h-[40px] rounded-lg px-3 text-sm ${range === d ? 'bg-gray-900 font-semibold text-white' : 'text-gray-700'}`}>{label}</button>
           ))}
         </div>
+        <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700">
+          <span>Sort</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="min-h-[40px] bg-transparent font-semibold text-gray-900 outline-none">
+            {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          </select>
+        </label>
         <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 lg:w-64 lg:flex-none">
           <span className="sr-only">Search leads</span>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6170" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
@@ -158,7 +167,7 @@ function Totals({ t, now }: { t: BoardTotals; now: number }) {
 function Row({ c, now, open, onOpen, onChange }: { c: BoardCard; now: number; open: boolean; onOpen: () => void; onChange: () => void }) {
   const r = c.request
   const late = r ? isLate(r.at, now) : false
-  const detail = [c.budget, c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')
+  const detail = [c.budget ?? expectedPrice(c.project_price, c.bhk), c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')
   return (
     <li className={open ? 'bg-blue-50/60' : ''}>
       <button type="button" onClick={onOpen} aria-expanded={open} className="w-full space-y-1.5 p-3 text-left">
@@ -210,7 +219,9 @@ function Table({ items, now, selected, onPick }: { items: BoardCard[]; now: numb
               className={`cursor-pointer ${selected === c.ref ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
               <td className={TD}>
                 <p className="flex items-center gap-2"><Temp t={c.temperature} /><span className="font-semibold text-gray-900">{needLine(c)}</span></p>
-                <p className="mt-1 text-[13px] text-gray-600">{[c.budget, c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')}</p>
+                <p className="mt-1 text-[13px] text-gray-600">{[c.budget ?? expectedPrice(c.project_price, c.bhk), c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')}</p>
+                {c.project_url && <a href={c.project_url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                  className="mt-0.5 block max-w-[280px] truncate text-xs text-blue-700 underline">{c.project_url.replace(/^https?:\/\//, '')}</a>}
               </td>
               <td className={TD}>
                 {r ? <span className="font-medium text-gray-900">{r.label}</span> : <span className="text-gray-400">Nothing open</span>}
@@ -249,6 +260,7 @@ function PanelHead({ c }: { c: BoardCard }) {
       <p className="flex items-center gap-2"><Temp t={c.temperature} /><span className="text-[13px] text-gray-600">Came from {c.came_from}{c.came_in ? ` · ${c.came_in}` : ''}</span></p>
       <h2 className="text-xl font-bold text-gray-900">{[needLine(c), c.budget].filter(Boolean).join(' · ')}</h2>
       {more && <p className="text-sm text-gray-700">{more}</p>}
+      <ProjectLine project={projectOf(c)} bhk={c.bhk} />
     </div>
   )
 }
@@ -287,6 +299,7 @@ function Panel({ c, now, onChange, assignOpen = false }: { c: BoardCard; now: nu
 
   return (
     <section aria-label="What we owe them" className="space-y-3 px-3 pb-4 lg:px-5 lg:pb-5">
+      <ProjectLine project={projectOf(c)} bhk={c.bhk} className="lg:hidden" />
       {r && (
         <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
           <p className="text-xs font-semibold text-orange-800">{r.broken ? 'Promised, not done' : 'Asked, not done'} · {waitedText(r.at, now)}</p>

@@ -44,12 +44,13 @@ import logging
 from datetime import datetime, timedelta
 from typing import Callable, Dict, Iterable, List, Optional
 
-from app.modules.areastats import pages as project_pages
+from app.modules.areastats import leadlinks, pages as project_pages
 from app.modules.listings.freshness import freshness_of
 from app.modules.onboarding import verification
 from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import leadcount, live, scoring
+from app.modules.tracking.service import lead_project_slug
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
@@ -426,6 +427,8 @@ class LeadBoard:
             holders = await self._names({r["agent_id"] for r in leads if r["agent_id"] not in self.owners}
                                         | {k["by"] for r in leads for k in r.get("calls") or [] if k.get("by")})
             today = promises.day_of(now)
+            # the project page each lead is about: name, full address and its price range (leadlinks; one read for all)
+            links = await leadlinks.page_links(self.db, [lead_project_slug(r) for r in leads], now)
         out = []
         for lead in leads:
             project = await self.inbox.project_of(lead)
@@ -451,6 +454,10 @@ class LeadBoard:
                 row["new_today"] = promises.day_of(lead["created_at"]) == today
                 row["came_in"] = _when_ist(lead["created_at"])
                 row["not_a_lead"] = (lead.get("not_a_lead") or {}).get("reason")
+                link = links.get(lead_project_slug(lead) or "")
+                row["project_url"] = (link or {}).get("url") or (project or {}).get("url")
+                row["project_name"] = (link or {}).get("name") or row["project"]
+                row["project_price"] = (link or {}).get("price")
                 # the lead's own status, who it was passed to, and whether anyone reached the buyer (owner, 5 Dec 2026), in the words
                 # Studio's Leads list uses (tracking/contact.state_of)
                 row["status"] = lead.get("stage") or "new"

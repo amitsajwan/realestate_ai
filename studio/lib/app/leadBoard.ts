@@ -6,6 +6,7 @@ import type { PassResult } from './inbox'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 import type { ContactStatus, Stage } from './types'
+import type { ProjectLink, ProjectPrice } from './projectLink'
 import { boardFixture } from './fixtures-owner'
 
 export interface BoardAsk {
@@ -97,6 +98,10 @@ export interface BoardCard {
   contact?: ContactStatus
   /** Owner only: who it was passed to, when, and how (by hand, a rule, the board). */
   passed?: { to: string; at: string | null; by: string | null } | null
+  /** Owner only: the project page it is about: full address, name, and the page's price range (areastats/leadlinks). */
+  project_url?: string | null
+  project_name?: string | null
+  project_price?: ProjectPrice | null
   /** Owner only: whether a PERSON reached them: a logged call or a message a person wrote. auto = only automatic messages. */
   reached?: { by: 'call' | 'message' | 'auto' | null; at: string | null }
 }
@@ -313,10 +318,33 @@ export function inRange(c: Pick<BoardCard, 'created_at'>, days: Range, now: numb
   return now - ms(c.created_at) <= days * 86_400_000
 }
 
-/** The buyer's need in a line: "Ravet · 2 BHK", else the project. */
-export function needLine(c: Pick<BoardCard, 'project' | 'areas' | 'bhk'>): string {
-  const where = c.project ? [c.project, c.areas[0]].filter(Boolean).join(', ') : c.areas[0]
+/** The buyer's need in a line: "Ravet · 2 BHK", the project with its area, else what we know nothing of. */
+export function needLine(c: Pick<BoardCard, 'project' | 'areas' | 'bhk'> & { project_name?: string | null }): string {
+  const project = c.project_name || c.project
+  const where = project ? [project, c.areas[0]].filter(Boolean).join(', ') : c.areas[0]
   return [where, c.bhk].filter(Boolean).join(' · ') || 'Need not known yet'
+}
+
+/** The row's project as the shared project line takes it; null without a project page. */
+export function projectOf(c: Pick<BoardCard, 'project_url' | 'project_name' | 'project_price' | 'project'>): ProjectLink | null {
+  return c.project_url ? { name: c.project_name || c.project || null, url: c.project_url, price: c.project_price ?? null } : null
+}
+
+export type SortKey = 'wait' | 'newest' | 'oldest' | 'hot'
+
+export const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'wait', label: 'Longest waiting' }, { key: 'newest', label: 'Newest first' }, { key: 'oldest', label: 'Oldest first' },
+  { key: 'hot', label: 'Hottest first' },
+]
+
+const HEAT = { hot: 0, warm: 1, cold: 2 } as const
+
+/** The list in the order picked: who waited longest (the default), when it came in, or how hot, then longest waiting. */
+export function sortCards<T extends Pick<BoardCard, 'request' | 'created_at' | 'temperature'>>(items: T[], key: SortKey): T[] {
+  if (key === 'wait') return byWaiting(items)
+  if (key === 'hot') return [...byWaiting(items)].sort((a, b) => HEAT[a.temperature] - HEAT[b.temperature])
+  const dir = key === 'newest' ? -1 : 1
+  return [...items].sort((a, b) => dir * (ms(a.created_at) - ms(b.created_at)))
 }
 
 /** Whether anyone on our side reached the buyer, in a line: only a call or a person's message counts. */

@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Awaitable, Callable, List, Optional
 
-from app.core import areas
+from app.core import areas, brand
 from app.core import paths
 
 from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
@@ -19,13 +19,25 @@ _project_area: Optional[Callable[[object, str], Awaitable[Optional[str]]]] = Non
 # (db, the new lead) -> None: tells the agent at once that a website form brought a new lead (the Studio badge and their phone);
 # set by app/wiring.py (notifications sit above tracking)
 _on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None
+# (db, project page slugs) -> {slug: {name, url}}: the full address of the page each lead asked about; set by app/wiring.py
+_project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None
 
 
 def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[str]]]] = None,
-              on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None) -> None:
-    global _project_area, _on_new_lead
+              on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None,
+              project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None) -> None:
+    global _project_area, _on_new_lead, _project_links
     _project_area = project_area
     _on_new_lead = on_new_lead
+    _project_links = project_links
+
+
+def lead_project_slug(c: dict) -> Optional[str]:
+    """The project page a lead is about: the page the form was on, else the one they asked about on WhatsApp, else the page they
+    landed on (inbox.project_of reads the same order)."""
+    ft = c.get("first_touch") or {}
+    return (paths.project_slug(ft.get("enquiry_page") or "") or c.get("project_slug")
+            or paths.project_slug(ft.get("landing") or ""))
 
 
 BOT_MARKERS = ("bot", "crawler", "spider", "preview", "facebookexternalhit", "whatsapp/", "curl", "python-requests")
@@ -257,7 +269,20 @@ class TrackingService:
 
     # ---- agent-facing (owner scoped) ----
 
-    def _view(self, c: dict, contact: Optional[dict] = None) -> dict:
+    async def _links(self, docs: list) -> dict:
+        """{lead id: {name, url}} of the project page each lead is about (owner, 2026-12-05: "in leads always show the full project
+        url"). A slug the register no longer knows still gets its address (/projects/<slug> redirects), without a name."""
+        slugs = {c["_id"]: lead_project_slug(c) for c in docs}
+        found: dict = {}
+        if _project_links is not None and any(slugs.values()):
+            try:   # a lookup failure never hides the leads
+                found = await _project_links(self.db, [s for s in slugs.values() if s])
+            except Exception:
+                logger.exception("project links lookup failed")
+        site = brand.site()
+        return {cid: found.get(s) or {"name": None, "url": f"{site}/projects/{s}"} for cid, s in slugs.items() if s}
+
+    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None) -> dict:
         now = self.now()
         value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
         return {
@@ -270,6 +295,7 @@ class TrackingService:
             "outcome": outcomes.public(c.get("outcome")),
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
             "contact": contact,
+            "project": project,
         }
 
     async def list_leads(self, agent_id: str, stage: Optional[str] = None, limit: int = 50) -> list:
@@ -278,7 +304,8 @@ class TrackingService:
             flt["stage"] = stage
         docs = await self.contacts.find(flt).sort("last_activity_at", -1).limit(min(limit, 200)).to_list(200)
         convs = await contactmod.conversations_by_lead(self.db, docs)
-        views = [self._view(d, contactmod.state_of(d, convs[d["_id"]])) for d in docs]  # already most-recent first
+        links = await self._links(docs)
+        views = [self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"])) for d in docs]  # most-recent first
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
@@ -353,7 +380,7 @@ class TrackingService:
         events = await self.events.find({"contact_id": contact_id}).sort("ts", 1).to_list(500)
         listings = await self._agent_listings(agent_id)
         convs = await contactmod.conversations_by_lead(self.db, [contact])
-        view = self._view(contact, contactmod.state_of(contact, convs[contact_id]))
+        view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id))
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)

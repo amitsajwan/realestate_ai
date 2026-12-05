@@ -1362,6 +1362,7 @@ async def chat_brief(db, slug: str) -> Optional[dict]:
     # a page for several registrations: its group's records only (a handful), so the chat says the whole project's counts
     group = [d async for d in Store(db).projects.find({"cluster_id": doc["cluster_id"]})] if doc.get("cluster_id") else []
     return {"slug": slug, "name": names(doc)[0], "regno": doc.get("regno") or doc["_id"],
+            "url": brand.site() + paths.project_path(doc),
             "area": area.name if area else (doc.get("pune_place_name") or None),
             "paragraph": paragraph(doc, project_scope(doc, group) if group else None)}
 

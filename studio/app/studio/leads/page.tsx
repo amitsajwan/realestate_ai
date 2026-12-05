@@ -1,5 +1,7 @@
 'use client'
 import Link from 'next/link'
+import { ProjectLine } from '@/components/app/ProjectLine'
+import { bhkOfLine } from '@/lib/app/projectLink'
 import { useSearchParams } from 'next/navigation'
 import React, { Suspense, useState } from 'react'
 import { StatusPill, TabBar, useUrlTab } from '@/components/app/list'
@@ -72,6 +74,7 @@ function LeadRow({ lead, title, due }: { lead: Lead; title?: string; due?: Today
         )}
         <ContactLine lead={lead} />
         {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
+        <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="mt-1" />
         <p className="text-sm text-gray-500">{displayPhone(lead.phone)}</p>
         {lead.message && <p className="mt-1 truncate text-sm text-gray-700">“{plainMessage(lead.message)}”</p>}
         <p className="mt-1 truncate text-xs text-gray-500">

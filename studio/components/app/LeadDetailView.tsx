@@ -9,6 +9,7 @@ import { PassBox } from '@/components/app/PassBox'
 import { useIsOwner } from '@/components/app/agents/useIsOwner'
 import { AiSummaryCard, DraftPanel, FollowUpDue, MatchesList, RequirementChips } from '@/components/app/LeadPanels'
 import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeSummary } from '@/components/app/OutcomeSheets'
+import { ProjectLine } from '@/components/app/ProjectLine'
 import { ABOVE_TAB_BAR, Btn, ErrorBox, LinkBtn, STAGES, Spinner, TempChip, inputCls } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { displayPhone, timeAgo, waDigits } from '@/lib/app/format'
@@ -188,6 +189,7 @@ export function LeadDetailView({ id }: { id: string }) {
         </div>
         <p className="rounded-xl bg-sky-50 p-3 text-sm font-semibold text-sky-900">Passed to {lead.passed_to}. They work this lead now; you see it here as it was passed.</p>
         <p className="text-gray-600">{displayPhone(lead.phone)}</p>
+      <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
         {lead.handover && (
           <section aria-label="What the agent got" className="space-y-1 rounded-2xl border border-gray-200 bg-white p-3">
             <h2 className="font-semibold">What {lead.passed_to} got{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
