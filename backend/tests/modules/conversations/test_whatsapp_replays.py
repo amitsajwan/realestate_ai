@@ -123,3 +123,49 @@ async def test_the_area_question_offers_the_area_they_came_from_and_its_neighbou
     d["area_hint"] = "Kamshet"
     _, quick = engine._prompt(d, "locality")
     assert quick[0] == "Kamshet" and "Lonavala and Khandala" in quick and "Wagholi" not in quick and quick[-1] == "Somewhere else"
+
+
+# ---- 1.7 our number ------------------------------------------------------------------------------------------------------------------
+async def test_contact_number_asks_for_ours_and_gets_it_with_a_call_from_the_team(monkeypatch):
+    """"Contact number?" got "We've got your number"."""
+    monkeypatch.setenv("WHATSAPP_PUBLIC_NUMBER", "9834256406")
+    svc, db, _, _ = make()
+    await say(svc, "I want a 2 BHK in Kharadi")
+    r = await say(svc, "Contact number?")
+    assert "+91 98342 56406" in r["reply"] and "got your number" not in r["reply"].lower()
+    lead = db.get_collection("contacts").docs[0]
+    assert lead["follow_up_due_at"] == svc.now() and "contact number" in lead["notes"][-1]["text"]
+
+
+async def test_without_a_public_number_the_chat_itself_is_our_number(monkeypatch):
+    monkeypatch.delenv("WHATSAPP_PUBLIC_NUMBER", raising=False)
+    svc, _, _, _ = make()
+    r = await say(svc, "Aapka number?")
+    assert "WhatsApp" in r["reply"] and "number" in r["reply"]
+
+
+# ---- 1.8 wrong number, not interested -----------------------------------------------------------------------------------------------
+async def test_a_wrong_number_gets_an_apology_silence_and_no_lead():
+    svc, db, _, _ = make()
+    r = await say(svc, "I Think This Is A Wrong Number Sorry")
+    assert r["reply"].startswith("Sorry for the trouble") and r["status"] == "not_a_lead"
+    assert not db.get_collection("contacts").docs
+    r = await say(svc, "ok")
+    assert r["reply"] is None
+    conv = await conv_of(db)
+    assert conv["opted_out"] is True and conv["not_a_lead"]["reason"] == "wrong_number"
+
+
+async def test_not_interested_marks_the_existing_lead_not_a_lead_and_stops_messages():
+    svc, db, _, _ = make()
+    await say(svc, "2 BHK in Wagholi")
+    r = await say(svc, "Not interested")
+    assert "will not message you again" in r["reply"]
+    lead = db.get_collection("contacts").docs[0]
+    assert lead["not_a_lead"]["reason"] == "not_interested" and lead["whatsapp"]["opted_out"] is True
+
+
+async def test_not_interested_in_one_area_is_a_requirement_not_an_ending():
+    svc, db, _, _ = make()
+    r = await say(svc, "not interested in wagholi, kharadi 2 bhk")
+    assert r["status"] == "answered" and not (await conv_of(db)).get("not_a_lead")

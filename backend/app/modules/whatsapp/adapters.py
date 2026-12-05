@@ -422,6 +422,16 @@ async def mark_lead_opt_out(db, contact_id: Optional[str], opted_out: bool, now:
     await contacts.update_one({"_id": contact_id}, {"$set": changes})
 
 
+async def mark_not_a_lead(db, contact_id: Optional[str], reason: str, now: datetime) -> None:
+    """They said it was a wrong number, or that they are not interested: no more messages to them (as STOP) and the lead says it
+    is not one (`not_a_lead`: reason, when), for the team to close."""
+    if not contact_id:
+        return
+    await mark_lead_opt_out(db, contact_id, True, now)
+    await db.get_collection("contacts").update_one({"_id": contact_id}, {"$set": {"not_a_lead": {"reason": reason, "at": now, "by": "whatsapp_bot"},
+                                                                                "last_activity_at": now}})
+
+
 async def record_checkin(db, contact_id: str, answer: str, now: datetime) -> Optional[dict]:
     """The buyer's answer to the week's check-in (whatsapp/checkin.py) on their lead: 'not_reached' makes the lead due today. Returns
     the lead, or None when it is gone."""
@@ -443,7 +453,9 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
     doc = await contacts.find_one({"_id": contact_id})
     if not doc:
         return
-    if task.get("kind") == "visit":
+    if task.get("note"):
+        note = task["note"]
+    elif task.get("kind") == "visit":
         note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {task.get('when') or 'day and time not given'}"
     elif task.get("kind") == "send":   # something we promised to send and do not keep (whatsapp/materials.py): due when promised
         note = f"WhatsApp bot: promised to send it here. {(task.get('text') or '')[:160]}"

@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from . import adapters, alerts, checkin, lang as L
+from . import adapters, alerts, checkin, intents, lang as L
 from .brain import ChatBrain
 from .config import WhatsAppConfig
 from .graph import WhatsAppGraphError
@@ -193,7 +193,7 @@ class WhatsAppService(ChatBrain):
             return await self._finish(conv, mid, L.pick(L.STOPPED, lang), "stopped", now, text, mtype)
         if conv.get("opted_out"):
             if text and START_RX.match(text):
-                conv["opted_out"], conv["opted_out_at"] = False, None
+                conv["opted_out"], conv["opted_out_at"], conv["not_a_lead"] = False, None, None
                 await adapters.mark_lead_opt_out(self.db, conv.get("lead_id"), False, now)
                 await self._mark_read(pid, mid)
                 return await self._finish(conv, mid, L.pick(L.RESTARTED, lang), "restarted", now, text, mtype)
@@ -232,6 +232,12 @@ class WhatsAppService(ChatBrain):
                                       {"conversation_id": cid, "screen": "/studio/inbox"}, now)
             log.warning("whatsapp: %s looks like an auto-reply bot; quiet from now on", mask(wa_id))
             return await self._finish(conv, mid, None, "auto_sender", now, text, mtype)
+        ending = intents.not_a_lead(text, adapters.states_requirement(text)) if text else None
+        if ending:   # "wrong number", "not interested": sorry or thanks, then silence (as STOP), and not a lead (intents.py)
+            conv["opted_out"], conv["opted_out_at"] = True, now
+            conv["not_a_lead"] = {"reason": ending, "at": now}
+            await adapters.mark_not_a_lead(self.db, conv.get("lead_id"), ending, now)
+            return await self._finish(conv, mid, intents.ending_reply(ending, lang), "not_a_lead", now, text, mtype)
         agent = await adapters.agent_for_phone(self.db, "+" + wa_id, exclude=self.cfg.owner_agent_id)
         if agent:
             return await self._agent_chat(conv, mid, agent, text, lang, now, mtype)
@@ -242,6 +248,12 @@ class WhatsAppService(ChatBrain):
             reply = L.pick(L.MEDIA, lang)
         elif alerts.asked(text):   # "ALERT Kharadi 2BHK": the week's new projects there, from here on
             reply = alerts.turn(conv, text, lang, now)
+        elif intents.asks_our_number(text):   # "Contact number?" asks for ours (it got "We've got your number", 2026-12-05)
+            reply = intents.our_number_reply(lang)
+            conv["data"]["needs_human"] = True
+            conv["data"].setdefault("questions", []).append(f"Asked for our contact number ({text[:60]}): please call them")
+            conv.setdefault("tasks", []).append({"kind": "handoff", "text": text[:60],
+                                                 "note": "WhatsApp bot: they asked for our contact number, please call them"})
         else:
             reply = await self._answer(conv, text, lang)
         agent_id = conv.get("agent_id")   # the answer may route the chat (a project's word names its listing's agent)
