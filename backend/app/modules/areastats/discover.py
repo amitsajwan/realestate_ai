@@ -135,7 +135,7 @@ async def resolve(store: Store, get: search.Fetcher, now: datetime, ask: Optiona
     """One step: try to find one open number on MahaRERA. Returns what happened, for the refresh step's log."""
     ask = ask or websearch.provider()
     coll = store.db.get_collection(DISCOVERED)
-    known = {d.get("regno") or d["_id"] for d in await store.all_projects()}
+    known = await store.known_regnos()
     docs = await coll.find({}).to_list(2000)
     open_docs = []
     for d in docs:
@@ -184,7 +184,7 @@ async def watch_items(db) -> List[WatchItem]:
 
 async def pending(store: Store, limit: int = 50) -> List[dict]:
     """Numbers seen in Google results that no candidate name found on MahaRERA (every name tried), for the report."""
-    known = {d.get("regno") or d["_id"] for d in await store.all_projects()}
+    known = await store.known_regnos()
     docs = [d for d in await store.db.get_collection(DISCOVERED).find({}).to_list(2000)
             if d.get("status") != "found" and d["_id"] not in known and websearch.worth_finding(d["_id"])
             and d.get("tried_names") and not candidates(d)]

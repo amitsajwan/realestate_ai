@@ -70,3 +70,14 @@ async def test_run_status_roundtrip():
     await s.set_run(last_error="x")
     r = await s.get_run()
     assert r["last_error"] == "x" and r["last_run_at"] == NOW
+
+
+async def test_known_numbers_are_read_as_numbers_only():
+    # "Do we have this number?" read all ~13k whole records (~280 MB in Python) in the newsroom worker each time (2026-12-05).
+    s = make()
+    s.projects.docs = [{"_id": "P1", "regno": "P1", "page_text": "x" * 1000}, {"_id": "P2"}]
+    asked = []
+    real = s.projects.find
+    s.projects.find = lambda flt=None, projection=None: asked.append(projection) or real(flt, projection)
+    assert await s.known_regnos() == {"P1", "P2"}
+    assert asked == [{"regno": 1}]

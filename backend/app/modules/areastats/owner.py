@@ -57,7 +57,7 @@ def _state(d: dict, known: set) -> str:
 
 async def found(store: Store, limit: int = 200) -> dict:
     """O2: every discovered number with its state, most recently seen first."""
-    known = {d.get("regno") or d["_id"] for d in await store.all_projects()}
+    known = await store.known_regnos()
     docs = [d for d in await store.db.get_collection(websearch.DISCOVERED).find({}).to_list(2000)
             if d["_id"] in known or websearch.worth_finding(d["_id"])]
     docs.sort(key=lambda d: _aware(d.get("last_seen")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)

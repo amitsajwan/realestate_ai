@@ -230,6 +230,11 @@ class Store:
         """Every register record (a few thousand at most: our areas only), for the area stats and the relabel pass."""
         return await self.projects.find({}).to_list(limit)
 
+    async def known_regnos(self, limit: int = 20000) -> set:
+        """Every registration number in the register, read as numbers only: callers that only ask "do we have it?" used to read
+        all ~13k whole records (~280 MB in Python) for it, one more copy in the newsroom worker's memory each time."""
+        return {d.get("regno") or d["_id"] for d in await self.projects.find({}, {"regno": 1}).to_list(limit)}
+
     async def shared_projects(self) -> List[dict]:
         """Every register record for the public pages, READ-ONLY: one load shared by all requests for SHARED_SECONDS. A load is
         ~13k records (~1.8 s of CPU on the VM); a burst of page views loading it once each starved the API (2026-10-20).
