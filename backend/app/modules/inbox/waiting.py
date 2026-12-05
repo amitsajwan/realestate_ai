@@ -63,7 +63,8 @@ def waiting_since(conv: dict, now: datetime, seen_questions: int = 0) -> Optiona
     closed wait had seen (a hand-off a person already answered does not count again)."""
     if conv.get("opted_out") or conv.get("auto_sender") or conv.get("role") == "agent":
         return None
-    msgs = [m for m in conv.get("messages") or [] if isinstance(m.get("ts"), datetime)]
+    # a thumbs-up on our message is stored as "[reaction]" with no reply: nobody waits on it
+    msgs = [m for m in conv.get("messages") or [] if isinstance(m.get("ts"), datetime) and m.get("text") != "[reaction]"]
     last_person = max((m["ts"] for m in msgs if _person(m)), default=None)
     pending = [m for m in msgs if m.get("role") == "user" and (last_person is None or m["ts"] > last_person)]
     if not pending:

@@ -148,3 +148,10 @@ async def test_a_wait_first_seen_hours_late_goes_on_the_morning_list_without_a_b
     r = await waiting.run(db, inbox, OWNER, ASKED + timedelta(hours=7), notify=told)
     assert r["opened"] == 1 and r["alerted"] == 0 and r["escalated"] == 0 and told.kinds() == [] and wa.templates == []
     assert len(await waiting.open_waits(db)) == 1
+
+
+async def test_a_thumbs_up_on_our_message_is_not_a_buyer_waiting():
+    chat = ravet_chat(needs_human=False)
+    chat["messages"] += [{"role": "bot", "text": "Here you go.", "ts": ASKED}, {"role": "user", "text": "[reaction]", "ts": ASKED + timedelta(minutes=1)}]
+    db, wa, inbox = await make_db(chat)
+    assert (await waiting.run(db, inbox, OWNER, ASKED + timedelta(minutes=10), notify=Told()))["opened"] == 0

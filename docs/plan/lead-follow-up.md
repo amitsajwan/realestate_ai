@@ -194,3 +194,29 @@ and see if they are still interested". Most leads are passed to an agent, and un
   - Anything typed goes to the bot as usual.
 - **Until Meta approves the template** the send fails with 132001: the lead is left for later, the failed record is removed, and no send
   is tried for an hour. The 24 leads aged 7 to 30 days on 2026-11-30 go out once it is approved.
+
+## Promises kept (5 Dec 2026 review, LIVE)
+
+The review found chats flagged "needs human" with nobody made to act. What runs now:
+
+- **Price sheet and floor plans at once.** A project page's WhatsApp ask gets the page's floor plans as images, an agent's brochure
+  PDF as a document and the page's prices in the reply (`areastats/materials.py`, `whatsapp/materials.py`). What we do not keep
+  stays a promise: a follow-up on the chat (`promise`) and on the lead, due in 2 hours. The website chat links the page's floor
+  plans when asked (`chat/plans_link.py`).
+- **Buyers waiting for a person** (`inbox/waiting.py`, collection `lead_waits`): a WhatsApp chat handed to a person, or with a
+  message nobody answered, alerts its agent (the owner for his own) in Studio and on WhatsApp after 5 minutes (free text inside
+  their own 24 hours with us, else the approved `lead_passed_v2` card marked WAITING), escalates to the owner after 2 hours with
+  the lead due now, and is on the owner's 9:00 IST list and Studio Home's To do (`GET /conversations/waiting`) until a person
+  writes in the chat. A wait first seen over 6 hours old (the backlog on the first run) goes only on the list.
+- **Call backs by area** (`followups.auto_callbacks`): an owner's "Call me back" no rule took goes to a MahaRERA-verified agent
+  who covers its area; with none, the owner is told it is his to call. The lead board says "Waiting since ..." on a lead nobody
+  has reached, and lists contact-only leads (nothing known of what they want) below real buyers.
+- **The check-in names the chat's own project** (`InboxService.checkin`, WhatsApp leads keep `project_slug`).
+- **One lead definition** (`tracking/leadcount.py`): Health, leads by source and the lead board count the same thing.
+- **Boost / Keep / Remove** taps on the post results are confirmed to the agent and become the owner's Studio task
+  (`propertyfacts/run_news.answered`); a boost waits for the owner's budget, nothing spends by itself. The results' enquiry count
+  includes comments that ask and leads on the listing.
+
+Approved templates seen delivering in the 30 days to 5 Dec: agent_post_live_v1, lead_passed_v2, lead_checkin_v1,
+project_enquiry_v2, enquiry_followup_v2, agent_post_results_v1, agent_site_enquiry_v1, agent_listing_update_v1. No phone has
+Studio's push alerts on (push_subscriptions empty on 5 Dec), so the WhatsApp alert is the one that reaches the owner off Studio.
