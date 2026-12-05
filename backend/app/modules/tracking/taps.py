@@ -1,0 +1,43 @@
+"""A WhatsApp lead joined to the site visit it came from (owner, 5 Dec 2026: "nowadays I am not seeing in visits if it became a
+lead ... when the person clicks WhatsApp").
+
+A visit is a lead's when its events carry the lead's id (contact_id), and only the enquiry form wrote that. Since project pages
+went WhatsApp-first (2026-11-19), most buyers tap WhatsApp instead, and the lead WhatsApp makes knows only their number
+(anon_ids "whatsapp:<wa id>"), so the visit before it stayed "Visitor 3".
+
+The project page's WhatsApp button fills in "... (page <slug>)". When that message arrives, the browser that tapped WhatsApp on
+that page in the TAP_WINDOW before it is the buyer's: its events get the lead's id and the lead keeps the browser's anon id, as a
+form enquiry does. Only when exactly one browser (not a robot, not our own) tapped there in that time: two people on the same page
+at once is a guess, and a wrong join would show one buyer another's visit, so then nothing is joined.
+"""
+import logging
+from datetime import datetime, timedelta
+from typing import Optional
+
+log = logging.getLogger(__name__)
+
+TAP_WINDOW = timedelta(minutes=15)   # WhatsApp opens at once; a buyer may take a few minutes to press send
+AFTER = timedelta(minutes=1)         # the tap event can land a moment after the message (the browser reports it as it leaves)
+
+
+async def link_whatsapp_tap(db, agent_id: str, contact_id: str, slug: str, at: datetime) -> Optional[str]:
+    """Join the one browser that tapped WhatsApp on /projects/<slug> just before `at` to the lead. -> its anon id, or None."""
+    if not slug:
+        return None
+    events = db.get_collection("events")
+    taps = await events.find({"agent_id": agent_id, "type": "whatsapp_click", "ts": {"$gte": at - TAP_WINDOW, "$lte": at + AFTER}},
+                             {"anon_id": 1, "path": 1, "robot": 1, "staff": 1}).to_list(200)
+    page = f"/projects/{slug}"
+    anons = {t["anon_id"] for t in taps if t.get("anon_id") and not t.get("robot") and not t.get("staff")
+             and (t.get("path") or "").split("?")[0].split("#")[0].rstrip("/") == page}
+    if len(anons) != 1:
+        if len(anons) > 1:
+            log.info("whatsapp tap: %d browsers tapped on %s, none joined to lead %s", len(anons), page, contact_id)
+        return None
+    anon = anons.pop()
+    other = await db.get_collection("contacts").find_one({"agent_id": agent_id, "anon_ids": anon, "_id": {"$ne": contact_id}})
+    if other:   # this browser is already another lead's (an enquiry from it before): leave both as they are
+        return None
+    await events.update_many({"agent_id": agent_id, "anon_id": anon, "contact_id": None}, {"$set": {"contact_id": contact_id}})
+    await db.get_collection("contacts").update_one({"_id": contact_id}, {"$addToSet": {"anon_ids": anon}})
+    return anon

@@ -17,6 +17,7 @@ from app.modules.chat.projects import places_with_pages as _places_with_pages
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import requirement as rq
+from app.modules.tracking.taps import link_whatsapp_tap
 from app.platform.text import greeting_name
 
 log = logging.getLogger(__name__)
@@ -399,6 +400,7 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
             if not existing.get("interest_code"):
                 changes["interest_code"] = interest["code"]
         await contacts.update_one({"_id": existing["_id"]}, {"$set": changes, "$addToSet": add})
+        await _join_visit(db, agent_id, existing["_id"], interest, message, now)
         return existing["_id"], False
     cid = uuid.uuid4().hex
     await contacts.insert_one({
@@ -413,7 +415,20 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
         **({"project_slug": _page_of(interest)} if _page_of(interest) else {}),
         "whatsapp": {"wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text, "opted_out": False, "last_inbound_at": now},
     })
+    await _join_visit(db, agent_id, cid, interest, message, now)
     return cid, True
+
+
+async def _join_visit(db, agent_id: str, contact_id: str, interest: Optional[dict], message: str, now: datetime) -> None:
+    """The project page's WhatsApp message ("... (page <slug>)"): the site visit that tapped it becomes this lead's
+    (tracking/taps.py), so Visits shows the visitor as a lead. Never in the way of the lead itself."""
+    slug = _page_of(interest)
+    if not slug or f"(page {slug})" not in (message or "").lower():
+        return
+    try:
+        await link_whatsapp_tap(db, agent_id, contact_id, slug, now)
+    except Exception:
+        log.exception("whatsapp: site visit not joined to lead %s", contact_id)
 
 
 async def update_lead_summary(db, contact_id: str, data: dict) -> None:
