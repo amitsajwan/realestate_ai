@@ -16,8 +16,9 @@ State: collection `system_watch` (owned here): one document per row in alarm {_i
 """
 import asyncio
 import logging
+import shutil
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 
 from app.core import pune_infra
 from app.core.database import get_database
@@ -52,8 +53,18 @@ async def health_rows(svc: AdminService, ai_ping: Callable = health.default_ai_p
     from app.modules.areastats.websearch import credits, provider
     rows.append(health.search_row(provider() is not None, await credits()))
     rows.append(await _press_row(svc))
+    rows.append(health.disk_row(*_disk_usage()))
     rows += await _watch_rows(svc.db, datetime.now(timezone.utc))
     return rows
+
+
+def _disk_usage(path: str = "/") -> Tuple[Optional[int], Optional[int]]:
+    """(bytes used, bytes in all) of the disk this container's files sit on: the VM's root disk."""
+    try:
+        u = shutil.disk_usage(path)
+    except OSError:
+        return None, None
+    return u.used, u.total
 
 
 async def _watch_rows(db, now: datetime) -> List[dict]:
@@ -131,7 +142,7 @@ REPEAT = timedelta(hours=24)          # a problem that lasts is told again once 
 DAILY_HOUR = 9                        # IST
 IST = timezone(timedelta(hours=5, minutes=30))
 # warnings worth a phone alert: each turns into a stop within days (credits run out, reads keep coming back empty)
-ALARM_WARN = frozenset({"google_search", "reading", "from_above", "trackers"})
+ALARM_WARN = frozenset({"google_search", "reading", "from_above", "trackers", "disk"})
 SCREEN = {"screen": "/studio/admin"}
 
 Tell = Callable[[str, str], Awaitable[None]]

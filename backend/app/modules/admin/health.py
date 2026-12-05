@@ -278,6 +278,26 @@ def search_row(on: bool, left: Optional[int]) -> Dict:
     return _row("google_search", "Google search (Serper)", OK, f"{left} searches left")
 
 
+DISK_WARN_PCT = 80    # the server's disk: told on the owner's phones from here (ALARM_WARN), with room left to act
+DISK_BAD_PCT = 90
+
+
+def disk_row(used: Optional[int], total: Optional[int]) -> Dict:
+    """The server's disk, as every container sees it (Docker's layers sit on the VM's root disk). The site's kept pages filled it
+    to 92% in the 12 hours after the 2026-12-04 deploy; the VM's own health check said so only into a log nobody reads."""
+    if not used or not total:
+        return _row("disk", "Server disk", WARN, "Could not read the disk")
+    pct = round(100 * used / total)
+    text = f"{pct}% full ({(total - used) / 2**30:.1f} GB free of {total / 2**30:.0f} GB)"
+    fix = ("On the VM: sudo docker ps -s (a container's own size), sudo docker system df; "
+           "the site's kept pages are capped by FRONTEND_PAGE_CACHE_MB")
+    if pct >= DISK_BAD_PCT:
+        return _row("disk", "Server disk", BAD, text, fix)
+    if pct >= DISK_WARN_PCT:
+        return _row("disk", "Server disk", WARN, text, fix)
+    return _row("disk", "Server disk", OK, text)
+
+
 def press_row(enabled: bool, made_this_month: bool, beat: Optional[dict], interval_s: Optional[float], now: datetime,
               month: str) -> Dict:
     """Admin -> Health: whether this month's press story and pitch drafts were made (docs/plan/visibility-base.md

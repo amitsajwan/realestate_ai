@@ -147,3 +147,21 @@ def test_alerts_ring_the_phone():
     from app.modules.notifications.push import TITLES
     assert "system_alert" in TITLES and "system_daily" in TITLES
 
+
+
+async def test_a_disk_past_80_percent_rings_the_owner_and_past_90_is_red():
+    # The site's kept pages filled the VM's disk to 92% in 12 hours (2026-12-05); the VM's own check wrote it to a log only.
+    gb = 2**30
+    assert health.disk_row(70 * gb, 100 * gb)["status"] == health.OK
+    warn = health.disk_row(80 * gb, 100 * gb)
+    assert warn["status"] == health.WARN and warn["text"].startswith("80% full (20.0 GB free")
+    assert health.disk_row(92 * gb, 100 * gb)["status"] == health.BAD
+    assert health.disk_row(None, None)["status"] == health.WARN
+    db, told = FakeDb(), Told()
+    await watch.watch_once(db, NOW, [warn], told)
+    assert told.said == [("system_alert", "Server disk: " + warn["text"] + ". Fix: " + warn["fix"])]
+
+
+def test_the_disk_is_read_from_the_root_the_containers_share():
+    used, total = watch._disk_usage()
+    assert total and 0 < used <= total

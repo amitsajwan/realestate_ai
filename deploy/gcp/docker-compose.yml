@@ -185,6 +185,10 @@ services:
       # again (restart: unless-stopped). In place of the 04:00 restart for the site (2026-12-04): its kept pages now live
       # as long as the container, so it is no longer restarted every night (nightly_restart.sh).
       NODE_OPTIONS: --max-old-space-size=${FRONTEND_HEAP_MB:-1024}
+      # The kept pages' files (in this container's own layer, on the VM's disk) are capped: past this many MB the oldest are
+      # removed and made again on their next visit (frontend lib/site/pageCacheCap.ts). They took 6.3 GB in 12 hours and the
+      # disk to 92% after the 2026-12-04 deploy. 0 = no cap.
+      PAGE_CACHE_MB: ${FRONTEND_PAGE_CACHE_MB:-6144}
     mem_limit: ${FRONTEND_MEMORY_LIMIT:-1536m}
     depends_on:
       - backend

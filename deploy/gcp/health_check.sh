@@ -18,8 +18,9 @@
 # Neither set = failures are only written to ~/health.log. To avoid a message every 15 minutes, an alert is sent when the
 # set of failing checks changes, repeated every 6 hours while it lasts, plus one "recovered" message.
 #
-# Overridable: APP_DIR, BACKUP_DIR, HEALTH_LOG (~/health.log), STATE_FILE (~/.health_state), DISK_FAIL_PCT (90),
-# BACKUP_MAX_AGE_H (36), REALERT_S (21600).
+# Overridable: APP_DIR, BACKUP_DIR, HEALTH_LOG (~/health.log), STATE_FILE (~/.health_state), DISK_FAIL_PCT (80),
+# BACKUP_MAX_AGE_H (36), REALERT_S (21600). DISK_FAIL_PCT was 90 until 2026-12-05, when the site's kept pages took the disk
+# to 92% within 12 hours: 80 leaves time to act. The same 80% rings the owner's phones from the system watch (admin/health.py).
 set -uo pipefail
 export PATH="$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
@@ -29,7 +30,7 @@ APP_DIR="${APP_DIR:-$HOME/app/deploy/gcp}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 LOG="${HEALTH_LOG:-$HOME/health.log}"
 STATE="${STATE_FILE:-$HOME/.health_state}"
-DISK_FAIL_PCT="${DISK_FAIL_PCT:-90}"
+DISK_FAIL_PCT="${DISK_FAIL_PCT:-80}"
 BACKUP_MAX_AGE_H="${BACKUP_MAX_AGE_H:-36}"
 REALERT_S="${REALERT_S:-21600}"
 
