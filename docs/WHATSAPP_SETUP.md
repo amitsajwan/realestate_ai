@@ -164,3 +164,24 @@ consider a small Click-to-WhatsApp ad: a chat that starts from such an ad gets 7
 Because we only answer buyers who start the chat, there is nothing to pay and no card is needed. Agent alerts are in-app (the Studio badge)
 for now. When you want WhatsApp alerts to agents, add a payment method in WhatsApp Manager and a "new lead" utility template; the code has a
 marked place for it.
+
+## How the assistant reads a message (LIVE 2026-12-05)
+
+After a review of every WhatsApp chat from 28 Nov to 5 Dec, a message goes through these steps in order (code: `whatsapp/service.py`,
+`whatsapp/brain.py`; replays of the reviewed chats: `backend/tests/modules/conversations/`):
+
+1. STOP / START, then **wrong number** or **not interested** (`whatsapp/intents.py`): an apology or thanks, silence after it as with STOP
+   (templates too), and the chat and its lead marked `not_a_lead`. A message that also says what home they want is a requirement instead.
+2. **Our number** ("Contact number?"): the public number (`WHATSAPP_PUBLIC_NUMBER`), and the lead gets a call-them follow-up.
+3. The project page's WhatsApp message: the page's name and area fill the chat (a Kamshet page's buyer is never asked to pick Kharadi).
+4. **VISIT**, or any message about visiting (`whatsapp/visit_flow.py`): the day and time are asked (once more if the answer has neither),
+   the lead gets `visit_request` and a follow-up due now, the agent a `whatsapp_visit` alert, and the buyer "our team will call to confirm".
+5. The **turn planner** (`WHATSAPP_TURN_PLANNER`, default on): the model reads the message with where they came from, what we know and the
+   conversation, and picks answer / ask / visit / handoff / number. "answer" answers without the next fixed question; the fixed questions
+   (area, size, budget) only fill the gaps. When the model fails, or the flag is `false`, the questions lead as before.
+6. A question we cannot answer: "I'll get a person from our team to answer this here", a follow-up note on the lead, and no link unless
+   it is the page of the project this chat is about (never a guide that only shared a word with the question).
+
+Areas are read against Pune's places with their spellings (`chat/places.py`: "Kamshey" is Kamshet); an answer that names no place is
+asked again and never stored. Budgets are read as buyers type them ("25 lak h", "35 lacs", a bare "40" after the budget question).
+Profile names are used only with two letters or more.
