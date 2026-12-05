@@ -257,7 +257,7 @@ of which publish nothing; then `CALENDAR_ENABLED` and `ENGAGE_ENABLED` with thei
 | Site | open `https://<DOMAIN>/` and `https://<DOMAIN>/projects` on a phone | pages load over https |
 | API | `https://<DOMAIN>/api/v1/health` | says "healthy" |
 | Containers | on the VM: `sudo docker compose ps` | mongo, backend, worker, frontend, studio, caddy all running |
-| Loops | on the VM: `sudo docker compose exec -T backend python -m app.worker --check` | every enabled loop is fresh, exit 0 |
+| Loops | on the VM: `sudo docker compose exec -T backend python -m app.worker --check` (add `--register` for the MahaRERA register and enrichment lines: it reads the whole register, ~280 MB, so the 15-minute health check never asks for them) | every enabled loop is fresh, exit 0 |
 | Keys | `.\deploy\gcp\keys.ps1 -Verify` | OK for every key you set |
 | Health | on the VM: `bash health_check.sh --verbose` | no FAIL line |
 | Backups | on the VM: `bash restore_test.sh` | "restores cleanly" |
@@ -293,6 +293,7 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `PAGE_REBUILD` | on (with an https `PUBLIC_SITE_URL`) | The newsroom worker's `page_rebuild` loop (`seo/rebuild.py`): the site keeps every page a day, and this remakes a page when its sitemap date moves, it enters or leaves the sitemap, a new site container starts, and nightly. `off` stops it; pages then change only when their day runs out. |
 | `SITE_INTERNAL_TOKEN` | empty | A shared secret for the site's `/internal/*` endpoints (remake pages), read by the frontend and the newsroom worker from `.env`. Caddy already answers those 404 from outside; set it (e.g. `openssl rand -hex 24`) for a second gate. Restart frontend and newsroom after setting it. |
 | `FRONTEND_MEMORY_LIMIT`, `FRONTEND_HEAP_MB` | `1536m`, `1024` | The site container's memory limit and Node's heap inside it. Kept pages live in its memory, so it is no longer restarted nightly. **Not yet measured**: after a week, run `sudo docker stats --no-stream` and `free -m` on the VM and set the limit about 1.5x the site's steady use. `health_check.sh` alerts when the site restarted (and says if it was killed for memory). |
+| `CONVERSATIONS_MEMORY_LIMIT` | `768m` | The conversations role's memory limit (was 512m: killed twice for memory on 2026-12-05). The chat's tools read the shared register (~280 MB) on top of ~130 MB of code; a new read now lets the old one go first, so only one copy is alive. |
 | `FRONTEND_TAG` | `IMAGE_TAG` | The site's image tag. `vm_update.sh` keeps the running one when the new image's source (label `avasetu.source`) is the same, so a backend-only release does not empty the site's kept pages. |
 | `COMMUNITY_ARTICLES_ENABLED`, `COMMUNITY_ARTICLES_PER_DAY` | off, `3` | The neighbourhood article bot: finds the named neighbourhoods in each area weekly and writes facts-only pages at `/localities/<area>/<neighbourhood>`, a few a day (docs/plan/seo.md). Needs an AI provider. Restart the worker after changing. |
 | `MONGO_PASSWORD` | none (required) | Password of the `app` root user, used by Compose to build `MONGODB_URL`. Applies only when the database volume is first created. |

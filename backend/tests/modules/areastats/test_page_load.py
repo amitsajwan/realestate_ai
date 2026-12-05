@@ -115,3 +115,26 @@ async def test_a_builder_page_sorting_its_projects_leaves_the_shared_grouping_al
     rows[0]["name"] = "changed by a caller"
     assert (await hubs.builders(db, only_indexable=False))[0]["name"] != "changed by a caller"
     shared._SHARED.clear()
+
+
+async def test_a_new_shared_load_lets_the_old_one_go_before_it_reads(monkeypatch):
+    # Held through the read, the old ~13k records and the new ones were both alive: the conversations role passed its memory
+    # limit (2026-12-05). The kept list and the figures worked out over it are let go before the new read starts.
+    from app.wiring import wire
+    wire()
+    db = FakeDb()
+    db.get_collection("projects").docs = register()
+    shared._SHARED.clear()
+    monkeypatch.setattr(shared, "SHARED_SECONDS", -1)   # each load has run out by the next call
+    old = await shared.Store(db).shared_projects()
+    pages.load_index(old)
+    seen = []
+    real = shared.Store.all_projects
+
+    async def all_projects(self, limit=20000):
+        seen.append((id(db) in shared._SHARED, pages._LOAD["docs"] is old))
+        return await real(self, limit)
+    monkeypatch.setattr(shared.Store, "all_projects", all_projects)
+    new = await shared.Store(db).shared_projects()
+    assert new is not old and seen == [(False, False)]
+    shared._SHARED.clear()

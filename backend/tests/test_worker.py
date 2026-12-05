@@ -205,6 +205,39 @@ async def test_check_says_so_when_it_cannot_read_the_heartbeats(capsys):
     assert "could not read" in capsys.readouterr().out
 
 
+def test_the_health_check_never_reads_the_whole_register_unless_asked(monkeypatch):
+    # The health check runs `--check --role <role>` inside each worker container every 15 minutes. The register lines read
+    # ~13k records (~280 MB) in that second process, which took the conversations role past its 512 MB limit (2026-12-05).
+    seen = []
+
+    async def fake_check(read=None, intervals=None, now=None, register=False):
+        seen.append(register)
+        return 0
+    monkeypatch.setattr(worker, "check", fake_check)
+    monkeypatch.setattr(worker, "expected_intervals", lambda: {n: 60.0 for n in worker.ALL_LOOP_NAMES + ("render_dispatch",)})
+    assert worker.main(["--check", "--role", "conversations"]) == 0
+    assert worker.main(["--check", "--role", "newsroom", "--register"]) == 0
+    assert seen == [False, True]
+
+
+async def test_check_reads_the_register_only_when_asked(monkeypatch, capsys):
+    calls = []
+
+    async def status(now):
+        calls.append(now)
+        return ["OK   rera sweep"]
+    monkeypatch.setattr(worker, "_register_status", status)
+    monkeypatch.setattr(worker, "_read_heartbeats", lambda: _docs({"engage": {"last_start_at": T0}}))
+    assert await worker.check(None, {"engage": 60.0}, T0) == 0
+    assert calls == [] and "rera sweep" not in capsys.readouterr().out
+    assert await worker.check(None, {"engage": 60.0}, T0, register=True) == 0
+    assert calls == [T0] and "rera sweep" in capsys.readouterr().out
+
+
+async def _docs(d):
+    return d
+
+
 def test_disabled_loops_are_not_expected(monkeypatch):
     for k in ("ENGAGE_ENABLED", "NEWSROOM_ENABLED", "CALENDAR_ENABLED", "SOCIAL_DRY_RUN"):
         monkeypatch.delenv(k, raising=False)

@@ -25,6 +25,14 @@ def _utcnow() -> datetime:
 SHARED_SECONDS = 60
 _SHARED: Dict[int, tuple] = {}
 _SHARED_LOCKS: Dict[int, asyncio.Lock] = {}
+# Called before a new shared load, so what a reader worked out over the old one (areastats.pages per_load) is let go first.
+_ON_RELOAD: List[Callable[[], None]] = []
+
+
+def configure(on_reload: Optional[Callable[[], None]] = None) -> None:
+    """`on_reload`: drop whatever is kept from the previous shared load (app/wiring.py passes the page figures' reset)."""
+    if on_reload is not None and on_reload not in _ON_RELOAD:
+        _ON_RELOAD.append(on_reload)
 
 
 class Store:
@@ -235,6 +243,12 @@ class Store:
             hit = _SHARED.get(key)
             if hit and hit[2] is self.db and hit[0] > time.monotonic():
                 return hit[1]
+            # Let the old load go before reading the new one: held through the read, two copies (~280 MB each) were alive at
+            # once, and the conversations role, whose chat tools read this list, passed its memory limit (2026-12-05).
+            hit = None
+            _SHARED.pop(key, None)
+            for release in _ON_RELOAD:
+                release()
             docs = await self.all_projects()
             _SHARED[key] = (time.monotonic() + SHARED_SECONDS, docs, self.db)
             return docs

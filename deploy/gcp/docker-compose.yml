@@ -101,7 +101,9 @@ services:
     healthcheck:
       disable: true
     stop_grace_period: 30s
-    mem_limit: ${CONVERSATIONS_MEMORY_LIMIT:-512m}
+    # 768m (was 512m): the chat's tools read the shared register (~13k records, ~280 MB) on top of the ~130 MB the code
+    # needs; at 512m the kernel killed it twice on 2026-12-05 00:15 IST, when the health check's heartbeat read ran beside it.
+    mem_limit: ${CONVERSATIONS_MEMORY_LIMIT:-768m}
     cpus: ${CONVERSATIONS_CPU_LIMIT:-0.50}
     cpu_shares: ${CONVERSATIONS_CPU_SHARES:-512}
 

@@ -1290,6 +1290,11 @@ def cluster_updated(doc: dict, docs: List[dict], stamps: Optional[dict] = None) 
 _LOAD: Dict[str, Any] = {"docs": None, "memo": {}}
 
 
+def forget_load() -> None:
+    """Let the kept figures go (the shared list is about to be read again: newsroom Store.shared_projects, via app/wiring.py)."""
+    _LOAD["docs"], _LOAD["memo"] = None, {}
+
+
 def per_load(docs: List[dict], key: Tuple, build: Callable[[], Any]) -> Any:
     """`build()` once for this list of records (by identity: the shared load), then the same answer until the list changes."""
     if _LOAD["docs"] is not docs:

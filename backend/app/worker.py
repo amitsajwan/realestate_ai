@@ -4,9 +4,13 @@
     python -m app.worker --role conversations  run one role's loops; --loops accepts an explicit comma-separated subset
     python -m app.worker --check [selection]   print one line per selected loop; exit 1 when an enabled loop's heartbeat is
                                                older than twice its interval, 2 when the database cannot be read
-                                               (deploy/gcp/health_check.sh calls this); then, for information only, whether
-                                               the MahaRERA register and project enrichment are
-                                   moving (WARN lines; the exit code is the heartbeats' alone)
+                                               (deploy/gcp/health_check.sh calls this)
+    python -m app.worker --check --register    the same, then, for information only, whether the MahaRERA register and project
+                                               enrichment are moving (WARN lines; the exit code is the heartbeats' alone). It
+                                               reads the whole register (~13k records, ~280 MB more), so it is asked for by
+                                               hand, never by the health check: run inside a worker container, that second
+                                               process took the conversations and media roles past their memory limits and
+                                               the kernel killed them (2026-12-03 and 12-05)
 
 Same image, same settings as the API. Each loop starts through its runner lease (app/platform/leases.py), so the worker and an
 API process with RUN_BACKGROUND_LOOPS=true never run the same loop twice. On shutdown the loops are cancelled, which releases
@@ -254,8 +258,10 @@ def evaluate(docs: Dict[str, dict], intervals: Dict[str, Optional[float]], now: 
 
 
 async def check(read: Optional[Callable[[], Awaitable[Dict[str, dict]]]] = None,
-                intervals: Optional[Dict[str, Optional[float]]] = None, now: Optional[datetime] = None) -> int:
-    """Print the heartbeat report; 0 = all fresh, 1 = stale, 2 = could not read the heartbeats."""
+                intervals: Optional[Dict[str, Optional[float]]] = None, now: Optional[datetime] = None,
+                register: bool = False) -> int:
+    """Print the heartbeat report; 0 = all fresh, 1 = stale, 2 = could not read the heartbeats. `register` adds the register
+    lines (a whole-register read: see `--register`)."""
     try:
         docs = await asyncio.wait_for((read or _read_heartbeats)(), 20)
     except Exception as e:
@@ -263,7 +269,7 @@ async def check(read: Optional[Callable[[], Awaitable[Dict[str, dict]]]] = None,
         return 2
     lines, bad = evaluate(docs, expected_intervals() if intervals is None else intervals, now or datetime.now(timezone.utc))
     print("\n".join(lines))
-    if read is None:   # the real database: is the MahaRERA register and enrichment work getting done? (information only)
+    if register and read is None:   # the real database: is the MahaRERA register and enrichment work getting done? (information only)
         try:
             print("\n".join(await asyncio.wait_for(_register_status(now or datetime.now(timezone.utc)), 30)))
         except Exception as e:
@@ -323,6 +329,8 @@ async def _drain() -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.worker", description="Run the background loops.")
     parser.add_argument("--check", action="store_true", help="report loop heartbeats; exit 1 if one is stale")
+    parser.add_argument("--register", action="store_true",
+                        help="with --check: also report the MahaRERA register and enrichment (reads the whole register)")
     parser.add_argument("--drain", action="store_true",
                         help="the renderer (Cloud Run Job): do the queued media work until the queues stay empty, then exit")
     selection = parser.add_mutually_exclusive_group()
@@ -337,7 +345,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return asyncio.run(_drain())
     if args.check:
         intervals = expected_intervals()
-        return asyncio.run(check(intervals={name: intervals[name] for name in names}))
+        return asyncio.run(check(intervals={name: intervals[name] for name in names}, register=args.register))
     asyncio.run(_main(names))
     return 0
 

@@ -55,6 +55,10 @@ def wire() -> None:
     # the chat knows each place's research (drive times, schools, rent, being built) as passages
     from app.modules.neighbourhood.views import knowledge_passages
     knowledge_index.configure_research(knowledge_passages)
+    # a new shared register load first lets go of the page figures worked out over the old one (one copy in memory, not two)
+    from app.modules.areastats.pages import forget_load
+    from app.modules.newsroom import store as news_store
+    news_store.configure(on_reload=forget_load)
     # newsroom research gives a story background from our verified area guide (conversations' knowledge)
     from app.modules.newsroom.stages import research as news_research
     news_research.configure(area_facts=_area_guide_facts)
