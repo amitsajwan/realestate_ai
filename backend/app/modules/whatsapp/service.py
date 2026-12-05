@@ -73,6 +73,7 @@ TRIAL_HERE = {
 
 class WhatsAppService(ChatBrain):
     trial_line = TRIAL_HERE
+    channel = "whatsapp"
     def __init__(self, db, cfg: WhatsAppConfig, graph=None, llm=None, now: Callable[[], datetime] = datetime.utcnow):
         self.db, self.cfg, self.graph, self.llm, self.now = db, cfg, graph, llm, now
         self.messages = db.get_collection("whatsapp_messages")
@@ -255,6 +256,8 @@ class WhatsAppService(ChatBrain):
                                       {"conversation_id": cid, "screen": "/studio/inbox"}, now)
         else:
             await self._lead(conv, agent_id, wa_id, pid, text or f"[{mtype}]", now)
+            await self._tasks(conv, agent_id, now)
+        conv.pop("tasks", None)
         if reply and not conv.get("notice_sent_at") and agent_id and conv.get("role") != "agent":   # the buyer notice is not for agents
             reply = f"{reply}\n\n{L.pick(L.NOTICE, lang, agent=await adapters.agent_name(self.db, agent_id) or L.pick(L.TEAM, lang))}"
             conv["notice_sent_at"] = now
@@ -303,6 +306,32 @@ class WhatsAppService(ChatBrain):
             conv["needs_human_notified"] = True
             asked = (conv["data"].get("questions") or [""])[-1]
             await adapters.notify(self.db, agent_id, "whatsapp_needs_you", f"{who} asked something on WhatsApp we could not answer: \"{asked[:120]}\"", ref, now)
+
+    async def _tasks(self, conv: dict, agent_id: str, now: datetime) -> None:
+        """What this message left for a person (brain.py `tasks`), put on the lead as a follow-up due now: a question we handed to a
+        person ("handoff") or a site visit they asked for ("visit"). The first hand-off of a chat is already announced by _lead
+        (whatsapp_needs_you); a later one and every visit request tell the agent too."""
+        tasks = conv.get("tasks") or []
+        if not tasks or not conv.get("lead_id"):
+            return
+        who = conv.get("name") or "A buyer"
+        ref = {"lead_id": conv["lead_id"], "conversation_id": conv["_id"]}
+        for t in tasks:
+            try:
+                await adapters.add_lead_task(self.db, conv["lead_id"], t, now)
+            except Exception as e:   # a task problem must never stop the reply
+                log.warning("whatsapp: task not stored: %s", self._clean(type(e).__name__))
+                continue
+            if t["kind"] == "visit":
+                about = f" of {t['project']}" if t.get("project") else ""
+                await adapters.notify(self.db, agent_id, "whatsapp_visit",
+                                      f"{who} wants a site visit{about} on WhatsApp: \"{(t.get('when') or t.get('text') or '')[:100]}\". Please call to fix the slot.",
+                                      ref, now)
+            elif t["kind"] == "handoff" and conv.get("handoffs_told", 0) >= 1:
+                await adapters.notify(self.db, agent_id, "whatsapp_needs_you",
+                                      f"{who} asked something else on WhatsApp we could not answer: \"{t.get('text', '')[:120]}\"", ref, now)
+            if t["kind"] == "handoff":
+                conv["handoffs_told"] = conv.get("handoffs_told", 0) + 1
 
     # ---- sending ----------------------------------------------------------------------------------------------------
     async def _mark_read(self, pid: str, mid: str) -> None:

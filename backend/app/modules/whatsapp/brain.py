@@ -51,6 +51,17 @@ NOT_IN_POST = {
     "mr": "ही माहिती आमच्या पोस्टमध्ये नाही. मी आमच्या टीमला विचारले आहे, ते इथेच उत्तर देतील.",
     "mr_latn": "Hi mahiti aamchya post madhe nahi. Mi aamchya team la vicharle aahe, te ithech uttar detil.",
 }
+# WhatsApp, 2026-12-05 review: "Our post does not cover that" was sent nine times in a week to people who never came from a post,
+# often with the link of a guide that only shared a word with the question (the Upper Kharadi guide for "Visit timing tomorrow
+# morning"). On WhatsApp a question we cannot answer is a person's to answer: we say so, the lead gets a follow-up, and no link goes
+# with it unless it is the page of the project this chat is about.
+PERSON_WILL_ANSWER = {
+    "en": "I'll get a person from our team to answer this here.",
+    "hi": "इसका जवाब हमारी टीम का कोई व्यक्ति यहीं देगा।",
+    "hinglish": "Iska jawab hamari team ka koi person yahin dega.",
+    "mr": "याचे उत्तर आमच्या टीममधील कोणीतरी इथेच देईल.",
+    "mr_latn": "Yache uttar aamchya team madhil konitari ithech deil.",
+}
 QUIET = {   # a topic the bot must not answer (MHADA, owner 2026-10-20): never a figure or a date, only who to ask; the team is told
     "en": "We are not MHADA and we never take any payment. For your application or payment, please check only with MHADA's official website or office. Our team will read your message.",
     "hi": "हम MHADA नहीं हैं और कोई भी पैसा नहीं लेते। अपने आवेदन या पेमेंट के लिए सिर्फ MHADA की ऑफिशियल वेबसाइट या ऑफिस से ही पूछें। हमारी टीम आपका मैसेज पढ़ेगी।",
@@ -178,6 +189,7 @@ def _once(text: str) -> str:
 
 class ChatBrain:
     trial_line = None   # {lang: text with {url}}; None: the link line (TRIAL_LINE)
+    channel = "dm"      # "whatsapp" (WhatsAppService) or "dm" (Messenger and Instagram)
 
     async def _answer(self, conv: dict, text: str, lang: str) -> str:
         """Who is writing and what they ask, read with where they came from; then the answer from the knowledge that fits:
@@ -255,12 +267,22 @@ class ChatBrain:
             groundings = await self._topic_groundings(conv, text)
             for g in groundings:  # the post they came from first, then our other posts on it: the first that answers
                 said = await adapters.facts_reply(text, g, lang, self.llm, self._history(conv))
+                if said and getattr(g, "loose", False) and not (conv.get("context") or {}).get("kind"):
+                    found = g.found
+                    conv["context"] = {**found, "came_from": (conv.get("context") or {}).get("came_from") or found["came_from"]}
                 if said:
                     return self._grounded_text(conv, g, said, True)
-            if groundings:  # none answered: the rules' answer when it is sure, else plainly that we will find out
-                r = await adapters.grounded_answer(text, groundings[0], self.llm)
-                said = r.text if r.confident else L.pick(NOT_IN_POST, adapters.detect_language(text))
-                return self._grounded_text(conv, groundings[0], said, r.confident, text)
+            # none answered: the rules' answer when it is sure, else plainly that a person will answer. A guide that only shares words
+            # with the message is no subject of the chat: its rules' answer is its title (seen 2026-12-05), so it never answers by rule,
+            # and a buyer saying what they want ('2 BHK in Upper Kharadi') goes on to the buyer conversation, not to a person
+            own = [g for g in groundings if not getattr(g, "loose", False)]
+            if own:
+                r = await adapters.grounded_answer(text, own[0], self.llm)
+                if r.confident:
+                    return self._grounded_text(conv, own[0], r.text, True, text)
+                return self._not_answered(conv, own[0], text)
+            if groundings and not adapters.states_requirement(text):
+                return self._not_answered(conv, groundings[0], text)
         return await self._buyer_answer(conv, text, lang)
 
     @staticmethod
@@ -294,14 +316,17 @@ class ChatBrain:
                 out.append(g)
                 seen.update(x for x in (ctx.get("ref"), ctx.get("slug")) if x)
         earlier = " ".join(x["text"] for x in (conv.get("messages") or [])[-4:] if x["role"] == "user")
-        for found in (await adapters.project_for(self.db, text), await adapters.guide_for(self.db, text, earlier, exclude=seen)):
+        project = await adapters.project_for(self.db, text)
+        for found in (project, await adapters.guide_for(self.db, text, earlier, exclude=seen)):
             if found and found["ref"] not in seen and found.get("slug") not in seen:
                 g = await adapters.grounding_for(self.db, found, None)
                 if g is not None:
+                    g.loose = found is not project   # a guide that only shares words with the question: never its link unasked
                     seen.update(x for x in (found["ref"], found.get("slug")) if x)
                     out.append(g)
-                    if not ctx.get("kind"):
+                    if not ctx.get("kind") and not g.loose:   # a loose guide becomes the chat's subject only once it answers
                         conv["context"] = ctx = {**found, "came_from": ctx.get("came_from") or found["came_from"]}
+                    g.found = found
         return out
 
     async def _post_card(self, conv: dict, lang: str) -> Optional[str]:
@@ -343,6 +368,25 @@ class ChatBrain:
             conv["page_sent"] = True   # the page link once per chat
             return f"{reply}\n{page}"
         return reply
+
+    def _not_answered(self, conv: dict, g, question: str) -> str:
+        """A question no fact of ours answers: the team is told (needs_human, and on WhatsApp a follow-up on the lead), and the person
+        is told a person answers. The page goes with it only when it is the page of what this chat is about, never a guide's that
+        merely shared a word with the question."""
+        data = conv["data"]
+        data["needs_human"] = True
+        data.setdefault("questions", []).append(question[:200])
+        lang = adapters.detect_language(question)
+        if self.channel == "whatsapp":
+            conv.setdefault("tasks", []).append({"kind": "handoff", "text": question[:200]})
+            said = L.pick(PERSON_WILL_ANSWER, lang)
+        else:
+            said = L.pick(NOT_IN_POST, lang)
+        page = g.links.get("page") if isinstance(g.links, dict) else ""
+        if page and not getattr(g, "loose", False) and not conv.get("page_sent") and page not in said:
+            conv["page_sent"] = True
+            return f"{said}\n{page}"
+        return said
 
     async def _agent_answer(self, conv: dict, text: str) -> str:
         g = adapters.agents_grounding()

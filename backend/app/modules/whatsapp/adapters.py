@@ -185,6 +185,12 @@ def requirement_fields(data: dict) -> tuple:
     return fields, sources
 
 
+def states_requirement(text: str) -> bool:
+    """The message says what home they want (an area, a size or a budget): the buyer conversation's to answer."""
+    found = rq.infer_from_message(text)
+    return bool(found.get("localities") or found.get("bhk") or "budget_min_inr" in found or "budget_max_inr" in found)
+
+
 # ---- knowledge ----------------------------------------------------------------------------------------------------
 def detect_language(text: str) -> str:
     return _detect(text)
@@ -393,6 +399,27 @@ async def record_checkin(db, contact_id: str, answer: str, now: datetime) -> Opt
         changes["follow_up_due_at"] = now
     await contacts.update_one({"_id": contact_id}, {"$set": changes})
     return {**doc, **changes}
+
+
+async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
+    """A follow-up the bot left for a person on the lead: due now, with a note saying what for. A site visit also keeps what they
+    asked (`visit_request`: their words for the day and time, and the project)."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": contact_id})
+    if not doc:
+        return
+    if task.get("kind") == "visit":
+        note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {task.get('when') or 'day and time not given'}"
+    else:
+        note = f"WhatsApp bot: could not answer \"{(task.get('text') or '')[:160]}\", a person should reply"
+    changes = {"last_activity_at": now}
+    due = doc.get("follow_up_due_at")
+    if not due or due > now:
+        changes["follow_up_due_at"] = now
+    if task.get("kind") == "visit":
+        changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now}
+    await contacts.update_one({"_id": contact_id}, {"$set": changes,
+                                                    "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": "whatsapp_bot"}}})
 
 
 # ---- notifications ------------------------------------------------------------------------------------------------
