@@ -23,13 +23,15 @@ async def test_a_question_a_loosely_matched_guide_cannot_answer_gets_a_person_an
     assert lead["follow_up_due_at"] == svc.now() and "Maitri Meadows floor plan" in lead["notes"][-1]["text"]
 
 
-async def test_every_later_question_we_cannot_answer_tells_the_agent_again():
+async def test_every_later_question_we_cannot_answer_is_a_new_follow_up_on_the_lead():
+    """Each is a note on the lead and a new question on the chat, which inbox.waiting chases as a new wait."""
     svc, db, _, clock = make()
     db.get_collection("content_calendar").docs.append(dict(GUIDE_PLANS))
     await say(svc, "Maitri Meadows floor plan please")
     await say(svc, "And the floor plan of the corner flat, with balcony?")
-    kinds = [n["kind"] for n in db.get_collection("notifications").docs]
-    assert kinds.count("whatsapp_needs_you") == 2
+    notes = db.get_collection("contacts").docs[0]["notes"]
+    assert len(notes) == 2 and "corner flat" in notes[-1]["text"]
+    assert (await conv_of(db))["data"]["questions"][-1].startswith("And the floor plan of the corner flat")
 
 
 # ---- 1.3 VISIT ---------------------------------------------------------------------------------------------------------------------

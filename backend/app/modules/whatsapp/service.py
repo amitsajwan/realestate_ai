@@ -325,8 +325,8 @@ class WhatsAppService(ChatBrain):
 
     async def _tasks(self, conv: dict, agent_id: str, now: datetime) -> None:
         """What this message left for a person (brain.py `tasks`), put on the lead as a follow-up due now: a question we handed to a
-        person ("handoff") or a site visit they asked for ("visit"). The first hand-off of a chat is already announced by _lead
-        (whatsapp_needs_you); a later one and every visit request tell the agent too."""
+        person ("handoff") or a site visit they asked for ("visit"). A hand-off is announced by _lead (whatsapp_needs_you, the first
+        time) and chased by inbox.waiting (every new question); a visit request also tells the agent at once, with its day and time."""
         tasks = conv.get("tasks") or []
         if not tasks or not conv.get("lead_id"):
             return
@@ -343,11 +343,6 @@ class WhatsAppService(ChatBrain):
                 await adapters.notify(self.db, agent_id, "whatsapp_visit",
                                       f"{who} wants a site visit{about} on WhatsApp: \"{(t.get('when') or t.get('text') or '')[:100]}\". Please call to fix the slot.",
                                       ref, now)
-            elif t["kind"] == "handoff" and conv.get("handoffs_told", 0) >= 1:
-                await adapters.notify(self.db, agent_id, "whatsapp_needs_you",
-                                      f"{who} asked something else on WhatsApp we could not answer: \"{t.get('text', '')[:120]}\"", ref, now)
-            if t["kind"] == "handoff":
-                conv["handoffs_told"] = conv.get("handoffs_told", 0) + 1
 
     # ---- sending ----------------------------------------------------------------------------------------------------
     async def _mark_read(self, pid: str, mid: str) -> None:
