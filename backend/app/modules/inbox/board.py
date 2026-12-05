@@ -45,6 +45,7 @@ from datetime import datetime, timedelta
 from typing import Callable, Dict, Iterable, List, Optional
 
 from app.modules.areastats import leadlinks, pages as project_pages
+from app.modules.chat import places as chat_places
 from app.modules.listings.freshness import freshness_of
 from app.modules.onboarding import verification
 from app.modules.notifications.service import notify
@@ -235,7 +236,11 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
     """What an agent sees of one lead. Pure: the caller reads the lead, its project page brief, its chats, its events and the
     names of the project pages in them."""
     req = lead.get("requirement") or {}
-    areas = list(dict.fromkeys(([project["area"]] if project and project.get("area") else []) + list(req.get("localities") or [])))
+    # an area as the Pune place it names ("Kamshey Na Plots" is Kamshet); an answer naming no place is left out (5 Dec 2026: answers
+    # saved word for word before the chat read them as places showed as areas on the board)
+    said = [chat_places.area_in_reply(str(a)) for a in req.get("localities") or []]
+    areas = list(dict.fromkeys(([project["area"]] if project and project.get("area") else [])
+                               + [a for a in said if a and a != chat_places.OTHER]))
     value = scoring.score(lead.get("score_base", 0), lead["last_activity_at"], now, req.get("timeline"))
     act = activity(events, names)
     sig = signals(lead, convs, act)

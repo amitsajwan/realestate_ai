@@ -8,7 +8,7 @@ import { errorMessage } from '@/lib/app/client'
 import { contactLine } from '@/lib/app/leads'
 import { expectedPrice } from '@/lib/app/projectLink'
 import {
-  OWNER_TABS, SORTS, areaCounts, boardApi, inRange, isLate, matchesSearch, needLine, onTab, projectOf, reachedLine, sortCards, waitedText,
+  OWNER_TABS, RANGES, SORTS, areaCounts, waitingOf, boardApi, reachedShort, inRange, isLate, matchesSearch, needLine, onTab, projectOf, reachedLine, sortCards, waitedText,
   type BoardCard, type BoardTotals, type OwnerTab, type Range, type SortKey,
 } from '@/lib/app/leadBoard'
 
@@ -39,11 +39,11 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
     return () => clearInterval(id)
   }, [])
 
-  // Act now is everyone waiting, however old the lead; every other tab keeps to the date range
-  const kept = (c: BoardCard, t: OwnerTab) => onTab(c, t) && (t === 'act' || inRange(c, range, now)) && matchesSearch(c, q)
+  // every tab keeps to the date range, Act now too (older unkept promises: All time)
+  const kept = (c: BoardCard, t: OwnerTab) => onTab(c, t) && inRange(c, range, now) && matchesSearch(c, q)
     && (!area || c.areas.includes(area))
   // the areas of the leads on this tab, busiest first, with how many each has (the owner, 5 Dec 2026: "how do we see by area")
-  const areas = areaCounts(items.filter((c) => onTab(c, tab) && (tab === 'act' || inRange(c, range, now)) && matchesSearch(c, q)))
+  const areas = areaCounts(items.filter((c) => onTab(c, tab) && inRange(c, range, now) && matchesSearch(c, q)))
   const counts = useMemo(() => Object.fromEntries(OWNER_TABS.map(({ key }) => [key, items.filter((c) => kept(c, key)).length])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, range, q, now, area])
@@ -65,17 +65,12 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
             className="min-h-[44px] rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800">View as an agent</button>
         )}
         <div role="group" aria-label="Date range" className="flex rounded-xl border border-gray-200 bg-white p-0.5">
-          {([[1, 'Today'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => (
+          {RANGES.map(({ days: d, label }) => (
             <button key={d} type="button" aria-pressed={range === d} onClick={() => setRange(d)}
               className={`min-h-[40px] rounded-lg px-3 text-sm ${range === d ? 'bg-gray-900 font-semibold text-white' : 'text-gray-700'}`}>{label}</button>
           ))}
         </div>
-        <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700">
-          <span>Sort</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="min-h-[40px] bg-transparent font-semibold text-gray-900 outline-none">
-            {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-          </select>
-        </label>
+        <SortMenu value={sort} onChange={setSort} />
         <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 lg:w-64 lg:flex-none">
           <span className="sr-only">Search leads</span>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6170" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
@@ -84,7 +79,8 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
       </div>
       </div>
 
-      {totals && <Totals t={totals} now={now} />}
+      {totals && <Totals t={totals} now={now} waiting={waitingOf(items.filter((c) => c.stage === 'act' && inRange(c, range, now)))}
+        rangeLabel={RANGES.find((r) => r.days === range)!.label} />}
 
       <div role="tablist" aria-label="Lead stage" className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-4 lg:mx-0 lg:px-0">
         {OWNER_TABS.map(({ key, label }) => (
@@ -127,7 +123,7 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
               <Table items={shown} now={now} selected={selected?.ref} onPick={(ref, assign) => setPicked({ ref, assign })} />
             </div>
             {selected && (
-              <aside aria-label="Selected lead" className="sticky top-0 w-[380px] shrink-0 rounded-2xl border border-gray-200 bg-white pt-5">
+              <aside aria-label="Selected lead" className="sticky top-0 w-[340px] shrink-0 rounded-2xl border border-gray-200 bg-white pt-5 2xl:w-[400px]">
                 <PanelHead c={selected} />
                 <Panel key={`${selected.ref}-${picked?.assign ? 'a' : ''}`} c={selected} now={now} onChange={onChange} assignOpen={!!picked?.assign && picked.ref === selected.ref} />
               </aside>
@@ -139,15 +135,16 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
   )
 }
 
-function Totals({ t, now }: { t: BoardTotals; now: number }) {
+function Totals({ t, now, waiting, rangeLabel }: { t: BoardTotals; now: number; waiting: ReturnType<typeof waitingOf>; rangeLabel: string }) {
   const top = Math.max(1, ...t.new.per_day.map((d) => d.need + d.contact_only + d.wrong_number))
   const card = 'flex flex-col gap-1 rounded-2xl border bg-white p-3 lg:px-[18px] lg:py-4'
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
       <div className={`${card} border-orange-200`}>
-        <span className="text-xs font-semibold text-orange-800">Waiting on us</span>
-        <span className="text-3xl font-bold text-gray-900">{t.waiting.count}</span>
-        {t.waiting.oldest_at && <span className="text-xs text-gray-600">Oldest: {waitedText(t.waiting.oldest_at, now)}{t.waiting.oldest ? ` (${t.waiting.oldest})` : ''}</span>}
+        {/* the leads in the date range picked, as Act now lists them */}
+        <span className="text-xs font-semibold text-orange-800">Waiting on us · {rangeLabel.toLowerCase()}</span>
+        <span className="text-3xl font-bold text-gray-900">{waiting.count}</span>
+        {waiting.oldest?.request && <span className="text-xs text-gray-600">Oldest: {waitedText(waiting.oldest.request.at, now)} ({[waiting.oldest.areas[0] ?? waiting.oldest.project_name, waiting.oldest.request.label.toLowerCase()].filter(Boolean).join(' ')})</span>}
       </div>
       <div className={`${card} border-gray-200`}>
         <span className="text-xs font-semibold text-gray-700">Callbacks asked</span>
@@ -217,50 +214,89 @@ function Row({ c, now, open, onOpen, onChange }: { c: BoardCard; now: number; op
 }
 
 const TH = 'whitespace-nowrap border-b border-gray-200 px-3 py-2.5 text-left text-xs font-semibold text-gray-600'
-const TD = 'border-b border-gray-100 px-3 py-3.5 align-top text-sm'
+const TD = 'border-b border-gray-100 px-3 py-3 align-top text-sm'
 
-/** The computer's table: one row per lead, the selected one tinted; a row opens in the panel, Assign opens it on the pass box. */
+/** The order, as a button that opens the four choices (2026-12-05: the native box beside the search showed one choice and did not
+ *  open for the owner). */
+function SortMenu({ value, onChange }: { value: SortKey; onChange: (k: SortKey) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = React.useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const label = SORTS.find((o) => o.key === value)!.label
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((v) => !v)}
+        className="flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700">
+        Sort <span className="font-semibold text-gray-900">{label}</span>
+        <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <ul role="listbox" aria-label="Sort" className="absolute right-0 z-30 mt-1 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+          {SORTS.map((o) => (
+            <li key={o.key} role="option" aria-selected={o.key === value}>
+              <button type="button" onClick={() => { onChange(o.key); setOpen(false) }}
+                className={`flex min-h-[44px] w-full items-center justify-between px-3 text-left text-sm ${o.key === value ? 'bg-gray-100 font-semibold text-gray-900' : 'text-gray-800 hover:bg-gray-50'}`}>
+                {o.label}{o.key === value && <span aria-hidden>✓</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The computer's table: one row per lead, the selected one tinted; a row opens in the panel, Assign opens it on the pass box.
+ *  Where they came from sits under the need, and the buttons stack, so the table fits beside the panel (2026-12-05: at 1900 px
+ *  the row's buttons were cut off and the table scrolled sideways). */
 function Table({ items, now, selected, onPick }: { items: BoardCard[]; now: number; selected?: string; onPick: (ref: string, assign: boolean) => void }) {
   return (
-    <table className="w-full min-w-[860px] border-collapse">
+    <table className="w-full border-collapse">
       <thead>
         <tr>
-          <th className={TH}>Buyer needs</th><th className={TH}>Wants from us</th><th className={TH}>Waiting</th><th className={TH}>Came from</th>
+          <th className={TH}>Buyer needs</th><th className={TH}>Wants from us</th><th className={TH}>Waiting</th>
           <th className={TH}>Owner</th><th className={TH}>Status</th><th className={TH}><span className="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody>
         {items.map((c) => {
           const r = c.request
-          const line = c.stage === 'closed' ? null : reachedLine(c.reached, now)
+          const line = c.stage === 'closed' ? null : reachedShort(c.reached, now)
+          const detail = [c.budget ?? expectedPrice(c.project_price, c.bhk), c.came_from, c.came_in].filter(Boolean).join(' · ')
           return (
             <tr key={c.ref} onClick={() => onPick(c.ref, false)} aria-selected={selected === c.ref}
               className={`cursor-pointer ${selected === c.ref ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
               <td className={TD}>
                 <p className="flex items-center gap-2"><Temp t={c.temperature} /><span className="font-semibold text-gray-900">{needLine(c)}</span></p>
-                <p className="mt-1 text-[13px] text-gray-600">{[c.budget ?? expectedPrice(c.project_price, c.bhk), c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')}</p>
+                <p className="mt-1 text-[13px] text-gray-600">{detail}</p>
                 {c.project_url && <a href={c.project_url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-                  className="mt-0.5 block max-w-[280px] truncate text-xs text-blue-700 underline">{c.project_url.replace(/^https?:\/\//, '')}</a>}
+                  className="mt-0.5 block max-w-[300px] truncate text-xs text-blue-700 underline">{c.project_url.replace(/^https?:\/\//, '')}</a>}
               </td>
               <td className={TD}>
                 {r ? <span className="font-medium text-gray-900">{r.label}</span> : <span className="text-gray-400">Nothing open</span>}
                 {r?.broken && <p className="mt-1"><span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800">said nobody called</span></p>}
               </td>
               <td className={`${TD} whitespace-nowrap`}>{r ? <span className={isLate(r.at, now) ? 'font-semibold text-red-700' : 'text-gray-700'}>{waitedText(r.at, now)}</span> : <span className="text-gray-400">—</span>}</td>
-              <td className={`${TD} text-[13px] text-gray-700`}>{c.came_from}</td>
               <td className={`${TD} text-[13px]`}>{c.holder ? <span className="text-gray-800">{c.holder}</span> : <span className="text-orange-800">Unassigned</span>}</td>
               <td className={`${TD} text-[13px]`}>
                 <p className="text-gray-800">{STAGE_WORD[c.status ?? 'new'] ?? c.status}</p>
                 {line && <p className={`mt-0.5 text-xs font-semibold ${line.tone === 'bad' ? 'text-red-700' : 'text-green-700'}`}>{line.text}</p>}
               </td>
-              <td className={TD}>
-                <div className="flex justify-end gap-1.5">
-                  <button type="button" onClick={(e) => { e.stopPropagation(); onPick(c.ref, true) }}
-                    className="min-h-[36px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-medium text-gray-900">Assign</button>
+              <td className={`${TD} w-[104px]`}>
+                <div className="flex flex-col items-stretch gap-1.5">
                   {c.lead_id && (
                     <Link href={`/studio/leads/${c.lead_id}`} onClick={(e) => e.stopPropagation()}
-                      className="inline-flex min-h-[36px] items-center rounded-lg bg-blue-700 px-3 text-[13px] font-semibold text-white">{r?.action ?? 'Open'}</Link>
+                      className="inline-flex min-h-[36px] items-center justify-center rounded-lg bg-blue-700 px-3 text-[13px] font-semibold text-white">{r?.action ?? 'Open'}</Link>
                   )}
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onPick(c.ref, true) }}
+                    className="min-h-[36px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-medium text-gray-900">Assign</button>
                 </div>
               </td>
             </tr>

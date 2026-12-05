@@ -311,11 +311,21 @@ export function matchesSearch(c: BoardCard, q: string): boolean {
   return words.every((w) => hay.includes(w))
 }
 
-export type Range = 1 | 7 | 30
+/** Days back; 0 = all time. */
+export type Range = 1 | 7 | 30 | 0
 
-/** Came in within the range (Act now ignores it: a buyer waiting is waiting, however old the lead). */
+export const RANGES: { days: Range; label: string }[] = [{ days: 1, label: 'Today' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 0, label: 'All time' }]
+
+/** Came in within the range, on every tab, Act now too (2026-12-05: the owner picked 7 days and saw a lead from 24 Oct still
+ *  waiting for floor plans; older unkept promises are under All time). */
 export function inRange(c: Pick<BoardCard, 'created_at'>, days: Range, now: number = Date.now()): boolean {
-  return now - ms(c.created_at) <= days * 86_400_000
+  return days === 0 || now - ms(c.created_at) <= days * 86_400_000
+}
+
+/** "Waiting on us" for the leads shown: how many, and the one waiting longest with its place and what it wants. */
+export function waitingOf(items: BoardCard[]): { count: number; oldest: BoardCard | null } {
+  const w = byWaiting(items.filter((c) => c.request))
+  return { count: w.length, oldest: w[0] ?? null }
 }
 
 /** The buyer's need in a line: "Ravet · 2 BHK", the project with its area, else what we know nothing of. */
@@ -354,4 +364,12 @@ export function reachedLine(r: BoardCard['reached'], now: number = Date.now()): 
   if (r.by === 'message') return { text: `A person messaged ${waitedText(r.at!, now)} ago`, tone: 'ok' }
   if (r.by === 'auto') return { text: 'Only automatic messages so far, no person yet', tone: 'bad' }
   return { text: 'Nobody has reached them yet', tone: 'bad' }
+}
+
+/** The reached line in a few words, for a table cell: "Person called 2 h ago", "Only automatic so far", "Nobody yet". */
+export function reachedShort(r: BoardCard['reached'], now: number = Date.now()): { text: string; tone: 'ok' | 'bad' } | null {
+  if (!r) return null
+  if (r.by === 'call') return { text: `Person called ${waitedText(r.at!, now)} ago`, tone: 'ok' }
+  if (r.by === 'message') return { text: `Person wrote ${waitedText(r.at!, now)} ago`, tone: 'ok' }
+  return { text: r.by === 'auto' ? 'Only automatic so far' : 'Nobody yet', tone: 'bad' }
 }

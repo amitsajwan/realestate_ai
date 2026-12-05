@@ -444,3 +444,8 @@ async def test_the_history_says_who_changed_the_status_and_who_passed_the_lead()
     said = [h["what"] for h in rows["saket"]["history"]]
     assert "Status new → contacted automatically (WhatsApp follow-up sent)" in said
     assert "Passed to House Deal by you" in said
+
+
+async def test_an_area_saved_word_for_word_shows_as_the_place_it_names_or_not_at_all():
+    _, board, _ = await setup(lead("k", first_touch={}, requirement={"localities": ["Kamshey Na Plots", "Haa", "wagholi"], "source": "stated"}))
+    assert (await board.cards(OWNER))["items"][0]["areas"] == ["Kamshet", "Wagholi"]
