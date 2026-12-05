@@ -25,6 +25,7 @@ Lead board, mounted at /lead-board (board.py): the owner's open leads without na
   DELETE /lead-board/{ref}/ask        (agent) take the ask back
   POST   /lead-board/{ref}/give       (owner) give the lead to an agent who asked: {agent_id}; an ordinary pass
   POST   /lead-board/{ref}/remove     (owner) take a lead off the board (a test, or one the owner keeps)
+  POST   /lead-board/{ref}/done       (owner) what the buyer waited for is done: off Act now until they ask again (promises.py)
   GET    /lead-board/agents           (owner) the agents to send the board to from the owner's own WhatsApp
 """
 from typing import Literal, Optional
@@ -203,3 +204,8 @@ async def give(ref: str, body: GiveIn, user: User = Depends(owner_only), b: Lead
 @board_router.post("/{ref}/remove")
 async def remove(ref: str, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
     return await _run(b.remove(str(user.id), ref))
+
+
+@board_router.post("/{ref}/done")
+async def mark_done(ref: str, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.done(str(user.id), ref))

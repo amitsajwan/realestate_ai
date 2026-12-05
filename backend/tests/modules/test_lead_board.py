@@ -141,7 +141,11 @@ async def test_a_lead_passed_before_reads_as_open_and_giving_it_moves_it_from_th
     for agent in (HD, STAVAN):   # nothing says it was shared, to anyone but the owner
         seen = (await board.cards(agent))["items"][0]
         assert "lead_id" not in seen and "holder" not in seen and "with_agent" not in seen
-    assert "holder" not in (await board.cards(OWNER))["items"][0]   # the owner's card says nothing of it either
+    # the owner's own board says who has it (owner's design, 5 Dec 2026: an Owner column and a "With an agent" tab)
+    mine = (await board.cards(OWNER))["items"][0]
+    assert mine["holder"] == "House Deal" and mine["stage"] == "agent"
+    assert mine["passed"] == {"to": "House Deal", "at": NOW - timedelta(days=1), "by": "owner"}
+    assert mine["status"] == "contacted" and mine["contact"]["state"] == "in_touch"   # our call was answered
     await board.ask(HD, ref_of("saket"))
     alert = await db.get_collection("notifications").find_one({"kind": "lead_asked"})
     assert alert["agent_id"] == OWNER   # the owner hears of the ask, not the agent holding it
@@ -312,3 +316,95 @@ async def test_a_callback_nobody_has_reached_says_since_when_it_waits():
     assert c["waiting"] == "Waiting since 28 Oct, 11:30 am"
     [called] = (await (await setup(lead("rahul")))[1].cards(HD))["items"]
     assert called["waiting"] is None   # a person spoke with them
+
+
+# ---- the owner's board: who is waiting on us, and what we promised (promises.py; owner's design, 5 Dec 2026) -----------------
+def callback(_id, ago=timedelta(hours=20), **kw):
+    return lead(_id, ago=ago, **{"message": "Call back: Gini Vivante (MahaRERA P52100000009)", "stage": "new", "calls": [], **kw})
+
+
+async def owner_rows(board):
+    got = await board.cards(OWNER)
+    return {c["lead_id"]: c for c in got["items"]}, got["totals"]
+
+
+async def test_a_call_back_nobody_made_is_waiting_on_us_with_a_call_button_and_agents_never_see_it():
+    _, board, _ = await setup(callback("cb"))
+    rows, _ = await owner_rows(board)
+    r = rows["cb"]["request"]
+    assert (r["kind"], r["label"], r["action"], r["at"], r["broken"]) == ("callback", "Call back", "Call", NOW - timedelta(hours=20), False)
+    assert rows["cb"]["stage"] == "act" and rows["cb"]["holder"] is None and rows["cb"]["passed"] is None
+    assert rows["cb"]["status"] == "new" and rows["cb"]["contact"]["state"] == "not_contacted"
+    agent = (await board.cards(HD))["items"][0]
+    assert "request" not in agent and "history" not in agent and "totals" not in await board.cards(HD)
+
+
+async def test_a_call_after_the_ask_closes_it_even_unanswered():
+    _, board, _ = await setup(callback("cb", calls=[{"ts": NOW - timedelta(hours=2), "outcome": "no_answer"}]))
+    rows, _ = await owner_rows(board)
+    assert rows["cb"]["request"] is None and rows["cb"]["stage"] == "open"
+
+
+async def test_a_chat_waiting_for_floor_plans_is_the_request_and_the_oldest_ask_wins():
+    db, board, _ = await setup(callback("cb", ago=timedelta(hours=3)))
+    await db.get_collection("lead_waits").insert_one({"_id": "wa:1", "conversation_id": "1", "lead_id": "cb", "resolved_at": None,
+                                                      "since": NOW - timedelta(days=4, hours=20),
+                                                      "what": "Send the floor plans and price sheet of Gini Vivante"})
+    rows, totals = await owner_rows(board)
+    r = rows["cb"]["request"]
+    assert (r["kind"], r["label"], r["action"]) == ("floor_plans", "Floor plans and price sheet", "Send")
+    assert totals["waiting"]["count"] == 1 and totals["waiting"]["oldest_at"] == NOW - timedelta(days=4, hours=20)
+    assert totals["waiting"]["oldest"] == "Wagholi floor plans and price sheet"
+
+
+async def test_mark_done_takes_a_lead_off_act_now_until_they_ask_again():
+    db, board, _ = await setup(callback("cb"))
+    await board.done(OWNER, ref_of("cb"))
+    rows, totals = await owner_rows(board)
+    assert rows["cb"]["request"] is None and totals["waiting"]["count"] == 0
+    await db.get_collection("contacts").update_one({"_id": "cb"}, {"$set": {"checkin_answer": "not_reached", "checkin_answered_at": NOW + timedelta(minutes=1)}})
+    board.now = lambda: NOW + timedelta(minutes=5)
+    rows, totals = await owner_rows(board)
+    assert rows["cb"]["request"]["broken"] and rows["cb"]["request"]["what"] == "Told our check-in nobody called"
+    assert totals["promises_broken"] == 1
+    try:
+        await board.done(HD, ref_of("cb"))
+        raise AssertionError("an agent marked the owner's lead done")
+    except InboxError as e:
+        assert e.status_code == 403
+
+
+async def test_the_week_counts_buyers_with_a_need_contact_only_and_wrong_numbers_per_day():
+    bare = dict(requirement=None, message="", first_touch={})
+    _, board, _ = await setup(callback("cb"), lead("need", ago=timedelta(days=3)), lead("bare", ago=timedelta(days=1), **bare),
+                              lead("wrong", ago=timedelta(days=1), not_a_lead={"reason": "wrong_number"}, **bare),
+                              lead("old", ago=timedelta(days=12)))
+    rows, totals = await owner_rows(board)
+    new = totals["new"]
+    assert (new["count"], new["need"], new["contact_only"], new["wrong_number"]) == (4, 2, 1, 1)
+    assert len(new["per_day"]) == 7 and new["per_day"][-1]["date"] == "2026-10-31"
+    assert rows["wrong"]["stage"] == "closed" and rows["bare"]["stage"] == "contact"
+    assert totals["callbacks"] == {"count": 1, "assigned": 0}
+
+
+async def test_the_owner_sees_what_happened_in_order_with_the_buyers_words_cut_short():
+    db, board, _ = await setup(callback("cb", whatsapp={"wa_id": "919876500001"}))
+    await db.get_collection("whatsapp_conversations").insert_one({"_id": "c1", "lead_id": "cb", "wa_id": "919876500001", "messages": [
+        {"role": "user", "text": "Floor plans of all 3 please " + "x" * 120, "ts": NOW - timedelta(hours=10)},
+        {"role": "assistant", "text": "Our team will send them shortly.", "ts": NOW - timedelta(hours=10) + timedelta(seconds=5)}]})
+    rows, _ = await owner_rows(board)
+    h = rows["cb"]["history"]
+    assert [x["who"] for x in h] == ["buyer", "buyer", "bot"]
+    assert h[0]["what"].startswith("Enquired: a call back via") and h[1]["what"].endswith("…") and len(h[1]["what"]) <= 90
+
+
+async def test_only_a_call_or_a_persons_message_counts_as_reaching_the_buyer_never_the_automatic_ones():
+    db, board, _ = await setup(callback("auto", whatsapp={"wa_id": "919876500001"}, stage="contacted"), callback("rang", phone="+919876500002",
+                               calls=[{"ts": NOW - timedelta(hours=1), "outcome": "no_answer"}]), callback("none", phone="+919876500003"))
+    await db.get_collection("whatsapp_conversations").insert_one({"_id": "c1", "lead_id": "auto", "wa_id": "919876500001", "messages": [
+        {"role": "agent", "sent_by": "auto", "text": "Namaste, this is Avasetu.", "ts": NOW - timedelta(hours=19)},
+        {"role": "assistant", "text": "Our team will send them shortly.", "ts": NOW - timedelta(hours=18)}]})
+    rows, _ = await owner_rows(board)
+    assert rows["auto"]["reached"] == {"by": "auto", "at": NOW - timedelta(hours=18)}   # "contacted" by the template, by nobody
+    assert rows["rang"]["reached"] == {"by": "call", "at": NOW - timedelta(hours=1)}
+    assert rows["none"]["reached"] == {"by": None, "at": None}

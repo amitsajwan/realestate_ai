@@ -5,6 +5,7 @@ import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import type { PassResult } from './inbox'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
+import type { ContactStatus, Stage } from './types'
 import { boardFixture } from './fixtures-owner'
 
 export interface BoardAsk {
@@ -77,6 +78,60 @@ export interface BoardCard {
   /** Owner only. */
   lead_id?: string
   asks?: OwnerAsk[]
+  /** Owner only: the oldest thing they asked of us that nobody has done (backend inbox/promises.py). */
+  request?: OwnerRequest | null
+  /** Owner only: the agent who has the lead; null while it is ours. */
+  holder?: string | null
+  /** Owner only: which tab it is on. */
+  stage?: LeadStage
+  new_today?: boolean
+  /** Owner only: "30 Nov, 4:48 pm" (India time). */
+  came_in?: string
+  /** Owner only: 'wrong_number' | 'not_interested' when the bot ended the chat. */
+  not_a_lead?: string | null
+  /** Owner only: what happened, oldest first. */
+  history?: HistoryStep[]
+  /** Owner only: the lead's stage (new, contacted, site_visit, negotiating, lost). */
+  status?: Stage
+  /** Owner only: who is waiting for whom, as Studio's Leads list says it. */
+  contact?: ContactStatus
+  /** Owner only: who it was passed to, when, and how (by hand, a rule, the board). */
+  passed?: { to: string; at: string | null; by: string | null } | null
+  /** Owner only: whether a PERSON reached them: a logged call or a message a person wrote. auto = only automatic messages. */
+  reached?: { by: 'call' | 'message' | 'auto' | null; at: string | null }
+}
+
+export type LeadStage = 'act' | 'contact' | 'agent' | 'open' | 'closed'
+export type RequestKind = 'floor_plans' | 'price_sheet' | 'brochure' | 'visit' | 'callback' | 'reply'
+
+export interface OwnerRequest {
+  kind: RequestKind
+  /** "Floor plans and price sheet", "Call back" */
+  label: string
+  /** The question or promise in a few words. */
+  what: string
+  /** When they asked: the wait runs from here. */
+  at: string
+  action: 'Send' | 'Call' | 'Book' | 'Reply'
+  /** They told our check-in nobody called: a promise we did not keep. */
+  broken: boolean
+}
+
+export interface HistoryStep {
+  at: string
+  when: string
+  who: 'buyer' | 'bot' | 'team' | 'auto' | 'site' | 'call'
+  who_word: string
+  what: string
+}
+
+export interface BoardTotals {
+  days: number
+  waiting: { count: number; oldest_at: string | null; oldest: string | null }
+  callbacks: { count: number; assigned: number }
+  promises_broken: number
+  new: { count: number; need: number; contact_only: number; wrong_number: number
+    per_day: { date: string; label: string; need: number; contact_only: number; wrong_number: number }[] }
 }
 
 /** Owner: an agent to send the board to from the owner's own WhatsApp. */
@@ -104,6 +159,8 @@ export interface Board {
   preview?: boolean
   demand?: BoardDemand
   locked?: BoardLock
+  /** Owner only: the four numbers across the top. */
+  totals?: BoardTotals
 }
 
 /** The link the owner sends to agents. */
@@ -148,6 +205,8 @@ export const boardApi = {
   remove: (ref: string) => call<{ ok: boolean }>(`/${encodeURIComponent(ref)}/remove`, { method: 'POST' }),
   /** Owner: the agents to send the board to. */
   agents: async (): Promise<BoardAgent[]> => (await call<{ items: BoardAgent[] }>('/agents')).items ?? [],
+  /** Owner: what the buyer waited for is done; off Act now until they ask again. */
+  done: (ref: string) => call<{ ok: boolean }>(`/${encodeURIComponent(ref)}/done`, { method: 'POST' }),
   give: (ref: string, agentId: string) => call<PassResult>(`/${encodeURIComponent(ref)}/give`, { method: 'POST', json: { agent_id: agentId } }),
 }
 
@@ -188,4 +247,83 @@ export function shareText(items: BoardCard[], url: string, firstName?: string): 
     url,
     'Avasetu team',
   ].join('\n\n')
+}
+
+// ---- the owner's board: who is waiting on us, and what we promised (owner's design, 5 Dec 2026) --------------------------------
+
+/** A wait past this shows in red. */
+export const LATE_MS = 12 * 3600_000
+
+function ms(iso: string): number {
+  return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`)
+}
+
+/** How long since `iso`: '35 min', '23 h', '4 d 20 h'. */
+export function waitedText(iso: string, now: number = Date.now()): string {
+  const mins = Math.max(0, Math.floor((now - ms(iso)) / 60_000))
+  if (mins < 60) return `${mins} min`
+  const hours = Math.floor(mins / 60)
+  return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`
+}
+
+export function isLate(iso: string, now: number = Date.now()): boolean {
+  return now - ms(iso) > LATE_MS
+}
+
+export type OwnerTab = 'act' | 'today' | 'agent' | 'contact' | 'closed' | 'all'
+
+export const OWNER_TABS: { key: OwnerTab; label: string }[] = [
+  { key: 'act', label: 'Act now' }, { key: 'today', label: 'New today' }, { key: 'agent', label: 'With an agent' },
+  { key: 'contact', label: 'Contact only' }, { key: 'closed', label: 'Closed' }, { key: 'all', label: 'All' },
+]
+
+/** Whether a card belongs on a tab. "With an agent": an agent has it and it is not closed. */
+export function onTab(c: BoardCard, tab: OwnerTab): boolean {
+  switch (tab) {
+    case 'act': return c.stage === 'act'
+    case 'today': return !!c.new_today
+    case 'agent': return !!c.holder && c.stage !== 'closed'
+    case 'contact': return c.stage === 'contact'
+    case 'closed': return c.stage === 'closed'
+    default: return true
+  }
+}
+
+/** Longest waiting first; leads waiting on nothing after them, newest first. */
+export function byWaiting<T extends Pick<BoardCard, 'request' | 'created_at'>>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    if (a.request && b.request) return ms(a.request.at) - ms(b.request.at)
+    if (a.request || b.request) return a.request ? -1 : 1
+    return ms(b.created_at) - ms(a.created_at)
+  })
+}
+
+/** Search the owner's list by area, project, BHK or what they asked for. */
+export function matchesSearch(c: BoardCard, q: string): boolean {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const hay = [c.project, ...c.areas, c.bhk, c.budget, c.request?.label, c.came_from].filter(Boolean).join(' ').toLowerCase()
+  return words.every((w) => hay.includes(w))
+}
+
+export type Range = 1 | 7 | 30
+
+/** Came in within the range (Act now ignores it: a buyer waiting is waiting, however old the lead). */
+export function inRange(c: Pick<BoardCard, 'created_at'>, days: Range, now: number = Date.now()): boolean {
+  return now - ms(c.created_at) <= days * 86_400_000
+}
+
+/** The buyer's need in a line: "Ravet · 2 BHK", else the project. */
+export function needLine(c: Pick<BoardCard, 'project' | 'areas' | 'bhk'>): string {
+  const where = c.project ? [c.project, c.areas[0]].filter(Boolean).join(', ') : c.areas[0]
+  return [where, c.bhk].filter(Boolean).join(' · ') || 'Need not known yet'
+}
+
+/** Whether anyone on our side reached the buyer, in a line: only a call or a person's message counts. */
+export function reachedLine(r: BoardCard['reached'], now: number = Date.now()): { text: string; tone: 'ok' | 'bad' } | null {
+  if (!r) return null
+  if (r.by === 'call') return { text: `A person called ${waitedText(r.at!, now)} ago`, tone: 'ok' }
+  if (r.by === 'message') return { text: `A person messaged ${waitedText(r.at!, now)} ago`, tone: 'ok' }
+  if (r.by === 'auto') return { text: 'Only automatic messages so far, no person yet', tone: 'bad' }
+  return { text: 'Nobody has reached them yet', tone: 'bad' }
 }

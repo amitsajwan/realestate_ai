@@ -53,12 +53,14 @@ from app.modules.tracking import leadcount, live, scoring
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
-from . import handover
+from . import handover, promises
+from . import waiting as waiting_mod
 from .service import InboxError, InboxService, _lead_digits
 
 log = logging.getLogger(__name__)
 
 MAX_LEADS = 500
+DONE = "lead_board_done"   # the owner's "Mark done" per lead (promises.py)
 # the viewer id of "View as an agent": an agent who holds nothing and asked for nothing (owner, 2026-10-31: "I cannot view it
 # myself, as I am always logged in, I need a third party view")
 PREVIEW = "agent-preview"
@@ -415,6 +417,14 @@ class LeadBoard:
         for a in await self.c("lead_asks").find({"lead_id": {"$in": ids}, "status": "open"}).to_list(2000):
             asks[a["lead_id"]].append(a)
         agents = await self._names({a["agent_id"] for rows in asks.values() for a in rows}) if owner else {}
+        if owner:
+            # what each buyer is waiting on us for (promises.py): open WhatsApp waits, and the owner's "Mark done" marks
+            waits: Dict[str, List[dict]] = {i: [] for i in ids}
+            for w in await self.c(waiting_mod.COLLECTION).find({"lead_id": {"$in": ids}, "resolved_at": None}).to_list(MAX_LEADS):
+                waits[w["lead_id"]].append(w)
+            done = {d["_id"]: d["at"] for d in await self.c(DONE).find({"_id": {"$in": ids}}).to_list(MAX_LEADS)}
+            holders = await self._names({r["agent_id"] for r in leads if r["agent_id"] not in self.owners})
+            today = promises.day_of(now)
         out = []
         for lead in leads:
             project = await self.inbox.project_of(lead)
@@ -430,12 +440,47 @@ class LeadBoard:
             row["mine"] = self._ask_view(mine) if mine else None
             if owner:
                 row["lead_id"] = lead["_id"]
+                views = [e["ts"] for e in events[lead["_id"]] if e.get("type") in live.VIEW_TYPES and isinstance(e.get("ts"), datetime) and not e.get("robot")]
+                req = promises.open_request(lead, convs[lead["_id"]], waits[lead["_id"]], done.get(lead["_id"]))
+                closed = lead.get("stage") in ("won", "lost") or bool(lead.get("not_a_lead"))
+                row["request"] = None if closed else req
+                row["holder"] = holders.get(lead["agent_id"]) if lead["agent_id"] not in self.owners else None
+                row["stage"] = ("closed" if closed else "act" if req else "contact" if row["contact_only"]
+                                else "agent" if row["holder"] else "open")
+                row["new_today"] = promises.day_of(lead["created_at"]) == today
+                row["came_in"] = _when_ist(lead["created_at"])
+                row["not_a_lead"] = (lead.get("not_a_lead") or {}).get("reason")
+                # the lead's own status, who it was passed to, and whether anyone reached the buyer (owner, 5 Dec 2026), in the words
+                # Studio's Leads list uses (tracking/contact.state_of)
+                row["status"] = lead.get("stage") or "new"
+                row["contact"] = contactmod.state_of(lead, convs[lead["_id"]])
+                row["reached"] = promises.reached(lead, convs[lead["_id"]])
+                h = lead.get("handover") or {}
+                row["passed"] = ({"to": row["holder"] or "an agent", "at": lead.get("passed_at") or h.get("at"), "by": h.get("by")}
+                                 if lead.get("passed_by") else None)
+                row["history"] = promises.history(lead, convs[lead["_id"]], activity(events[lead["_id"]], names), min(views, default=None))
                 row["asks"] = [{**self._ask_view(a), "agent_id": a["agent_id"], "agent_name": agents.get(a["agent_id"], "Agent")}
                                for a in sorted(asks[lead["_id"]], key=lambda a: a["at"])]
             out.append(row)
         out.sort(key=lambda r: r["contact_only"])   # real buyers first, newest first within each (a stable sort)
         new_week = sum(1 for r in leads if now - r["created_at"] <= timedelta(days=DEMAND_DAYS))
-        return {"items": out, "owner": owner, "preview": viewer == PREVIEW, "demand": {**await self.demand(), "new_leads": new_week}}
+        result = {"items": out, "owner": owner, "preview": viewer == PREVIEW, "demand": {**await self.demand(), "new_leads": new_week}}
+        if owner:
+            result["totals"] = promises.totals(out, {r["_id"]: r for r in leads}, self.owners, now, DEMAND_DAYS)
+        return result
+
+    async def done(self, owner_id: str, ref: str) -> dict:
+        """The owner marks what a buyer was waiting for as done (sent it, called them, booked it): it leaves Act now until they ask
+        again. Kept in `lead_board_done` (written only here), one mark per lead, the latest."""
+        if not self.is_owner(owner_id):
+            raise InboxError("Only the owner marks leads done", 403)
+        lead = await self._find(ref)
+        now = self.now()
+        if await self.c(DONE).find_one({"_id": lead["_id"]}):
+            await self.c(DONE).update_one({"_id": lead["_id"]}, {"$set": {"at": now, "by": owner_id}})
+        else:
+            await self.c(DONE).insert_one({"_id": lead["_id"], "at": now, "by": owner_id})
+        return {"ok": True, "at": now}
 
     @staticmethod
     def _ask_view(a: dict) -> dict:

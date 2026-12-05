@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { OwnerLeadBoard } from '@/components/app/OwnerLeadBoard'
 import { PassedNote } from '@/components/app/PassBox'
 import { Btn, ErrorBox, PageTitle, Spinner, TempChip, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
@@ -63,6 +64,23 @@ export default function LeadBoardPage() {
   const items = filterCards((data?.items ?? []).map((c) => ({ ...c, fit: c.fit ?? [] })), shownScope, area, bhk)
 
   if (data?.locked) return <Locked lock={data.locked} />
+
+  // the owner's own board: who is waiting on us and what we promised (owner's design, 5 Dec 2026); "View as an agent" and every
+  // agent keep the cards below
+  if (data?.owner && !asAgent) {
+    return (
+      <div className="space-y-4">
+        {error && <ErrorBox message={error} onRetry={reload} />}
+        <OwnerLeadBoard items={data.items} totals={data.totals} onChange={reload} />
+        <button type="button" onClick={() => setAsAgent(true)}
+          className="min-h-[44px] w-full rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-800">View as an agent</button>
+        <details className="rounded-2xl">
+          <summary className="min-h-[44px] cursor-pointer py-2 text-sm font-semibold text-gray-800">Send this board to agents</summary>
+          <ShareBox items={data.items} />
+        </details>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">

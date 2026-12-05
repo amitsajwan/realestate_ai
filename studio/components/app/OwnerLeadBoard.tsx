@@ -1,0 +1,258 @@
+'use client'
+import Link from 'next/link'
+import React, { useEffect, useMemo, useState } from 'react'
+import { PassBox } from '@/components/app/PassBox'
+import { STAGES } from '@/components/app/ui'
+import { errorMessage } from '@/lib/app/client'
+import { contactLine } from '@/lib/app/leads'
+import {
+  OWNER_TABS, boardApi, byWaiting, inRange, isLate, matchesSearch, needLine, onTab, reachedLine, waitedText,
+  type BoardCard, type BoardTotals, type OwnerTab, type Range,
+} from '@/lib/app/leadBoard'
+
+/**
+ * The owner's lead board (owner's design, 5 Dec 2026): it answers "who is waiting on us, and what did we promise?", where the old
+ * board answered "who came in?". Four numbers on top, tabs by stage (it opens on Act now), the list sorted by who has waited
+ * longest, each row with what the buyer needs, what they asked of us, how long they have waited (red past 12 hours), where they
+ * came from, who has the lead, its status and whether a person has reached them. Tapping a row opens what we owe them and what
+ * happened, with the buttons to act. Agents keep the card board (lead-board/page.tsx).
+ */
+const STAGE_WORD = Object.fromEntries(STAGES.map((s) => [s.key, s.label])) as Record<string, string>
+const DOT: Record<string, string> = { buyer: 'bg-orange-600', bot: 'bg-gray-400', team: 'bg-blue-700', auto: 'bg-gray-300', site: 'bg-gray-400', call: 'bg-green-600' }
+const PASSED_BY: Record<string, string> = { owner: 'by you', board: 'from the board', rule: 'by a rule', auto_callback: 'automatically, by area' }
+
+export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]; totals?: BoardTotals; onChange: () => void }) {
+  const [tab, setTab] = useState<OwnerTab>('act')
+  const [range, setRange] = useState<Range>(7)
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+
+  // Act now is everyone waiting, however old the lead; every other tab keeps to the date range
+  const kept = (c: BoardCard, t: OwnerTab) => onTab(c, t) && (t === 'act' || inRange(c, range, now)) && matchesSearch(c, q)
+  const counts = useMemo(() => Object.fromEntries(OWNER_TABS.map(({ key }) => [key, items.filter((c) => kept(c, key)).length])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, range, q, now])
+  const shown = byWaiting(items.filter((c) => kept(c, tab)))
+  const today = new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold text-gray-900">Lead board</h1>
+        <p className="text-sm text-gray-600">{today} · sorted by who has waited longest for us</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Date range" className="flex rounded-xl border border-gray-200 bg-white p-0.5">
+          {([[1, 'Today'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => (
+            <button key={d} type="button" aria-pressed={range === d} onClick={() => setRange(d)}
+              className={`min-h-[40px] rounded-lg px-3 text-sm ${range === d ? 'bg-gray-900 font-semibold text-white' : 'text-gray-700'}`}>{label}</button>
+          ))}
+        </div>
+        <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3">
+          <span className="sr-only">Search leads</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6170" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Area, project or BHK" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+        </label>
+      </div>
+
+      {totals && <Totals t={totals} now={now} />}
+
+      <div role="tablist" aria-label="Lead stage" className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-4">
+        {OWNER_TABS.map(({ key, label }) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setTab(key); setOpen(null) }}
+            className={`min-h-[44px] shrink-0 whitespace-nowrap px-3 text-sm ${tab === key ? 'border-b-2 border-gray-900 font-semibold text-gray-900' : 'text-gray-600'}`}>
+            {label}{' '}
+            {key === 'act'
+              ? <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800">{counts[key]}</span>
+              : key !== 'closed' && key !== 'all' && <span className="text-gray-500">{counts[key]}</span>}
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-700">
+          {tab === 'act' ? 'Nobody is waiting on us right now.' : q ? 'No lead matches this search.' : 'No leads here in this date range.'}
+        </p>
+      ) : (
+        <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+          {shown.map((c) => (
+            <Row key={c.ref} c={c} now={now} open={open === c.ref} onOpen={() => setOpen(open === c.ref ? null : c.ref)} onChange={onChange} />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function Totals({ t, now }: { t: BoardTotals; now: number }) {
+  const top = Math.max(1, ...t.new.per_day.map((d) => d.need + d.contact_only + d.wrong_number))
+  const card = 'flex flex-col gap-1 rounded-2xl border bg-white p-3'
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <div className={`${card} border-orange-200`}>
+        <span className="text-xs font-semibold text-orange-800">Waiting on us</span>
+        <span className="text-3xl font-bold text-gray-900">{t.waiting.count}</span>
+        {t.waiting.oldest_at && <span className="text-xs text-gray-600">Oldest: {waitedText(t.waiting.oldest_at, now)}{t.waiting.oldest ? ` (${t.waiting.oldest})` : ''}</span>}
+      </div>
+      <div className={`${card} border-gray-200`}>
+        <span className="text-xs font-semibold text-gray-700">Callbacks asked</span>
+        <span className="text-3xl font-bold text-gray-900">{t.callbacks.count}</span>
+        <span className="text-xs text-gray-600">{t.callbacks.assigned} assigned to an agent</span>
+      </div>
+      <div className={`${card} border-gray-200`}>
+        <span className="text-xs font-semibold text-gray-700">Promises not kept</span>
+        <span className="text-3xl font-bold text-gray-900">{t.promises_broken}</span>
+        <span className="text-xs text-gray-600">Replied “nobody called” to our check-in</span>
+      </div>
+      <div className={`${card} border-gray-200`}>
+        <span className="text-xs font-semibold text-gray-700">New in {t.days} days</span>
+        <div className="flex items-end justify-between gap-2">
+          <span className="text-3xl font-bold text-gray-900">{t.new.count}</span>
+          <div role="img" aria-label={`Leads per day: ${t.new.per_day.map((d) => d.need + d.contact_only + d.wrong_number).join(', ')}`} className="flex h-10 items-end gap-1">
+            {t.new.per_day.map((d) => (
+              <div key={d.date} className="flex flex-col items-center gap-0.5">
+                <div className="flex h-8 w-2 flex-col justify-end gap-px">
+                  {d.contact_only + d.wrong_number > 0 && <div className="rounded-sm bg-indigo-200" style={{ height: `${((d.contact_only + d.wrong_number) / top) * 100}%` }} />}
+                  {d.need > 0 && <div className="rounded-sm bg-blue-700" style={{ height: `${(d.need / top) * 100}%` }} />}
+                </div>
+                <span className="text-[9px] text-gray-500">{d.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <span className="text-xs text-gray-600">
+          <b className="text-blue-700">{t.new.need} with a need</b> · {t.new.contact_only} contact only{t.new.wrong_number ? ` · ${t.new.wrong_number} wrong number` : ''}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function Row({ c, now, open, onOpen, onChange }: { c: BoardCard; now: number; open: boolean; onOpen: () => void; onChange: () => void }) {
+  const r = c.request
+  const late = r ? isLate(r.at, now) : false
+  const detail = [c.budget, c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')
+  return (
+    <li className={open ? 'bg-blue-50/60' : ''}>
+      <button type="button" onClick={onOpen} aria-expanded={open} className="w-full space-y-1.5 p-3 text-left">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5">
+              <Temp t={c.temperature} />
+              <span className="break-words font-semibold text-gray-900">{needLine(c)}</span>
+            </p>
+            {detail && <p className="text-xs text-gray-600">{detail}</p>}
+          </div>
+          {r && <span className={`shrink-0 text-sm ${late ? 'font-semibold text-red-700' : 'text-gray-700'}`}>{waitedText(r.at, now)}</span>}
+        </div>
+        {r && (
+          <p className="text-sm font-medium text-gray-900">
+            Wants: {r.label}{r.broken && <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800">said nobody called</span>}
+          </p>
+        )}
+        <p className="text-xs text-gray-600">
+          {c.came_from} · {STAGE_WORD[c.status ?? 'new'] ?? c.status} ·{' '}
+          {c.holder ? <span className="text-gray-800">with {c.holder}</span> : <span className="text-orange-800">Unassigned</span>}
+        </p>
+        <Reached c={c} now={now} />
+      </button>
+      {open && <Panel c={c} now={now} onChange={onChange} />}
+    </li>
+  )
+}
+
+function Temp({ t }: { t: BoardCard['temperature'] }) {
+  const cls = t === 'hot' ? 'bg-orange-100 text-orange-800' : t === 'warm' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'
+  return <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${cls}`}>{t === 'hot' ? 'Hot' : t === 'warm' ? 'Warm' : 'Cold'}</span>
+}
+
+/** Whether a person reached them: only a logged call or a person's message counts, never the automatic ones. */
+function Reached({ c, now }: { c: BoardCard; now: number }) {
+  const line = reachedLine(c.reached, now)
+  if (!line || c.stage === 'closed') return null
+  return <p className={`text-xs font-semibold ${line.tone === 'bad' ? 'text-red-700' : 'text-green-700'}`}>{line.text}</p>
+}
+
+function Panel({ c, now, onChange }: { c: BoardCard; now: number; onChange: () => void }) {
+  const [assign, setAssign] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const r = c.request
+  const contact = contactLine(c.contact)
+
+  async function done() {
+    setBusy(true)
+    setError(null)
+    try {
+      await boardApi.done(c.ref)
+      onChange()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-label="Selected lead" className="space-y-3 px-3 pb-4">
+      {r && (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
+          <p className="text-xs font-semibold text-orange-800">{r.broken ? 'Promised, not done' : 'Asked, not done'} · {waitedText(r.at, now)}</p>
+          <p className="text-sm text-gray-900">{r.what || r.label}</p>
+        </div>
+      )}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-white p-3 text-sm">
+        <dt className="text-gray-600">Status</dt><dd className="text-gray-900">{STAGE_WORD[c.status ?? 'new'] ?? c.status}</dd>
+        <dt className="text-gray-600">Passed to</dt>
+        <dd className="text-gray-900">{c.passed ? `${c.passed.to}${c.passed.at ? `, ${waitedText(c.passed.at, now)} ago` : ''}${c.passed.by && PASSED_BY[c.passed.by] ? ` (${PASSED_BY[c.passed.by]})` : ''}` : 'Nobody: it is ours'}</dd>
+        <dt className="text-gray-600">Reached</dt><dd className="text-gray-900">{reachedLine(c.reached, now)?.text ?? '—'}</dd>
+        {contact && <><dt className="text-gray-600">Last word</dt><dd className="text-gray-900">{contact.text}</dd></>}
+      </dl>
+      {(c.history ?? []).length > 0 && (
+        <div>
+          <h3 className="mb-2 text-xs font-semibold text-gray-600">What happened</h3>
+          <ol>
+            {c.history!.map((h, i) => (
+              <li key={`${h.at}-${i}`} className="flex gap-3">
+                <div className="flex w-2.5 flex-col items-center">
+                  <span className={`mt-1 h-2.5 w-2.5 rounded-full ${DOT[h.who] ?? 'bg-gray-400'}`} />
+                  {i < c.history!.length - 1 && <span className="w-0.5 flex-1 bg-gray-200" />}
+                </div>
+                <div className="pb-3">
+                  <p className="text-xs text-gray-500">{h.when} · {h.who_word}</p>
+                  <p className="break-words text-sm text-gray-900">{h.what}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      <div className="space-y-2">
+        {c.lead_id && (
+          <Link href={`/studio/leads/${c.lead_id}`} className="flex min-h-[44px] items-center justify-center rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white">
+            {r ? `${r.action}: open the lead` : 'Open the lead'}
+          </Link>
+        )}
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setAssign((v) => !v)} aria-expanded={assign}
+            className="min-h-[44px] flex-1 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900">
+            {c.holder ? 'Pass to another agent' : 'Assign to agent'}
+          </button>
+          {r && (
+            <button type="button" disabled={busy} onClick={done}
+              className="min-h-[44px] flex-1 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900">
+              {busy ? 'Saving...' : 'Mark done'}
+            </button>
+          )}
+        </div>
+        {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+        {assign && c.lead_id && <PassBox leadId={c.lead_id} onPassed={() => onChange()} />}
+      </div>
+    </section>
+  )
+}

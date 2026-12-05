@@ -1,4 +1,4 @@
-import { activityLine, areaCounts, bhkOptions, boardTitle, filterCards, shareText, type BoardCard } from '@/lib/app/leadBoard'
+import { activityLine, areaCounts, bhkOptions, boardTitle, byWaiting, filterCards, inRange, isLate, needLine, onTab, reachedLine, shareText, waitedText, type BoardCard } from '@/lib/app/leadBoard'
 import { nextAfterLogin } from '@/lib/app/session'
 
 test('after signing in, only a Studio path in ?next= is followed', () => {
@@ -51,4 +51,48 @@ test('Fits you keeps the cards with a reason they fit; All Pune keeps every card
   expect(filterCards(cards, 'all', 'Baner', null).map((c) => c.ref)).toEqual(['b'])
   expect(filterCards(cards, 'fits', null, '3 BHK').map((c) => c.ref)).toEqual(['c'])
   expect(bhkOptions([{ bhk: '3 BHK' }, { bhk: null }, { bhk: '1 BHK' }, { bhk: '3 BHK' }])).toEqual(['1 BHK', '3 BHK'])
+})
+
+// ---- the owner's board: who is waiting on us, and what we promised -------------------------------------------------------
+const NOW = Date.parse('2026-12-05T07:00:00Z')
+const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3600_000).toISOString().replace('Z', '')   // the server's naive UTC
+
+test('a wait reads in minutes, hours, then days and hours, and turns late past 12 hours', () => {
+  expect(waitedText(at(0.5), NOW)).toBe('30 min')
+  expect(waitedText(at(23), NOW)).toBe('23 h')
+  expect(waitedText(at(4 * 24 + 20), NOW)).toBe('4 d 20 h')
+  expect(isLate(at(11), NOW)).toBe(false)
+  expect(isLate(at(13), NOW)).toBe(true)
+})
+
+test('the list puts whoever has waited longest first, then the leads waiting on nothing, newest first', () => {
+  const req = (h: number) => ({ kind: 'callback', label: 'Call back', what: '', at: at(h), action: 'Call', broken: false }) as const
+  const rows = [
+    { id: 'new', request: null, created_at: at(1) },
+    { id: 'short', request: req(3), created_at: at(3) },
+    { id: 'old', request: null, created_at: at(50) },
+    { id: 'long', request: req(116), created_at: at(120) },
+  ]
+  expect(byWaiting(rows).map((r) => r.id)).toEqual(['long', 'short', 'new', 'old'])
+})
+
+test('tabs: with an agent means an agent has it and it is not closed; the date range keeps to when it came in', () => {
+  const c = { stage: 'act', holder: 'House Deal', new_today: false, created_at: at(40) } as BoardCard
+  expect(onTab(c, 'act') && onTab(c, 'agent') && onTab(c, 'all')).toBe(true)
+  expect(onTab({ ...c, stage: 'closed' }, 'agent')).toBe(false)
+  expect(onTab(c, 'today') || onTab(c, 'contact')).toBe(false)
+  expect(inRange(c, 1, NOW)).toBe(false)
+  expect(inRange(c, 7, NOW)).toBe(true)
+})
+
+test('only a call or a person message counts as reaching the buyer', () => {
+  expect(reachedLine({ by: 'auto', at: at(18) }, NOW)).toEqual({ text: 'Only automatic messages so far, no person yet', tone: 'bad' })
+  expect(reachedLine({ by: null, at: null }, NOW)?.text).toBe('Nobody has reached them yet')
+  expect(reachedLine({ by: 'call', at: at(2) }, NOW)).toEqual({ text: 'A person called 2 h ago', tone: 'ok' })
+})
+
+test('the need line is the area or project with the BHK', () => {
+  expect(needLine({ project: null, areas: ['Ravet'], bhk: '2 BHK' })).toBe('Ravet · 2 BHK')
+  expect(needLine({ project: 'Hill View', areas: ['Bavdhan'], bhk: null })).toBe('Hill View, Bavdhan')
+  expect(needLine({ project: null, areas: [], bhk: null })).toBe('Need not known yet')
 })
