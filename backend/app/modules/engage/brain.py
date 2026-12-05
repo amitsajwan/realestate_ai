@@ -10,7 +10,7 @@ from typing import List, Optional
 from app.modules.knowledge import site
 from app.modules.knowledge.reply import answer as grounded_answer, has_topic, topics_in
 from app.modules.tracking import requirement as rq
-from app.platform.text import HYPE, PHONE, normalize_indian_mobile
+from app.platform.text import HYPE, PHONE, greeting_name, normalize_indian_mobile
 
 INTENTS = ("interested", "question", "praise", "greeting", "complaint", "spam", "other")
 GREETING = re.compile(r"^\W*(hi+|hello+|hey+|hii+|namaste|namaskar|good (morning|afternoon|evening)|hello you there)\W*$", re.I)
@@ -180,8 +180,9 @@ def detect_language(text: str) -> str:
 
 
 def first_name(name: Optional[str]) -> str:
-    n = (name or "").strip().split(" ")[0]
-    return f" {n}" if n and re.fullmatch(r"[A-Za-zऀ-ॿ.'-]{1,30}", n) else ""
+    """' Priya' for 'Thanks{name}!', or '' when the name is no name to greet by (one letter, emoji: platform.text.greeting_name)."""
+    n = greeting_name(name)
+    return f" {n}" if n else ""
 
 
 # Comments on our agent-recruitment posts and reels ("Comment AGENT"): the reply is about joining (free), never price lists or floor plans.

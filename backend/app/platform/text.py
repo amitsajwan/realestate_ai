@@ -4,6 +4,7 @@ Moved unchanged from marketing/facts.py, marketing/polish.py and onboarding/phon
 pinned by tests/platform_layer/test_text.py.
 """
 import re
+from typing import Optional
 
 # ---- copy guards: no hype words, no phone numbers in generated copy -------------------------------------------------
 HYPE = re.compile(r"\b(best|guarantee\w*|lowest|cheapest|perfect|dream|unbeatable|no\.? ?1|luxurious)\b", re.I)
@@ -151,3 +152,14 @@ def normalize_indian_mobile(raw: str) -> str:
     if not _INDIAN_MOBILE.match(digits):
         raise ValueError("Enter a valid 10-digit Indian mobile number")
     return f"+91{digits}"
+
+
+def greeting_name(name: Optional[str]) -> Optional[str]:
+    """The first name to greet someone by, or None to greet them without one ("Namaste", "Thanks"). A name needs two letters or
+    more (2026-12-05: profile names like "A" or "." were greeted as "Namaste A ji"); emoji, digits and initials are no names."""
+    first = (name or "").strip().split()[0] if (name or "").strip() else ""
+    first = first.strip(".,!'-")
+    if not re.fullmatch(r"[A-Za-zऀ-ॿ.'-]{2,30}", first or "-"):
+        return None
+    letters = re.findall(r"[A-Za-zऀ-ॿ]", first)
+    return first if len(letters) >= 2 else None

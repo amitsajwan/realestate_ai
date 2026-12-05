@@ -30,7 +30,7 @@ from app.modules.areastats import pages as project_pages
 from app.modules.listings import freshness_of
 from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
-from app.platform.text import money
+from app.platform.text import greeting_name, money
 from app.core import paths
 
 from . import handover
@@ -874,8 +874,8 @@ PLACEHOLDER_NAMES = ("website visitor", "a website visitor")
 
 def _first_name(lead: dict) -> str:
     raw = (lead.get("name") or "").strip()
-    name = [] if raw.lower() in PLACEHOLDER_NAMES else raw.split()
-    return name[0][:40] if name else "Sir"
+    name = None if raw.lower() in PLACEHOLDER_NAMES else greeting_name(raw)   # "A" or an emoji is no name: "Namaste Sir ji"
+    return name[:40] if name else "Sir"
 
 
 def project_params(lead: dict, project: dict) -> List[str]:

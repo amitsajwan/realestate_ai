@@ -205,3 +205,17 @@ async def test_under_30_lakh_is_answered_with_the_projects_that_fit(monkeypatch)
     await say(svc, "I want to buy a 2 BHK in Wagholi")
     r = await say(svc, "Under 30 lakh")
     assert "Sunrise Nest" in r["reply"] and "Grand Heights" not in r["reply"]
+
+
+# ---- 1.10 greeting by name ----------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("profile,greeted", [("A", None), (".", None), ("A K", None), ("Priya Sharma", "Priya")])
+async def test_a_whatsapp_profile_name_is_used_only_with_two_letters_or_more(profile, greeted):
+    from app.modules.inbox.service import _first_name
+    from app.modules.whatsapp import adapters
+    assert adapters.new_chat_state("+919876543210", profile)["name"] == (None if greeted is None else "Priya Sharma")
+    assert _first_name({"name": profile}) == (greeted or "Sir")
+
+
+def test_a_comment_reply_thanks_by_name_only_with_two_letters_or_more():
+    from app.modules.engage.brain import first_name
+    assert first_name("A") == "" and first_name("Priya Sharma") == " Priya"

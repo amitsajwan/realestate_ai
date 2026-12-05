@@ -17,6 +17,7 @@ from app.modules.chat.projects import places_with_pages as _places_with_pages
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import requirement as rq
+from app.platform.text import greeting_name
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ def new_chat_state(phone: str, name: Optional[str]) -> dict:
     its own lead (`lead_done`); we keep the lead up to date ourselves after every turn."""
     d = engine.new_data()
     d.update(phone=phone, consent_shown=True, lead_done=True)
-    if name and NAME_OK.match(name.strip()):
+    if name and NAME_OK.match(name.strip()) and greeting_name(name):   # "A" or "." is no name to greet them by
         d["name"] = name.strip().title()[:40]
     return d
 
