@@ -23,7 +23,7 @@ from app.modules.areastats.enrich import BANNED, _numbers
 from app.modules.areastats.service import area_stats
 from app.modules.newsroom.store import Store
 from app.modules.propertyfacts.place import GetJson
-from app.modules.propertyfacts.surroundings import CATEGORIES, OVERPASS, from_local, from_overpass
+from app.modules.propertyfacts.surroundings import CATEGORIES, NEVER_SHOWN, OVERPASS, from_local, from_overpass
 from app.modules.propertyfacts.surroundings import query as nearby_query
 from app.core import paths
 
@@ -41,7 +41,9 @@ SYSTEM = ("You write a one-paragraph introduction to one neighbourhood inside a 
           "people thinking of living there. Use ONLY the facts given: nothing else. Give a title that names the "
           "neighbourhood and its area, then exactly one short paragraph (30 to 70 words): say where it is and how far "
           "from the area's centre (straight line, OpenStreetMap), and, only when the facts give a count of "
-          "MahaRERA-registered projects named after it, mention that count and its builder if there is only one. Do NOT "
+          "MahaRERA-registered projects named after it, mention that count and its builder if there is only one. You may say "
+          "which kinds of places the facts list within 3 km (for example schools, hospitals, banks), in general words, and "
+          "how many MahaRERA-registered projects the whole area has, when the facts give it. Do NOT "
           "name, or give the distance to, any school, hospital, station, shop, bank or temple, and do NOT give a "
           "year-by-year count of projects or any date: none of those are in the facts you were given, because the page "
           "already lists them separately, so inventing or repeating them would be wrong. Plain, neutral English. No "
@@ -88,6 +90,14 @@ def facts_for(doc: dict, nearby: dict, named: List[dict], stats: Optional[dict])
         if len(builders) == 1:
             bit += f", by {builders[0]}"
         ask_lines.append(bit)
+    # A neighbourhood with no project named after it had only the two lines above, and the model could not write 120
+    # characters from them without inventing (Mahalunge, Hinjawadi, refused twice "too short", 2026-12-01). The kinds of
+    # places nearby (never their names or distances: the page lists those) and the area's project count give it more to say.
+    kinds = [CATEGORIES.get(k, (k,))[0] for k, items in nearby.items() if items and k not in NEVER_SHOWN]
+    if kinds:
+        ask_lines.append(f"Kinds of named places within {NEARBY_M // 1000} km (OpenStreetMap): " + ", ".join(kinds))
+    if (stats or {}).get("projects"):
+        ask_lines.append(f"MahaRERA-registered projects in the whole {an} area: {stats['projects']}")
     near = []
     for key, items in nearby.items():
         label = CATEGORIES.get(key, (key,))[0]

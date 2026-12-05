@@ -235,3 +235,19 @@ def test_only_published_articles_are_served():
     one = c.get("/public/communities/wagholi/kesnand").json()
     assert one["title"] == GOOD["title"] and len(one["paragraphs"]) == 1 and one["facts"]["nearby"]
     assert c.get("/public/communities/wagholi/ubale-nagar").status_code == 404   # found, not written
+
+
+async def test_a_neighbourhood_with_no_project_named_after_it_gets_the_kinds_of_places_and_the_area_count():
+    # Mahalunge (Hinjawadi) had only its area and distance to go on, and both drafts were refused as too short (2026-12-01).
+    nearby = {"school": [{"name": "Mahalunge School", "km": 0.4}], "bank": [{"name": "Some Bank", "km": 1.2}],
+              "temple": [{"name": "A Mandir", "km": 0.3}]}
+    doc = {"name": "Mahalunge", "area": "wagholi", "km_from_area": 2.8}
+    ask, shown = write.facts_for(doc, nearby, [], {"projects": 140, "as_of": "2026-12-01"})
+    assert "Kinds of named places within 3 km (OpenStreetMap): School, Bank" in ask
+    assert "MahaRERA-registered projects in the whole Wagholi area: 140" in ask
+    assert "Mahalunge School" not in ask and "0.4" not in ask and "Mandir" not in ask and "temple" not in ask.lower()
+    # a paragraph built from those facts now passes the length check without a number of its own
+    text = ("Mahalunge is a neighbourhood in the Wagholi area of Pune, 2.8 km from the area's centre in a straight line on "
+            "OpenStreetMap. Schools and banks are among the kinds of named places within 3 km, and the whole Wagholi area "
+            "has 140 MahaRERA-registered projects.")
+    assert write.check("Mahalunge, Wagholi: a neighbourhood guide", [text], ask, "Mahalunge") == []
