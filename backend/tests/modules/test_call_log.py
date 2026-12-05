@@ -49,3 +49,11 @@ async def test_a_date_given_with_the_call_wins():
     when = clock() + timedelta(days=7)
     await svc.update_stage("A1", "B1", StageUpdate(call="answered", follow_up_at=when))
     assert await _due(db, "B1") == when
+
+
+async def test_a_logged_call_and_note_keep_who_logged_them():
+    svc, db, clock = await make()
+    await add_lead(db, clock, "B1", stage="new")
+    await svc.update_stage("A1", "B1", StageUpdate(call="no_answer", note="Rang twice"))
+    lead = await db.get_collection("contacts").find_one({"_id": "B1"})
+    assert lead["calls"][-1]["by"] == "A1" and lead["notes"][-1]["by"] == "A1"

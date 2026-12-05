@@ -150,7 +150,16 @@ def _who(m: dict) -> Optional[str]:
 WHO_WORD = {"buyer": "Buyer", "bot": "Bot", "team": "Team", "auto": "Sent by us", "site": "On the site", "call": "Call"}
 
 
-def history(lead: dict, convs: List[dict], act: dict, first_view: Optional[datetime]) -> List[dict]:
+def _caller(k: dict, names: Dict[str, str], owners: Iterable[str]) -> str:
+    """Who logged a call: 'you' (an owner account), the agent's name, or that it was not recorded (calls before 5 Dec 2026)."""
+    by = k.get("by")
+    if not by:
+        return "who logged it not recorded"
+    return "logged by you" if by in set(owners) else f"logged by {names.get(by) or 'an agent'}"
+
+
+def history(lead: dict, convs: List[dict], act: dict, first_view: Optional[datetime],
+            names: Optional[Dict[str, str]] = None, owners: Iterable[str] = ()) -> List[dict]:
     """What happened with this lead, oldest first, the last MAX_HISTORY steps: pages read, the enquiry, the chat (each side's words
     cut short), our calls and the check-in answer. The owner's view only: their own words stay off every agent's card."""
     rows: List[dict] = []
@@ -170,7 +179,8 @@ def history(lead: dict, convs: List[dict], act: dict, first_view: Optional[datet
                 rows.append({"at": ts, "who": who, "what": " ".join(cut.split())})
     for k in lead.get("calls") or []:
         if isinstance(k.get("ts"), datetime):
-            rows.append({"at": k["ts"], "who": "call", "what": "Called them, they picked up" if k.get("outcome") == "answered" else "Called them, no answer"})
+            said = "Called them, they picked up" if k.get("outcome") == "answered" else "Called them, no answer"
+            rows.append({"at": k["ts"], "who": "call", "what": f"{said} ({_caller(k, names or {}, owners)})"})
     if lead.get("checkin_answer") and isinstance(lead.get("checkin_answered_at"), datetime):
         said = {"reached": "Yes, got the details", "not_reached": "No, nobody called", "not_looking": "Not looking now"}.get(lead["checkin_answer"], lead["checkin_answer"])
         rows.append({"at": lead["checkin_answered_at"], "who": "buyer", "what": f"Check-in: “{said}”"})

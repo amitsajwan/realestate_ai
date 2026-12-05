@@ -414,10 +414,12 @@ class TrackingService:
             changes["follow_up_due_at"] = u.follow_up_at
         upd = {"$set": changes}
         push = {}
+        # who logged it: the signed-in Studio account (5 Dec 2026: a call note stored only its outcome and time, so nobody could
+        # tell who made the call once a lead had been passed on)
         if u.note:
-            push["notes"] = {"text": u.note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"]}
+            push["notes"] = {"text": u.note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": agent_id}
         if u.call:
-            push["calls"] = {"outcome": u.call, "ts": now}
+            push["calls"] = {"outcome": u.call, "ts": now, "by": agent_id}
         if push:
             upd["$push"] = push
         await self.contacts.update_one({"_id": contact_id, "agent_id": agent_id}, upd)

@@ -423,7 +423,8 @@ class LeadBoard:
             for w in await self.c(waiting_mod.COLLECTION).find({"lead_id": {"$in": ids}, "resolved_at": None}).to_list(MAX_LEADS):
                 waits[w["lead_id"]].append(w)
             done = {d["_id"]: d["at"] for d in await self.c(DONE).find({"_id": {"$in": ids}}).to_list(MAX_LEADS)}
-            holders = await self._names({r["agent_id"] for r in leads if r["agent_id"] not in self.owners})
+            holders = await self._names({r["agent_id"] for r in leads if r["agent_id"] not in self.owners}
+                                        | {k["by"] for r in leads for k in r.get("calls") or [] if k.get("by")})
             today = promises.day_of(now)
         out = []
         for lead in leads:
@@ -458,7 +459,8 @@ class LeadBoard:
                 h = lead.get("handover") or {}
                 row["passed"] = ({"to": row["holder"] or "an agent", "at": lead.get("passed_at") or h.get("at"), "by": h.get("by")}
                                  if lead.get("passed_by") else None)
-                row["history"] = promises.history(lead, convs[lead["_id"]], activity(events[lead["_id"]], names), min(views, default=None))
+                row["history"] = promises.history(lead, convs[lead["_id"]], activity(events[lead["_id"]], names), min(views, default=None),
+                                                  holders, self.owners)
                 row["asks"] = [{**self._ask_view(a), "agent_id": a["agent_id"], "agent_name": agents.get(a["agent_id"], "Agent")}
                                for a in sorted(asks[lead["_id"]], key=lambda a: a["at"])]
             out.append(row)

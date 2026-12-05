@@ -408,3 +408,13 @@ async def test_only_a_call_or_a_persons_message_counts_as_reaching_the_buyer_nev
     assert rows["auto"]["reached"] == {"by": "auto", "at": NOW - timedelta(hours=18)}   # "contacted" by the template, by nobody
     assert rows["rang"]["reached"] == {"by": "call", "at": NOW - timedelta(hours=1)}
     assert rows["none"]["reached"] == {"by": None, "at": None}
+
+
+async def test_the_history_says_who_logged_each_call():
+    _, board, _ = await setup(callback("cb", calls=[{"ts": NOW - timedelta(hours=5), "outcome": "no_answer"},
+                                                    {"ts": NOW - timedelta(hours=4), "outcome": "no_answer", "by": OWNER},
+                                                    {"ts": NOW - timedelta(hours=3), "outcome": "answered", "by": HD}]))
+    rows, _ = await owner_rows(board)
+    calls = [h["what"] for h in rows["cb"]["history"] if h["who"] == "call"]
+    assert calls == ["Called them, no answer (who logged it not recorded)", "Called them, no answer (logged by you)",
+                     "Called them, they picked up (logged by House Deal)"]
