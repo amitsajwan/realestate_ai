@@ -123,13 +123,13 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
           <div aria-hidden className="pointer-events-none absolute inset-0 grid select-none grid-cols-2 content-start gap-2 p-3 blur-md">
             {drawn.length > 0
               // eslint-disable-next-line @next/next/no-img-element
-              ? drawn.slice(0, 6).map((i) => <img key={i.url} src={i.url} alt="" className="aspect-[16/9] w-full object-cover" />)
+              ? drawn.slice(0, 6).map((i) => <img key={i.url} src={i.url} alt={`${name} 3D floor plan, preview`} className="aspect-[16/9] w-full object-cover" />)
               : plans.length > 0
               // zoomed past the sheet's white margin, so the blur shows rooms rather than specks
               ? plans.slice(0, 6).map((p) => (
                 <div key={p.url} className="aspect-[16/10] overflow-hidden bg-white">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.url} alt="" className="h-full w-full scale-150 object-contain" />
+                  <img src={p.url} alt={p.alt ? `${p.alt}, preview` : `${name} floor plan, preview`} className="h-full w-full scale-150 object-contain" />
                 </div>
               ))
               : [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="aspect-[16/10]"><Sketch /></div>)}

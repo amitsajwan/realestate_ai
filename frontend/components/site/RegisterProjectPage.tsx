@@ -276,7 +276,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   } else if (homes.total) stats.push({ id: 'chip-homes', label: 'Homes', value: `${n(homes.total)} homes`, sub: homes.across ?? undefined })
   // the phone's one line of facts under the name: what the price, sizes and possession chips say, before the buttons
   const keyFacts = [asked?.bhks || null, asked ? `from ${asked.from}` : null,
-    due ? `possession ${due.value.toLowerCase()}` : possession.date || possession.from ? `possession ${possessionLabel(p)}` : null].filter(Boolean).join(' · ')
+    due ? `possession ${due.value.replace(/^Was/, 'was')}` : possession.date || possession.from ? `possession ${possessionLabel(p)}` : null].filter(Boolean).join(' · ')
   const stage = stageOf(p)
   const where = p.area ? `${p.area.name}, Pune` : [p.pune_place?.name ?? p.place, p.taluka, 'Pune district'].filter(Boolean).join(', ')
   const shown = displayName(p)

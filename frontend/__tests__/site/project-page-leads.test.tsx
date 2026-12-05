@@ -96,7 +96,7 @@ describe('a project whose possession date has passed', () => {
     const chip = screen.getByTestId('chip-possession')
     expect(chip).toHaveTextContent('Was due Mar 2026')
     expect(chip).toHaveTextContent('Check status · MahaRERA, checked 1 Dec 2026')
-    expect(screen.getByTestId('hero-key-facts')).toHaveTextContent('possession was due mar 2026')
+    expect(screen.getByTestId('hero-key-facts')).toHaveTextContent('possession was due Mar 2026')
   })
 
   it('answers "is it delayed?" from the record, with the dates and the link', () => {
