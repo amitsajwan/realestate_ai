@@ -269,6 +269,7 @@ function BoardRow({ card: c, owner, preview, fresh, onChange }: { card: BoardCar
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {fresh && <p className="text-xs font-bold uppercase tracking-wide text-green-700">New</p>}
+          {c.contact_only && <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Contact only: nothing known of what they want yet</p>}
           <h2 className="break-words font-semibold text-gray-900">{boardTitle(c)}</h2>
           {c.project && c.areas.length > 0 && <p className="text-sm text-gray-600">{c.areas.join(', ')}</p>}
         </div>
@@ -281,6 +282,7 @@ function BoardRow({ card: c, owner, preview, fresh, onChange }: { card: BoardCar
         {c.signals.map((s) => <li key={s}>✓ {s}</li>)}
       </ul>
       <Looked card={c} />
+      {c.waiting && !c.given && <p data-testid="board-waiting" className="rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-800">{c.waiting}</p>}
       {c.given && <p className="rounded-lg bg-gray-900 px-2 py-1.5 text-xs font-semibold text-white">{c.given}</p>}
       {c.caution && <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800">⚠ {c.caution}</p>}
       {(c.fit ?? []).length > 0 && <p className="rounded-lg bg-[#FFF1CC] px-2 py-1 text-xs font-semibold text-[#6b4a00]">Fits you: {c.fit.join(' · ')}</p>}

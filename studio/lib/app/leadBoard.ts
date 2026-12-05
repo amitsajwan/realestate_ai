@@ -63,6 +63,10 @@ export interface BoardCard {
   activity: BoardActivity
   /** A reason to look twice, e.g. they also opened our pages for agents. */
   caution: string | null
+  /** Nothing known of what they want (no project, area, size, budget or date): a number to call, listed below real buyers. */
+  contact_only?: boolean
+  /** "Waiting since 30 Nov, 5:46 pm" while nobody on our side has reached them or their last message is unanswered. */
+  waiting?: string | null
   /** Why this buyer fits the viewer ("You have a listing in this project", "You cover Wagholi"); empty = nothing we know says so. */
   fit: string[]
   /** How many agents asked. */

@@ -293,3 +293,22 @@ async def test_a_listing_that_is_not_fresh_or_not_live_says_nothing_about_fit():
                                "confirmed_at": NOW - timedelta(days=400), "updated_at": NOW - timedelta(days=400),
                                "created_at": NOW - timedelta(days=400)})
     assert (await board.cards(HD))["items"][0]["fit"] == []
+
+
+async def test_a_lead_with_nothing_known_is_contact_only_and_sorted_below_real_buyers():
+    # 5 Dec 2026 review: leads with no project, area, BHK or budget read like buyers at the top of the board
+    bare = lead("bare", ago=timedelta(hours=1), phone="+919876500009", message="Hi", first_touch={}, requirement=None, calls=[], stage="new")
+    db, board, _ = await setup(bare, lead("rahul"))
+    items = (await board.cards(HD))["items"]
+    assert [i["ref"] for i in items] == [ref_of("rahul"), ref_of("bare")]   # the newer lead goes below
+    assert items[1]["contact_only"] and not items[0]["contact_only"]
+
+
+async def test_a_callback_nobody_has_reached_says_since_when_it_waits():
+    cb = lead("cb", ago=timedelta(days=3), calls=[], stage="new", message="Call back: MANSHA PHASE-II (MahaRERA P52100028315)")
+    db, board, _ = await setup(cb)
+    [c] = (await board.cards(HD))["items"]
+    assert c["wants"] == "A call back" and c["waiting_since"] == NOW - timedelta(days=3)
+    assert c["waiting"] == "Waiting since 28 Oct, 11:30 am"
+    [called] = (await (await setup(lead("rahul")))[1].cards(HD))["items"]
+    assert called["waiting"] is None   # a person spoke with them

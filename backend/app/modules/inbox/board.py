@@ -172,6 +172,12 @@ def _age(created: datetime, now: datetime) -> str:
     return "Came in yesterday" if days == 1 else f"Came in {days} days ago"
 
 
+def _when_ist(at: datetime) -> str:
+    """'30 Nov, 5:46 pm' in India time."""
+    t = at + IST
+    return f"{t.day} {t:%b}, {t:%I:%M %p}".replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
+
+
 def _fold(v) -> str:
     return str(v or "").strip().casefold()
 
@@ -230,13 +236,22 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
     value = scoring.score(lead.get("score_base", 0), lead["last_activity_at"], now, req.get("timeline"))
     act = activity(events, names)
     sig = signals(lead, convs, act)
+    # nobody on our side has reached them, or their last message is unanswered: since when (a callback that waited 3 days read
+    # only "Came in 3 days ago", 5 Dec 2026 review)
+    st = contactmod.state_of(lead, convs)
+    waiting = st["at"] if st["state"] in ("not_contacted", "waiting_you") and isinstance(st.get("at"), datetime) else None
+    bhk, budget, when = bhk_text(req.get("bhk")), budget_text(req.get("budget_min_inr"), req.get("budget_max_inr")), TIMELINE_LABEL.get(req.get("timeline") or "")
     return {
         "ref": ref_of(lead["_id"]),
         "project": project["name"] if project else None,
         "areas": areas,
-        "bhk": bhk_text(req.get("bhk")),
-        "budget": budget_text(req.get("budget_min_inr"), req.get("budget_max_inr")),
-        "when": TIMELINE_LABEL.get(req.get("timeline") or ""),
+        "bhk": bhk,
+        "budget": budget,
+        "when": when,
+        # nothing known of what they want (no project, area, size, budget or date): a number to call, shown below real buyers
+        "contact_only": not (project or areas or bhk or budget or when),
+        "waiting_since": waiting,
+        "waiting": f"Waiting since {_when_ist(waiting)}" if waiting else None,
         "paying": handover.FINANCING_LABEL.get(req.get("financing") or ""),
         "wants": handover.ask_of(lead.get("message"))["want"],
         "came_from": handover.source_text(lead),
@@ -418,6 +433,7 @@ class LeadBoard:
                 row["asks"] = [{**self._ask_view(a), "agent_id": a["agent_id"], "agent_name": agents.get(a["agent_id"], "Agent")}
                                for a in sorted(asks[lead["_id"]], key=lambda a: a["at"])]
             out.append(row)
+        out.sort(key=lambda r: r["contact_only"])   # real buyers first, newest first within each (a stable sort)
         new_week = sum(1 for r in leads if now - r["created_at"] <= timedelta(days=DEMAND_DAYS))
         return {"items": out, "owner": owner, "preview": viewer == PREVIEW, "demand": {**await self.demand(), "new_leads": new_week}}
 
