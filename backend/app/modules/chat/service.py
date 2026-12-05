@@ -18,7 +18,7 @@ from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
 from app.modules.tracking.service import TrackingError
 
-from . import agent as chat_agent, carry, engine, nudge as chat_nudge, plan as home_plan, visit as visit_pages
+from . import agent as chat_agent, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, visit as visit_pages
 from .projects import project_cards
 from .visit import place_name
 
@@ -369,6 +369,9 @@ class ChatService:
             t = await chat_agent.turn(data, text, self.llm, grounding, finder=finder, whatsapp=bool(wa_number), history=s.get("messages") or [])
         else:
             t = await engine.turn(data, text, self.llm, grounding, finder=finder, whatsapp=bool(wa_number))
+        plans = await plans_link.plans_line(self.db, data, text, now)   # their floor plans, when this page has them (plans_link.py)
+        if plans:
+            t.reply = f"{t.reply} {plans}".strip()
         agent_id = profile.get("agent_id")
         ref = {"conversation_id": session_id[-8:], "channel": "chat"}
         lead_created = False

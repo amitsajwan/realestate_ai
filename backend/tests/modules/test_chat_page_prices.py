@@ -99,3 +99,21 @@ async def test_a_buyer_who_asks_for_a_call_is_handed_off_at_once():
 def test_the_new_sentences_are_written_in_all_five_languages():
     for key in ("page_prices", "need_size_budget", "need_bhk", "need_budget"):
         assert set(phrases.P[key]) == set(phrases.LANGS), key
+
+
+async def test_asking_for_the_floor_plans_on_a_page_that_has_them_links_them_once():
+    # 5 Dec 2026 review: buyers were promised the plans by the team while the page held them
+    with_plans = {**IVARA, "profile": {"at": NOW, "highlights": [], "photos": [],
+                                       "plans": [{"path": "profiles/ivara/plan.jpg", "source": "builder", "alt": "2 BHK plan"}]}}
+    s = await service(projects=[with_plans])
+    path = "/pune/kharadi/godrej-ivara-kharadi"
+    r = (await talk(s, ["hi", "Please send the floor plans"], context=PAGE, path=path))[-1]
+    assert "The floor plans of Godrej Ivara are on this page:" in r["reply"] and r["reply"].endswith("/godrej-ivara-kharadi#floor-plans")
+    again = (await talk(s, ["floor plans please"], context=PAGE, path=path))[-1]
+    assert "are on this page" not in again["reply"]
+
+
+async def test_a_page_without_plans_gets_no_link():
+    s = await service(projects=[IVARA])
+    r = (await talk(s, ["hi", "Please send the floor plans"], context=PAGE, path="/pune/kharadi/godrej-ivara-kharadi"))[-1]
+    assert "are on this page" not in r["reply"]
