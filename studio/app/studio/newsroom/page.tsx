@@ -157,8 +157,9 @@ export default function NewsroomPage() {
         )
       )}
 
-      <a href="/studio/newsroom/projects" className="flex min-h-[44px] items-center justify-center text-sm font-semibold text-[#0f2340] underline">Project pages: what is enriched and checked</a>
-      <a href="/studio/seo" className="flex min-h-[44px] items-center justify-center text-sm font-semibold text-[#0f2340] underline">SEO: rankings, hot projects, found on Google, system</a>
+      {/* rows, not underlined text (2026-12-05): they are places to go, like More's */}
+      <a href="/studio/newsroom/projects" className="flex min-h-[56px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 text-sm font-semibold text-[#0f2340] active:bg-gray-50"><span>Project pages: what is enriched and checked</span><span aria-hidden className="text-xl text-gray-400">›</span></a>
+      <a href="/studio/seo" className="flex min-h-[56px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 text-sm font-semibold text-[#0f2340] active:bg-gray-50"><span>SEO: rankings, hot projects, found on Google, system</span><span aria-hidden className="text-xl text-gray-400">›</span></a>
       <button type="button" onClick={refresh} className="min-h-[44px] w-full text-sm font-semibold text-[#0f2340] underline">Refresh</button>
     </div>
   )

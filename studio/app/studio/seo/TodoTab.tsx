@@ -99,23 +99,27 @@ function SplitSection({ s, onDone }: { s: SplitView; onDone: () => void }) {
     <>
       <div className={card} data-testid="split-projects">
         <p className="font-semibold text-gray-900">One project on several pages</p>
-        <p className="mt-1 text-sm text-gray-800">
-          Builders register towers separately, so one project can get several pages here. Buyers search one name, and Google splits its trust
-          across those pages. Merging puts them on one stronger page, and the old addresses redirect to it.
-        </p>
-        <p className="mt-1 text-sm text-gray-800">
-          <span className="font-semibold">How to decide:</span> open the pages. Say Same project if they are one site sold under one name.
-          Say Keep separate if each is sold on its own, like a township&apos;s sectors.
-        </p>
         <dl className="mt-2 grid grid-cols-3 gap-2">
           <div><dt className="text-xs text-gray-600">Proved by the web</dt><dd className="text-lg font-semibold text-gray-900">{s.proved}</dd></div>
           <div><dt className="text-xs text-gray-600">Web check running</dt><dd className="text-lg font-semibold text-gray-900">{s.waiting}</dd></div>
           <div><dt className="text-xs text-gray-600">Needs your call</dt><dd className="text-lg font-semibold text-gray-900">{s.no_proof}</dd></div>
         </dl>
-        <p className="mt-1 text-xs text-gray-600">
-          Each day Google is asked for 4 of their MahaRERA numbers. When a page prints two numbers of one project, the pages merge by themselves, with no button.
-          You only need to step in where buyers already see these pages.
-        </p>
+        {/* the explanation folds away (2026-12-05): on a phone it filled the first screen above the pages to decide */}
+        <details className="mt-2 text-sm text-gray-800">
+          <summary className="min-h-[40px] cursor-pointer py-2 font-semibold text-[#0f2340]">Why, and how to decide</summary>
+          <p className="mt-1">
+            Builders register towers separately, so one project can get several pages here. Buyers search one name, and Google splits its trust
+            across those pages. Merging puts them on one stronger page, and the old addresses redirect to it.
+          </p>
+          <p className="mt-1">
+            <span className="font-semibold">How to decide:</span> open the pages. Say Same project if they are one site sold under one name.
+            Say Keep separate if each is sold on its own, like a township&apos;s sectors.
+          </p>
+          <p className="mt-1 text-xs text-gray-600">
+            Each day Google is asked for 4 of their MahaRERA numbers. When a page prints two numbers of one project, the pages merge by themselves, with no button.
+            You only need to step in where buyers already see these pages.
+          </p>
+        </details>
       </div>
       {shown.length === 0 ? <p className="rounded-2xl bg-white p-4 text-sm text-gray-600">Nothing needs you here today.</p> : (
         <ul className="space-y-2 p-0">{shown.map((r) => <SplitRow key={r.members.map((m) => m.regno).join()} r={r} onDone={onDone} />)}</ul>

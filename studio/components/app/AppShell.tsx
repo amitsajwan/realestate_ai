@@ -23,6 +23,7 @@ const SEO_TAB: Tab = { href: '/studio/seo', label: 'seo', icon: 'M11 19a8 8 0 10
 const CONTENT_TAB: Tab = { href: '/studio/content', label: 'content', icon: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M9 9h.01' }
 const LEADS_TAB: Tab = { href: '/studio/leads', label: 'leads', icon: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 014-4h2a4 4 0 014 4v2zM12 7a3 3 0 11-6 0 3 3 0 016 0z' }
 /** Owner only (the server answers 403 to anyone else, so these are simply not shown). */
+const LEAD_BOARD_TAB: Tab = { href: '/studio/lead-board', label: 'leadBoard', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' }
 const AGENTS_TAB: Tab = { href: '/studio/agents', label: 'agents', icon: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21a8 8 0 0116 0M18 8l2 2 3-3' }
 const ADMIN_TAB: Tab = { href: '/studio/admin', label: 'admin', icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4' }
 /** Owner only: this month's press story and the pitch drafts to journalists (docs/plan/visibility-base.md). */
@@ -40,13 +41,14 @@ const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01
  * and My brand and Buyer radar were rows at the bottom of home that nobody scrolled to.
  */
 const AGENT_BAR: Tab[] = [HOME_TAB, INBOX_TAB, LEADS_TAB, LISTINGS_TAB]
-const AGENT_MORE: Tab[] = [RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
+const AGENT_MORE: Tab[] = [LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
 /**
  * The owner has nine places and a phone bar holds five (UX review, 2026-10-06): the four used daily, then More,
- * a bottom sheet with the rest.
+ * a bottom sheet with the rest. Leads took Newsroom's place on 2026-12-05: following up buyers is the daily work (the 5 Dec
+ * review), and the newsroom runs by itself, its count still shown on More.
  */
-const OWNER_BAR: Tab[] = [HOME_TAB, INBOX_TAB, CONTENT_TAB, NEWSROOM_TAB]
-const OWNER_MORE: Tab[] = [SEO_TAB, LEADS_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, PRESS_TAB, PROFILE_TAB]
+const OWNER_BAR: Tab[] = [HOME_TAB, INBOX_TAB, LEADS_TAB, CONTENT_TAB]
+const OWNER_MORE: Tab[] = [LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, PRESS_TAB, PROFILE_TAB]
 
 export function FixtureBanner() {
   const [on, setOn] = useState(false)
@@ -127,6 +129,37 @@ function TabInner({ tab, badge }: { tab: Tab; badge?: number }) {
   )
 }
 
+/**
+ * A computer's navigation (2026-12-05, Studio on desktop): every place in a sidebar on the left, the daily ones first, with the same
+ * badges, instead of a phone's tab bar and its More sheet. Phones keep the bar.
+ */
+function Sidebar({ items, active, badges }: { items: Tab[]; active: (href: string) => boolean; badges: Badges }) {
+  return (
+    <nav aria-label="All sections" className="fixed inset-y-0 left-0 z-10 hidden w-60 flex-col border-r border-gray-200 bg-white lg:[display:flex]">
+      <Link href="/studio" className="flex min-h-[64px] items-center gap-2 px-5 text-lg font-bold text-[#0f2340]">
+        <span className="h-8 w-8 rounded-lg bg-[#0f2340] text-center text-base font-bold leading-8 text-[#f0b440]">A</span> Studio
+      </Link>
+      <ul className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6">
+        {items.map((it) => {
+          const on = active(it.href)
+          return (
+            <li key={it.href}>
+              <Link href={it.href} aria-current={on ? 'page' : undefined}
+                className={`min-h-[42px] items-center gap-3 rounded-xl px-3 text-sm font-semibold [display:flex] ${on ? 'bg-[#e7ebf2] text-[#0f2340]' : 'text-gray-700 hover:bg-gray-100'}`}>
+                <span className="shrink-0 scale-90"><Icon d={it.icon} /></span>
+                <span className="flex-1 truncate">{t(it.label)}</span>
+                {!!badges[it.href] && (
+                  <span data-testid="nav-badge" className="min-w-[22px] rounded-full bg-[#f0b440] px-1.5 text-center text-xs font-bold leading-[22px] tabular-nums text-[#0f2340]">{badges[it.href]}</span>
+                )}
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
 /** The rest of the owner's places as large rows in a bottom sheet (the ConfirmSheet look). */
 function MoreSheet({ items, active, badges, onClose }: { items: Tab[]; active: (href: string) => boolean; badges: Badges; onClose: () => void }) {
   useEffect(() => {
@@ -178,10 +211,21 @@ function OwnerOnlyNote() {
 
 /** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
  *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
-const WIDE_PATHS = ['/studio/lead-board']
+const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads']
+// dashboards: two or three columns of cards on a computer, not a table's width
+const MEDIUM_PATHS = ['/studio', '/studio/admin', '/studio/results']
+
+const under = (path: string, p: string) => path === p || path.startsWith(p + '/')
 
 export function wideOnDesktop(path: string): boolean {
-  return WIDE_PATHS.some((p) => path === p || path.startsWith(p + '/'))
+  return WIDE_PATHS.some((p) => under(path, p))
+}
+
+/** The page column's width class: a phone column everywhere, wider on a computer for the screens laid out for one. */
+export function pageWidth(path: string): string {
+  if (wideOnDesktop(path)) return 'max-w-md lg:max-w-[1440px] lg:px-8'
+  if (MEDIUM_PATHS.some((p) => p === '/studio' ? path === p : under(path, p))) return 'max-w-md lg:max-w-5xl lg:px-8'
+  return 'max-w-md lg:max-w-xl'
 }
 
 /**
@@ -207,11 +251,14 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
     <div data-surface="v2" className="fixed inset-0 z-50 flex flex-col bg-gray-50 text-gray-900">
       <FixtureBanner />
       {/* pb-28 leaves room for the tab bar; without tabs a sticky action bar must sit at the very bottom */}
-      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${wideOnDesktop(path) ? 'max-w-md lg:max-w-[1440px] lg:px-8' : 'max-w-md'} ${hideTabs ? 'pb-0' : 'pb-28'}`}>{gated && who === 'agent' ? <OwnerOnlyNote /> : gated && who === null ? <Spinner /> : children}</main>
+      {!hideTabs && <Sidebar items={[...bar, ...more]} active={active} badges={badges} />}
+      <div className={`flex min-h-0 flex-1 flex-col ${hideTabs ? '' : 'lg:pl-60'}`}>
+      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${pageWidth(path)} ${hideTabs ? 'pb-0' : 'pb-28 lg:pb-10'}`}>{gated && who === 'agent' ? <OwnerOnlyNote /> : gated && who === null ? <Spinner /> : children}</main>
+      </div>
       {!hideTabs && (
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 border-t border-gray-200 bg-white"
+          className="fixed inset-x-0 bottom-0 border-t border-gray-200 bg-white lg:hidden"
           style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
           <ul className="mx-auto max-w-md [display:flex]">

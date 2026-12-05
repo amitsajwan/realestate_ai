@@ -56,7 +56,7 @@ export function CampaignCard({ title, groups, open = false, onToggle, onApprove,
           <span aria-hidden className="h-14 w-14 flex-none items-center justify-center rounded-xl bg-[#0f2340] text-xs font-bold text-[#f0b440] [display:flex]">Campaign</span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold text-gray-900" data-testid="row-title">{title} · {plural(groups.length, 'post')}</span>
+          <span className="line-clamp-2 block break-words text-[15px] font-semibold text-gray-900" data-testid="row-title">{title} · {plural(groups.length, 'post')}</span>
           <span className="mt-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-gray-600 [display:flex]">
             <TypeTag>Listing</TypeTag>
             <span className="whitespace-nowrap">Campaign</span>

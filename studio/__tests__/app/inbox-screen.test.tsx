@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
-import InboxPage from '@/app/studio/inbox/page'
+import { InboxList as InboxPage } from '@/components/app/InboxList'
 import InboxThreadPage from '@/app/studio/inbox/[id]/page'
 import { QUICK_REPLIES } from '@/lib/app/inbox'
 

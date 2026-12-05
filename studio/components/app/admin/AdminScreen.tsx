@@ -141,7 +141,7 @@ export function AdminScreen() {
         <h1 className="text-2xl font-extrabold">Your day at a glance</h1>
         <p className="mt-1 text-xs text-white/70">Updated {timeAgo(o.generated_at)} · <button type="button" className="underline" onClick={reload}>{loading ? 'Refreshing...' : 'Refresh'}</button></p>
         <button type="button" onClick={() => setAdding(true)} data-testid="admin-add-agent"
-          className="mt-4 flex min-h-[60px] w-full items-center justify-center rounded-2xl bg-[#F0B13B] text-lg font-extrabold text-[#102340] active:opacity-90">
+          className="mt-4 flex min-h-[60px] w-full items-center justify-center rounded-2xl bg-[#F0B13B] text-lg font-extrabold text-[#102340] active:opacity-90 lg:w-auto lg:px-10">
           + Add agent
         </button>
       </header>
@@ -149,7 +149,7 @@ export function AdminScreen() {
       {error && <ErrorBox message={error} onRetry={reload} />}
 
       <Section title="Today" id="today">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Tile testId="tile-leads" href="/studio/leads" label="New leads" today={t.leads} week={w.leads} />
           <Tile testId="tile-interest" href="/studio/results" label="Interest taps" today={t.interest_taps} week={w.interest_taps} />
           <Tile testId="tile-chats" href="/studio/inbox?tab=buyers" label="Chat leads" today={t.chat_leads} week={w.chat_leads} />
@@ -178,7 +178,7 @@ export function AdminScreen() {
       </Section>
 
       <Section title="Health" id="health">
-        <ul className="space-y-2">{o.health.map((h) => <HealthItem key={h.key} row={h} />)}</ul>
+        <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{o.health.map((h) => <HealthItem key={h.key} row={h} />)}</ul>
       </Section>
 
       <Section title="Controls" id="controls">

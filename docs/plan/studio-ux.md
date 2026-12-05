@@ -24,8 +24,21 @@ changes keep to it. Studio is its own Next.js app since 2026-11-03 (`studio/`, A
 
 | Who | Bar | More |
 |---|---|---|
-| Agent | Home, Inbox, Leads, Listings | Results, Content, Buyer radar, My brand and website |
-| Owner | Home, Inbox, Content, Newsroom | SEO, Leads, Listings, Results, Buyer radar, Agents, Site, Admin, Press, My brand and website |
+| Agent | Home, Inbox, Leads, Listings | Lead board, Results, Content, Buyer radar, Area photos, My brand and website |
+| Owner | Home, Inbox, Leads, Content | Lead board, Newsroom, SEO, Listings, Results, Buyer radar, Agents, Site, Admin, Press, My brand and website |
+
+Leads took Newsroom's place on the owner's bar on 2026-12-05: following up buyers is the daily work (the 5 Dec review), and the
+newsroom runs by itself, its count shown on More. A tab row that does not fit fades at the edge it scrolls to, and the open tab is
+scrolled into view (`TabBar`, `useEdges`).
+
+## On a computer (2026-12-05)
+
+From 1024 px wide (`lg`) the bar gives way to a sidebar with every place and its count (`Sidebar` in `AppShell.tsx`), and each
+screen gets a width (`pageWidth`): lists that are read beside the open item at up to 1440 px (Inbox, Leads, the lead board),
+dashboards at up to 1024 px in columns (Home: who to call and the to-do on the left, setup and the week beside them; Admin's tiles
+in four, Health in two), every other screen still a narrow column until it is laid out for a computer. Inbox and Leads show the
+list on the left and the open conversation or lead beside it (`SplitView`, `inbox/layout.tsx`, `leads/layout.tsx`); a phone still
+shows one at a time.
 
 Counts: Inbox (conversations waiting for an answer), Leads (not contacted, or their reply unanswered), Content (posts to approve,
 owner), Newsroom (drafts to review, owner). More shows the sum of the counts inside it, and each row in the sheet shows its own.

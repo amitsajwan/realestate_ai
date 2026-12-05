@@ -4,7 +4,7 @@ import { ResultsCard } from '@/components/app/ResultsCard'
 import { LeadDetailView } from '@/components/app/LeadDetailView'
 import { ListingCard } from '@/components/app/ListingCard'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
-import LeadsPage from '@/app/studio/leads/page'
+import { LeadsList as LeadsPage } from '@/components/app/LeadsList'
 import { createFixtureApi } from '@/lib/app/fixtures'
 import type { AppApi, TodayResults } from '@/lib/app/types'
 

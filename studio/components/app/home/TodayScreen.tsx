@@ -310,13 +310,20 @@ export function TodayScreen() {
       <QuickActions siteUrl={siteUrl} onShared={onShared} />
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
       {called && <CallLog c={called} onDone={(logged) => { setCalled(null); if (logged) void reload() }} />}
-      <CallList calls={data.calls} onCall={setCalled} leadsAbove={!siteUrl} />
-      <TodoList rows={data.todo} />
-      {/* after the people waiting: a new agent has nobody to call yet, so for them it is at the top anyway */}
-      {brand && <SetupCard steps={steps} />}
-      <PhoneAppCard place="home" />
-      {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} />}
-      <WeeklyCard report={data.week} />
+      {/* a phone: one column in this order; a computer: who to call and the to-do on the left, the rest beside them (2026-12-05) */}
+      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
+        <div className="space-y-4">
+          <CallList calls={data.calls} onCall={setCalled} leadsAbove={!siteUrl} />
+          <TodoList rows={data.todo} />
+        </div>
+        <div className="space-y-4">
+          {/* after the people waiting: a new agent has nobody to call yet, so for them it is at the top anyway */}
+          {brand && <SetupCard steps={steps} />}
+          <PhoneAppCard place="home" />
+          {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} />}
+          <WeeklyCard report={data.week} />
+        </div>
+      </div>
     </div>
   )
 }

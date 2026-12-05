@@ -24,12 +24,42 @@ export interface TabDef {
   hideWhenEmpty?: boolean
 }
 
+/** Whether a sideways-scrolling row has more to the left or right: the fades that say "there is more" (2026-12-05: on a phone
+ *  Leads' "New", SEO's "Hot projects" and Newsroom's "Published" sat cut off at the edge with nothing saying the row scrolls). */
+export function useEdges<T extends HTMLElement>(deps: unknown[] = []) {
+  const ref = useRef<T>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+  const measure = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    setEdges({ left: el.scrollLeft > 4, right: el.scrollWidth - el.scrollLeft - el.clientWidth > 4 })
+  }, [])
+  useEffect(() => {
+    measure()
+    const el = ref.current
+    el?.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => { el?.removeEventListener('scroll', measure); window.removeEventListener('resize', measure) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measure, ...deps])
+  return { ref, edges }
+}
+
 export function TabBar({ tabs, value, onChange, label }: { tabs: TabDef[]; value: string; onChange: (key: string) => void; label: string }) {
   const shown = tabs.filter((t) => !(t.hideWhenEmpty && !t.count))
+  const { ref, edges } = useEdges<HTMLDivElement>([shown.length])
+  // the open tab is scrolled into view, so a tab picked from a link is never hidden past the edge
+  useEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [value, ref])
   return (
     // One line that scrolls sideways: a wrapped second row read as a different set of tabs on a phone (Content, Listings, 2026-11-19)
-    <div role="tablist" aria-label={label}
-      className="sticky top-0 z-10 -mx-4 mb-3 flex-nowrap gap-1 overflow-x-auto border-b border-gray-200 bg-gray-50/95 px-2 backdrop-blur [display:flex] [scrollbar-width:none]">
+    <div className="sticky top-0 z-10 -mx-4 mb-3">
+    {edges.left && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-gray-50 to-transparent" />}
+    {edges.right && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-gray-50 to-transparent" />}
+    <div ref={ref} role="tablist" aria-label={label}
+      className="flex-nowrap gap-1 overflow-x-auto border-b border-gray-200 bg-gray-50/95 px-2 backdrop-blur [display:flex] [scrollbar-width:none]">
       {shown.map((t) => {
         const on = t.key === value
         const badge = t.count == null ? null : (
@@ -46,6 +76,7 @@ export function TabBar({ tabs, value, onChange, label }: { tabs: TabDef[]; value
           </button>
         )
       })}
+    </div>
     </div>
   )
 }
