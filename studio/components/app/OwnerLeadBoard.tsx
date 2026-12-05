@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useState } from 'react'
+import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { PassBox } from '@/components/app/PassBox'
 import { ProjectLine } from '@/components/app/ProjectLine'
 import { STAGES } from '@/components/app/ui'
@@ -336,14 +337,19 @@ function Panel({ c, now, onChange, assignOpen = false }: { c: BoardCard; now: nu
   const [assign, setAssign] = useState(assignOpen)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // "Mark done" and removing a wrong call each say why, in a note (5 Dec 2026): `asking` is the one open
+  const [asking, setAsking] = useState<{ done: true } | { call: string } | null>(null)
   const r = c.request
   const contact = contactLine(c.contact)
 
-  async function done() {
+  async function save(note: string) {
+    if (!asking) return
     setBusy(true)
     setError(null)
     try {
-      await boardApi.done(c.ref)
+      if ('done' in asking) await boardApi.done(c.ref, note)
+      else await boardApi.removeCall(c.ref, asking.call, note)
+      setAsking(null)
       onChange()
     } catch (e) {
       setError(errorMessage(e))
@@ -378,9 +384,19 @@ function Panel({ c, now, onChange, assignOpen = false }: { c: BoardCard; now: nu
                   <span className={`mt-1 h-2.5 w-2.5 rounded-full ${DOT[h.who] ?? 'bg-gray-400'}`} />
                   {i < c.history!.length - 1 && <span className="w-0.5 flex-1 bg-gray-200" />}
                 </div>
-                <div className="pb-3">
+                <div className="min-w-0 flex-1 pb-3">
                   <p className="text-xs text-gray-500">{h.when} · {h.who_word}</p>
                   <p className="break-words text-sm text-gray-900">{h.what}</p>
+                  {h.call && !(asking && 'call' in asking && asking.call === h.at) && (
+                    <button type="button" onClick={() => { setError(null); setAsking({ call: h.at }) }}
+                      className="mt-1 min-h-[32px] text-xs font-semibold text-red-700 underline">Logged by mistake? Remove</button>
+                  )}
+                  {asking && 'call' in asking && asking.call === h.at && (
+                    <div className="mt-2">
+                      <NoteConfirm title="Remove this call: why is it wrong?" placeholder='e.g. "Nobody called, tapped by mistake"'
+                        saveLabel="Remove the call" busy={busy} error={error} onSave={save} onCancel={() => { setAsking(null); setError(null) }} />
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
@@ -399,13 +415,17 @@ function Panel({ c, now, onChange, assignOpen = false }: { c: BoardCard; now: nu
             {c.holder ? 'Pass to another agent' : 'Assign to agent'}
           </button>
           {r && (
-            <button type="button" disabled={busy} onClick={done}
+            <button type="button" disabled={busy} onClick={() => { setError(null); setAsking({ done: true }) }} aria-expanded={!!asking && 'done' in asking}
               className="min-h-[44px] flex-1 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900">
-              {busy ? 'Saving...' : 'Mark done'}
+              Mark done
             </button>
           )}
         </div>
-        {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+        {asking && 'done' in asking && (
+          <NoteConfirm title="Mark done: what was done?" placeholder='e.g. "Sent the price sheet on WhatsApp"' saveLabel="Mark done"
+            busy={busy} error={error} onSave={save} onCancel={() => { setAsking(null); setError(null) }} />
+        )}
+        {error && !asking && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
         {assign && c.lead_id && <PassBox leadId={c.lead_id} onPassed={() => onChange()} />}
       </div>
     </section>

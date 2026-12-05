@@ -162,7 +162,7 @@ async def test_next_action_rules_in_order():
     await svc.track_event(ev("call_click"), BROWSER)
     d = await svc.lead_detail("A1", lid)
     assert d["temperature"] == "hot" and d["next_action"]["type"] == "schedule_visit"
-    d = await svc.update_stage("A1", lid, StageUpdate(stage="site_visit"))
+    d = await svc.update_stage("A1", lid, StageUpdate(stage="site_visit", note="test note"))
     assert d["next_action"] == {"type": "follow_up", "reason": "Confirm the visit"}  # beats hot
     d = await svc.update_stage("A1", lid, StageUpdate(stage="lost"))
     assert d["next_action"]["type"] == "follow_up" and "lost" in d["next_action"]["reason"]
@@ -172,7 +172,7 @@ async def test_next_action_contacted_lead_not_called():
     svc, _, clock = await make()
     await svc.capture_inquiry(inquiry(listing_id=None))
     lid = await lead_id(svc)
-    await svc.update_stage("A1", lid, StageUpdate(stage="contacted"))
+    await svc.update_stage("A1", lid, StageUpdate(stage="contacted", note="test note"))
     clock.advance(hours=30)
     assert (await svc.lead_detail("A1", lid))["next_action"]["type"] == "follow_up"
 
@@ -184,7 +184,7 @@ async def test_contacted_sets_due_in_two_days_and_overdue_later():
     await svc.capture_inquiry(inquiry())
     lid = await lead_id(svc)
     assert (await svc.lead_detail("A1", lid))["follow_up"] == {"due_at": None, "overdue": False}
-    d = await svc.update_stage("A1", lid, StageUpdate(stage="contacted"))
+    d = await svc.update_stage("A1", lid, StageUpdate(stage="contacted", note="test note"))
     assert d["follow_up"] == {"due_at": clock() + timedelta(days=2), "overdue": False}
     clock.advance(days=2, minutes=1)
     assert (await svc.lead_detail("A1", lid))["follow_up"]["overdue"] is True
@@ -199,7 +199,7 @@ async def test_explicit_follow_up_at_wins_and_can_be_set_without_stage():
     await svc.capture_inquiry(inquiry())
     lid = await lead_id(svc)
     when = clock() + timedelta(days=5)
-    d = await svc.update_stage("A1", lid, StageUpdate(stage="contacted", follow_up_at=when))
+    d = await svc.update_stage("A1", lid, StageUpdate(stage="contacted", follow_up_at=when, note="test note"))
     assert d["follow_up"]["due_at"] == when
     when2 = clock() + timedelta(days=1)
     d = await svc.update_stage("A1", lid, StageUpdate(follow_up_at=when2))
@@ -296,9 +296,9 @@ async def _today_fixture():
     await svc.capture_inquiry(inquiry(agent_slug="priya", name="Other", phone="9123456783", anon_id="anon-visitor-5",
                                       listing_id="L7"))
     ids = {l["name"]: l["id"] for l in await svc.list_leads("A1")}
-    await svc.update_stage("A1", ids["Sita Rao"], StageUpdate(stage="contacted", follow_up_at=clock() + timedelta(hours=3)))
-    await svc.update_stage("A1", ids["Ravi Nair"], StageUpdate(stage="contacted", follow_up_at=clock() + timedelta(days=1)))
-    await svc.update_stage("A1", ids["Meena Iyer"], StageUpdate(stage="site_visit"))
+    await svc.update_stage("A1", ids["Sita Rao"], StageUpdate(stage="contacted", follow_up_at=clock() + timedelta(hours=3), note="test note"))
+    await svc.update_stage("A1", ids["Ravi Nair"], StageUpdate(stage="contacted", follow_up_at=clock() + timedelta(days=1), note="test note"))
+    await svc.update_stage("A1", ids["Meena Iyer"], StageUpdate(stage="site_visit", note="test note"))
     return svc, db, clock, ids
 
 
@@ -343,13 +343,13 @@ async def test_today_caps_and_hot_ordering():
     scores = [h["score"] for h in t["hot_buyers"]]
     assert scores == sorted(scores, reverse=True) and t["hot_buyers"][0]["name"] == "Buyer 6"
     for l in await svc.list_leads("A1"):
-        await svc.update_stage("A1", l["id"], StageUpdate(stage="contacted", follow_up_at=clock() - timedelta(hours=1)))
+        await svc.update_stage("A1", l["id"], StageUpdate(stage="contacted", follow_up_at=clock() - timedelta(hours=1), note="test note"))
     t = await svc.today("A1")
     assert len(t["follow_ups"]) == 7 and t["counts"]["follow_ups_due"] == 7
     for n in range(7, 13):
         await svc.capture_inquiry(inquiry(name=f"Extra {n}", phone=f"91234567{n:02d}", anon_id=f"anon-visitor-{n}"))
     for l in await svc.list_leads("A1"):
-        await svc.update_stage("A1", l["id"], StageUpdate(stage="contacted", follow_up_at=clock() - timedelta(hours=1)))
+        await svc.update_stage("A1", l["id"], StageUpdate(stage="contacted", follow_up_at=clock() - timedelta(hours=1), note="test note"))
     t = await svc.today("A1")
     assert len(t["follow_ups"]) == 10 and t["counts"]["follow_ups_due"] == 13
 

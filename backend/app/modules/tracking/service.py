@@ -442,14 +442,16 @@ class TrackingService:
         upd = {"$set": changes}
         push = {}
         # who logged it: the signed-in Studio account (5 Dec 2026: a call note stored only its outcome and time, so nobody could
-        # tell who made the call once a lead had been passed on)
-        if u.note:
-            push["notes"] = {"text": u.note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": agent_id}
+        # tell who made the call once a lead had been passed on). Every status change and call carries its note (schemas.StageUpdate
+        # asks for one); Won and Lost without one get it from their outcome.
+        note = (u.note or "").strip() or (_outcome_note(u.stage, u.outcome) if u.stage in ("won", "lost") else "")
+        if note:
+            push["notes"] = {"text": note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": agent_id}
         if u.call:
-            push["calls"] = {"outcome": u.call, "ts": now, "by": agent_id}
+            push["calls"] = {"outcome": u.call, "ts": now, "by": agent_id, "note": note or None}
         if changes.get("stage") and changes["stage"] != contact["stage"]:
             push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": agent_id,
-                                     "why": "call logged" if u.call and not u.stage else None}
+                                     "why": "call logged" if u.call and not u.stage else None, "note": note or None}
         if push:
             upd["$push"] = push
         await self.contacts.update_one({"_id": contact_id, "agent_id": agent_id}, upd)
@@ -484,3 +486,16 @@ class TrackingService:
     async def listing_activity(self, agent_id: str, listing_id: str, limit: int = 50) -> dict:
         from .activity import build_activity
         return await build_activity(self, agent_id, listing_id, limit)
+
+
+_LOST_WORDS = {"price": "the price", "bought_elsewhere": "bought elsewhere", "not_responding": "not responding",
+               "changed_mind": "changed their mind", "other": "another reason"}
+
+
+def _outcome_note(stage: Optional[str], outcome) -> str:
+    """The note a Won or Lost writes when the person gave none: what the sheet said."""
+    if stage == "won":
+        price = getattr(outcome, "deal_price_inr", None) if outcome else None
+        return f"Marked won{f', deal at Rs {price:,}' if price else ''}"
+    reason = getattr(outcome, "lost_reason", None) if outcome else None
+    return f"Marked lost{f': {_LOST_WORDS.get(reason, reason)}' if reason else ''}"

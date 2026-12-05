@@ -3,6 +3,7 @@ import Link from 'next/link'
 import React from 'react'
 import { useIsOwner } from '@/components/app/agents/useIsOwner'
 import { countWaitingPosts } from '@/components/app/AppShell'
+import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { PhoneAppCard } from '@/components/app/PhoneApp'
 import { ReraReminder, reraDue } from '@/components/app/ReraReminder'
 import { ErrorBox, Spinner } from '@/components/app/ui'
@@ -201,16 +202,18 @@ function CallList({ calls, onCall, leadsAbove = false }: { calls: CallItem[]; on
 
 /**
  * After Call on a row, coming back to the app asks how it went: the same log as on the lead (answered moves a new lead to
- * contacted; no answer sets a follow-up for tomorrow), so the call list is right without opening each lead.
+ * contacted; no answer sets a follow-up for tomorrow), so the call list is right without opening each lead. The answer is saved
+ * only with a note (5 Dec 2026: a "No answer" tapped on coming back, with no call made, read as "Person called").
  */
 function CallLog({ c, onDone }: { c: CallItem; onDone: (logged: boolean) => void }) {
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
-  const log = async (call: 'answered' | 'no_answer') => {
+  const [picked, setPicked] = React.useState<'answered' | 'no_answer' | null>(null)
+  const log = async (call: 'answered' | 'no_answer', note: string) => {
     setBusy(true)
     setError(null)
     try {
-      await api.updateLead(c.id, { call })
+      await api.updateLead(c.id, { call, note })
       onDone(true)
     } catch (e) {
       setError(errorMessage(e))
@@ -220,13 +223,24 @@ function CallLog({ c, onDone }: { c: CallItem; onDone: (logged: boolean) => void
   return (
     <section aria-label="Log the call" aria-live="polite" className="space-y-2 rounded-2xl border-2 border-[#0f2340] bg-white p-4">
       <p className="font-bold text-gray-900">Called {c.name.split(' ')[0]}? How did it go?</p>
+      {picked ? (
+        <NoteConfirm
+          title={picked === 'answered' ? 'They picked up: what did they say?' : 'No answer: what happened?'}
+          placeholder={picked === 'answered' ? 'e.g. "Wants a 2 BHK, visit on Sunday"' : 'e.g. "Rang twice, switched off"'}
+          busy={busy}
+          error={error}
+          onSave={(note) => log(picked, note)}
+          onCancel={() => { setPicked(null); setError(null) }}
+        />
+      ) : (
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={() => log('answered')}
+        <button type="button" disabled={busy} onClick={() => setPicked('answered')}
           className="min-h-[48px] rounded-xl bg-[#0f2340] font-semibold text-white disabled:bg-gray-300">Answered</button>
-        <button type="button" disabled={busy} onClick={() => log('no_answer')}
+        <button type="button" disabled={busy} onClick={() => setPicked('no_answer')}
           className="min-h-[48px] rounded-xl border border-gray-300 bg-white font-semibold text-[#0f2340] disabled:text-gray-400">No answer</button>
       </div>
-      {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+      )}
+      {error && !picked && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
       <div className="items-center justify-between [display:flex]">
         <Link href={`/studio/leads/${c.id}`} className="min-h-[44px] items-center text-sm font-semibold text-[#0f2340] underline [display:flex]">Add a note on the lead</Link>
         <button type="button" onClick={() => onDone(false)} className="min-h-[44px] px-2 text-sm font-semibold text-gray-600">Not now</button>

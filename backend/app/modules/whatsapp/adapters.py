@@ -482,6 +482,25 @@ async def record_checkin(db, contact_id: str, answer: str, now: datetime) -> Opt
     return {**doc, **changes}
 
 
+async def record_agent_report(db, contact_id: str, answer: str, agent_id: Optional[str], note: str, now: datetime) -> Optional[dict]:
+    """The agent's answer to the report on a lead we passed them (whatsapp/agentreport.py): kept as `agent_report`, a call (picked up
+    unless 'no_answer') and a note, all by that agent; a New lead they spoke to becomes Contacted. Returns the lead, or None."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": contact_id})
+    if not doc:
+        return None
+    outcome = "no_answer" if answer == "no_answer" else "answered"
+    sets = {"agent_report": {"answer": answer, "at": now, "by": agent_id, "via": "whatsapp"}, "last_activity_at": now}
+    push = {"calls": {"outcome": outcome, "ts": now, "by": agent_id, "note": note, "via": "whatsapp_report"},
+            "notes": {"text": note, "ts": now, "stage": doc.get("stage") or "new", "by": agent_id}}
+    if outcome == "answered" and (doc.get("stage") or "new") == "new":
+        sets.update(stage="contacted", contacted_at=now)
+        push["stage_changes"] = {"from": "new", "to": "contacted", "at": now, "by": agent_id, "why": "agent reported on WhatsApp", "note": note}
+        push["notes"]["stage"] = "contacted"
+    await contacts.update_one({"_id": contact_id}, {"$set": sets, "$push": push})
+    return {**doc, **sets}
+
+
 async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
     """A follow-up the bot left for a person on the lead: due now, with a note saying what for. A site visit also keeps what they
     asked (`visit_request`: their words for the day and time, and the project)."""

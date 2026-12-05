@@ -89,6 +89,7 @@ test('only a call or a person message counts as reaching the buyer', () => {
   expect(reachedLine({ by: 'auto', at: at(18) }, NOW)).toEqual({ text: 'Only automatic messages so far, no person yet', tone: 'bad' })
   expect(reachedLine({ by: null, at: null }, NOW)?.text).toBe('Nobody has reached them yet')
   expect(reachedLine({ by: 'call', at: at(2) }, NOW)).toEqual({ text: 'A person called 2 h ago', tone: 'ok' })
+  expect(reachedLine({ by: 'tried', at: at(23) }, NOW)).toEqual({ text: 'Tried calling 23 h ago, nobody picked up', tone: 'bad' })
 })
 
 test('the need line is the area or project with the BHK', () => {

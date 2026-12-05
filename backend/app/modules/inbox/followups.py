@@ -28,6 +28,11 @@ Every INTERVAL_S:
      gets the approved check-in template from our number (InboxService.checkin; its buttons are answered in whatsapp/checkin.py:
      'nobody called' alerts the owner and the agent at once). Tried once per lead (`checkin_at`, `checkin_status`). Until Meta
      approves the template a send fails with NOT_APPROVED: the lead is left for later and no send is tried for NOT_APPROVED_WAIT.
+  5a. Agent report (always on; owner 5 Dec 2026: 53 leads passed to House Deal and not one word back). A lead the owner passed
+     REPORT_ASK_AFTER to REPORT_ASK_UNTIL ago whose agent has not reported (promises.agent_reported) gets the approved report template
+     at the agent's WhatsApp (InboxService.ask_agent_report; its buttons are answered in whatsapp/agentreport.py), in the day
+     (REPORT_HOURS, IST). Asked once per pass (`report_ask_at`, `report_ask_status`); a lead not reported a day after its pass is
+     back on the owner's Act now either way (promises.open_request). Until Meta approves the template the sends wait as check-ins do.
   5b. Buyers waiting for a person (always on; inbox/waiting.py, 5 Dec 2026 review): a WhatsApp chat handed to a person, or with
      a message nobody answered, alerts its agent in Studio and on WhatsApp within minutes, escalates to the owner after 2 hours
      (the lead becomes due now) and is on the owner's morning list until a person writes in it.
@@ -50,7 +55,7 @@ from app.modules.tracking import contact as contactmod
 from app.modules.tracking.due import followup_due
 from app.platform.heartbeats import heartbeat
 
-from . import handover, waiting
+from . import handover, promises, waiting
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +76,11 @@ CHECKINS_PER_CYCLE = 20
 NOT_APPROVED = "132001"                 # Meta: the template does not exist (yet) in that language: it is still under review
 NOT_APPROVED_WAIT = timedelta(hours=1)
 _not_approved_until: Optional[datetime] = None
+REPORT_ASK_AFTER = timedelta(hours=4)   # time to call first
+REPORT_ASK_UNTIL = timedelta(days=3)    # an older pass is not asked about out of the blue
+REPORT_HOURS = (10, 20)                 # IST hours the agent is asked in
+REPORTS_PER_CYCLE = 10
+_report_not_approved_until: Optional[datetime] = None
 BRIEFS_PER_CYCLE = 6
 BRIEF_BUDGET = timedelta(minutes=2)     # no new brief is started after this much of a cycle: each one may take 90 s
 
@@ -222,6 +232,38 @@ async def checkins(db, inbox, owner: str, now: datetime) -> int:
     return sent
 
 
+async def agent_reports(db, inbox, owner: str, now: datetime) -> int:
+    """Ask each agent, once per pass, whether they reached the buyer the owner passed them. Returns how many asks went out."""
+    global _report_not_approved_until
+    if _report_not_approved_until and now < _report_not_approved_until:
+        return 0
+    if not REPORT_HOURS[0] <= (now + timedelta(hours=5, minutes=30)).hour < REPORT_HOURS[1]:
+        return 0
+    leads = await db.get_collection("contacts").find({
+        "passed_by": owner, "agent_id": {"$ne": owner}, "stage": {"$nin": ["won", "lost"]},
+        "passed_at": {"$gte": now - REPORT_ASK_UNTIL, "$lte": now - REPORT_ASK_AFTER}, "report_ask_at": {"$exists": False}}).to_list(MAX_LEADS)
+    leads = [c for c in leads if not promises.agent_reported(c)]
+    sent = 0
+    for c in sorted(leads, key=lambda c: c["passed_at"])[:REPORTS_PER_CYCLE]:
+        await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"report_ask_at": now}})
+        try:
+            r = await inbox.ask_agent_report(c)
+        except Exception as e:   # WhatsApp not connected, or a store error: kept on the lead, not retried
+            log.warning("agent report ask not sent for %s: %s", c["_id"], e)
+            await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"report_ask_status": "failed", "report_ask_error": str(e)[:200]}})
+            continue
+        if r["status"] == "failed" and NOT_APPROVED in str(r.get("why")):   # still under Meta's review: this lead and the rest wait
+            await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$unset": {"report_ask_at": ""}})
+            if r.get("record"):
+                await db.get_collection("whatsapp_messages").delete_one({"_id": r["record"]})   # not a message anyone got
+            _report_not_approved_until = now + NOT_APPROVED_WAIT
+            log.info("agent reports wait: the report template is not approved yet")
+            return sent
+        await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"report_ask_status": r["status"], "report_ask_error": r.get("why")}})
+        sent += r["status"] in ("sent", "dry_run")
+    return sent
+
+
 SITE_KIND = "agent_site_enquiry"
 
 
@@ -349,6 +391,9 @@ async def cycle(db, now: datetime) -> None:
         n = await checkins(db, inbox, owner, now)
         if n:
             log.info("lead follow-ups: %d week check-ins sent", n)
+        n = await agent_reports(db, inbox, owner, now)
+        if n:
+            log.info("lead follow-ups: %d agents asked whether they reached the buyer", n)
         w = await waiting.run(db, inbox, owner, now)
         if any(w.values()):
             log.info("lead follow-ups: buyers waiting for a person %s", w)

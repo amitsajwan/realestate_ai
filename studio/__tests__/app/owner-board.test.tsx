@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { OwnerLeadBoard } from '@/components/app/OwnerLeadBoard'
-import { reachedShort, type BoardCard } from '@/lib/app/leadBoard'
+import { boardApi, reachedShort, type BoardCard } from '@/lib/app/leadBoard'
 
 jest.mock('@/components/app/PassBox', () => ({ PassBox: () => null }))
+jest.mock('@/lib/app/leadBoard', () => {
+  const real = jest.requireActual('@/lib/app/leadBoard')
+  return { ...real, boardApi: { ...real.boardApi, done: jest.fn(async () => ({ ok: true })), removeCall: jest.fn(async () => ({ ok: true, stage: 'new' })) } }
+})
 
 const NOW = Date.now()
 const at = (h: number) => new Date(NOW - h * 3600_000).toISOString()
@@ -42,6 +46,8 @@ test('the table says in a few words whether a person reached them', () => {
   expect(reachedShort({ by: 'auto', at: at(2) }, NOW)?.text).toBe('Only automatic so far')
   expect(reachedShort({ by: null, at: null }, NOW)?.text).toBe('Nobody yet')
   expect(reachedShort({ by: 'call', at: at(2) }, NOW)?.text).toBe('Person called 2 h ago')
+  // a call nobody picked up is a try (5 Dec 2026: "Person called" stood on a buyer who had spoken to no one)
+  expect(reachedShort({ by: 'tried', at: at(23) }, NOW)).toEqual({ text: 'Tried calling 23 h ago, no answer', tone: 'bad' })
 })
 
 test('Act now and Waiting on us keep to the date range; All time shows the older ones', () => {
@@ -54,4 +60,30 @@ test('Act now and Waiting on us keep to the date range; All time shows the older
   fireEvent.click(screen.getByRole('button', { name: 'All time' }))
   expect(rows()[0]).toContain('Mundhwa')
   expect(screen.getByText(/Waiting on us · all time/).nextSibling).toHaveTextContent('4')
+})
+
+
+test('Mark done and removing a wrong call each ask for a note before anything is saved', async () => {
+  const callAt = at(23)
+  const c = { ...card('m', 20, 24, 'hot', ['Wagholi']), status: 'contacted', reached: { by: 'tried', at: callAt },
+    history: [{ at: callAt, when: '4 Dec, 5:52 pm', who: 'call', who_word: 'Call', what: 'Called them, no answer (logged by you)', call: true }] } as unknown as BoardCard
+  const onChange = jest.fn()
+  render(<OwnerLeadBoard items={[c]} onChange={onChange} />)
+  const panel = screen.getByRole('complementary', { name: 'Selected lead' })
+  expect(within(panel).getByText('Tried calling 23 h ago, nobody picked up')).toBeInTheDocument()
+
+  fireEvent.click(within(panel).getByRole('button', { name: 'Logged by mistake? Remove' }))
+  const why = within(panel).getByRole('form', { name: /Remove this call/ })
+  expect(within(why).getByRole('button', { name: 'Remove the call' })).toBeDisabled()
+  fireEvent.change(within(why).getByRole('textbox', { name: 'Note' }), { target: { value: 'Nobody called, tapped by mistake' } })
+  fireEvent.click(within(why).getByRole('button', { name: 'Remove the call' }))
+  await waitFor(() => expect(boardApi.removeCall).toHaveBeenCalledWith('m', callAt, 'Nobody called, tapped by mistake'))
+  await waitFor(() => expect(onChange).toHaveBeenCalled())
+
+  fireEvent.click(within(panel).getByRole('button', { name: 'Mark done' }))
+  expect(boardApi.done).not.toHaveBeenCalled()
+  const done = within(panel).getByRole('form', { name: /Mark done/ })
+  fireEvent.change(within(done).getByRole('textbox', { name: 'Note' }), { target: { value: 'Sent the price sheet' } })
+  fireEvent.click(within(done).getByRole('button', { name: 'Mark done' }))
+  await waitFor(() => expect(boardApi.done).toHaveBeenCalledWith('m', 'Sent the price sheet'))
 })

@@ -51,10 +51,15 @@ describe('LeadDetailView', () => {
     expect(screen.getByTestId('followup-line')).toHaveTextContent('No follow-up set')
   })
 
-  it('primary next action schedules a site visit via PATCH stage', async () => {
+  it('primary next action schedules a site visit via PATCH stage, saved with its note', async () => {
     render(<LeadDetailView id="c1" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Schedule a site visit' }))
-    await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { stage: 'site_visit' }))
+    const form = screen.getByRole('form', { name: /Move to Site visit/ })
+    expect(within(form).getByRole('button', { name: 'Save' })).toBeDisabled()   // nothing changes on one tap
+    expect(spy.updateLead).not.toHaveBeenCalled()
+    fireEvent.change(within(form).getByRole('textbox', { name: 'Note' }), { target: { value: 'Visit booked for Sunday' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { stage: 'site_visit', note: 'Visit booked for Sunday' }))
     expect(await screen.findByRole('button', { name: 'Site visit', pressed: true })).toBeInTheDocument()
   })
 

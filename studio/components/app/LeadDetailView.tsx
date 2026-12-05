@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 import { BuyerBrief } from '@/components/app/BuyerBrief'
 import { LeadConversations } from '@/components/app/LeadConversations'
+import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { Trail } from '@/components/app/LiveNow'
 import { PassBox } from '@/components/app/PassBox'
 import { useIsOwner } from '@/components/app/agents/useIsOwner'
@@ -99,6 +100,8 @@ export function LeadDetailView({ id }: { id: string }) {
   const [showDraft, setShowDraft] = useState(false)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [suggest, setSuggest] = useState<NonNullable<LeadDetail['suggest_listing_status']> | null>(null)
+  // a call or a status waiting for its note: nothing changes on one tap (5 Dec 2026)
+  const [pending, setPending] = useState<{ call: 'answered' | 'no_answer' } | { stage: Stage } | null>(null)
   const router = useRouter()
   const owner = useIsOwner()
 
@@ -123,7 +126,12 @@ export function LeadDetailView({ id }: { id: string }) {
       setBusy(false)
     }
   }
-  const update = (stage: Stage) => patch({ stage })
+  const update = (stage: Stage) => { setErr(null); setPending({ stage }) }
+  async function savePending(text: string) {
+    if (!pending) return
+    const done = await patch({ ...pending, note: text })
+    if (done) setPending(null)
+  }
   // A note alone never touches the stage (and so never touches a stored deal outcome).
   const addNote = () => patch({ note: note.trim() }, true)
 
@@ -224,10 +232,21 @@ export function LeadDetailView({ id }: { id: string }) {
       <section aria-label="Log the call" className="space-y-1">
         <p className="text-sm font-semibold text-gray-800">Called them? Log it</p>
         <div className="grid grid-cols-2 gap-3">
-          <Btn variant="secondary" disabled={busy} onClick={() => patch({ call: 'answered' })}>Answered</Btn>
-          <Btn variant="secondary" disabled={busy} onClick={() => patch({ call: 'no_answer' })}>No answer</Btn>
+          <Btn variant="secondary" disabled={busy} onClick={() => { setErr(null); setPending({ call: 'answered' }) }}>Answered</Btn>
+          <Btn variant="secondary" disabled={busy} onClick={() => { setErr(null); setPending({ call: 'no_answer' }) }}>No answer</Btn>
         </div>
-        <p className="text-xs text-gray-500">No answer sets a follow-up for tomorrow.</p>
+        {pending && 'call' in pending ? (
+          <NoteConfirm
+            title={pending.call === 'answered' ? 'They picked up: what did they say?' : 'No answer: what happened?'}
+            placeholder={pending.call === 'answered' ? 'e.g. "Wants a 2 BHK, visit on Sunday"' : 'e.g. "Rang twice, switched off"'}
+            busy={busy}
+            error={err}
+            onSave={savePending}
+            onCancel={() => { setPending(null); setErr(null) }}
+          />
+        ) : (
+          <p className="text-xs text-gray-500">No answer sets a follow-up for tomorrow. Each call is saved with a note.</p>
+        )}
       </section>
 
       {lead.message && <p className="rounded-xl bg-white p-3 text-gray-800">“{lead.message}”</p>}
@@ -257,6 +276,18 @@ export function LeadDetailView({ id }: { id: string }) {
             </button>
           ))}
         </div>
+        {pending && 'stage' in pending && (
+          <div className="mt-2">
+            <NoteConfirm
+              title={`Move to ${STAGES.find((x) => x.key === pending.stage)?.label ?? pending.stage}: why?`}
+              placeholder='e.g. "Spoke to them, visit booked for Sunday"'
+              busy={busy}
+              error={err}
+              onSave={savePending}
+              onCancel={() => { setPending(null); setErr(null) }}
+            />
+          </div>
+        )}
       </section>
 
       <FollowUpDue followUp={lead.follow_up} busy={busy} onSet={(iso) => patch({ follow_up_at: iso })} />
@@ -300,7 +331,7 @@ export function LeadDetailView({ id }: { id: string }) {
         <textarea aria-label={t('addNote')} className={`${inputCls} min-h-[80px] py-3`} placeholder={t('notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
         <Btn variant="secondary" disabled={busy || !note.trim()} onClick={addNote}>{t('save')}</Btn>
       </section>
-      {err && !sheet && !suggest && <div className="sticky z-10" style={ABOVE_TAB_BAR}><ErrorBox message={err} /></div>}
+      {err && !sheet && !suggest && !pending && <div className="sticky z-10" style={ABOVE_TAB_BAR}><ErrorBox message={err} /></div>}
 
       {lead.notes.length > 0 && (
         <section>

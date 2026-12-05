@@ -102,12 +102,13 @@ export interface BoardCard {
   project_url?: string | null
   project_name?: string | null
   project_price?: ProjectPrice | null
-  /** Owner only: whether a PERSON reached them: a logged call or a message a person wrote. auto = only automatic messages. */
-  reached?: { by: 'call' | 'message' | 'auto' | null; at: string | null }
+  /** Owner only: whether a PERSON reached them: a call they picked up or a message a person wrote. tried = calls, none picked
+   * up (a try, not reached); auto = only automatic messages. */
+  reached?: { by: 'call' | 'message' | 'tried' | 'auto' | null; at: string | null }
 }
 
 export type LeadStage = 'act' | 'contact' | 'agent' | 'open' | 'closed'
-export type RequestKind = 'floor_plans' | 'price_sheet' | 'brochure' | 'visit' | 'callback' | 'reply'
+export type RequestKind = 'floor_plans' | 'price_sheet' | 'brochure' | 'visit' | 'callback' | 'reply' | 'report'
 
 export interface OwnerRequest {
   kind: RequestKind
@@ -128,6 +129,8 @@ export interface HistoryStep {
   who: 'buyer' | 'bot' | 'team' | 'auto' | 'site' | 'call'
   who_word: string
   what: string
+  /** A logged call: the owner can remove it when it was logged by mistake (its `at` names it). */
+  call?: boolean
 }
 
 export interface BoardTotals {
@@ -211,7 +214,11 @@ export const boardApi = {
   /** Owner: the agents to send the board to. */
   agents: async (): Promise<BoardAgent[]> => (await call<{ items: BoardAgent[] }>('/agents')).items ?? [],
   /** Owner: what the buyer waited for is done; off Act now until they ask again. */
-  done: (ref: string) => call<{ ok: boolean }>(`/${encodeURIComponent(ref)}/done`, { method: 'POST' }),
+  /** What was done, in a note (required). */
+  done: (ref: string, note: string) => call<{ ok: boolean }>(`/${encodeURIComponent(ref)}/done`, { method: 'POST', json: { note } }),
+  /** The owner takes out a call logged by mistake; a lead it made Contacted goes back. */
+  removeCall: (ref: string, at: string, note: string) =>
+    call<{ ok: boolean; stage: Stage }>(`/${encodeURIComponent(ref)}/remove-call`, { method: 'POST', json: { at, note } }),
   give: (ref: string, agentId: string) => call<PassResult>(`/${encodeURIComponent(ref)}/give`, { method: 'POST', json: { agent_id: agentId } }),
 }
 
@@ -362,6 +369,7 @@ export function reachedLine(r: BoardCard['reached'], now: number = Date.now()): 
   if (!r) return null
   if (r.by === 'call') return { text: `A person called ${waitedText(r.at!, now)} ago`, tone: 'ok' }
   if (r.by === 'message') return { text: `A person messaged ${waitedText(r.at!, now)} ago`, tone: 'ok' }
+  if (r.by === 'tried') return { text: `Tried calling ${waitedText(r.at!, now)} ago, nobody picked up`, tone: 'bad' }
   if (r.by === 'auto') return { text: 'Only automatic messages so far, no person yet', tone: 'bad' }
   return { text: 'Nobody has reached them yet', tone: 'bad' }
 }
@@ -371,5 +379,6 @@ export function reachedShort(r: BoardCard['reached'], now: number = Date.now()):
   if (!r) return null
   if (r.by === 'call') return { text: `Person called ${waitedText(r.at!, now)} ago`, tone: 'ok' }
   if (r.by === 'message') return { text: `Person wrote ${waitedText(r.at!, now)} ago`, tone: 'ok' }
+  if (r.by === 'tried') return { text: `Tried calling ${waitedText(r.at!, now)} ago, no answer`, tone: 'bad' }
   return { text: r.by === 'auto' ? 'Only automatic so far' : 'Nobody yet', tone: 'bad' }
 }

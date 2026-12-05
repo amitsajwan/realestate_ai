@@ -28,6 +28,7 @@ from urllib.parse import quote
 from app.core import brand
 from app.modules.areastats import pages as project_pages
 from app.modules.listings import freshness_of
+from app.modules.whatsapp import agentreport as wa_report
 from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
 from app.platform.text import greeting_name, money
@@ -451,6 +452,33 @@ class InboxService:
         await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": {
             "messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead["_id"], "template_sent_at": now, "checkin_sent_at": now, "updated_at": now}})
         return {"status": rec["status"], "why": None}
+
+    # ---- the agent's report on a lead we passed (whatsapp/agentreport.py; sent by followups.agent_reports) ---------------
+    async def ask_agent_report(self, lead: dict) -> dict:
+        """The report template, from our number to the WhatsApp the pass card went to: did they reach the buyer? {status: sent |
+        dry_run | failed | skipped, why, record}. The template's record carries the lead and the agent, so a tap on its buttons is
+        recorded as their report (whatsapp/service.py)."""
+        if self.whatsapp is None or not self.whatsapp.cfg.phone_number_id:
+            raise InboxError("WhatsApp is not connected", 503)
+        try:
+            prof = await self._live_agent(lead.get("agent_id"))
+        except InboxError as e:
+            return {"status": "skipped", "why": str(e), "record": None}
+        digits = _lead_digits(prof)
+        if not digits:
+            return {"status": "skipped", "why": "the agent has no Indian mobile", "record": None}
+        project = await self.project_of(lead)
+        about = (re.sub(r"\s+", " ", f"{project['name']}{', ' + project['area'] if project.get('area') else ''}").strip()[:100] if project
+                 else asked_params(lead, {})[1])
+        passed = lead.get("passed_at") or self.now()
+        params = [_day_month(passed + timedelta(hours=5, minutes=30)), _first_name(lead), about]
+        conv = {"wa_id": digits, "phone_number_id": str(self.whatsapp.cfg.phone_number_id), "agent_id": str(prof["agent_id"])}
+        rec = await self.whatsapp.send_template(conv, wa_report.TEMPLATE, "en", params, wa_report.BODY.format(*params), self.now())
+        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {
+            "sent_by": "auto", "report_lead": lead["_id"], "report_agent": str(prof["agent_id"]), "report_agent_name": self._agent_name(prof)}})
+        if rec["status"] not in ("sent", "dry_run"):
+            return {"status": "failed", "why": rec.get("error") or rec["status"], "record": rec["_id"]}
+        return {"status": rec["status"], "why": None, "record": rec["_id"]}
 
     # ---- a lead's conversations (the lead page shows them) -----------------------------------------------------------
     async def for_lead(self, agent_id: str, lead_id: str) -> List[dict]:

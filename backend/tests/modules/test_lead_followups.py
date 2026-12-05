@@ -350,3 +350,43 @@ async def test_a_call_back_no_verified_agent_covers_stays_with_the_owner_due_now
     assert "Ravet" in told[0][2]
     await followups.auto_callbacks(db, inbox, "A", NOW + timedelta(minutes=5), notify=notify)
     assert len(told) == 1
+
+
+# ---- the agent's report on a lead we passed (owner 5 Dec 2026: 53 passed to House Deal, not one word back) ---------------------
+async def _agent(db):
+    await db.get_collection("agent_public_profiles").insert_one({"agent_id": "HD", "slug": "house-deal", "phone": "+919921993099",
+                                                                 "branding_data": {"business_name": "House Deal", "office_phone": "+91 74472 12121"}})
+
+
+async def test_the_agent_is_asked_once_per_pass_in_the_day_whether_they_reached_the_buyer(monkeypatch):
+    monkeypatch.setattr(followups, "_report_not_approved_until", None)
+    day = datetime(2026, 12, 5, 6, 0)   # 11:30 am IST
+    passed = dict(agent_id="HD", passed_by="A", stage="new")
+    db = await setup(lead("nikhil", passed_at=day - timedelta(hours=5), **passed),
+                     lead("fresh", phone="+919000000001", passed_at=day - timedelta(hours=1), **passed),
+                     lead("told", phone="+919000000002", passed_at=day - timedelta(hours=5), agent_report={"answer": "spoke"}, **passed),
+                     lead("old", phone="+919000000003", passed_at=day - timedelta(days=5), **passed),
+                     lead("ours", phone="+919000000004", passed_at=day - timedelta(hours=5), agent_id="A", passed_by="A"))
+    await _agent(db)
+    wa = FakeWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: day)
+    assert await followups.agent_reports(db, inbox, "A", day - timedelta(hours=4)) == 0   # 7:30 am IST: not in the day
+    assert await followups.agent_reports(db, inbox, "A", day) == 1
+    assert wa.sent == ["917447212121"]   # the office WhatsApp the pass card went to
+    record = await db.get_collection("whatsapp_messages").find_one({"report_lead": "nikhil"})
+    assert record["report_agent"] == "HD" and record["report_agent_name"] == "House Deal"
+    assert (await db.get_collection("contacts").find_one({"_id": "nikhil"}))["report_ask_status"] == "sent"
+    assert await followups.agent_reports(db, inbox, "A", day + timedelta(hours=1)) == 0   # once per pass
+
+
+async def test_the_agent_report_waits_while_meta_reviews_the_template(monkeypatch):
+    monkeypatch.setattr(followups, "_report_not_approved_until", None)
+    day = datetime(2026, 12, 5, 6, 0)
+    db = await setup(lead("nikhil", agent_id="HD", passed_by="A", passed_at=day - timedelta(hours=5)))
+    await _agent(db)
+    wa = NotApprovedWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: day)
+    assert await followups.agent_reports(db, inbox, "A", day) == 0
+    assert "report_ask_at" not in await db.get_collection("contacts").find_one({"_id": "nikhil"})
+    await followups.agent_reports(db, inbox, "A", day + timedelta(minutes=10))
+    assert wa.tries == 1   # waits an hour before trying again

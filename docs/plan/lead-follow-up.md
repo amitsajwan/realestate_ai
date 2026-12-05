@@ -217,6 +217,30 @@ The review found chats flagged "needs human" with nobody made to act. What runs 
   (`propertyfacts/run_news.answered`); a boost waits for the owner's budget, nothing spends by itself. The results' enquiry count
   includes comments that ask and leads on the listing.
 
+## Every change says what happened; agents report back (5 Dec 2026, LIVE)
+
+Owner, 5 Dec: a Meridian Business Bay lead read "Contacted · Person called 23 h ago". Nobody had called: a "No answer" was logged
+from the owner's login, with one tap, 1.5 minutes before the lead was passed to House Deal. And of 53 leads passed to House Deal
+(50 cards to their office WhatsApp, 49 read), not one had a call, note or status from them afterwards: their phone has no Studio
+login, and the card gave no way to answer.
+
+- **A note with every change.** A status change or a logged call is saved only with a note (`tracking/schemas.StageUpdate`, 422
+  without one); Won and Lost write theirs from the sheet ("Marked lost: bought elsewhere"). The note is kept on the call
+  (`calls[].note`), the status change (`stage_changes[].note`) and in `notes`, each with who wrote it. Studio asks for it in a
+  short form (`NoteConfirm`) on the lead page, the Today call log and the board's "Mark done" (`lead_board_done.note`).
+- **A call nobody picked up is a try.** The board says "Tried calling 23 h ago, no answer", not "Person called", and only a call
+  that was picked up closes what the buyer asked for (`inbox/promises.py`).
+- **The owner removes a wrong call.** "Logged by mistake? Remove" on a call in the board's history, with a note
+  (`POST /lead-board/{ref}/remove-call`). The call moves to `calls_removed`; when it is what made the lead Contacted and no other call
+  is left, the lead goes back to its earlier status.
+- **The agent reports on WhatsApp.** 4 hours after a pass, in the day (10:00-20:00 IST), the agent's WhatsApp (where the pass card
+  went) gets the UTILITY template `lead_report_v1` with three buttons: Spoke to them / No answer / Not interested
+  (`followups.agent_reports`, `whatsapp/agentreport.py`). A tap goes on the lead in the agent's name (`agent_report`, a call and a
+  note: "House Deal on WhatsApp: called, no answer"); Spoke makes a New lead Contacted. Until Meta approves the template the sends
+  wait as the check-in's did.
+- **No word in a day is the owner's to chase.** A lead passed in the last 7 days whose agent has not reported (the buttons, or a call
+  or note they logged in Studio) is back on Act now 24 hours after the pass as "Agent hasn't reported".
+
 Approved templates seen delivering in the 30 days to 5 Dec: agent_post_live_v1, lead_passed_v2, lead_checkin_v1,
 project_enquiry_v2, enquiry_followup_v2, agent_post_results_v1, agent_site_enquiry_v1, agent_listing_update_v1. No phone has
 Studio's push alerts on (push_subscriptions empty on 5 Dec), so the WhatsApp alert is the one that reaches the owner off Studio.

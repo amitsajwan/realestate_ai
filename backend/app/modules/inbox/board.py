@@ -428,9 +428,10 @@ class LeadBoard:
             waits: Dict[str, List[dict]] = {i: [] for i in ids}
             for w in await self.c(waiting_mod.COLLECTION).find({"lead_id": {"$in": ids}, "resolved_at": None}).to_list(MAX_LEADS):
                 waits[w["lead_id"]].append(w)
-            done = {d["_id"]: d["at"] for d in await self.c(DONE).find({"_id": {"$in": ids}}).to_list(MAX_LEADS)}
+            marks = {d["_id"]: d for d in await self.c(DONE).find({"_id": {"$in": ids}}).to_list(MAX_LEADS)}
+            done = {i: d["at"] for i, d in marks.items()}
             holders = await self._names({r["agent_id"] for r in leads if r["agent_id"] not in self.owners}
-                                        | {k["by"] for r in leads for k in r.get("calls") or [] if k.get("by")})
+                                        | {k["by"] for r in leads for k in (r.get("calls") or []) + (r.get("notes") or []) if k.get("by")})
             today = promises.day_of(now)
             # the project page each lead is about: name, full address and its price range (leadlinks; one read for all)
             links = await leadlinks.page_links(self.db, [lead_project_slug(r) for r in leads], now)
@@ -450,7 +451,7 @@ class LeadBoard:
             if owner:
                 row["lead_id"] = lead["_id"]
                 views = [e["ts"] for e in events[lead["_id"]] if e.get("type") in live.VIEW_TYPES and isinstance(e.get("ts"), datetime) and not e.get("robot")]
-                req = promises.open_request(lead, convs[lead["_id"]], waits[lead["_id"]], done.get(lead["_id"]))
+                req = promises.open_request(lead, convs[lead["_id"]], waits[lead["_id"]], done.get(lead["_id"]), now)
                 closed = lead.get("stage") in ("won", "lost") or bool(lead.get("not_a_lead"))
                 row["request"] = None if closed else req
                 row["holder"] = holders.get(lead["agent_id"]) if lead["agent_id"] not in self.owners else None
@@ -472,7 +473,7 @@ class LeadBoard:
                 row["passed"] = ({"to": row["holder"] or "an agent", "at": lead.get("passed_at") or h.get("at"), "by": h.get("by")}
                                  if lead.get("passed_by") else None)
                 row["history"] = promises.history(lead, convs[lead["_id"]], activity(events[lead["_id"]], names), min(views, default=None),
-                                                  holders, self.owners)
+                                                  holders, self.owners, marks.get(lead["_id"]))
                 row["asks"] = [{**self._ask_view(a), "agent_id": a["agent_id"], "agent_name": agents.get(a["agent_id"], "Agent")}
                                for a in sorted(asks[lead["_id"]], key=lambda a: a["at"])]
             out.append(row)
@@ -483,18 +484,57 @@ class LeadBoard:
             result["totals"] = promises.totals(out, {r["_id"]: r for r in leads}, self.owners, now, DEMAND_DAYS)
         return result
 
-    async def done(self, owner_id: str, ref: str) -> dict:
+    async def done(self, owner_id: str, ref: str, note: str = "") -> dict:
         """The owner marks what a buyer was waiting for as done (sent it, called them, booked it): it leaves Act now until they ask
-        again. Kept in `lead_board_done` (written only here), one mark per lead, the latest."""
+        again. Kept in `lead_board_done` (written only here), one mark per lead, the latest, with the owner's note saying what was
+        done (5 Dec 2026: every change on a lead says what happened)."""
         if not self.is_owner(owner_id):
             raise InboxError("Only the owner marks leads done", 403)
+        note = " ".join((note or "").split())[:300]
+        if not note:
+            raise InboxError("Write a short note saying what was done", 422)
         lead = await self._find(ref)
         now = self.now()
         if await self.c(DONE).find_one({"_id": lead["_id"]}):
-            await self.c(DONE).update_one({"_id": lead["_id"]}, {"$set": {"at": now, "by": owner_id}})
+            await self.c(DONE).update_one({"_id": lead["_id"]}, {"$set": {"at": now, "by": owner_id, "note": note}})
         else:
-            await self.c(DONE).insert_one({"_id": lead["_id"], "at": now, "by": owner_id})
+            await self.c(DONE).insert_one({"_id": lead["_id"], "at": now, "by": owner_id, "note": note})
         return {"ok": True, "at": now}
+
+    async def remove_call(self, owner_id: str, ref: str, at: datetime, note: str) -> dict:
+        """The owner takes out a call logged by mistake (5 Dec 2026: a "No answer" nobody made read as "Person called" and
+        "Contacted" on a buyer nobody had called). The call moves to `calls_removed` with who removed it and why; when that call is
+        what made the lead Contacted (its status change, or `contacted_at` at the call's time) and no other call is left, the lead
+        goes back to the status it had, with the change and the note on the lead."""
+        if not self.is_owner(owner_id):
+            raise InboxError("Only the owner removes a call", 403)
+        note = " ".join((note or "").split())[:300]
+        if not note:
+            raise InboxError("Write a short note saying why the call is wrong", 422)
+        lead = await self._find(ref)
+        at = at.replace(tzinfo=None) - (at.utcoffset() or timedelta(0)) if at.tzinfo else at
+        calls = lead.get("calls") or []
+        hit = next((k for k in calls if isinstance(k.get("ts"), datetime) and abs((k["ts"] - at).total_seconds()) < 1), None)
+        if hit is None:
+            raise InboxError("That call is not on the lead any more", 404)
+        now = self.now()
+        rest = [k for k in calls if k is not hit]
+        sets: dict = {"calls": rest, "last_activity_at": now}
+        push: dict = {"calls_removed": {**hit, "removed_at": now, "removed_by": owner_id, "removed_note": note},
+                      "notes": {"text": f"Removed a wrong call entry: {note}", "ts": now, "stage": lead.get("stage") or "new", "by": owner_id}}
+        made = next((ch for ch in lead.get("stage_changes") or [] if ch.get("why") == "call logged"
+                     and isinstance(ch.get("at"), datetime) and abs((ch["at"] - hit["ts"]).total_seconds()) < 1), None)
+        was = (made or {}).get("from") or ("new" if isinstance(lead.get("contacted_at"), datetime)
+                                            and abs((lead["contacted_at"] - hit["ts"]).total_seconds()) < 1 else None)
+        if was and not rest and lead.get("stage") == "contacted":
+            sets["stage"] = was
+            push["stage_changes"] = {"from": "contacted", "to": was, "at": now, "by": owner_id, "why": "wrong call entry removed", "note": note}
+            push["notes"]["stage"] = was
+        upd: dict = {"$set": sets, "$push": push}
+        if "stage" in sets and was == "new":
+            upd["$unset"] = {"contacted_at": ""}
+        await self.c("contacts").update_one({"_id": lead["_id"]}, upd)
+        return {"ok": True, "stage": sets.get("stage") or lead.get("stage")}
 
     @staticmethod
     def _ask_view(a: dict) -> dict:

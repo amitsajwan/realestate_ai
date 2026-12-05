@@ -264,7 +264,11 @@ describe('outcome summary card and undo', () => {
     expect(card).toHaveTextContent('Won: ₹85 L on the 2 BHK in Baner')
 
     fireEvent.click(within(card).getByRole('button', { name: 'Reopen' }))
-    await waitFor(() => expect(spy.updateLead).toHaveBeenLastCalledWith('c1', { stage: 'contacted' }))
+    // reopening is a status change: it says why (5 Dec 2026)
+    const why = screen.getByRole('form', { name: /Move to Contacted/ })
+    fireEvent.change(within(why).getByRole('textbox', { name: 'Note' }), { target: { value: 'Buyer came back, deal fell through' } })
+    fireEvent.click(within(why).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(spy.updateLead).toHaveBeenLastCalledWith('c1', { stage: 'contacted', note: 'Buyer came back, deal fell through' }))
     await waitFor(() => expect(screen.queryByTestId('outcome-summary')).toBeNull())
     expect(screen.getByRole('button', { name: 'Contacted', pressed: true })).toBeInTheDocument()
     expect((await fx.getLead('c1')).outcome).toBeNull()

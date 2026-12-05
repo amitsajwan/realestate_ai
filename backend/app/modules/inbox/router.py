@@ -25,9 +25,11 @@ Lead board, mounted at /lead-board (board.py): the owner's open leads without na
   DELETE /lead-board/{ref}/ask        (agent) take the ask back
   POST   /lead-board/{ref}/give       (owner) give the lead to an agent who asked: {agent_id}; an ordinary pass
   POST   /lead-board/{ref}/remove     (owner) take a lead off the board (a test, or one the owner keeps)
-  POST   /lead-board/{ref}/done       (owner) what the buyer waited for is done: off Act now until they ask again (promises.py)
+  POST   /lead-board/{ref}/done       (owner) what the buyer waited for is done: off Act now until they ask again (promises.py): {note}
+  POST   /lead-board/{ref}/remove-call (owner) take out a call logged by mistake: {at, note}; a lead it made Contacted goes back
   GET    /lead-board/agents           (owner) the agents to send the board to from the owner's own WhatsApp
 """
+from datetime import datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -61,6 +63,15 @@ class PassIn(BaseModel):
 class AskIn(BaseModel):
     # offers are off (board.py): fields an older Studio still sends are dropped, never stored
     note: Optional[str] = Field(None, max_length=200)
+
+
+class DoneIn(BaseModel):
+    note: str = Field("", max_length=300)   # what was done: required (board.done refuses an empty one)
+
+
+class RemoveCallIn(BaseModel):
+    at: datetime                             # the call's time, as the board's history gives it
+    note: str = Field("", max_length=300)    # why it is wrong: required
 
 
 class GiveIn(BaseModel):
@@ -207,5 +218,10 @@ async def remove(ref: str, user: User = Depends(owner_only), b: LeadBoard = Depe
 
 
 @board_router.post("/{ref}/done")
-async def mark_done(ref: str, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.done(str(user.id), ref))
+async def mark_done(ref: str, body: Optional[DoneIn] = None, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.done(str(user.id), ref, (body or DoneIn()).note))
+
+
+@board_router.post("/{ref}/remove-call")
+async def remove_call(ref: str, body: RemoveCallIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.remove_call(str(user.id), ref, body.at, body.note))

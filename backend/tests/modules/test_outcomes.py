@@ -44,7 +44,7 @@ async def test_lost_with_reason():
 async def test_reopening_clears_the_outcome():
     svc, db, _ = await _setup()
     await svc.update_stage("A1", "B1", StageUpdate(stage="won", outcome=OutcomeIn(deal_price_inr=8_400_000)))
-    out = await svc.update_stage("A1", "B1", StageUpdate(stage="contacted"))
+    out = await svc.update_stage("A1", "B1", StageUpdate(stage="contacted", note="test note"))
     assert out["outcome"] is None and out["stage"] == "contacted"
 
 
@@ -57,7 +57,7 @@ async def test_listing_must_be_the_agents_own():
 
 def test_outcome_only_with_won_or_lost_and_matching_fields():
     with pytest.raises(ValidationError):
-        StageUpdate(stage="contacted", outcome=OutcomeIn(deal_price_inr=1))
+        StageUpdate(stage="contacted", outcome=OutcomeIn(deal_price_inr=1), note="test note")
     with pytest.raises(ValidationError):
         StageUpdate(stage="lost", outcome=OutcomeIn(deal_price_inr=1))
     with pytest.raises(ValidationError):

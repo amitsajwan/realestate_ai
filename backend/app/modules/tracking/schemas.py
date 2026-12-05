@@ -136,6 +136,15 @@ class StageUpdate(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _note_with_change(self):
+        # a status change or a logged call says what happened, in a person's words (owner, 5 Dec 2026: a "No answer" tapped by
+        # mistake read as "Person called" and "Contacted" on a buyer nobody had called). Won and Lost are the exception: their
+        # sheet is the deliberate step, and the note is written from the outcome when none is given (service.update_stage).
+        if (self.call is not None or (self.stage is not None and self.stage not in ("won", "lost"))) and not (self.note or "").strip():
+            raise ValueError("Write a short note saying what happened")
+        return self
+
+    @model_validator(mode="after")
     def _something(self):
         if self.stage is None and not self.note and self.follow_up_at is None and self.call is None:
             raise ValueError("Provide stage, note, follow_up_at or call")

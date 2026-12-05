@@ -136,7 +136,8 @@ async def test_a_lead_from_a_team_or_agent_number_is_a_test_and_the_owner_remove
 
 
 async def test_a_lead_passed_before_reads_as_open_and_giving_it_moves_it_from_the_agent_who_has_it():
-    db, board, _ = await setup(lead("saket", agent_id=HD, passed_by=OWNER, passed_to=HD, passed_at=NOW - timedelta(days=1),
+    # passed 5 hours ago: within the day an agent has to report (a day on with no word it is the owner's to chase, tested below)
+    db, board, _ = await setup(lead("saket", agent_id=HD, passed_by=OWNER, passed_to=HD, passed_at=NOW - timedelta(hours=5),
                                     handover={"by": "owner"}))
     for agent in (HD, STAVAN):   # nothing says it was shared, to anyone but the owner
         seen = (await board.cards(agent))["items"][0]
@@ -144,7 +145,7 @@ async def test_a_lead_passed_before_reads_as_open_and_giving_it_moves_it_from_th
     # the owner's own board says who has it (owner's design, 5 Dec 2026: an Owner column and a "With an agent" tab)
     mine = (await board.cards(OWNER))["items"][0]
     assert mine["holder"] == "House Deal" and mine["stage"] == "agent"
-    assert mine["passed"] == {"to": "House Deal", "at": NOW - timedelta(days=1), "by": "owner"}
+    assert mine["passed"] == {"to": "House Deal", "at": NOW - timedelta(hours=5), "by": "owner"}
     assert mine["status"] == "contacted" and mine["contact"]["state"] == "in_touch"   # our call was answered
     await board.ask(HD, ref_of("saket"))
     alert = await db.get_collection("notifications").find_one({"kind": "lead_asked"})
@@ -339,10 +340,13 @@ async def test_a_call_back_nobody_made_is_waiting_on_us_with_a_call_button_and_a
     assert "request" not in agent and "history" not in agent and "totals" not in await board.cards(HD)
 
 
-async def test_a_call_after_the_ask_closes_it_even_unanswered():
-    _, board, _ = await setup(callback("cb", calls=[{"ts": NOW - timedelta(hours=2), "outcome": "no_answer"}]))
+async def test_an_unanswered_call_is_a_try_and_keeps_the_ask_open_until_one_is_picked_up():
+    # 5 Dec 2026: one "No answer" took a buyer nobody had spoken to off Act now
+    _, board, _ = await setup(callback("cb", calls=[{"ts": NOW - timedelta(hours=2), "outcome": "no_answer"}]),
+                              callback("ok", phone="+919876500002", calls=[{"ts": NOW - timedelta(hours=2), "outcome": "answered"}]))
     rows, _ = await owner_rows(board)
-    assert rows["cb"]["request"] is None and rows["cb"]["stage"] == "open"
+    assert rows["cb"]["request"]["kind"] == "callback" and rows["cb"]["stage"] == "act"
+    assert rows["ok"]["request"] is None and rows["ok"]["stage"] == "open"
 
 
 async def test_a_chat_waiting_for_floor_plans_is_the_request_and_the_oldest_ask_wins():
@@ -359,8 +363,9 @@ async def test_a_chat_waiting_for_floor_plans_is_the_request_and_the_oldest_ask_
 
 async def test_mark_done_takes_a_lead_off_act_now_until_they_ask_again():
     db, board, _ = await setup(callback("cb"))
-    await board.done(OWNER, ref_of("cb"))
+    await board.done(OWNER, ref_of("cb"), "Called, sent the floor plans")
     rows, totals = await owner_rows(board)
+    assert "Marked done by you: \"Called, sent the floor plans\"" in [h["what"] for h in rows["cb"]["history"]]
     assert rows["cb"]["request"] is None and totals["waiting"]["count"] == 0
     await db.get_collection("contacts").update_one({"_id": "cb"}, {"$set": {"checkin_answer": "not_reached", "checkin_answered_at": NOW + timedelta(minutes=1)}})
     board.now = lambda: NOW + timedelta(minutes=5)
@@ -368,7 +373,7 @@ async def test_mark_done_takes_a_lead_off_act_now_until_they_ask_again():
     assert rows["cb"]["request"]["broken"] and rows["cb"]["request"]["what"] == "Told our check-in nobody called"
     assert totals["promises_broken"] == 1
     try:
-        await board.done(HD, ref_of("cb"))
+        await board.done(HD, ref_of("cb"), "done")
         raise AssertionError("an agent marked the owner's lead done")
     except InboxError as e:
         assert e.status_code == 403
@@ -406,7 +411,7 @@ async def test_only_a_call_or_a_persons_message_counts_as_reaching_the_buyer_nev
         {"role": "assistant", "text": "Our team will send them shortly.", "ts": NOW - timedelta(hours=18)}]})
     rows, _ = await owner_rows(board)
     assert rows["auto"]["reached"] == {"by": "auto", "at": NOW - timedelta(hours=18)}   # "contacted" by the template, by nobody
-    assert rows["rang"]["reached"] == {"by": "call", "at": NOW - timedelta(hours=1)}
+    assert rows["rang"]["reached"] == {"by": "tried", "at": NOW - timedelta(hours=1)}   # nobody picked up: a try, not reached
     assert rows["none"]["reached"] == {"by": None, "at": None}
 
 
@@ -449,3 +454,79 @@ async def test_the_history_says_who_changed_the_status_and_who_passed_the_lead()
 async def test_an_area_saved_word_for_word_shows_as_the_place_it_names_or_not_at_all():
     _, board, _ = await setup(lead("k", first_touch={}, requirement={"localities": ["Kamshey Na Plots", "Haa", "wagholi"], "source": "stated"}))
     assert (await board.cards(OWNER))["items"][0]["areas"] == ["Kamshet", "Wagholi"]
+
+
+async def test_mark_done_needs_a_note_saying_what_was_done():
+    _, board, _ = await setup(callback("cb"))
+    try:
+        await board.done(OWNER, ref_of("cb"), "  ")
+        raise AssertionError("marked done without a note")
+    except InboxError as e:
+        assert e.status_code == 422
+    rows, _ = await owner_rows(board)
+    assert rows["cb"]["request"] is not None
+
+
+async def test_the_history_shows_the_note_with_each_call_and_status_change_and_notes_on_their_own():
+    _, board, _ = await setup(callback("cb", calls=[{"ts": NOW - timedelta(hours=3), "outcome": "no_answer", "by": OWNER, "note": "Switched off"}],
+                                       stage_changes=[{"from": "new", "to": "contacted", "at": NOW - timedelta(hours=3), "by": OWNER,
+                                                       "why": "call logged", "note": "Switched off"}],
+                                       notes=[{"text": "Switched off", "ts": NOW - timedelta(hours=3), "by": OWNER},
+                                              {"text": "Buyer wants Sunday visit", "ts": NOW - timedelta(hours=1), "by": HD}]))
+    said = [h["what"] for h in (await owner_rows(board))[0]["cb"]["history"]]
+    assert 'Called them, no answer (logged by you): "Switched off"' in said
+    assert 'Status new → contacted by you (call logged): "Switched off"' in said
+    assert 'Note by House Deal: "Buyer wants Sunday visit"' in said
+    assert sum("Switched off" in x for x in said) == 2   # the note written with the call is not repeated on its own
+
+
+async def test_the_owner_removes_a_wrong_call_and_the_lead_it_made_contacted_goes_back_to_new():
+    # 5 Dec 2026, Meridian: "No answer" logged by mistake 1.5 min before the pass; Contacted and "Person called" on nobody's call
+    at = NOW - timedelta(hours=23)
+    db, board, _ = await setup(callback("m", agent_id=HD, passed_by=OWNER, passed_to=HD, passed_at=at + timedelta(minutes=2),
+                                        handover={"by": "owner"}, stage="contacted", contacted_at=at,
+                                        calls=[{"ts": at, "outcome": "no_answer"}]))
+    ref = ref_of("m")
+    for who, note in ((HD, "wrong"), (OWNER, " ")):
+        try:
+            await board.remove_call(who, ref, at, note)
+            raise AssertionError("removed")
+        except InboxError as e:
+            assert e.status_code in (403, 422)
+    out = await board.remove_call(OWNER, ref, at, "Nobody called, tapped by mistake")
+    assert out["stage"] == "new"
+    doc = await db.get_collection("contacts").find_one({"_id": "m"})
+    assert doc["calls"] == [] and doc["stage"] == "new" and "contacted_at" not in doc
+    assert doc["calls_removed"][0]["removed_by"] == OWNER and doc["calls_removed"][0]["removed_note"] == "Nobody called, tapped by mistake"
+    assert (doc["stage_changes"][-1]["from"], doc["stage_changes"][-1]["to"], doc["stage_changes"][-1]["why"]) == ("contacted", "new", "wrong call entry removed")
+    rows, _ = await owner_rows(board)
+    assert rows["m"]["reached"]["by"] is None and rows["m"]["status"] == "new" and rows["m"]["request"]["kind"] == "callback"
+    assert 'Removed a wrong call entry by you: "Nobody called, tapped by mistake"' in [h["what"] for h in rows["m"]["history"]]
+    try:
+        await board.remove_call(OWNER, ref, at, "again")
+        raise AssertionError("removed twice")
+    except InboxError as e:
+        assert e.status_code == 404
+
+
+async def test_removing_one_of_two_calls_keeps_the_status():
+    at = NOW - timedelta(hours=5)
+    db, board, _ = await setup(callback("cb", stage="contacted", contacted_at=at,
+                                        calls=[{"ts": at, "outcome": "no_answer"}, {"ts": at + timedelta(hours=1), "outcome": "answered"}]))
+    assert (await board.remove_call(OWNER, ref_of("cb"), at, "Logged twice"))["stage"] == "contacted"
+
+
+async def test_a_lead_passed_a_day_ago_without_word_from_the_agent_comes_back_to_act_now():
+    passed = dict(agent_id=HD, passed_by=OWNER, passed_to=HD, handover={"by": "owner"}, stage="contacted",
+                  calls=[{"ts": NOW - timedelta(days=2), "outcome": "answered"}], message="About Mansha")
+    _, board, _ = await setup(lead("quiet", passed_at=NOW - timedelta(hours=30), **passed),
+                              lead("fresh", phone="+919876500002", passed_at=NOW - timedelta(hours=5), **passed),
+                              lead("told", phone="+919876500003", passed_at=NOW - timedelta(hours=30),
+                                   agent_report={"answer": "spoke", "at": NOW - timedelta(hours=2), "by": HD}, **passed),
+                              lead("logged", phone="+919876500004", passed_at=NOW - timedelta(hours=30),
+                                   notes=[{"text": "Visit Sunday", "ts": NOW - timedelta(hours=3), "by": HD}], **passed),
+                              lead("old", phone="+919876500005", passed_at=NOW - timedelta(days=9), **passed))
+    rows, _ = await owner_rows(board)
+    r = rows["quiet"]["request"]
+    assert (r["kind"], r["label"], r["action"], r["at"]) == ("report", "Agent hasn't reported", "Call", NOW - timedelta(hours=6))
+    assert all(rows[i]["request"] is None for i in ("fresh", "told", "logged", "old"))

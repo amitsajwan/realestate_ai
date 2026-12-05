@@ -93,7 +93,10 @@ describe('Studio home', () => {
     const log = screen.getByRole('region', { name: 'Log the call' })
     expect(log).toHaveTextContent('Called Rohit? How did it go?')
     fireEvent.click(within(log).getByRole('button', { name: 'No answer' }))
-    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { call: 'no_answer' }))
+    expect(updateLead).not.toHaveBeenCalled()   // a tap alone logs nothing: the note says what happened (5 Dec 2026)
+    fireEvent.change(within(log).getByRole('textbox', { name: 'Note' }), { target: { value: 'Rang twice, switched off' } })
+    fireEvent.click(within(log).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { call: 'no_answer', note: 'Rang twice, switched off' }))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Log the call' })).toBeNull())
   })
 

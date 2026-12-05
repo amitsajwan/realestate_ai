@@ -69,7 +69,10 @@ def test_lead_detail_shape(env):
 def test_patch_followup_and_draft(env):
     c, _, clock = env
     lid = _lead(c)
-    r = c.patch(f"/inbox/leads/{lid}", json={"stage": "contacted"})
+    # a status change without a note is refused: the note says what happened (5 Dec 2026)
+    assert c.patch(f"/inbox/leads/{lid}", json={"stage": "contacted"}).status_code == 422
+    assert c.patch(f"/inbox/leads/{lid}", json={"call": "no_answer", "note": "  "}).status_code == 422
+    r = c.patch(f"/inbox/leads/{lid}", json={"stage": "contacted", "note": "Spoke on the phone, wants a visit"})
     assert r.status_code == 200 and r.json()["follow_up"]["due_at"].startswith("2026-01-03T12:00:00")
     r = c.patch(f"/inbox/leads/{lid}", json={"follow_up_at": "2026-01-10T09:30:00Z"})
     assert r.json()["follow_up"]["due_at"].startswith("2026-01-10T09:30:00")

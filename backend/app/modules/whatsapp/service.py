@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from . import adapters, alerts, checkin, intents, lang as L
+from . import adapters, agentreport, alerts, checkin, intents, lang as L
 from .brain import ChatBrain
 from .config import WhatsAppConfig
 from .graph import WhatsAppGraphError
@@ -165,7 +165,7 @@ class WhatsAppService(ChatBrain):
         asked = None
         if mtype == "button":   # a tap on a template's button: say which listing it answers
             asked = await self.messages.find_one({"_id": str((msg.get("context") or {}).get("id") or "")})
-            if asked and asked.get("about") and not asked.get("checkin_lead"):
+            if asked and asked.get("about") and not asked.get("checkin_lead") and not asked.get("report_lead"):
                 text = f"{text} ({asked['about']})"
 
         cid = f"{pid}:{wa_id}"
@@ -214,6 +214,10 @@ class WhatsAppService(ChatBrain):
             reply = await checkin.answer(self.db, conv, asked, text, lang, self.cfg.owner_agent_id, now)
             if reply:
                 return await self._finish(conv, mid, reply, "checkin", now, text, mtype)
+        if asked and asked.get("report_lead"):   # an agent's answer to the report on a lead we passed them (agentreport.py)
+            reply = await agentreport.answer(self.db, conv, asked, text, now)
+            if reply:
+                return await self._finish(conv, mid, reply, "agent_report", now, text, mtype)
         if asked and asked.get("template"):   # an agent's Boost / Keep / Remove on the post results (propertyfacts.run_news)
             reply = await adapters.button_answer(self.db, asked, self._text_of(msg).strip(), wa_id, now)
             if reply:
