@@ -12,7 +12,7 @@ import { api, errorMessage } from '@/lib/app/client'
 import { contentApi } from '@/lib/app/content'
 import { freshnessOf, needingConfirmation } from '@/lib/app/freshness'
 import {
-  CALL_LIST_MAX, INVITE_KIND, PASSED_KIND, SEO_KIND, TRIAL_KIND, callList, callListGreeting, greeting, markSiteShared, setupSteps, siteShared, todoRows,
+  CALL_LIST_MAX, INVITE_KIND, PASSED_KIND, POST_ASK_KINDS, SEO_KIND, TRIAL_KIND, callList, callListGreeting, greeting, markSiteShared, setupSteps, siteShared, todoRows,
   type CallItem, type SetupStep, type TodoRow,
 } from '@/lib/app/home'
 import { inboxApi } from '@/lib/app/inbox'
@@ -41,7 +41,7 @@ interface HomeData {
 
 async function loadHome(owner: boolean): Promise<HomeData> {
   let todayError: string | null = null
-  const [today, leads, listings, week, threads, notes, posts, brand] = await Promise.all([
+  const [today, leads, listings, week, threads, notes, posts, brand, waiting] = await Promise.all([
     Promise.resolve().then(() => api.getToday()).catch((e) => { todayError = errorMessage(e); return null }),
     soft(() => api.listLeads(), [] as Lead[]),
     soft(() => api.listListings(), [] as Listing[]),
@@ -50,11 +50,14 @@ async function loadHome(owner: boolean): Promise<HomeData> {
     soft(() => getNotifications(true).then((n) => n.items), []),
     owner ? soft(() => contentApi.getUpcoming().then(countWaitingPosts), 0) : Promise.resolve(0),
     soft(() => brandingApi.load(), null as BrandingDoc | null),
+    soft(() => inboxApi.waiting(), []),
   ])
   const kind = (k: string) => notes.filter((x) => x.kind === k).length
   const weekly = (k: string) => week?.todo.find((x) => x.kind === k)?.count ?? 0
   const need = needingConfirmation(listings)
   const todo = todoRows({
+    waiting: waiting.length,
+    postAsks: POST_ASK_KINDS.reduce((n, k) => n + kind(k), 0),
     inbox: threads.filter((t) => t.needs_you).length,
     passed: kind(PASSED_KIND),
     posts,

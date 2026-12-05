@@ -14,6 +14,8 @@ export const PASSED_KIND = 'buyer_passed'
 export const INVITE_KIND = 'invite_request'
 export const TRIAL_KIND = 'trial_claimed'
 export const SEO_KIND = 'seo_week'
+/** An agent's Boost or Remove on their post results (backend propertyfacts/run_news.answered): the owner decides, nothing is spent first. */
+export const POST_ASK_KINDS = ['post_boost_request', 'post_remove_request']
 
 export type CallTone = 'bad' | 'action' | 'hot' | 'due'
 
@@ -78,6 +80,10 @@ export interface TodoRow {
 }
 
 export interface TodoCounts {
+  /** Buyers waiting for a person: the bot handed them on, or nobody answered (backend inbox/waiting.py). */
+  waiting?: number
+  /** Agents' Boost / Remove requests on their posts, unread. */
+  postAsks?: number
   inbox: number
   passed: number
   posts: number
@@ -101,7 +107,11 @@ export function todoRows(c: TodoCounts, actions: RecommendedAction[] = []): Todo
   const marketing = actions.filter((a) => a.type === 'create_marketing')
   const confirmN = c.freshness
   const hidden = c.hidden ? ` (${c.hidden} hidden from buyers)` : ''
+  const waiting = c.waiting ?? 0
+  const asks = c.postAsks ?? 0
   const rows: TodoRow[] = [
+    { key: 'waiting', href: '/studio/inbox?tab=needs', n: waiting, text: plural(waiting, 'buyer waiting for a person', 'buyers waiting for a person') },
+    { key: 'post-asks', href: '/studio/content', n: asks, text: plural(asks, 'agent asked to boost or remove their posts', 'agents asked to boost or remove their posts') },
     { key: 'passed', href: '/studio/inbox', n: c.passed, text: plural(c.passed, 'buyer was passed to you', 'buyers were passed to you') },
     { key: 'inbox', href: '/studio/inbox?tab=needs', n: c.inbox, text: plural(c.inbox, 'message waiting for your answer', 'messages waiting for your answer') },
     { key: 'freshness', href: '/studio/listings?tab=needs', n: confirmN, text: plural(confirmN, 'listing to confirm as still available', 'listings to confirm as still available') + hidden },

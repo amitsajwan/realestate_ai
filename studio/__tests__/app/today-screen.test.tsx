@@ -205,6 +205,14 @@ describe('home rules', () => {
     expect(todoRows(zero)).toEqual([])
   })
 
+  it('todoRows puts buyers waiting for a person first, then agents asking to boost or remove posts', () => {
+    const zero = { inbox: 2, passed: 0, posts: 0, invites: 0, trials: 0, seo: 0, photos: 0, freshness: 0 }
+    const rows = todoRows({ ...zero, waiting: 3, postAsks: 1 })
+    expect(rows.map((r) => r.key)).toEqual(['waiting', 'post-asks', 'inbox'])
+    expect(rows[0]).toEqual({ key: 'waiting', href: '/studio/inbox?tab=needs', n: 3, text: 'buyers waiting for a person' })
+    expect(rows[1].text).toBe('agent asked to boost or remove their posts')
+  })
+
   it('setupSteps leaves the RERA step out for the owner', () => {
     const s = { hasLogo: true, hasRera: false, listings: 0, shared: false }
     expect(setupSteps({ ...s, owner: false }).map((x) => x.key)).toEqual(['brand', 'rera', 'listing', 'share'])

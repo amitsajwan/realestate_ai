@@ -198,6 +198,18 @@ const fixtureInbox = {
   done: async (id: string): Promise<InboxThreadFull> => Object.assign(fxFind(id), { needs_you: false }),
 }
 
+/** A chat waiting for a person (backend inbox/waiting.py open_waits). */
+export interface WaitingBuyer {
+  id: string
+  name: string | null
+  lead_id: string | null
+  since: string
+  /** "30 Nov, 5:46 pm IST" */
+  since_text: string
+  what: string
+  escalated: boolean
+}
+
 export const inboxApi = {
   threads: async (): Promise<InboxThread[]> => (isFixtureMode() ? fixtureInbox.threads() : (await call<{ items: InboxThread[] }>('')).items ?? []),
   thread: (id: string) => (isFixtureMode() ? fixtureInbox.thread(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}`)),
@@ -209,6 +221,8 @@ export const inboxApi = {
   /** A comment thread was answered on Facebook/Instagram (or needs no answer). */
   done: (id: string) => (isFixtureMode() ? fixtureInbox.done(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/done`, { method: 'POST' })),
   agents: async (): Promise<PassAgent[]> => (await call<{ items: PassAgent[] }>('/agents')).items ?? [],
+  /** Buyers waiting for a person, longest first (the owner: everyone's; an agent: their own). */
+  waiting: async (): Promise<WaitingBuyer[]> => (isFixtureMode() ? [] : (await call<{ items: WaitingBuyer[] }>('/waiting')).items ?? []),
   /** Every chat with this lead (WhatsApp, Messenger/Instagram, website chat), newest first. */
   forLead: async (leadId: string): Promise<InboxThreadFull[]> =>
     (isFixtureMode() ? [] : (await call<{ items: InboxThreadFull[] }>(`/lead/${encodeURIComponent(leadId)}`)).items ?? []),
