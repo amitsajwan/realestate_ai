@@ -105,17 +105,30 @@ def _first(prof: dict) -> str:
     return str(prof.get("agent_name") or "").split(" ")[0] or "there"
 
 
+ASKING = ("interested", "question")   # engage's intents of a comment that asks about the home
+
+
 async def numbers(store: Any, agent_id: str, listing_id: str) -> str:
     """What the listing's posts have done so far, in words: '1,240 views, 3 enquiries'. Views are the latest snapshot of each row
-    (insights.collector); enquiries the "I am interested" presses on its links."""
+    (insights.collector). Enquiries are every way a post's reader asks: a comment asking about it (Comment INFO, a question), a
+    lead on the listing since the first post (the Facebook caption's ?src= link to the listing page, our WhatsApp number), and
+    the "I am interested" presses on its links. Until 5 Dec 2026 only the presses counted, on links the captions do not carry,
+    so every report said 0 enquiries beside 222 to 644 views."""
     db, links = store.db, InterestStore(store.db)
     views = enquiries = 0
-    for r in [r for r in await store.all() if r.get("listing_id") == listing_id and r.get("agent_id") == agent_id and r.get("status") == "published"]:
+    rows = [r for r in await store.all() if r.get("listing_id") == listing_id and r.get("agent_id") == agent_id and r.get("status") == "published"]
+    for r in rows:
         snaps = await db.get_collection("content_metrics").find({"post_id": r["_id"]}).sort("at", -1).limit(1).to_list(1)
         mets = (snaps[0].get("metrics") if snaps else None) or {}
         views += int(max([v for k, v in mets.items() if k in VIEW_KEYS and isinstance(v, (int, float))] or [0]))
         link = await links.find_link("post", r.get("slug"), "instagram" if r.get("channel") == "instagram" else "facebook")
         enquiries += await links.count(link["code"], "interest") if link else 0
+    if rows:
+        enquiries += await db.get_collection("engage_comments").count_documents(
+            {"calendar_id": {"$in": [r["_id"] for r in rows]}, "intent": {"$in": list(ASKING)}})
+        first = min((_naive(r["published_at"]) for r in rows if isinstance(r.get("published_at"), datetime)), default=None)
+        if first:
+            enquiries += await db.get_collection("contacts").count_documents({"first_listing_id": listing_id, "created_at": {"$gte": first}})
     said = f"{enquiries} enquir{'y' if enquiries == 1 else 'ies'}"
     return f"{views:,} views, {said}" if views else f"views are not in yet, {said}"
 

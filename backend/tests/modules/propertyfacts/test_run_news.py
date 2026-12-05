@@ -179,3 +179,16 @@ async def test_a_tap_on_another_templates_button_or_from_an_unknown_number_is_no
     assert await run_news.answered(db, {**RESULTS, "template": "lead_checkin_v1"}, "Boost", "919967464952", NOW) is None
     assert await run_news.answered(db, RESULTS, "Maybe", "919967464952", NOW) is None
     assert await run_news.answered(db, RESULTS, "Boost", "919000000000", NOW) is None
+
+
+async def test_enquiries_count_comments_that_ask_and_leads_on_the_listing_not_only_link_presses(sent):
+    # 5 Dec 2026 review: every agent post report read 222-644 views and 0 enquiries; captions carry the listing page and Comment
+    # INFO, not the interest link that alone was counted
+    db = await db_with_agent()
+    await posted_two_days_ago(db)
+    await db.get_collection("engage_comments").insert_one({"_id": "c1", "calendar_id": "r1", "intent": "interested"})
+    await db.get_collection("engage_comments").insert_one({"_id": "c2", "calendar_id": "r1", "intent": "praise"})
+    await db.get_collection("contacts").insert_one({"_id": "k1", "first_listing_id": "L1", "created_at": NOW - timedelta(hours=10)})
+    await db.get_collection("contacts").insert_one({"_id": "k0", "first_listing_id": "L1", "created_at": NOW - timedelta(days=9)})   # before the posts
+    store = Calendar(db, [row("instagram", _id="r1", published_at=NOW - timedelta(hours=49))])
+    assert await run_news.numbers(store, AGENT, "L1") == "views are not in yet, 2 enquiries"
