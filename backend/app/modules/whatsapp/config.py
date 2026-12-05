@@ -9,6 +9,8 @@ WHATSAPP_APP_SECRET       the Meta app secret: every POST is checked against X-H
 WHATSAPP_OWNER_AGENT_ID   who receives chats that name no agent (falls back to INTEREST_OWNER_AGENT_ID / ENGAGE_OWNER_AGENT_ID)
 WHATSAPP_NUMBER_AGENTS    JSON {"<phone_number_id>": "<agent_id>"}: an agent's own (coexistence) number routes to him
 WHATSAPP_GRAPH_VERSION    default v23.0 (Meta's docs currently show v25.0; any vNN.N is accepted)
+WHATSAPP_TURN_PLANNER     default true: the model plans each turn (answer, ask, book a visit, hand to a person) before the fixed
+                          questions fill the gaps (brain.PLAN); false: the questions lead, as before 2026-12-05
 """
 import json
 import os
@@ -48,6 +50,7 @@ class WhatsAppConfig:
     access_token: str = field(default="", repr=False)
     verify_token: str = field(default="", repr=False)
     app_secret: str = field(default="", repr=False)
+    turn_planner: bool = True
 
     @property
     def secrets(self) -> List[str]:
@@ -70,4 +73,5 @@ def load() -> WhatsAppConfig:
         access_token=_env("WHATSAPP_ACCESS_TOKEN"),
         verify_token=_env("WHATSAPP_VERIFY_TOKEN"),
         app_secret=_env("WHATSAPP_APP_SECRET"),
+        turn_planner=_env("WHATSAPP_TURN_PLANNER", "true").lower() not in ("false", "0", "no", "off"),
     )

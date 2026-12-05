@@ -9,7 +9,7 @@ from typing import Optional
 from app.core import keywords
 from app.modules.engage.config import quiet_topic
 
-from . import adapters, check_flow, lang as L, materials, visit_flow
+from . import adapters, check_flow, intents, lang as L, materials, visit_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -27,6 +27,21 @@ who: agent = a real estate agent, broker or builder's sales person, or anyone as
 need: question = asks for information (a scheme, the post, a project, a home, an area, prices, the process); homes = wants homes or options, or
      gives what they want (area, BHK, budget); person = wants a call or a person; greeting = hello, thanks; complaint = unhappy, rude or says
      fraud; spam = ads, links, nonsense; other = anything else."""
+# The turn planner (2026-12-05 review, item 1.1): the fixed questions (area, size, budget) used to lead every turn before the
+# model, so a question about the page got "which area?" and "Visit" got "buy or rent?". With it the model reads the message with
+# where they came from, what we know and the conversation, and picks what this turn does; the questions only fill the gaps when
+# the turn is theirs ("ask"). The replies still come from our checked answers and the copy guards, and when the model fails the
+# turn goes the old way.
+ACTIONS = ("answer", "ask", "visit", "handoff", "number")
+PLAN = """
+
+Also plan this turn: add "action", one of {actions}:
+answer = they ask something (about the page or project they came from, a home, an area, prices, buying): answer it and ask nothing else;
+ask = they tell us what they want, want homes or options, or reply to our last question: carry on finding out what they need;
+visit = they want to see the site or the home, or to fix a visit time;
+handoff = only a person can do it (send a document or floor plans we do not have, call them back, negotiate, a complaint);
+number = they ask for OUR phone or contact number.
+WHAT WE KNOW and the CONVERSATION decide short replies: "2" after "how many bedrooms?" is ask; "contact number?" is number."""
 TRIAL_LINE = {
     "en": "For agents, open and free to join: {url}",
     "hi": "एजेंट्स के लिए जुड़ना फ्री है: {url}",
@@ -196,6 +211,7 @@ class ChatBrain:
         an agent gets our service for agents, a question about a post, guide or project gets that post's own answer sheet (as a comment
         would), and only someone looking for a home goes through the buyer conversation."""
         data = conv["data"]
+        data.pop("no_ask", None)   # the turn planner's "answer" holds for the turn it was read in only
         ref = adapters.chat_ref_in(text)   # 'Continue on WhatsApp' from the website chat: that chat comes with them
         if ref:
             text = adapters.without_chat_ref(text)
@@ -249,6 +265,7 @@ class ChatBrain:
                 text = SHARED_ASK
         u = await self._understand(conv, text)
         who, need = (u or {}).get("who"), (u or {}).get("need")
+        action = (u or {}).get("action") if self._planning() else None
         if who in ("agent", "seller") and not conv.get("role"):
             conv["role"] = who
         elif who == "buyer" and conv.get("role") == "seller":
@@ -267,6 +284,9 @@ class ChatBrain:
             return L.pick(QUIET, adapters.detect_language(text))
         if LOAN.search(text) and need in ("question", "other", None):
             return L.pick(LOAN_TEXT, adapters.detect_language(text))
+        planned = await self._planned(conv, text, lang, action)
+        if planned is not None:
+            return planned
         ctx = conv.get("context") or {}
         if need in ("question", "other", None) and ctx.get("kind") != "listing":
             groundings = await self._topic_groundings(conv, text)
@@ -310,6 +330,28 @@ class ChatBrain:
             if not data.get("locality") or data.get("locality_src") in ("page", "history", "listing", "project"):
                 data["locality"], data["locality_src"] = p["area"], "page"
 
+    def _planning(self) -> bool:
+        return self.channel == "whatsapp" and bool(getattr(getattr(self, "cfg", None), "turn_planner", False))
+
+    async def _planned(self, conv: dict, text: str, lang: str, action: Optional[str]) -> Optional[str]:
+        """The turn the model planned, for the plans the rules carry out themselves: a visit booked, our number given, a person
+        asked to answer. "answer" lets this turn answer without the next fixed question; "ask" (or no plan) goes on as before."""
+        if action == "visit":
+            return visit_flow.start(conv, text, lang, self.now(), self.channel)
+        if action == "number":
+            data = conv["data"]
+            data["needs_human"] = True
+            data.setdefault("questions", []).append(f"Asked for our contact number ({text[:60]}): please call them")
+            conv.setdefault("tasks", []).append({"kind": "handoff", "text": text[:60],
+                                                 "note": "WhatsApp bot: they asked for our contact number, please call them"})
+            return intents.our_number_reply(lang)
+        if action == "handoff" and not adapters.states_requirement(text):
+            g = await adapters.grounding_for(self.db, conv.get("context"), None)
+            return self._not_answered(conv, g, text)
+        if action == "answer":
+            conv["data"]["no_ask"] = True   # chat/agent.py: this turn answers and asks nothing (the questions wait)
+        return None
+
     @staticmethod
     def _history(conv: dict) -> str:
         return "\n".join(f"{'Person' if x['role'] == 'user' else 'Us'}: {x['text'][:300]}" for x in (conv.get("messages") or [])[-8:])
@@ -319,8 +361,9 @@ class ChatBrain:
             return None
         ctx = conv.get("context") or {}
         history = "\n".join(f"{'Person' if x['role'] == 'user' else 'Us'}: {x['text'][:300]}" for x in (conv.get("messages") or [])[-8:])
+        system = UNDERSTAND + PLAN.format(actions=list(ACTIONS)) if self._planning() else UNDERSTAND
         try:
-            u = await self.llm.json(UNDERSTAND, f"WHERE THEY CAME FROM: {ctx.get('came_from') or 'they wrote to us directly'}\n"
+            u = await self.llm.json(system, f"WHERE THEY CAME FROM: {ctx.get('came_from') or 'they wrote to us directly'}\n"
                                                 f"WHAT WE KNOW: {conv.get('role') or 'nothing yet'}\nCONVERSATION:\n{history or '(first message)'}\n\n"
                                                 f"MESSAGE:\n{text[:600]}")
         except Exception as e:
@@ -328,7 +371,9 @@ class ChatBrain:
             return None
         if not isinstance(u, dict) or u.get("who") not in WHO or u.get("need") not in NEEDS:
             return None
-        conv["last_understood"] = {k: u.get(k) for k in ("who", "need", "about")}
+        if u.get("action") not in ACTIONS:
+            u.pop("action", None)
+        conv["last_understood"] = {k: u.get(k) for k in ("who", "need", "about", "action")}
         return u
 
     async def _topic_groundings(self, conv: dict, text: str) -> list:
@@ -407,7 +452,7 @@ class ChatBrain:
             said = L.pick(PERSON_WILL_ANSWER, lang)
         else:
             said = L.pick(NOT_IN_POST, lang)
-        page = g.links.get("page") if isinstance(g.links, dict) else ""
+        page = g.links.get("page") if g is not None and isinstance(g.links, dict) else ""
         if page and not getattr(g, "loose", False) and not conv.get("page_sent") and page not in said:
             conv["page_sent"] = True
             return f"{said}\n{page}"
@@ -457,8 +502,11 @@ class ChatBrain:
             data["checked_for_them"] = found
         else:
             data.pop("checked_for_them", None)
-        t = await adapters.chat_turn(data, text, self.llm, grounding, finder=await adapters.homes_finder(self.db, conv.get("agent_id")),
-                                    history=conv.get("messages") or [])
+        try:
+            t = await adapters.chat_turn(data, text, self.llm, grounding, finder=await adapters.homes_finder(self.db, conv.get("agent_id")),
+                                        history=conv.get("messages") or [])
+        finally:
+            data.pop("no_ask", None)
         # the homes sit between what we found and what we ask next, as on the website; the links are never translated
         parts = [await self._say(t.reply, lang), adapters.card_lines(t.cards), await self._say(t.follow_up, lang) if t.follow_up else ""]
         reply = _once("\n".join(p for p in [gone] + parts if p))

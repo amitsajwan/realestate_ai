@@ -513,8 +513,8 @@ def _homes_text(cards: List[dict], searched: bool, d: dict) -> str:
 
 def _next(d: dict, intent: str, channel: str) -> str:
     """The one next step, chosen by code: the area, then size and budget (each asked once), then on the website the number."""
-    if d.get("handed_off") or d.get("after_lead") or intent == "agent":
-        return "none"
+    if d.get("handed_off") or d.get("after_lead") or intent == "agent" or d.get("no_ask"):
+        return "none"   # no_ask: the WhatsApp turn planner read this turn as one to answer, not to ask (whatsapp/brain.py)
     asks = d.get("asks", {})
     left = [f for f in ASKS if not engine.filled(d, f) and not asks.get(f) and f not in d["declined"]]
     if "locality" in left:

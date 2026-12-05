@@ -101,6 +101,16 @@ def _book(conv: dict, when: Optional[str], lang: str, now: datetime, channel: st
     return L.pick(BOOKED, lang, about=about, when=when) if when else L.pick(BOOKED_NO_TIME, lang, about=about)
 
 
+def start(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsapp") -> str:
+    """A visit the turn planner read in words our VISIT_WORD does not know ("can I come and see it on Sunday?"): booked, or asked for its
+    day and time."""
+    conv["visit"] = st = {"stage": "when", "project": project_of(conv), "asks": 0}
+    when = when_of(text)
+    if when:
+        return _book(conv, when, lang, now, channel)
+    return L.pick(ASK, lang, about=_about(st.get("project"), lang))
+
+
 def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsapp") -> Optional[str]:
     """The reply when this message asks for a visit or answers our 'which day and time?'; None when it is about something else."""
     st = conv.get("visit") or {}
