@@ -325,3 +325,27 @@ def test_language_helpers():
     assert text.startswith("ठीक आहे: buy.") and "तुम्हाला कोणता भाग" in text and not left
     _, left = L.localise_fixed("Every project above the RERA limits must be registered. Which area are you most interested in?", "hi")
     assert left
+
+
+async def test_an_agents_tap_on_a_templates_button_gets_the_answer_of_the_module_that_asked():
+    # 2 Dec 2026: an agent's "Boost" on the post results got "our team will reply soon" and an add-property link
+    from app.modules.whatsapp import adapters
+    svc, db, rec, _ = make()
+    await db.get_collection("agent_public_profiles").insert_one({"agent_id": "AG", "agent_name": "Kausar", "phone": "+" + BUYER, "slug": "kausar"})
+    await db.get_collection("whatsapp_messages").insert_one({"_id": "wamid.ask", "direction": "out", "template": "agent_post_results_v1",
+                                                            "about": "Lodha Camelot", "wa_id": BUYER})
+    seen = []
+
+    async def answer(db_, asked, choice, wa_id, now):
+        seen.append((asked["_id"], choice, wa_id))
+        return "Thank you. We have your request to boost."
+    adapters.configure_buttons(answer=answer)
+    try:
+        m = message("", "wamid.tap", mtype="button", extra={"button": {"text": "Boost", "payload": "Boost"}, "context": {"id": "wamid.ask"}})
+        v = value([m])
+        assert await svc.claim(m, v)
+        r = await svc.handle(m, v)
+    finally:
+        adapters.configure_buttons(answer=None)
+    assert seen == [("wamid.ask", "Boost", BUYER)]
+    assert r["status"] == "button_answer" and r["reply"] == "Thank you. We have your request to boost."

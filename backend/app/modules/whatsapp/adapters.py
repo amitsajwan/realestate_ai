@@ -42,6 +42,26 @@ def configure(brief_facts=None) -> None:
     _brief_facts = brief_facts
 
 
+_button_answer = None   # app.wiring: propertyfacts.run_news.answered, the agent's Boost / Keep / Remove tap (a domain above this one)
+
+
+def configure_buttons(answer=None) -> None:
+    global _button_answer
+    _button_answer = answer
+
+
+async def button_answer(db, asked: dict, choice: str, wa_id: str, now: datetime) -> Optional[str]:
+    """The reply to a tap on a button of a template another module sent (asked: our record of that template), or None when no
+    module answers it; any failure is None, and the tap goes on as an ordinary message."""
+    if _button_answer is None or not asked.get("template"):
+        return None
+    try:
+        return await _button_answer(db, asked, choice, wa_id, now)
+    except Exception:
+        log.exception("button answer failed for template %s", asked.get("template"))
+        return None
+
+
 async def brief_facts(db, lead_id: Optional[str]) -> list:
     """What the buyer mind checked for this lead and the chat may tell them (docs/plan/buyer-mind.md step 4); [] when there is none
     or on any failure: a reply never waits on it."""

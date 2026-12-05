@@ -214,6 +214,10 @@ class WhatsAppService(ChatBrain):
             reply = await checkin.answer(self.db, conv, asked, text, lang, self.cfg.owner_agent_id, now)
             if reply:
                 return await self._finish(conv, mid, reply, "checkin", now, text, mtype)
+        if asked and asked.get("template"):   # an agent's Boost / Keep / Remove on the post results (propertyfacts.run_news)
+            reply = await adapters.button_answer(self.db, asked, self._text_of(msg).strip(), wa_id, now)
+            if reply:
+                return await self._finish(conv, mid, reply, "button_answer", now, text, mtype)
         if conv.get("human_until") and conv["human_until"] > now:   # a person on our side answered here (Studio inbox): the bot stays quiet
             to = conv.get("agent_id") or self.cfg.owner_agent_id
             if to:

@@ -144,3 +144,38 @@ async def test_the_owner_can_ask_by_hand_about_the_latest_post(sent):
     await posted_two_days_ago(db)
     assert await run_news.ask_by_hand(Calendar(db, []), "919967464952")
     assert not await run_news.ask_by_hand(Calendar(db, []), "919000000000")
+
+
+# ---- the agent's tap: Boost, Keep or Remove (2 Dec 2026: "Boost (Lodha Camelot)" got "team will reply soon" and an add-property link) --
+RESULTS = {"_id": "wamid.ask", "template": run_news.RESULTS_TEMPLATE, "about": "KP Supernova", "direction": "out"}
+
+
+async def told_owner(db):
+    return [(n["agent_id"], n["kind"], n["summary"], n["ref"]) for n in db.get_collection("notifications").docs]
+
+
+async def test_boost_becomes_the_owners_task_to_approve_a_budget_and_the_agent_is_told_nothing_is_spent_yet(sent):
+    db = await db_with_agent()
+    await posted_two_days_ago(db)
+    reply = await run_news.answered(db, RESULTS, "Boost", "919967464952", NOW)
+    assert reply.startswith("Thank you, Kausar ji.") and "KP Supernova" in reply and "before anything is spent" in reply
+    [(to, kind, summary, ref)] = await told_owner(db)
+    assert to == OWNER and kind == "post_boost_request" and "Approve a budget" in summary and ref["screen"] == "/studio/listings/L1"
+    row = await db.get_collection(run_news.LEDGER).find_one({"listing_id": "L1"})
+    assert row["request"]["answer"] == "boost" and row["request"]["status"] == "waiting_owner"
+    assert sent == []   # nothing goes out by itself
+
+
+async def test_keep_and_remove_are_confirmed_and_remove_asks_the_owner_to_take_the_posts_down(sent):
+    db = await db_with_agent()
+    await posted_two_days_ago(db)
+    assert "stay as they are" in await run_news.answered(db, RESULTS, "Keep", "919967464952", NOW)
+    assert "take down the posts for KP Supernova" in await run_news.answered(db, RESULTS, "remove", "919967464952", NOW)
+    assert [k for _, k, _, _ in await told_owner(db)] == ["post_keep", "post_remove_request"]
+
+
+async def test_a_tap_on_another_templates_button_or_from_an_unknown_number_is_not_answered_here(sent):
+    db = await db_with_agent()
+    assert await run_news.answered(db, {**RESULTS, "template": "lead_checkin_v1"}, "Boost", "919967464952", NOW) is None
+    assert await run_news.answered(db, RESULTS, "Maybe", "919967464952", NOW) is None
+    assert await run_news.answered(db, RESULTS, "Boost", "919000000000", NOW) is None

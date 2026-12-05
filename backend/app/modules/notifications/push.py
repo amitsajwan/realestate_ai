@@ -46,6 +46,8 @@ TITLES = {
     "buyer_waiting": "A buyer is waiting for a person",            # inbox/waiting.py
     "buyer_waiting_escalated": "A buyer has waited over 2 hours",
     "buyers_waiting_daily": "Buyers waiting for a person",
+    "post_boost_request": "An agent asked to boost their posts",   # propertyfacts.run_news.answered
+    "post_remove_request": "An agent asked to take posts down",
     "agent_site_enquiry": "Enquiry on an agent's site",
     "lead_auto_passed": "A lead was passed on",
     "lead_checkin_not_reached": "A buyer says nobody called",   # the week's check-in (whatsapp/checkin.py)

@@ -5,8 +5,9 @@
     posted  a post went out: the agent gets one Studio alert and one WhatsApp with the links, once every channel of that post
             has finished, not one message per channel
     results two days later, once per listing, the numbers and the question: boost, keep or remove (owner, 2026-11-07: "you guide"). Asked
-            then and not at posting, since nobody can judge a post with no numbers. A tap only tells the owner: nothing here
-            spends money or takes a post down, and the tap opens WhatsApp's 24 hours so a person can answer in the Inbox
+            then and not at posting, since nobody can judge a post with no numbers. A tap (`answered`) is confirmed to the agent
+            and becomes the owner's Studio task: nothing here spends money or takes a post down, the owner approves a boost's
+            budget first, and the tap opens WhatsApp's 24 hours so a person can answer in the Inbox
 
 The owner's id and the WhatsApp sender come from app.wiring: this module knows neither. Nothing here can fail a run or a post.
 The ledger `agent_post_news` (written only here) keeps one message per post. Every message lands in the agent's Inbox thread.
@@ -148,6 +149,51 @@ async def results_due(store: Any, now: Optional[datetime] = None) -> int:
             asked += 1
         await ledger.update_one({"_id": news["_id"]}, {"$set": {"asked_at": now}})
     return asked
+
+
+CHOICES = {"boost": "boost", "keep": "keep", "remove": "remove"}
+ANSWER_KINDS = {"boost": "post_boost_request", "keep": "post_keep", "remove": "post_remove_request"}
+ANSWER_REPLY = {
+    "boost": "Thank you, {first} ji. We have your request to boost the posts for {name}. The Avasetu team will confirm the budget "
+             "with you here before anything is spent.",
+    "keep": "Thank you, {first} ji. Your posts for {name} stay as they are.",
+    "remove": "Thank you, {first} ji. The Avasetu team will take down the posts for {name} and tell you here once they are down.",
+}
+
+
+async def answered(db: Any, asked: dict, choice: str, wa_id: str, now: Optional[datetime] = None) -> Optional[str]:
+    """An agent tapped Boost, Keep or Remove on the results question (2 Dec 2026: a tap on "Boost (Lodha Camelot)" got "our team
+    will reply soon" and a link to add a property). The answer goes on the ledger rows of that listing and to the owner as a
+    Studio task: Boost waits for the owner, who approves a budget before anything is spent (nothing here spends or publishes),
+    Remove asks the owner to take the posts down, Keep is noted. -> the confirmation for the agent; None when the tap is not on
+    this question (another template's button)."""
+    key = CHOICES.get((choice or "").strip().lower())
+    if asked.get("template") != RESULTS_TEMPLATE or not key:
+        return None
+    now = _naive(now or datetime.utcnow())
+    prof = next((p for p in await db.get_collection("agent_public_profiles").find({}).to_list(500) if mobile(p.get("phone")) == wa_id), None)
+    if not prof:
+        return None
+    agent_id, name = prof.get("agent_id"), asked.get("about") or "your listing"
+    ledger = db.get_collection(LEDGER)
+    rows = [r for r in await ledger.find({"agent_id": agent_id}).to_list(200) if isinstance(r.get("at"), datetime)]
+    listing_ids = {r.get("listing_id") for r in rows}
+    named = [l["_id"] for l in await db.get_collection("listings").find({"_id": {"$in": list(listing_ids)}}).to_list(200)
+             if name in (l.get("project_name"), l.get("title"))]
+    listing_id = named[0] if named else (max(rows, key=lambda r: r["at"]).get("listing_id") if rows else None)
+    request = {"answer": key, "answered_at": now, "status": "waiting_owner" if key in ("boost", "remove") else "noted"}
+    for r in rows:
+        if r.get("listing_id") == listing_id:
+            await ledger.update_one({"_id": r["_id"]}, {"$set": {"request": request}})
+    owner = _owner()
+    who = prof.get("agent_name") or "An agent"
+    say = {"boost": f"{who} asked to boost the posts for {name}. Approve a budget in Studio before anything is spent, then tell them.",
+           "keep": f"{who} wants to keep the posts for {name} as they are.",
+           "remove": f"{who} asked to take down the posts for {name}. Remove them in Studio > Content and tell them on WhatsApp."}[key]
+    screen = f"/studio/listings/{listing_id}" if listing_id and key == "boost" else "/studio/content"
+    if owner:
+        await notify(db, owner, ANSWER_KINDS[key], say, {"screen": screen, "listing_id": listing_id, "agent_id": agent_id}, now)
+    return ANSWER_REPLY[key].format(first=_first(prof), name=name)
 
 
 async def ask_by_hand(store: Any, wa_id: str) -> bool:
