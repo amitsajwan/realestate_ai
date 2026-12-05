@@ -169,3 +169,39 @@ async def test_not_interested_in_one_area_is_a_requirement_not_an_ending():
     svc, db, _, _ = make()
     r = await say(svc, "not interested in wagholi, kharadi 2 bhk")
     assert r["status"] == "answered" and not (await conv_of(db)).get("not_a_lead")
+
+
+# ---- 1.9 budgets as typed -----------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("said,top", [("25 lak h", 2_500_000), ("30 lakhs", 3_000_000), ("28L", 2_800_000), ("35 lacs", 3_500_000),
+                                      ("1 crore", 10_000_000), ("1.2 cr", 12_000_000), ("40", 4_000_000), ("Under 30 lakh", 3_000_000)])
+async def test_a_budget_typed_the_way_buyers_type_it_is_read(said, top):
+    svc, db, _, _ = make()
+    await say(svc, "I want to buy a 2 BHK in Wagholi")
+    r = await say(svc, said)
+    data = (await conv_of(db))["data"]
+    assert data["budget_max"] == top and data["tx"] == "buy"
+    assert "What budget" not in r["reply"]
+
+
+async def test_the_budget_question_offers_under_30_lakh_first():
+    svc, _, _, _ = make()
+    r = await say(svc, "I want to buy a 2 BHK in Wagholi")
+    assert "Reply with: Under 30 lakh / 30-50 lakh" in r["reply"]
+
+
+async def test_under_30_lakh_is_answered_with_the_projects_that_fit(monkeypatch):
+    from datetime import datetime, timedelta
+    monkeypatch.setenv("PUBLIC_SITE_URL", "https://avasetu.test")
+    svc, db, _, _ = make()
+    db.get_collection("agent_public_profiles").docs.append({"agent_id": "OWNER", "slug": "avasetu", "is_public": True})
+    at = datetime.utcnow() - timedelta(days=2)   # the project cards read published prices against the clock
+    cheap = {"_id": "P52100000011", "regno": "P52100000011", "name": "SUNRISE NEST", "promoter": "Sunrise Homes", "locality": "wagholi",
+             "page_slug": "sunrise-nest-wagholi", "completion_now": "2028-06-30", "units_total": 200, "units_booked": 50,
+             "prices": {"at": at, "rows": [{"bhk": "2 BHK", "from_inr": 2_600_000, "sources": [{"site": "a property site", "url": "https://x.test/a", "quote": "2 BHK 26 L"}]}]}}
+    dear = {**cheap, "_id": "P52100000012", "regno": "P52100000012", "name": "GRAND HEIGHTS", "page_slug": "grand-heights-wagholi",
+            "prices": {"at": at, "rows": [{"bhk": "2 BHK", "from_inr": 6_500_000, "sources": [{"site": "a property site", "url": "https://x.test/b", "quote": "2 BHK 65 L"}]}]}}
+    for doc in (cheap, dear):
+        await with_project(db, doc)
+    await say(svc, "I want to buy a 2 BHK in Wagholi")
+    r = await say(svc, "Under 30 lakh")
+    assert "Sunrise Nest" in r["reply"] and "Grand Heights" not in r["reply"]

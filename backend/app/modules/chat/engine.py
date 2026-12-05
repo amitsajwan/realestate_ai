@@ -76,7 +76,8 @@ PROMPTS = {
     "tx": (say("ask_tx"), ["Buy", "Rent", "Just exploring"]),
     "locality": (say("ask_locality"), ["Kharadi", "Upper Kharadi", "Wagholi", "Somewhere else"]),
     "bhk": (say("ask_bhk"), ["1 BHK", "2 BHK", "3 BHK", "4 BHK"]),
-    "budget": (say("ask_budget"), ["Under 50 lakh", "50-80 lakh", "80 lakh to 1.2 crore", "1.2 to 2 crore", "Above 2 crore", "Not sure"]),
+    "budget": (say("ask_budget"), ["Under 30 lakh", "30-50 lakh", "50-80 lakh", "80 lakh to 1.2 crore", "1.2 to 2 crore", "Above 2 crore",
+                                   "Not sure"]),
     "timeline": (say("ask_timeline"), ["Right now", "In 1-3 months", "In 3-6 months", "Just looking"]),
     "name": (say("ask_name"), []),
     "phone": (f"{say('ask_phone')} {CONSENT}", ["Not now"]),
@@ -201,7 +202,23 @@ def _rent_budget(text: str) -> Optional[tuple]:
 
 
 def _lakh_budget(text: str) -> bool:
-    return bool(re.search(r"\d\s*(lakhs?|lacs?|lks|lkh|crores?|cr|l)\b|लाख|करोड", text, re.I))
+    return bool(re.search(r"\d\s*(lakhs?|lak\s?hs?|laakhs?|lacs?|lacks?|laks?|lks|lkh|crores?|crs?|karod|l)\b|लाख|करोड", text, re.I))
+
+
+BARE_AMOUNT = re.compile(r"^\W*(?:rs\.?|₹)?\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:only|tak|max)?\W*$", re.I)
+
+
+def _bare_budget(text: str) -> Optional[int]:
+    """'40' or '1.5' typed straight after the budget question: lakh from 10 up, crore below 10 (with a decimal or 1-5)."""
+    m = BARE_AMOUNT.match(text or "")
+    if not m:
+        return None
+    n = float(m.group(1))
+    if 10 <= n <= 999:
+        return int(n * rq.LAKH)
+    if 0.5 <= n <= 5:
+        return int(n * rq.CRORE)
+    return None
 
 
 def extract(d: dict, text: str) -> List[str]:
@@ -240,6 +257,9 @@ def extract(d: dict, text: str) -> List[str]:
         budget = _rent_budget(t)
     elif "budget_min_inr" in found or "budget_max_inr" in found:
         budget = (found.get("budget_min_inr"), found.get("budget_max_inr"))
+    if not budget and asked == "budget" and d["tx"] != "rent" and _bare_budget(t):
+        budget = (None, _bare_budget(t))   # '40' after 'what budget?': up to 40 lakh
+        d["tx"] = d["tx"] or "buy"
     if budget and (not filled(d, "budget") or stating):
         d["budget_min"], d["budget_max"] = budget
     if found.get("bhk") and d["bhk"] and found["bhk"] != d["bhk"] and (stating or d.get("bhk_src") in SOFT):

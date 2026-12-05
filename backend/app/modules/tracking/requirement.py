@@ -82,7 +82,8 @@ def is_conversation_only(contact: dict) -> bool:
 # ---------- parsing free text ----------
 
 _NUM = r"(\d+(?:\.\d+)?)"
-_UNIT = r"(lakhs?|lacs?|lks|lkh|crores?|cr|l|लाख|करोड़|करोड)(?![a-z])"
+# the ways buyers type them on WhatsApp: "25 lak h", "30 lakhs", "35 lacs", "40 laakh", "1 crore", "1.5 cr", "25L"
+_UNIT = r"(lakhs?|lak\s?hs?|laakhs?|lacs?|lacks?|laks?|lks|lkh|crores?|crs?|karod|l|लाख|करोड़|करोड)(?![a-z])"
 _SEP = r"(?:-|–|—|to|se|and)"
 _RANGE = re.compile(rf"{_NUM}\s*(?:{_UNIT})?\s*{_SEP}\s*{_NUM}\s*{_UNIT}", re.I)
 _SINGLE = re.compile(rf"(?:\b(under|below|upto|up to|max(?:imum)?|within|less than|not more than|"
@@ -93,7 +94,7 @@ _UPPER = {"under", "below", "upto", "up to", "max", "maximum", "within", "less t
 
 def _mult(unit: str) -> int:
     u = unit.lower()
-    return CRORE if u.startswith("cr") or u in ("करोड़", "करोड") else LAKH
+    return CRORE if u.startswith("cr") or u in ("karod", "करोड़", "करोड") else LAKH
 
 
 def parse_budget(text: str) -> Optional[tuple]:
