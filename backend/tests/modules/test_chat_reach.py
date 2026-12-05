@@ -285,6 +285,21 @@ async def test_a_place_outside_the_eight_areas_gets_its_project_pages():
     assert cards[0]["url"] == "/pune/ravet/austin-ira-ravet" and cards[0]["priced"] and cards[0]["locality"].startswith("Ravet")
 
 
+async def test_ravet_2_bhk_at_50_to_80_lakh_finds_gini_vivante_sai_serenity_and_mangalam_melizma():
+    # review of 5 Dec 2026: the bot said there was no 2 BHK in Ravet at 50-80 lakh on 30 Nov, while these three were priced in that
+    # range. Their pages file the place as pune_place (not one of the 8 areas), which the cards could not read before f975c230.
+    def ravet(n, slug, name, price, **kw):
+        return dict(project(n, slug, name, prices=priced(("2 BHK", price)), **kw), locality=None, pune_place="ravet", pune_place_name="Ravet")
+    gini = ravet(5, "gini-vivante-phase-01-ravet", "GINI VIVANTE PHASE 01", 7_694_000)
+    sai = ravet(6, "sai-serenity-ravet", "Sai Serenity", 6_200_000, hot_score=2)
+    melizma = ravet(7, "mangalam-melizma-ravet", "Mangalam Melizma", 6_572_000, hot_score=3)
+    dear = ravet(8, "dear-ravet", "DEAR HOMES", 12_000_000, hot_score=50)   # 2 BHK well over the budget: left out
+    s, db = await service(gini, sai, melizma, dear, IVARA)
+    cards = await project_cards(db, {"localities": ["Ravet"], "bhk": 2.0, "budget_min_inr": 5_000_000, "budget_max_inr": 8_000_000}, NOW)
+    assert {c["title"] for c in cards} == {"Gini Vivante Phase 01", "Sai Serenity", "Mangalam Melizma"}
+    assert all(c["priced"] and c["locality"].startswith("Ravet") for c in cards)
+
+
 async def test_the_owners_banner_picks_lead_for_a_buyer_who_has_said_nothing():
     pick = project(3, "pick", "PICK", hot_score=1)
     s, db = await service(pick, IVARA)
