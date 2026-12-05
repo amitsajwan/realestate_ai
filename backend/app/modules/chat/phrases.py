@@ -176,6 +176,8 @@ P: Dict[str, Dict[str, str]] = {
     "ask_tx": {"en": "Are you looking to buy or to rent?", "hinglish": "Aap ghar kharidna chahte hain ya rent par lena?",
                "hi": "क्या आप घर खरीदना चाहते हैं या किराए पर लेना?", "mr": "तुम्हाला घर विकत घ्यायचे आहे की भाड्याने?",
                "mr_latn": "Tumhala ghar vikat ghyayche aahe ki bhadyane?"},
+    "area_unread": {"en": "I could not find that place in Pune.", "hinglish": "Yeh jagah Pune mein nahi mili.",
+                    "hi": "यह जगह पुणे में नहीं मिली।", "mr": "ही जागा पुण्यात सापडली नाही.", "mr_latn": "Hi jaga Punyat sapadli nahi."},
     "ask_locality": {"en": "Which area are you most interested in?", "hinglish": "Aapko kaun sa area sabse zyada pasand hai?",
                      "hi": "आपको कौन सा इलाका सबसे ज़्यादा पसंद है?", "mr": "तुम्हाला कोणता भाग सर्वात जास्त आवडतो?",
                      "mr_latn": "Tumhala konta bhag sarvat jast aavadto?"},

@@ -208,6 +208,7 @@ class ChatBrain:
             return adapters.language_ok(chosen)
         asked = page_ask(conv, text, lang, adapters.site_url())   # the project page's WhatsApp button
         if asked is not None:
+            await self._from_page(conv)
             return asked
         if PAGE_ASK.search(text):
             text = PAGE_ASK.sub(" ", text).strip()
@@ -277,16 +278,36 @@ class ChatBrain:
                     return self._grounded_text(conv, g, said, True)
             # none answered: the rules' answer when it is sure, else plainly that a person will answer. A guide that only shares words
             # with the message is no subject of the chat: its rules' answer is its title (seen 2026-12-05), so it never answers by rule,
-            # and a buyer saying what they want ('2 BHK in Upper Kharadi') goes on to the buyer conversation, not to a person
+            # and a buyer saying what they want ('I want to buy', '2 BHK in Upper Kharadi') goes on to the buyer conversation, not to
+            # a person: only a question or an ask for what a person sends is handed over
             own = [g for g in groundings if not getattr(g, "loose", False)]
+            asks = (need == "question" or adapters.asks_something(text)) and not adapters.states_requirement(text)
             if own:
                 r = await adapters.grounded_answer(text, own[0], self.llm)
                 if r.confident:
                     return self._grounded_text(conv, own[0], r.text, True, text)
-                return self._not_answered(conv, own[0], text)
-            if groundings and not adapters.states_requirement(text):
+                if asks:
+                    return self._not_answered(conv, own[0], text)
+            elif groundings and asks:
                 return self._not_answered(conv, groundings[0], text)
         return await self._buyer_answer(conv, text, lang)
+
+    async def _from_page(self, conv: dict) -> None:
+        """The project page they wrote from stands for what they want until they say otherwise (2026-12-05: a buyer from a Kamshet
+        project's page was asked to pick Kharadi, Upper Kharadi or Wagholi): its area and name fill the chat's, and the chat knows
+        the page, as the website chat does."""
+        ctx = conv.get("context") or {}
+        p = await adapters.project_page_brief(self.db, ctx.get("slug") or "")
+        if not p:
+            return
+        ctx["title"], ctx["locality"] = p["name"], p.get("area")
+        data = conv["data"]
+        data["project"] = p["name"]
+        data["page"] = {"kind": "project", "name": p["name"], "locality": p.get("area"), "site": "house"}
+        if p.get("area"):
+            data["area_hint"] = p["area"]
+            if not data.get("locality") or data.get("locality_src") in ("page", "history", "listing", "project"):
+                data["locality"], data["locality_src"] = p["area"], "page"
 
     @staticmethod
     def _history(conv: dict) -> str:
@@ -313,7 +334,7 @@ class ChatBrain:
         """What a question may be answered from, best first: the post or link they came from, a project they name, our guide post on it."""
         ctx = conv.get("context") or {}
         out, seen = [], set()
-        if ctx.get("kind") in ("calendar", "post", "project"):
+        if ctx.get("kind") in ("calendar", "post", "project", "register"):
             g = await adapters.grounding_for(self.db, ctx, None)
             if g is not None:
                 out.append(g)
@@ -427,7 +448,7 @@ class ChatBrain:
                 gone = L.pick(GONE, lang, title=ctx.get("title") or "")
                 await adapters.prefill_from_title(data, ctx.get("title") or "")
         grounding = await adapters.grounding_for(self.db, conv.get("context"), data.get("locality"))
-        if grounding is not None and getattr(grounding, "locality", None) and not data.get("locality") and ctx.get("kind") == "project":
+        if grounding is not None and getattr(grounding, "locality", None) and not data.get("locality") and ctx.get("kind") in ("project", "register"):
             data["locality"], data["locality_src"] = grounding.locality, "project"
         # what the buyer mind looked up and checked for this lead (price range, what to tell them): the reply may say it
         found = await adapters.brief_facts(self.db, conv.get("lead_id"))

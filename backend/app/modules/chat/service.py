@@ -79,6 +79,24 @@ def card(doc: dict, slug: str) -> dict:
             "url": f"/agent/{slug}/listings/{doc['_id']}", "image_url": imgs[0]["url"] if imgs else None}
 
 
+async def page_grounding(db, p: dict, now: datetime, who: str = "The visitor is on") -> Grounding:
+    """What a chat may say about a project page (areastats.pages.chat_brief `p`): its name, area, MahaRERA number, the page's own
+    paragraph and the prices the page shows. WhatsApp uses it for the project page a buyer wrote from."""
+    where = f" in {p['area']}, Pune" if p.get("area") else ", Pune"
+    facts = [f"{who} the page of {p['name']}{where}, MahaRERA {p['regno']}.", p["paragraph"]]
+    prices = await project_prices.for_chat(db, p["slug"], now)
+    if prices:   # what the page itself shows: the chat said "not listed here" beside a page showing ₹97.5 L (2026-11-18)
+        facts.append(f"Prices shown on this page ({prices['said']}; today's price can differ): {'; '.join(prices['lines'])}.")
+    return Grounding(subject=p["name"], kind="project", locality=p.get("area"), facts=facts, prices=prices)
+
+
+async def project_page(db, slug: str) -> Optional[dict]:
+    """A project page's brief by its slug (areastats.pages.chat_brief), or None when the slug is not a page."""
+    if not slug or not PROJECT_RX.match(str(slug)):
+        return None
+    return await project_pages.chat_brief(db, str(slug))
+
+
 class ChatError(Exception):
     def __init__(self, message: str, status_code: int = 400):
         super().__init__(message)
@@ -131,12 +149,7 @@ class ChatService:
                     return await facts_for(Ref.calendar(str(pid)), self.db)
             p = await self._project(context)
             if p:   # 'book a visit' or 'floor plans' on a project page is about that project (2026-10-25: it asked which area)
-                where = f" in {p['area']}, Pune" if p.get("area") else ", Pune"
-                facts = [f"The visitor is on the page of {p['name']}{where}, MahaRERA {p['regno']}.", p["paragraph"]]
-                prices = await project_prices.for_chat(self.db, p["slug"], self.now())
-                if prices:   # what the page itself shows: the chat said "not listed here" beside a page showing ₹97.5 L (2026-11-18)
-                    facts.append(f"Prices shown on this page ({prices['said']}; today's price can differ): {'; '.join(prices['lines'])}.")
-                return Grounding(subject=p["name"], kind="project", locality=p.get("area"), facts=facts, prices=prices)
+                return await page_grounding(self.db, p, self.now())
             if loc and AREA_RX.match(str(loc)):
                 return await facts_for(Ref.area(str(loc)), self.db)
         except Exception as e:  # knowledge is a help, never a reason to fail a chat message

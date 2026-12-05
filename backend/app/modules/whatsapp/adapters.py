@@ -185,6 +185,24 @@ def requirement_fields(data: dict) -> tuple:
     return fields, sources
 
 
+async def project_page_brief(db, slug: str) -> Optional[dict]:
+    """The project page a buyer wrote from: {slug, name, area, regno, paragraph}, or None (no such page, or any failure)."""
+    try:
+        from app.modules.chat.service import project_page as _project_page
+        return await _project_page(db, slug)
+    except Exception as e:   # the page is a help, never a reason to drop a buyer's message
+        log.info("whatsapp could not read the project page: %s", type(e).__name__)
+        return None
+
+
+ASKS_FOR = re.compile(r"floor\s*plans?|layouts?|brochure|price\s*(?:list|sheet)|\bplans?\b|send\b|share\b|bhejo|पाठवा|भेजो|भेजिए", re.I)
+
+
+def asks_something(text: str) -> bool:
+    """A question, or an ask for something a person sends (floor plans, a brochure, the price sheet)."""
+    return engine.is_question(text) or bool(ASKS_FOR.search(text or ""))
+
+
 def states_requirement(text: str) -> bool:
     """The message says what home they want (an area, a size or a budget): the buyer conversation's to answer."""
     found = rq.infer_from_message(text)
@@ -239,6 +257,13 @@ async def grounding_for(db, context: Optional[dict], locality: Optional[str]):
         if kind == "project" and ref:
             g = await project_grounding_for(db, ref)
             if g:
+                return g
+        if kind == "register" and ctx.get("slug"):   # the project page they wrote from (its WhatsApp button)
+            from app.modules.chat.service import page_grounding, project_page as _project_page
+            p = await _project_page(db, ctx["slug"])
+            if p:
+                g = await page_grounding(db, p, datetime.utcnow(), "They wrote to us from")
+                g.links["page"] = f"{_site_url()}/projects/{p['slug']}" if _site_url() else ""
                 return g
         if locality and locality != "Other":
             return await facts_for(Ref.area(locality), db)

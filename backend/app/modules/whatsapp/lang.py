@@ -18,6 +18,9 @@ FIXED: List[Tuple[str, Dict[str, str]]] = [
     ("Are you looking to buy or to rent?", {
         "hi": "क्या आप घर खरीदना चाहते हैं या किराए पर लेना?", "hinglish": "Aap ghar kharidna chahte hain ya rent par lena?",
         "mr": "तुम्हाला घर विकत घ्यायचे आहे की भाड्याने?", "mr_latn": "Tumhala ghar vikat ghyayche aahe ki bhadyane?"}),
+    ("I could not find that place in Pune.", {
+        "hi": "यह जगह पुणे में नहीं मिली।", "hinglish": "Yeh jagah Pune mein nahi mili.", "mr": "ही जागा पुण्यात सापडली नाही.",
+        "mr_latn": "Hi jaga Punyat sapadli nahi."}),
     ("Which area are you most interested in?", {
         "hi": "आपको कौन सा इलाका सबसे ज़्यादा पसंद है?", "hinglish": "Aapko kaun sa area sabse zyada pasand hai?",
         "mr": "तुम्हाला कोणता भाग सर्वात जास्त आवडतो?", "mr_latn": "Tumhala konta bhag sarvat jast aavadto?"}),

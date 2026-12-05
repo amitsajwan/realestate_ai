@@ -40,7 +40,7 @@ from app.modules.knowledge import site, vectors
 from app.modules.knowledge.reply import LANG_NAME, _facts_block, _nums, valid_text
 from app.modules.tracking import requirement as rq
 
-from . import engine, phrases, plan as home_plan
+from . import engine, phrases, places, plan as home_plan
 from .phrases import say
 
 log = logging.getLogger(__name__)
@@ -408,10 +408,14 @@ def _apply(d: dict, u: dict, text: str, rules_new: List[str]) -> None:
             d["tx"] = u["tx"]
     loc = u.get("locality")
     if isinstance(loc, str) and loc.strip() and "locality" not in rules_new:
+        # only a place of Pune, as we name it, and one the message itself names (however spelt): never their words as an area
         loc = " ".join(loc.split())
         known = area_kb.area_facts(loc)
-        if known or loc.lower() in low:
-            d["locality"], d["locality_src"] = (known.name if known else loc.title()), "buyer"
+        place = known.name if known else places.area_in_reply(loc)
+        said = places.area_in_reply(text)
+        if place and place != places.OTHER and (said == place or loc.lower() in low):
+            d["locality"], d["locality_src"] = place, "buyer"
+            d.pop("area_unread", None)
     bhk = u.get("bhk")
     if isinstance(bhk, (int, float)) and 0.5 <= bhk <= 10 and "bhk" not in rules_new and re.search(r"\d|one|two|three|four|five|ek|do|teen|char", low):
         d["bhk"], d["bhk_src"] = float(bhk), "buyer"
@@ -532,6 +536,8 @@ def _next_text(nxt: str, d: dict) -> str:
             f"so {team} can send new matching homes when they come up" if d.get("timeline") == "exploring" else \
             f"so {team} can send matching options and answer what you could not"
         return f"ask if they would like to share their mobile number, {why} (optional; do not write a consent sentence, it is added)"
+    if nxt == "locality" and d.get("area_unread"):
+        return "say you could not find the place they wrote in Pune, then ask which area of Pune (never repeat their words as a place)"
     return f"ask {FIELD_WORDS[nxt]}"
 
 
@@ -558,6 +564,8 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     _apply(d, u, text, rules_new)
     if asked_before and asked_before != "phone" and not engine.filled(d, asked_before) and intent in ("suggest", "skip", "chat", "question"):
         d.setdefault("asks", {})[asked_before] = engine.MAX_ASKS   # never the same question twice in a row
+    elif asked_before == "locality" and d.get("area_unread") and not d.get("area_reasked") and not engine.filled(d, "locality"):
+        d["asks"]["locality"], d["area_reasked"] = 0, True   # a place we could not read is asked once more (chat/places.py)
     if intent == "question":
         d["questions"].append(text[:200])
     needs_human = intent == "human"

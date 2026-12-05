@@ -12,6 +12,18 @@ GUIDE_PLANS = {"_id": "cal-uk-plans", "slug": "upper-kharadi-floor-plan-check", 
                "creative": {"audience": "buyers"}}
 
 
+# a project page outside our eight areas, as the register holds it (the reviewed chat came from a Kamshet project's page)
+FORISAQUA = {"_id": "P52100099999", "regno": "P52100099999", "name": "FORISAQUA", "promoter": "Forest Homes LLP", "pune_place": "kamshet",
+             "pune_place_name": "Kamshet", "page_slug": "forisaqua-kamshet", "completion_now": "2028-12-31", "units_total": 120,
+             "units_booked": 30}
+PAGE_MSG = "Hi, please send today's price sheet and floor plans for Forisaqua (page forisaqua-kamshet)"
+
+
+async def with_project(db, doc=None):
+    from app.modules.newsroom.store import Store
+    await Store(db).projects.insert_one(dict(doc or FORISAQUA))
+
+
 async def conv_of(db, pid=PID, wa=BUYER):
     return await db.get_collection("whatsapp_conversations").find_one({"_id": f"{pid}:{wa}"})
 

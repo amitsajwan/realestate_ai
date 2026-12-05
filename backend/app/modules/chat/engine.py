@@ -32,7 +32,7 @@ from app.modules.knowledge.reply import answer as grounded_answer, detect_langua
 from app.platform.text import normalize_indian_mobile
 from app.modules.tracking import requirement as rq
 
-from . import phrases
+from . import phrases, places
 from .phrases import WHATSAPP, ack_word, asked_language, list_what, quick as qr, quick_for as qr_for, say
 
 WHATSAPP_LABEL = WHATSAPP
@@ -258,9 +258,14 @@ def extract(d: dict, text: str) -> List[str]:
             d["timeline"] = "now"
         elif re.fullmatch(r"\W*(soon|few months|couple of months|next few months)\W*", low):
             d["timeline"] = "1_3_months"
-    if asked == "locality" and not d["locality"] and not NO.match(t) and 2 <= len(t) <= 40 and re.fullmatch(r"[A-Za-z .'-]+", t):
-        d["locality"] = "Other" if low in ("somewhere else", "other", "elsewhere") else t.title()
-        d["locality_src"] = "buyer"
+    if asked == "locality" and not d["locality"] and not NO.match(t) and 2 <= len(t) <= 60:
+        # read against Pune's places with their spellings ("Kamshey" is Kamshet); an answer naming none is never kept as their area
+        # (2026-12-05: "Kamshey Na Plots" and "I Think This Is A Wrong Number Sorry" were saved as areas)
+        area = places.area_in_reply(t)
+        if area:
+            d["locality"], d["locality_src"] = area, "buyer"
+        elif not is_question(t):
+            d["area_unread"] = True
     if asked == "tx" and low == "just exploring":
         d["timeline"] = d["timeline"] or "exploring"
 
@@ -279,6 +284,8 @@ def extract(d: dict, text: str) -> List[str]:
     elif asked and asked != "phone" and not filled(d, asked) and newly and not is_question(t):
         # they told us something else instead (their name, another detail): move on rather than ask the same thing twice in a row
         d.setdefault("asks", {})[asked] = MAX_ASKS
+    elif asked == "locality" and d.get("area_unread") and d.get("asks", {}).get("locality", 0) < MAX_ASKS:
+        pass   # a place we could not read: asked once more, never taken as a skip
     elif asked and asked != "phone" and not filled(d, asked) and not is_question(t) and not GREETING.match(t) and not YES.match(t):
         # an answer we cannot read ('no name', 'maybe later', 'big one'): take it as a skip, never ask the same question twice in a row
         d.setdefault("asks", {})[asked] = MAX_ASKS
@@ -419,6 +426,10 @@ def _prompt(d: dict, f: str) -> tuple:
     d["asked"] = f
     text = say("ask_" + f, lang)
     q = list(PROMPTS[f][1])
+    if f == "locality":   # the area they came from and its neighbours, not always our east Pune three
+        q = places.area_options(d.get("area_hint") or (d.get("page") or {}).get("locality"))
+        if d.pop("area_unread", None):
+            text = f"{say('area_unread', lang)} {text}"
     if f == "budget" and d.get("tx") == "rent":
         q = list(RENT_BUDGET_QUICK)
     return text, q
