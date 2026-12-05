@@ -16,6 +16,8 @@ Every INTERVAL_S:
      the full handover card. PASS_DELAY leaves the auto follow-up its turn first (the template goes from Avasetu, then the agent
      calls). Tried once per lead (`auto_pass_at`); the owner gets one 'lead_auto_passed' alert saying who it went to and whether
      the WhatsApp to the agent went out.
+  3b. Call back requests (always on; 5 Dec 2026 review). A "Call me back" of the owner's that no rule took goes to a verified
+     agent who covers its area (auto_callbacks); with none, the owner is told it is his to call and the lead is due now.
   4. Agent site enquiry (always on). A form lead that came straight to an agent (their own site, not the owner's) in the last
      AGENT_WA_WINDOW and was never passed is sent to that agent on WhatsApp from our number, as the same card and approved template
      a pass uses (InboxService.tell_agent_of_lead), to their office number when the site has one (owner, 2026-10-30: House Deal's
@@ -43,10 +45,12 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, Optional
 
 from app.core.database import get_database
+from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
+from app.modules.tracking.due import followup_due
 from app.platform.heartbeats import heartbeat
 
-from . import waiting
+from . import handover, waiting
 
 log = logging.getLogger(__name__)
 
@@ -139,6 +143,51 @@ async def auto_passes(db, inbox, owner: str, now: datetime, notify: Optional[Cal
             passed += 1
         except Exception as e:   # InboxError (agent retired, lead gone) or a send failure: kept on the lead, not retried
             log.warning("automatic pass failed for lead %s: %s", c["_id"], e)
+            await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"auto_pass_error": str(e)[:200]}})
+    return passed
+
+
+CALLBACK_KIND = "callback_unassigned"
+
+
+async def auto_callbacks(db, inbox, owner: str, now: datetime, notify: Optional[Callable] = None) -> int:
+    """A "Call me back" request of the owner's that no rule passed goes to a MahaRERA-verified agent who covers its area (an area
+    they declared, or a fresh listing there: InboxService.agent_shortlist), through the same pass as the Studio button (5 Dec 2026
+    review: 3 callbacks that week, Baner, Ravet and Wagholi, sat unassigned). When no verified agent covers it, the owner is told
+    once that it is his to call, and the lead is due now. Tried once per lead (`auto_pass_at`). Returns how many were passed."""
+    if notify is None:
+        from app.modules.notifications.service import notify
+    leads = await db.get_collection("contacts").find({
+        "agent_id": owner, "created_at": {"$gte": now - AUTO_WINDOW}, "stage": {"$nin": ["won", "lost"]},
+        "passed_at": {"$exists": False}, "auto_pass_at": {"$exists": False}}).to_list(MAX_LEADS)
+    passed = 0
+    for c in leads:
+        if c["created_at"] > now - PASS_DELAY or handover.ask_of(c.get("message"))["want"] != "A call back":
+            continue
+        try:
+            await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"auto_pass_at": now}})
+            project = await inbox.project_of(c)
+            areas = inbox._areas(c, project)
+            pick = None
+            for a in await inbox.agent_shortlist(owner, c, project):
+                prof = await db.get_collection("agent_public_profiles").find_one({"agent_id": a["agent_id"]})
+                if a.get("has_whatsapp") and verification.is_verified(prof):
+                    pick = a
+                    break
+            where = ", ".join(areas) or "an area we do not know"
+            if not pick:
+                await followup_due(db, c["_id"], now, f"Call back request ({where}): no verified agent covers it, call them yourself")
+                await notify(db, owner, CALLBACK_KIND, f"{c.get('name') or 'A buyer'} asked for a call back ({where}). No verified agent covers "
+                             f"it, so it is yours to call.", {"lead_id": c["_id"], "screen": f"/studio/leads/{c['_id']}"}, now)
+                continue
+            r = await inbox.pass_lead(owner, c["_id"], pick["agent_id"], by="auto_callback")
+            wa = ("WhatsApp to them sent" if r["whatsapp_status"] in ("sent", "dry_run") else
+                  f"WhatsApp to them not sent ({r.get('whatsapp_error') or r['whatsapp_status']}): send it from Studio > Leads > Passed")
+            await notify(db, owner, PASSED_KIND, f"{c.get('name') or 'A lead'}'s call back went to {r['passed_to']}, a verified agent for "
+                         f"{where} ({'; '.join(pick['reasons'])}). {wa}.", {"lead_id": r["lead_id"], "whatsapp_url": r.get("whatsapp_url")}, now)
+            passed += 1
+        except Exception as e:   # InboxError (agent retired, lead gone) or a send failure: kept on the lead, not retried
+            log.warning("callback pass failed for lead %s: %s", c["_id"], e)
             await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"auto_pass_error": str(e)[:200]}})
     return passed
 
@@ -291,6 +340,9 @@ async def cycle(db, now: datetime) -> None:
         n = await auto_passes(db, inbox, owner, now)
         if n:
             log.info("lead follow-ups: %d passed to agents by rule", n)
+        n = await auto_callbacks(db, inbox, owner, now)
+        if n:
+            log.info("lead follow-ups: %d call back requests passed to a verified agent by area", n)
         n = await agent_site_enquiries(db, inbox, owner, now)
         if n:
             log.info("lead follow-ups: %d agent site enquiries sent to the agent on WhatsApp", n)

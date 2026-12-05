@@ -303,3 +303,50 @@ async def test_a_whatsapp_ask_from_a_project_page_puts_the_page_on_the_lead():
     await adapters.upsert_lead(db, agent_id="OWNER", phone="+919730369091", wa_id="919730369091", name="Ravi",
                                data=adapters.new_chat_state("+919730369091", "Ravi"), message="WhatsApp: hi", now=NOW, phone_number_id="P", interest={**ctx, "slug": "vj-indilife-kharadi"})
     assert (await db.get_collection("contacts").find_one({"_id": cid}))["project_slug"] == "vj-indilife-kharadi"
+
+
+# ---- call back requests go to a verified agent for the area (5 Dec 2026 review: Baner, Ravet and Wagholi sat unassigned) ----
+def verified_agent(agent_id, areas, number="A52100000001", phone="+919921900001"):
+    return {"agent_id": agent_id, "slug": agent_id.lower(), "phone": phone,
+            "branding_data": {"business_name": agent_id.title(), "rera_agent_no": number, "areas": areas},
+            "rera_check": {"status": "verified", "number": number, "by": "A", "at": NOW}}
+
+
+def callback(_id, area, phone):
+    return lead(_id, phone=phone, message=f"Call back: Some Project (MahaRERA P52100011321)", requirement={"localities": [area]},
+                first_touch={"enquiry_page": f"/projects/area/{area.lower()}/1-bhk"})
+
+
+async def test_a_call_back_goes_to_a_verified_agent_who_covers_its_area_and_the_owner_is_told():
+    db = await setup(callback("wagholi", "Wagholi", "+919000000011"), lead("plain", phone="+919000000012"))
+    await db.get_collection("agent_public_profiles").insert_one(verified_agent("HD", ["Wagholi", "Kharadi"]))
+    await db.get_collection("agent_public_profiles").insert_one({**verified_agent("UNVER", ["Wagholi"], "A52100000002", "+919921900002"),
+                                                                 "rera_check": None})
+    wa = FakeWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: NOW)
+    told = []
+
+    async def notify(db_, to, kind, text, ref, now):
+        told.append((to, kind, text))
+    assert await followups.auto_callbacks(db, inbox, "A", NOW, notify=notify) == 1
+    moved = await db.get_collection("contacts").find_one({"_id": "wagholi"})
+    assert moved["agent_id"] == "HD" and moved["handover"]["by"] == "auto_callback"
+    assert wa.sent == ["919921900001"]   # the agent's card on WhatsApp
+    assert told[0][:2] == ("A", "lead_auto_passed") and "verified agent for Wagholi" in told[0][2]
+    assert (await db.get_collection("contacts").find_one({"_id": "plain"}))["agent_id"] == "A"   # not a call back: left alone
+
+
+async def test_a_call_back_no_verified_agent_covers_stays_with_the_owner_due_now_and_he_is_told_once():
+    db = await setup(callback("ravet", "Ravet", "+919000000013"))
+    await db.get_collection("agent_public_profiles").insert_one(verified_agent("HD", ["Wagholi"]))
+    inbox = InboxService(db, FakeWhatsApp(), now=lambda: NOW)
+    told = []
+
+    async def notify(db_, to, kind, text, ref, now):
+        told.append((to, kind, text))
+    assert await followups.auto_callbacks(db, inbox, "A", NOW, notify=notify) == 0
+    c = await db.get_collection("contacts").find_one({"_id": "ravet"})
+    assert c["agent_id"] == "A" and c["follow_up_due_at"] == NOW and told == [("A", "callback_unassigned", told[0][2])]
+    assert "Ravet" in told[0][2]
+    await followups.auto_callbacks(db, inbox, "A", NOW + timedelta(minutes=5), notify=notify)
+    assert len(told) == 1
