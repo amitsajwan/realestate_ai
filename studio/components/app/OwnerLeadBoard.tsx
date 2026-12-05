@@ -8,7 +8,7 @@ import { errorMessage } from '@/lib/app/client'
 import { contactLine } from '@/lib/app/leads'
 import { expectedPrice } from '@/lib/app/projectLink'
 import {
-  OWNER_TABS, SORTS, boardApi, inRange, isLate, matchesSearch, needLine, onTab, projectOf, reachedLine, sortCards, waitedText,
+  OWNER_TABS, SORTS, areaCounts, boardApi, inRange, isLate, matchesSearch, needLine, onTab, projectOf, reachedLine, sortCards, waitedText,
   type BoardCard, type BoardTotals, type OwnerTab, type Range, type SortKey,
 } from '@/lib/app/leadBoard'
 
@@ -23,10 +23,11 @@ const STAGE_WORD = Object.fromEntries(STAGES.map((s) => [s.key, s.label])) as Re
 const DOT: Record<string, string> = { buyer: 'bg-orange-600', bot: 'bg-gray-400', team: 'bg-blue-700', auto: 'bg-gray-300', site: 'bg-gray-400', call: 'bg-green-600' }
 const PASSED_BY: Record<string, string> = { owner: 'by you', board: 'from the board', rule: 'by a rule', auto_callback: 'automatically, by area' }
 
-export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]; totals?: BoardTotals; onChange: () => void }) {
+export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { items: BoardCard[]; totals?: BoardTotals; onChange: () => void; onViewAsAgent?: () => void }) {
   const [tab, setTab] = useState<OwnerTab>('act')
   const [range, setRange] = useState<Range>(7)
   const [sort, setSort] = useState<SortKey>('wait')
+  const [area, setArea] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   // a computer shows a panel beside the table for one lead at a time, the first one until another is picked; Assign opens it on
@@ -40,9 +41,12 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
 
   // Act now is everyone waiting, however old the lead; every other tab keeps to the date range
   const kept = (c: BoardCard, t: OwnerTab) => onTab(c, t) && (t === 'act' || inRange(c, range, now)) && matchesSearch(c, q)
+    && (!area || c.areas.includes(area))
+  // the areas of the leads on this tab, busiest first, with how many each has (the owner, 5 Dec 2026: "how do we see by area")
+  const areas = areaCounts(items.filter((c) => onTab(c, tab) && (tab === 'act' || inRange(c, range, now)) && matchesSearch(c, q)))
   const counts = useMemo(() => Object.fromEntries(OWNER_TABS.map(({ key }) => [key, items.filter((c) => kept(c, key)).length])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, range, q, now])
+    [items, range, q, now, area])
   const shown = sortCards(items.filter((c) => kept(c, tab)), sort)
   const today = new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
 
@@ -56,6 +60,10 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
         <p className="text-sm text-gray-600">{today} · sorted by {SORTS.find((o) => o.key === sort)!.label.toLowerCase()}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+        {onViewAsAgent && (
+          <button type="button" onClick={onViewAsAgent}
+            className="min-h-[44px] rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800">View as an agent</button>
+        )}
         <div role="group" aria-label="Date range" className="flex rounded-xl border border-gray-200 bg-white p-0.5">
           {([[1, 'Today'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => (
             <button key={d} type="button" aria-pressed={range === d} onClick={() => setRange(d)}
@@ -90,9 +98,20 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
         ))}
       </div>
 
+      {areas.length > 0 && (
+        <div role="group" aria-label="Area" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+          {[{ area: null as string | null, count: 0 }, ...areas].map(({ area: a, count }) => (
+            <button key={a ?? 'all'} type="button" aria-pressed={area === a} onClick={() => { setArea(a); setOpen(null); setPicked(null) }}
+              className={`min-h-[40px] shrink-0 whitespace-nowrap rounded-full border px-3 text-sm font-semibold ${area === a ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800'}`}>
+              {a ?? 'All areas'}{a && <span className={area === a ? ' text-white/80' : ' text-gray-500'}> {count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
       {shown.length === 0 ? (
         <p className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-700">
-          {tab === 'act' ? 'Nobody is waiting on us right now.' : q ? 'No lead matches this search.' : 'No leads here in this date range.'}
+          {area ? `No leads in ${area} here.` : tab === 'act' ? 'Nobody is waiting on us right now.' : q ? 'No lead matches this search.' : 'No leads here in this date range.'}
         </p>
       ) : (
         <>

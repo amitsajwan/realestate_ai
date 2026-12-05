@@ -71,10 +71,8 @@ export default function LeadBoardPage() {
     return (
       <div className="space-y-4">
         {error && <ErrorBox message={error} onRetry={reload} />}
-        <OwnerLeadBoard items={data.items} totals={data.totals} onChange={reload} />
+        <OwnerLeadBoard items={data.items} totals={data.totals} onChange={reload} onViewAsAgent={() => setAsAgent(true)} />
         <div className="mx-auto max-w-md space-y-4 lg:mx-0">
-        <button type="button" onClick={() => setAsAgent(true)}
-          className="min-h-[44px] w-full rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-800">View as an agent</button>
         <details className="rounded-2xl">
           <summary className="min-h-[44px] cursor-pointer py-2 text-sm font-semibold text-gray-800">Send this board to agents</summary>
           <ShareBox items={data.items} />
