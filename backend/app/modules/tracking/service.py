@@ -8,7 +8,7 @@ from typing import Awaitable, Callable, List, Optional
 from app.core import areas
 from app.core import paths
 
-from . import contact as contactmod, device, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
+from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, InquiryIn, PingIn, StageUpdate
 
@@ -307,8 +307,10 @@ class TrackingService:
                     {"agent_slug": profile["slug"], "created_at": {"$gte": since}, "messages.0": {"$exists": True}}, {"origin": 1}):
                 o = s.get("origin")
                 add(key_of((o or {}).get("source"), (o or {}).get("referrer"), o is not None), "chats")
-        async for c in self.contacts.find({"agent_id": agent_id, "created_at": {"$gte": since}, "phone": {"$nin": ["", None]}},
-                                          {"source": 1, "first_touch": 1, "utm": 1}):
+        known = await leadcount.known_numbers(self.db)   # a lead is what every report calls one (tracking.leadcount)
+        async for c in self.contacts.find({"agent_id": agent_id, "created_at": {"$gte": since}}):
+            if not leadcount.is_lead(c, known):
+                continue
             ft = c.get("first_touch")
             add(key_of(c.get("source"), (ft or {}).get("referrer"), ft is not None, c.get("utm")), "leads")
         ordered = sorted(rows.values(), key=lambda r: (r["source"] == "unknown", -r["leads"], -r["chats"], -r["visitors"]))

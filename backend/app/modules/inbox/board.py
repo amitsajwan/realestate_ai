@@ -39,18 +39,17 @@ from the same signals as the owner's shortlist: a fresh listing in the project o
 Studio filters on it ("Fits you" / "All Pune"), and on area and BHK.
 """
 import hashlib
-import logging
 import re
+import logging
 from datetime import datetime, timedelta
 from typing import Callable, Dict, Iterable, List, Optional
 
-from app.core import brand
 from app.modules.areastats import pages as project_pages
 from app.modules.listings.freshness import freshness_of
 from app.modules.onboarding import verification
 from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
-from app.modules.tracking import live, scoring
+from app.modules.tracking import leadcount, live, scoring
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
@@ -63,8 +62,7 @@ MAX_LEADS = 500
 # the viewer id of "View as an agent": an agent who holds nothing and asked for nothing (owner, 2026-10-31: "I cannot view it
 # myself, as I am always logged in, I need a third party view")
 PREVIEW = "agent-preview"
-# our own numbers that may sit on no account (owner's personal mobile, our WhatsApp line); agents' come from their pages
-OUR_NUMBERS = ("+919767971656", "+919834256406")
+OUR_NUMBERS = leadcount.OUR_NUMBERS
 MAX_NOTE = 200
 MANY_PAGES = 5
 LIVE_LISTING = ("live", "under_offer")
@@ -293,8 +291,7 @@ class LeadBoard:
             {"contact_id": {"$in": own}, "staff": True}, {"contact_id": 1}).to_list(MAX_LEADS * 20)}
 
         def test(r: dict) -> bool:
-            return (contactmod.wa_digits(r.get("phone")) in known
-                    or not r.get("passed_by") and (r["_id"] in staff or bool(_TEST.search(r.get("name") or ""))))
+            return not leadcount.is_lead(r, known) or not r.get("passed_by") and r["_id"] in staff
         return [r for r in rows if r["_id"] not in off and not test(r)]
 
     async def _project_names(self, events: List[dict]) -> Dict[str, str]:
@@ -352,15 +349,8 @@ class LeadBoard:
         return out
 
     async def _known_numbers(self) -> set:
-        """Every number that is ours or an agent's, as 12-digit 91... strings: Studio sign-ins, agent pages (their number and
-        office number: House Deal's team WhatsApp), our public WhatsApp and the owner's own (owner, 2026-10-31: "remove leads which
-        have any phone numbers we know, like Avasetu 9767971656, House Deal, or any agent numbers")."""
-        found = [u.get("phone") for u in await self.c("users").find({"phone": {"$nin": [None, ""]}}, {"phone": 1}).to_list(5000)]
-        for p in await self.c("agent_public_profiles").find({}, {"phone": 1, "branding_data": 1}).to_list(5000):
-            b = p.get("branding_data") or {}
-            found += [p.get("phone"), b.get("office_phone"), b.get("whatsapp"), b.get("whatsapp_number"), b.get("phone")]
-        found += [brand.posts_whatsapp_number(), *OUR_NUMBERS]
-        return {contactmod.wa_digits(n) for n in found} - {None}
+        """Every number that is ours or an agent's (tracking.leadcount, the one lead definition every report uses)."""
+        return await leadcount.known_numbers(self.db)
 
     async def remove(self, owner_id: str, ref: str) -> dict:
         """The owner takes a lead off the board (a test, or one they keep for themselves). Open asks on it close quietly."""

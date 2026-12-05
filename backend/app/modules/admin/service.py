@@ -12,6 +12,7 @@ from bson import ObjectId
 
 from app.modules.concierge.service import mask_phone
 from app.modules.onboarding.service import rera_due_at
+from app.modules.tracking import leadcount
 
 from app.platform import controls
 
@@ -62,7 +63,9 @@ class AdminService:
         now = self.now()
         windows = {"today": day_start(now), "week": now - timedelta(days=7)}
         week = windows["week"]
-        contacts = await self._since("contacts", "created_at", week)
+        # a lead is what tracking.leadcount says it is, the same on every screen (a hello, a test, one of our numbers is not)
+        known = await leadcount.known_numbers(self.db)
+        contacts = [c for c in await self._since("contacts", "created_at", week) if leadcount.is_lead(c, known)]
         taps = await self._since("interest_events", "ts", week, type="interest")
         answered = await self._since("engage_comments", "replied_at", week, status="replied")
         cal = await self._since("content_calendar", "published_at", week, status="published")
@@ -77,8 +80,8 @@ class AdminService:
             return {
                 "leads": len(leads),
                 "leads_by_source": dict(Counter((d.get("source") or "website") for d in leads)),
-                "chat_leads": sum(1 for d in leads if any(str(a).startswith("chat-") for a in d.get("anon_ids") or [])),
-                "whatsapp_leads": sum(1 for d in leads if d.get("source") == "whatsapp"),
+                "chat_leads": sum(1 for d in leads if leadcount.channel_of(d) == "chat"),
+                "whatsapp_leads": sum(1 for d in leads if leadcount.channel_of(d) == "whatsapp"),
                 "interest_taps": len(within(taps, "ts")),
                 "comments_answered": len(within(answered, "replied_at")),
                 "posts_published": {"facebook_page": posts.get("facebook_page", 0), "instagram": posts.get("instagram", 0)},

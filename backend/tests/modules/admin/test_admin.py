@@ -75,8 +75,12 @@ async def seed(db):
     today, days3, days10 = NOW - timedelta(hours=1), NOW - timedelta(days=3), NOW - timedelta(days=10)
     contacts = db.get_collection("contacts")
     await contacts.insert_one({"source": "chat", "anon_ids": ["chat-abc"], "created_at": today, "phone": "+919000000099"})
-    await contacts.insert_one({"source": "whatsapp", "anon_ids": ["whatsapp:1"], "created_at": today})
-    await contacts.insert_one({"source": "facebook_comment", "anon_ids": [], "created_at": days3})
+    await contacts.insert_one({"source": "whatsapp", "anon_ids": ["whatsapp:1"], "created_at": today, "phone": "+919000000098"})
+    await contacts.insert_one({"source": "facebook_comment", "anon_ids": [], "created_at": days3, "requirement": {"bhk": 2}})
+    # not leads, on any screen (tracking.leadcount): a hello with nothing more, one of us testing, our own number
+    await contacts.insert_one({"source": "facebook_comment", "anon_ids": [], "created_at": today, "stage": "new"})
+    await contacts.insert_one({"source": "chat", "anon_ids": ["chat-t"], "created_at": today, "phone": "+919000000097", "name": "Test lead"})
+    await contacts.insert_one({"source": "whatsapp", "anon_ids": [], "created_at": today, "phone": "+919767971656"})
     await contacts.insert_one({"source": "whatsapp", "anon_ids": [], "created_at": days10})
     for ts in (today, days3, days10):
         await db.get_collection("interest_events").insert_one({"type": "interest", "ts": ts})
