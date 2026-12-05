@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Optional
 
 from app.core import brand
+from app.modules.areastats import materials as _materials
 from app.modules.chat import carry, engine, phrases
 from app.modules.chat.projects import places_with_pages as _places_with_pages
 from app.modules.knowledge.grounding import Ref, facts_for
@@ -444,16 +445,23 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         return
     if task.get("kind") == "visit":
         note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {task.get('when') or 'day and time not given'}"
+    elif task.get("kind") == "send":   # something we promised to send and do not keep (whatsapp/materials.py): due when promised
+        note = f"WhatsApp bot: promised to send it here. {(task.get('text') or '')[:160]}"
     else:
         note = f"WhatsApp bot: could not answer \"{(task.get('text') or '')[:160]}\", a person should reply"
     changes = {"last_activity_at": now}
-    due = doc.get("follow_up_due_at")
-    if not due or due > now:
-        changes["follow_up_due_at"] = now
+    due, when = doc.get("follow_up_due_at"), task.get("due_at") or now
+    if not due or due > when:
+        changes["follow_up_due_at"] = when
     if task.get("kind") == "visit":
         changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now}
     await contacts.update_one({"_id": contact_id}, {"$set": changes,
                                                     "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": "whatsapp_bot"}}})
+
+
+async def page_materials(db, slug: str, now: datetime) -> Optional[dict]:
+    """What we keep for a project page that a buyer may be sent now: floor plans, brochure, prices (areastats.materials)."""
+    return await _materials.for_page(db, slug, now) if slug else None
 
 
 # ---- notifications ------------------------------------------------------------------------------------------------

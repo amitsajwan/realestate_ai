@@ -1,0 +1,97 @@
+"""The price sheet and floor plans a WhatsApp buyer asks for go at once when we have them (whatsapp/materials.py, 5 Dec 2026 review:
+about 12 buyers were promised "Our team will send ... shortly" and 5 check-ins came back "No, nobody called")."""
+import json
+from datetime import timedelta
+
+import pytest
+
+from app.core import brand
+from app.modules.newsroom.store import Store
+
+from .helpers import BUYER, NOW, PID, cfg, make, say
+
+pytestmark = pytest.mark.asyncio
+
+ASK = "Hi, please send today's price sheet and floor plans for Gera Island (page gera-island-kharadi)"
+
+
+def project(plans=True, priced=True, **kw):
+    doc = {"_id": "P52100000001", "regno": "P52100000001", "name": "GERA ISLAND", "promoter": "Gera", "locality": "kharadi",
+           "page_slug": "gera-island-kharadi", "completion_now": "2029-10-30", "units_total": 400, "units_booked": 100, **kw}
+    if plans:
+        doc["profile"] = {"at": NOW, "highlights": [], "photos": [],
+                          "plans": [{"path": "profiles/gera/plan-2bhk.jpg", "source": "builder", "alt": "2 BHK plan"},
+                                    {"path": "profiles/gera/plan-3bhk.jpg", "source": "brochure", "alt": "3 BHK plan"},
+                                    {"path": "profiles/gera/ai.jpg", "source": "ai", "alt": "never sent"}]}
+    if priced:
+        doc["prices"] = {"at": NOW, "rows": [{"bhk": "2 BHK", "from_inr": 6_200_000, "sources": [{"site": "a.test", "quote": "2 BHK from 6200000"}]}]}
+    return doc
+
+
+async def setup(doc=None, **kw):
+    svc, db, rec, clock = make(**kw)
+    if doc:
+        await Store(db).projects.insert_one(doc)
+    return svc, db, rec, clock
+
+
+async def conv_of(db):
+    return await db.get_collection("whatsapp_conversations").find_one({"_id": f"{PID}:{BUYER}"})
+
+
+async def test_plans_and_prices_we_keep_go_in_the_chat_at_once_and_no_person_is_needed_for_them():
+    svc, db, _, _ = await setup(project())
+    r = await say(svc, ASK)
+    assert "Our team will send" not in r["reply"]
+    assert "2 BHK from" in r["reply"] and "floor plans of Gera Island above" in r["reply"] and "/gera-island-kharadi" in r["reply"]
+    sent = [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "image"]
+    assert [m["link"] for m in sent] == [f"{brand.SITE}/uploads/profiles/gera/plan-2bhk.jpg", f"{brand.SITE}/uploads/profiles/gera/plan-3bhk.jpg"]
+    assert all(m["status"] == "dry_run" for m in sent)   # dry run outside production: recorded, nothing sent
+    conv = await conv_of(db)
+    assert not conv["needs_human"] and not conv.get("promise")
+
+
+async def test_what_we_do_not_have_becomes_a_follow_up_due_in_two_hours():
+    svc, db, _, _ = await setup(project(plans=False))
+    r = await say(svc, ASK)
+    assert "2 BHK from" in r["reply"] and "Our team will send the floor plans here shortly." in r["reply"]
+    conv = await conv_of(db)
+    assert conv["needs_human"] and conv["promise"]["what"] == "Send the floor plans of Gera Island"
+    assert conv["promise"]["due_at"] == NOW + timedelta(hours=2)
+    assert conv["data"]["questions"][-1] == "Send the floor plans of Gera Island"
+
+
+async def test_a_page_we_cannot_read_keeps_the_old_promise_and_leaves_a_follow_up():
+    svc, db, _, _ = await setup()
+    r = await say(svc, ASK)
+    assert "Our team will send today's price sheet and floor plans for Gera Island here shortly" in r["reply"]
+    conv = await conv_of(db)
+    assert conv["needs_human"] and conv["promise"]["due_at"] == NOW + timedelta(hours=2)
+
+
+async def test_a_floor_plan_goes_to_whatsapp_as_an_image_by_its_public_address():
+    svc, db, rec, _ = await setup(project(priced=False), c=cfg(dry_run=False))
+    await say(svc, ASK)
+    images = [json.loads(q.content) for q in rec.requests if q.method == "POST" and json.loads(q.content).get("type") == "image"]
+    assert len(images) == 2 and images[0]["to"] == BUYER
+    assert images[0]["image"]["link"].endswith("/uploads/profiles/gera/plan-2bhk.jpg") and "Gera Island" in images[0]["image"]["caption"]
+    assert "Our team will send today's price sheet here shortly." in (await conv_of(db))["messages"][-1]["text"]
+
+
+async def test_an_agents_brochure_pdf_goes_as_a_document_and_stands_in_for_the_plans():
+    svc, db, rec, _ = await setup(project(plans=False), c=cfg(dry_run=False))
+    await db.get_collection("listings").insert_one({"_id": "L1", "agent_id": "AG", "rera_no": "P52100000001", "status": "live",
+                                                    "media": [{"url": "/uploads/listings/L1/brochure.pdf", "kind": "document", "order": 0}]})
+    r = await say(svc, ASK)
+    docs = [json.loads(q.content) for q in rec.requests if q.method == "POST" and json.loads(q.content).get("type") == "document"]
+    assert docs and docs[0]["document"]["link"].endswith("/uploads/listings/L1/brochure.pdf")
+    assert "brochure is above" in r["reply"] and not (await conv_of(db)).get("promise")
+
+
+async def test_the_follow_up_lands_on_the_lead_due_when_promised():
+    svc, db, _, _ = await setup(project(plans=False))
+    await say(svc, ASK)
+    conv = await conv_of(db)
+    lead = await db.get_collection("contacts").find_one({"_id": conv["lead_id"]})
+    assert lead["follow_up_due_at"] == NOW + timedelta(hours=2)
+    assert "promised to send" in lead["notes"][-1]["text"] and "floor plans of Gera Island" in lead["notes"][-1]["text"]

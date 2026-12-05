@@ -9,7 +9,7 @@ from typing import Optional
 from app.core import keywords
 from app.modules.engage.config import quiet_topic
 
-from . import adapters, check_flow, lang as L, visit_flow
+from . import adapters, check_flow, lang as L, materials, visit_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -206,10 +206,11 @@ class ChatBrain:
         if chosen:
             conv["language"] = chosen
             return adapters.language_ok(chosen)
+        was_needed = bool(conv["data"].get("needs_human"))
         asked = page_ask(conv, text, lang, adapters.site_url())   # the project page's WhatsApp button
-        if asked is not None:
+        if asked is not None:   # what we keep goes now, the rest becomes a follow-up (materials.py)
             await self._from_page(conv)
-            return asked
+            return await materials.page_ask_reply(self, conv, lang, asked, was_needed)
         if PAGE_ASK.search(text):
             text = PAGE_ASK.sub(" ", text).strip()
         booked = visit_flow.turn(conv, text, lang, self.now(), self.channel)   # VISIT, or the day and time we asked for
