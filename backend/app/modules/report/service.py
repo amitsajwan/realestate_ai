@@ -35,7 +35,8 @@ class ReportService:
         profile = await self.profiles.find_one({"agent_id": agent_id}) or {}
         comments = [c for c in await self.comments.find({"agent_id": agent_id}).to_list(1000) if c.get("processed_at") and c["processed_at"] >= since]
         chats = [c for c in await self.chats.find({"agent_slug": profile.get("slug")}).to_list(1000)
-                 if profile.get("slug") and c.get("updated_at") and c["updated_at"] >= since and c.get("messages")]
+                 if profile.get("slug") and c.get("updated_at") and c["updated_at"] >= since and c.get("messages")
+                 and c.get("said", 1) > 0]   # the widget's own "hi" is no chat (chat.service.real_chat)
 
         views: Dict[str, int] = {}
         visitors = set()

@@ -35,3 +35,22 @@ async def test_words_that_are_no_place_are_not_an_area_and_the_question_comes_ag
     assert d["locality"] is None
     told = llm.calls[-1][1]
     assert "could not find the place they wrote" in told
+
+
+# ---- 1.11 website chats that are chats ----------------------------------------------------------------------------------------------
+async def test_opening_the_widget_is_not_a_chat_until_the_visitor_types_something():
+    """53 sessions in a week held 3 chats: the widget sends "hi" on opening, and the note beside the button saves a session."""
+    from ..test_chat_pages import service, talk
+    s = await service(projects=[])
+    await talk(s, ["hi"], sid="session-opened-only-0001")
+    await talk(s, ["hi", "2 BHK in Kharadi under 80 lakh"], sid="session-real-chat-00002")
+    listed = await s.conversations("HOUSE")
+    assert [c["id"] for c in listed] == ["at-00002"]
+
+
+async def test_a_project_page_says_what_it_knows_before_it_asks_for_the_number():
+    """All 3 real chats stopped at "share your mobile number", asked before the chat had said anything of use."""
+    from ..test_chat_pages import IVARA, IVARA_SAYS, service, talk
+    s = await service(agent=True, projects=[IVARA])
+    r = (await talk(s, ["hi", "Site visit"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[-1]
+    assert r["reply"].index(IVARA_SAYS) < r["reply"].index("Share your mobile number")

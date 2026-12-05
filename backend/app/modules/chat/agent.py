@@ -227,9 +227,15 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
     if ask:
         d["greeted"], d["turn_no"] = True, d.get("turn_no", 0) + 1
         d["ask_for"] = ask
+        # something of value before the number (2026-12-05: every website chat that reached the number ask stopped there): the
+        # page's prices, else, the first time, what the page says of the project
+        said = _price_line(d) if ask == "sheet" else ""
+        if not said and not d.get("value_given") and engine._lang(d) == "en":
+            said = (d.get("page") or {}).get("summary") or ""
+        if said:
+            d["value_given"] = True
         if ask == "visit" and not d.get("lead_done"):
             d["visit_wanted"] = d["value_given"] = True
-        said = _price_line(d) if ask == "sheet" else ""
         # the page's own 'Price sheet' button only: 'Compare them' and '<project> price sheet' come after reading two pages, and name it
         need = _missing_need(d) if page_ask == "sheet" and not d.get("handed_off") and not _has_number(d) else None
         if need:

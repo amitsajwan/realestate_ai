@@ -90,6 +90,22 @@ async def page_grounding(db, p: dict, now: datetime, who: str = "The visitor is 
     return Grounding(subject=p["name"], kind="project", locality=p.get("area"), facts=facts, prices=prices)
 
 
+def real_chat(session: dict) -> bool:
+    """A chat the visitor took part in. Opening the widget sends "hi" for them and the note beside the button saves a session too, so
+    53 sessions in a week held 3 real chats (2026-12-05): `said` counts what they typed other than a greeting. Sessions from before
+    it was counted keep their old rule (any message)."""
+    return bool(session.get("messages")) and session.get("said", 1) > 0
+
+
+def page_summary(g: Grounding) -> Optional[str]:
+    """The first two sentences of a project page's own paragraph (who builds it, where, its filed completion, how many homes are
+    booked): what the chat can say before it asks for a number. None when the page has none."""
+    para = (g.facts[1] if len(g.facts) > 1 else "") or ""
+    parts = re.split(r"(?<=[.!?])\s+", para.strip())
+    out = " ".join(parts[:2]).strip()
+    return out[:300] or None
+
+
 async def project_page(db, slug: str) -> Optional[dict]:
     """A project page's brief by its slug (areastats.pages.chat_brief), or None when the slug is not a page."""
     if not slug or not PROJECT_RX.match(str(slug)):
@@ -121,7 +137,7 @@ class ChatService:
                  "lead_created": bool(d.get("lead_created")), "summary": engine.summary(d["data"]), "questions": d["data"].get("questions", [])[-3:], "missing": d["data"].get("missing", [])[-3:],
                  "name": d["data"].get("name"), "messages": len(d.get("messages", [])), "origin": d.get("origin"), "page_path": d.get("page_path"),
                  "from": origin.source_key(d["origin"].get("source"), d["origin"].get("referrer")) if d.get("origin") else None}
-                for d in docs if d.get("messages")]
+                for d in docs if real_chat(d)]
 
     async def _public_listing(self, lid) -> Optional[dict]:
         if not lid or not ID_RX.match(str(lid)):
@@ -173,7 +189,8 @@ class ChatService:
                     "carpet_sqft": doc.get("carpet_sqft"), "transaction": doc.get("transaction") or "sale", "sample": is_sample(doc),
                     "title": doc.get("title"), **base}
         if grounding is not None and getattr(grounding, "kind", None) == "project":
-            return {"kind": "project", "name": grounding.subject, "locality": grounding.locality, "prices": grounding.prices, **base}
+            return {"kind": "project", "name": grounding.subject, "locality": grounding.locality, "prices": grounding.prices,
+                    "summary": page_summary(grounding), **base}
         if kind == "list" and place_name(ctx.get("locality")):
             bhk = ctx.get("bhk") if isinstance(ctx.get("bhk"), int) and 1 <= ctx["bhk"] <= 4 else None
             return {"kind": "list", "locality": place_name(ctx["locality"]), "list": ctx.get("list") if ctx.get("list") in LISTS else "all",
@@ -286,7 +303,7 @@ class ChatService:
             await self.sessions.insert_one(s)
 
     def _new_session(self, session_id: str, agent_slug: str, now: datetime, tag: Optional[str], visit: dict) -> dict:
-        return {"_id": session_id, "agent_slug": agent_slug, "created_at": now, "data": engine.new_data(localise=True), "messages": [], "hits": [],
+        return {"_id": session_id, "agent_slug": agent_slug, "created_at": now, "data": engine.new_data(localise=True), "messages": [], "hits": [], "said": 0,
                 "origin": {"source": tag, "landing": visit.get("landing"), "referrer": visit.get("referrer")}}
 
     async def nudge(self, session_id: str, agent_slug: str, context: Optional[dict], visit: dict, seconds: int) -> Optional[dict]:
@@ -338,6 +355,8 @@ class ChatService:
             return {"reply": "You have sent a lot of messages in a short time. Please try again a little later.", "quick_replies": [], "lead_created": False,
                     "cards": [], "follow_up": None, "whatsapp_url": None}
         s["hits"].append(now)
+        if not engine.GREETING.match(text):
+            s["said"] = s.get("said", 0) + 1   # what the visitor typed, not the widget's own "hi" (real_chat)
 
         grounding = await self.grounding_for(context)
         data = s["data"]

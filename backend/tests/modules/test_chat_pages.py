@@ -19,6 +19,9 @@ ASKS = {f: phrases.say("ask_" + f) for f in ("tx", "locality", "bhk", "budget")}
 IVARA = {"_id": "P52100000001", "regno": "P52100000001", "name": "GODREJ IVARA", "promoter": "Godrej Properties Limited", "locality": "kharadi",
          "page_slug": "godrej-ivara-kharadi", "completion_now": "2029-10-30", "units_total": 400, "units_booked": 100}
 
+IVARA_SAYS = ("Godrej Ivara is a project by Godrej Properties Limited in Kharadi, Pune, registered with MahaRERA as P52100000001. "
+              "Its filed completion date is 30 Oct 2029.")
+
 
 class PromptLLM:
     """Answers the two agent.py calls in turn and keeps what each was told."""
@@ -57,7 +60,8 @@ async def test_on_a_project_page_tapping_price_sheet_asks_the_size_and_budget_th
     # the size and budget come first, once (owner 2026-11-30): test_chat_page_prices.py
     s = await service(agent=True, projects=[IVARA])
     first, r = (await talk(s, ["hi", "Price sheet & floor plans", "3 BHK"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[1:]
-    assert first["reply"] == phrases.say("need_size_budget")
+    # what the page says of the project comes first, before any question or number ask (2026-12-05 review)
+    assert first["reply"] == f"{IVARA_SAYS} {phrases.say('need_size_budget')}"
     assert r["reply"].startswith("Share your mobile number and the Avasetu team will WhatsApp you today's price sheet and floor plans.")
     assert phrases.say("consent") in r["reply"] and r["quick_replies"] == ["Not now"]
 
@@ -65,7 +69,7 @@ async def test_on_a_project_page_tapping_price_sheet_asks_the_size_and_budget_th
 async def test_on_a_project_page_tapping_site_visit_hands_off_to_fix_the_visit():
     s = await service(agent=True, projects=[IVARA])
     r = (await talk(s, ["hi", "Site visit"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[-1]
-    assert r["reply"].startswith("Share your mobile number and the Avasetu team will call you to fix your site visit.")
+    assert r["reply"].startswith(f"{IVARA_SAYS} Share your mobile number and the Avasetu team will call you to fix your site visit.")
     session = await s.sessions.find_one({"_id": "session-pages-abcdef12"})
     assert session["data"]["visit_wanted"] and session["data"]["locality"] == "Kharadi"
 

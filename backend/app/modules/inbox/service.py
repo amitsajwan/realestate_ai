@@ -139,7 +139,7 @@ class InboxService:
         slug = await self._slug(agent_id)
         web = {"$or": [{"agent_slug": slug}, {"passed_to": agent_id}]} if slug else {"passed_to": agent_id}
         for d in await self.c("chat_sessions").find(web).sort("updated_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS):
-            if d.get("messages"):
+            if d.get("messages") and d.get("said", 1) > 0:   # the widget's own "hi" is no chat (chat.service.real_chat)
                 out.append(self._row("web", d, "website", (d.get("data") or {}).get("name"), "", "buyer", viewer=agent_id))
         out += self._comment_rows(await self._comments(agent_id))
         out.sort(key=lambda r: r["last_at"] or "", reverse=True)
