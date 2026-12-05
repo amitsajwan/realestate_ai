@@ -26,6 +26,9 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
   const [range, setRange] = useState<Range>(7)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  // a computer shows a panel beside the table for one lead at a time, the first one until another is picked; Assign opens it on
+  // the pass box
+  const [picked, setPicked] = useState<{ ref: string; assign: boolean } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 60_000)
@@ -40,31 +43,35 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
   const shown = byWaiting(items.filter((c) => kept(c, tab)))
   const today = new Date(now).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
 
+  const selected = shown.find((c) => c.ref === picked?.ref) ?? shown[0]
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:space-y-5">
+      <div className="space-y-3 lg:flex lg:flex-wrap lg:items-end lg:justify-between lg:gap-4 lg:space-y-0">
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-gray-900">Lead board</h1>
+        <h1 className="text-2xl font-bold text-gray-900 lg:text-[28px]">Lead board</h1>
         <p className="text-sm text-gray-600">{today} · sorted by who has waited longest for us</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
         <div role="group" aria-label="Date range" className="flex rounded-xl border border-gray-200 bg-white p-0.5">
           {([[1, 'Today'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => (
             <button key={d} type="button" aria-pressed={range === d} onClick={() => setRange(d)}
               className={`min-h-[40px] rounded-lg px-3 text-sm ${range === d ? 'bg-gray-900 font-semibold text-white' : 'text-gray-700'}`}>{label}</button>
           ))}
         </div>
-        <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3">
+        <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 lg:w-64 lg:flex-none">
           <span className="sr-only">Search leads</span>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6170" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Area, project or BHK" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
         </label>
       </div>
+      </div>
 
       {totals && <Totals t={totals} now={now} />}
 
-      <div role="tablist" aria-label="Lead stage" className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-4">
+      <div role="tablist" aria-label="Lead stage" className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-4 lg:mx-0 lg:px-0">
         {OWNER_TABS.map(({ key, label }) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setTab(key); setOpen(null) }}
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setTab(key); setOpen(null); setPicked(null) }}
             className={`min-h-[44px] shrink-0 whitespace-nowrap px-3 text-sm ${tab === key ? 'border-b-2 border-gray-900 font-semibold text-gray-900' : 'text-gray-600'}`}>
             {label}{' '}
             {key === 'act'
@@ -79,11 +86,26 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
           {tab === 'act' ? 'Nobody is waiting on us right now.' : q ? 'No lead matches this search.' : 'No leads here in this date range.'}
         </p>
       ) : (
-        <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white">
-          {shown.map((c) => (
-            <Row key={c.ref} c={c} now={now} open={open === c.ref} onOpen={() => setOpen(open === c.ref ? null : c.ref)} onChange={onChange} />
-          ))}
-        </ul>
+        <>
+          {/* a phone: one column, the panel opens under the row */}
+          <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white lg:hidden">
+            {shown.map((c) => (
+              <Row key={c.ref} c={c} now={now} open={open === c.ref} onOpen={() => setOpen(open === c.ref ? null : c.ref)} onChange={onChange} />
+            ))}
+          </ul>
+          {/* a computer: the table, and the selected lead's panel beside it */}
+          <div className="hidden items-start gap-5 lg:flex">
+            <div className="min-w-0 flex-1 overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+              <Table items={shown} now={now} selected={selected?.ref} onPick={(ref, assign) => setPicked({ ref, assign })} />
+            </div>
+            {selected && (
+              <aside aria-label="Selected lead" className="sticky top-0 w-[380px] shrink-0 rounded-2xl border border-gray-200 bg-white pt-5">
+                <PanelHead c={selected} />
+                <Panel key={`${selected.ref}-${picked?.assign ? 'a' : ''}`} c={selected} now={now} onChange={onChange} assignOpen={!!picked?.assign && picked.ref === selected.ref} />
+              </aside>
+            )}
+          </div>
+        </>
       )}
     </div>
   )
@@ -91,9 +113,9 @@ export function OwnerLeadBoard({ items, totals, onChange }: { items: BoardCard[]
 
 function Totals({ t, now }: { t: BoardTotals; now: number }) {
   const top = Math.max(1, ...t.new.per_day.map((d) => d.need + d.contact_only + d.wrong_number))
-  const card = 'flex flex-col gap-1 rounded-2xl border bg-white p-3'
+  const card = 'flex flex-col gap-1 rounded-2xl border bg-white p-3 lg:px-[18px] lg:py-4'
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
       <div className={`${card} border-orange-200`}>
         <span className="text-xs font-semibold text-orange-800">Waiting on us</span>
         <span className="text-3xl font-bold text-gray-900">{t.waiting.count}</span>
@@ -113,10 +135,10 @@ function Totals({ t, now }: { t: BoardTotals; now: number }) {
         <span className="text-xs font-semibold text-gray-700">New in {t.days} days</span>
         <div className="flex items-end justify-between gap-2">
           <span className="text-3xl font-bold text-gray-900">{t.new.count}</span>
-          <div role="img" aria-label={`Leads per day: ${t.new.per_day.map((d) => d.need + d.contact_only + d.wrong_number).join(', ')}`} className="flex h-10 items-end gap-1">
+          <div role="img" aria-label={`Leads per day: ${t.new.per_day.map((d) => d.need + d.contact_only + d.wrong_number).join(', ')}`} className="flex h-10 items-end gap-1 lg:h-14">
             {t.new.per_day.map((d) => (
               <div key={d.date} className="flex flex-col items-center gap-0.5">
-                <div className="flex h-8 w-2 flex-col justify-end gap-px">
+                <div className="flex h-8 w-2 flex-col justify-end gap-px lg:h-11 lg:w-3">
                   {d.contact_only + d.wrong_number > 0 && <div className="rounded-sm bg-indigo-200" style={{ height: `${((d.contact_only + d.wrong_number) / top) * 100}%` }} />}
                   {d.need > 0 && <div className="rounded-sm bg-blue-700" style={{ height: `${(d.need / top) * 100}%` }} />}
                 </div>
@@ -166,6 +188,71 @@ function Row({ c, now, open, onOpen, onChange }: { c: BoardCard; now: number; op
   )
 }
 
+const TH = 'whitespace-nowrap border-b border-gray-200 px-3 py-2.5 text-left text-xs font-semibold text-gray-600'
+const TD = 'border-b border-gray-100 px-3 py-3.5 align-top text-sm'
+
+/** The computer's table: one row per lead, the selected one tinted; a row opens in the panel, Assign opens it on the pass box. */
+function Table({ items, now, selected, onPick }: { items: BoardCard[]; now: number; selected?: string; onPick: (ref: string, assign: boolean) => void }) {
+  return (
+    <table className="w-full min-w-[860px] border-collapse">
+      <thead>
+        <tr>
+          <th className={TH}>Buyer needs</th><th className={TH}>Wants from us</th><th className={TH}>Waiting</th><th className={TH}>Came from</th>
+          <th className={TH}>Owner</th><th className={TH}>Status</th><th className={TH}><span className="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((c) => {
+          const r = c.request
+          const line = c.stage === 'closed' ? null : reachedLine(c.reached, now)
+          return (
+            <tr key={c.ref} onClick={() => onPick(c.ref, false)} aria-selected={selected === c.ref}
+              className={`cursor-pointer ${selected === c.ref ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
+              <td className={TD}>
+                <p className="flex items-center gap-2"><Temp t={c.temperature} /><span className="font-semibold text-gray-900">{needLine(c)}</span></p>
+                <p className="mt-1 text-[13px] text-gray-600">{[c.budget, c.came_in && `came in ${c.came_in}`].filter(Boolean).join(' · ')}</p>
+              </td>
+              <td className={TD}>
+                {r ? <span className="font-medium text-gray-900">{r.label}</span> : <span className="text-gray-400">Nothing open</span>}
+                {r?.broken && <p className="mt-1"><span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800">said nobody called</span></p>}
+              </td>
+              <td className={`${TD} whitespace-nowrap`}>{r ? <span className={isLate(r.at, now) ? 'font-semibold text-red-700' : 'text-gray-700'}>{waitedText(r.at, now)}</span> : <span className="text-gray-400">—</span>}</td>
+              <td className={`${TD} text-[13px] text-gray-700`}>{c.came_from}</td>
+              <td className={`${TD} text-[13px]`}>{c.holder ? <span className="text-gray-800">{c.holder}</span> : <span className="text-orange-800">Unassigned</span>}</td>
+              <td className={`${TD} text-[13px]`}>
+                <p className="text-gray-800">{STAGE_WORD[c.status ?? 'new'] ?? c.status}</p>
+                {line && <p className={`mt-0.5 text-xs font-semibold ${line.tone === 'bad' ? 'text-red-700' : 'text-green-700'}`}>{line.text}</p>}
+              </td>
+              <td className={TD}>
+                <div className="flex justify-end gap-1.5">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onPick(c.ref, true) }}
+                    className="min-h-[36px] rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-medium text-gray-900">Assign</button>
+                  {c.lead_id && (
+                    <Link href={`/studio/leads/${c.lead_id}`} onClick={(e) => e.stopPropagation()}
+                      className="inline-flex min-h-[36px] items-center rounded-lg bg-blue-700 px-3 text-[13px] font-semibold text-white">{r?.action ?? 'Open'}</Link>
+                  )}
+                </div>
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+/** The panel's head on a computer: temperature, where they came from, and their need with the budget. */
+function PanelHead({ c }: { c: BoardCard }) {
+  const more = [c.when && `Buying: ${c.when}`, c.paying].filter(Boolean).join(' · ')
+  return (
+    <div className="space-y-1.5 px-5 pb-3">
+      <p className="flex items-center gap-2"><Temp t={c.temperature} /><span className="text-[13px] text-gray-600">Came from {c.came_from}{c.came_in ? ` · ${c.came_in}` : ''}</span></p>
+      <h2 className="text-xl font-bold text-gray-900">{[needLine(c), c.budget].filter(Boolean).join(' · ')}</h2>
+      {more && <p className="text-sm text-gray-700">{more}</p>}
+    </div>
+  )
+}
+
 function Temp({ t }: { t: BoardCard['temperature'] }) {
   const cls = t === 'hot' ? 'bg-orange-100 text-orange-800' : t === 'warm' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'
   return <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${cls}`}>{t === 'hot' ? 'Hot' : t === 'warm' ? 'Warm' : 'Cold'}</span>
@@ -178,8 +265,8 @@ function Reached({ c, now }: { c: BoardCard; now: number }) {
   return <p className={`text-xs font-semibold ${line.tone === 'bad' ? 'text-red-700' : 'text-green-700'}`}>{line.text}</p>
 }
 
-function Panel({ c, now, onChange }: { c: BoardCard; now: number; onChange: () => void }) {
-  const [assign, setAssign] = useState(false)
+function Panel({ c, now, onChange, assignOpen = false }: { c: BoardCard; now: number; onChange: () => void; assignOpen?: boolean }) {
+  const [assign, setAssign] = useState(assignOpen)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const r = c.request
@@ -199,7 +286,7 @@ function Panel({ c, now, onChange }: { c: BoardCard; now: number; onChange: () =
   }
 
   return (
-    <section aria-label="Selected lead" className="space-y-3 px-3 pb-4">
+    <section aria-label="What we owe them" className="space-y-3 px-3 pb-4 lg:px-5 lg:pb-5">
       {r && (
         <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
           <p className="text-xs font-semibold text-orange-800">{r.broken ? 'Promised, not done' : 'Asked, not done'} · {waitedText(r.at, now)}</p>

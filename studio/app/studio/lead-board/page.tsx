@@ -63,7 +63,7 @@ export default function LeadBoardPage() {
   const shownScope: BoardScope = !agentView ? 'all' : scope ?? (fitting ? 'fits' : 'all')
   const items = filterCards((data?.items ?? []).map((c) => ({ ...c, fit: c.fit ?? [] })), shownScope, area, bhk)
 
-  if (data?.locked) return <Locked lock={data.locked} />
+  if (data?.locked) return <div className="mx-auto max-w-md"><Locked lock={data.locked} /></div>
 
   // the owner's own board: who is waiting on us and what we promised (owner's design, 5 Dec 2026); "View as an agent" and every
   // agent keep the cards below
@@ -72,18 +72,20 @@ export default function LeadBoardPage() {
       <div className="space-y-4">
         {error && <ErrorBox message={error} onRetry={reload} />}
         <OwnerLeadBoard items={data.items} totals={data.totals} onChange={reload} />
+        <div className="mx-auto max-w-md space-y-4 lg:mx-0">
         <button type="button" onClick={() => setAsAgent(true)}
           className="min-h-[44px] w-full rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-800">View as an agent</button>
         <details className="rounded-2xl">
           <summary className="min-h-[44px] cursor-pointer py-2 text-sm font-semibold text-gray-800">Send this board to agents</summary>
           <ShareBox items={data.items} />
         </details>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-md space-y-4">
       <PageTitle action={updated && <span className="flex items-center gap-1.5 text-xs font-semibold text-green-700"><span className="h-2 w-2 animate-pulse rounded-full bg-green-600" />Live · {timeAgo(updated.toISOString())}</span>}>Lead board</PageTitle>
       <p className="text-sm text-gray-700">
         Every buyer in Pune who asked {data?.owner ? 'us' : 'Avasetu'} about a home, newest first. Their name and number stay

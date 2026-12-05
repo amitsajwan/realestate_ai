@@ -176,6 +176,14 @@ function OwnerOnlyNote() {
   )
 }
 
+/** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
+ *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
+const WIDE_PATHS = ['/studio/lead-board']
+
+export function wideOnDesktop(path: string): boolean {
+  return WIDE_PATHS.some((p) => path === p || path.startsWith(p + '/'))
+}
+
 /**
  * Full-screen phone shell. The root layout renders the legacy Navigation, so the shell is a fixed overlay
  * (z-50) that owns the whole viewport: scrollable content + bottom tab bar.
@@ -199,7 +207,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
     <div data-surface="v2" className="fixed inset-0 z-50 flex flex-col bg-gray-50 text-gray-900">
       <FixtureBanner />
       {/* pb-28 leaves room for the tab bar; without tabs a sticky action bar must sit at the very bottom */}
-      <main className={`mx-auto w-full max-w-md flex-1 overflow-y-auto px-4 pt-4 ${hideTabs ? 'pb-0' : 'pb-28'}`}>{gated && who === 'agent' ? <OwnerOnlyNote /> : gated && who === null ? <Spinner /> : children}</main>
+      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${wideOnDesktop(path) ? 'max-w-md lg:max-w-[1440px] lg:px-8' : 'max-w-md'} ${hideTabs ? 'pb-0' : 'pb-28'}`}>{gated && who === 'agent' ? <OwnerOnlyNote /> : gated && who === null ? <Spinner /> : children}</main>
       {!hideTabs && (
         <nav
           aria-label="Main"
