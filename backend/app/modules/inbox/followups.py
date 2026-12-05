@@ -26,6 +26,9 @@ Every INTERVAL_S:
      gets the approved check-in template from our number (InboxService.checkin; its buttons are answered in whatsapp/checkin.py:
      'nobody called' alerts the owner and the agent at once). Tried once per lead (`checkin_at`, `checkin_status`). Until Meta
      approves the template a send fails with NOT_APPROVED: the lead is left for later and no send is tried for NOT_APPROVED_WAIT.
+  5b. Buyers waiting for a person (always on; inbox/waiting.py, 5 Dec 2026 review): a WhatsApp chat handed to a person, or with
+     a message nobody answered, alerts its agent in Studio and on WhatsApp within minutes, escalates to the owner after 2 hours
+     (the lead becomes due now) and is on the owner's morning list until a person writes in it.
   6. Buyer mind (BUYER_MIND=true; docs/plan/buyer-mind.md). A lead that came in, or whose buyer wrote, since the mind last
      thought about it gets a fresh Lead Brief for its agent, also when only the bot has answered them (owner, 2026-11-27: the bot
      answers every WhatsApp lead, and 4 of the first 5 got no brief because they read as in touch): `think`, passed in by app.wiring (the buyer mind sits above the
@@ -42,6 +45,8 @@ from typing import Awaitable, Callable, Optional
 from app.core.database import get_database
 from app.modules.tracking import contact as contactmod
 from app.platform.heartbeats import heartbeat
+
+from . import waiting
 
 log = logging.getLogger(__name__)
 
@@ -292,6 +297,9 @@ async def cycle(db, now: datetime) -> None:
         n = await checkins(db, inbox, owner, now)
         if n:
             log.info("lead follow-ups: %d week check-ins sent", n)
+        w = await waiting.run(db, inbox, owner, now)
+        if any(w.values()):
+            log.info("lead follow-ups: buyers waiting for a person %s", w)
     n = await waiting_alerts(db, now)
     if n:
         log.info("lead follow-ups: %d waiting alerts", n)

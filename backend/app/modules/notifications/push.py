@@ -43,6 +43,9 @@ TITLES = {
     "comment_needs_you": "A comment needs your answer",
     "buyer_passed": "A buyer was passed to you",
     "lead_waiting": "A lead is waiting",
+    "buyer_waiting": "A buyer is waiting for a person",            # inbox/waiting.py
+    "buyer_waiting_escalated": "A buyer has waited over 2 hours",
+    "buyers_waiting_daily": "Buyers waiting for a person",
     "agent_site_enquiry": "Enquiry on an agent's site",
     "lead_auto_passed": "A lead was passed on",
     "lead_checkin_not_reached": "A buyer says nobody called",   # the week's check-in (whatsapp/checkin.py)

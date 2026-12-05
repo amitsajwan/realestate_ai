@@ -7,6 +7,7 @@
                                                  template when the 24-hour window is closed (once per 24 h)
   POST /conversations/{id}/done       a comment thread was handled on Facebook/Instagram: it no longer needs you
   GET  /conversations/agents          (owner) the agents a buyer can be passed to
+  GET  /conversations/waiting         buyers waiting for a person, longest first (waiting.py; the owner: everyone's)
   POST /conversations/{id}/pass       (owner) pass a buyer to an agent: lead + chats move to him, he gets the handover card in Studio
                                        and on WhatsApp (agent template), the owner a wa.me link with the same card
   GET  /conversations/lead/{lead_id}/handover   (owner) the card the agent would get, and the rule that would pick an agent
@@ -38,6 +39,7 @@ from app.modules.concierge import config as concierge_config
 from app.modules.concierge.router import owner_only
 from app.modules.whatsapp.router import build_service
 
+from . import waiting
 from .board import PREVIEW, LeadBoard
 from .service import InboxError, InboxService
 
@@ -99,6 +101,12 @@ async def threads(user: User = Depends(current_active_user), svc: InboxService =
 @router.get("/agents")
 async def agents(user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
     return {"items": await svc.agents(str(user.id))}
+
+
+@router.get("/waiting")
+async def waiting_list(user: User = Depends(current_active_user)) -> dict:
+    """Buyers waiting for a person, longest first (inbox/waiting.py): the owner sees everyone's, an agent their own."""
+    return {"items": await waiting.open_waits(get_database(), None if _is_owner(user) else str(user.id))}
 
 
 @router.get("/passed")

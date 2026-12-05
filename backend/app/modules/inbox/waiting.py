@@ -1,0 +1,198 @@
+"""Buyers waiting for a person: every WhatsApp chat the bot handed to a person gets an owner, an alert and an escalation (5 Dec 2026
+review: chats were flagged "needs human" and nothing made sure anyone acted. A Ravet buyer asked for floor plans on 30 Nov at 17:46
+IST, while the bot was holding back after the owner's reply, and the next message was the bot's fallback the next afternoon).
+
+A chat is waiting when the buyer wrote and no person has answered since, and either
+  - the bot handed it to a person (data.needs_human, with a question we had not seen when the last wait closed), or
+  - nobody answered at all: their message is the chat's last one (the bot stays quiet for 12 hours after a person replies from the
+    Studio inbox, and a message in that hold was only an in-app line).
+`since` is the buyer's latest message when the wait is first seen (the loop runs every 5 minutes, so it is that close).
+
+Each wait (collection `lead_waits`, written only here; _id = "wa:<conversation id>") is handled by `run`, from the lead follow-ups
+loop:
+  ALERT_AFTER   the person the chat is with (its agent; the owner's chats: the owner) gets a Studio alert ("buyer_waiting", rings
+                the phone) and a WhatsApp from our number: plain text when their own chat with us is inside WhatsApp's 24 hours,
+                else the approved lead_passed_v2 card (the only template that carries a buyer's details to a person; the other
+                approved ones are about posts, check-ins and enquiries)
+  ESCALATE_AFTER  still nobody: the owner gets "buyer_waiting_escalated" in Studio and on WhatsApp, and the lead is due now on
+                the call list
+  STALE         a wait first seen this old (the backlog when this went live) goes only on the morning list
+  a person writes in the chat after `since`: the wait is closed (resolved_at), and the questions seen so far are remembered so the
+                same hand-off does not open it again.
+Every morning after DAILY_AT (IST) the owner gets one "buyers_waiting_daily" alert listing who is waiting and since when; Studio
+reads the same list (`open_waits`, GET /inbox/waiting).
+"""
+import logging
+from datetime import datetime, timedelta
+from typing import Awaitable, Callable, Dict, List, Optional
+
+from app.modules.notifications.service import notify as _notify
+from app.modules.tracking.due import followup_due
+
+from . import handover
+from .service import InboxService, _enc, _lead_digits
+
+log = logging.getLogger(__name__)
+
+COLLECTION = "lead_waits"
+ALERT_AFTER = timedelta(minutes=5)       # "within minutes": one loop cycle
+ESCALATE_AFTER = timedelta(hours=2)
+STALE = timedelta(hours=6)               # a wait first seen this late is only on the morning list: no burst of alerts at once
+LOOK_BACK = timedelta(days=7)            # an older chat is the daily list's, not a fresh alert's
+SILENT_AFTER = timedelta(minutes=2)      # a buyer's message nobody answered for this long counts as unanswered
+DAILY_AT = 9                             # IST hour of the daily list
+IST = timedelta(hours=5, minutes=30)
+MAX_CHATS = 500
+ALERT_KIND, ESCALATED_KIND, DAILY_KIND = "buyer_waiting", "buyer_waiting_escalated", "buyers_waiting_daily"
+
+Notify = Callable[..., Awaitable[Optional[str]]]
+
+
+def _ist(dt: datetime) -> str:
+    t = dt + IST
+    return f"{t.day} {t:%b}, {t:%I:%M %p}".replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
+
+
+def _person(m: dict) -> bool:
+    """A message a person on our side wrote (Studio inbox); the machine's templates (check-in, follow-up) are sent_by "auto"."""
+    return m.get("role") == "agent" and m.get("sent_by") not in ("auto", "materials")
+
+
+def waiting_since(conv: dict, now: datetime, seen_questions: int = 0) -> Optional[datetime]:
+    """When this chat started waiting for a person, or None when it is not. `seen_questions`: how many hand-off questions the last
+    closed wait had seen (a hand-off a person already answered does not count again)."""
+    if conv.get("opted_out") or conv.get("auto_sender") or conv.get("role") == "agent":
+        return None
+    msgs = [m for m in conv.get("messages") or [] if isinstance(m.get("ts"), datetime)]
+    last_person = max((m["ts"] for m in msgs if _person(m)), default=None)
+    pending = [m for m in msgs if m.get("role") == "user" and (last_person is None or m["ts"] > last_person)]
+    if not pending:
+        return None
+    asked = len((conv.get("data") or {}).get("questions") or [])
+    handed = bool(conv.get("needs_human")) and asked > seen_questions
+    silent = msgs[-1].get("role") == "user" and now - msgs[-1]["ts"] >= SILENT_AFTER
+    return pending[-1]["ts"] if handed or silent else None
+
+
+def _what(conv: dict) -> str:
+    """What they are waiting for: their own last message when nobody answered it, else the question the bot handed on."""
+    msgs = conv.get("messages") or []
+    said = next((m.get("text") for m in reversed(msgs) if m.get("role") == "user" and m.get("text")), "")
+    q = ((conv.get("data") or {}).get("questions") or [""])[-1]
+    return ((said if msgs and msgs[-1].get("role") == "user" else q) or said or "a message")[:140]
+
+
+async def _alert_whatsapp(db, inbox: InboxService, to_agent: str, conv: dict, wait: dict, now: datetime, head: str) -> str:
+    """The WhatsApp to the person: free text inside their own 24 hours with our number, else the lead_passed_v2 card. -> status."""
+    prof = await db.get_collection("agent_public_profiles").find_one({"agent_id": to_agent})
+    digits = _lead_digits(prof or {})
+    wa = inbox.whatsapp
+    if not digits or wa is None or not getattr(wa.cfg, "phone_number_id", None):
+        return "no_whatsapp"
+    text = (f"{head}: {conv.get('name') or 'A buyer'} has waited since {_ist(wait['since'])} IST for: \"{wait['what']}\". "
+            f"Reply in Studio > Inbox, or call them.")
+    own = await db.get_collection("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"})
+    try:
+        if own and wa.in_window(own, now):
+            rec = await wa._send(own, text, now)
+            return rec["status"]
+        lead = await db.get_collection("contacts").find_one({"_id": conv.get("lead_id")}) if conv.get("lead_id") else None
+        if not lead:
+            return "no_lead"
+        card = handover.card(lead, await inbox.project_of(lead))
+        params = handover.template_params(card)
+        params[3] = f"WAITING since {_ist(wait['since'])} IST: {wait['what']}"[:160].replace("\n", " ")
+        sent = await inbox._tell_agent(prof, card, now, params=params)
+        return sent["whatsapp_status"]
+    except Exception as e:   # the Studio alert went either way
+        log.warning("waiting alert WhatsApp to %s failed: %s", to_agent, type(e).__name__)
+        return "failed"
+
+
+async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify = _notify) -> Dict[str, int]:
+    """One pass: open, alert, escalate and close waits. -> counts {opened, alerted, escalated, closed}."""
+    waits = db.get_collection(COLLECTION)
+    out = {"opened": 0, "alerted": 0, "escalated": 0, "closed": 0}
+    convs = await db.get_collection("whatsapp_conversations").find({"updated_at": {"$gte": now - LOOK_BACK}}).to_list(MAX_CHATS)
+    for conv in convs:
+        key = f"wa:{conv['_id']}"
+        try:
+            wait = await waits.find_one({"_id": key})
+            open_ = wait is not None and not wait.get("resolved_at")
+            if open_:
+                answered = any(_person(m) and isinstance(m.get("ts"), datetime) and m["ts"] > wait["since"] for m in conv.get("messages") or [])
+                if answered or conv.get("opted_out"):
+                    await waits.update_one({"_id": key}, {"$set": {"resolved_at": now, "seen_questions": len((conv.get("data") or {}).get("questions") or [])}})
+                    out["closed"] += 1
+                    continue
+            else:
+                since = waiting_since(conv, now, (wait or {}).get("seen_questions", 0))
+                if since is None:
+                    continue
+                to = conv.get("passed_to") or conv.get("agent_id") or owner
+                wait = {"_id": key, "conversation_id": conv["_id"], "lead_id": conv.get("lead_id"), "agent_id": to, "name": conv.get("name"),
+                        "since": since, "what": _what(conv), "opened_at": now, "alerted_at": None, "escalated_at": None, "resolved_at": None,
+                        "seen_questions": (wait or {}).get("seen_questions", 0)}
+                if now - since >= STALE:   # older than this when first seen (the backlog on the first run): the morning list's
+                    wait.update(alerted_at=now, escalated_at=now, alert_whatsapp="stale", escalate_whatsapp="stale")
+                if await waits.find_one({"_id": key}):
+                    await waits.update_one({"_id": key}, {"$set": {k: v for k, v in wait.items() if k != "_id"}})
+                else:
+                    await waits.insert_one(wait)
+                out["opened"] += 1
+            ref = {"conversation_id": conv["_id"], "lead_id": conv.get("lead_id"), "screen": f"/studio/inbox/{_enc('wa', str(conv['_id']))}"}
+            if not wait.get("alerted_at") and now - wait["since"] >= ALERT_AFTER:
+                await notify(db, wait["agent_id"], ALERT_KIND,
+                             f"{wait.get('name') or 'A buyer'} is waiting for a person on WhatsApp since {_ist(wait['since'])}: \"{wait['what']}\"", ref, now)
+                status = await _alert_whatsapp(db, inbox, wait["agent_id"], conv, wait, now, "A buyer is waiting")
+                await waits.update_one({"_id": key}, {"$set": {"alerted_at": now, "alert_whatsapp": status}})
+                wait["alerted_at"] = now
+                out["alerted"] += 1
+            if not wait.get("escalated_at") and now - wait["since"] >= ESCALATE_AFTER:
+                hours = int((now - wait["since"]).total_seconds() // 3600)
+                for to in dict.fromkeys(x for x in (owner, wait["agent_id"]) if x):
+                    await notify(db, to, ESCALATED_KIND,
+                                 f"Still nobody has answered {wait.get('name') or 'a buyer'} on WhatsApp after {hours} hours: \"{wait['what']}\". Please call them now.",
+                                 ref, now)
+                status = await _alert_whatsapp(db, inbox, owner, conv, wait, now, f"Waiting {hours} hours") if owner else "no_owner"
+                if conv.get("lead_id"):
+                    await followup_due(db, conv["lead_id"], now, f"Waiting for a person on WhatsApp since {_ist(wait['since'])}: {wait['what']}")
+                await waits.update_one({"_id": key}, {"$set": {"escalated_at": now, "escalate_whatsapp": status}})
+                out["escalated"] += 1
+        except Exception:
+            log.exception("waiting check failed for chat %s", conv.get("_id"))
+    if owner:
+        await daily(db, owner, now, notify)
+    return out
+
+
+async def open_waits(db, agent_id: Optional[str] = None) -> List[dict]:
+    """Who is waiting now, longest first: the daily list and Studio's (agent_id: only theirs; None: everyone's)."""
+    q: dict = {"resolved_at": None, "conversation_id": {"$exists": True}}
+    if agent_id:
+        q["agent_id"] = agent_id
+    rows = await db.get_collection(COLLECTION).find(q).to_list(MAX_CHATS)
+    rows.sort(key=lambda w: w["since"])
+    return [{"id": _enc("wa", str(w["conversation_id"])), "name": w.get("name") or None, "lead_id": w.get("lead_id"), "agent_id": w.get("agent_id"),
+             "since": w["since"], "since_text": _ist(w["since"]) + " IST", "what": w.get("what") or "", "escalated": bool(w.get("escalated_at"))}
+            for w in rows]
+
+
+async def daily(db, owner: str, now: datetime, notify: Notify = _notify) -> bool:
+    """The morning list for the owner, once a day after DAILY_AT IST. -> True when sent (nothing when nobody waits)."""
+    local = now + IST
+    if local.hour < DAILY_AT:
+        return False
+    key = f"daily:{local.date().isoformat()}"
+    waits = db.get_collection(COLLECTION)
+    if await waits.find_one({"_id": key}):
+        return False
+    rows = await open_waits(db)
+    await waits.insert_one({"_id": key, "at": now, "count": len(rows)})
+    if not rows:
+        return False
+    lines = "; ".join(f"{r['name'] or 'A buyer'} since {r['since_text']}" for r in rows[:8])
+    more = f" and {len(rows) - 8} more" if len(rows) > 8 else ""
+    await notify(db, owner, DAILY_KIND, f"{len(rows)} buyer{'s' if len(rows) != 1 else ''} waiting for a person: {lines}{more}.",
+                 {"screen": "/studio/inbox"}, now)
+    return True
