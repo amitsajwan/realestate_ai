@@ -11,7 +11,8 @@ import ListingCard from '@/components/site/ListingCard'
 import SourceKind from '@/components/site/SourceKind'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
-import { pageWhatsApp } from '@/lib/site/links'
+import { pageWhatsApp, similarWhatsApp } from '@/lib/site/links'
+import SimilarOptions from '@/components/site/SimilarOptions'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
@@ -35,7 +36,7 @@ import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
-  homesOf, longDay, lowestPriceInr, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
+  homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope } from '@/lib/site/register'
 import type { AgentVideo, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -239,7 +240,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similar = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -247,7 +248,9 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   /** who the "Call me back" button's lead goes to, and what about: the same as the page's enquiry form */
   callback?: { agentSlug: string; agentName: string; topic: string }
   /** hide every "enquire" call to action: the project carries a MahaRERA warning, so the page never pushes an enquiry */
-  ctaHidden?: boolean }) {
+  ctaHidden?: boolean
+  /** the project is 90% or more booked: `whatsappAsk` asks for similar options, and the button says so */
+  similar?: boolean }) {
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = price ?? askedPrices(p)
@@ -256,9 +259,12 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
   // the whole project's possession and homes (one registration's only when the page is one registration's)
   const possession = possessionOf(p)
+  // a filed date already behind us is said as a status, never as if it were still to come (Nirvana Lifecity showed "Mar 2026"
+  // in December 2026), with MahaRERA and the day we read it as the source
+  const due = possessionStatus(p)
   if (possession.date || possession.from) {
-    stats.push({ id: 'chip-possession', label: 'Possession', value: possessionLabel(p),
-      sub: possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}` : 'completion filed with MahaRERA' })
+    stats.push({ id: 'chip-possession', label: 'Possession', value: due ? due.value : possessionLabel(p),
+      sub: due ? due.sub : possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}` : 'completion filed with MahaRERA' })
   }
   const homes = homesOf(p)
   // `sales` comes from the backend already summed over the parts for a page of several registrations
@@ -268,6 +274,9 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       sub: p.sales && p.sales.booked > 0 ? `${n(p.sales.booked)} booked in the last ${p.sales.days} days`
         : homes.across ? homes.across : undefined })
   } else if (homes.total) stats.push({ id: 'chip-homes', label: 'Homes', value: `${n(homes.total)} homes`, sub: homes.across ?? undefined })
+  // the phone's one line of facts under the name: what the price, sizes and possession chips say, before the buttons
+  const keyFacts = [asked?.bhks || null, asked ? `from ${asked.from}` : null,
+    due ? `possession ${due.value.toLowerCase()}` : possession.date || possession.from ? `possession ${possessionLabel(p)}` : null].filter(Boolean).join(' · ')
   const stage = stageOf(p)
   const where = p.area ? `${p.area.name}, Pune` : [p.pune_place?.name ?? p.place, p.taluka, 'Pune district'].filter(Boolean).join(', ')
   const shown = displayName(p)
@@ -305,7 +314,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       )}
       {whereMap && (
         // no picture of the project: where it is, drawn around its checked pin, with the builder's logo over it when we have one
-        <figure className="relative m-0 aspect-[16/9] bg-slate-200 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full lg:min-h-[16rem]" data-testid="hero-map">
+        <figure className="order-2 relative m-0 aspect-[16/9] bg-slate-200 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full lg:min-h-[16rem]" data-testid="hero-map">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={whereMap.url} alt={`Map: where ${heading} is`} width={whereMap.width} height={whereMap.height}
             loading="eager" decoding="async" className="h-full w-full object-cover" />
@@ -322,7 +331,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       {!photo && !whereMap && logo && (
         // no picture and no map: the builder's logo in the picture's place (owner 2026-10-31, "the page looks empty"); a logo
         // drawn for a dark header sits on the band itself, any other on white
-        <figure className={`relative m-0 flex h-36 items-center justify-center px-8 py-6 lg:order-last lg:col-span-2 lg:h-full lg:min-h-[16rem] ${logo.tone === 'light' ? 'bg-[#16305a]' : 'bg-white'}`} data-testid="hero-logo">
+        <figure className={`order-2 relative m-0 flex h-36 items-center justify-center px-8 py-6 lg:order-last lg:col-span-2 lg:h-full lg:min-h-[16rem] ${logo.tone === 'light' ? 'bg-[#16305a]' : 'bg-white'}`} data-testid="hero-logo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={logo.url} alt={`${p.builder?.name ?? 'The builder'} logo`} width={logo.width ?? undefined} height={logo.height ?? undefined}
             loading="eager" decoding="async" className="max-h-full max-w-full object-contain lg:max-h-28" />
@@ -331,8 +340,10 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           </figcaption>
         </figure>
       )}
-      <div className="order-1 px-5 py-7 sm:px-8 sm:py-9 lg:col-span-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* on a phone the first screen is the name, the key facts, the WhatsApp button and the registration, in that order (the price
+          and the button sat below the fold on every reference page, 2026-12-05); from md up the order is as written */}
+      <div className="order-1 flex flex-col px-5 py-7 sm:px-8 sm:py-9 md:block lg:col-span-3">
+      <div className="order-4 mt-4 flex flex-wrap items-center gap-2 md:mt-0">
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/30" data-testid="regno">
           <span aria-hidden>✓</span> MahaRERA registered <span className="font-mono font-normal text-slate-200">{p.regno}</span>
         </span>
@@ -348,7 +359,9 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         {stage && stage !== 'passed' && <span className="rounded-full bg-sky-400/20 px-3 py-1 text-xs font-semibold text-sky-100" title={STAGE_NOTE} data-testid="stage">{STAGE_LABEL[stage]}</span>}
         {soldOutOf(p) && <span className="rounded-full bg-rose-400/20 px-3 py-1 text-xs font-semibold text-rose-100">Sold out on MahaRERA</span>}
       </div>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{heading}{area && !shown.toLowerCase().includes(area.toLowerCase()) ? `, ${area}` : ''}</h1>
+      <h1 className="order-1 text-3xl font-bold tracking-tight sm:text-4xl md:mt-4">{heading}{area && !shown.toLowerCase().includes(area.toLowerCase()) ? `, ${area}` : ''}</h1>
+      {keyFacts && <p className="order-2 mt-2 text-base font-semibold text-amber-200 md:hidden" data-testid="hero-key-facts">{keyFacts}</p>}
+      <div className="order-5">
       <ListThisProject regno={p.regno} />
       {legal && <p className="mt-2 text-sm text-slate-300" data-testid="legal-name">Filed on MahaRERA as {p.name}</p>}
       {aka.length > 0 && <p className="mt-1 text-sm text-slate-300" data-testid="aka">Also known as: {aka.join(', ')}</p>}
@@ -365,26 +378,28 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         </p>
       )}
       <HeroLine p={p} where={where} linkless={linkless} />
-      {/* compare and save, Avasetu's own page only: an agent's copy is theirs (components/site/PickButtons) */}
-      {!linkless && !closed && <div className="mt-4"><PickButtons slug={p.slug} name={heading} dark /></div>}
+      </div>
+      {/* compare and save, Avasetu's own page only: an agent's copy is theirs (components/site/PickButtons); after the numbers on a phone */}
+      {!linkless && !closed && <div className="order-7 mt-4"><PickButtons slug={p.slug} name={heading} dark /></div>}
       {stats.length > 0 && (
-        <dl className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <dl className="order-6 mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {stats.map((s) => <Stat key={s.id} testId={s.id} label={s.label} value={s.value} sub={s.sub} />)}
         </dl>
       )}
       {ctaHidden ? null : closed ? (
-        <div className="mt-6">
+        <div className="order-3 mt-4 md:mt-6">
           <a href="#same-title" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline" data-testid="see-building">
             See projects still being built nearby
           </a>
         </div>
       ) : (
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div className="order-3 mt-4 flex flex-wrap items-center gap-3 md:mt-6">
         {whatsappAsk ? (
           <a href={whatsappAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-whatsapp"
             className="inline-flex min-h-[48px] items-center rounded-full bg-[#25D366] px-6 font-bold text-[#053b1a] no-underline">
             {/* the full label wraps to two lines in the button on a phone (Godrej Ivara, 2026-11-27) */}
-            <span className="sm:hidden">{PROJECT_CTA.whatsappShort}</span><span className="hidden sm:inline">{PROJECT_CTA.whatsapp}</span>
+            {similar ? PROJECT_CTA.similar
+              : <><span className="sm:hidden">{PROJECT_CTA.whatsappShort}</span><span className="hidden sm:inline">{PROJECT_CTA.whatsapp}</span></>}
             <span className="sr-only"> (opens WhatsApp)</span>
           </a>
         ) : (
@@ -1024,7 +1039,10 @@ export interface Seller {
  *  are worth linking. Absent on an agent's copy of the page and when nothing is measured yet. */
 export interface Around { project: ProjectResearch | null; pages?: PlaceResearch['pages'] | null }
 
-export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], whatsappUrl, seller, around = null }: { p: RegisterProject; siteUrl: string; facts: PropertyFactsView | null; lists?: FacetLink[]; whatsappUrl?: string | null; seller?: Seller; around?: Around | null }) {
+export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], whatsappUrl, seller, around = null, afterHero = null }: { p: RegisterProject; siteUrl: string; facts: PropertyFactsView | null; lists?: FacetLink[]; whatsappUrl?: string | null; seller?: Seller; around?: Around | null
+  /** what the page shows right under its hero: the hot projects banner on Avasetu's page, which above the hero advertised another
+   *  project before this one (2026-12-05) */
+  afterHero?: React.ReactNode }) {
   // the site from above (the daily pass, areastats.fromabove), only while the checked pin is where the pictures were taken
   const fromAboveView = forPin(fromRecord(p.from_above, p.slug), p.map)
   // Esri's sharp past pictures at the checked pin (areastats.esripast): in the from-space section, else under the location map
@@ -1092,6 +1110,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // takes no enquiry, on Avasetu's own page. An agent's own listing of it (seller) stays the agent's responsibility.
   const flagged = !seller && !!p.maharera_status
   const notActive = closed || flagged
+  // 90% or more booked (backend areastats.alternatives): similar projects nearby lead, and every WhatsApp ask on the page asks
+  // for them, ending "(page <slug>, alt)" so the team can tell these leads apart; never on an agent's copy or a page with no ask
+  const alt = !seller && !notActive ? p.alternatives ?? null : null
+  const ask = alt ? similarWhatsApp(whatsappUrl, shown, alt.area, p.slug) : waAsk
   // only Avasetu's own page of a project still being built, out of search, and an agent not selling it (their sheet is the details)
   const gaps = !p.indexable && !closed && !seller && !offer && !soldOutOf(p) ? missingDetails(p) : []
   const backs: Backing = backing(p, { closed, offer: !!liveOffer(facts)?.price_inr, seller: !!seller })
@@ -1183,7 +1205,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={ownPhotos.length} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : waAsk}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={ownPhotos.length} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similar={!!alt}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1198,6 +1220,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           </Link>
         </p>
       )}
+
+      {alt && <SimilarOptions alt={alt} whatsappUrl={ask} />}
+
+      {afterHero && <div className="-mx-4 mt-6 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
 
       <StickySubNav items={sectionNav} />
 
@@ -1343,7 +1369,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
         {' '}Facts can change; check the record and your agreement before you book.
       </footer>
       </div>
-      {!notActive && <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller} />}
+      {/* on a phone one green WhatsApp button stays at the bottom the whole time (hidden while the form is on screen), with the
+          hero's own link; an agent's copy keeps their form first */}
+      {!notActive && (seller || !ask
+        ? <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller} />
+        : <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={ask} whatsappLabel={alt ? PROJECT_CTA.similar : 'WhatsApp'} whatsappOnly />)}
     </div>
   )
 }

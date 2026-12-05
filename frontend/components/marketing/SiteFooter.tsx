@@ -9,10 +9,12 @@ import { POLICY_LINKS } from '@/lib/news/policies'
 
 const link = 'flex min-h-[44px] items-center text-slate-800 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-800'
 
+/** A footer column. Its title is plain text, not a heading: five footer H2s on every project page stood beside "Price" and "Floor
+ *  plans" as if they were as important (2026-12-05). */
 function Column({ title, links }: { title: string; links: SiteLink[] }) {
   return (
     <div>
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</h2>
+      <p className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</p>
       <ul className="mt-1 list-none p-0">
         {links.map((l) => (
           <li key={l.href}>

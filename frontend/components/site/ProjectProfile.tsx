@@ -77,7 +77,7 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {photos.slice(0, photoPreview ? 4 : undefined).map((p, i) => (
               <div key={p.url} className={i === 0 ? 'col-span-2 aspect-[16/9] sm:col-span-3' : 'aspect-[4/3]'}>
-                <Picture pic={p} eager={i === 0} />
+                <Picture pic={p} eager={i === 0} fallback={`${name} – project photo ${i + 1}`} />
               </div>
             ))}
           </div>
@@ -87,7 +87,7 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
                 See all {photos.length} photos
               </summary>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {photos.slice(4).map((p) => <div key={p.url} className="aspect-[4/3]"><Picture pic={p} /></div>)}
+                {photos.slice(4).map((p, i) => <div key={p.url} className="aspect-[4/3]"><Picture pic={p} fallback={`${name} – project photo ${i + 5}`} /></div>)}
               </div>
             </details>
           )}

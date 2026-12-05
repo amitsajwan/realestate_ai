@@ -10,6 +10,14 @@ import type { ProjectProfile } from './profile'
 import { formatPrice, readableName } from './format'
 import { placePath as punePlacePath, siteAddress } from './paths'
 
+/** A nearly sold-out project's block of similar projects nearby with homes left: its own area first, then the places next to it
+ *  (`near`). `booked_pct` is the whole project's share booked. */
+export interface AlternativeCard {
+  name: string; slug: string; path: string; bhk: string | null; price_from: number | null; price_all_in: boolean | null
+  completion_now: string | null; booked_pct: number | null; near: boolean; area: string | null
+}
+export interface Alternatives { booked_pct: number; area: string | null; cards: AlternativeCard[] }
+
 export interface RegisterProject {
   slug: string
   /** MahaRERA's legal name ("Geras World of Joy M") */
@@ -45,6 +53,8 @@ export interface RegisterProject {
    *  same_area holds the projects still being built nearby, soonest possession first */
   finished?: boolean
   /** other projects in the area; price_from (rupees) and bhk ("2, 3 BHK") from their published prices, when there are any */
+  /** similar projects that still sell, when this one is 90% or more booked or sold out (backend areastats.alternatives) */
+  alternatives?: Alternatives | null
   same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null
     /** whether price_from includes the taxes, and the lowest price on the all-inclusive footing (backend pagefacts.card_price) */
     price_all_in?: boolean | null; price_cmp?: number | null }[]
@@ -290,6 +300,18 @@ export function possessionLabel(p: RegisterProject): string {
   return x.from ? `from ${monthYear(x.from)}` : monthYear(x.date)
 }
 
+/** The possession when its filed date has passed: "Was due Mar 2026", "check status", with MahaRERA and the day we read the record
+ *  as the source. Null while the date is still ahead. (MahaRERA's public page shows no occupancy certificate, so "ready to move"
+ *  is never said from it; a newer extended date would make the filed date a future one.) */
+export function possessionStatus(p: RegisterProject): { value: string; sub: string; due: string } | null {
+  if (!completionPassedOf(p)) return null
+  const x = possessionOf(p)
+  const due = x.to ?? x.date
+  if (!due) return null
+  return { value: `Was due ${monthYear(due)}`, due,
+    sub: `Check status · MahaRERA${p.details_read_at ? `, checked ${longDay(p.details_read_at)}` : ''}` }
+}
+
 export function completionPassedOf(p: RegisterProject): boolean {
   const w = wholeProject(p)
   return w ? w.completion_passed : !!p.completion_passed
@@ -394,8 +416,15 @@ function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: stri
       a: `The promoter registered with MahaRERA is ${readableName(p.promoter)}.` + (b && b.count > 1 ? ` Our register has ${b.count} Pune projects by ${readableName(b.name)}${b.record_ok ? `; ${b.moved_later} of ${b.with_dates} with both dates moved their completion date 3 months or more later` : ''}.` : '') })
   }
   out.push({ topic: 'location', q: `Where is ${shown}?`, a: `${shown} is in ${where}${p.pincode ? ` (pincode ${p.pincode})` : ''}.` })
-  if (completionPassedOf(p)) {
-    out.push({ topic: 'oc', q: `Has the completion date of ${shown} passed?`, a: 'Yes. Ask the builder for the occupancy certificate (OC) before you book.' })
+  const late = possessionStatus(p)
+  if (late) {
+    // what buyers search ("<project> possession status", "<project> delay"), answered from the record with its source and date
+    const at = p.completion_at_registration && p.completion_at_registration < late.due ? p.completion_at_registration : null
+    out.push({ topic: 'oc', q: `Is ${shown} delayed?`,
+      a: `MahaRERA's record gives ${longDay(late.due)} as the completion date, and that date has passed`
+        + (at ? `; at registration it was ${longDay(at)}` : '') + ". MahaRERA's public page does not say whether the occupancy "
+        + 'certificate (OC) has been given, so ask the builder for the OC and the possession date in writing before you book. '
+        + `Source: the MahaRERA record${p.details_read_at ? `, checked ${longDay(p.details_read_at)}` : ''}${p.maharera_url ? ` (${p.maharera_url})` : ''}.` })
   }
   return [...out.slice(0, 11), ...distanceFaq(p, shown, nearby)]
 }

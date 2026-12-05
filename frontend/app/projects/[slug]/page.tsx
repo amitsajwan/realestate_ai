@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import { comingSoonFor } from '@/components/site/ComingSoonBand'
 import ComingSoonDock from '@/components/site/ComingSoonDock'
+import HotStrip from '@/components/site/HotStrip'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import AskPrompt from '@/components/site/AskPrompt'
 import BuilderLogoMark from '@/components/site/BuilderLogoMark'
@@ -25,7 +26,7 @@ import { getPlaceResearch, getProjectResearch } from '@/lib/site/research'
 import { pageMetadata } from '@/lib/marketing/seo'
 import { getRegisterProject, getRegisterProjectByRegno, longDay, offerPrice, registerOfListing, type RegisterProject } from '@/lib/site/register'
 import ListThisProject from '@/components/site/ListThisProject'
-import { registerDescription, registerTitle } from '@/lib/site/projectSeo'
+import { searchDescription, searchTitle } from '@/lib/site/projectSeo'
 import type { Offer } from '@/lib/site/register'
 import { bhkRange, mainAgent, priceRange, projectLead, projectWhatsAppMessage } from '@/lib/site/projects'
 import { catalogProjectMetadata, projectJsonLd } from '@/lib/site/seo'
@@ -93,8 +94,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const facts = await getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null)
   const price = offerPrice((facts as unknown as { offer?: Offer } | null)?.offer)
   const meta = pageMetadata(getMarketingConfig(), {
-    title: registerTitle(r, price),
-    description: registerDescription(r, price),
+    title: searchTitle(r, price),
+    description: searchDescription(r, price),
     path: projectPath(r),
     ...(photo ? { image: { path: photo.url, width: photo.width as number, height: photo.height as number, alt: photo.alt } } : {}),
   })
@@ -116,9 +117,11 @@ async function aroundOf(slug: string): Promise<Around | null> {
 async function RegisterView({ r }: { r: RegisterProject }) {
   const [facts, around] = await Promise.all([getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null), aroundOf(r.slug)])
   return (
-    <MarketingShell hot={{ area: r.area?.slug, exclude: r.slug }} stickyBar>
+    // the hot banner sits under the hero here, not over it: above, it advertised another project before this one (2026-12-05)
+    <MarketingShell hot={false} stickyBar>
       <RegisterProjectPage p={r} siteUrl={getMarketingConfig().siteUrl} facts={facts} whatsappUrl={chatWhatsAppUrl()}
-        lists={r.pune_place ? (await getFacets()).filter((f) => f.place === r.pune_place?.key && f.indexable && !f.builder) : []} around={around} />
+        lists={r.pune_place ? (await getFacets()).filter((f) => f.place === r.pune_place?.key && f.indexable && !f.builder) : []} around={around}
+        afterHero={<Suspense fallback={null}><HotStrip area={r.area?.slug} exclude={r.slug} /></Suspense>} />
       <ComingSoonDock items={await comingSoonFor(r.pune_place?.key)} bottomBar />
     </MarketingShell>
   )

@@ -1,12 +1,14 @@
 import React from 'react'
 import { shortMonth } from '@/lib/site/fromAbove'
-import { datesSaid, metresAcross, tileOf, tileSrc, waybackLink, type EsriPast } from '@/lib/site/esriPast'
+import { datesSaid, metresAcross, tileOf, waybackLink, type EsriPast } from '@/lib/site/esriPast'
+import EsriTiles from '@/components/site/EsriTiles'
 
 /** Esri's sharp past pictures of a place, oldest to newest, each drawn from Esri's own tiles centred on the point (two tiles
  *  across: about 580 m for a project at zoom 17, the Sentinel frame; about 1.2 km for an area at 16; further out the sharp
  *  pictures blur to Sentinel's level), with the 100 m ring around a project's pin, two to a row so a phone shows them large. Replaces the framed Wayback viewer, which asked a buyer to find releases and drag a divider (owner 2026-11-21). The
  *  dates are said in the text and the middle tile of each picture carries an alt naming the place and the month, so search
- *  reads what the pictures are; the tiles load lazily, from Esri, and nothing is stored by us. */
+ *  reads what the pictures are; the tiles load lazily, from Esri, and nothing is stored by us. The tiles around the middle one
+ *  are drawn in the browser (EsriTiles): the page's HTML carries one tile per picture. */
 export default function EsriPastPictures({ past, lat, lon, name, centredOn, ringM = 0, className = 'mt-4' }: {
   past: EsriPast; lat: number; lon: number; name: string; centredOn: string; ringM?: number; className?: string
 }) {
@@ -33,13 +35,8 @@ export default function EsriPastPictures({ past, lat, lon, name, centredOn, ring
               <figure className="m-0">
                 <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-200"
                   data-testid="esri-past-picture">
-                  <div className="absolute grid grid-cols-3" style={{ width: '150%', height: '150%', left: `${-t.fx * 50}%`, top: `${-t.fy * 50}%` }}>
-                    {[-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => (
-                      <img key={`${dx}${dy}`} src={tileSrc(s.release, zoom, t.row + dy, t.col + dx)} loading="lazy" decoding="async"
-                        width={256} height={256} className="block h-full w-full" referrerPolicy="no-referrer-when-downgrade"
-                        alt={dx === 0 && dy === 0 ? `${name} from above, satellite picture of ${month}` : ''} />
-                    )))}
-                  </div>
+                  <EsriTiles release={s.release} zoom={zoom} row={t.row} col={t.col} fx={t.fx} fy={t.fy}
+                    alt={`${name} from above, satellite picture of ${month}`} />
                   {ring > 0 && (
                     <span aria-hidden="true" className="absolute rounded-full border-2 border-[#ffd200]"
                       style={{ width: `${ring}%`, height: `${ring}%`, left: `${50 - ring / 2}%`, top: `${50 - ring / 2}%` }} />

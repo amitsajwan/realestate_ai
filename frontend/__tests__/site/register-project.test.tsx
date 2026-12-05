@@ -183,7 +183,11 @@ describe('asking about a project without scrolling to the end', () => {
     // and the side column's box, a narrow one, says the short action, which fits on one line
     expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Get price & plans' })).toHaveAttribute('href', '#enquire')
     expect(screen.getByTestId('hero-form')).toHaveAttribute('href', '#enquire')
-    expect(within(screen.getByTestId('sticky-join')).getByText('Form').closest('a')).toHaveAttribute('href', '#enquire')
+    // on a phone the bottom bar is one green WhatsApp button, there from the first screen (project-page-leads change 2)
+    const bar = screen.getByTestId('sticky-join')
+    expect(bar).toHaveClass('translate-y-0')
+    expect(within(bar).getAllByRole('link', { hidden: true })).toHaveLength(1)
+    expect(within(bar).getByTestId('sticky-whatsapp')).toHaveAttribute('href', screen.getByTestId('hero-whatsapp').getAttribute('href'))
   })
 
   it("keeps an agent's form first on their listing page", () => {

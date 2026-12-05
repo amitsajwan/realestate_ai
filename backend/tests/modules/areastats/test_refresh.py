@@ -316,3 +316,18 @@ def test_homes_booked_readings_are_kept_for_years_not_cut_at_two():
     doc = {"booked_history": [{"at": NOW, "booked": i} for i in range(30)]}   # 30 changes: more than the old limit of 24
     out = refresh._booked(doc, {"units_booked": 99}, NOW)["booked_history"]
     assert len(out) == 31 and out[0]["booked"] == 0
+
+
+async def test_a_passed_possession_date_is_read_again_first_and_weekly():
+    # its page says "possession was due, check status" (project-page-leads change 3): MahaRERA's newer date matters most there
+    store = await seeded(("PR1", "wagholi", 11, {}),
+                         ("PR2", "wagholi", 12, {"details_checked_at": NOW - timedelta(days=8), "details_ok": True,
+                                                 "completion_now": "2026-03-31", "units_total": 100, "units_booked": 100}))
+    asked_ids = []
+
+    async def fetch(mid):
+        asked_ids.append(mid)
+        return general({11: "PR1", 12: "PR2"}[mid])
+
+    await refresh.details(store, fetch, NOW, limit=5)
+    assert asked_ids == [12, 11]

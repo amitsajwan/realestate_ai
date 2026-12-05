@@ -11,7 +11,7 @@ export default function TeamBlock() {
   const a = 'font-semibold text-[#0f2340] underline underline-offset-4'
   return (
     <div data-testid="team-block" className="mt-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">The team</h2>
+      <p className="text-sm font-semibold uppercase tracking-wide text-slate-600">The team</p>
       <p className="mt-2 max-w-md text-slate-800">
         {t.name}, Pune
         {/* no WhatsApp link in the footer, as before: enquiries go through the form and chat; the number is on /contact */}

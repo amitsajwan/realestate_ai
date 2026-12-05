@@ -27,6 +27,9 @@ export const PROJECT_CTA = {
   whatsapp: "Get today's price sheet on WhatsApp",
   whatsappShort: 'Price sheet on WhatsApp',
   byForm: 'Or ask by form',
+  /** a page 90% or more booked: its first button asks for similar projects instead of its price sheet */
+  similar: 'Similar options on WhatsApp',
+  similarIn: (area: string | null) => `Send me similar options in ${area || 'this area'}`,
   /** its second action, and the site-visit form it opens */
   visit: 'Book a site visit',
   visitTitle: (name: string) => `Book a site visit to ${name}`,

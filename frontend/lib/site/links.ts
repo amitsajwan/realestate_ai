@@ -29,6 +29,14 @@ export function pageWhatsApp(base: string | null | undefined, name: string, slug
   return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
 }
 
+/** The ask on a nearly sold-out project's page: similar options in its area. It ends "(page <slug>, alt)" so the team can tell
+ *  these leads from the price-sheet asks (project-page-leads change 1). */
+export function similarWhatsApp(base: string | null | undefined, name: string, area: string | null, slug: string): string | null {
+  if (!base) return null
+  const text = `Hi, ${name} is almost sold out. Please send similar options in ${area || 'the area'} (page ${slug}, alt)`
+  return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
+}
+
 export function telLink(phone: string | null | undefined): string | null {
   const n = waNumber(phone)
   return n ? 'tel:+' + n : null

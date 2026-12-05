@@ -152,7 +152,13 @@ def _wait_days(d: dict, now: datetime) -> int:
         return DETAILS_RETRY_DAYS
     if project_pages.is_old(d, now.date()):   # finished: its record rarely changes, even with unsold resale stock
         return OLD_DETAILS_MAX_AGE_DAYS
-    return SELLING_MAX_AGE_DAYS if _selling(d) else DETAILS_MAX_AGE_DAYS
+    return SELLING_MAX_AGE_DAYS if _selling(d) or _late(d, now) else DETAILS_MAX_AGE_DAYS
+
+
+def _late(d: dict, now: datetime) -> bool:
+    """The filed completion date has passed within the last year: its page says "possession was due, check status" and buyers
+    search "<project> possession status", so MahaRERA's newer date or completion is read weekly and before the rest."""
+    return project_pages.completion_passed(d, now.date()) and not project_pages.is_old(d, now.date())
 
 
 def _due(d: dict, now: datetime) -> bool:
@@ -183,8 +189,9 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
     the buyer's red flag the page shows when it is not Active."""
     docs = docs if docs is not None else await store.all_projects()
     due = [d for d in docs if _wanted(d) and _due(d, now)]
-    # our areas and watched projects first, then the rest of Pune; within each, never read first, newest first
-    due.sort(key=lambda d: (not (d.get("locality") in BY_KEY or watchlist.is_watched(d)),
+    # our areas and watched projects first, then the rest of Pune; within each, a passed possession date first (_late), then
+    # never read first, newest first
+    due.sort(key=lambda d: (not (d.get("locality") in BY_KEY or watchlist.is_watched(d)), not _late(d, now),
                             isinstance(d.get("details_checked_at"), datetime), -project_pages.recency(d),
                             _aware(d["details_checked_at"]) if isinstance(d.get("details_checked_at"), datetime) else now))
     out = {"read": 0, "failed": 0}

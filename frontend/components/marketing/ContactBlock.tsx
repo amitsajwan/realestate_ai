@@ -14,7 +14,7 @@ export default function ContactBlock({ tone = 'light', invite = true }: { tone?:
   const a = dark ? 'font-semibold text-white underline underline-offset-4' : 'font-semibold text-[#0f2340] underline underline-offset-4'
   return (
     <div data-testid="contact-block">
-      <h2 className={'text-sm font-semibold uppercase tracking-wide ' + (dark ? 'text-[var(--site-accent)]' : 'text-slate-600')}>{CONTACT.heading}</h2>
+      <p className={'text-sm font-semibold uppercase tracking-wide ' + (dark ? 'text-[var(--site-accent)]' : 'text-slate-600')}>{CONTACT.heading}</p>
       <p className={'mt-2 max-w-md ' + (dark ? 'text-slate-200' : 'text-slate-800')}>
         {CONTACT.before}
         <a href={facebook} target="_blank" rel="noopener noreferrer" className={a}>{CONTACT.facebook}</a>

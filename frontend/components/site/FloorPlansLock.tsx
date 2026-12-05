@@ -99,8 +99,8 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
             <div className="mt-3 space-y-4">
               {plans.map((p) => (
                 <figure key={p.url}>
-                  <div className="[&_img]:h-auto [&_img]:bg-white [&_img]:object-contain"><Picture pic={p} /></div>
-                  <figcaption className="mt-1 text-sm text-slate-700">{p.alt}</figcaption>
+                  <div className="[&_img]:h-auto [&_img]:bg-white [&_img]:object-contain"><Picture pic={p} fallback={`${name} – floor plan`} /></div>
+                  <figcaption className="mt-1 text-sm text-slate-700">{p.alt || `${name} floor plan`}</figcaption>
                 </figure>
               ))}
             </div>

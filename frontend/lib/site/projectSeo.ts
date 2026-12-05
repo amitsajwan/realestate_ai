@@ -9,7 +9,7 @@
 import { BRAND_NAME } from '@/lib/brand'
 import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, readableName } from './format'
-import { areaName, askedPrices, displayName, homesOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, unitWord, wholeProject } from './register'
+import { areaName, askedPrices, displayName, homesOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, possessionStatus, soldOutOf, unitWord, wholeProject } from './register'
 import type { Faq, Offer, RegisterProject } from './register'
 import { projectParent, projectPath } from '@/lib/site/paths'
 
@@ -144,6 +144,104 @@ export function registerTitle(p: RegisterProject, price?: QuotedPrice): string {
     }
   // the loops run most-wanted first (each part kept before the ones after it), so the first that fits wins
   return options.find((t) => t.length <= PROJECT_TITLE_MAX) ?? shown
+}
+
+/** The title hold (backend core/seo_hold.HOLD_UNTIL): the templates below go live on their own the day it ends, so the page
+ *  doctor's running test is not disturbed (project-page-leads change 5, 2026-12-05). */
+export const TITLE_HOLD_UNTIL = Date.UTC(2026, 11, 15)
+/** The templates' limit: Google cut the 65-character titles (Dream Velmore's) on phones. */
+export const TEMPLATE_TITLE_MAX = 60
+export const TEMPLATE_DESCRIPTION_MAX = 155
+
+/** A title's price, rounded: "₹43.07 L" is "₹43 L", "₹2.17 Cr" is "₹2.2 Cr". */
+export function roundPrice(s: string): string {
+  const m = /^₹\s*([\d.,]+)\s*(L|Cr)\b/.exec(s.trim())
+  if (!m) return s
+  const v = parseFloat(m[1].replace(/,/g, ''))
+  return m[2] === 'Cr' ? `₹${Math.round(v * 10) / 10} Cr` : `₹${Math.round(v)} L`
+}
+
+// a word's consonants: "Lohgaon" and "Lohegaon" are one place spelt two ways
+const skeleton = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '').replace(/[aeiou]/g, '')
+
+/** Whether the name already says the area, in any spelling: a run of its words with the area's consonants. */
+function saysArea(name: string, area: string): boolean {
+  const words = name.split(/\s+/)
+  const n = area.trim().split(/\s+/).length
+  const want = skeleton(area)
+  return !!want && words.some((_, i) => i + n <= words.length && skeleton(words.slice(i, i + n).join('')) === want)
+}
+
+/** The name without the area it ends with ("Maitri Meadows Lohgaon" in Lohegaon is "Maitri Meadows"), so the title can say the
+ *  area once, after a comma; a name that is only the area keeps it. */
+export function nameWithoutArea(name: string, area: string | null): string {
+  if (!area) return name
+  const words = name.trim().split(/\s+/)
+  const n = area.trim().split(/\s+/).length
+  return words.length > n && skeleton(words.slice(-n).join('')) === skeleton(area) ? words.slice(0, -n).join(' ') : name
+}
+
+/** 90% or more of the whole project booked, or sold out: the page leads with similar projects (change 1). */
+function nearlySold(p: RegisterProject): boolean {
+  if (p.alternatives) return true
+  const h = homesOf(p)
+  return soldOutOf(p) || (h.booked != null && !!h.of && h.booked >= 0.9 * h.of)
+}
+
+/** The search title from a template by the page's case, at most TEMPLATE_TITLE_MAX, the least important part dropped first:
+ *  nearly sold "<Project>, <Area>: availability, price & similar projects"; possession date passed "<Project>, <Area>:
+ *  possession status & price"; priced "<Project>, <Area>: 2 BHK from ₹43 L · Price list & plans"; else "<Project>, <Area>: price,
+ *  floor plans & possession". Titles had led with what buyers do not search ("98% booked", far-off dates) and left out the
+ *  price (20 page-one pages rarely clicked, 2026-12-05). The area is said once whatever the name holds. */
+export function templateTitle(p: RegisterProject, price?: QuotedPrice): string {
+  const area = areaName(p)
+  const name = nameWithoutArea(titleName(displayName(p)), area)
+  const head = area && !saysArea(name, area) ? `${name}, ${area}` : name
+  const q = quoted(p, price)
+  const from = q ? `from ${roundPrice(q.from)}` : ''
+  const tails = nearlySold(p) ? ['availability, price & similar projects', 'availability & similar projects', 'availability & price', 'availability']
+    : possessionStatus(p) ? ['possession status & price', 'possession status']
+    : q ? [...(q.bhks ? [`${q.bhks} ${from} · Price list & plans`, `${q.bhks} ${from} · Price list`, `${q.bhks} ${from}`] : []),
+      `${from} · Price list & plans`, `${from} · Price list`, from]
+    : ['price, floor plans & possession', 'price & floor plans', 'price']
+  for (const t of tails) if (`${head}: ${t}`.length <= TEMPLATE_TITLE_MAX) return `${head}: ${t}`
+  return head.length <= TEMPLATE_TITLE_MAX ? head : name
+}
+
+/** The search description from the template: "<BHK> in <Area>, Pune from ₹X. Possession <date>. MahaRERA <no.>, checked by
+ *  Avasetu. Get the price sheet and floor plans on WhatsApp.", parts dropped from the end to fit. The page doctor's own
+ *  description still comes first (it is a measured fix). */
+export function templateDescription(p: RegisterProject, price?: QuotedPrice): string {
+  const doctor = (p.search_description || '').trim()
+  if (doctor) return clipWords(doctor, TEMPLATE_DESCRIPTION_MAX)
+  const q = quoted(p, price)
+  const area = areaName(p)
+  const late = possessionStatus(p)
+  const when = possessionLabel(p)
+  const what = `${q?.bhks || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${roundPrice(q.from)}` : ''}.`
+  const possession = late ? `Possession was due ${monthYear(late.due)}.` : when ? `Possession ${when}.` : ''
+  const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : 'Get the price sheet and floor plans on WhatsApp.'
+  const tries = [
+    [what, possession, `MahaRERA ${p.regno}, checked by ${BRAND_NAME}.`, ask],
+    [what, possession, `MahaRERA ${p.regno}.`, ask],
+    [what, possession, `MahaRERA ${p.regno}, checked by ${BRAND_NAME}.`],
+    [what, possession, `MahaRERA ${p.regno}.`],
+  ]
+  for (const t of tries) {
+    const d = t.filter(Boolean).join(' ')
+    if (d.length <= TEMPLATE_DESCRIPTION_MAX) return d
+  }
+  return clipWords(tries[3].filter(Boolean).join(' '), TEMPLATE_DESCRIPTION_MAX)
+}
+
+/** The page's title and description: today's builders (registerTitle, registerDescription) while the title hold lasts, the
+ *  templates from its end. `now` is for tests. */
+export function searchTitle(p: RegisterProject, price?: QuotedPrice, now: number = Date.now()): string {
+  return now >= TITLE_HOLD_UNTIL ? templateTitle(p, price) : registerTitle(p, price)
+}
+
+export function searchDescription(p: RegisterProject, price?: QuotedPrice, now: number = Date.now()): string {
+  return now >= TITLE_HOLD_UNTIL ? templateDescription(p, price) : registerDescription(p, price)
 }
 
 /** "1,310–1,720 sq ft" from the rows' sizes (each row's size is the one its lowest price is for); "" without any. */

@@ -23,7 +23,7 @@ from app.core.areas import BY_KEY
 from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
-from . import brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
+from . import alternatives, brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
 from .service import _count, _day
 from .text import ascii_text, builder_slug, promoter_key, words
 
@@ -1417,6 +1417,9 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     # a project an agent sells leads its own page with the agent's sheet, so its card says the same: Lodha Camelot's card on Godrej
     # Ivara's page said "4 BHK from ₹2.6 Cr" from the sites while its page and the hot banner said "3 & 4 BHK from ₹2.25 Cr" (2026-11-27)
     await agent_prices(db, out["same_area"], similar, ix)
+    # a project 90% or more booked leads with similar projects that still sell (areastats.alternatives); only while it is being built
+    out["alternatives"] = None if is_old(doc, (now or datetime.now(timezone.utc)).date()) or not homes(doc) else await _alternatives(
+        db, doc, scope, out, peers, docs, ix, now, lambda d: homes_only(prices_public(d.get("prices"), now), floor))
     # the builder's other projects the same way, from their size rows only: they may be in another area, whose overall prices
     # this area's floor cannot judge (a studio or booking amount read as "Homes from")
     for row, s in zip(out["same_promoter"], promoter_pages(doc, docs, ix)):
@@ -1454,6 +1457,53 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     from app.modules.agentprojects.groups import public_group
     out["group"] = await public_group(db, out["regno"])
     return out
+
+
+def _alt_card(d: dict, docs: List[dict], ix: "LoadIndex", price_of: Callable[[dict], Optional[dict]], near: bool) -> dict:
+    """One card of the alternatives block: the whole project's counts and date (card_counts), its lowest price and sizes."""
+    shown = price_of(d)
+    counts = card_counts(d, project_scope(d, docs, ix))
+    share = alternatives.share(counts["units_total"], counts["units_booked"])
+    return {"name": card_name(d), "slug": d["page_slug"], "path": paths.project_path(d), "bhk": pagefacts.sizes_label(shown),
+            **pagefacts.card_price(shown), "completion_now": counts.get("completion_now") or _day(d.get("completion_now")),
+            "units_total": counts["units_total"], "units_booked": counts["units_booked"],
+            "sold_out": counts["sold_out"] if "sold_out" in counts else sold_out(d),
+            "booked_pct": round(share * 100) if share is not None else None, "near": near,
+            "area": d.get("pune_place_name") or (BY_KEY[d["locality"]].name if d.get("locality") in BY_KEY else None)}
+
+
+async def _alternatives(db, doc: dict, scope: Optional[dict], out: dict, peers: List[dict], docs: List[dict], ix: "LoadIndex",
+                        now: Optional[datetime], price_of: Callable[[dict], Optional[dict]]) -> Optional[dict]:
+    """{booked_pct, area, cards} when the project is 90% or more booked (or sold out), else None. The cards come from its own
+    area first, then the places next to it, so a buyer who came for a sold-out project still finds homes nearby. `price_of`
+    is a record's published prices as the page's other cards show them (homes only, under the area's floor)."""
+    counts = card_counts(doc, scope)
+    sold = counts["sold_out"] if "sold_out" in counts else sold_out(doc)
+    if not alternatives.shows(counts["units_total"], counts["units_booked"], sold):
+        return None
+    share = alternatives.share(counts["units_total"], counts["units_booked"])
+    today = (now or datetime.now(timezone.utc)).date()
+
+    def ok(d: dict) -> bool:
+        return (d["_id"] != doc["_id"] and not d.get("cluster_primary") and bool(d.get("page_slug")) and indexable(d)
+                and not is_old(d, today) and homes(d))
+
+    own = _one_per_name([d for d in peers if ok(d)], doc)
+    cards = [_alt_card(d, docs, ix, price_of, False) for d in own]
+    me = {"bhk": pagefacts.sizes_label(out.get("prices")), **pagefacts.card_price(out.get("prices")),
+          "completion_now": counts.get("completion_now") or _day(doc.get("completion_now"))}
+    picked = alternatives.pick(me, cards)
+    if len(picked) < alternatives.CARDS:
+        seen = {d["_id"] for d in own}
+        near = [d for k in alternatives.near_places(doc.get("pune_place"))
+                for d in ix.by_area.get(("pune_place", k), []) if ok(d) and d["_id"] not in seen]
+        more = [_alt_card(d, docs, ix, price_of, True) for d in _one_per_name(near, doc)]
+        picked = alternatives.pick(me, cards + more)
+    # an agent's live sheet is the card's price, as on the other lists (agent_prices); the rows were picked on the sites' prices
+    by_slug = {d["page_slug"]: d for d in docs if d.get("page_slug")}
+    await agent_prices(db, picked, [by_slug[c["slug"]] for c in picked], ix)
+    _, place = _area_of(doc)
+    return {"booked_pct": round(share * 100) if share is not None else 100, "area": place, "cards": picked}
 
 
 def _regnos(d: dict, ix: Optional["LoadIndex"]) -> List[str]:

@@ -28,11 +28,13 @@ export function distinctPhotos(photos: ProfilePicture[]): ProfilePicture[] {
   return groups.map((g) => g.reduce((a, b) => (score(b) < score(a) ? b : a)))
 }
 
-export function Picture({ pic, eager }: { pic: ProfilePicture; eager?: boolean }) {
+/** `fallback`: the alt text when the saved picture has none ("<Project> – project photo"): a picture without one brings no image
+ *  search (most project photos had none, 2026-12-05). */
+export function Picture({ pic, eager, fallback }: { pic: ProfilePicture; eager?: boolean; fallback?: string }) {
   return (
     <a href={pic.url} target="_blank" rel="noopener" className="relative block h-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={pic.url} alt={pic.alt} width={pic.width ?? undefined} height={pic.height ?? undefined}
+      <img src={pic.url} alt={pic.alt?.trim() || fallback || ''} width={pic.width ?? undefined} height={pic.height ?? undefined}
         loading={eager ? 'eager' : 'lazy'} decoding="async" className="h-full w-full object-cover" />
       {sourceOf(pic) !== 'builder' && sourceOf(pic) !== 'agent' && !(sourceOf(pic) === 'brochure' && !/artist/i.test(pic.alt)) && (
         <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">

@@ -242,6 +242,23 @@ async def _index_states(store: Store) -> Dict[str, str]:
     return out
 
 
+TEMPLATES = "title_templates_v2"   # the project title and description templates (project-page-leads change 5, 2026-12-05)
+
+
+async def log_templates(store: Store, docs: List[dict], now: datetime) -> int:
+    """Once, on the first round after the title hold: one "template" line per project page Google shows, with its numbers before,
+    so the results table measures what the new title and description templates did to clicks. The frontend switches to the
+    templates on the hold's last day by itself (lib/site/projectSeo searchTitle). No fix window is opened: per-page fixes go on."""
+    if (await store.get_mark(TEMPLATES)).get("at"):
+        return 0
+    shown = [d for d in docs if d.get("page_slug") and not d.get("cluster_primary") and int(d.get("gsc_impressions") or 0) > 0]
+    for d in shown:
+        await log_fix(store, d, "template", now, note="Title and description templates by case (price, sold, possession passed)")
+    await store.set_mark(TEMPLATES, at=now, pages=len(shown))
+    log.info("seo doctor: title templates logged on %d pages", len(shown))
+    return len(shown)
+
+
 async def run_once(store: Store, now: datetime, force: bool = False) -> Optional[dict]:
     """Today's round: measure old fixes, then treat up to PER_DAY pages. None when done today. Needs Search Console data."""
     if searchconsole.key() is None and not force:
@@ -254,6 +271,7 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
         await store.set_mark(MARK, at=now, treated=[], held=True)
         return {"treated": 0, "held": True, **measured}
     docs = await store.all_projects()
+    await log_templates(store, docs, now)
     menu = order(await results(store))
     states = await _index_states(store)
     rivals = await rival.targets(store)
