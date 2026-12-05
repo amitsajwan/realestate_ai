@@ -181,6 +181,19 @@ def history(lead: dict, convs: List[dict], act: dict, first_view: Optional[datet
         if isinstance(k.get("ts"), datetime):
             said = "Called them, they picked up" if k.get("outcome") == "answered" else "Called them, no answer"
             rows.append({"at": k["ts"], "who": "call", "what": f"{said} ({_caller(k, names or {}, owners)})"})
+    for ch in lead.get("stage_changes") or []:
+        if isinstance(ch.get("at"), datetime):
+            word = {"auto": "automatically"}.get(ch.get("by") or "", None) or (
+                "by you" if ch.get("by") in set(owners) else f"by {(names or {}).get(ch.get('by')) or 'an agent'}" if ch.get("by") else "")
+            rows.append({"at": ch["at"], "who": "team" if ch.get("by") != "auto" else "auto",
+                         "what": " ".join(x for x in (f"Status {ch.get('from')} → {ch.get('to')}", word,
+                                                      f"({ch['why']})" if ch.get("why") else "") if x)})
+    h = lead.get("handover") or {}
+    passed_at = lead.get("passed_at") or h.get("at")
+    if lead.get("passed_by") and isinstance(passed_at, datetime):
+        how = {"owner": "by you", "board": "from the lead board", "rule": "by a rule", "auto_callback": "automatically, by area"}.get(h.get("by") or "", "")
+        to = (names or {}).get(lead.get("agent_id")) or "an agent"
+        rows.append({"at": passed_at, "who": "team", "what": " ".join(x for x in (f"Passed to {to}", how) if x)})
     if lead.get("checkin_answer") and isinstance(lead.get("checkin_answered_at"), datetime):
         said = {"reached": "Yes, got the details", "not_reached": "No, nobody called", "not_looking": "Not looking now"}.get(lead["checkin_answer"], lead["checkin_answer"])
         rows.append({"at": lead["checkin_answered_at"], "who": "buyer", "what": f"Check-in: “{said}”"})

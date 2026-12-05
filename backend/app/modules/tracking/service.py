@@ -447,6 +447,9 @@ class TrackingService:
             push["notes"] = {"text": u.note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": agent_id}
         if u.call:
             push["calls"] = {"outcome": u.call, "ts": now, "by": agent_id}
+        if changes.get("stage") and changes["stage"] != contact["stage"]:
+            push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": agent_id,
+                                     "why": "call logged" if u.call and not u.stage else None}
         if push:
             upd["$push"] = push
         await self.contacts.update_one({"_id": contact_id, "agent_id": agent_id}, upd)

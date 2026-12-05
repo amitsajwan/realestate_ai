@@ -58,6 +58,15 @@ RULES: Tuple[Rule, ...] = (
     Rule("GET", "/newsroom/project-enrichment", "enrichment_status", "read"),
     # the assistant's own record: its log, and the server operations it did from the PC (restarts), so the guards hold
     # across devices
+    # leads, chats, agents and the bot, in a safe form (reads.py: names and numbers masked, leads by ref)
+    Rule("GET", "/assistant/conversations", "conversations", "read"),
+    Rule("GET", "/assistant/followups", "followups_due", "read"),
+    Rule("GET", "/assistant/board", "lead_board_owner", "read"),
+    Rule("GET", f"/assistant/leads/{SEG}", "lead_detail", "read"),
+    Rule("GET", "/assistant/lead-stats", "lead_stats", "read"),
+    Rule("GET", "/assistant/agents", "agents", "read"),
+    Rule("GET", "/assistant/rera-check", "agent_rera_check", "read"),
+    Rule("GET", "/assistant/bot-quality", "bot_quality", "read"),
     Rule("GET", "/assistant/whoami", "whoami", "read"),
     Rule("GET", "/assistant/actions", "assistant_log", "read"),
     Rule("GET", "/assistant/ops", "ops_history", "read"),

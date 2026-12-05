@@ -8,6 +8,7 @@
 | P1 PC tools + install | BUILT | `tools/studio-mcp/server.py` (stdlib Python, stdio), `install.ps1` |
 | P2 acts (trackers with the verification check, corrections, SEO acts) | BUILT | the same; `test_server.py` replays the 12-04 Line 3 round |
 | P3 ops (`server_load`, `crawler_load`, `restart_service` + `restart_finish`) | BUILT | gcloud from the PC; guards in the tool and on the server (`POST /assistant/ops` refuses a second restart of a service within the hour or a fourth a day) |
+| P5 the assistant's own list (2026-12-05): safe reads of chats, follow-ups, the owner board, one lead, lead stats, agents, the bot; deploys, disk, cleanup, page speed | BUILT | `assistant/reads.py` (names, numbers, emails masked; leads by ref), `server.py`; who did each step is now kept on calls, notes and status changes (`tracking/service.update_stage`, `inbox/service`) |
 | P1b phone (remote MCP + OAuth) | TARGET | not started |
 | P4 Studio > Admin > Assistant screen, Health row, morning line | TARGET | the log is readable now at `GET /api/v1/assistant/actions` (owner login) or the `assistant_log` tool |
 
@@ -91,6 +92,11 @@ gcloud, with the guards below). Routes are today's unless marked NEW.
 | `restart_web` | O | a no-gap swap of the site, Studio or backend container | `deploy/gcp/rolling.sh` (as the weekly restart uses it) |
 | `restart_worker` | O | restart one worker role (`conversations`, `newsroom`, `media`) | `docker compose restart <role>` |
 
+| `disk_report` | O | what fills the disk: Docker images, each container's own writes (the page cache), volumes, logs | `df; docker system df; docker ps -s; du` |
+| `safe_cleanup` | O | unused Docker images and build cache older than 3 days, system logs to 300 MB; never volumes, uploads or the database | only at 75% disk or when the owner asks; `POST /assistant/ops` op `cleanup`, service `disk`, under the restart limits |
+| `deploys` | R | what is live (the VM's `IMAGE_TAG`), the last commits on main marked live or not yet, the Deploy runs | `gh api`, `gh run list`, the VM's `.env` |
+| `page_speed` | R | key pages fetched three times from the PC: time to first byte, total, HTML size (not a phone's rendering; GA4 keeps that) | `urllib` on the PC |
+
 Guards on `restart_*`: only when `health` shows the service BAD, or load stayed above 3.0 for 10 minutes, or the owner said so
 in the chat; never while a Deploy run is in progress (`gh run list --workflow Deploy`); at most one restart per service an
 hour and three a day; it reads `server_load` before and five minutes after, and logs both. Anything else wrong (disk full, the
@@ -142,7 +148,14 @@ on the tool): the rules the owner's assistant used on 2026-12-04.
 ### Leads and the rest (R only)
 | Tool | Does | Built on |
 |---|---|---|
-| `leads_summary` | counts by day, source and page; the lead board's anonymised rows; no phone numbers or names | lead board's shape (`/studio/lead-board`) |
+| `leads_board` | the agents' board as an agent sees it | `GET /lead-board?as_agent=true` |
+| `conversations` | WhatsApp, website and DM chats by days, channel, needs-a-person, fallback used; every message with names, numbers and emails masked; the lead's ref | `GET /assistant/conversations` (reads.py) |
+| `followups_due` | what each buyer waits on us for, how long (late past 12 h), who has the lead, whether a person reached them | `GET /assistant/followups` (inbox/promises.py) |
+| `lead_board_owner` | the owner's board: the four numbers and every row (no lead id, no buyer's words) | `GET /assistant/board` |
+| `lead_detail` | one lead by ref: what happened and who did each step (calls, status changes, passes, check-in), words masked | `GET /assistant/leads/{ref}` |
+| `lead_stats` | leads per India day by channel and source with the one definition (tracking/leadcount.py), contact-only and wrong numbers | `GET /assistant/lead-stats` |
+| `agents`, `agent_rera_check` | agents with their MahaRERA number, its shape (digits missing), our check and listings; a number or name checked against ours, with the register's link (the register itself is not read by code) | `GET /assistant/agents`, `/assistant/rera-check` |
+| `bot_quality` | per day: buyer messages, bot replies, fallback replies, buttons the bot did not act on, hand-offs, website chats with and without a message | `GET /assistant/bot-quality` |
 | `site_visits` | visits today: pages read, from where, devices; robots apart | `GET /admin/site-visits` |
 | `enrichment_status` | the enrichment queue, what is stuck and why | `GET /newsroom/project-enrichment` |
 

@@ -90,20 +90,21 @@ async def ops_since(db, since: datetime) -> List[dict]:
 
 async def restart_allowed(db, service: str, now: datetime) -> Optional[str]:
     """None when a restart of `service` is inside the guards now, else why not."""
-    done = [r for r in await ops_since(db, now - timedelta(days=1)) if r.get("op") == "restart" and r.get("phase") == "done"]
+    done = [r for r in await ops_since(db, now - timedelta(days=1)) if r.get("op") in ("restart", "cleanup") and r.get("phase") == "done"]
     if any(r.get("service") == service and r["at"] >= now - timedelta(hours=1) for r in done):
-        return f"{service} was restarted less than an hour ago"
+        return f"{service} was restarted or cleaned less than an hour ago"
     if len([r for r in done if r["at"] >= _day_start(now)]) >= RESTARTS_PER_DAY:
         return f"already {RESTARTS_PER_DAY} restarts today"
     return None
 
 
 async def record_op(db, key: str, body: dict, now: datetime) -> dict:
-    """A restart is recorded twice: phase `check` before (refused here when outside the guards) and `done` after, with the load
+    """A restart or a disk cleanup is recorded twice: phase `check` before (refused here when outside the guards) and `done` after, with the load
     before and after."""
     op, phase, service = str(body.get("op") or ""), str(body.get("phase") or ""), str(body.get("service") or "")
-    if op != "restart" or phase not in ("check", "done", "failed") or not service:
-        raise OpRefused("op is restart, phase is check, done or failed, and service is named")
+    # a cleanup (safe_cleanup: unused images and old system logs) counts against the same limits as a restart, as service "disk"
+    if op not in ("restart", "cleanup") or phase not in ("check", "done", "failed") or not service or (op == "cleanup" and service != "disk"):
+        raise OpRefused("op is restart (a service) or cleanup (service disk), phase is check, done or failed")
     if phase == "check":
         why = await restart_allowed(db, service, now)
         if why:

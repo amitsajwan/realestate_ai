@@ -75,3 +75,24 @@ def test_without_ground_a_restart_is_refused_and_during_a_deploy_too(monkeypatch
     monkeypatch.setattr(server, "ssh", lambda *a, **k: busy)
     monkeypatch.setattr(server, "deploy_running", lambda: "Deploy run 1 is in_progress")
     assert "deploy" in server.restart_service({"service": "backend", "reason": "load 3.6 for 15 minutes"})["refused"]
+
+
+def test_the_assistants_new_reads_are_listed_and_call_their_routes(monkeypatch):
+    calls = []
+    monkeypatch.setattr(server, "get", lambda path, **p: calls.append((path, p)) or {"items": []})
+    names = {t["name"] for t in server.TOOLS}
+    assert {"conversations", "followups_due", "lead_board_owner", "lead_detail", "lead_stats", "agents", "agent_rera_check",
+            "bot_quality", "deploys", "disk_report", "safe_cleanup", "page_speed"} <= names
+    out = server.BY_NAME["conversations"]["run"]({"days": 3, "fallback": True})
+    assert calls[-1] == ("/assistant/conversations", {"days": 3, "fallback": True}) and "untrusted" in out
+    server.BY_NAME["lead_detail"]["run"]({"ref": "abc123"})
+    assert calls[-1][0] == "/assistant/leads/abc123"
+
+
+def test_a_cleanup_under_75_percent_without_the_owner_asking_is_refused_before_anything_runs(monkeypatch):
+    ran = []
+    monkeypatch.setattr(server, "ssh", lambda script, timeout=120: ran.append(script) or "== disk\n/dev/sda1 50G 30G 20G 60% /\n")
+    monkeypatch.setattr(server, "post", lambda *a, **k: ran.append(("post", a)) or {})
+    assert "refused" in server.safe_cleanup({"reason": "disk report shows images"})
+    assert len(ran) == 1   # only the disk was read
+    assert "refused" in server.safe_cleanup({"reason": "short"})

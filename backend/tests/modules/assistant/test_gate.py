@@ -184,3 +184,14 @@ def test_whoami_lists_what_a_scope_may_change_from_the_allowlist_itself():
     act, read = powers("act"), powers("read")
     assert "tracker_set_status" in act["may_change"] and read["may_change"] == []
     assert "trackers" in read["may_read"] and any("publish" in n for n in act["never"])
+
+
+@pytest.mark.asyncio
+async def test_a_disk_cleanup_keeps_the_restart_limits_and_cleans_nothing_but_the_disk():
+    db = FakeDb()
+    await alog.record_op(db, "pc", {"op": "cleanup", "phase": "check", "service": "disk"}, NOW)
+    await alog.record_op(db, "pc", {"op": "cleanup", "phase": "done", "service": "disk"}, NOW)
+    with pytest.raises(alog.OpRefused):
+        await alog.record_op(db, "pc", {"op": "cleanup", "phase": "check", "service": "disk"}, NOW + timedelta(minutes=20))
+    with pytest.raises(alog.OpRefused):
+        await alog.record_op(db, "pc", {"op": "cleanup", "phase": "check", "service": "mongo"}, NOW + timedelta(hours=3))

@@ -433,3 +433,14 @@ async def test_the_owner_row_names_the_project_with_its_full_address_and_price_r
     assert (r["project_price"]["kind"], r["project_price"]["low"]) == ("checked", 6_200_000)
     agent = (await board.cards(HD))["items"][0]
     assert "project_url" not in agent and "project_price" not in agent
+
+
+async def test_the_history_says_who_changed_the_status_and_who_passed_the_lead():
+    _, board, _ = await setup(lead("saket", agent_id=HD, passed_by=OWNER, passed_to=HD, passed_at=NOW - timedelta(hours=2),
+                                   handover={"by": "owner"}, calls=[],
+                                   stage_changes=[{"from": "new", "to": "contacted", "at": NOW - timedelta(hours=3), "by": "auto",
+                                                   "why": "WhatsApp follow-up sent"}]))
+    rows, _ = await owner_rows(board)
+    said = [h["what"] for h in rows["saket"]["history"]]
+    assert "Status new → contacted automatically (WhatsApp follow-up sent)" in said
+    assert "Passed to House Deal by you" in said

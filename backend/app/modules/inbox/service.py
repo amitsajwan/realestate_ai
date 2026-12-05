@@ -398,8 +398,10 @@ class InboxService:
         await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": {
             "messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead_id, "template_sent_at": now, "updated_at": now}})
         if lead.get("stage", "new") == "new":
+            # who moved it (5 Dec 2026): "auto" for the automatic follow-up, so "Contacted" is never read as a person having called
             await self.c("contacts").update_one({"_id": lead_id, "agent_id": agent_id, "stage": "new"}, {"$set": {
-                "stage": "contacted", "contacted_at": now, "follow_up_due_at": now + timedelta(days=2), "last_activity_at": now}})
+                "stage": "contacted", "contacted_at": now, "follow_up_due_at": now + timedelta(days=2), "last_activity_at": now},
+                "$push": {"stage_changes": {"from": "new", "to": "contacted", "at": now, "by": by, "why": "WhatsApp follow-up sent"}}})
         return {"id": tid, "sent": True}
 
     # ---- the week's check-in (whatsapp/checkin.py; sent by followups.checkins) -------------------------------------------

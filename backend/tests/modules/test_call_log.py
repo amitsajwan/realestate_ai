@@ -57,3 +57,12 @@ async def test_a_logged_call_and_note_keep_who_logged_them():
     await svc.update_stage("A1", "B1", StageUpdate(call="no_answer", note="Rang twice"))
     lead = await db.get_collection("contacts").find_one({"_id": "B1"})
     assert lead["calls"][-1]["by"] == "A1" and lead["notes"][-1]["by"] == "A1"
+
+
+async def test_a_status_change_keeps_who_made_it_and_why():
+    svc, db, clock = await make()
+    await add_lead(db, clock, "B1", stage="new")
+    await svc.update_stage("A1", "B1", StageUpdate(call="answered"))
+    await svc.update_stage("A1", "B1", StageUpdate(stage="site_visit"))
+    ch = (await db.get_collection("contacts").find_one({"_id": "B1"}))["stage_changes"]
+    assert [(c["from"], c["to"], c["by"], c["why"]) for c in ch] == [("new", "contacted", "A1", "call logged"), ("contacted", "site_visit", "A1", None)]
