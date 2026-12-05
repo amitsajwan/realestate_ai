@@ -430,12 +430,19 @@ class InboxService:
                     "created_at": now, "opted_out": False, "notice_sent_at": None, "lead_id": lead["_id"], "context": None, "language": None,
                     "needs_human_notified": False, "replies": []}
             await self.c("whatsapp_conversations").insert_one(conv)
-        project = await self.project_of(lead)
-        about = project_params(lead, project)[1] if project else asked_params(lead, conv)[1]
-        params = [_first_name(lead), _day_month(lead.get("created_at") or now), about]
+        # the chat's own lead says what this buyer asked us about: a Goyal My Home buyer on WhatsApp, who had earlier filled the V Crossway
+        # form, was asked about V Crossway (5 Dec 2026 review)
+        own = await self.c("contacts").find_one({"_id": conv["lead_id"]}) if conv.get("lead_id") and conv["lead_id"] != lead["_id"] else None
+        own = own or lead
+        project = await self.project_of(own)
+        ctx = conv.get("context") or {}
+        about = (project_params(own, project)[1] if project else
+                 re.sub(r"\s+", " ", ctx["title"]).strip()[:100] if ctx.get("kind") == "register" and ctx.get("title") else
+                 asked_params(own, conv)[1])
+        params = [_first_name(own), _day_month(own.get("created_at") or now), about]
         text = wa_checkin.BODY.format(*params)
         rec = await self.whatsapp.send_template(conv, wa_checkin.TEMPLATE, "en", params, text, now)
-        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": "auto", "checkin_lead": lead["_id"], "about": about}})
+        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": "auto", "checkin_lead": own["_id"], "about": about}})
         if rec["status"] not in ("sent", "dry_run"):
             return {"status": "failed", "why": rec.get("error") or rec["status"], "record": rec["_id"]}
         msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": "auto", "text": text, "ts": now, "status": rec["status"]}]
@@ -508,10 +515,11 @@ class InboxService:
         return ((profile.get("branding_data") or {}).get("business_name") or profile.get("agent_name") or profile.get("slug") or "Agent").strip()
 
     async def project_of(self, lead: dict) -> Optional[dict]:
-        """The project page they enquired on (name, area, MahaRERA number), from the page the form was on; one record is read."""
+        """The project page they enquired on (name, area, MahaRERA number): the page the form was on, else the project page they
+        asked about on WhatsApp (`project_slug`, whatsapp/adapters.upsert_lead), else the page they landed on; one record is read."""
         ft = lead.get("first_touch") or {}
-        path = (ft.get("enquiry_page") or ft.get("landing") or "").split("?")[0]
-        slug = paths.project_slug(path)   # either address (core/paths.py)
+        slug = (paths.project_slug((ft.get("enquiry_page") or "").split("?")[0]) or lead.get("project_slug")
+                or paths.project_slug((ft.get("landing") or "").split("?")[0]))   # either address (core/paths.py)
         return await project_pages.chat_brief(self.db, slug) if slug else None
 
     async def handover_for(self, owner_id: str, lead_id: str) -> dict:

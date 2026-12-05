@@ -264,3 +264,42 @@ async def test_until_meta_approves_the_template_the_leads_wait_and_no_send_is_tr
     assert wa.tries == 1
     await followups.checkins(db, inbox, "A", NOW + timedelta(minutes=61))
     assert wa.tries == 2
+
+
+async def test_the_check_in_names_the_project_of_the_chat_s_own_lead_not_another_enquiry_by_the_same_number(monkeypatch):
+    # 5 Dec 2026 review: a buyer who asked about Goyal My Home on WhatsApp had earlier filled the V Crossway form, and the check-in
+    # asked about V Crossway. The chat's own lead (its WhatsApp ask from the Goyal page) names the project.
+    form = lead("form", ago=timedelta(days=8), message="Floor plans of V Crossway (MahaRERA PC1260002602642)",
+                first_touch={"enquiry_page": "/projects/v-crossway-kharadi", "landing": "/projects/area/kharadi/new-launches"})
+    chat = lead("chat", agent_id="OWNER", ago=timedelta(days=3), channel=None, source="whatsapp", project_slug="goyal-my-home-upper-kharadi")
+    db = await setup(form, chat)
+    await db.get_collection("whatsapp_conversations").insert_one({"_id": "P:919730369091", "wa_id": "919730369091", "lead_id": "chat",
+                                                                  "last_inbound_at": NOW - timedelta(days=4)})
+    wa = FakeWhatsApp()
+    inbox = InboxService(db, wa, now=lambda: NOW)
+    briefs = {"goyal-my-home-upper-kharadi": {"slug": "goyal-my-home-upper-kharadi", "name": "Goyal My Home", "area": "Upper Kharadi"},
+              "v-crossway-kharadi": {"slug": "v-crossway-kharadi", "name": "V Crossway", "area": "Kharadi"}}
+
+    async def brief(db_, slug):
+        return briefs.get(slug)
+    import app.modules.inbox.service as svc
+    real, svc.project_pages.chat_brief = svc.project_pages.chat_brief, brief
+    try:
+        assert await followups.checkins(db, inbox, "A", NOW) == 1
+    finally:
+        svc.project_pages.chat_brief = real
+    record = await db.get_collection("whatsapp_messages").find_one({"template": None, "checkin_lead": "chat"}) or \
+        await db.get_collection("whatsapp_messages").find_one({"checkin_lead": "chat"})
+    assert record["about"] == "Goyal My Home, Upper Kharadi"
+
+
+async def test_a_whatsapp_ask_from_a_project_page_puts_the_page_on_the_lead():
+    from app.modules.whatsapp import adapters
+    db = FakeDb()
+    ctx = {"kind": "register", "ref": None, "slug": "goyal-my-home-upper-kharadi", "title": "Goyal My Home"}
+    cid, created = await adapters.upsert_lead(db, agent_id="OWNER", phone="+919730369091", wa_id="919730369091", name="Ravi",
+                                              data=adapters.new_chat_state("+919730369091", "Ravi"), message="WhatsApp: hi", now=NOW, phone_number_id="P", interest=ctx)
+    assert created and (await db.get_collection("contacts").find_one({"_id": cid}))["project_slug"] == "goyal-my-home-upper-kharadi"
+    await adapters.upsert_lead(db, agent_id="OWNER", phone="+919730369091", wa_id="919730369091", name="Ravi",
+                               data=adapters.new_chat_state("+919730369091", "Ravi"), message="WhatsApp: hi", now=NOW, phone_number_id="P", interest={**ctx, "slug": "vj-indilife-kharadi"})
+    assert (await db.get_collection("contacts").find_one({"_id": cid}))["project_slug"] == "vj-indilife-kharadi"

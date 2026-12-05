@@ -336,6 +336,12 @@ async def agent_name(db, agent_id: str):
 CONSENT_BASIS = "buyer started the WhatsApp chat"
 
 
+def _page_of(interest: Optional[dict]) -> Optional[str]:
+    """The project page slug of a chat's context: set when they asked from a project page (brain.page_ask, kind "register")."""
+    i = interest or {}
+    return str(i["slug"])[:120] if i.get("kind") == "register" and i.get("slug") else None
+
+
 async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Optional[str], data: dict, message: str, now: datetime,
                       phone_number_id: str, interest: Optional[dict] = None) -> tuple:
     """Create or update the buyer's lead. Returns (contact_id, created). Dedupes by (agent, phone) so a buyer who also used the website chat
@@ -364,6 +370,8 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
         if not (existing.get("consent") or {}).get("given_at"):
             changes["consent"] = {"given_at": now, "purpose": "enquiry follow-up", "basis": CONSENT_BASIS, "channel": "whatsapp"}
         add = {"anon_ids": f"whatsapp:{wa_id}"}
+        if _page_of(interest):   # the project page they asked about here, latest first: what a check-in names (inbox.project_of)
+            changes["project_slug"] = _page_of(interest)
         if (interest or {}).get("code"):   # every post a buyer came through counts for that post (interest report)
             add["interest_codes"] = interest["code"]
             if not existing.get("interest_code"):
@@ -380,6 +388,7 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
         "requirement": rq.merge(None, fields, sources) if fields else None,
         "interest_code": (interest or {}).get("code"),
         "interest_codes": [interest["code"]] if (interest or {}).get("code") else [],
+        **({"project_slug": _page_of(interest)} if _page_of(interest) else {}),
         "whatsapp": {"wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text, "opted_out": False, "last_inbound_at": now},
     })
     return cid, True
