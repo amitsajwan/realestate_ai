@@ -130,3 +130,12 @@ async def add_ask(db, key: str, url: str, reason: str, now: datetime) -> dict:
 async def asks(db, limit: int = 50) -> List[dict]:
     rows = await db.get_collection(ASKS).find({}).sort("at", -1).limit(limit).to_list(limit)
     return [{k: v for k, v in r.items() if k != "_id"} for r in rows]
+
+
+async def ask_done(db, url: str, now: datetime) -> dict:
+    """The owner sent "Request indexing" for this page in Search Console: ticked off the list."""
+    coll = db.get_collection(ASKS)
+    if not await coll.find_one({"_id": url}):
+        return {"url": url, "done": False, "why": "not on the list"}
+    await coll.update_one({"_id": url}, {"$set": {"done": True, "done_at": now}})
+    return {"url": url, "done": True}

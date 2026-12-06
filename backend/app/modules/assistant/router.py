@@ -49,7 +49,9 @@ async def whoami(request: Request, user: User = Depends(owner_only)) -> dict:
     return {"name": name, "scope": scope, **powers(scope)}
 
 
-NEVER = ("publish anything (posts, reels, news)", "send anything to a person", "delete anything",
+NEVER = ("publish anything (posts, reels, news)",
+         "send anything to a person (a lead moved to an agent with the owner's yes gets them the usual pass card, nothing else)",
+         "delete anything",
          "change settings, controls, the spotlight or money", "deploy or roll back", "touch login",
          "see buyers' phone numbers or names", "use Google's Indexing API")
 

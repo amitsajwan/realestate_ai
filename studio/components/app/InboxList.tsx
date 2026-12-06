@@ -4,11 +4,11 @@ import React from 'react'
 import { TabBar, useUrlTab } from '@/components/app/list'
 import { ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
 import { timeAgo } from '@/lib/app/format'
-import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, type InboxThread } from '@/lib/app/inbox'
+import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, isExpired, type InboxThread } from '@/lib/app/inbox'
 import { useAsync } from '@/lib/app/useAsync'
 import { getNotifications, markNotificationRead } from '@/lib/app/whatsapp'
 
-const TABS = ['needs', 'all', 'buyers', 'comments', 'agents']
+const TABS = ['needs', 'all', 'buyers', 'comments', 'agents', 'expired']
 const FROM: Record<string, string> = { them: 'They wrote', bot: 'Bot', you: 'You' }
 
 function ThreadRow({ t, on }: { t: InboxThread; on?: boolean }) {
@@ -46,7 +46,10 @@ export function InboxList({ selected }: { selected?: string | null }) {
     reload()
   }, [selected, reload])
   const all = data ?? []
-  const needs = all.filter((t) => t.needs_you)
+  const now = Date.now()
+  // a "Needs you" nobody answered in a week is Expired (6 Dec 2026: three month-old items kept the queue from meaning "act now")
+  const expired = all.filter((t) => isExpired(t, now))
+  const needs = all.filter((t) => t.needs_you && !isExpired(t, now))
   // opens on Needs you while anyone waits for an answer (2026-10-27: it opened on All, with the waiting ones mixed in)
   const [tab, setTab] = useUrlTab('tab', needs.length ? 'needs' : 'all', TABS)
   // opening the inbox is seeing the new messages: the WhatsApp alerts on Studio home are cleared
@@ -61,7 +64,7 @@ export function InboxList({ selected }: { selected?: string | null }) {
   const comments = all.filter((t) => isComment(t.channel))
   const buyers = all.filter((t) => t.role !== 'agent' && !isComment(t.channel))
   const agents = all.filter((t) => t.role === 'agent')
-  const shown = tab === 'needs' ? needs : tab === 'agents' ? agents : tab === 'buyers' ? buyers : tab === 'comments' ? comments : all
+  const shown = tab === 'needs' ? needs : tab === 'expired' ? expired : tab === 'agents' ? agents : tab === 'buyers' ? buyers : tab === 'comments' ? comments : all
   return (
     <div className="space-y-4">
       <PageTitle>Inbox</PageTitle>
@@ -72,7 +75,9 @@ export function InboxList({ selected }: { selected?: string | null }) {
         { key: 'buyers', label: 'Chats', count: buyers.length },
         { key: 'comments', label: 'Comments', count: comments.length },
         ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.length }] : []),
+        ...(expired.length ? [{ key: 'expired', label: 'Expired', count: expired.length }] : []),
       ]} />
+      {tab === 'expired' && <p className="text-sm text-gray-600">Waited over 7 days with no reply from us. Answer one if it still matters, or leave it here.</p>}
       {shown.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-gray-600">
           {tab === 'needs' ? 'Nothing waiting for you. The bot answers the rest and saves anyone who leaves a number as a lead.'

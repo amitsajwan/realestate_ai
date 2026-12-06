@@ -36,6 +36,8 @@ export function JoinFlow() {
   const [code, setCode] = useState('')
   const [devCode, setDevCode] = useState<string | null>(null)
   const [invite, setInvite] = useState(false)
+  /** WhatsApp refused the code (6 Dec 2026: the Meta balance ran out and the screen still said "code sent"). */
+  const [notSent, setNotSent] = useState(false)
   const [left, setLeft] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,6 +71,7 @@ export function JoinFlow() {
       setPhone(normalized)
       setDevCode(r.dev_code ?? null)
       setInvite(r.mode === 'invite')
+      setNotSent(r.sent === false)
       setCode('')
       setLeft(r.mode === 'invite' ? 0 : RESEND_SECONDS)
       setStep('otp')
@@ -186,6 +189,13 @@ export function JoinFlow() {
                 <Btn variant="secondary" block={false} className="!min-h-[44px]" onClick={() => { setCode(devCode); verify(devCode) }}>
                   {t('autofill')}
                 </Btn>
+              </div>
+            )}
+            {notSent && (
+              <div role="alert" data-testid="code-not-sent" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                <p className="font-semibold">We couldn't send your code on WhatsApp. Try again in a minute.</p>
+                <p>If you have a personal code from us, you can enter it above.</p>
+                <Btn variant="secondary" disabled={busy} onClick={() => sendOtp()}>Try again</Btn>
               </div>
             )}
             {error && <ErrorBox message={error} />}

@@ -67,6 +67,16 @@ RULES: Tuple[Rule, ...] = (
     Rule("GET", "/assistant/agents", "agents", "read"),
     Rule("GET", "/assistant/rera-check", "agent_rera_check", "read"),
     Rule("GET", "/assistant/bot-quality", "bot_quality", "read"),
+    # the lead desk (desk.py; spec of 6 Dec 2026): reads, and three acts the owner says yes to in the chat first. A move to an agent
+    # is the ordinary pass, so the agent gets the usual card from our number: the one message the assistant can cause, and only
+    # to an agent of ours, never to a buyer.
+    Rule("GET", "/assistant/leads-overdue", "leads_overdue", "read"),
+    Rule("GET", "/assistant/agent-stats", "agent_stats", "read"),
+    Rule("GET", "/assistant/whatsapp", "whatsapp_status", "read"),
+    Rule("GET", "/assistant/daily-brief", "daily_brief", "read"),
+    Rule("POST", f"/assistant/leads/{SEG}/assign", "lead_assign", "act"),
+    Rule("POST", f"/assistant/leads/{SEG}/note", "lead_note", "act"),
+    Rule("POST", "/assistant/index-ask-done", "index_ask_done", "act"),
     Rule("GET", "/assistant/whoami", "whoami", "read"),
     Rule("GET", "/assistant/actions", "assistant_log", "read"),
     Rule("GET", "/assistant/ops", "ops_history", "read"),

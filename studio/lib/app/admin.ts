@@ -150,6 +150,8 @@ export interface AdminApi {
   withdrawSiteVisit(project: string, at: string): Promise<SiteVisit[]>
   agentChecks(): Promise<AgentCheck[]>
   setAgentCheck(agentId: string, body: { status: AgentCheckStatus; register_url?: string | null; note?: string | null }): Promise<AgentCheck>
+  /** The WhatsApp prepaid balance as read in Meta Billing (Meta has no API for it): the Health row warns under Rs 50. */
+  setWhatsAppBalance(inr: number): Promise<{ inr: number; at: string }>
 }
 
 /** What each pause switch does, in plain words (shown on the switch and in its confirmation). */
@@ -217,6 +219,7 @@ export function createAdminApi(opts: { getToken: () => string | null; baseUrl?: 
     trialSignups: async () => (await request<{ items: TrialSignup[] }>('/trial-signups')).items ?? [],
     agentChecks: async () => (await request<{ items: AgentCheck[] }>('/agent-checks')).items ?? [],
     setAgentCheck: (agentId, body) => request<AgentCheck>(`/agent-checks/${encodeURIComponent(agentId)}`, { method: 'POST', json: body }),
+    setWhatsAppBalance: (inr) => request<{ inr: number; at: string }>('/whatsapp-balance', { method: 'POST', json: { inr } }),
     invite: (id) => request<InvitedRequest>(`${r(id)}/invite`, { method: 'POST' }),
     dismiss: (id) => request<InviteRequest>(`${r(id)}/dismiss`, { method: 'POST' }),
     spotlight: () => request<SpotlightConfig>('/spotlight'),
@@ -301,6 +304,7 @@ export function createFixtureAdminApi(): AdminApi {
     inviteRequests: async () => [...state.invite_requests],
     trialSignups: async () => [],
     agentChecks: async () => checks.map((c) => ({ ...c })),
+    setWhatsAppBalance: async (inr) => ({ inr, at: new Date().toISOString() }),
     setAgentCheck: async (agentId, body) => {
       if (body.status === 'verified' && !/^https:\/\/maharera\./.test(body.register_url || '')) throw new ApiError(422, "Paste the agent's page on the MahaRERA register (an https maharera address)")
       checks = checks.map((c) => (c.agent_id === agentId ? { ...c, status: body.status, register_url: body.register_url ?? null, note: body.note ?? null,
@@ -370,4 +374,5 @@ export const adminApi: AdminApi = {
   withdrawSiteVisit: (project, at) => impl().withdrawSiteVisit(project, at),
   agentChecks: () => impl().agentChecks(),
   setAgentCheck: (agentId, body) => impl().setAgentCheck(agentId, body),
+  setWhatsAppBalance: (inr) => impl().setWhatsAppBalance(inr),
 }

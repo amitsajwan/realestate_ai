@@ -14,7 +14,8 @@ loop:
                 the phone) and a WhatsApp from our number: plain text when their own chat with us is inside WhatsApp's 24 hours,
                 else the approved lead_passed_v2 card (the only template that carries a buyer's details to a person; the other
                 approved ones are about posts, check-ins and enquiries)
-  ESCALATE_AFTER  still nobody: the owner gets "buyer_waiting_escalated" in Studio and on WhatsApp, and the lead is due now on
+  REMIND_AFTER  still nobody: the person is reminded ("lead_remind", 10 minutes, the spec of 6 Dec 2026)
+  ESCALATE_AFTER  still nobody (30 minutes; it was 2 hours until 6 Dec 2026): the owner gets "buyer_waiting_escalated" in Studio and on WhatsApp, and the lead is due now on
                 the call list
   STALE         a wait first seen this old (the backlog when this went live) goes only on the morning list
   a person writes in the chat after `since`: the wait is closed (resolved_at), and the questions seen so far are remembered so the
@@ -36,7 +37,8 @@ log = logging.getLogger(__name__)
 
 COLLECTION = "lead_waits"
 ALERT_AFTER = timedelta(minutes=5)       # "within minutes": one loop cycle
-ESCALATE_AFTER = timedelta(hours=2)
+REMIND_AFTER = timedelta(minutes=10)
+ESCALATE_AFTER = timedelta(minutes=30)
 STALE = timedelta(hours=6)               # a wait first seen this late is only on the morning list: no burst of alerts at once
 LOOK_BACK = timedelta(days=7)            # an older chat is the daily list's, not a fresh alert's
 SILENT_AFTER = timedelta(minutes=2)      # a buyer's message nobody answered for this long counts as unanswered
@@ -44,6 +46,7 @@ DAILY_AT = 9                             # IST hour of the daily list
 IST = timedelta(hours=5, minutes=30)
 MAX_CHATS = 500
 ALERT_KIND, ESCALATED_KIND, DAILY_KIND = "buyer_waiting", "buyer_waiting_escalated", "buyers_waiting_daily"
+REMIND_KIND = "lead_remind"
 
 Notify = Callable[..., Awaitable[Optional[str]]]
 
@@ -51,6 +54,12 @@ Notify = Callable[..., Awaitable[Optional[str]]]
 def _ist(dt: datetime) -> str:
     t = dt + IST
     return f"{t.day} {t:%b}, {t:%I:%M %p}".replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
+
+
+def _took(d: timedelta) -> str:
+    """'35 minutes', '3 hours'."""
+    mins = int(d.total_seconds() // 60)
+    return f"{mins} minutes" if mins < 120 else f"{mins // 60} hours"
 
 
 def _person(m: dict) -> bool:
@@ -132,7 +141,7 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
                     continue
                 to = conv.get("passed_to") or conv.get("agent_id") or owner
                 wait = {"_id": key, "conversation_id": conv["_id"], "lead_id": conv.get("lead_id"), "agent_id": to, "name": conv.get("name"),
-                        "since": since, "what": _what(conv), "opened_at": now, "alerted_at": None, "escalated_at": None, "resolved_at": None,
+                        "since": since, "what": _what(conv), "opened_at": now, "alerted_at": None, "reminded_at": None, "escalated_at": None, "resolved_at": None,
                         "seen_questions": (wait or {}).get("seen_questions", 0)}
                 if now - since >= STALE:   # older than this when first seen (the backlog on the first run): the morning list's
                     wait.update(alerted_at=now, escalated_at=now, alert_whatsapp="stale", escalate_whatsapp="stale")
@@ -149,13 +158,18 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
                 await waits.update_one({"_id": key}, {"$set": {"alerted_at": now, "alert_whatsapp": status}})
                 wait["alerted_at"] = now
                 out["alerted"] += 1
+            if wait.get("alerted_at") and not wait.get("reminded_at") and not wait.get("escalated_at") and REMIND_AFTER <= now - wait["since"] < ESCALATE_AFTER:
+                await notify(db, wait["agent_id"], REMIND_KIND,
+                             f"{wait.get('name') or 'A buyer'} is still waiting for your reply on WhatsApp: \"{wait['what']}\"", ref, now)
+                await waits.update_one({"_id": key}, {"$set": {"reminded_at": now}})
+                wait["reminded_at"] = now
             if not wait.get("escalated_at") and now - wait["since"] >= ESCALATE_AFTER:
-                hours = int((now - wait["since"]).total_seconds() // 3600)
+                hours = _took(now - wait["since"])
                 for to in dict.fromkeys(x for x in (owner, wait["agent_id"]) if x):
                     await notify(db, to, ESCALATED_KIND,
-                                 f"Still nobody has answered {wait.get('name') or 'a buyer'} on WhatsApp after {hours} hours: \"{wait['what']}\". Please call them now.",
+                                 f"Still nobody has answered {wait.get('name') or 'a buyer'} on WhatsApp after {hours}: \"{wait['what']}\". Please call them now.",
                                  ref, now)
-                status = await _alert_whatsapp(db, inbox, owner, conv, wait, now, f"Waiting {hours} hours") if owner else "no_owner"
+                status = await _alert_whatsapp(db, inbox, owner, conv, wait, now, f"Waiting {hours}") if owner else "no_owner"
                 if conv.get("lead_id"):
                     await followup_due(db, conv["lead_id"], now, f"Waiting for a person on WhatsApp since {_ist(wait['since'])}: {wait['what']}")
                 await waits.update_one({"_id": key}, {"$set": {"escalated_at": now, "escalate_whatsapp": status}})

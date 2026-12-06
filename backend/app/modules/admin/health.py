@@ -397,3 +397,79 @@ def build_health(*, social, wa, engage, calendar, newsroom, meta: Dict[str, Opti
     for r, run in zip(rows[-3:], (cal_run, engage_run, news_run)):
         r["last_run_at"] = _iso(run.get("last_run_at"))
     return rows
+
+
+# ---- the checks added by the lead response spec (6 Dec 2026): each would have caught a recent failure on day one -------------------
+SWAP_WARN_BYTES = 2**30
+
+
+def impressions_row(days: List[Dict]) -> Optional[Dict]:
+    """Google impressions, whole site, per day (Search Console, 2 days behind): warn under 50% of the 7 days before, bad under 20%
+    two days running. None when Search Console is not connected or has under 9 days."""
+    if len(days) < 9:
+        return None
+
+    def ratio(i: int) -> Optional[float]:
+        before = [d["impressions"] for d in days[i - 7:i]]
+        avg = sum(before) / 7
+        return days[i]["impressions"] / avg if avg >= 20 else None   # a site this small says nothing by percentages
+    last, prev = ratio(len(days) - 1), ratio(len(days) - 2)
+    d = days[-1]
+    if last is None:
+        return _row("google_impressions", "Google impressions", OK, f"{d['impressions']} on {d['date']} (too few to compare)")
+    text = f"{d['impressions']} on {d['date']}, {round(100 * last)}% of the 7 days before"
+    fix = ("Check Search Console > Pages and the robots.txt row; compare with the deploys of the days before (docs/plan/seo-system.md)")
+    if last < 0.2 and prev is not None and prev < 0.2:
+        return _row("google_impressions", "Google impressions", BAD, text + ", two days running", fix)
+    if last < 0.5:
+        return _row("google_impressions", "Google impressions", WARN, text, fix)
+    return _row("google_impressions", "Google impressions", OK, text)
+
+
+def robots_blocks_site(text: str) -> bool:
+    """Whether robots.txt keeps Googlebot off the whole site: 'Disallow: /' in the Googlebot group, or in * when there is none."""
+    groups: Dict[str, List[str]] = {}
+    agents: List[str] = []
+    rules_seen = False
+    for raw in (text or "").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if ":" not in line:
+            continue
+        field, value = (x.strip() for x in line.split(":", 1))
+        field = field.lower()
+        if field == "user-agent":
+            if rules_seen:
+                agents, rules_seen = [], False
+            agents.append(value.lower())
+            for a in agents:
+                groups.setdefault(a, [])
+        elif field in ("disallow", "allow"):
+            rules_seen = True
+            for a in agents:
+                groups.setdefault(a, []).append(f"{field}:{value}")
+    rules = groups.get("googlebot", groups.get("*", []))
+    return "disallow:/" in rules and "allow:/" not in rules
+
+
+def robots_row(status: Optional[int], text: str, watchdog: Optional[Dict] = None) -> Dict:
+    """robots.txt loads and lets Googlebot in (fetched by the watch; the outside watchdog's last answer shown with it)."""
+    outside = ""
+    if watchdog and watchdog.get("at"):
+        outside = f"; outside check {'OK' if watchdog.get('ok') else 'FAILED'} {watchdog.get('ago') or ''}".rstrip()
+    fix = "Open https://avasetu.in/robots.txt; frontend/app/robots.ts writes it (docs/plan/seo-system.md)"
+    if status != 200:
+        return _row("robots", "robots.txt", BAD, f"Did not load ({status or 'no answer'}){outside}", fix)
+    if robots_blocks_site(text):
+        return _row("robots", "robots.txt", BAD, f"Blocks the whole site for Googlebot{outside}", fix)
+    return _row("robots", "robots.txt", OK, f"Loads and lets Google in{outside}")
+
+
+def memory_row(swap_used: Optional[int], oom_kills_day: int) -> Dict:
+    """Server memory: warn with over 1 GB of swap in use, bad after an out-of-memory kill in the last 24 hours (15 a day on 4 Dec)."""
+    fix = "Studio assistant server_load, or on the VM: free -h; sudo dmesg | grep -i oom (docs/operator/OPERATOR_GUIDE.md)"
+    swap = f"swap {swap_used / 2**30:.1f} GB in use" if swap_used is not None else "swap not readable"
+    if oom_kills_day:
+        return _row("memory", "Server memory", BAD, f"{oom_kills_day} out-of-memory kill(s) in 24 hours; {swap}", fix)
+    if swap_used is not None and swap_used > SWAP_WARN_BYTES:
+        return _row("memory", "Server memory", WARN, swap, fix)
+    return _row("memory", "Server memory", OK, swap)

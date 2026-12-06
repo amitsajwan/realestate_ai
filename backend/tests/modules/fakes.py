@@ -29,6 +29,11 @@ def _match(doc, flt):
                 return False
             continue
         val = _get(doc, key)
+        if isinstance(cond, dict) and isinstance(val, list) and set(cond) <= {"$gte", "$gt", "$lt", "$lte"}:
+            # through an array of documents ("history.started_at"): any element that matches, as Mongo does
+            if not any(_match({"v": v}, {"v": cond}) for v in val):
+                return False
+            continue
         if isinstance(cond, dict):
             for op, arg in cond.items():
                 if op == "$gte" and not (val is not None and val >= arg):
@@ -136,7 +141,12 @@ class FakeCollection:
             if v not in d.setdefault(k, []):
                 d[k].append(v)
         for k, v in update.get("$push", {}).items():
-            d.setdefault(k, []).append(v)
+            if isinstance(v, dict) and "$each" in v:   # {"$each": [...], "$slice": -n}
+                d.setdefault(k, []).extend(v["$each"])
+                if "$slice" in v:
+                    d[k] = d[k][v["$slice"]:] if v["$slice"] < 0 else d[k][:v["$slice"]]
+            else:
+                d.setdefault(k, []).append(v)
         for k in update.get("$unset", {}):
             *path, last = k.split(".")   # "enrichment.steps.places": a missing step on the way is nothing to remove
             node = d
@@ -166,6 +176,15 @@ class FakeCollection:
             d = {k: v for k, v in flt.items() if not k.startswith("$") and not isinstance(v, dict)}
             self._apply(d, update)
             self.docs.append(d)
+        return _UpdateResult(0)
+
+    async def replace_one(self, flt, doc, upsert=False):
+        for i, d in enumerate(self.docs):
+            if _match(d, flt):
+                self.docs[i] = copy.deepcopy(doc)
+                return _UpdateResult(1)
+        if upsert:
+            self.docs.append(copy.deepcopy(doc))
         return _UpdateResult(0)
 
     async def update_many(self, flt, update):

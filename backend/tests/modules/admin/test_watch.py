@@ -13,7 +13,7 @@ from app.platform import heartbeats
 from ..fakes import FakeDb
 
 NOW = datetime(2026, 11, 19, 2, 0, tzinfo=timezone.utc)      # 07:30 in India, before the morning report
-MORNING = datetime(2026, 11, 19, 3, 45, tzinfo=timezone.utc)  # 09:15 in India
+MORNING = datetime(2026, 11, 19, 4, 5, tzinfo=timezone.utc)  # 09:35 in India (the summary is at 9:30 since 6 Dec 2026)
 
 OUT = {"key": "google_search", "label": "Google search (Serper)", "status": "bad", "text": "Out of credits (0)", "fix": "Top up"}
 FINE = {"key": "google_search", "label": "Google search (Serper)", "status": "ok", "text": "2499 searches left", "fix": ""}
@@ -57,6 +57,7 @@ async def test_a_problem_getting_worse_is_told_at_once():
 async def test_the_morning_report_comes_once_a_day_after_nine_in_india():
     db, told = FakeDb(), Told()
     await watch.watch_once(db, NOW, [FINE], told)
+    await watch.watch_once(db, MORNING - timedelta(minutes=10), [FINE], told)   # 9:25: not yet
     assert told.said == []
     await watch.watch_once(db, MORNING, [FINE], told)
     await watch.watch_once(db, MORNING + timedelta(hours=3), [FINE], told)
@@ -165,3 +166,9 @@ async def test_a_disk_past_80_percent_rings_the_owner_and_past_90_is_red():
 def test_the_disk_is_read_from_the_root_the_containers_share():
     used, total = watch._disk_usage()
     assert total and 0 < used <= total
+
+
+async def test_the_morning_report_leads_with_the_leads_summary():
+    db, told = FakeDb(), Told()
+    await watch.watch_once(db, MORNING, [FINE], told, brief="Yesterday: 2 new leads (1 hot).")
+    assert told.said == [("system_daily", "Yesterday: 2 new leads (1 hot). Health: All 1 checks fine. Google search (Serper): 2499 searches left")]

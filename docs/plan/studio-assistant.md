@@ -9,6 +9,7 @@
 | P2 acts (trackers with the verification check, corrections, SEO acts) | BUILT | the same; `test_server.py` replays the 12-04 Line 3 round |
 | P3 ops (`server_load`, `crawler_load`, `restart_service` + `restart_finish`) | BUILT | gcloud from the PC; guards in the tool and on the server (`POST /assistant/ops` refuses a second restart of a service within the hour or a fourth a day) |
 | P5 the assistant's own list (2026-12-05): safe reads of chats, follow-ups, the owner board, one lead, lead stats, agents, the bot; deploys, disk, cleanup, page speed | BUILT | `assistant/reads.py` (names, numbers, emails masked; leads by ref), `server.py`; who did each step is now kept on calls, notes and status changes (`tracking/service.update_stage`, `inbox/service`) |
+| P6 the lead desk (2026-12-06, docs/plan/lead-response.md section 7): `leads_overdue`, `agent_stats`, `whatsapp_status`, `daily_brief`; acts `lead_assign`, `lead_note`, `index_ask_done` (the owner says yes in the chat first); `oom_events`; paging on big answers | BUILT | `assistant/desk.py`, `allowlist.py`, `server.py`. A move to an agent sends them the usual pass card: the one message the assistant can cause. Buyers' numbers stay masked |
 | P1b phone (remote MCP + OAuth) | TARGET | not started |
 | P4 Studio > Admin > Assistant screen, Health row, morning line | TARGET | the log is readable now at `GET /api/v1/assistant/actions` (owner login) or the `assistant_log` tool |
 

@@ -47,7 +47,8 @@ async def request_otp(body: OTPRequest, svc: OnboardingService = Depends(get_ser
         code = await svc.request_code(body.phone)
     except OTPError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
-    return OTPRequested(dev_code=code if code and settings.environment == "development" else None,
+    failed = bool(getattr(svc.otp, "send_failed", False))   # invites: WhatsApp refused the code (the screen says so)
+    return OTPRequested(sent=not failed, dev_code=code if code and settings.environment == "development" else None,
                         mode="invite" if settings.join_mode == "invite" and not code else "otp")
 
 

@@ -16,13 +16,17 @@ jest.mock('@/components/app/agents/useIsOwner', () => ({
 }))
 jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: (...a: unknown[]) => mockUpcoming(...a) } }))
 jest.mock('@/lib/app/newsroom', () => ({ newsroomApi: { getStatus: (...a: unknown[]) => mockStatus(...a) } }))
-jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [] } }))
+jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [] }, isExpired: () => false }))
+const mockQueue = jest.fn()
+jest.mock('@/lib/app/leadDesk', () => ({ deskApi: { queue: () => mockQueue() } }))
+jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: async () => ({ items: [], unread: 0 }) }))
 
 const planned = (slug: string, channel = 'instagram') => ({ id: `${slug}-${channel}`, slug, channel, status: 'planned' })
 const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
-const contentLink = () => nav().getByRole('link', { name: /Content/ })
-// Newsroom moved under More on 2026-12-05 (Leads took its place on the bar); the computer's sidebar lists every place with its count
+// Newsroom moved under More on 2026-12-05 (Leads took its place on the bar), Content on 2026-12-06 (Act now took its place);
+// the computer's sidebar lists every place with its count
 const side = () => within(screen.getByRole('navigation', { name: 'All sections' }))
+const contentLink = () => side().getByRole('link', { name: /Content/ })
 const newsroomLink = () => side().getByRole('link', { name: /Newsroom/ })
 
 beforeEach(() => {
@@ -31,14 +35,15 @@ beforeEach(() => {
   mockPath = '/studio/admin'
   mockUpcoming.mockReset().mockResolvedValue([])
   mockLeads.mockReset().mockResolvedValue([])
+  mockQueue.mockReset().mockResolvedValue({ items: [], follow_ups: [] })
   mockStatus.mockReset().mockResolvedValue({ enabled: true, counts: { pending_review: 0 }, last_run_at: null, last_error: null })
 })
 
 describe('AppShell tabs', () => {
-  it('owners get five items: Home, Inbox, Leads, Content, More, with 12 px labels', async () => {
+  it('owners get five items: Home, Act now, Inbox, Leads, More, with 12 px labels', async () => {
     render(<AppShell><p>x</p></AppShell>)
     const links = nav().getAllByRole('link')
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/inbox', '/studio/leads', '/studio/content'])
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads'])
     const more = nav().getByRole('button', { name: 'More' })
     expect(nav().getAllByRole('listitem')).toHaveLength(5)
     for (const el of [...links, more]) {
@@ -58,8 +63,8 @@ describe('AppShell tabs', () => {
     fireEvent.click(more)
     const sheet = screen.getByRole('dialog', { name: 'More' })
     const rows = within(sheet).getAllByRole('link')
-    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/press', '/studio/profile'])
-    expect(rows[8]).toHaveAttribute('aria-current', 'page')
+    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/content', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/press', '/studio/profile'])
+    expect(rows[9]).toHaveAttribute('aria-current', 'page')
     expect(rows[0].className).toContain('min-h-[56px]')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -67,27 +72,29 @@ describe('AppShell tabs', () => {
   })
 
   it('a daily page lights its own tab, not More', async () => {
-    mockPath = '/studio/content'
+    mockPath = '/studio/act'
     render(<AppShell><p>x</p></AppShell>)
-    expect(contentLink()).toHaveAttribute('aria-current', 'page')
+    expect(nav().getByRole('link', { name: /Act now/ })).toHaveAttribute('aria-current', 'page')
     expect(nav().getByRole('button', { name: 'More' })).not.toHaveAttribute('aria-current')
     await waitFor(() => expect(mockStatus).toHaveBeenCalled())
   })
 
-  it('everyone else gets Home, Inbox, Leads, Listings and More (Lead board, Results, Content, Buyer radar, Area photos, My brand); only Inbox and Leads counts', async () => {
+  it('everyone else gets Home, Act now, Inbox, Leads and More (Listings, Lead board, Results, Content, Buyer radar, Area photos, My brand); Act now, Inbox and Leads count', async () => {
     mockOwner = false
-    mockPath = '/studio/listings'
+    mockPath = '/studio/leads'
     mockLeads.mockResolvedValue([{ contact: { state: 'not_contacted' } }, { contact: { state: 'waiting_you' } }, { contact: { state: 'in_touch' } }])
+    mockQueue.mockResolvedValue({ items: [{ lead_id: 'a' }, { lead_id: 'b' }, { lead_id: 'c' }], follow_ups: [] })
     render(<AppShell><p>x</p></AppShell>)
     const links = nav().getAllByRole('link')
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/inbox', '/studio/leads', '/studio/listings'])
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads'])
+    await waitFor(() => expect(within(nav().getByRole('link', { name: /Act now/ })).getByTestId('nav-badge')).toHaveTextContent('3'))
     expect(nav().getAllByRole('listitem')).toHaveLength(5)
     expect(links[0].className).toContain('text-xs')
     expect(links[3]).toHaveAttribute('aria-current', 'page')
     await waitFor(() => expect(within(nav().getByRole('link', { name: /Leads/ })).getByTestId('nav-badge')).toHaveTextContent('2'))
     fireEvent.click(nav().getByRole('button', { name: 'More' }))
     const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
-    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/lead-board', '/studio/results', '/studio/content', '/studio/radar', '/studio/area-photos', '/studio/profile'])
+    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/listings', '/studio/lead-board', '/studio/results', '/studio/content', '/studio/radar', '/studio/area-photos', '/studio/profile'])
     expect(mockUpcoming).not.toHaveBeenCalled()
     expect(mockStatus).not.toHaveBeenCalled()
   })
@@ -127,7 +134,9 @@ describe('AppShell badges', () => {
     mockUpcoming.mockResolvedValue(Array.from({ length: 12 }, (_, i) => planned(`p${i}`)))
     mockStatus.mockResolvedValue({ enabled: true, counts: { pending_review: 0 }, last_run_at: null, last_error: null })
     render(<AppShell><p>x</p></AppShell>)
-    await waitFor(() => expect(within(contentLink()).getByTestId('nav-badge')).toHaveTextContent('9+'))
+    // the phone bar caps at 9+ (Content's count is on More since 6 Dec 2026); the computer's sidebar shows the number
+    await waitFor(() => expect(within(nav().getByRole('button', { name: /More/ })).getByTestId('nav-badge')).toHaveTextContent('9+'))
+    expect(within(contentLink()).getByTestId('nav-badge')).toHaveTextContent('12')
     expect(within(newsroomLink()).queryByTestId('nav-badge')).toBeNull()
   })
 

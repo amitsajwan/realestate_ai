@@ -180,6 +180,22 @@ async def test_personal_code_still_signs_in_when_whatsapp_fails():
     await inv.verify(PHONE, personal)
 
 
+async def test_a_code_whatsapp_refused_is_said_on_the_screen_and_counted_for_health():
+    """6 Dec 2026: the Meta balance hit 0, every code failed and the screen still said "code sent"."""
+    from app.modules.onboarding.invites import login_code_failures
+
+    async def broken(phone, code):
+        raise RuntimeError("131042 Business eligibility payment issue")
+
+    clock, db = Clock(), FakeDb()
+    inv = InviteService(db, "secret", now=clock, send_code=broken)
+    await inv.issue(PHONE)
+    assert not inv.send_failed
+    await inv.request(PHONE)
+    assert inv.send_failed
+    assert await login_code_failures(db, clock() - timedelta(hours=1)) == 1
+
+
 async def test_login_code_message_fills_the_body_and_the_copy_button():
     seen = {}
 

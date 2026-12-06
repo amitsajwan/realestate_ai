@@ -9,7 +9,7 @@ import { useAsync } from '@/lib/app/useAsync'
 import { BRAND_NAME } from '@shared/brand'
 import { AddAgentSheet } from '../agents/AddAgentSheet'
 import { NavyBtn } from '../agents/InviteRequests'
-import { Btn, ErrorBox, Spinner } from '../ui'
+import { Btn, ErrorBox, Spinner, inputCls } from '../ui'
 
 const NAVY = 'bg-[#102340]'
 const GOLD_TEXT = 'text-[#F0B13B]'
@@ -179,6 +179,7 @@ export function AdminScreen() {
 
       <Section title="Health" id="health">
         <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{o.health.map((h) => <HealthItem key={h.key} row={h} />)}</ul>
+        <WhatsAppBalance onSaved={reload} />
       </Section>
 
       <Section title="Controls" id="controls">
@@ -186,6 +187,40 @@ export function AdminScreen() {
       </Section>
 
       {adding && <AddAgentSheet onClose={() => setAdding(false)} onCreated={reload} />}
+    </div>
+  )
+}
+
+
+/** The WhatsApp balance as read in Meta Business Settings > Billing (6 Dec 2026: it went from Rs 40 to 0 with no warning, and login
+ *  codes stopped). Meta gives no API for it, so the owner types it in; the Health row counts paid messages since and warns. */
+function WhatsAppBalance({ onSaved }: { onSaved: () => void }) {
+  const [value, setValue] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const [msg, setMsg] = React.useState<string | null>(null)
+  const save = async () => {
+    const inr = Number(value)
+    if (!Number.isFinite(inr) || inr < 0) return setMsg('Type the balance in rupees, e.g. 84')
+    setBusy(true)
+    try {
+      await adminApi.setWhatsAppBalance(inr)
+      setMsg('Saved.')
+      setValue('')
+      onSaved()
+    } catch (e) {
+      setMsg(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-3 space-y-2 rounded-2xl border border-gray-200 bg-white p-3" data-testid="wa-balance">
+      <label htmlFor="wa-balance" className="block text-sm font-semibold text-gray-900">WhatsApp balance in Meta Billing (Rs)</label>
+      <div className="flex gap-2">
+        <input id="wa-balance" inputMode="decimal" className={inputCls} value={value} placeholder="e.g. 84" onChange={(e) => setValue(e.target.value)} />
+        <Btn block={false} disabled={busy || !value} onClick={save}>Save</Btn>
+      </div>
+      {msg && <p className="text-sm text-gray-700">{msg}</p>}
     </div>
   )
 }

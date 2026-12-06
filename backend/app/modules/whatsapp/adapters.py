@@ -359,6 +359,17 @@ async def agent_name(db, agent_id: str):
 CONSENT_BASIS = "buyer started the WhatsApp chat"
 
 
+# Where the buyer found us, as the site's WhatsApp buttons write it at the end of their first message: "(page <slug>, src google)" or
+# "(src chatgpt)" (frontend lib/site/sourceTag.ts; spec of 6 Dec 2026: 13 of 19 leads read "WhatsApp" as their source, which is how
+# they reached us, not where they found us). The lead keeps "whatsapp" as its channel.
+SRC_TAG = re.compile(r"[(,]\s*src\s+([a-z0-9_.-]{2,40})\s*\)", re.I)
+
+
+def src_of(message: Optional[str]) -> Optional[str]:
+    m = SRC_TAG.search(message or "")
+    return m.group(1).lower() if m else None
+
+
 def _page_of(interest: Optional[dict]) -> Optional[str]:
     """The project page slug of a chat's context: set when they asked from a project page (brain.page_ask, kind "register")."""
     i = interest or {}
@@ -388,6 +399,8 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
         wa = {**(existing.get("whatsapp") or {"opted_out": False}), "wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text,
               "last_inbound_at": now}
         changes = {"last_activity_at": now, "last_message": message[:1000], "whatsapp": wa}
+        if src_of(message) and existing.get("source") in (None, "", "whatsapp"):   # where they found us, once we know it
+            changes["source"] = src_of(message)
         if fields:
             changes["requirement"] = rq.merge(existing.get("requirement"), fields, sources)
         if not (existing.get("consent") or {}).get("given_at"):
@@ -405,7 +418,8 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
     cid = uuid.uuid4().hex
     await contacts.insert_one({
         "_id": cid, "agent_id": agent_id, "name": (name or data.get("name") or "WhatsApp buyer")[:100], "phone": phone,
-        "message": text, "anon_ids": [f"whatsapp:{wa_id}"], "stage": "new", "source": "whatsapp", "utm": {},
+        "message": text, "anon_ids": [f"whatsapp:{wa_id}"], "stage": "new", "source": src_of(message) or "whatsapp", "channel": "whatsapp",
+        "utm": {},
         "first_listing_id": (interest or {}).get("listing_id"),
         "consent": {"given_at": now, "purpose": "enquiry follow-up", "basis": CONSENT_BASIS, "channel": "whatsapp"},
         "score_base": 10, "created_at": now, "last_activity_at": now, "last_message": message[:1000], "notes": [],
@@ -423,7 +437,7 @@ async def _join_visit(db, agent_id: str, contact_id: str, interest: Optional[dic
     """The project page's WhatsApp message ("... (page <slug>)"): the site visit that tapped it becomes this lead's
     (tracking/taps.py), so Visits shows the visitor as a lead. Never in the way of the lead itself."""
     slug = _page_of(interest)
-    if not slug or f"(page {slug})" not in (message or "").lower():
+    if not slug or not re.search(rf"\(page {re.escape(slug)}[,)]", (message or "").lower()):
         return
     try:
         await link_whatsapp_tap(db, agent_id, contact_id, slug, now)

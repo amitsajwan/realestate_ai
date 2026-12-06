@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useReportWebVitals } from 'next/web-vitals'
 import { gaId, gaScriptSrc, gaVital } from '@/lib/site/ga'
 import { isStaff, newViewId, readAttribution, readStep, startReading, trackEvent, watchNavigation } from '@/lib/site/tracking'
+import { tagWhatsAppTaps } from '@/lib/site/sourceTag'
 
 /**
  * Fires page_view (or listing_view on a listing page) once per page path, then counts how long the page stays visible
@@ -30,6 +31,7 @@ export default function TrackingBeacon({ agentSlug, listingId }: { agentSlug: st
   useEffect(() => {
     if (document.querySelector('[data-page-not-found]')) return
     watchNavigation()
+    tagWhatsAppTaps()   // WhatsApp messages say where the visitor found us (lib/site/sourceTag.ts)
     readAttribution() // remember ?src / utm_* for later clicks and the enquiry form
     const viewId = newViewId()
     trackEvent(listingId ? 'listing_view' : 'page_view', agentSlug, listingId, viewId, readStep())

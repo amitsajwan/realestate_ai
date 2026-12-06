@@ -479,6 +479,52 @@ def trackers_view(a: dict) -> Any:
 
 # ---- the tools -------------------------------------------------------------------------------------------------------------------
 
+PAGE_OVER = 50_000   # characters: a bigger answer is given a page at a time (spec, 6 Dec 2026: hot projects, search week, area pages)
+PAGE_SIZE = 25
+
+
+def paged(run: Callable[[dict], Any]) -> Callable[[dict], Any]:
+    """A tool whose answer can pass 50 KB: its biggest list is cut to `limit` items from `offset`, with the totals to ask for the
+    next page. A small answer comes back whole."""
+    def go(a: dict) -> Any:
+        out = run(a)
+        if json.dumps(out, default=str).__len__() <= PAGE_OVER and "offset" not in a:
+            return out
+        offset, limit = max(0, int(a.get("offset") or 0)), max(1, min(int(a.get("limit") or PAGE_SIZE), 200))
+        if isinstance(out, list):
+            return {"items": out[offset:offset + limit], "offset": offset, "limit": limit, "total": len(out),
+                    "next_offset": offset + limit if offset + limit < len(out) else None}
+        if isinstance(out, dict):
+            lists = [(k, v) for k, v in out.items() if isinstance(v, list)]
+            if lists:
+                key, rows = max(lists, key=lambda kv: len(json.dumps(kv[1], default=str)))
+                return {**out, key: rows[offset:offset + limit], "page": {"of": key, "offset": offset, "limit": limit, "total": len(rows),
+                        "next_offset": offset + limit if offset + limit < len(rows) else None}}
+        return out
+    return go
+
+
+OOM_SCRIPT = r"""
+DAYS="${DAYS:-7}"
+sudo journalctl -k --since "-${DAYS}d" --no-pager -o short-iso 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | tail -n 200
+"""
+
+
+def oom_events(a: dict) -> dict:
+    """Out-of-memory kills on the VM from the kernel log (gcloud on this PC): when, and which process each one took."""
+    days = max(1, min(int(a.get("days") or 7), 30))
+    text = ssh(f"DAYS={days}\n" + OOM_SCRIPT)
+    rows = []
+    for line in text.splitlines():
+        m = re.search(r"^(\S+).*?Killed process (\d+) \(([^)]+)\)", line)
+        if m:
+            rows.append({"at": m.group(1), "pid": m.group(2), "process": m.group(3)})
+    by_process: Dict[str, int] = {}
+    for r in rows:
+        by_process[r["process"]] = by_process.get(r["process"], 0) + 1
+    return {"days": days, "kills": len(rows), "by_process": by_process, "items": rows[-50:]}
+
+
 def S(props: Optional[dict] = None, required: Optional[List[str]] = None) -> dict:
     return {"type": "object", "properties": props or {}, **({"required": required} if required else {})}
 
@@ -505,11 +551,11 @@ TOOLS: List[Dict[str, Any]] = [
     # Google search
     {"name": "search_week", "description": "Google search this week against last (clicks, impressions, position), the page "
      "doctor's fixes and results, target searches and who ranks above us.", "schema": S(),
-     "run": lambda a: get("/newsroom/insights/rankings")},
+     "run": paged(lambda a: get("/newsroom/insights/rankings"))},
     {"name": "search_pages", "description": "Every page Google knows of ours: clicks, rank, index state, top search, one action.",
      "schema": S({"fresh": BOOL}), "run": lambda a: get("/newsroom/insights/audit", fresh=str(bool(a.get("fresh"))).lower())},
-    {"name": "area_pages", "description": "The area list pages grown from searches: live, waiting and why.", "schema": S(),
-     "run": lambda a: get("/newsroom/insights/pages")},
+    {"name": "area_pages", "description": "The area list pages grown from searches: live, waiting and why. Big: paged with "
+     "offset/limit.", "schema": S({"offset": INT, "limit": INT}), "run": paged(lambda a: get("/newsroom/insights/pages"))},
     {"name": "search_queries", "description": "Searches that show us in Google (28 days), most seen first; filter by area, kind "
      "(project, area, topic) or rising only.", "schema": S({"area": STR, "kind": STR, "rising": BOOL, "limit": INT}),
      "run": lambda a: get("/newsroom/insights/demand", area=a.get("area"), kind=a.get("kind"),
@@ -519,8 +565,8 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "index_status", "description": "Google's index state of up to 20 pages (paths or URLs) as last inspected, and "
      "counts of every state.", "schema": S({"paths": {"type": "array", "items": STR}}, ["paths"]),
      "run": lambda a: get("/newsroom/insights/index", paths=",".join(a.get("paths") or []))},
-    {"name": "hot_projects", "description": "Hot projects: score, reasons, last and next page refresh.", "schema": S(),
-     "run": lambda a: get("/newsroom/insights/hot")},
+    {"name": "hot_projects", "description": "Hot projects: score, reasons, last and next page refresh. Big: paged with "
+     "offset/limit.", "schema": S({"offset": INT, "limit": INT}), "run": paged(lambda a: get("/newsroom/insights/hot"))},
     {"name": "ask_index", "description": "For a page that is ready and out of Google's index: IndexNow now, and the page on "
      "the owner's list to click 'Request indexing' in Search Console (10 a day).", "schema": S({"url": STR, "reason": STR}, ["url"]),
      "run": lambda a: post("/assistant/ask-index", {"url": a["url"], "reason": a.get("reason") or ""})},
@@ -592,7 +638,29 @@ TOOLS: List[Dict[str, Any]] = [
      "schema": S({"reason": {"type": "string"}, "owner_asked": {"type": "boolean"}}, ["reason"]), "run": safe_cleanup},
     {"name": "page_speed", "description": "Key pages fetched 3 times from this PC: time to first byte, total, HTML size. Give "
      "`paths` to time others.", "schema": S({"paths": {"type": "array", "items": {"type": "string"}}}), "run": page_speed},
-    {"name": "leads_board", "description": "The agents' lead board as an agent sees it: anonymised cards.", "schema": S(),
+    # the lead desk (spec of 6 Dec 2026): the response clock, agents' times, WhatsApp, the morning summary
+    {"name": "leads_overdue", "description": "Leads past their response time with nobody's contact yet, most overdue first: "
+     "ref, heat (hot/warm/cold), minutes overdue, who has it. 'backlog' = already overdue when the clock started.", "schema": S(),
+     "run": lambda a: get("/assistant/leads-overdue")},
+    {"name": "agent_stats", "description": "Per agent over the last N days: median minutes to first contact (working hours), "
+     "% within the time limit, leads reassigned away.", "schema": S({"days": INT}),
+     "run": lambda a: get("/assistant/agent-stats", days=a.get("days") or 7)},
+    {"name": "whatsapp_status", "description": "WhatsApp: the prepaid balance as last typed in (Meta has no API for it), paid "
+     "messages since, failed messages in 24 hours (payment failures, login codes, alerts to agents) and the Health rows.",
+     "schema": S(), "run": lambda a: get("/assistant/whatsapp")},
+    {"name": "daily_brief", "description": "The owner's morning summary: yesterday's leads, first contact, overdue now, visits "
+     "booked, 'nobody called' replies.", "schema": S(), "run": lambda a: get("/assistant/daily-brief")},
+    {"name": "lead_assign", "description": "Move a lead (by ref) to an agent (their agent_id from agents) or back to the owner "
+     "(to empty). ASK THE OWNER IN THE CHAT FIRST and do it only on a clear yes. A move to an agent sends them the usual pass card.",
+     "schema": S({"ref": STR, "to": STR}, ["ref"]), "run": lambda a: post(f"/assistant/leads/{a['ref']}/assign", {"to": a.get("to") or ""})},
+    {"name": "lead_note", "description": "Add a handover note to a lead (by ref), signed by this device. Ask the owner first.",
+     "schema": S({"ref": STR, "text": STR}, ["ref", "text"]), "run": lambda a: post(f"/assistant/leads/{a['ref']}/note", {"text": a["text"]})},
+    {"name": "index_ask_done", "description": "Tick a page off the owner's 'Request indexing' list once the owner sent it in "
+     "Search Console.", "schema": S({"url": STR}, ["url"]), "run": lambda a: post("/assistant/index-ask-done", {"url": a["url"]})},
+    {"name": "oom_events", "description": "Out-of-memory kills on the VM in the last N days from the kernel log: when and which "
+     "process (gcloud on this PC).", "schema": S({"days": INT}), "run": oom_events},
+    {"name": "leads_board", "description": "The agents' lead board as an agent sees it: anonymised cards. For the owner's "
+     "view (every lead, what they wait for) use lead_board_owner.", "schema": S(),
      "run": lambda a: get("/lead-board", as_agent="true")},
     {"name": "site_visits", "description": "The team's saved notes from project site visits.", "schema": S(),
      "run": lambda a: get("/admin/site-visits")},

@@ -12,6 +12,7 @@ from app.platform.text import cap_hashtags
 
 from .config import SocialConfig
 from .publisher import Post, PublishError, Result, sanitize
+from .utm import tag_text, tag_url
 
 GRAPH_HOST = "https://graph.facebook.com"
 POLL_INTERVAL_S = 2.0
@@ -86,6 +87,9 @@ class GraphPublisher:
     # ---- entry point -----------------------------------------------------------------------------------------
     async def publish(self, post: Post) -> Result:
         self._require_https(post.image_urls)
+        if self.cfg.site_host:   # our links carry utm tags, so GA4 counts visits from posts as Facebook / Instagram (utm.py)
+            post = Post(**{**post.__dict__, "text": tag_text(post.text, post.channel, self.cfg.site_host),
+                           "link": tag_url(post.link, post.channel, self.cfg.site_host) if post.link else post.link})
         async with httpx.AsyncClient(transport=self.transport, timeout=REQUEST_TIMEOUT_S) as client:
             self._client = client
             try:

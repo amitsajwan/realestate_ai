@@ -1,5 +1,7 @@
 # Lead follow-up and DM delivery (2026-10-23)
 
+Since 6 Dec 2026 the response clock, Act now, alerts and their health rows have their own page: [lead-response.md](lead-response.md).
+
 Two misses on 2026-10-22/23, found by the owner:
 
 - **Akshay Manjarekar** tapped the "🔍 Check my project's MahaRERA status" ice breaker on Facebook and Instagram (23 Oct, 7:05 IST).

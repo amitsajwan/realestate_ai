@@ -1,6 +1,7 @@
 """Social publishing configuration. Read from the environment at call time (tests monkeypatch env); never logged."""
 from app.core import brand
 import os
+from urllib.parse import urlsplit
 import re
 from dataclasses import dataclass, field
 
@@ -21,6 +22,7 @@ class SocialConfig:
     ig_id: str = ""
     media_base_url: str = ""
     page_token: str = field(default="", repr=False)  # secret: repr=False so it never shows up in logs/tracebacks
+    site_host: str = ""   # our site's host (PUBLIC_SITE_URL): links to it in a post get utm tags (utm.py); empty: none
 
     @property
     def media_url_ok(self) -> bool:
@@ -45,4 +47,5 @@ def load() -> SocialConfig:
     if not _VERSION_RE.match(version):
         version = DEFAULT_GRAPH_VERSION
     return SocialConfig(dry_run=dry, graph_version=version, page_id=_env("META_PAGE_ID"), ig_id=_env("META_IG_BUSINESS_ID"),
-                        media_base_url=_env("PUBLIC_MEDIA_BASE_URL").rstrip("/"), page_token=_env("META_PAGE_ACCESS_TOKEN"))
+                        media_base_url=_env("PUBLIC_MEDIA_BASE_URL").rstrip("/"), page_token=_env("META_PAGE_ACCESS_TOKEN"),
+                        site_host=(urlsplit(_env("PUBLIC_SITE_URL") or "https://avasetu.in").hostname or "").lower().removeprefix("www."))

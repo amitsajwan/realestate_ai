@@ -4,7 +4,10 @@ import { usePathname } from 'next/navigation'
 import React, { useCallback, useEffect, useState } from 'react'
 import { api, isFixtureMode } from '@/lib/app/client'
 import { contentApi } from '@/lib/app/content'
-import { inboxApi } from '@/lib/app/inbox'
+import { inboxApi, isExpired } from '@/lib/app/inbox'
+import { deskApi } from '@/lib/app/leadDesk'
+import { mutedSounds, pickSound, play, POLL_MS, titleWith, unlockOnFirstTap } from '@/lib/app/alertSound'
+import { getNotifications } from '@/lib/app/whatsapp'
 import { newsroomApi } from '@/lib/app/newsroom'
 import { t, type StringKey } from '@shared/strings'
 import { ownerOnlyPath } from '@/lib/app/owner'
@@ -21,6 +24,8 @@ const INBOX_TAB: Tab = { href: '/studio/inbox', label: 'inbox', icon: 'M22 12h-6
 const NEWSROOM_TAB: Tab = { href: '/studio/newsroom', label: 'newsroom', icon: 'M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h11a2 2 0 012 2v3h3v9a2 2 0 01-2 2zM7 8h7M7 12h7M7 16h4' }
 const SEO_TAB: Tab = { href: '/studio/seo', label: 'seo', icon: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3M8 13l2-2 2 2 3-3' }
 const CONTENT_TAB: Tab = { href: '/studio/content', label: 'content', icon: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M9 9h.01' }
+/** Every lead waiting for a first call, least time left first (spec, 6 Dec 2026: the agent's home screen; components/app/ActNow.tsx). */
+const ACT_TAB: Tab = { href: '/studio/act', label: 'actNow', icon: 'M12 8v4l3 2M12 21a9 9 0 100-18 9 9 0 000 18z' }
 const LEADS_TAB: Tab = { href: '/studio/leads', label: 'leads', icon: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 014-4h2a4 4 0 014 4v2zM12 7a3 3 0 11-6 0 3 3 0 016 0z' }
 /** Owner only (the server answers 403 to anyone else, so these are simply not shown). */
 const LEAD_BOARD_TAB: Tab = { href: '/studio/lead-board', label: 'leadBoard', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' }
@@ -40,15 +45,17 @@ const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01
  * Everyone who is not the owner: the four places used every day, then More (2026-10-27). Six tabs did not fit a phone at 12 px,
  * and My brand and Buyer radar were rows at the bottom of home that nobody scrolled to.
  */
-const AGENT_BAR: Tab[] = [HOME_TAB, INBOX_TAB, LEADS_TAB, LISTINGS_TAB]
-const AGENT_MORE: Tab[] = [LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
+// Act now took Listings' place on 6 Dec 2026: answering a buyer in minutes is the daily work; Listings is first under More
+const AGENT_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
+const AGENT_MORE: Tab[] = [LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
 /**
  * The owner has nine places and a phone bar holds five (UX review, 2026-10-06): the four used daily, then More,
  * a bottom sheet with the rest. Leads took Newsroom's place on 2026-12-05: following up buyers is the daily work (the 5 Dec
  * review), and the newsroom runs by itself, its count still shown on More.
  */
-const OWNER_BAR: Tab[] = [HOME_TAB, INBOX_TAB, LEADS_TAB, CONTENT_TAB]
-const OWNER_MORE: Tab[] = [LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, PRESS_TAB, PROFILE_TAB]
+// 6 Dec 2026: Act now took Content's place on the bar (Content is first under More, its count on More's badge)
+const OWNER_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
+const OWNER_MORE: Tab[] = [CONTENT_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, PRESS_TAB, PROFILE_TAB]
 
 export function FixtureBanner() {
   const [on, setOn] = useState(false)
@@ -77,7 +84,8 @@ export function useNavBadges(enabled: boolean, owner = true): Badges {
     let alive = true
     const put = (href: string, n: number | undefined) => { if (alive) setBadges((b) => ({ ...b, [href]: n })) }
     const load = () => {
-      inboxApi.threads().then((ts) => put(INBOX_TAB.href, ts.filter((t) => t.needs_you).length), () => put(INBOX_TAB.href, undefined))
+      deskApi.queue().then((q) => put(ACT_TAB.href, q?.items?.length ?? 0), () => put(ACT_TAB.href, undefined))
+      inboxApi.threads().then((ts) => put(INBOX_TAB.href, ts.filter((t) => t.needs_you && !isExpired(t)).length), () => put(INBOX_TAB.href, undefined))
       Promise.resolve().then(() => api.listLeads())
         .then((ls) => put(LEADS_TAB.href, ls.filter((l) => l.contact?.state === 'not_contacted' || l.contact?.state === 'waiting_you').length), () => put(LEADS_TAB.href, undefined))
       if (!owner) return  // content approval and the newsroom are the owner's
@@ -93,6 +101,37 @@ export function useNavBadges(enabled: boolean, owner = true): Badges {
     }
   }, [enabled, owner])
   return enabled ? badges : {}
+}
+
+/**
+ * Studio's own sounds and the tab title's count (lib/app/alertSound.ts; spec of 6 Dec 2026). Reads the unread alerts every 30 s,
+ * also with the tab in the background; the first read only learns what is already there, so opening Studio never rings.
+ */
+export function useAlertSounds(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled || isFixtureMode()) return
+    unlockOnFirstTap()
+    let alive = true
+    let seen: Set<string> | null = null
+    const base = document.title
+    const check = () => {
+      getNotifications(true).then((n) => {
+        if (!alive) return
+        const fresh = seen ? n.items.filter((x) => !seen!.has(x.id)) : []
+        seen = new Set(n.items.map((x) => x.id))
+        document.title = titleWith(n.unread, document.title || base)
+        const sound = pickSound(fresh.map((x) => x.kind), mutedSounds())
+        if (sound) play(sound)
+      }, () => undefined)
+    }
+    check()
+    const id = window.setInterval(check, POLL_MS)
+    return () => {
+      alive = false
+      window.clearInterval(id)
+      document.title = titleWith(0, document.title)
+    }
+  }, [enabled])
 }
 
 function Badge({ n }: { n?: number }) {
@@ -239,6 +278,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const owner = who === 'owner'
   const gated = ownerOnlyPath(path)
   const badges = useNavBadges(!hideTabs, owner)
+  useAlertSounds(who !== null)
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])

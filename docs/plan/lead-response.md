@@ -1,0 +1,134 @@
+# Lead response system (spec of 6 Dec 2026)
+
+Goal: a person answers every lead within 15 minutes in working hours, and no lead waits over 60 minutes without being escalated.
+On 6 Dec 2026, 18 of 19 leads had never been answered by a person, the longest had waited 6 days 21 hours, 5 buyers had told our
+check-in "nobody called", and the WhatsApp prepaid balance had hit Rs 0 with login codes failing while Studio said "code sent".
+
+Status labels: **BUILT** = in the code on branch `leads/response-system`, not deployed yet. **OFF** = built, switched off by
+default. **TARGET** = not built.
+
+## 1. Response clock (BUILT, shadow mode by default)
+
+`backend/app/modules/inbox/clock.py` (the rules, pure) and `inbox/desk.py` (reads and writes), run every minute by the
+`lead_clock` loop (`inbox/clockloop.py`, conversations worker).
+
+| Lead | Agent alerted | Reminder | Owner alerted | Reassigned |
+|---|---|---|---|---|
+| Hot (call back, site visit, several enquiries, "nobody called") | at once: push with sound, WhatsApp | 5 min | 15 min | 30 min |
+| Warm | the new-lead push, WhatsApp | 15 min | 45 min | 2 hours |
+| Cold (floor plans, price sheet only) | the new-lead push | 1 hour | 4 hours | next working morning |
+| Buyer replies in an open chat (`inbox/waiting.py`) | at once: push | 10 min | 30 min (was 2 hours) | stays; the owner can take over |
+
+- Minutes are working minutes, 9 am to 9 pm IST every day; outside them the clock stands still. A hot lead at night gets one
+  silent push and is first in the 9 am queue.
+- The clock stops only when a person reaches out: a call logged in Studio (picked up or not), a WhatsApp or chat message a person
+  typed, or, for a cold lead, the floor plans or brochure sent into the chat. Automatic messages never stop it.
+- "No, nobody called" on the week's check-in starts a new hot clock at once, and the owner is told directly.
+- Every step is on the lead's timeline (`lead_clocks.steps`): assigned, alerted, claimed, contacted, reminder, owner alerted,
+  reassigned, passed back, outcome.
+- A lead first seen already past its reassign time (the backlog on the first run) is marked `backlog`: it is on the overdue list
+  and in the morning summary, and never sets off a burst of alerts.
+- Reassign: a lead the owner passed to an agent comes back to the owner (`InboxService.take_back`). Moving it on to the next
+  available agent covering its area (round robin, oldest last assignment first, verified agents with WhatsApp only) is
+  `LEAD_CLOCK_ROUND_ROBIN=true`, **OFF**. A lead the owner holds stays with the owner, who is told again;
+  `LEAD_CLOCK_MOVE_OWNER_LEADS=true` passes it on instead, **OFF** (the owner decided on 31 Oct 2026 that leads are not passed by
+  themselves).
+- Away agents (the Available / Away switch, `lead_desk`) are skipped, and their open hot leads go back to the owner at once.
+
+Settings (`inbox/config.py`): `LEAD_CLOCK` = `shadow` (default: every step is written down with what it would have done; nobody is
+told and nothing moves), `on` or `off`; `LEAD_CLOCK_WHATSAPP` (default on, takes effect with `on`).
+
+**Before `LEAD_CLOCK=on`:** agree with House Deal on working hours, the backup agent, and that unclaimed leads will move.
+Read the shadow steps for 3 days (Studio > Act now, each card's timeline) and tune the minutes in `clock.LADDERS`.
+
+## 2. Alerts (BUILT)
+
+- Phone push (Web Push, already live since 3 Nov 2026): new kinds `hot_lead`, `lead_remind`, `lead_overdue`, `lead_reassigned`,
+  `lead_handed_back`, `visit_tomorrow`. Hot leads and escalations stay on the lock screen until tapped and vibrate longer;
+  in quiet hours they arrive silent (`studio/public/studio/sw.js`). A web page cannot pick an Android notification channel, so
+  "a separate loud sound for hot leads" is the phone's own setting for Chrome's notifications.
+- Studio's own sounds (`studio/lib/app/alertSound.ts`): Web Audio, no files. Hot lead = double chime, buyer reply = message tone,
+  escalation = alarm. The unread count is in the tab title, "(3) Studio". Read every 30 s; nothing from 9 pm to 9 am; hot and reply
+  sounds can be muted per device on Act now; escalations cannot.
+- WhatsApp from our number to the agent (hot and warm leads) and to the owner (every escalation): free text inside the person's own
+  24 hours, else the approved `lead_passed_v2` card with the alert in its "asked for" line. TARGET: a dedicated utility template
+  "New hot lead: {project}, {area}, wants {need}. Tap to open: {link}" once Meta approves one.
+- No paid calling service: the automatic call (Exotel/Twilio) was dropped from the spec on 6 Dec 2026.
+
+## 3. Agent screen: Act now (BUILT)
+
+`/studio/act` (`studio/components/app/ActNow.tsx`), on the phone bar for everyone (it took Listings' place for agents and Content's
+for the owner; both are first under More). Phone alerts open it.
+- Leads with a clock running, least time left first, a red countdown under 5 minutes; then "Call again today" (follow-ups due).
+- Each card: project and area, what they want, budget, source, signals; Claim, Call (dialler), WhatsApp (ready message "Hi, this
+  is {agent} from Avasetu about {project}. Is now a good time for a 2-minute call?"), Send price sheet (the page's floor plans and
+  brochure into their open WhatsApp chat).
+- Back from the dialler, "How did it go?": Spoke, interested · Visit booked (asks the date) · No answer · Spoke, not interested ·
+  Wrong number. Logged as the lead's call. No answer: try again in 2 working hours, then the next day at 10 am, then day 5,
+  then cold (parked 30 days). Visit booked: the agent is reminded the day before at 10 am, and the buyer too when their WhatsApp
+  window is open.
+- Quick replies (6 saved messages), Pass ("I can't take this one": back to the owner at once), Available / Away.
+- Owner: the overdue strip, response times per agent, Take over, Reassign, and bulk move for a backlog.
+
+API: `/api/v1/lead-desk` (`inbox/router.py` desk_router): queue, overview, brief, claim, outcome, pass, send-materials, take-over,
+reassign, availability.
+
+## 4. Owner view and morning summary (BUILT)
+
+- Lead board (owner): the red strip "3 leads overdue: 1 hot (32 min), 2 warm" (opens Act now) and "Response times by agent":
+  median working minutes to first contact over 7 days, % within the limit (contacted before the owner alert), leads moved away.
+- Morning summary at 9:30 IST (it was 9:00): the system watch's daily message now starts with the leads ("Yesterday: 6 new leads
+  (2 hot). First contact: median 11 min, 5/6 within the time limit. Overdue now: 1 ... Visits booked: 2. "Nobody called"
+  replies: 0.") then the health line. Studio push always; WhatsApp to the owner only inside the owner's own 24 hours with our
+  number (no template carries it yet: TARGET).
+- Studio Home: "This week" is now "Your pages this week", with "Your own listings and agent page only, not the whole site".
+- Inbox: a "Needs you" with no reply for 7 days moves to an Expired tab and off the badge.
+- The bot's "I'm sorry, I didn't understand that!" is not in our code: our WhatsApp bot already hands a chat it cannot answer to a
+  person (`brain.PERSON_WILL_ANSWER`, `inbox/waiting.py`). That line is most likely Meta's own automated reply on the Facebook Page
+  or Instagram inbox. TARGET: check Meta Business Suite > Inbox > Automations and turn it off.
+
+## 5. Health rows (BUILT)
+
+Admin > Health, each alarmed by the system watch (`admin/watch.py`; red rows always, these warnings too: WhatsApp balance, Google
+impressions), to the owner's Studio and phone, and on WhatsApp inside the owner's 24 hours.
+
+| Row | Warn | Red | Source |
+|---|---|---|---|
+| Leads overdue | any overdue (hot over 15 min) | a hot lead over 60 min, or 10+ untouched | `inbox/desk.health_row` |
+| WhatsApp balance | under Rs 50, or no reading yet | under Rs 15, or any send refused for payment (Meta 131042) in 24 h | `whatsapp/health.py` |
+| WhatsApp delivery | 3+ failed in an hour | a failed login code or alert to an agent in 24 h | `whatsapp/health.py`, `onboarding.invites` |
+| Google impressions | a day under 50% of the 7 before | under 20% two days running | Search Console by date, read every 6 h |
+| robots.txt | | does not load, or blocks / for Googlebot | fetched every 14 min |
+| Server memory | swap over 1 GB | an OOM kill of the backend in 24 h | `/proc/meminfo`, the container's cgroup `memory.events` |
+
+- Meta has no API that reads a WhatsApp prepaid balance: the owner types it in Admin (under Health) from Meta Billing, and the row
+  counts the paid messages sent since. A refusal for payment is red at once whatever the reading.
+- The OOM row sees the backend container's own kills; the Studio assistant's `oom_events` reads the VM's kernel log for all.
+- The outside watchdog's own result is not sent to the server, so the robots row is the server's own check. TARGET: have
+  `.github/workflows/watchdog.yml` post its result so Health can show it.
+- Login code really sent: when WhatsApp refuses a code, `/join/otp/request` answers `sent: false` and the code screen says "We
+  couldn't send your code on WhatsApp. Try again in a minute."
+
+## 6. Lead source (BUILT)
+
+- The site remembers where each visit came from (already: `frontend/lib/site/tracking.ts`, per tab). On a tap of any WhatsApp link
+  the message gets it: "(page maitri-meadows-lohegaon, src google)", or "(src chatgpt)" at the end (`lib/site/sourceTag.ts`).
+- A new WhatsApp lead keeps it as its source (`whatsapp/adapters.src_of`) and `whatsapp` as its channel; an existing WhatsApp lead
+  with no source gets it. The bot still reads the page ask (`brain.PAGE_ASK` accepts the src tag; "(page x, alt)" still does not
+  match).
+- Facebook and Instagram posts: links to our site get `utm_source=facebook|instagram&utm_medium=social&utm_campaign=<src or post>`
+  as they are posted (`platform/meta_graph/utm.py`), so GA4 stops counting them as Unassigned. Our own `?src=` stays.
+
+## 7. Studio assistant tools (BUILT; the PC needs the new server.py and a Claude Desktop restart)
+
+`leads_overdue`, `agent_stats(days)`, `whatsapp_status`, `daily_brief` (reads); `lead_assign(ref, to)`, `lead_note(ref, text)`,
+`index_ask_done(url)` (acts, owner says yes in the chat first; a move to an agent sends them the usual pass card); `oom_events(days)`
+(gcloud on the PC); paging (offset/limit) on `hot_projects`, `search_week`, `area_pages` when an answer passes 50 KB.
+The owner's full board was already `lead_board_owner`; `leads_board` stays the agents' view and now says so.
+Not done on purpose: phone numbers in `lead_detail`. The assistant's rule since 4 Dec 2026 is that it never sees buyers' names or
+numbers; that is the owner's call to change.
+
+## 8. Weekly measures
+
+Read on Act now and the lead board: overdue count, median first contact per agent, % within the limit, leads moved. Not built yet
+(TARGET): site visits per 10 leads as a number, and days WhatsApp was down.

@@ -259,3 +259,14 @@ export const QUICK_REPLIES = [
   'Please share a good time to call you.',
   'Sharing the details and photos here shortly.',
 ]
+
+
+/** A week: a "Needs you" older than this with no reply from us moves to the Inbox's Expired tab (6 Dec 2026). */
+export const EXPIRE_MS = 7 * 24 * 3600 * 1000
+
+/** Waiting on us for over a week: out of "Needs you" (and its badge), into Expired. */
+export function isExpired(t: Pick<InboxThread, 'needs_you' | 'last_at'>, now: number = Date.now()): boolean {
+  if (!t.needs_you || !t.last_at) return false
+  const at = Date.parse(t.last_at)
+  return Number.isFinite(at) && now - at > EXPIRE_MS
+}

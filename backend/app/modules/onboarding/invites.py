@@ -37,6 +37,7 @@ class InviteService:
         self.secret = secret.encode()
         self.now = now
         self.one_time = OTPService(db, _CodeSender(send_code), secret, now) if send_code else None
+        self.send_failed = False   # the last request's WhatsApp code did not go (the router says so to the sign-in screen)
 
     def _hash(self, phone: str, code: str) -> str:
         return hmac.new(self.secret, f"invite:{phone}:{code}".encode(), hashlib.sha256).hexdigest()
@@ -71,8 +72,12 @@ class InviteService:
             return await self.one_time.request(phone)
         except OTPError:
             raise
-        except Exception:  # WhatsApp is down or refused: the personal code still signs in
+        except Exception as e:  # WhatsApp is down or refused: the personal code still signs in
+            # 6 Dec 2026: the Meta balance hit 0, codes failed and the screen still said "code sent". Now the screen says it was
+            # not sent, and the failure is kept on the invite for Admin > Health (login_code_failures).
             log.exception("invites: could not send a login code on WhatsApp")
+            self.send_failed = True
+            await self.col.update_one({"_id": phone}, {"$set": {"code_failed_at": self.now(), "code_error": str(e)[:200]}})
             return None
 
     async def verify(self, phone: str, code: str) -> None:
@@ -104,3 +109,8 @@ class InviteService:
             return True
         except OTPError:
             return False
+
+
+async def login_code_failures(db, since: datetime) -> int:
+    """Sign-in codes WhatsApp did not send since `since` (Admin > Health)."""
+    return await db.get_collection("invites").count_documents({"code_failed_at": {"$gte": since}})

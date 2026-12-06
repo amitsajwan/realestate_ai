@@ -114,6 +114,15 @@ async def week_counts(sa: dict, today: date, transport: Optional[httpx.AsyncBase
         return None
 
 
+async def daily_totals(sa: dict, today: date, days: int = 12, transport: Optional[httpx.AsyncBaseTransport] = None) -> List[dict]:
+    """[{date, impressions, clicks}] for the whole site, one row a day, oldest first, up to 2 days ago (Admin > Health's Google
+    impressions row: the 12 to 23 Nov 2026 drop, about 2,000 a day to about 70, ran 12 days before anyone noticed)."""
+    rows = await _rows(sa, today, ["date"], transport, days + 2, 2)
+    out = [{"date": (r.get("keys") or [""])[0], "impressions": int(r.get("impressions") or 0), "clicks": int(r.get("clicks") or 0)}
+           for r in rows if r.get("keys")]
+    return sorted(out, key=lambda r: r["date"])
+
+
 def page_paths(doc: dict) -> List[str]:
     """Every address a record's page has had: its own, then the ones it was renamed from (`old_slugs`, which answer 308 to it),
     each under its place (/pune/<place>/<slug>, from 2026-12-04) and at the old /projects/<slug>. Google reports a moved page under

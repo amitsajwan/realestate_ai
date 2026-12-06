@@ -1,4 +1,4 @@
-"""Buyers waiting for a person (inbox/waiting.py): an owner, an alert within minutes, an escalation after 2 hours and a morning list
+"""Buyers waiting for a person (inbox/waiting.py): an owner, an alert within minutes, an escalation after 30 minutes (2 hours until 6 Dec 2026) and a morning list
 (5 Dec 2026 review: a Ravet buyer asked for floor plans on 30 Nov at 17:46 IST while the bot held back after the owner's reply, and
 nothing happened until the bot's fallback the next afternoon)."""
 from datetime import datetime, timedelta
@@ -82,13 +82,16 @@ async def test_a_message_held_back_after_a_persons_reply_alerts_the_owner_in_min
     assert told.kinds() == [(OWNER, "buyer_waiting")] and "floor plans" in told.rows[0][2] and "30 Nov, 5:46 pm" in told.rows[0][2]
     [(to, name, params)] = wa.templates   # the owner's own chat with us is closed: the approved card goes
     assert to == "919767971656" and name == "lead_passed_v2" and params[3].startswith("WAITING since 30 Nov, 5:46 pm IST")
-    # the next pass does not alert again
+    # the next pass does not alert again; at 10 minutes the person is reminded once, in Studio (6 Dec 2026 spec)
     told.rows.clear()
-    await waiting.run(db, inbox, OWNER, ASKED + timedelta(minutes=11), notify=told)
+    await waiting.run(db, inbox, OWNER, ASKED + timedelta(minutes=8), notify=told)
     assert told.rows == [] and len(wa.templates) == 1
+    await waiting.run(db, inbox, OWNER, ASKED + timedelta(minutes=11), notify=told)
+    await waiting.run(db, inbox, OWNER, ASKED + timedelta(minutes=12), notify=told)
+    assert told.kinds() == [(OWNER, "lead_remind")] and len(wa.templates) == 1
 
 
-async def test_after_two_hours_the_owner_is_told_again_and_the_lead_is_due_now():
+async def test_after_thirty_minutes_the_owner_is_told_again_and_the_lead_is_due_now():
     db, wa, inbox = await make_db(ravet_chat(agent_id="AG2"))
     await db.get_collection("agent_public_profiles").insert_one({"agent_id": "AG2", "slug": "agent-two", "phone": "+919800000002"})
     project_of_none(inbox)
@@ -96,10 +99,11 @@ async def test_after_two_hours_the_owner_is_told_again_and_the_lead_is_due_now()
     await waiting.run(db, inbox, OWNER, ASKED + timedelta(minutes=6), notify=told)
     assert told.kinds() == [("AG2", "buyer_waiting")]   # the agent the chat is with is its owner
     told.rows.clear()
-    late = ASKED + timedelta(hours=2, minutes=1)
+    late = ASKED + timedelta(minutes=31)
     r = await waiting.run(db, inbox, OWNER, late, notify=told)
     assert r["escalated"] == 1
-    assert set(told.kinds()) == {(OWNER, "buyer_waiting_escalated"), ("AG2", "buyer_waiting_escalated")}
+    assert set(told.kinds()) == {(OWNER, "buyer_waiting_escalated"), ("AG2", "buyer_waiting_escalated")}   # no reminder as well
+    assert "after 31 minutes" in told.rows[0][2]
     lead = await db.get_collection("contacts").find_one({"_id": "L1"})
     assert lead["follow_up_due_at"] == late and "Waiting for a person" in lead["notes"][-1]["text"]
 

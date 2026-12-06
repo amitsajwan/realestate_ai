@@ -140,7 +140,9 @@ CARD_END = {
 # The project page's WhatsApp button (frontend lib/site/links pageWhatsApp) fills in "Hi, please send today's price sheet and floor plans
 # for <name> (page <slug>)": the buyer asked for the day's sheet, which a person sends (2026-11-19, WhatsApp the page's first action).
 # The chat carries the page's project, as a status check does (check_flow._carry), so the lead says what they asked about.
-PAGE_ASK = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})\)", re.I)
+# Since 6 Dec 2026 the site adds where the visitor came from: "(page <slug>, src google)" (adapters.src_of reads it into the lead).
+# "(page <slug>, alt)" (similar options on a sold-out page) is not a price-sheet ask and does not match.
+PAGE_ASK = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})(?:,\s*src\s+[a-z0-9_.-]{2,40})?\)", re.I)
 PAGE_NAME = re.compile(r"\bfor\s+(.+?)\s*\(page\s", re.I | re.S)
 PAGE_ASK_REPLY = {
     "en": "Thanks! Our team will send today's price sheet and floor plans for {name} here shortly. Meanwhile, ask me anything about it, "

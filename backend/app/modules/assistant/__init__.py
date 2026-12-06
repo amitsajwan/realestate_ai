@@ -2,11 +2,12 @@
 Studio shows and does the routine owner work inside hard limits, every call logged as the assistant's.
 
 Public API: `AssistantGate` (the ASGI middleware the app adds), `router` (/api/v1/assistant) and `summary` (for Health)."""
-from . import reads
+from . import desk, reads
 from .gate import AssistantGate
 from .log import summary
 from .router import router
 
 router.include_router(reads.router)   # the reads the assistant needs in a safe form (reads.py), under the same /assistant
+router.include_router(desk.router)    # the lead desk: overdue, agent times, WhatsApp, the morning summary, owner-confirmed acts
 
 __all__ = ["AssistantGate", "router", "summary"]

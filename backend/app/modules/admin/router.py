@@ -18,6 +18,7 @@ from app.modules.concierge.router import get_service as get_concierge, limiter
 from app.modules.concierge.service import ConciergeError
 from app.modules.onboarding import verification
 
+from app.modules.whatsapp import health as wa_health
 from app.platform import controls
 from . import health, watch
 from .service import AdminError, AdminService
@@ -246,3 +247,19 @@ async def set_agent_check(agent_id: str, body: AgentCheckIn, user: User = Depend
         return await verification.set_status(svc.db, str(user.id), agent_id, body.status, body.register_url, body.note, svc.now())
     except verification.VerificationError as e:
         raise HTTPException(e.status_code, str(e))
+
+
+class BalanceIn(BaseModel):
+    inr: float = Field(..., ge=0, le=1_000_000)
+
+
+@router.get("/whatsapp-balance")
+async def whatsapp_balance(user: User = Depends(owner_only), svc: AdminService = Depends(get_service)) -> dict:
+    """The WhatsApp prepaid balance as last typed in, the paid messages since and the last 24 hours' failures (whatsapp/health.py)."""
+    return await wa_health.status(svc.db, datetime.utcnow())
+
+
+@router.post("/whatsapp-balance")
+async def set_whatsapp_balance(body: BalanceIn, user: User = Depends(owner_only), svc: AdminService = Depends(get_service)) -> dict:
+    """The owner types the balance from Meta Billing (Meta has no API that reads a WhatsApp prepaid balance)."""
+    return await wa_health.record_balance(svc.db, body.inr, str(user.id), datetime.utcnow())

@@ -1,7 +1,9 @@
 'use client'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AgentTimes, DeskStrip } from '@/components/app/ActNow'
 import { OwnerLeadBoard } from '@/components/app/OwnerLeadBoard'
+import { deskApi, type DeskOverview } from '@/lib/app/leadDesk'
 import { PassedNote } from '@/components/app/PassBox'
 import { Btn, ErrorBox, PageTitle, Spinner, TempChip, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
@@ -19,6 +21,27 @@ import { useAsync } from '@/lib/app/useAsync'
  * message only"): it reads the board again every LIVE_MS while open, and marks leads that came in since the viewer last looked.
  */
 const LIVE_MS = 30_000
+
+/** The response clock on the owner's board (spec, 6 Dec 2026): a red strip while any lead is past its time (it opens Act now), and
+ *  each agent's time to first contact over the last 7 days. */
+function OwnerDesk() {
+  const [view, setView] = useState<DeskOverview | null>(null)
+  useEffect(() => {
+    const load = () => { deskApi.overview().then(setView, () => undefined) }
+    load()
+    const id = setInterval(load, LIVE_MS)
+    return () => clearInterval(id)
+  }, [])
+  return (
+    <div className="space-y-3">
+      <DeskStrip view={view} />
+      <details className="rounded-2xl">
+        <summary className="min-h-[44px] cursor-pointer py-2 text-sm font-semibold text-gray-800">Response times by agent</summary>
+        <AgentTimes view={view} />
+      </details>
+    </div>
+  )
+}
 const SEEN_KEY = 'lead_board_seen'
 
 function readSeen(): number {
@@ -71,6 +94,7 @@ export default function LeadBoardPage() {
     return (
       <div className="space-y-4">
         {error && <ErrorBox message={error} onRetry={reload} />}
+        <OwnerDesk />
         <OwnerLeadBoard items={data.items} totals={data.totals} onChange={reload} onViewAsAgent={() => setAsAgent(true)} />
         <div className="mx-auto max-w-md space-y-4 lg:mx-0">
         <details className="rounded-2xl">

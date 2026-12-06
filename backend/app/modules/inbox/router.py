@@ -29,8 +29,8 @@ Lead board, mounted at /lead-board (board.py): the owner's open leads without na
   POST   /lead-board/{ref}/remove-call (owner) take out a call logged by mistake: {at, note}; a lead it made Contacted goes back
   GET    /lead-board/agents           (owner) the agents to send the board to from the owner's own WhatsApp
 """
-from datetime import datetime
-from typing import Literal, Optional
+from datetime import datetime, timezone
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -44,6 +44,8 @@ from app.modules.whatsapp.router import build_service
 
 from . import waiting
 from .board import PREVIEW, LeadBoard
+from .desk import Desk
+from .followups import _owner as followups_owner
 from .service import InboxError, InboxService
 
 router = APIRouter()
@@ -225,3 +227,101 @@ async def mark_done(ref: str, body: Optional[DoneIn] = None, user: User = Depend
 @board_router.post("/{ref}/remove-call")
 async def remove_call(ref: str, body: RemoveCallIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
     return await _run(b.remove_call(str(user.id), ref, body.at, body.note))
+
+
+# ---- the lead desk, mounted at /lead-desk (desk.py: the response clock and what agents do with it) --------------------------------
+#   GET  /lead-desk/queue                 Act now: the viewer's leads with a clock running, least time left first, and follow-ups due
+#   GET  /lead-desk/overview              (owner) overdue strip, per-agent response times (?days=7)
+#   GET  /lead-desk/brief                 (owner) the morning summary's words and numbers
+#   POST /lead-desk/{lead_id}/claim       "I'm on it"
+#   POST /lead-desk/{lead_id}/outcome     how the call went: {outcome, note, visit_at}
+#   POST /lead-desk/{lead_id}/pass        an agent hands a lead back: {note}
+#   POST /lead-desk/{lead_id}/send-materials   floor plans and brochure into the buyer's open WhatsApp chat
+#   POST /lead-desk/{lead_id}/take-over   (owner) the lead comes back to the owner
+#   POST /lead-desk/reassign              (owner) {lead_ids, to}: to an agent, or "" for the owner
+#   GET  /lead-desk/availability, PUT /lead-desk/availability {available}
+desk_router = APIRouter()
+
+
+class OutcomeBody(BaseModel):
+    outcome: Literal["spoke_interested", "spoke_not_interested", "no_answer", "wrong_number", "visit_booked"]
+    note: str = Field("", max_length=300)
+    visit_at: Optional[datetime] = None
+
+
+class NoteBody(BaseModel):
+    note: str = Field("", max_length=300)
+
+
+class ReassignBody(BaseModel):
+    lead_ids: List[str] = Field(..., min_length=1, max_length=100)
+    to: str = Field("", max_length=64)
+
+
+class AvailableBody(BaseModel):
+    available: bool
+
+
+def get_desk() -> Desk:
+    owners = concierge_config.owner_ids()
+    return Desk(get_database(), get_inbox(), followups_owner() or (sorted(owners)[0] if owners else ""), owners)
+
+
+def _naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt and dt.tzinfo else dt
+
+
+@desk_router.get("/queue")
+async def desk_queue(user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return await d.queue(str(user.id))
+
+
+@desk_router.get("/overview")
+async def desk_overview(days: int = 7, user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.overview(str(user.id), max(1, min(days, 90))))
+
+
+@desk_router.get("/brief")
+async def desk_brief(user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
+    return await d.brief()
+
+
+@desk_router.get("/availability")
+async def desk_availability(user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return {"available": await d.available(str(user.id))}
+
+
+@desk_router.put("/availability")
+async def desk_set_availability(body: AvailableBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return await d.set_available(str(user.id), body.available)
+
+
+@desk_router.post("/reassign")
+async def desk_reassign(body: ReassignBody, user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.reassign(str(user.id), body.lead_ids, body.to))
+
+
+@desk_router.post("/{lead_id}/claim")
+async def desk_claim(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.claim(str(user.id), lead_id))
+
+
+@desk_router.post("/{lead_id}/outcome")
+async def desk_outcome(lead_id: str, body: OutcomeBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.outcome(str(user.id), lead_id, body.outcome, body.note, _naive_utc(body.visit_at)))
+
+
+@desk_router.post("/{lead_id}/pass")
+async def desk_pass(lead_id: str, body: Optional[NoteBody] = None, user: User = Depends(current_active_user),
+                    d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.hand_back(str(user.id), lead_id, (body or NoteBody()).note))
+
+
+@desk_router.post("/{lead_id}/send-materials")
+async def desk_send_materials(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.send_materials(str(user.id), lead_id))
+
+
+@desk_router.post("/{lead_id}/take-over")
+async def desk_take_over(lead_id: str, user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.take_over(str(user.id), lead_id))

@@ -105,6 +105,11 @@ def test_overview_counts_waiting_agents_health_and_controls(monkeypatch):
     monkeypatch.setenv("CALENDAR_ENABLED", "true")
     monkeypatch.setenv("META_PAGE_ID", "P1")
     monkeypatch.setenv("META_PAGE_ACCESS_TOKEN", "EAAB" + "x" * 30)
+    from app.modules.admin import watch
+
+    async def fetched(db, now):   # no network in tests: the robots.txt row is checked in test_health_rows_lead_spec
+        return {"key": "robots", "label": "robots.txt", "status": "ok", "text": "Loads", "fix": ""}
+    monkeypatch.setattr(watch, "_robots_row", fetched)
     c, db, svc = client(OWNER)
     asyncio.run(seed(db))
     asyncio.run(svc.create_agent("OWNER", "Rahul Sharma", "+919876543210", "Rahul, Baner"))
@@ -125,7 +130,9 @@ def test_overview_counts_waiting_agents_health_and_controls(monkeypatch):
     rows = {h["key"]: h for h in o["health"]}
     assert set(rows) == {"facebook", "instagram", "whatsapp", "messenger", "ai", "posting", "comments", "news", "indexnow", "google_index",
                          "neighbourhoods", "enrich", "freshness", "page_check", "google_search", "press", "area_pictures", "photo_scout",
-                         "system_watch", "from_above", "trackers", "disk"}
+                         "system_watch", "from_above", "trackers", "disk",
+                         # the lead response spec (6 Dec 2026); Google impressions shows only with Search Console connected
+                         "leads_overdue", "whatsapp_funds", "whatsapp_delivery", "robots", "memory"}
     assert rows["system_watch"]["status"] == "bad"   # no worker in a test: the watch never ran, and the screen says so
     assert rows["press"]["status"] == "warn" and "PRESS_AGENT" in rows["press"]["fix"]   # off by default
     assert rows["area_pictures"]["status"] == "warn" and "AREA_FROM_ABOVE" in rows["area_pictures"]["fix"]   # off by default

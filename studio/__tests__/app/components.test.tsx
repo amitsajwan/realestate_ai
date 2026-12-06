@@ -38,6 +38,16 @@ describe('JoinFlow', () => {
     expect(screen.getByRole('button', { name: /resend otp in 30s/i })).toBeDisabled()
   })
 
+  it('says plainly when WhatsApp could not send the code (6 Dec 2026: the screen said "sent" while every code failed)', async () => {
+    requestOtp.mockResolvedValue({ sent: false, mode: 'invite' })
+    render(<JoinFlow />)
+    fireEvent.change(screen.getByLabelText(/mobile number/i), { target: { value: '98765 43210' } })
+    fireEvent.click(screen.getByRole('button', { name: /send otp/i }))
+    expect(await screen.findByTestId('code-not-sent')).toHaveTextContent("We couldn't send your code on WhatsApp")
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(requestOtp).toHaveBeenCalledTimes(2))
+  })
+
   it('tells an agent without a code that joining is open and free, with no trial offer', () => {
     render(<JoinFlow />)
     const said = document.body.textContent ?? ''

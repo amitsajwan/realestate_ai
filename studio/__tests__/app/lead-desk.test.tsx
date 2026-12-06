@@ -1,0 +1,112 @@
+/** Act now, the in-app sounds and the Inbox's Expired tab (spec of 6 Dec 2026: a person answers every lead within 15 minutes). */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import React from 'react'
+import { pickSound, quietHours, soundFor, titleWith } from '@/lib/app/alertSound'
+import { isExpired } from '@/lib/app/inbox'
+import { leftText, leftTone, withText, type DeskRow } from '@/lib/app/leadDesk'
+
+const mockQueue = jest.fn()
+const mockClaim = jest.fn()
+const mockOutcome = jest.fn()
+const mockOverview = jest.fn()
+jest.mock('@/lib/app/leadDesk', () => ({
+  ...jest.requireActual('@/lib/app/leadDesk'),
+  deskApi: {
+    queue: () => mockQueue(),
+    overview: () => mockOverview(),
+    claim: (id: string) => mockClaim(id),
+    outcome: (...a: unknown[]) => mockOutcome(...a),
+    setAvailable: async (v: boolean) => ({ available: v }),
+  },
+}))
+jest.mock('@/lib/app/inbox', () => ({ ...jest.requireActual('@/lib/app/inbox'), inboxApi: { agents: async () => [] } }))
+
+// eslint-disable-next-line import/first
+import { ActNow } from '@/components/app/ActNow'
+
+const NOON_IST = new Date('2026-12-06T06:30:00Z')
+
+function row(over: Partial<DeskRow> = {}): DeskRow {
+  return {
+    lead_id: 'L1', name: 'Ganga Buyer', phone: '+918459149041', project: 'Ganga Pavitra', area: 'Wagholi', wants: 'A call back',
+    budget: 'Rs 60 L to Rs 80 L', bhk: 2, source: 'ChatGPT', signals: ['Replied to us on WhatsApp (8 messages)'], heat: 'hot',
+    kind: 'lead', started_at: null, minutes_left: 3, overdue: false, next_step: null, claimed_at: null, claimed_by: null, backlog: false,
+    holder: null, holder_id: 'AG', follow_up_due_at: null, whatsapp_url: 'https://wa.me/918459149041?text=Hi', tel: 'tel:+918459149041',
+    has_project: true, steps: [], ...over,
+  }
+}
+
+describe('the rules', () => {
+  it('sounds by kind: escalations are the loudest and cannot be muted; nothing in quiet hours', () => {
+    expect(soundFor('hot_lead')).toBe('hot')
+    expect(soundFor('whatsapp_reply')).toBe('reply')
+    expect(soundFor('lead_overdue')).toBe('escalation')
+    expect(soundFor('seo_week')).toBeNull()
+    expect(pickSound(['whatsapp_reply', 'hot_lead'], [], NOON_IST)).toBe('hot')
+    expect(pickSound(['hot_lead', 'lead_remind'], ['hot'], NOON_IST)).toBe('escalation')
+    expect(pickSound(['hot_lead'], ['hot'], NOON_IST)).toBeNull()
+    expect(quietHours(new Date('2026-12-06T16:00:00Z'))).toBe(true)    // 9:30 pm IST
+    expect(pickSound(['lead_overdue'], [], new Date('2026-12-06T16:00:00Z'))).toBeNull()
+  })
+
+  it('the tab title carries the unread count', () => {
+    expect(titleWith(3, 'Studio')).toBe('(3) Studio')
+    expect(titleWith(0, '(3) Studio')).toBe('Studio')
+  })
+
+  it('the countdown turns red under 5 minutes and says overdue past the limit', () => {
+    expect(leftText(12)).toBe('12 min left')
+    expect(leftText(-32)).toBe('Overdue 32 min')
+    expect(leftText(65)).toBe('1 h 5 min left')
+    expect([leftTone(3), leftTone(10), leftTone(40), leftTone(-1)]).toEqual(['red', 'amber', 'grey', 'red'])
+    expect(withText('https://wa.me/91?text=Hi', 'Visit at 10')).toBe('https://wa.me/91?text=Visit%20at%2010')
+  })
+
+  it('a "Needs you" over a week old with no reply is expired', () => {
+    const now = Date.parse('2026-12-06T06:00:00Z')
+    expect(isExpired({ needs_you: true, last_at: '2026-11-05T06:00:00Z' }, now)).toBe(true)
+    expect(isExpired({ needs_you: true, last_at: '2026-12-04T06:00:00Z' }, now)).toBe(false)
+    expect(isExpired({ needs_you: false, last_at: '2026-11-05T06:00:00Z' }, now)).toBe(false)
+  })
+})
+
+describe('Act now', () => {
+  beforeEach(() => {
+    mockQueue.mockReset()
+    mockClaim.mockReset().mockResolvedValue({ ok: true })
+    mockOutcome.mockReset().mockResolvedValue({ ok: true, next: '6 Dec, 1:00 pm', cold: false })
+    mockOverview.mockReset().mockResolvedValue({ strip: null, overdue: [], overdue_count: 0, untouched: 0, by_heat: {}, agents: [], days: 7, mode: 'on' })
+  })
+
+  it('shows the countdown and the one-tap buttons, and Claim claims', async () => {
+    mockQueue.mockResolvedValue({ items: [row()], follow_ups: [], available: true, owner: false, mode: 'on', in_hours: true })
+    render(<ActNow />)
+    expect(await screen.findByTestId('countdown')).toHaveTextContent('3 min left')
+    expect(screen.getByRole('link', { name: /Call/ })).toHaveAttribute('href', 'tel:+918459149041')
+    expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', expect.stringContaining('wa.me'))
+    expect(screen.getByRole('button', { name: 'Send price sheet' })).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Claim' })) })
+    expect(mockClaim).toHaveBeenCalledWith('L1')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Claimed'))
+  })
+
+  it('asks how the call went and saves a one-tap answer', async () => {
+    mockQueue.mockResolvedValue({ items: [row()], follow_ups: [], available: true, owner: false, mode: 'on', in_hours: true })
+    render(<ActNow />)
+    await screen.findByTestId('act-card')
+    fireEvent.click(screen.getByRole('button', { name: /Quick replies/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'How did the call go?' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'No answer' })) })
+    expect(mockOutcome).toHaveBeenCalledWith('L1', 'no_answer', '', undefined)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Next: 6 Dec, 1:00 pm'))
+  })
+
+  it('the owner sees the red overdue strip; shadow mode says nobody is alerted yet', async () => {
+    mockQueue.mockResolvedValue({ items: [row({ overdue: true, minutes_left: -32 })], follow_ups: [], available: true, owner: true, mode: 'shadow', in_hours: true })
+    mockOverview.mockResolvedValue({ strip: '1 lead overdue: 1 hot (32 min)', overdue: [], overdue_count: 1, untouched: 1, by_heat: {}, agents: [], days: 7, mode: 'shadow' })
+    render(<ActNow />)
+    expect(await screen.findByTestId('overdue-strip')).toHaveTextContent('1 lead overdue: 1 hot (32 min)')
+    expect(screen.getByTestId('countdown')).toHaveTextContent('Overdue 32 min')
+    expect(screen.getAllByText(/shadow mode/).length).toBeGreaterThan(0)
+  })
+})

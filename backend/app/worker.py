@@ -33,12 +33,12 @@ LoopTable = Dict[str, Callable[[], Awaitable[Any]]]
 ALL_LOOP_NAMES = (
     "engage", "newsroom", "calendar", "calendar_reels", "listing_reels", "marketing_runs", "project_enrich", "insights",
     "answer_gaps", "inbound_messages", "token_cleanup", "radar", "seo", "page_rebuild", "communities", "knowledge_index", "lead_followups",
-    "system_watch",
+    "lead_clock", "system_watch",
     "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "whatsapp_alerts",
     "listing_daily", "neighbourhood", "price_sheets",
 )   # render_dispatch is not among them: only the `dispatch` role starts it (it calls Cloud Run; development has none)
 ROLE_LOOPS = {
-    "conversations": ("engage", "answer_gaps", "inbound_messages", "lead_followups", "system_watch", "whatsapp_alerts"),
+    "conversations": ("engage", "answer_gaps", "inbound_messages", "lead_followups", "lead_clock", "system_watch", "whatsapp_alerts"),
     "newsroom": ("newsroom", "seo", "page_rebuild", "communities", "project_enrich", "radar", "insights", "calendar", "token_cleanup",
                  "knowledge_index", "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "listing_daily",
                  "neighbourhood", "price_sheets"),
@@ -59,6 +59,7 @@ def loops() -> LoopTable:
     from app.modules.calendar.runner import render_loop as calendar_reels_loop
     from app.modules.engage.runner import loop as engage_loop
     from app.modules.inbox.followups import loop as lead_followups_loop
+    from app.modules.inbox.clockloop import loop as lead_clock_loop
     from app.modules.insights.collector import loop as insights_loop
     from app.modules.knowledge.gaps import loop as gaps_loop
     from app.modules.knowledge.index import loop as knowledge_index_loop
@@ -84,7 +85,7 @@ def loops() -> LoopTable:
             "answer_gaps": gaps_loop, "inbound_messages": inbound_loop, "token_cleanup": token_cleanup_loop,
             "radar": radar_loop, "seo": seo_loop, "page_rebuild": page_rebuild_loop,
             "communities": communities_loop, "knowledge_index": knowledge_index_loop, "render_dispatch": dispatch_loop,
-            "lead_followups": lead_followups_loop, "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
+            "lead_followups": lead_followups_loop, "lead_clock": lead_clock_loop, "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
             "press": press_loop, "area_pictures": area_pictures_loop, "price_sheets": price_sheets_loop,
             "area_photo_scout": area_photo_scout_loop, "whatsapp_alerts": whatsapp_alerts_loop,
             "listing_daily": listing_daily_loop, "neighbourhood": neighbourhood_loop,
@@ -161,6 +162,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
     from app.modules.calendar.runner import PRERENDER_INTERVAL_S
     from app.modules.engage.config import load as engage_cfg
     from app.modules.inbox.followups import INTERVAL_S as LEAD_FOLLOWUPS_INTERVAL_S
+    from app.modules.inbox import clockloop as lead_clock
     from app.modules.insights.collector import INTERVAL_S as INSIGHTS_INTERVAL_S
     from app.modules.insights.collector import enabled as insights_on
     from app.modules.knowledge.gaps import INTERVAL_S as GAPS_INTERVAL_S
@@ -211,6 +213,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
         "render_dispatch": float(DISPATCH_EVERY_S),  # always on where the dispatch role runs
         "whatsapp_alerts": float(wa_alerts.INTERVAL_S) if wa_alerts.enabled() else None,  # WHATSAPP_ALERTS
         "listing_daily": float(listing_daily.INTERVAL_S) if listing_daily.per_day() > 0 else None,  # LISTING_DAILY_PICKS
+        "lead_clock": float(lead_clock.INTERVAL_S) if lead_clock.enabled() else None,  # LEAD_CLOCK=shadow (default) | on | off
         "lead_followups": float(LEAD_FOLLOWUPS_INTERVAL_S),  # always on (waiting alerts); LEAD_AUTO_FOLLOWUP adds the auto template
         "video_cleanup": float(VIDEO_CLEANUP_INTERVAL_S),  # always on (drawn reels older than 2 days)
         "geoip": float(GEOIP_INTERVAL_S) if geoip_on() else None,  # GEOIP_REFRESH (area/network files for the Live panel)

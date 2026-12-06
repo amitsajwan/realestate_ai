@@ -39,7 +39,10 @@ self.addEventListener('push', (event) => {
     icon: ICON,
     badge: ICON,
     tag: data.tag || undefined,
-    renotify: Boolean(data.tag),   // a newer alert about the same buyer replaces the old one and still rings
+    renotify: Boolean(data.tag) && !data.silent,   // a newer alert about the same buyer replaces the old one and still rings
+    silent: Boolean(data.silent),        // quiet hours (9 pm to 9 am): on the lock screen without a sound
+    requireInteraction: Boolean(data.urgent) && !data.silent,   // a hot lead or an escalation stays until tapped
+    vibrate: data.silent ? undefined : data.urgent ? [300, 120, 300, 120, 600] : [200],
     data: { url: studioUrl(data.url) },
   }))
 })

@@ -722,6 +722,33 @@ class InboxService:
         return {"passed_to": self._agent_name(prof), "lead_id": kept, "card": card, **sent, "rule_added": added,
                 "whatsapp_url": f"https://wa.me/{digits}?text={quote(card['text'])}" if digits else None}
 
+    async def take_back(self, owner_id: str, lead_id: str, by: str, why: str) -> dict:
+        """A lead the owner passed comes back to the owner, with every chat (the response clock's reassignment, an agent's Pass, the
+        owner's Take over; spec, 6 Dec 2026). The pass stays on record (`passed_back`), and `passed_*` is cleared so the lead reads as
+        the owner's again and can be passed anew. -> {lead_id, from_agent}."""
+        lead = await self.c("contacts").find_one({"_id": lead_id})
+        if not lead:
+            raise InboxError("Lead not found", 404)
+        holder = lead.get("agent_id")
+        if holder == owner_id:
+            raise InboxError("This lead is already yours", 409)
+        if lead.get("passed_by") != owner_id:
+            raise InboxError("Only a lead you passed can come back to you", 409)
+        now = self.now()
+        back = {"from": holder, "at": now, "by": by, "why": why[:200]}
+        for d in await self.c("whatsapp_conversations").find({"lead_id": lead_id}).to_list(20):
+            await self.c("whatsapp_conversations").update_one({"_id": d["_id"]}, {"$set": {"agent_id": owner_id, "routed_by": "owner_take_back"},
+                                                                                 "$unset": {"passed_to": "", "passed_at": "", "passed_by": ""}})
+        for d in await self.c("dm_conversations").find({"lead_id": lead_id}).to_list(20):
+            await self.c("dm_conversations").update_one({"_id": d["_id"]}, {"$set": {"agent_id": owner_id, "routed_by": "owner_take_back"},
+                                                                           "$unset": {"passed_to": "", "passed_at": "", "passed_by": ""}})
+        for d in await self.c("chat_sessions").find({"lead_id": lead_id}).to_list(20):
+            await self.c("chat_sessions").update_one({"_id": d["_id"]}, {"$unset": {"passed_to": "", "passed_at": "", "passed_by": ""}})
+        await self.c("contacts").update_one({"_id": lead_id}, {"$set": {"agent_id": owner_id, "last_activity_at": now},
+                                                              "$unset": {"passed_to": "", "passed_at": "", "passed_by": ""},
+                                                              "$push": {"passed_back": back}})
+        return {"lead_id": lead_id, "from_agent": holder}
+
     async def tell_agent_of_lead(self, lead: dict) -> dict:
         """A buyer who enquired on an agent's own site: the agent gets the card as the site-enquiry template from our number, which
         names their business; while Meta has not approved that one, the pass template goes instead so no enquiry waits.

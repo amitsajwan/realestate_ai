@@ -43,6 +43,12 @@ TITLES = {
     "comment_needs_you": "A comment needs your answer",
     "buyer_passed": "A buyer was passed to you",
     "lead_waiting": "A lead is waiting",
+    "hot_lead": "Hot lead: call now",                              # inbox/desk.py, the response clock
+    "lead_remind": "Reminder: a buyer is waiting for your call",
+    "lead_overdue": "Overdue: nobody has called a buyer",
+    "lead_reassigned": "A lead was moved: nobody called",
+    "lead_handed_back": "An agent passed a lead back",
+    "visit_tomorrow": "Site visit tomorrow",
     "buyer_waiting": "A buyer is waiting for a person",            # inbox/waiting.py
     "buyer_waiting_escalated": "A buyer has waited over 2 hours",
     "buyers_waiting_daily": "Buyers waiting for a person",
@@ -94,6 +100,11 @@ def open_url(ref: Optional[dict]) -> str:
     return "/studio"
 
 
+# the loud ones: they stay on the lock screen until tapped and vibrate longer (studio/public/studio/sw.js)
+URGENT = frozenset({"hot_lead", "lead_remind", "lead_overdue", "lead_reassigned", "buyer_waiting_escalated", "lead_checkin_not_reached",
+                    "callback_unassigned", "system_alert"})
+
+
 def message(kind: str, summary: str, ref: Optional[dict]) -> dict:
     """The JSON the phone's service worker shows (studio/public/studio/sw.js). `tag` groups alerts about the same person, so a
     second alert replaces the first instead of stacking."""
@@ -102,7 +113,9 @@ def message(kind: str, summary: str, ref: Optional[dict]) -> dict:
         body = body[:MAX_BODY - 1].rstrip() + "…"
     ref = ref or {}
     tag = ref.get("lead_id") or ref.get("conversation_id") or kind
-    return {"title": TITLES.get(kind, "Studio"), "body": body, "url": open_url(ref), "tag": f"{kind}:{tag}"}
+    return {"title": TITLES.get(kind, "Studio"), "body": body, "url": open_url(ref), "tag": f"{kind}:{tag}", "kind": kind,
+            # quiet hours (9 pm to 9 am IST): shown without a sound (inbox/desk.py sets it)
+            "silent": bool(ref.get("silent")), "urgent": kind in URGENT}
 
 
 async def save(db, agent_id: str, subscription: dict, user_agent: str, now: datetime) -> None:

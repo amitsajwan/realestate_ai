@@ -113,6 +113,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     from app.services.token_cleanup_service import loop as token_cleanup_loop
     from app.modules.reels.render_job import dispatch_loop
     from app.modules.inbox.followups import loop as lead_followups_loop
+    from app.modules.inbox.clockloop import loop as lead_clock_loop
     from app.modules.admin.video_cleanup import loop as video_cleanup_loop
     from app.modules.tracking.jobs import loop as geoip_loop
     from app.modules.press import loop as press_loop
@@ -132,6 +133,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
                               "token_cleanup": token_cleanup_loop, "radar": radar_loop,
                               "seo": seo_loop, "page_rebuild": page_rebuild_loop, "communities": communities_loop,
                               "knowledge_index": knowledge_index_loop, "lead_followups": lead_followups_loop,
+                              "lead_clock": lead_clock_loop,
                               "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
                               "press": press_loop, "area_pictures": area_pictures_loop,
                               "area_photo_scout": area_photo_scout_loop, "whatsapp_alerts": whatsapp_alerts_loop,
@@ -144,8 +146,8 @@ def test_worker_roles_partition_every_loop_once():
     assigned = [name for role, names in worker.ROLE_LOOPS.items() if role != "dispatch" for name in names]
     assert sorted(assigned) == sorted(worker.ALL_LOOP_NAMES)
     assert len(assigned) == len(set(assigned))
-    assert worker.requested_loop_names("conversations") == ("engage", "answer_gaps", "inbound_messages", "lead_followups", "system_watch",
-                                                                "whatsapp_alerts")
+    assert worker.requested_loop_names("conversations") == ("engage", "answer_gaps", "inbound_messages", "lead_followups", "lead_clock",
+                                                                "system_watch", "whatsapp_alerts")
     assert worker.requested_loop_names("dispatch") == ("render_dispatch",)
     assert "render_dispatch" not in worker.ALL_LOOP_NAMES
 
