@@ -75,6 +75,33 @@ def _ist(at: Optional[datetime]) -> str:
     return ck.ist_text(at)
 
 
+def why_here(lead: dict, clock: Optional[dict], source: str, claimed_by: Optional[str] = None) -> str:
+    """One line on why the lead is on Act now (owner 2026-12-06: "it says act, but not what, who was the lead, what was going
+    on"): they told us nobody called, or they enquired and nobody has called yet, or a call is due again after an outcome."""
+    c = clock or {}
+    if c.get("kind") == "checkin":
+        return f"Told us on WhatsApp that nobody had called them ({_ist(c.get('started_at'))})"
+    if c and not c.get("responded_at") and not c.get("closed_at"):
+        where = f"from {source}, " if source and source != "Not known" else ""
+        waiting = f"{claimed_by} claimed it but has not called" if claimed_by else "nobody has called yet"
+        return f"Enquired {where}{_ist(lead.get('created_at') or c.get('started_at'))}; {waiting}"
+    last = next((x for x in reversed(c.get("steps") or []) if x.get("step") == "outcome"), None)
+    calls = [x for x in lead.get("calls") or [] if isinstance(x, dict)]
+    said = OUTCOMES.get((last or {}).get("outcome") or (calls[-1].get("outcome") if calls else ""), "")
+    due = _ist(lead.get("follow_up_due_at"))
+    return "Call again" + (f" ({due})" if due else "") + (f": last call was \"{said.lower()}\"" if said else "")
+
+
+def buyer_words(lead: dict) -> Optional[str]:
+    """What the buyer last wrote to us in their own words (the lead's `last_message` from a chat), not our form's label ("About
+    7 Avenue (MahaRERA ...)") or a message WhatsApp could not show ("[unsupported]")."""
+    text = str(lead.get("last_message") or "")
+    if not text.startswith("WhatsApp:"):
+        return None
+    text = text.removeprefix("WhatsApp:").strip()
+    return text[:200] if text and not text.startswith("[") else None
+
+
 def _step(step: str, at: datetime, **extra) -> dict:
     return {"step": step, "at": at, **{k: v for k, v in extra.items() if v is not None}}
 
@@ -611,6 +638,8 @@ class Desk:
             "project": (project or {}).get("name"), "area": (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60] or None,
             "wants": ask["want"] or (self._about(lead) or None), "budget": budget, "bhk": req.get("bhk"),
             "source": handover.source_text(lead), "signals": boardmod.signals(lead, convs, act)[:3],
+            "why": why_here(lead, clock, handover.source_text(lead), names.get((clock or {}).get("claimed_by") or "")),
+            "said": buyer_words(lead) if mine or viewer in self.owners else None, "project_url": (project or {}).get("url"),
             "heat": (clock or {}).get("heat") or ck.heat_of(lead, now, convs), "kind": (clock or {}).get("kind"),
             "started_at": (clock or {}).get("started_at"), "assigned_at": (clock or {}).get("assigned_at"),
             "minutes_left": round(left) if left is not None else None, "overdue": left is not None and left < 0,

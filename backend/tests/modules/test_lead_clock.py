@@ -277,3 +277,33 @@ async def test_steps_due_together_send_one_alert_naming_the_projects_asked():
     await desk.sync()                                   # hot now, every hot step long due: one alert
     assert [k for _, k, _, _ in told.rows] == ["lead_reassigned"]
     assert "price sheets for Rohan Yuva Bldg B C, The Element Wagholi, Tranquil Wagholi" in told.rows[0][2]
+
+
+# ---- what a card says (owner 2026-12-06: "it says act, but not what, who was the lead, what was going on") ------------------------
+async def test_a_card_says_why_the_lead_waits_what_they_wrote_and_links_the_project_page():
+    db, desk, told, clock = await make(lead(last_message="WhatsApp: Over budget", source="google"))
+
+    async def ganga(lead):
+        return {"name": "Ganga Pavitra", "area": "Wagholi", "url": "https://avasetu.in/pune/wagholi/ganga-pavitra-wagholi"}
+    desk.inbox.project_of = ganga
+    await desk.sync()
+    row = (await desk.queue(OWNER))["items"][0]
+    assert row["why"] == "Enquired from Google search, 6 Dec, 11:00 am; nobody has called yet"
+    assert row["said"] == "Over budget"
+    assert row["project_url"] == "https://avasetu.in/pune/wagholi/ganga-pavitra-wagholi"
+
+
+def test_why_a_lead_waits_reads_as_a_check_in_a_claim_or_a_call_due_again():
+    at = NOW - timedelta(days=1)
+    assert deskmod.why_here(lead(), {"kind": "checkin", "started_at": at}, "WhatsApp") == \
+        "Told us on WhatsApp that nobody had called them (5 Dec, 11:00 am)"
+    assert deskmod.why_here(lead(), {"kind": "lead", "started_at": at}, "Not known", "House Deal") == \
+        "Enquired 6 Dec, 11:00 am; House Deal claimed it but has not called"
+    done = {"kind": "lead", "responded_at": at, "steps": [{"step": "outcome", "at": at, "outcome": "no_answer"}]}
+    assert deskmod.why_here(lead(follow_up_due_at=NOW), done, "Google") == 'Call again (6 Dec, 11:00 am): last call was "no answer"'
+
+
+def test_the_buyers_words_are_their_chat_message_not_our_form_label_or_an_unreadable_one():
+    assert deskmod.buyer_words(lead(last_message="WhatsApp: I am keen to know the layout")) == "I am keen to know the layout"
+    assert deskmod.buyer_words(lead(last_message="About 7 Avenue (MahaRERA PR1260002500123)")) is None
+    assert deskmod.buyer_words(lead(last_message="WhatsApp: [unsupported]")) is None

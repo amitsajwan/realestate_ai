@@ -29,6 +29,7 @@ function ThreadRow({ t, on }: { t: InboxThread; on?: boolean }) {
           {t.passed === 'in' && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Passed to you</span>}
           {t.opted_out && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Said STOP</span>}
         </div>
+        {t.project && <p className="truncate text-sm font-semibold text-gray-900" data-testid="inbox-project">{t.project.name}</p>}
         {t.summary && <p className="text-sm text-gray-700">{t.summary}</p>}
         <p className="line-clamp-2 text-sm text-gray-600"><span className="font-semibold">{t.last_from ? `${FROM[t.last_from]}: ` : ''}</span>{t.last_text}</p>
       </Link>

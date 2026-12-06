@@ -24,6 +24,12 @@ export interface DeskRow {
   bhk: number | null
   source: string
   signals: string[]
+  /** Why it waits, in one line: enquired and nobody called, said nobody called, or a call due again. */
+  why: string
+  /** What the buyer last wrote in a chat, in their words; null when they wrote nothing we can show. */
+  said: string | null
+  /** The project's page on the site. */
+  project_url: string | null
   heat: Heat
   kind: 'lead' | 'checkin' | null
   started_at: string | null

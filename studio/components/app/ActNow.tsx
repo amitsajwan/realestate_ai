@@ -140,7 +140,10 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
             {row.kind === 'checkin' && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Said nobody called</span>}
             {row.claimed_by && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Claimed by {row.claimed_by}</span>}
           </div>
-          <p className="mt-1 truncate text-base font-bold text-gray-900">{row.name || 'A buyer'}{row.project ? ` · ${row.project}` : ''}</p>
+          <Link href={`/studio/leads/${encodeURIComponent(row.lead_id)}`} className="mt-1 block truncate text-base font-bold text-gray-900 underline decoration-gray-300 underline-offset-4">
+            {row.name || 'A buyer'}{row.project ? ` · ${row.project}` : ''}
+          </Link>
+          {row.why && <p className="text-sm font-semibold text-gray-800" data-testid="act-why">{row.why}</p>}
           <p className="text-sm text-gray-700">{[row.area, row.wants, row.budget].filter(Boolean).join(' · ')}</p>
           <p className="text-xs text-gray-500">From {row.source}{owner && row.holder ? ` · with ${row.holder}` : ''}</p>
         </div>
@@ -148,7 +151,18 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <span className={`shrink-0 text-right text-sm font-bold tabular-nums ${TONE[tone]}`} data-testid="countdown">{leftText(row.minutes_left)}</span>
         )}
       </div>
+      {row.said && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="act-said">They wrote: &ldquo;{row.said}&rdquo;</p>}
       {row.signals.length > 0 && <p className="text-xs text-gray-600">{row.signals.join(' · ')}</p>}
+      <div className="flex flex-wrap gap-x-4 text-sm font-semibold">
+        <Link href={`/studio/leads/${encodeURIComponent(row.lead_id)}`} className="inline-flex min-h-[44px] items-center text-blue-700 underline">
+          Open lead: chats, visits, calls
+        </Link>
+        {row.project_url && (
+          <a href={row.project_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-blue-700 underline">
+            Project page ↗
+          </a>
+        )}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         {(row.phone_locked || (!row.claimed_at && mine)) && (
           <Btn variant={row.phone_locked ? 'primary' : 'secondary'} disabled={!!busy}

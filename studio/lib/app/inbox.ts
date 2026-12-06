@@ -31,6 +31,8 @@ export interface InboxThread {
   follow_up_sent_at?: string | null
   /** out = you passed this buyer to an agent; in = the owner passed this buyer to you. */
   passed: 'out' | 'in' | null
+  /** The project this conversation is about: the page a website chat was on, else its lead's project. */
+  project?: { name: string; url: string } | null
   passed_at: string | null
   /** Comments: the post they commented on, and why it needs you. */
   post_url?: string | null

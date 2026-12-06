@@ -94,6 +94,12 @@ export default function InboxThreadPage() {
         {doc.phone && <span className="text-gray-600">{doc.phone}</span>}
         {doc.lead_id && <Link href={`/studio/leads/${encodeURIComponent(doc.lead_id)}`} className="font-semibold text-blue-700 underline">Open lead</Link>}
       </div>
+      {doc.project && (
+        <p className="text-sm text-gray-800" data-testid="thread-project">
+          About{' '}
+          <a href={doc.project.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">{doc.project.name} ↗</a>
+        </p>
+      )}
       {doc.summary && <p className="text-sm text-gray-700">Wants: {doc.summary}</p>}
       {doc.post_url && (
         <a href={doc.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center font-semibold text-blue-700 underline">

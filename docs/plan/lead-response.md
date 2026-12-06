@@ -68,7 +68,13 @@ Read the shadow steps for 3 days (Studio > Act now, each card's timeline) and tu
 `/studio/act` (`studio/components/app/ActNow.tsx`), on the phone bar for everyone (it took Listings' place for agents and Content's
 for the owner; both are first under More). Phone alerts open it.
 - Leads with a clock running, least time left first, a red countdown under 5 minutes; then "Call again today" (follow-ups due).
-- Each card: project and area, what they want, budget, source, signals; Claim, Call (dialler), WhatsApp (ready message "Hi, this
+- Each card (owner 2026-12-06: "it says act, but not what, who was the lead, what was going on") says first why it waits, in one
+  line (`desk.why_here`: "Enquired from Google search, 3 Nov, 9:37 am; nobody has called yet", "Told us on WhatsApp that nobody
+  had called them (30 Nov, ...)", "Call again (...): last call was "no answer""), then what the buyer last wrote in a chat
+  ("They wrote: "Over budget"", `desk.buyer_words`, only to the owner and the lead's holder); the name opens the lead page
+  (chats, visits, calls) and "Project page" opens the project on the site. Studio's messages name each conversation's project
+  too (`inbox.service._with_projects`: the page a website chat was on, else its lead's project; linked in the open conversation).
+- Each card also: project and area, what they want, budget, source, signals; Claim, Call (dialler), WhatsApp (ready message "Hi, this
   is {agent} from Avasetu about {project}. Is now a good time for a 2-minute call?"), Send price sheet (the page's floor plans and
   brochure into their open WhatsApp chat).
 - Back from the dialler, "How did it go?": Spoke, interested · Visit booked (asks the date) · No answer · Spoke, not interested ·

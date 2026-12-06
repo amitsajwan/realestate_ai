@@ -32,7 +32,8 @@ function row(over: Partial<DeskRow> = {}): DeskRow {
     budget: 'Rs 60 L to Rs 80 L', bhk: 2, source: 'ChatGPT', signals: ['Replied to us on WhatsApp (8 messages)'], heat: 'hot',
     kind: 'lead', started_at: null, minutes_left: 3, overdue: false, next_step: null, claimed_at: null, claimed_by: null, backlog: false,
     holder: null, holder_id: 'AG', follow_up_due_at: null, whatsapp_url: 'https://wa.me/918459149041?text=Hi', tel: 'tel:+918459149041',
-    has_project: true, steps: [], ...over,
+    has_project: true, steps: [], why: 'Enquired from Google search, 6 Dec, 11:00 am; nobody has called yet', said: 'Over budget',
+    project_url: 'https://avasetu.in/pune/wagholi/ganga-pavitra-wagholi', ...over,
   }
 }
 
@@ -88,6 +89,24 @@ describe('Act now', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Claim' })) })
     expect(mockClaim).toHaveBeenCalledWith('L1')
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Claimed'))
+  })
+
+  it('says why the lead waits and what they wrote, and opens the lead and the project page', async () => {
+    mockQueue.mockResolvedValue({ items: [row()], follow_ups: [], available: true, owner: true, mode: 'on', in_hours: true })
+    render(<ActNow />)
+    expect(await screen.findByTestId('act-why')).toHaveTextContent('Enquired from Google search, 6 Dec, 11:00 am; nobody has called yet')
+    expect(screen.getByTestId('act-said')).toHaveTextContent('They wrote: “Over budget”')
+    expect(screen.getByRole('link', { name: /Open lead/ })).toHaveAttribute('href', '/studio/leads/L1')
+    expect(screen.getByRole('link', { name: 'Ganga Buyer · Ganga Pavitra' })).toHaveAttribute('href', '/studio/leads/L1')
+    expect(screen.getByRole('link', { name: /Project page/ })).toHaveAttribute('href', 'https://avasetu.in/pune/wagholi/ganga-pavitra-wagholi')
+  })
+
+  it('a card without the buyers words or a project page leaves those lines out', async () => {
+    mockQueue.mockResolvedValue({ items: [row({ said: null, project_url: null })], follow_ups: [], available: true, owner: true, mode: 'on', in_hours: true })
+    render(<ActNow />)
+    await screen.findByTestId('act-card')
+    expect(screen.queryByTestId('act-said')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Project page/ })).toBeNull()
   })
 
   it('asks how the call went and saves a one-tap answer', async () => {

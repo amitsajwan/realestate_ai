@@ -1368,6 +1368,23 @@ async def chat_brief(db, slug: str) -> Optional[dict]:
             "paragraph": paragraph(doc, project_scope(doc, group) if group else None)}
 
 
+async def page_links(db, slugs: List[str]) -> Dict[str, dict]:
+    """{slug: {name, url}} for the project pages these addresses name (a renamed page's old address too), in one read: Studio's
+    message list names each conversation's project (owner 2026-12-06: "messages don't have the link of projects")."""
+    want = list(dict.fromkeys(s for s in slugs if s))
+    if not want:
+        return {}
+    out: Dict[str, dict] = {}
+    async for doc in Store(db).projects.find({"$or": [{"page_slug": {"$in": want}}, {"old_slugs": {"$in": want}}]}):
+        if not in_register(doc) or not doc.get("page_slug"):
+            continue
+        link = {"name": names(doc)[0], "url": brand.site() + paths.project_path(doc)}
+        for s in [doc["page_slug"], *(doc.get("old_slugs") or [])]:
+            if s in want:
+                out.setdefault(s, link)
+    return out
+
+
 async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optional[dict]:
     """The page for a slug. A tower's slug gets its project's primary page, whose own slug the frontend redirects to (301).
     `now` is for the prices' freshness (tests); the clock otherwise."""

@@ -84,6 +84,16 @@ PROJECT_WANT = {"A site visit": "a site visit", "Floor plans": "the floor plans"
 ASKED_WANT = "a shortlist of homes"
 
 
+def lead_slug(lead: Optional[dict]) -> Optional[str]:
+    """The project page a lead is about: the page the form was on, else the project they asked about on WhatsApp
+    (`project_slug`, whatsapp/adapters.upsert_lead), else the page they landed on (either address, core/paths.py)."""
+    if not lead:
+        return None
+    ft = lead.get("first_touch") or {}
+    return (paths.project_slug((ft.get("enquiry_page") or "").split("?")[0]) or lead.get("project_slug")
+            or paths.project_slug((ft.get("landing") or "").split("?")[0]))
+
+
 class InboxError(Exception):
     def __init__(self, message: str, status_code: int = 400):
         super().__init__(message)
@@ -145,7 +155,20 @@ class InboxService:
                 out.append(self._row("web", d, "website", (d.get("data") or {}).get("name"), "", "buyer", viewer=agent_id))
         out += self._comment_rows(await self._comments(agent_id))
         out.sort(key=lambda r: r["last_at"] or "", reverse=True)
-        return out[:MAX_THREADS]
+        out = out[:MAX_THREADS]
+        await self._with_projects(out)
+        return out
+
+    async def _with_projects(self, rows: List[dict]) -> None:
+        """Each conversation's project page as {name, url}, or None: the page a website chat was on, else its lead's project
+        (lead_slug). One read of the leads and one of the pages for the whole list (owner 2026-12-06: "messages don't have the
+        link of projects ... I never understand what it is about")."""
+        ids = [r["lead_id"] for r in rows if r.get("lead_id") and not r.get("_page")]
+        leads = {d["_id"]: d async for d in self.c("contacts").find({"_id": {"$in": ids}}, {"first_touch": 1, "project_slug": 1})} if ids else {}
+        slugs = [r.pop("_page", None) or lead_slug(leads.get(r.get("lead_id"))) for r in rows]
+        links = await project_pages.page_links(self.db, [s for s in slugs if s])
+        for r, s in zip(rows, slugs):
+            r["project"] = links.get(s) if s else None
 
     # ---- comments on our posts ------------------------------------------------------------------------------------
     async def _comments(self, agent_id: str, key: Optional[str] = None) -> List[dict]:
@@ -232,7 +255,8 @@ class InboxService:
                 "passed": passed, "passed_at": _iso(d.get("passed_at")) if passed else None,
                 "lead_id": d.get("lead_id"), "lead_saved": bool(d.get("lead_id") or d.get("lead_created")),
                 "window_open": window, "opted_out": opted_out, "can_reply": kind == "wa" and window and not opted_out,
-                "summary": self._summary(data), "messages": len(msgs), "follow_up_sent_at": _iso(d.get("template_sent_at"))}
+                "summary": self._summary(data), "messages": len(msgs), "follow_up_sent_at": _iso(d.get("template_sent_at")),
+                "_page": paths.project_slug(str(d.get("page_path") or data.get("page_path") or "").split("?")[0]) if kind == "web" else None}
 
     @staticmethod
     def _summary(data: dict) -> str:
@@ -310,6 +334,7 @@ class InboxService:
         other = doc.get("passed_to") if head["passed"] == "out" else None
         prof = await self.c("agent_public_profiles").find_one({"agent_id": other}) if other else None
         head["passed_to_name"] = self._agent_name(prof) if prof else None
+        await self._with_projects([head])
         return {**head, "thread": msgs, "bot_paused_until": _iso(doc.get("human_until")) if (doc.get("human_until") or datetime.min) > self.now() else None}
 
     # ---- a person replies (WhatsApp) --------------------------------------------------------------------------------
@@ -548,9 +573,7 @@ class InboxService:
     async def project_of(self, lead: dict) -> Optional[dict]:
         """The project page they enquired on (name, area, MahaRERA number): the page the form was on, else the project page they
         asked about on WhatsApp (`project_slug`, whatsapp/adapters.upsert_lead), else the page they landed on; one record is read."""
-        ft = lead.get("first_touch") or {}
-        slug = (paths.project_slug((ft.get("enquiry_page") or "").split("?")[0]) or lead.get("project_slug")
-                or paths.project_slug((ft.get("landing") or "").split("?")[0]))   # either address (core/paths.py)
+        slug = lead_slug(lead)
         return await project_pages.chat_brief(self.db, slug) if slug else None
 
     async def handover_for(self, owner_id: str, lead_id: str) -> dict:

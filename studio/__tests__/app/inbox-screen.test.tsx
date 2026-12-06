@@ -35,6 +35,17 @@ describe('Inbox', () => {
     expect(screen.getAllByTestId('inbox-row')).toHaveLength(1)
   })
 
+  it('each conversation names its project, and the open one links its page', async () => {
+    const project = { name: '7 Avenue', url: 'https://avasetu.in/pune/wagholi/7-avenue-wagholi' }
+    threads.mockResolvedValue([{ ...row('a', true), project }, row('b', true)])
+    render(<InboxPage />)
+    expect(await screen.findByTestId('inbox-project')).toHaveTextContent('7 Avenue')
+    expect(screen.getAllByTestId('inbox-project')).toHaveLength(1)
+    thread.mockResolvedValue({ ...row('t1', true), project, thread: [], bot_paused_until: null, passed_to_name: null })
+    render(<InboxThreadPage />)
+    expect(await screen.findByRole('link', { name: '7 Avenue ↗' })).toHaveAttribute('href', project.url)
+  })
+
   it('opens on All when nobody waits', async () => {
     threads.mockResolvedValue([row('b', false)])
     render(<InboxPage />)
