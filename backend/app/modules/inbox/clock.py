@@ -20,6 +20,7 @@ The ladder counts WORKING minutes, 9 am to 9 pm IST every day; outside them the 
   cold           1 hour             4 hours           the next working morning
 A buyer's reply in an open chat has its own clock in inbox/waiting.py (agent at once, reminder at 10 minutes here, owner at 30).
 """
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import median
@@ -137,10 +138,51 @@ def minutes_text(minutes: float) -> str:
 
 
 # ---- what starts a clock ----------------------------------------------------------------------------------------------------------
-def heat_of(lead: dict, now: datetime) -> str:
-    """hot | warm | cold for a new lead: hot when they asked for a call back or a site visit or scored hot (several enquiries, a
-    WhatsApp tap and return visits); cold when all they asked for is floor plans, a price sheet or a brochure; else warm."""
+# The project page's WhatsApp ask, "(page <slug>)" with the site's tags after it (", alt", ", src google", ", v <visitor>"): each one
+# is an enquiry about that project, as the website form is (6 Dec 2026: Sagar asked for three Wagholi projects' price sheets in 11
+# minutes on WhatsApp and the lead read "Cold 10", while a website buyer with three enquiries read hot).
+PAGE_TAG = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})(?:,[^)]*)?\)", re.I)
+HOT_PROJECTS = 2
+
+
+def whatsapp_asks(convs: Iterable[dict]) -> List[str]:
+    """The projects they asked about from a project page's WhatsApp button, oldest first."""
+    out: List[str] = []
+    for c in convs:
+        for m in c["doc"].get("messages") or []:
+            if m.get("role") in ("user", "in"):
+                out += [x.lower() for x in PAGE_TAG.findall(m.get("text") or "")]
+    return list(dict.fromkeys(out))
+
+
+def asked_projects(lead: dict, convs: Iterable[dict] = ()) -> List[str]:
+    """The projects the buyer asked about, oldest first: their WhatsApp page asks and the project page of their enquiry."""
+    out = whatsapp_asks(convs)
+    out += [str(x).lower() for x in lead.get("asked_projects") or []]
+    if lead.get("project_slug"):
+        out.append(str(lead["project_slug"]).lower())
+    return list(dict.fromkeys(out))
+
+
+def open_promise(convs: Iterable[dict]) -> bool:
+    """The bot told them "our team will send ... shortly" (whatsapp/materials.py) and no person has written since."""
+    for c in convs:
+        p = c["doc"].get("promise") or {}
+        at = p.get("at")
+        if isinstance(at, datetime) and not any(_person(m) and isinstance(m.get("ts"), datetime) and m["ts"] >= at
+                                                 for m in c["doc"].get("messages") or []):
+            return True
+    return False
+
+
+def heat_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> str:
+    """hot | warm | cold for a new lead: hot when they asked for a call back or a site visit, asked about 2 or more projects (on
+    the website or WhatsApp), or scored hot; cold only when all they asked for is one project's floor plans, price sheet or
+    brochure and nothing is promised to them; else warm. An open promise from the bot is never cold: a person owes them."""
+    convs = list(convs)
     if lead.get("checkin_answer") == "not_reached":
+        return "hot"
+    if len(asked_projects(lead, convs)) >= HOT_PROJECTS:
         return "hot"
     want = handover.ask_of(lead.get("message"))["want"]
     if want in WANT_HOT or (lead.get("visit_request") or {}).get("asked_at"):
@@ -149,18 +191,18 @@ def heat_of(lead: dict, now: datetime) -> str:
     temp = scoring.temperature(scoring.score(lead.get("score_base", 0), last, now, (lead.get("requirement") or {}).get("timeline")))
     if temp == "hot":
         return "hot"
-    if want == "Floor plans" or kind_of(lead.get("last_message") or lead.get("message")) in COLD_KINDS:
+    if (want == "Floor plans" or kind_of(lead.get("last_message") or lead.get("message")) in COLD_KINDS) and not open_promise(convs):
         return "cold"
     return "warm"
 
 
-def start_of(lead: dict, now: datetime) -> Optional[dict]:
+def start_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> Optional[dict]:
     """The latest thing that started this lead's clock: {kind: lead | checkin, at, heat}; None for a closed lead."""
     if lead.get("stage") in ("won", "lost") or lead.get("not_a_lead"):
         return None
     starts = []
     if isinstance(lead.get("created_at"), datetime):
-        starts.append({"kind": "lead", "at": lead["created_at"], "heat": heat_of(lead, now)})
+        starts.append({"kind": "lead", "at": lead["created_at"], "heat": heat_of(lead, now, convs)})
     if lead.get("checkin_answer") == "not_reached" and isinstance(lead.get("checkin_answered_at"), datetime):
         starts.append({"kind": "checkin", "at": lead["checkin_answered_at"], "heat": "hot"})
     return max(starts, key=lambda s: s["at"]) if starts else None

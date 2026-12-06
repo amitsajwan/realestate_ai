@@ -47,3 +47,23 @@ def phone_hidden(lead: dict, viewer: str) -> bool:
     """Whether `viewer` may not see this lead's number yet: it is locked for them (passed to them, not claimed)."""
     lock = lead.get("phone_locked") or {}
     return bool(lock) and lock.get("for") == viewer
+
+
+ASK_POINTS = 25         # scoring.POINTS["inquiry"]: a project asked about on WhatsApp is an enquiry, as the website form is
+FIRST_ASK_POINTS = 15   # a WhatsApp lead starts at 10 for writing to us: its first project brings it to 25, like one form enquiry
+
+
+async def credit_asks(db, lead_id: str, slugs: list) -> int:
+    """Count projects the buyer asked about on WhatsApp ("price sheet for X") as enquiries in the lead's score, each once (6 Dec
+    2026: three projects asked in 11 minutes scored "Cold 10"). -> points added."""
+    lead = await db.get_collection("contacts").find_one({"_id": lead_id}, {"asked_projects": 1})
+    if not lead:
+        return 0
+    had = [str(x) for x in lead.get("asked_projects") or []]
+    new = [s for s in dict.fromkeys(slugs) if s and s not in had]
+    if not new:
+        return 0
+    points = sum(FIRST_ASK_POINTS if not had and i == 0 else ASK_POINTS for i, _ in enumerate(new))
+    await db.get_collection("contacts").update_one({"_id": lead_id}, {"$set": {"asked_projects": (had + new)[-20:]},
+                                                                     "$inc": {"score_base": points}})
+    return points

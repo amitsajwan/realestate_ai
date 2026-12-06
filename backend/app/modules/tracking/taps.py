@@ -41,3 +41,29 @@ async def link_whatsapp_tap(db, agent_id: str, contact_id: str, slug: str, at: d
     await events.update_many({"agent_id": agent_id, "anon_id": anon, "contact_id": None}, {"$set": {"contact_id": contact_id}})
     await db.get_collection("contacts").update_one({"_id": contact_id}, {"$addToSet": {"anon_ids": anon}})
     return anon
+
+
+VISITOR_WINDOW = timedelta(days=3)
+
+
+async def link_visitor(db, contact_id: str, prefix: str, at: datetime) -> Optional[str]:
+    """Join the browser whose visitor id starts with `prefix` (the site puts its first 12 characters in the WhatsApp message,
+    "... v 3f9a0c11b2d4)") to the lead: its page views count for the lead, on the board and in Visits (6 Dec 2026: a buyer who
+    asked about three projects from their pages showed 0 pages read). Only a browser seen in the last few days, and only one.
+    -> its anon id, or None."""
+    prefix = "".join(ch for ch in (prefix or "").lower() if ch in "0123456789abcdef")
+    if len(prefix) < 8:
+        return None
+    events = db.get_collection("events")
+    seen = await events.find({"anon_id": {"$regex": f"^{prefix}"}, "ts": {"$gte": at - VISITOR_WINDOW}},
+                             {"anon_id": 1, "agent_id": 1, "robot": 1, "staff": 1}).to_list(500)
+    anons = {e["anon_id"] for e in seen if e.get("anon_id") and not e.get("robot") and not e.get("staff")}
+    if len(anons) != 1:
+        return None
+    anon = anons.pop()
+    other = await db.get_collection("contacts").find_one({"anon_ids": anon, "_id": {"$ne": contact_id}})
+    if other:   # this browser is already another lead's: leave both as they are
+        return None
+    await events.update_many({"anon_id": anon, "contact_id": None}, {"$set": {"contact_id": contact_id}})
+    await db.get_collection("contacts").update_one({"_id": contact_id}, {"$addToSet": {"anon_ids": anon}})
+    return anon

@@ -19,6 +19,10 @@ describe('the source a WhatsApp message carries', () => {
     expect(tagMessage('Similar options (page x-y, alt)', 'chatgpt')).toBe('Similar options (page x-y, alt, src chatgpt)')
     expect(tagMessage('Hi, I want a 2 BHK', 'direct')).toBe('Hi, I want a 2 BHK (src direct)')
     expect(tagMessage(tagMessage(page, 'google'), 'bing')).toBe(tagMessage(page, 'google'))
+    // the visitor's id, so the website visit joins the lead
+    expect(tagMessage('Hi (page abc)', 'google', '3f9a0c11b2d4')).toBe('Hi (page abc, src google, v 3f9a0c11b2d4)')
+    expect(tagMessage(tagMessage('Hi (page abc)', 'google', '3f9a0c11b2d4'), 'bing')).toBe('Hi (page abc, src google, v 3f9a0c11b2d4)')
+    expect(tagMessage('Hi', 'direct', 'not-hex!')).toBe('Hi (src direct)')
   })
 
   it('rewrites WhatsApp links with a message and leaves every other link alone', () => {

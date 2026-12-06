@@ -7,7 +7,7 @@
  * The names follow the backend's (tracking/origin.py source_key) for the sources that matter: a src= tag wins, then an ad's or an AI
  * assistant's utm tags, then the referring site, else direct.
  */
-import { readAttribution, readVisitPages } from './tracking'
+import { getAnonId, readAttribution, readVisitPages } from './tracking'
 
 const AI_HOSTS: [string, string][] = [
   ['chatgpt.com', 'chatgpt'], ['chat.openai.com', 'chatgpt'], ['perplexity.ai', 'perplexity'], ['copilot.microsoft.com', 'copilot'],
@@ -63,21 +63,29 @@ export function visitSource(): string {
 const PAGE_TAG = /\(page ([a-z0-9][a-z0-9-]*)((?:, ?[a-z]+)*)\)/i
 
 /** The message with the source added once: inside the page tag when there is one, else at the end. */
-export function tagMessage(text: string, key: string): string {
-  if (!key || /\bsrc [a-z0-9_.-]+\)/i.test(text)) return text
-  if (PAGE_TAG.test(text)) return text.replace(PAGE_TAG, (_m, slug: string, rest: string) => `(page ${slug}${rest || ''}, src ${key})`)
-  return `${text} (src ${key})`
+/** The first 12 characters of this browser's visitor id: enough to find its visits for the lead (backend tracking/taps.link_visitor),
+ *  short enough not to clutter the buyer's message (6 Dec 2026: a buyer who asked about three projects showed 0 pages read). */
+export function visitorTag(): string {
+  try { return getAnonId().replace(/[^0-9a-f]/gi, '').slice(0, 12).toLowerCase() } catch { return '' }
+}
+
+/** The message with the source (and the visitor) added once: inside the page tag when there is one, else at the end. */
+export function tagMessage(text: string, key: string, visitor = ''): string {
+  if (!key || /\bsrc [a-z0-9_.-]+[,)]/i.test(text)) return text
+  const v = /^[0-9a-f]{8,32}$/.test(visitor) ? `, v ${visitor}` : ''
+  if (PAGE_TAG.test(text)) return text.replace(PAGE_TAG, (_m, slug: string, rest: string) => `(page ${slug}${rest || ''}, src ${key}${v})`)
+  return `${text} (src ${key}${v})`
 }
 
 /** A WhatsApp link (wa.me or api.whatsapp.com) with its message tagged; any other link, or one with no message, as it was. */
-export function withSource(href: string, key: string): string {
+export function withSource(href: string, key: string, visitor = ''): string {
   let url: URL
   try { url = new URL(href) } catch { return href }
   const host = url.hostname.toLowerCase()
   if (host !== 'wa.me' && host !== 'api.whatsapp.com') return href
   const text = url.searchParams.get('text')
   if (!text) return href
-  const tagged = tagMessage(text, key)
+  const tagged = tagMessage(text, key, visitor)
   if (tagged === text) return href
   url.searchParams.set('text', tagged)
   return url.toString().replace(/\+/g, '%20')
@@ -97,7 +105,7 @@ export function tagWhatsAppTaps(): void {
       try {
         const a = (ev.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
         if (!a) return
-        const next = withSource(a.href, visitSource())
+        const next = withSource(a.href, visitSource(), visitorTag())
         if (next !== a.href) a.href = next
       } catch {
         /* ignore */

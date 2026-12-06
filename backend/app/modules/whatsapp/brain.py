@@ -142,7 +142,7 @@ CARD_END = {
 # The chat carries the page's project, as a status check does (check_flow._carry), so the lead says what they asked about.
 # Since 6 Dec 2026 the site adds where the visitor came from: "(page <slug>, src google)" (adapters.src_of reads it into the lead).
 # "(page <slug>, alt)" (similar options on a sold-out page) is not a price-sheet ask and does not match.
-PAGE_ASK = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})(?:,\s*src\s+[a-z0-9_.-]{2,40})?\)", re.I)
+PAGE_ASK = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})(?:,\s*src\s+[a-z0-9_.-]{2,40})?(?:,\s*v\s+[0-9a-f]{8,32})?\)", re.I)
 PAGE_NAME = re.compile(r"\bfor\s+(.+?)\s*\(page\s", re.I | re.S)
 PAGE_ASK_REPLY = {
     "en": "Thanks! Our team will send today's price sheet and floor plans for {name} here shortly. Meanwhile, ask me anything about it, "

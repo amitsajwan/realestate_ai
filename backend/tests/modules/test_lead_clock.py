@@ -224,3 +224,38 @@ async def test_a_lead_someone_already_called_is_not_alerted_when_its_clock_opens
                                        at=NOW + timedelta(minutes=3))
     out = await desk.sync()
     assert out == {**out, "opened": 1, "contacted": 1} and told.rows == []
+
+
+def wa_chat(*texts, promise=None):
+    msgs = [{"role": "user", "text": t, "ts": NOW - timedelta(minutes=30 - i)} for i, t in enumerate(texts)]
+    return [{"channel": "whatsapp", "doc": {"messages": msgs, **({"promise": promise} if promise else {})}}]
+
+
+ASKS = ("Hi, please send today's price sheet and floor plans for Rohan Yuva (page rohan-yuva-bldg-b-c, src chatgpt, v 3f9a0c11b2d4)",
+        "Hi, please send today's price sheet and floor plans for The Element (page the-element-wagholi)",
+        "Hi, please send today's price sheet and floor plans for Tranquil (page tranquil-wagholi)")
+
+
+def test_price_sheets_asked_for_several_projects_on_whatsapp_make_a_lead_hot():
+    """6 Dec 2026: Sagar asked for three Wagholi projects in 11 minutes on WhatsApp and the lead read "Cold 10"."""
+    sagar = lead(message="WhatsApp enquiry", score_base=10)
+    assert ck.whatsapp_asks(wa_chat(*ASKS)) == ["rohan-yuva-bldg-b-c", "the-element-wagholi", "tranquil-wagholi"]
+    assert ck.heat_of(sagar, NOW, wa_chat(*ASKS)) == "hot"
+    one = lead(message="Floor plans of Tranquil", score_base=10)
+    assert ck.heat_of(one, NOW, wa_chat(ASKS[2])) == "cold"
+    # the bot promised "our team will send ..." and no person has written since: never cold
+    promised = wa_chat(ASKS[2], promise={"what": "Send the floor plans", "at": NOW - timedelta(minutes=20)})
+    assert ck.heat_of(one, NOW, promised) == "warm"
+
+
+async def test_the_clock_counts_whatsapp_asks_in_the_leads_score_each_once():
+    db, desk, told, clock = await make(lead(message="WhatsApp enquiry", score_base=10))
+    await db.get_collection("whatsapp_conversations").insert_one({
+        "_id": "P:918459149041", "wa_id": "918459149041", "lead_id": "L1",
+        "messages": [{"role": "user", "text": t, "ts": NOW + timedelta(minutes=i)} for i, t in enumerate(ASKS)]})
+    await desk.sync()
+    await desk.sync()   # each project once
+    l = await db.get_collection("contacts").find_one({"_id": "L1"})
+    assert l["asked_projects"] == ["rohan-yuva-bldg-b-c", "the-element-wagholi", "tranquil-wagholi"] and l["score_base"] == 10 + 15 + 25 + 25
+    from app.modules.inbox import board
+    assert "Asked about 3 projects on WhatsApp" in board.signals(l, [], {"days": 0, "enquiries": 0, "projects_seen": 0, "page_count": 0, "taps": []})

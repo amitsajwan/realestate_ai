@@ -32,7 +32,7 @@ from urllib.parse import quote
 from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
-from app.modules.tracking.due import phone_hidden, unlock_phone
+from app.modules.tracking.due import credit_asks, phone_hidden, unlock_phone
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
 from app.modules.whatsapp import adapters as wa_adapters
@@ -152,7 +152,11 @@ class Desk:
 
     async def _one(self, lead: dict, clock: Optional[dict], convs: List[dict], done_at: Optional[datetime], away: set, now: datetime,
                    out: Dict[str, int]) -> None:
-        start = ck.start_of(lead, now)
+        asked = ck.whatsapp_asks(convs)
+        if [a for a in asked if a not in (lead.get("asked_projects") or [])]:   # WhatsApp asks count in the lead's score too
+            lead["score_base"] = lead.get("score_base", 0) + await credit_asks(self.db, lead["_id"], asked)
+            lead["asked_projects"] = list(dict.fromkeys((lead.get("asked_projects") or []) + asked))
+        start = ck.start_of(lead, now, convs)
         if start is None:
             if clock and not clock.get("responded_at") and not clock.get("closed_at"):
                 await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {"closed_at": now}, "$push": {"steps": _step("closed", now)}})
@@ -177,7 +181,7 @@ class Desk:
         if lead.get("agent_id") and lead["agent_id"] != clock.get("agent_id"):
             clock = await self._assign(lead["_id"], clock, lead["agent_id"], now, "by hand")
         # hotter than when it started (more enquiries, a call back asked in the chat): the hot ladder from the start
-        heat = ck.heat_of(lead, now) if clock.get("kind") == "lead" else clock["heat"]
+        heat = ck.heat_of(lead, now, convs) if clock.get("kind") == "lead" else clock["heat"]
         if ck.HEATS.index(heat) < ck.HEATS.index(clock["heat"]):
             dl = ck.deadlines(clock.get("assigned_at") or clock["started_at"], heat)
             await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {"heat": heat, "deadlines": dl},
@@ -591,7 +595,7 @@ class Desk:
             "project": (project or {}).get("name"), "area": (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60] or None,
             "wants": ask["want"] or (self._about(lead) or None), "budget": budget, "bhk": req.get("bhk"),
             "source": handover.source_text(lead), "signals": boardmod.signals(lead, convs, act)[:3],
-            "heat": (clock or {}).get("heat") or ck.heat_of(lead, now), "kind": (clock or {}).get("kind"),
+            "heat": (clock or {}).get("heat") or ck.heat_of(lead, now, convs), "kind": (clock or {}).get("kind"),
             "started_at": (clock or {}).get("started_at"), "assigned_at": (clock or {}).get("assigned_at"),
             "minutes_left": round(left) if left is not None else None, "overdue": left is not None and left < 0,
             "next_step": nxt, "claimed_at": (clock or {}).get("claimed_at"), "claimed_by": names.get((clock or {}).get("claimed_by") or ""),

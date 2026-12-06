@@ -19,6 +19,14 @@ default. **TARGET** = not built.
 | Cold (floor plans, price sheet only) | the new-lead push | 1 hour | 4 hours | next working morning |
 | Buyer replies in an open chat (`inbox/waiting.py`) | at once: push | 10 min | 30 min (was 2 hours) | stays; the owner can take over |
 
+- **Heat** (`clock.heat_of`): hot = a call back or site visit asked, 2 or more projects asked about (website enquiries and WhatsApp
+  "price sheet for X" asks alike), "nobody called", or the lead score is hot; cold = one project's floor plans or price sheet and
+  nothing promised; warm = the rest, and always when the bot promised "our team will send ... shortly" and no person has written
+  since. Each project asked on WhatsApp also counts as an enquiry in the lead's score (`tracking.due.credit_asks`, by the clock
+  loop: 15 for the first, 25 each after), and the board says "Asked about N projects on WhatsApp". (6 Dec 2026: Sagar asked for
+  three Wagholi projects in 11 minutes and read "Cold 10".)
+- The site's WhatsApp text also carries the visitor's id ("..., src chatgpt, v 3f9a0c11b2d4)"), so the pages they read join the
+  lead (`tracking.taps.link_visitor`); the older join by the tap event stays as the fallback.
 - Minutes are working minutes, 9 am to 9 pm IST every day; outside them the clock stands still. A hot lead at night gets one
   silent push and is first in the 9 am queue.
 - The clock stops only when a person reaches out: a call logged in Studio (picked up or not), a WhatsApp or chat message a person

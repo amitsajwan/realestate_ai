@@ -221,6 +221,9 @@ def signals(lead: dict, convs: List[dict], act: dict) -> List[str]:
         out.append(f"Came back on {act['days']} different days")
     if act["enquiries"] > 1:
         out.append(f"Sent {act['enquiries']} enquiries")
+    asked = lead.get("asked_projects") or []
+    if len(asked) > 1:   # price sheets asked on WhatsApp, each one an enquiry (inbox/clock.py; 6 Dec 2026)
+        out.append(f"Asked about {len(asked)} projects on WhatsApp")
     if act["projects_seen"] > 1:
         out.append(f"Compared {act['projects_seen']} projects")
     elif act["page_count"] >= MANY_PAGES:

@@ -17,7 +17,7 @@ from app.modules.chat.projects import places_with_pages as _places_with_pages
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import requirement as rq
-from app.modules.tracking.taps import link_whatsapp_tap
+from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
 from app.platform.text import greeting_name
 
 log = logging.getLogger(__name__)
@@ -362,7 +362,14 @@ CONSENT_BASIS = "buyer started the WhatsApp chat"
 # Where the buyer found us, as the site's WhatsApp buttons write it at the end of their first message: "(page <slug>, src google)" or
 # "(src chatgpt)" (frontend lib/site/sourceTag.ts; spec of 6 Dec 2026: 13 of 19 leads read "WhatsApp" as their source, which is how
 # they reached us, not where they found us). The lead keeps "whatsapp" as its channel.
-SRC_TAG = re.compile(r"[(,]\s*src\s+([a-z0-9_.-]{2,40})\s*\)", re.I)
+SRC_TAG = re.compile(r"[(,]\s*src\s+([a-z0-9_.-]{2,40})\s*[,)]", re.I)
+# the visitor's id (its first 12 characters) after the source: ", v 3f9a0c11b2d4)" joins that browser's visits to the lead
+VISITOR_TAG = re.compile(r",\s*v\s+([0-9a-f]{8,32})\s*\)", re.I)
+
+
+def visitor_of(message: Optional[str]) -> Optional[str]:
+    m = VISITOR_TAG.search(message or "")
+    return m.group(1).lower() if m else None
 
 
 def src_of(message: Optional[str]) -> Optional[str]:
@@ -435,7 +442,15 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
 
 async def _join_visit(db, agent_id: str, contact_id: str, interest: Optional[dict], message: str, now: datetime) -> None:
     """The project page's WhatsApp message ("... (page <slug>)"): the site visit that tapped it becomes this lead's
-    (tracking/taps.py), so Visits shows the visitor as a lead. Never in the way of the lead itself."""
+    (tracking/taps.py), so Visits shows the visitor as a lead. The visitor's id in the message, when the site put one there, finds
+    it directly. Never in the way of the lead itself."""
+    visitor = visitor_of(message)
+    if visitor:
+        try:
+            if await link_visitor(db, contact_id, visitor, now):
+                return
+        except Exception:
+            log.exception("whatsapp: visitor %s not joined to lead %s", visitor, contact_id)
     slug = _page_of(interest)
     if not slug or not re.search(rf"\(page {re.escape(slug)}[,)]", (message or "").lower()):
         return
