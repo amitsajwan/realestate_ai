@@ -8,6 +8,7 @@ from typing import Awaitable, Callable, List, Optional
 from app.core import areas, brand
 from app.core import paths
 
+from .due import phone_hidden
 from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, InquiryIn, PingIn, StageUpdate
@@ -282,11 +283,12 @@ class TrackingService:
         site = brand.site()
         return {cid: found.get(s) or {"name": None, "url": f"{site}/projects/{s}"} for cid, s in slugs.items() if s}
 
-    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None) -> dict:
+    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None) -> dict:
         now = self.now()
+        locked = bool(viewer) and phone_hidden(c, viewer)   # passed to them, not claimed yet (inbox/desk.py claim)
         value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
         return {
-            "id": c["_id"], "name": c["name"], "phone": c["phone"], "stage": c["stage"],
+            "id": c["_id"], "name": c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
             "source": c.get("source"), "message": c.get("last_message") or c.get("message"),
             "score": value, "temperature": scoring.temperature(value),
             "first_listing_id": c.get("first_listing_id"),
@@ -305,7 +307,7 @@ class TrackingService:
         docs = await self.contacts.find(flt).sort("last_activity_at", -1).limit(min(limit, 200)).to_list(200)
         convs = await contactmod.conversations_by_lead(self.db, docs)
         links = await self._links(docs)
-        views = [self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"])) for d in docs]  # most-recent first
+        views = [self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id) for d in docs]  # most-recent first
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
@@ -380,7 +382,8 @@ class TrackingService:
         events = await self.events.find({"contact_id": contact_id}).sort("ts", 1).to_list(500)
         listings = await self._agent_listings(agent_id)
         convs = await contactmod.conversations_by_lead(self.db, [contact])
-        view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id))
+        view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id),
+                          viewer=agent_id)
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)
@@ -472,6 +475,8 @@ class TrackingService:
         draft = build_draft(contact, req, listing_label(first), others[0] if others else None,
                             (body.language if body else "en"), self.now())
         message = await polish_safely(draft, self.polish)
+        if phone_hidden(contact, agent_id):
+            raise TrackingError("Tap Claim in Act now to see this buyer's number first", 409)
         return {"message": message, "whatsapp_url": whatsapp_url(contact["phone"], message),
                 "language": draft["language"], "based_on": draft["based_on"]}
 

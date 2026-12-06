@@ -44,7 +44,7 @@ function plainMessage(m: string): string {
  * Someone who only commented or said hello in a DM, with no phone and nothing they want yet, is a conversation, not a lead:
  * they live in the Inbox (2026-10-18) and join this list once they leave a number or a requirement.
  */
-const isConversationOnly = (l: Lead) => !l.phone && !l.requirement_line && (l.stage ?? 'new') === 'new'
+const isConversationOnly = (l: Lead) => !l.phone && !l.phone_locked && !l.requirement_line && (l.stage ?? 'new') === 'new'
 
 function setHotInUrl(on: boolean) {
   if (typeof window === 'undefined') return
@@ -75,7 +75,7 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
         <ContactLine lead={lead} />
         {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
         <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="mt-1" />
-        <p className="text-sm text-gray-500">{displayPhone(lead.phone)}</p>
+        <p className="text-sm text-gray-500">{lead.phone_locked ? 'Claim to see the number' : displayPhone(lead.phone)}</p>
         {lead.message && <p className="mt-1 truncate text-sm text-gray-700">“{plainMessage(lead.message)}”</p>}
         <p className="mt-1 truncate text-xs text-gray-500">
           {[originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel),

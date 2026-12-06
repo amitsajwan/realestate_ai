@@ -330,7 +330,10 @@ export interface OutcomeInput {
 export interface Lead {
   id: string
   name: string
+  /** Empty while `phone_locked`. */
   phone: string
+  /** Passed to this agent and not claimed yet: the number shows after Claim (6 Dec 2026). */
+  phone_locked?: boolean
   stage: Stage
   source?: string | null
   message?: string | null

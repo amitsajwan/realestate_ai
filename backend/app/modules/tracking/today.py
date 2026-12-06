@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 from .actions import build_actions
 from . import outcomes, requirement as reqmod, scoring
+from .due import phone_hidden
 from .summary import CLOSED
 
 MAX_HOT, MAX_FOLLOW_UPS = 5, 10
@@ -44,7 +45,7 @@ async def build_today(svc, agent_id: str) -> dict:
         req = reqmod.public(c.get("requirement"))
         top = svc._matches(c, req, listings)
         hot_buyers.append({
-            "id": c["_id"], "name": c["name"], "phone": c["phone"], "score": value, "temperature": temp,
+            "id": c["_id"], "name": c["name"], "phone": None if phone_hidden(c, agent_id) else c["phone"], "score": value, "temperature": temp,
             "requirement_line": reqmod.requirement_line(req),
             "top_match": {"title": top[0]["title"], "match_pct": top[0]["match_pct"]} if top else None})
 
@@ -57,7 +58,7 @@ async def build_today(svc, agent_id: str) -> dict:
         days = (now - due).days
         reason = ("Follow-up overdue" + (f" by {days} day{'s' if days != 1 else ''}" if days >= 1 else "")
                   if overdue else "Follow-up due today")
-        follow_ups.append({"id": c["_id"], "name": c["name"], "phone": c["phone"], "due_at": due,
+        follow_ups.append({"id": c["_id"], "name": c["name"], "phone": None if phone_hidden(c, agent_id) else c["phone"], "due_at": due,
                            "overdue": overdue, "reason": reason})
 
     counts = {

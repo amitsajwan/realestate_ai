@@ -109,4 +109,13 @@ describe('Act now', () => {
     expect(screen.getByTestId('countdown')).toHaveTextContent('Overdue 32 min')
     expect(screen.getAllByText(/shadow mode/).length).toBeGreaterThan(0)
   })
+
+  it('a lead passed to the agent shows no number, Call or WhatsApp until they claim it', async () => {
+    mockQueue.mockResolvedValue({ items: [row({ phone: null, tel: null, whatsapp_url: null, phone_locked: true })], follow_ups: [],
+      available: true, owner: false, mode: 'on', in_hours: true })
+    render(<ActNow />)
+    expect(await screen.findByRole('button', { name: 'Claim to see the number' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Call/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
+  })
 })

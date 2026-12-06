@@ -127,10 +127,15 @@ def page_links(page: Optional[str], pages: Optional[List[str]], site: str = bran
     return [f"{site}{p}" for p in dict.fromkeys(paths) if not p.startswith(SKIP_PAGES + AGENT_PAGES)]
 
 
+LOCKED_PHONE = "Tap Claim in Studio > Act now to see it"
+
+
 def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]] = None, pages: Optional[List[str]] = None,
-         site: str = brand.SITE) -> dict:
+         site: str = brand.SITE, hide_phone: bool = False) -> dict:
     """{lines: [(label, value)], text, missing}. `chats` are inbox threads (thread() shape), `pages` the paths they opened,
-    oldest first. Empty facts are left out of the lines and named in `missing` instead."""
+    oldest first. Empty facts are left out of the lines and named in `missing` instead. `hide_phone`: the number is not on the
+    card; the agent sees it in Studio once they claim the lead (owner, 6 Dec 2026: "we should not share the phone number unless
+    the agent claims it")."""
     chats = chats or []
     req = lead.get("requirement") or {}
     ask = ask_of(lead.get("message"))
@@ -148,7 +153,7 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     links = page_links(page, pages, site)
     lines = [
         ("Name", (lead.get("name") or "").strip() or "Not given"),
-        ("Phone", phone_text(lead.get("phone")) or "Not given"),
+        ("Phone", LOCKED_PHONE if hide_phone and lead.get("phone") else phone_text(lead.get("phone")) or "Not given"),
         ("Project", _project_line(project, ask["topic"])),
         ("Wants", wants),
         ("Home", bhk),
@@ -191,7 +196,7 @@ def template_params(c: dict) -> List[str]:
     looking = "; ".join(x for x in (v.get("Home"), v.get("Wants"), v.get("Budget") and "budget " + v["Budget"],
                                     v.get("Buying when") and "buying " + v["Buying when"].lower()) if x)
     came = ", ".join(x for x in (v.get("Came from"), v.get("Enquired")) if x)
-    params = [_one_line(v.get("Name"), 60) or "A buyer", _one_line(v.get("Phone"), 20) or "not given",
+    params = [_one_line(v.get("Name"), 60) or "A buyer", _one_line(v.get("Phone"), 45) or "not given",
               _one_line(v.get("Project"), 120) or "a home in Pune", _one_line(looking, 160) or "details on the call",
               _one_line(came, 100) or "our website"]
     wrote = _one_line(v.get("They wrote"), 100) or "Nothing in their own words yet"

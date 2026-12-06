@@ -29,3 +29,21 @@ async def add_note(db, lead_id: str, text: str, by: str, now: datetime) -> bool:
     res = await db.get_collection("contacts").update_one(
         {"_id": lead_id}, {"$push": {"notes": {"text": text, "ts": now, "by": by[:60]}}, "$set": {"last_activity_at": now}})
     return bool(getattr(res, "matched_count", 0))
+
+
+async def lock_phone(db, lead_id: str, agent_id: str, now: datetime) -> None:
+    """The lead's number stays hidden from `agent_id` until they claim it (owner, 6 Dec 2026: "we should not share the phone
+    number unless the agent claims it"). Studio's Leads and Inbox read `phone_locked` (service._view, inbox threads)."""
+    await db.get_collection("contacts").update_one({"_id": lead_id}, {"$set": {"phone_locked": {"for": agent_id, "at": now}}})
+
+
+async def unlock_phone(db, lead_id: str, by: str, now: datetime) -> None:
+    """The agent claimed the lead: its number shows."""
+    await db.get_collection("contacts").update_one({"_id": lead_id}, {"$unset": {"phone_locked": ""},
+                                                                     "$set": {"phone_claimed": {"by": by, "at": now}}})
+
+
+def phone_hidden(lead: dict, viewer: str) -> bool:
+    """Whether `viewer` may not see this lead's number yet: it is locked for them (passed to them, not claimed)."""
+    lock = lead.get("phone_locked") or {}
+    return bool(lock) and lock.get("for") == viewer

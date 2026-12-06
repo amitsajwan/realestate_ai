@@ -15,6 +15,8 @@ export interface DeskRow {
   lead_id: string
   name: string | null
   phone: string | null
+  /** Passed to this agent and not claimed: no number, Call or WhatsApp until Claim. */
+  phone_locked?: boolean
   project: string | null
   area: string | null
   wants: string | null
@@ -112,7 +114,7 @@ const id = (x: string) => encodeURIComponent(x)
 export const deskApi = {
   queue: () => call<DeskQueue>('/queue'),
   overview: (days = 7) => call<DeskOverview>(`/overview?days=${days}`),
-  claim: (leadId: string) => call<{ ok: boolean }>(`/${id(leadId)}/claim`, { method: 'POST' }),
+  claim: (leadId: string) => call<{ ok: boolean; phone?: string | null }>(`/${id(leadId)}/claim`, { method: 'POST' }),
   outcome: (leadId: string, outcome: Outcome, note = '', visitAt?: string) =>
     call<{ ok: boolean; next: string | null; cold: boolean }>(`/${id(leadId)}/outcome`, { method: 'POST', json: { outcome, note, visit_at: visitAt ?? null } }),
   pass: (leadId: string, note = '') => call<{ ok: boolean; to: string }>(`/${id(leadId)}/pass`, { method: 'POST', json: { note } }),

@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, Dict, List, Optional
 
 from app.modules.notifications.service import notify as _notify
-from app.modules.tracking.due import followup_due
+from app.modules.tracking.due import followup_due, phone_hidden
 
 from . import handover
 from .service import InboxService, _enc, _lead_digits
@@ -109,7 +109,7 @@ async def _alert_whatsapp(db, inbox: InboxService, to_agent: str, conv: dict, wa
         lead = await db.get_collection("contacts").find_one({"_id": conv.get("lead_id")}) if conv.get("lead_id") else None
         if not lead:
             return "no_lead"
-        card = handover.card(lead, await inbox.project_of(lead))
+        card = handover.card(lead, await inbox.project_of(lead), hide_phone=phone_hidden(lead, to_agent))   # not claimed yet
         params = handover.template_params(card)
         params[3] = f"WAITING since {_ist(wait['since'])} IST: {wait['what']}"[:160].replace("\n", " ")
         sent = await inbox._tell_agent(prof, card, now, params=params)

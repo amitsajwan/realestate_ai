@@ -191,13 +191,16 @@ async def test_a_pass_moves_the_lead_and_its_chat_and_sends_the_card_to_the_agen
     r = await InboxService(db, wa, now=lambda: NOW).pass_lead(OWNER, "saket", HD)
     assert r["passed_to"] == "House Deal" and r["whatsapp_status"] == "sent"
     assert wa.sent[0][:2] == ("919921900001", handover.AGENT_TEMPLATE)
-    assert wa.sent[0][2][:3] == ["Saket Patil", "+91 89753 00001", "Mansha Phase-II, Wagholi (MahaRERA P52100028315)"]
+    # the number is not on the card: the agent sees it in Studio once they claim the lead (owner, 6 Dec 2026)
+    assert wa.sent[0][2][:3] == ["Saket Patil", handover.LOCKED_PHONE, "Mansha Phase-II, Wagholi (MahaRERA P52100028315)"]
     lead = await db.get_collection("contacts").find_one({"_id": "saket"})
     assert lead["agent_id"] == HD and lead["passed_to"] == HD and "Mansha Phase-II" in lead["handover"]["text"]
+    assert "89753" not in lead["handover"]["text"] and lead["phone_locked"]["for"] == HD
     conv = await db.get_collection("whatsapp_conversations").find_one({"_id": "P:918975300001"})
     assert conv["agent_id"] == HD and conv["routed_by"] == "owner_pass"
     alert = await db.get_collection("notifications").find_one({"agent_id": HD})
     assert alert["kind"] == "buyer_passed" and "Mansha Phase-II" in alert["summary"] and alert["ref"]["lead_id"] == "saket"
+    assert "Claim" in alert["summary"] and alert["ref"]["screen"] == "/studio/act"
     assert "Mansha" in r["whatsapp_url"]
     audit = await db.get_collection("agent_recommendation_events").find_one({"lead_id": "saket"})
     assert audit["selected_agent_id"] == HD and audit["selected_from_shortlist"] is False
@@ -327,3 +330,23 @@ async def test_a_website_chat_in_the_inbox_shows_the_cards_the_visitor_saw():
     t = await InboxService(db, FakeWhatsApp(), now=lambda: NOW).thread(OWNER, _enc("web", "s1"))
     assert t["thread"][0]["cards"] == []
     assert t["thread"][1]["cards"] == [{"title": "Mansha Phase-II", "url": "/pune/wagholi/mansha-phase-ii-wagholi", "price": None}]
+
+
+async def test_the_agent_sees_the_number_only_after_claiming_the_lead():
+    """Owner, 6 Dec 2026: "we should not share the phone number unless the agent claims it"."""
+    from app.modules.inbox.desk import Desk
+    from app.modules.inbox.config import ClockConfig
+    from app.modules.tracking.service import TrackingService
+    db = await setup(form_lead())
+    inbox = InboxService(db, FakeWhatsApp(), now=lambda: NOW)
+    await inbox.pass_lead(OWNER, "saket", HD)
+    tracking = TrackingService(db, now=lambda: NOW)
+    [row] = await tracking.list_leads(HD)
+    assert row["phone"] is None and row["phone_locked"]
+    detail = await tracking.lead_detail(HD, "saket")
+    assert detail["phone"] is None and "89753" not in detail["handover"]["text"]
+    desk = Desk(db, inbox, OWNER, {OWNER}, now=lambda: NOW, cfg=ClockConfig(mode="shadow"))
+    out = await desk.claim(HD, "saket")
+    assert out["phone"] == "+918975300001"
+    assert (await tracking.lead_detail(HD, "saket"))["phone"] == "+918975300001"
+    assert (await tracking.lead_detail(OWNER, "saket"))["phone"] == "+918975300001"   # the owner always sees it

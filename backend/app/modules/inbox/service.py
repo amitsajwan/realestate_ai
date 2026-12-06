@@ -28,6 +28,7 @@ from urllib.parse import quote
 from app.core import brand
 from app.modules.areastats import pages as project_pages
 from app.modules.listings import freshness_of
+from app.modules.tracking.due import lock_phone, phone_hidden
 from app.modules.whatsapp import agentreport as wa_report
 from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
@@ -661,7 +662,7 @@ class InboxService:
             "outcome": None,
         })
 
-    async def _card(self, agent_id: str, lead: dict, project: Optional[dict], tids: List[str]) -> dict:
+    async def _card(self, agent_id: str, lead: dict, project: Optional[dict], tids: List[str], hide_phone: bool = False) -> dict:
         chats = []
         for tid in tids:
             try:
@@ -671,12 +672,15 @@ class InboxService:
                 continue
         events = await self.c("events").find({"$or": [{"contact_id": lead["_id"]}, {"anon_id": {"$in": lead.get("anon_ids") or []}}]}
                                              ).sort("ts", 1).to_list(200)
-        return handover.card(lead, project, chats, [e.get("path") for e in events if e.get("path")])
+        return handover.card(lead, project, chats, [e.get("path") for e in events if e.get("path")], hide_phone=hide_phone)
 
     async def pass_lead(self, owner_id: str, lead_id: str, to_agent: str, by: str = "owner", rule: Optional[dict] = None,
                         always: Optional[str] = None) -> dict:
         """Pass a lead and every chat with them. `always` ('area' or 'project') also adds the rule that sends the next lead about
-        this one's area or project page to the same agent by itself."""
+        this one's area or project page to the same agent by itself.
+        The buyer's number is not on the card and stays hidden in the agent's Studio until they tap Claim (owner, 6 Dec 2026:
+        "we should not share the phone number unless the agent claims it"); a lead given from the lead board was already asked
+        for, which is the claim (by="board")."""
         lead = await self.c("contacts").find_one({"_id": lead_id, "agent_id": owner_id})
         if not lead:
             raise InboxError("Lead not found", 404)
@@ -688,7 +692,8 @@ class InboxService:
         candidates = await self.agent_shortlist(owner_id, lead, project, include_unmatched=True)
         shown_agent_ids = [a["agent_id"] for a in candidates if a["evidence_count"] > 0][:5]
         tids = await self._lead_tids(owner_id, lead)
-        card = await self._card(owner_id, lead, project, tids)   # read before anything moves: the chats are still the owner's
+        lock = by != "board"
+        card = await self._card(owner_id, lead, project, tids, hide_phone=lock)   # read before anything moves: the chats are still the owner's
         mark = {"passed_by": owner_id, "passed_to": to_agent, "passed_at": now}
         for tid in tids:
             try:
@@ -697,6 +702,8 @@ class InboxService:
                 continue
             await self._move_chat(kind, doc, mark, lead_id)
         kept = await self._move_lead(lead_id, owner_id, to_agent, lead.get("phone") or "", now)
+        if kept and lock:
+            await lock_phone(self.db, kept, to_agent, now)
         sent = await self._tell_agent(prof, card, now)
         await self.c("contacts").update_one({"_id": kept}, {"$set": {"handover": {
             "to": to_agent, "by": by, "rule": rule, "at": now, "text": card["text"], **sent}}})
@@ -708,8 +715,9 @@ class InboxService:
         who = (lead.get("name") or "A buyer").strip()
         about = next((x["value"] for x in card["lines"] if x["label"] == "Project"), "")
         from app.modules.notifications.service import notify
-        await notify(self.db, to_agent, "buyer_passed", f"{who} was passed to you{': ' + about if about else ''}. Call them today.",
-                     {"screen": f"/studio/leads/{kept}", "lead_id": kept}, now)
+        await notify(self.db, to_agent, "buyer_passed", f"{who} was passed to you{': ' + about if about else ''}. "
+                     + ("Tap Claim in Act now to see their number and call them." if lock else "Call them today."),
+                     {"screen": "/studio/act" if lock else f"/studio/leads/{kept}", "lead_id": kept}, now)
         added = None
         if always == "project" and project:
             added = {"kind": "project", "key": project["slug"], "label": project["name"]}

@@ -32,6 +32,7 @@ from urllib.parse import quote
 from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
+from app.modules.tracking.due import phone_hidden, unlock_phone
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
 from app.modules.whatsapp import adapters as wa_adapters
@@ -360,7 +361,7 @@ class Desk:
             own = await self.c("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"})
             if own and wa.in_window(own, now):
                 return (await wa._send(own, f"{text} Open Studio: https://avasetu.in/studio/act", now))["status"]
-            card = handover.card(lead, await self.inbox.project_of(lead))
+            card = handover.card(lead, await self.inbox.project_of(lead), hide_phone=to_agent != self.owner)
             params = handover.template_params(card)
             params[3] = text[:160].replace("\n", " ")
             return (await self.inbox._tell_agent(prof, card, now, params=params))["whatsapp_status"]
@@ -409,17 +410,19 @@ class Desk:
         return lead
 
     async def claim(self, viewer: str, lead_id: str) -> dict:
-        """'I have seen it and I am on it': the clock keeps running until the first contact, but the hot lead's phone call stops."""
+        """'I have seen it and I am on it'. The clock keeps running until the first contact. A lead passed to this agent shows its
+        number only from here (owner, 6 Dec 2026: "we should not share the phone number unless the agent claims it")."""
         lead = await self._lead_for(viewer, lead_id)
         now = self.now()
+        if lead.get("agent_id") != viewer and not self.is_owner(viewer):
+            raise InboxError("This lead is with another agent", 409)
+        if phone_hidden(lead, viewer):
+            await unlock_phone(self.db, lead["_id"], viewer, now)
         clock = await self.c(CLOCKS).find_one({"_id": lead["_id"]})
-        if not clock:
-            raise InboxError("This lead has no clock running", 409)
-        if clock.get("claimed_at") and clock.get("claimed_by") == viewer:
-            return {"ok": True, "claimed_at": clock["claimed_at"]}
-        await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {"claimed_at": now, "claimed_by": viewer},
-                                                              "$push": {"steps": _step("claimed", now, by=viewer)}})
-        return {"ok": True, "claimed_at": now}
+        if clock and not (clock.get("claimed_at") and clock.get("claimed_by") == viewer):
+            await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {"claimed_at": now, "claimed_by": viewer},
+                                                                  "$push": {"steps": _step("claimed", now, by=viewer)}})
+        return {"ok": True, "claimed_at": now, "phone": lead.get("phone")}
 
     async def outcome(self, viewer: str, lead_id: str, outcome: str, note: str = "", visit_at: Optional[datetime] = None,
                       tracking: Optional[TrackingService] = None) -> dict:
@@ -431,6 +434,8 @@ class Desk:
         holder = lead["agent_id"]
         if holder != viewer:
             raise InboxError("This lead is with another agent: take it over first", 409)
+        if phone_hidden(lead, viewer):
+            raise InboxError("Tap Claim first", 409)
         now = self.now()
         words = OUTCOMES[outcome] + (f": {note.strip()}" if note and note.strip() else "")
         project = await self.inbox.project_of(lead)
@@ -577,11 +582,12 @@ class Desk:
         nxt = ck.next_deadline(clock) if clock else None
         agent_name = "Avasetu" if viewer in self.owners else names.get(viewer, "Avasetu")
         msg = ready_message(agent_name, lead.get("name"), (project or {}).get("name"))
-        digits = contactmod.wa_digits(lead.get("phone"))
         mine = lead.get("agent_id") == viewer
+        locked = phone_hidden(lead, viewer)   # passed to them and not claimed yet: Claim shows the number
+        digits = None if locked else contactmod.wa_digits(lead.get("phone"))
         return {
             "lead_id": lead["_id"], "name": lead.get("name") if mine or viewer in self.owners else None,
-            "phone": lead.get("phone") if mine or viewer in self.owners else None,
+            "phone": lead.get("phone") if (mine or viewer in self.owners) and not locked else None, "phone_locked": locked,
             "project": (project or {}).get("name"), "area": (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60] or None,
             "wants": ask["want"] or (self._about(lead) or None), "budget": budget, "bhk": req.get("bhk"),
             "source": handover.source_text(lead), "signals": boardmod.signals(lead, convs, act)[:3],

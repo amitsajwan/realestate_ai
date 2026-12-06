@@ -17,6 +17,7 @@ import { displayPhone, timeAgo, waDigits } from '@/lib/app/format'
 import { aboutLine } from '@/lib/app/live'
 import { cameFromLine, CONTACT_TONE, contactLine, eventLabel, pagesReadLine, sourceLabel } from '@/lib/app/leads'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
+import { deskApi } from '@/lib/app/leadDesk'
 import { dealListings } from '@/lib/app/outcomes'
 import { whatsappChatUrl } from '@/lib/app/share'
 import { t } from '@shared/strings'
@@ -88,7 +89,7 @@ function VisitTrails({ visits }: { visits: LiveStory[] }) {
 }
 
 export function LeadDetailView({ id }: { id: string }) {
-  const { data, error, loading, setData } = useAsync(async () => {
+  const { data, error, loading, setData, reload } = useAsync(async () => {
     const [lead, listings, threads] = await Promise.all([api.getLead(id), api.listListings().catch(() => [] as Listing[]),
       // the chats are extra: without them the lead still shows
       inboxApi.forLead(id).catch(() => [] as InboxThreadFull[])])
@@ -207,6 +208,10 @@ export function LeadDetailView({ id }: { id: string }) {
         <LeadConversations threads={threads} />
       </div>
     )
+  }
+  if (lead.phone_locked) {
+    // passed to this agent and not claimed yet: the number shows once they tap Claim (owner, 6 Dec 2026)
+    return <ClaimFirst lead={lead} threads={threads} onClaimed={reload} />
   }
   // Top to bottom (2026-11-19): who they are; Call and WhatsApp, kept in reach while scrolling; how the call went; what they
   // said; the stage and the next follow-up, which change most; then the assistant and the rest. The page used to give five ways
@@ -379,6 +384,49 @@ export function LeadDetailView({ id }: { id: string }) {
           onDismiss={closeSheets}
         />
       )}
+    </div>
+  )
+}
+
+
+/** A lead passed to this agent that they have not claimed: everything about the buyer except the number, and Claim, which shows
+ *  it (owner, 6 Dec 2026: "we should not share the phone number unless the agent claims it"; backend inbox/desk.py claim). */
+function ClaimFirst({ lead, threads, onClaimed }: { lead: LeadDetail; threads: InboxThreadFull[]; onClaimed: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const claim = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await deskApi.claim(lead.id)
+      onClaimed()
+    } catch (e) {
+      setErr(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-4 pb-4" data-testid="claim-first">
+      <div className="flex items-center gap-2">
+        <Link href="/studio/leads" className="flex min-h-[44px] min-w-[44px] items-center text-xl" aria-label={t('back')}>←</Link>
+        <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
+        <TempChip temperature={lead.temperature} score={lead.score} />
+      </div>
+      <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
+      <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+        <p className="font-semibold text-amber-900">Claim this lead to see the buyer&apos;s number and call them.</p>
+        <p className="text-sm text-amber-900">Claiming tells the team you are on it. The clock keeps running until your first call.</p>
+        <Btn disabled={busy} onClick={claim}>{busy ? t('loading') : 'Claim and show the number'}</Btn>
+        {err && <ErrorBox message={err} />}
+      </div>
+      {lead.handover && (
+        <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
+          <h2 className="font-semibold text-sky-900">Passed to you{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
+          <p className="whitespace-pre-line break-words text-sm text-gray-900">{lead.handover.text}</p>
+        </section>
+      )}
+      <LeadConversations threads={threads} />
     </div>
   )
 }

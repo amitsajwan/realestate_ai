@@ -96,6 +96,7 @@ async def test_asking_is_free_and_the_owner_gives_the_lead_to_one_agent():
     assert r["passed_to"] == "Stavan" and wa.sent[0][0] == "919921900002"
     moved = await db.get_collection("contacts").find_one({"_id": "rahul"})
     assert moved["agent_id"] == STAVAN and moved["handover"]["by"] == "board"
+    assert "phone_locked" not in moved   # asking for it on the board is the claim: the number goes with the lead
     assert len((await board.cards(HD))["items"]) == 1   # still on the board, now with Stavan
     closed = await db.get_collection("notifications").find_one({"agent_id": HD, "kind": "lead_ask_closed"})
     assert closed is not None

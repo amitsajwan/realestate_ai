@@ -150,8 +150,11 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
       </div>
       {row.signals.length > 0 && <p className="text-xs text-gray-600">{row.signals.join(' · ')}</p>}
       <div className="grid grid-cols-2 gap-2">
-        {!row.claimed_at && mine && (
-          <Btn variant="secondary" disabled={!!busy} onClick={() => act('claim', () => deskApi.claim(row.lead_id), 'Claimed. The clock runs until your first call.')}>Claim</Btn>
+        {(row.phone_locked || (!row.claimed_at && mine)) && (
+          <Btn variant={row.phone_locked ? 'primary' : 'secondary'} disabled={!!busy}
+            onClick={() => act('claim', () => deskApi.claim(row.lead_id), 'Claimed. The clock runs until your first call.')}>
+            {row.phone_locked ? 'Claim to see the number' : 'Claim'}
+          </Btn>
         )}
         {row.tel && (
           <a href={row.tel} onClick={() => onCalled(row)}

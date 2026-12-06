@@ -73,6 +73,18 @@ for the owner; both are first under More). Phone alerts open it.
 API: `/api/v1/lead-desk` (`inbox/router.py` desk_router): queue, overview, brief, claim, outcome, pass, send-materials, take-over,
 reassign, availability.
 
+### The number only after Claim (BUILT, owner 6 Dec 2026: "we should not share the phone number unless the agent claims it")
+
+- Every lead passed to an agent (by hand, by a rule, a call back, the clock) arrives with its number locked (`contacts.phone_locked`,
+  written through `tracking.due.lock_phone`). The pass card on WhatsApp and in Studio says "Tap Claim in Studio > Act now to see
+  it"; Leads, the lead page, Today and Act now show no number, Call or WhatsApp; the follow-up draft is refused.
+- Claim (Act now, or the lead page's "Claim and show the number") shows it (`unlock_phone`, `phone_claimed`), and the clock records
+  the claim. The clock keeps running until the first call.
+- Not locked: a lead given from the lead board (the agent asked for it, which is the claim), an enquiry on the agent's own site
+  (theirs), and every lead the owner looks at. Leads passed before this change keep their numbers.
+- The Inbox already showed agents numbers masked; the alerts the desk and `waiting.py` send to an agent carry no number while it
+  is locked.
+
 ## 4. Owner view and morning summary (BUILT)
 
 - Lead board (owner): the red strip "3 leads overdue: 1 hot (32 min), 2 warm" (opens Act now) and "Response times by agent":
