@@ -453,6 +453,19 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(screen.getByTestId('distance-note')).toHaveTextContent(/Straight-line distances/)
   })
 
+  it('keeps the work hubs and nearby places inside a phone screen, long names wrapping rather than widening the page', () => {
+    // a grid item is as wide as its longest unbroken line unless min-w-0; a one-line (truncate) name widened the whole page
+    // on a phone, pushed the distances off screen and stretched the fixed WhatsApp bar past the edge
+    const facts = { nearby: [{ label: 'College', name: 'G.H. Raisoni College of Engineering & Management', km: 1.4 }] } as never
+    render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={facts} />)
+    expect(screen.getByTestId('commute-col')).toHaveClass('min-w-0')
+    expect(screen.getByTestId('nearby-col')).toHaveClass('min-w-0')
+    const name = screen.getByText('G.H. Raisoni College of Engineering & Management')
+    expect(name).not.toHaveClass('truncate')
+    expect(name).not.toHaveClass('whitespace-nowrap')
+    expect(screen.getByTestId('nearby')).toHaveTextContent('1.4 km')
+  })
+
   it('lists the amenities without a bullet repeating the BHK chip', () => {
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={null} />)
     const h = screen.getByTestId('highlights')

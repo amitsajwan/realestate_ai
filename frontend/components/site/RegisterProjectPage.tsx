@@ -539,13 +539,15 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
       {m && esriPast && <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} />}
       {(commute.length > 0 || nearby.length > 0) && (
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          {/* min-w-0 on both columns: a grid item is otherwise as wide as its longest unbroken line, and one long place name
+              pushed the distances off a phone's screen and widened the whole page (with it the fixed WhatsApp bar), 2026-12-06 */}
           {commute.length > 0 && (
-            <div>
+            <div className="min-w-0" data-testid="commute-col">
               <h3 className="text-base font-semibold text-slate-900">Work hubs</h3>
               <ul className="mt-2 list-none space-y-2 p-0" data-testid="commute">
                 {commute.map((c) => (
                   <li key={c.name} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                    <span className="min-w-0 font-semibold text-slate-900">{c.name}</span>
+                    <span className="min-w-0 break-words font-semibold text-slate-900">{c.name}</span>
                     <span className="whitespace-nowrap font-semibold text-slate-900">{km(c.km)}</span>
                   </li>
                 ))}
@@ -553,12 +555,12 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
             </div>
           )}
           {nearby.length > 0 && (
-            <div>
+            <div className="min-w-0" data-testid="nearby-col">
               <h3 className="text-base font-semibold text-slate-900">Nearby</h3>
               <ul className="mt-2 list-none space-y-2 p-0" data-testid="nearby">
                 {nearby.slice(0, 8).map((x) => (
                   <li key={x.label + x.name} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                    <span className="min-w-0"><span className="text-slate-600">{x.label}</span><span className="block truncate font-semibold text-slate-900">{x.name}</span></span>
+                    <span className="min-w-0"><span className="text-slate-600">{x.label}</span><span className="block break-words font-semibold text-slate-900">{x.name}</span></span>
                     <span className="whitespace-nowrap font-semibold text-slate-900">{km(x.km)}</span>
                   </li>
                 ))}
