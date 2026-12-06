@@ -591,7 +591,7 @@ class LeadBoard:
         row = card(lead, await self.inbox.project_of(lead), [], [], {}, now)
         what = " · ".join(p for p in (row["bhk"], row["project"] or ", ".join(row["areas"][:2])) if p) or "a buyer"
         await notify(self.db, owner, "lead_asked", f"{self.inbox._agent_name(prof)} asked for the lead ({what}).",
-                     {"screen": "/studio/lead-board", "lead_id": lead["_id"]}, now)
+                     {"screen": "/studio/lead-board?tab=asks", "lead_id": lead["_id"]}, now)
         return self._ask_view(doc)
 
     def _owner_of(self, lead: dict) -> str:
@@ -618,6 +618,23 @@ class LeadBoard:
     async def withdraw(self, agent_id: str, ref: str) -> dict:
         lead = await self._find(ref)
         await self.c("lead_asks").delete_one({"_id": f"{lead['_id']}:{agent_id}", "status": "open"})
+        return {"ok": True}
+
+    async def decline(self, owner_id: str, ref: str, agent_id: str) -> dict:
+        """The owner says no to one agent's ask (Studio's "Agents asked" tab): the ask closes as declined, the lead stays on the
+        board for others, and the agent gets a Studio alert so they are not left waiting."""
+        if not self.is_owner(owner_id):
+            raise InboxError("Only the owner declines asks", 403)
+        lead = await self._find(ref)
+        rid = f"{lead['_id']}:{agent_id}"
+        if not await self.c("lead_asks").find_one({"_id": rid, "status": "open"}):
+            raise InboxError("That agent has no open ask on this lead", 404)
+        now = self.now()
+        await self.c("lead_asks").update_one({"_id": rid}, {"$set": {"status": "declined", "closed_at": now}})
+        await notify(self.db, agent_id, "lead_ask_closed",
+                     "A lead you asked for on the lead board is not coming to you this time. New leads come up on the board every day.",
+                     {"screen": "/studio/lead-board"}, now)
+        log.info("lead board: ask on %s by %s declined", lead["_id"], agent_id)
         return {"ok": True}
 
     async def give(self, owner_id: str, ref: str, agent_id: str) -> dict:

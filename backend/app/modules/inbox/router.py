@@ -24,6 +24,7 @@ Lead board, mounted at /lead-board (board.py): the owner's open leads without na
                                        old client's offer_kind / offer_value are ignored
   DELETE /lead-board/{ref}/ask        (agent) take the ask back
   POST   /lead-board/{ref}/give       (owner) give the lead to an agent who asked: {agent_id}; an ordinary pass
+  POST   /lead-board/{ref}/decline    (owner) say no to one agent's ask: {agent_id}; the lead stays on the board, the agent is told
   POST   /lead-board/{ref}/remove     (owner) take a lead off the board (a test, or one the owner keeps)
   POST   /lead-board/{ref}/done       (owner) what the buyer waited for is done: off Act now until they ask again (promises.py): {note}
   POST   /lead-board/{ref}/remove-call (owner) take out a call logged by mistake: {at, note}; a lead it made Contacted goes back
@@ -212,6 +213,11 @@ async def withdraw(ref: str, user: User = Depends(current_active_user), b: LeadB
 @board_router.post("/{ref}/give")
 async def give(ref: str, body: GiveIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
     return await _run(b.give(str(user.id), ref, body.agent_id))
+
+
+@board_router.post("/{ref}/decline")
+async def decline(ref: str, body: GiveIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.decline(str(user.id), ref, body.agent_id))
 
 
 @board_router.post("/{ref}/remove")

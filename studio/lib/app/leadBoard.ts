@@ -220,6 +220,8 @@ export const boardApi = {
   removeCall: (ref: string, at: string, note: string) =>
     call<{ ok: boolean; stage: Stage }>(`/${encodeURIComponent(ref)}/remove-call`, { method: 'POST', json: { at, note } }),
   give: (ref: string, agentId: string) => call<PassResult>(`/${encodeURIComponent(ref)}/give`, { method: 'POST', json: { agent_id: agentId } }),
+  /** Owner: say no to one agent's ask; the lead stays on the board and the agent is told. */
+  decline: (ref: string, agentId: string) => call<{ ok: boolean }>(`/${encodeURIComponent(ref)}/decline`, { method: 'POST', json: { agent_id: agentId } }),
 }
 
 /** Leads per area, busiest first (ties by name): the counts on the area chips. A lead in two areas counts in both. */
@@ -282,10 +284,10 @@ export function isLate(iso: string, now: number = Date.now()): boolean {
   return now - ms(iso) > LATE_MS
 }
 
-export type OwnerTab = 'act' | 'today' | 'agent' | 'contact' | 'closed' | 'all'
+export type OwnerTab = 'act' | 'asks' | 'today' | 'agent' | 'contact' | 'closed' | 'all'
 
 export const OWNER_TABS: { key: OwnerTab; label: string }[] = [
-  { key: 'act', label: 'Act now' }, { key: 'today', label: 'New today' }, { key: 'agent', label: 'With an agent' },
+  { key: 'act', label: 'Act now' }, { key: 'asks', label: 'Agents asked' }, { key: 'today', label: 'New today' }, { key: 'agent', label: 'With an agent' },
   { key: 'contact', label: 'Contact only' }, { key: 'closed', label: 'Closed' }, { key: 'all', label: 'All' },
 ]
 
@@ -293,6 +295,7 @@ export const OWNER_TABS: { key: OwnerTab; label: string }[] = [
 export function onTab(c: BoardCard, tab: OwnerTab): boolean {
   switch (tab) {
     case 'act': return c.stage === 'act'
+    case 'asks': return (c.asks?.length ?? 0) > 0 && c.stage !== 'closed'
     case 'today': return !!c.new_today
     case 'agent': return !!c.holder && c.stage !== 'closed'
     case 'contact': return c.stage === 'contact'
@@ -381,4 +384,43 @@ export function reachedShort(r: BoardCard['reached'], now: number = Date.now()):
   if (r.by === 'message') return { text: `Person wrote ${waitedText(r.at!, now)} ago`, tone: 'ok' }
   if (r.by === 'tried') return { text: `Tried calling ${waitedText(r.at!, now)} ago, no answer`, tone: 'bad' }
   return { text: r.by === 'auto' ? 'Only automatic so far' : 'Nobody yet', tone: 'bad' }
+}
+
+// ---- agents asked: who wants which lead, and how long they have waited for our answer (owner, 6 Dec 2026) --------------------
+
+/** An agent's ask unanswered past this shows in red: agents should hear back within working hours. */
+export const ASK_LATE_MS = 2 * 3600_000
+
+export function askLate(iso: string, now: number = Date.now()): boolean {
+  return now - ms(iso) > ASK_LATE_MS
+}
+
+/** Leads with open asks, the one whose oldest ask has waited longest first; each lead's asks oldest first. */
+export function byOldestAsk<T extends Pick<BoardCard, 'asks'>>(items: T[]): T[] {
+  const first = (c: T) => Math.min(...(c.asks ?? []).map((a) => ms(a.at)))
+  return items.filter((c) => (c.asks?.length ?? 0) > 0).sort((a, b) => first(a) - first(b))
+}
+
+/** Every agent with an open ask, most asks first: the agent chips. */
+export function askAgents(items: Pick<BoardCard, 'asks'>[]): { agent_id: string; name: string; count: number }[] {
+  const n = new Map<string, { agent_id: string; name: string; count: number }>()
+  for (const c of items) for (const a of c.asks ?? []) {
+    const row = n.get(a.agent_id) ?? { agent_id: a.agent_id, name: a.agent_name, count: 0 }
+    row.count += 1
+    n.set(a.agent_id, row)
+  }
+  return Array.from(n.values()).sort((x, y) => y.count - x.count || x.name.localeCompare(y.name))
+}
+
+/** How many asks are open, and the oldest one. */
+export function askTotals(items: Pick<BoardCard, 'asks'>[]): { open: number; leads: number; oldest: string | null } {
+  const all = items.flatMap((c) => c.asks ?? [])
+  const oldest = all.reduce<string | null>((o, a) => (!o || ms(a.at) < ms(o) ? a.at : o), null)
+  return { open: all.length, leads: items.filter((c) => (c.asks?.length ?? 0) > 0).length, oldest }
+}
+
+/** Leads given out from the board, newest hand-over first: who has them and whether a person reached the buyer since. */
+export function givenFromBoard<T extends Pick<BoardCard, 'passed' | 'created_at'>>(items: T[]): T[] {
+  const at = (c: T) => (c.passed?.at ? ms(c.passed.at) : ms(c.created_at))
+  return items.filter((c) => c.passed?.by === 'board').sort((a, b) => at(b) - at(a))
 }

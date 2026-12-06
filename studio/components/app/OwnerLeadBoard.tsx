@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useState } from 'react'
+import { AgentAsks } from '@/components/app/AgentAsks'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { PassBox } from '@/components/app/PassBox'
 import { ProjectLine } from '@/components/app/ProjectLine'
@@ -26,6 +27,10 @@ const PASSED_BY: Record<string, string> = { owner: 'by you', board: 'from the bo
 
 export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { items: BoardCard[]; totals?: BoardTotals; onChange: () => void; onViewAsAgent?: () => void }) {
   const [tab, setTab] = useState<OwnerTab>('act')
+  // an alert that an agent asked opens straight on Agents asked (?tab=asks)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'asks') setTab('asks')
+  }, [])
   const [range, setRange] = useState<Range>(7)
   const [sort, setSort] = useState<SortKey>('wait')
   const [area, setArea] = useState<string | null>(null)
@@ -41,10 +46,12 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
   }, [])
 
   // every tab keeps to the date range, Act now too (older unkept promises: All time)
-  const kept = (c: BoardCard, t: OwnerTab) => onTab(c, t) && inRange(c, range, now) && matchesSearch(c, q)
+  // Agents asked keeps to no date: an ask from October is still an agent waiting on us
+  const dated = (c: BoardCard, t: OwnerTab) => t === 'asks' || inRange(c, range, now)
+  const kept = (c: BoardCard, t: OwnerTab) => onTab(c, t) && dated(c, t) && matchesSearch(c, q)
     && (!area || c.areas.includes(area))
   // the areas of the leads on this tab, busiest first, with how many each has (the owner, 5 Dec 2026: "how do we see by area")
-  const areas = areaCounts(items.filter((c) => onTab(c, tab) && inRange(c, range, now) && matchesSearch(c, q)))
+  const areas = areaCounts(items.filter((c) => onTab(c, tab) && dated(c, tab) && matchesSearch(c, q)))
   const counts = useMemo(() => Object.fromEntries(OWNER_TABS.map(({ key }) => [key, items.filter((c) => kept(c, key)).length])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, range, q, now, area])
@@ -90,6 +97,8 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
             {label}{' '}
             {key === 'act'
               ? <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800">{counts[key]}</span>
+              : key === 'asks'
+              ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${counts[key] ? 'bg-violet-600 text-white' : 'bg-gray-100 text-gray-600'}`}>{counts[key]}</span>
               : key !== 'closed' && key !== 'all' && <span className="text-gray-500">{counts[key]}</span>}
           </button>
         ))}
@@ -106,7 +115,9 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
         </div>
       )}
 
-      {shown.length === 0 ? (
+      {tab === 'asks' ? (
+        <AgentAsks items={shown} all={items.filter((c) => matchesSearch(c, q) && (!area || c.areas.includes(area)))} now={now} onChange={onChange} />
+      ) : shown.length === 0 ? (
         <p className="rounded-2xl bg-gray-50 p-4 text-sm text-gray-700">
           {area ? `No leads in ${area} here.` : tab === 'act' ? 'Nobody is waiting on us right now.' : q ? 'No lead matches this search.' : 'No leads here in this date range.'}
         </p>
@@ -207,6 +218,7 @@ function Row({ c, now, open, onOpen, onChange }: { c: BoardCard; now: number; op
           {c.came_from} · {STAGE_WORD[c.status ?? 'new'] ?? c.status} ·{' '}
           {c.holder ? <span className="text-gray-800">with {c.holder}</span> : <span className="text-orange-800">Unassigned</span>}
         </p>
+        <AskedBy c={c} />
         <Reached c={c} now={now} />
       </button>
       {open && <Panel c={c} now={now} onChange={onChange} />}
@@ -285,7 +297,10 @@ function Table({ items, now, selected, onPick }: { items: BoardCard[]; now: numb
                 {r?.broken && <p className="mt-1"><span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800">said nobody called</span></p>}
               </td>
               <td className={`${TD} whitespace-nowrap`}>{r ? <span className={isLate(r.at, now) ? 'font-semibold text-red-700' : 'text-gray-700'}>{waitedText(r.at, now)}</span> : <span className="text-gray-400">—</span>}</td>
-              <td className={`${TD} text-[13px]`}>{c.holder ? <span className="text-gray-800">{c.holder}</span> : <span className="text-orange-800">Unassigned</span>}</td>
+              <td className={`${TD} text-[13px]`}>
+                {c.holder ? <span className="text-gray-800">{c.holder}</span> : <span className="text-orange-800">Unassigned</span>}
+                <AskedBy c={c} />
+              </td>
               <td className={`${TD} text-[13px]`}>
                 <p className="text-gray-800">{STAGE_WORD[c.status ?? 'new'] ?? c.status}</p>
                 {line && <p className={`mt-0.5 text-xs font-semibold ${line.tone === 'bad' ? 'text-red-700' : 'text-green-700'}`}>{line.text}</p>}
@@ -318,6 +333,19 @@ function PanelHead({ c }: { c: BoardCard }) {
       {more && <p className="text-sm text-gray-700">{more}</p>}
       <ProjectLine project={projectOf(c)} bhk={c.bhk} />
     </div>
+  )
+}
+
+/** "Asked by Royal Estate +1": agents waiting on our answer for this lead. */
+function AskedBy({ c }: { c: BoardCard }) {
+  const asks = c.asks ?? []
+  if (!asks.length || c.stage === 'closed') return null
+  return (
+    <p className="mt-1">
+      <span className="inline-flex items-center gap-1 rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800">
+        Asked by {asks[0].agent_name}{asks.length > 1 ? ` +${asks.length - 1}` : ''}
+      </span>
+    </p>
   )
 }
 
@@ -365,6 +393,15 @@ function Panel({ c, now, onChange, assignOpen = false }: { c: BoardCard; now: nu
         <div className="rounded-xl border border-orange-200 bg-orange-50 p-3">
           <p className="text-xs font-semibold text-orange-800">{r.broken ? 'Promised, not done' : 'Asked, not done'} · {waitedText(r.at, now)}</p>
           <p className="text-sm text-gray-900">{r.what || r.label}</p>
+        </div>
+      )}
+      {(c.asks ?? []).length > 0 && (
+        <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
+          <p className="text-xs font-semibold text-violet-800">Agents asked for this lead</p>
+          <ul className="mt-1 space-y-0.5 text-sm text-gray-900">
+            {c.asks!.map((a) => <li key={a.agent_id}>{a.agent_name} <span className="text-gray-600">· {waitedText(a.at, now)} ago</span></li>)}
+          </ul>
+          <p className="mt-1.5 text-xs text-gray-700">Give or decline on the <b>Agents asked</b> tab.</p>
         </div>
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-white p-3 text-sm">
