@@ -329,6 +329,10 @@ MahaRERA publishes no prices at all (carpet areas, bookings and dates only), so 
    - the chat says the sheet is all-inclusive when it quotes it.
    All 50 House Deal listings were marked on 2026-11-30. The same day a property site's price sheets (areastats.sheets), all
    inclusive, priced 400+ records, and any site price whose line says "All in" is shown as all-inclusive (`all_in` on the row).
+   Two sheet sites on one project (2026-12-06, `sheets.fill`): the first site's price for a size comes first; the second fills
+   only the sizes the first lacks, and only when the two agree within 15% on every size both price and the filled size starts
+   between the first site's smaller and bigger homes. Kera Tranquil showed a 3 BHK at ₹53.79 L under a ₹68.49 L 2 BHK: the
+   second site priced the same 2 BHKs at ₹35.97 L (an old list) and called the 815 sq ft duplex a 3 BHK.
    One footing for comparing: an area's usual bands ("What new homes in <place> usually ask, all inclusive") and its average
    ₹/sq ft add GST and stamp duty (`prices.all_in`, x1.12 + registration) to a before-taxes price, so the two kinds sit side
    by side (Bibwewadi's band mixed them). The EMI on a page's lowest price, and the hero's, are on the agreement value inside an

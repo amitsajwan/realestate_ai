@@ -185,3 +185,49 @@ async def test_the_list_takes_in_the_sites_pages_the_price_round_found_through_g
     db = await _db({"_id": "PR1260002500467", "prices": {"read": [
         {"site": "beyondwalls.com", "url": BW_URL, "ok": True}, {"site": "squareyards.com", "url": "https://sq/x", "ok": False}]}})
     assert await sheets.found_pages(Store(db), sheets.SITES[1]) == [BW_URL]
+
+
+# Kera Tranquil, Wagholi (2026-12-06): the first site priced its 2 BHKs at ₹68.49 L up; the second priced the same 2 BHKs at
+# ₹35.97 L and called the 815 sq ft duplex a 3 BHK at ₹53.79 L, which the page showed under the ₹68.49 L 2 BHK.
+TRANQUIL = "PR1260002600044"
+
+
+def _sheet(site: str, homes: list) -> dict:
+    return {"_id": f"https://{site}/tranquil", "site": site, "read_at": NOW, "regnos": [TRANQUIL],
+            "homes": [{"bhk": b, "label": b, "carpet_sqft": s, "price_inr": p, "sold_out": False, "quote": f"{b} {s} sq.ft. ₹{p}"}
+                      for b, s, p in homes]}
+
+
+FIRST = _sheet("housiey.com", [("2 BHK", 704, 6_849_000), ("2 BHK", 821, 9_216_000)])
+OLD_LIST = _sheet("beyondwalls.com", [("2 BHK", 631, 3_596_700), ("3 BHK", 815, 5_379_000)])
+
+
+async def _shown(db) -> list:
+    rows = (await db.get_collection("projects").find_one({"_id": TRANQUIL}))["prices"]["rows"]
+    return [(r["bhk"], r["from_inr"], r["sources"][0]["site"]) for r in rows]
+
+
+async def test_a_second_site_that_disagrees_on_a_size_both_price_fills_nothing_for_that_project():
+    db = await _db({"_id": TRANQUIL})
+    await sheets.apply(Store(db), FIRST, NOW)
+    assert await sheets.apply(Store(db), OLD_LIST, NOW) == 0
+    assert await _shown(db) == [("2 BHK", 6_849_000, "housiey.com")]           # no 3 BHK under the 2 BHK
+
+
+async def test_the_first_sites_sheet_removes_rows_the_second_filled_that_disagree_with_it():
+    db = await _db({"_id": TRANQUIL})
+    await sheets.apply(Store(db), OLD_LIST, NOW)                                 # read first: the only prices then
+    assert await _shown(db) == [("2 BHK", 3_596_700, "beyondwalls.com"), ("3 BHK", 5_379_000, "beyondwalls.com")]
+    await sheets.apply(Store(db), FIRST, NOW)
+    assert await _shown(db) == [("2 BHK", 6_849_000, "housiey.com")]
+
+
+async def test_an_agreeing_second_site_fills_a_size_only_in_order_between_the_first_sites_homes():
+    db = await _db({"_id": TRANQUIL})
+    await sheets.apply(Store(db), FIRST, NOW)
+    agreeing = _sheet("beyondwalls.com", [("2 BHK", 700, 6_600_000), ("3 BHK", 980, 9_500_000)])
+    assert await sheets.apply(Store(db), agreeing, NOW) == 1
+    assert await _shown(db) == [("2 BHK", 6_849_000, "housiey.com"), ("3 BHK", 9_500_000, "beyondwalls.com")]
+    cheaper_3 = _sheet("beyondwalls.com", [("2 BHK", 700, 6_600_000), ("3 BHK", 815, 6_000_000)])
+    assert await sheets.apply(Store(db), cheaper_3, NOW) == 1                   # its earlier 3 BHK goes with it
+    assert await _shown(db) == [("2 BHK", 6_849_000, "housiey.com")]

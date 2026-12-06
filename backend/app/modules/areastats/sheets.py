@@ -15,7 +15,9 @@ itself: no model, every number read by code from the page's own line.
 - `apply`: each MahaRERA number the page prints names a register record; its group's primary record (the page buyers see)
   gets the sheet's rows in `prices` (prices.overlay: the builder's own price for a size stays first). The rows are marked
   `all_in` (the site's prices include GST, stamp duty and registration: the page must not add them again) and `sheet` with
-  the day read, so a later model round keeps them while they are fresh.
+  the day read, so a later model round keeps them while they are fresh. The first site's price for a size comes first; a
+  second site only fills the sizes it lacks, and only when the two agree where both price a size and the filled size sits
+  in order between the first site's smaller and bigger homes (`fill`).
 - A page whose numbers name no record of ours, or name none at all, is kept (with its numbers) and changes nothing.
 Sites price a whole project, so a page printing several numbers (Dosti Greenscapes prints four phases) is the whole project's
 price, given to each record it names. The site is never named or linked on our pages (prices.public).
@@ -187,6 +189,43 @@ def rows(sheet: dict) -> List[dict]:
     return out
 
 
+def _site(row: dict) -> Optional[str]:
+    return ((row.get("sources") or [{}])[0]).get("site")
+
+
+def _rank(size: str) -> Optional[float]:
+    """How big a kind of home is, for ordering: 1 RK < 1 BHK < 1.5 BHK ...; None for a plot or 'All homes'."""
+    if size == "1 RK":
+        return 0.5
+    m = re.fullmatch(r"([\d.]+) BHK", size)
+    return float(m.group(1)) if m else None
+
+
+def fill(second: List[dict], first: List[dict]) -> List[dict]:
+    """The second site's rows that may fill the sizes the first site's sheet lacks. Kera Tranquil (2026-12-06) showed a 3 BHK
+    at ₹53.79 L under a ₹68.49 L 2 BHK: the first site priced only its 2 BHKs, the second priced the same 2 BHKs at ₹35.97 L
+    (an old list) and called the 815 sq ft duplex a 3 BHK. So when both price a size and differ by more than prices.AGREE
+    there, the second site is not believed for this project at all; and a size it fills must start no lower than the first
+    site's smaller homes and no higher than its bigger ones."""
+    if not first:
+        return second
+    by = {r["bhk"]: r for r in first}
+    for r in second:
+        f = by.get(r["bhk"])
+        if f and abs(r["from_inr"] - f["from_inr"]) > prices.AGREE * max(r["from_inr"], f["from_inr"]):
+            return []
+    ranked = [(_rank(f["bhk"]), f["from_inr"]) for f in first if _rank(f["bhk"]) is not None]
+    out = []
+    for r in second:
+        k = _rank(r["bhk"])
+        if r["bhk"] in by:
+            continue
+        if k is not None and any((fk < k and r["from_inr"] < fp) or (fk > k and r["from_inr"] > fp) for fk, fp in ranked):
+            continue
+        out.append(r)
+    return out
+
+
 async def apply(store: Store, sheet: dict, now: datetime) -> int:
     """The sheet's rows on each record its numbers name (on the group's primary record, once): how many records changed."""
     new = rows(sheet)
@@ -202,13 +241,19 @@ async def apply(store: Store, sheet: dict, now: datetime) -> int:
         done.add(doc["_id"])
         old = doc.get("prices") or {}
         kept = (old.get("rows") or []) if prices.fresh(old.get("at"), now) else []
-        mine = new
-        if (sheet.get("site") or SITE) != SITES[0].name:
-            # the first site's fresh price for a size stays: this one fills the sizes it lacks
-            first = {r["bhk"] for r in kept if r.get("sheet") and (r.get("sources") or [{}])[0].get("site") == SITES[0].name}
-            mine = [r for r in new if r["bhk"] not in first]
-            if not mine:
+        mine, site = new, sheet.get("site") or SITE
+        if site != SITES[0].name:
+            # the first site's fresh price for a size stays: this one fills the sizes it lacks, when it agrees (fill); its own
+            # rows from an earlier read go, so a sheet that no longer agrees takes its old rows with it
+            mine = fill(new, [r for r in kept if r.get("sheet") and _site(r) == SITES[0].name])
+            had = [r for r in kept if r.get("sheet") and _site(r) == site]
+            if not mine and not had:
                 continue
+            kept = [r for r in kept if r not in had]
+        else:
+            # rows another site's sheet filled earlier stay only while they agree with this sheet
+            others = [r for r in kept if r.get("sheet") and _site(r) != site]
+            kept = [r for r in kept if r not in others] + fill(others, new)
         merged = prices.overlay(kept, mine)
         fields = {"prices": {**old, "at": now, "name": old.get("name") or sheet.get("name"), "rows": merged,
                              "read": old.get("read") or [], "seen": old.get("seen") or []},
