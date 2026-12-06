@@ -37,7 +37,7 @@ from app.modules.newsroom.store import Store
 from . import brands, profile, webfacts, websearch
 from .hubs import _primaries
 from .pages import builder_key, shown_pictures
-from .text import promoter_key
+from .text import listing_portal, promoter_key
 
 log = logging.getLogger(__name__)
 
@@ -265,18 +265,19 @@ def known_site(mine: List[dict]) -> Optional[str]:
     seen: Counter = Counter()
     for d in mine:
         for r in ((d.get("profile") or {}).get("read") or []):
-            if r.get("official") and r.get("site"):
+            if r.get("official") and r.get("site") and not listing_portal(r["site"]):
                 seen[r["site"]] += 1
         for f in ((d.get("web_facts") or {}).get("facts") or []):
             if f.get("official"):
                 for s in f.get("sources") or []:
-                    if s.get("site"):
+                    if s.get("site") and not listing_portal(s["site"]):
                         seen[s["site"]] += 1
     if seen:
         return seen.most_common(1)[0][0]
     # no reading names the site, but a logo already came from one (scripts/builder_logos_by_hand.py): read it there again, or the
     # 90-day refresh would search, may find nothing, and replace a good logo with "none"
-    return next((x["site"] for x in (d.get("builder_logo") for d in mine) if isinstance(x, dict) and x.get("status") == "found" and x.get("site")), None)
+    return next((x["site"] for x in (d.get("builder_logo") for d in mine)
+                 if isinstance(x, dict) and x.get("status") == "found" and x.get("site") and not listing_portal(x["site"])), None)
 
 
 def names_of(doc: dict) -> List[str]:
@@ -305,7 +306,8 @@ def _aware(d: Any) -> Optional[datetime]:
 
 def due(mine: List[dict], now: datetime) -> bool:
     """Not read yet, a found logo older than REFRESH_DAYS, or nothing found RETRY_DAYS ago."""
-    last = [x for x in (d.get("builder_logo") for d in mine) if isinstance(x, dict)]
+    # a logo read from a listing portal (housiey.com taken as the builder's site, 2026-12-06) is not the builder's: read again now
+    last = [x for x in (d.get("builder_logo") for d in mine) if isinstance(x, dict) and not listing_portal(x.get("site"))]
     if any(x.get("status") == "found" and (_aware(x.get("at")) or now) > now - timedelta(days=REFRESH_DAYS) for x in last):
         return False
     return not any((_aware(x.get("at")) or now) > now - timedelta(days=RETRY_DAYS) for x in last)

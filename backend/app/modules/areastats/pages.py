@@ -25,7 +25,7 @@ from app.modules.newsroom.store import Store
 
 from . import alternatives, brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
 from .service import _count, _day
-from .text import ascii_text, builder_slug, promoter_key, words
+from .text import ascii_text, builder_slug, listing_portal, promoter_key, words
 
 log = logging.getLogger(__name__)
 
@@ -902,7 +902,8 @@ def builder_logo(docs: List[dict]) -> Optional[dict]:
     """The builder's logo from the first of its records that has one (areastats.logos): {url, width, height, tone, site}."""
     for d in docs:
         x = d.get("builder_logo")
-        if isinstance(x, dict) and x.get("status") == "found" and x.get("path"):
+        # a logo read from a listing portal is the portal's, not the builder's (Housiey's on Yashodha East Rise, 2026-12-06)
+        if isinstance(x, dict) and x.get("status") == "found" and x.get("path") and not listing_portal(x.get("site")):
             return {"url": "/uploads/" + x["path"], "width": x.get("width"), "height": x.get("height"),
                     "tone": x.get("tone") or "dark", "site": x.get("site")}
     return None
