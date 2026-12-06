@@ -34,6 +34,7 @@ import httpx
 from app.core.areas import AREAS, BY_KEY
 
 from . import brands, pages, websearch
+from .text import PORTAL_NAMES, listing_portal
 
 log = logging.getLogger(__name__)
 
@@ -442,6 +443,8 @@ def official(link: str, builder_word) -> bool:
     """The builder's own site: its domain name is the builder's word, alone or with a company suffix (lodhagroup.com).
     `builder_word` may be several words (builder_words: the MahaRERA promoter's and the brand's)."""
     # the domain's own name, not a sub-domain: godrej.puneupcomingprojects.com is a marketer's site (2026-10-20)
+    if listing_portal(websearch.site(link)):
+        return False
     parts = websearch.site(link).split(".")
     label = parts[-3] if len(parts) >= 3 and parts[-2] in ("co", "com", "net", "org") else parts[-2] if len(parts) >= 2 else ""
     label = label.replace("-", "")   # kolte-patil.com
@@ -502,7 +505,7 @@ def title_brands(results: List[dict], names: List[str]) -> tuple:
             words = [b for b in by.group(1).split() if b not in NOT_A_BRAND and not b.isdigit()]
             found.update("".join(words[:k]) for k in range(1, len(words) + 1))
         for b in found:
-            if len(b) >= 4:
+            if len(b) >= 4 and b not in PORTAL_NAMES:
                 seen.setdefault(b, set()).add(i)
     return tuple(b for b, where in seen.items() if len(where) >= TITLE_BRAND_MIN)
 

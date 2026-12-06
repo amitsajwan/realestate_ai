@@ -42,6 +42,21 @@ TAIL_LETTER = re.compile(r"\s+[-–]?\s*([a-z])\s*$", re.IGNORECASE)
 NOISE = re.compile(r"[\s\-–&,]+$")
 
 
+# property listing portals: they list every builder's projects and are never a builder's own site, even where their result titles
+# print their name beside a project's as a brand would ("Housiey Yashodha East Rise"; Housiey's logo was shown as Yashodha's builder's,
+# 2026-12-06). The same portals as sellers.PORTALS, with propertypistol.com, here where pages and webfacts can both read it.
+LISTING_PORTALS = ("99acres.com", "housing.com", "magicbricks.com", "nobroker.in", "squareyards.com", "makaan.com", "proptiger.com",
+                   "ghar.tv", "commonfloor.com", "nestaway.com", "quikr.com", "beyondwalls.com", "bookmywing.com", "housiey.com",
+                   "propertypistol.com")
+PORTAL_NAMES = frozenset(re.sub(r"[^a-z0-9]", "", p.rsplit(".", 1)[0]) for p in LISTING_PORTALS)
+
+
+def listing_portal(site: Optional[str]) -> bool:
+    """The site ("housiey.com", "www.housiey.com", "pune.housiey.com") is a listing portal's."""
+    s = (site or "").lower().removeprefix("www.")
+    return any(s == p or s.endswith("." + p) for p in LISTING_PORTALS)
+
+
 def ascii_text(text: Optional[str]) -> str:
     """Lower-case, accents and non-ASCII letters dropped: the alphabet the rules below match on."""
     return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()

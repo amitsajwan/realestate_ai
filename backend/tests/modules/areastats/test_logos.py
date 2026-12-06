@@ -171,3 +171,16 @@ def test_a_builder_with_no_site_in_its_readings_is_read_again_where_its_logo_cam
     assert logos.known_site([{"builder_logo": {"status": "none", "site": "other.com"}}]) is None
     official = {"web_facts": {"facts": [{"official": True, "sources": [{"site": "own.com"}]}]}}
     assert logos.known_site([official, found]) == "own.com"
+
+
+PORTAL_LOGO = {"builder_logo": {"status": "found", "site": "housiey.com", "path": "builder_logos/yashodha-reality.png",
+                                "at": NOW - timedelta(days=2)}}
+
+
+def test_a_logo_read_from_a_listing_portal_is_not_shown_as_the_builders_and_is_read_again_from_its_own_site():
+    # Yashodha East Rise showed Housiey's logo as its builder's (2026-12-06): housiey.com had passed as the builder's site
+    assert pages.builder_logo([PORTAL_LOGO]) is None
+    assert logos.known_site([PORTAL_LOGO]) is None
+    portal_read = {"profile": {"read": [{"site": "housiey.com", "official": True}]}}
+    assert logos.known_site([portal_read, PORTAL_LOGO]) is None
+    assert logos.due([PORTAL_LOGO], NOW)

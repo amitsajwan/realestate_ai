@@ -105,3 +105,18 @@ async def test_nothing_is_fetched_when_google_already_gave_the_projects_own_page
 
     found = [result("https://www.koltepatil.com/pune/aries-heights", "Aries Heights by Kolte Patil", 1)]
     assert await webfacts.builder_page(FakeStore(), ARIES, found, NOW, fetch) == []
+
+
+# what a listing portal's titles look like when they print their own name beside the project's (Yashodha East Rise, 2026-12-06):
+# housiey.com was taken as the builder's own site and Housiey's logo shown on the page as the builder's
+YASHODHA = {"_id": "PR1260002501967", "regno": "PR1260002501967", "name": "YASHODHA EAST RISE", "promoter": "YASHODHA REALITY"}
+PORTAL_RESULTS = [
+    result("https://housiey.com/projects/yashodha-east-rise-wagholi", "Housiey Yashodha East Rise Wagholi | Price, Floor Plans", 1),
+    result("https://housiey.com/projects/yashodha-east-rise", "Yashodha East Rise by Housiey - 2 BHK in Wagholi", 2),
+]
+
+
+def test_a_listing_portal_is_never_the_builders_site_even_when_its_titles_print_its_name_like_a_brand():
+    assert "housiey" not in webfacts.title_brands(PORTAL_RESULTS, ["Yashodha East Rise"])
+    assert not webfacts.official("https://housiey.com/projects/yashodha-east-rise", ("yashodha", "housiey"))
+    assert not any(s["official"] for s in webfacts.sources_for(YASHODHA, PORTAL_RESULTS, "Yashodha East Rise"))
