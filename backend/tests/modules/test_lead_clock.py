@@ -101,10 +101,11 @@ async def test_in_shadow_mode_every_step_is_written_down_and_nobody_is_told():
     await desk.sync()
     clock.at = NOW + timedelta(minutes=31)
     out = await desk.sync()
-    assert out["steps"] == 3 and told.rows == []
+    assert out["steps"] == 1 and told.rows == []   # three due at once: the most serious is taken, the others passed over
     c = await db.get_collection("lead_clocks").find_one({"_id": "L1"})
     shadow = [s for s in c["steps"] if s.get("shadow")]
-    assert [s["step"] for s in shadow] == ["alerted", "remind", "owner", "reassign"]
+    assert [s["step"] for s in shadow] == ["alerted", "reassign"]
+    assert [s["step"] for s in c["steps"] if s.get("skipped")] == ["remind", "owner"]
     assert "stays with you" in shadow[-1]["would"]
     assert (await db.get_collection("contacts").find_one({"_id": "L1"}))["agent_id"] == OWNER   # nothing moved
 
@@ -259,3 +260,20 @@ async def test_the_clock_counts_whatsapp_asks_in_the_leads_score_each_once():
     assert l["asked_projects"] == ["rohan-yuva-bldg-b-c", "the-element-wagholi", "tranquil-wagholi"] and l["score_base"] == 10 + 15 + 25 + 25
     from app.modules.inbox import board
     assert "Asked about 3 projects on WhatsApp" in board.signals(l, [], {"days": 0, "enquiries": 0, "projects_seen": 0, "page_count": 0, "taps": []})
+
+
+
+async def test_steps_due_together_send_one_alert_naming_the_projects_asked():
+    """6 Dec 2026: Sagar turned hot 58 minutes in, and the owner got three alerts and two WhatsApps in one minute, each saying
+    "WhatsApp enquiry (not stated)" though he had named three projects."""
+    sagar = lead(message="WhatsApp enquiry (not stated)", last_message="Floor plans of Tranquil", score_base=0,
+                 created_at=NOW - timedelta(minutes=58))
+    db, desk, told, clock = await make(sagar, at=NOW - timedelta(minutes=57))
+    await desk.sync()                                   # cold at first: no alert yet
+    assert told.rows == []
+    await db.get_collection("contacts").update_one({"_id": "L1"}, {"$set": {
+        "asked_projects": ["rohan-yuva-bldg-b-c", "the-element-wagholi", "tranquil-wagholi"]}})
+    clock.at = NOW
+    await desk.sync()                                   # hot now, every hot step long due: one alert
+    assert [k for _, k, _, _ in told.rows] == ["lead_reassigned"]
+    assert "price sheets for Rohan Yuva Bldg B C, The Element Wagholi, Tranquil Wagholi" in told.rows[0][2]

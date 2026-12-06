@@ -192,11 +192,17 @@ class Desk:
             await self._take(lead, clock, "reassign", now, why="away")
             out["steps"] += 1
             return
-        for step in ck.due_steps(clock, now):
-            await self._take(lead, clock, step, now)
+        due = ck.due_steps(clock, now)
+        # several steps due at once (the lead turned hot late, or the clock was just switched on): only the most serious one is
+        # sent, the others are written down as passed over (6 Dec 2026: Sagar turned hot after 58 minutes and the owner got the
+        # reminder, the overdue alert and "still yours" in the same minute, twice on WhatsApp)
+        for step in due[:-1]:
+            await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$addToSet": {"taken": step},
+                                                                  "$push": {"steps": _step(step, now, skipped=True)}})
+            clock.setdefault("taken", []).append(step)
+        if due:
+            await self._take(lead, clock, due[-1], now)
             out["steps"] += 1
-            if step == "reassign":
-                break   # a reassignment starts a new ladder; its steps come on the next pass
 
     async def _open(self, lead: dict, old: Optional[dict], start: dict, now: datetime) -> dict:
         history = list((old or {}).get("history") or [])
@@ -235,9 +241,19 @@ class Desk:
         return (lead.get("name") or "A buyer").strip()
 
     def _about(self, lead: dict) -> str:
+        """What they asked for, in a few words: the projects they asked about on WhatsApp, else what the form said, else their own
+        last message (6 Dec 2026: the alert read "WhatsApp enquiry (not stated)" for a buyer who had named three projects)."""
+        asked = [str(x) for x in lead.get("asked_projects") or []]
+        if asked:
+            names = [x.replace("-", " ").title() for x in asked[:3]]
+            more = f" and {len(asked) - 3} more" if len(asked) > 3 else ""
+            return f"price sheet{'s' if len(asked) > 1 else ''} for {', '.join(names)}{more}"
         ask = handover.ask_of(lead.get("message"))
         bits = [ask["want"].lower() if ask["want"] else None, ask["topic"]]
-        return " · ".join(b for b in bits if b) or (lead.get("last_message") or lead.get("message") or "")[:80]
+        said = " · ".join(b for b in bits if b)
+        if not said or said.lower().startswith("whatsapp enquiry"):
+            said = (lead.get("last_message") or lead.get("message") or "")[:80]
+        return said
 
     async def _alert(self, lead: dict, clock: dict, now: datetime) -> None:
         heat = clock["heat"]
