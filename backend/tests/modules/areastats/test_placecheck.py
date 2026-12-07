@@ -232,3 +232,86 @@ async def test_a_moved_page_keeps_written_text_that_does_not_name_the_old_area()
     await placecheck.refresh(store, NOW)
     d = await store.projects.find_one({"_id": "P52100078739"})
     assert d["page_slug"] == "ekaanta-viman-nagar" and d["page_text"] == "Ekaanta has two towers." and "page_summary" not in d
+
+
+def aurus(**more) -> dict:
+    # Austin Aurus as it was on 2026-12-07: 411057, which Hinjawadi and Wakad share; its name says neither, so the register gave
+    # it Hinjawadi's default place and no area, while the sites printing its MahaRERA number sell it in Wakad
+    return {"_id": "P52100000001", "regno": "P52100000001", "name": "Austin Aurus", "pincode": "411057", "locality": None,
+            "locality_from": "not in our areas", "pune_place": "hinjawadi", "pune_place_name": "Hinjawadi",
+            "page_slug": "austin-aurus-hinjawadi", **more}
+
+
+SOLD_IN_WAKAD = [{"title": "Austin Aurus Wakad - Price, Floor Plans", "link": "https://housiey.com/projects/austin-aurus"},
+                 {"title": "Austin Aurus in Wakad, Pune", "link": "https://www.99acres.com/austin-aurus"}]
+
+
+async def test_a_project_on_a_pincode_two_areas_share_goes_to_the_area_its_sites_agree_on():
+    store = await seeded(aurus(), SOLD_IN_WAKAD, places=[])
+    got = await placecheck.refresh(store, NOW)
+    d = await store.projects.find_one({"_id": "P52100000001"})
+    assert [(m["to"], m["by"]) for m in got["moved"]] == [("Wakad", "sources")]
+    assert (d["locality"], d["locality_from"], d["pune_place"]) == ("wakad", "sources", "wakad")
+    assert d["page_slug"] == "austin-aurus-wakad" and d["old_slugs"] == ["austin-aurus-hinjawadi"]
+
+
+async def test_google_finding_a_shared_pincode_project_in_hinjawadi_keeps_it_there_though_sites_say_wakad():
+    store = await seeded(aurus(), SOLD_IN_WAKAD,
+                         places=[place(18.5900, 73.7380, "Phase 1, Hinjawadi Rajiv Gandhi Infotech Park, Hinjawadi, Pune 411057",
+                                       name="Austin Aurus")])
+    got = await placecheck.refresh(store, NOW)
+    d = await store.projects.find_one({"_id": "P52100000001"})
+    assert got["moved"] == [] and (d["locality"], d["pune_place"]) == (None, "hinjawadi")
+
+
+async def test_a_shared_pincode_move_on_the_sites_word_is_undone_when_the_sites_change():
+    doc = aurus(locality="wakad", locality_from="sources", pune_place="wakad", pune_place_name="Wakad",
+                page_slug="austin-aurus-wakad")
+    sold_in_hinjawadi = [{"title": "Austin Aurus Hinjawadi", "link": "https://housiey.com/projects/austin-aurus"},
+                         {"title": "Austin Aurus, Hinjewadi, Pune", "link": "https://www.99acres.com/austin-aurus"}]
+    store = await seeded(doc, sold_in_hinjawadi, places=[])
+    await placecheck.refresh(store, NOW)
+    d = await store.projects.find_one({"_id": "P52100000001"})
+    assert (d["locality"], d["locality_from"]) == ("hinjawadi", "sources")
+
+
+async def test_sites_alone_still_never_move_a_project_from_an_area_its_own_pincode_gives_it():
+    # Lohegaon's own pincode is not shared: the Wakad rule is about a pincode that never decided
+    doc = aurus(pincode="411047", locality="lohegaon", locality_from="pincode", pune_place="lohegaon",
+                page_slug="austin-aurus-lohegaon")
+    store = await seeded(doc, SOLD_IN_WAKAD, places=[])
+    assert (await placecheck.refresh(store, NOW))["moved"] == []
+
+
+async def test_a_project_outside_our_areas_off_a_shared_pincode_keeps_its_pincodes_default_place():
+    # 411033's default is Tathawade and One Pearl is sold in Punawale: moving it would clear its text and take it out of search
+    # for a month, with nothing to write it again outside our areas, so the check leaves such records alone
+    doc = aurus(name="One Pearl", pincode="411033", pune_place="tathawade", pune_place_name="Tathawade",
+                page_slug="one-pearl-tathawade")
+    sites = [{"title": "One Pearl Punawale - Price", "link": "https://housiey.com/projects/one-pearl"},
+             {"title": "One Pearl in Punawale, Pune", "link": "https://www.99acres.com/one-pearl"}]
+    store = await seeded(doc, sites, places=[])
+    got = await placecheck.refresh(store, NOW)
+    d = await store.projects.find_one({"_id": "P52100000001"})
+    assert got["moved"] == [] and (d["pune_place"], d["page_slug"]) == ("tathawade", "one-pearl-tathawade")
+
+
+async def test_a_page_moved_to_the_area_next_door_on_its_pincode_keeps_its_text_until_it_is_written_again():
+    # Sukhwani Skylines, 2026-12-07: in search, its text written "in Hinjawadi"; clearing it would hold the page out for a month
+    text = "Austin Aurus in Hinjawadi features 853 units across 9 buildings."
+    store = await seeded(aurus(page_text=text, page_summary=text, page_text_version=7), SOLD_IN_WAKAD, places=[])
+    await placecheck.refresh(store, NOW)
+    d = await store.projects.find_one({"_id": "P52100000001"})
+    assert d["page_slug"] == "austin-aurus-wakad" and d["page_text"] == text and d["page_summary"] == text
+    assert d["page_text_version"] == 1
+
+
+async def test_a_shared_pincode_project_outside_our_areas_moves_only_into_one_of_its_pincodes_areas():
+    # Galaxis Biz Port, 411045 (Baner's, shared with Balewadi): sites say Balewadi, which is none of our areas, so it stays
+    doc = aurus(name="Galaxis Biz Port", pincode="411045", pune_place="baner", pune_place_name="Baner",
+                page_slug="galaxis-biz-port-baner")
+    sites = [{"title": "Galaxis Biz Port Balewadi", "link": "https://housiey.com/projects/galaxis"},
+             {"title": "Galaxis Biz Port in Balewadi, Pune", "link": "https://www.99acres.com/galaxis"}]
+    store = await seeded(doc, sites, places=[])
+    assert (await placecheck.refresh(store, NOW))["moved"] == []
+    assert (await store.projects.find_one({"_id": "P52100000001"}))["page_slug"] == "galaxis-biz-port-baner"

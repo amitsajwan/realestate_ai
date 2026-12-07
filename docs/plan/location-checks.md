@@ -109,3 +109,22 @@ pages readdressed (the 19 placed by hand above, about 20 moved by their Google p
 ## 2026-11-02: the check decides by itself
 
 Nobody reviews a list any more (owner: "our system should decide itself"), so the Studio doubt list is no longer needed and `place_doubt` is cleared. A dispute is two or more sites agreeing on another place. A position settles it: the project's own pin, else Google asked for the project without assuming its pincode (at most 20 searches a day, once per 30 days per project). With no position, sites alone only move a record out of our areas under a matching pincode, never between our areas. The outcome is on the record as `place_check`. Counted read-only on the day: 4 of 897 records disputed (Kohinoor Kaleido, Kharadi Signet, Sai Crystal Court, Panchshil Towers).
+
+## 2026-12-07: a pincode two areas share is placed by the sites (LIVE with this commit)
+
+Wakad's list held 12 projects while 411057, which it shares with Hinjawadi, has 655 records: the register puts a 411057 project in Wakad
+or Hinjawadi only when its MahaRERA name says which, and gives every other one Hinjawadi's default place and no area at all (608
+records). The check skipped them, since it only looked at records in our areas. Now, on a pincode in
+`newsroom.policy.SHARED_PINCODES`, a record outside our areas is checked too, and two or more sites agreeing on one of that pincode's
+areas put it there (`locality_from` "sources"), unless Google's position for it says the other; the move is undone when the sites
+change. A name that says the area still wins. Read-only on production first: 62 records go from Hinjawadi to Wakad (Millennium
+Emerald, Kohinoor Regalia Towers, Truspace Prima Altiora, ...), so about 74 on Wakad's list.
+
+A move between the two areas of one pincode keeps the page's text and sets `page_text_version` 1 so the writer redoes it: a cleared
+text takes a page out of search for `SEARCH_HOLD_DAYS` (30), and 25 of these pages were in search with text written for Hinjawadi.
+Projects finishing in 2026 get no model (`enrich.AI_FROM`), so theirs keep the Hinjawadi text.
+
+Not done, counted the same day: the same check over all of Pune would move ~370 records between places outside our areas (Moshi to
+Charholi 71, Tathawade to Punawale 46, Baner to Balewadi 32, Ravet to Kiwale 30, Katraj to Ambegaon 28, ...), 100 of them shown by
+Google (1,500 impressions in 28 days). Outside our areas nothing writes a cleared text again, so each would leave search for a month.
+That needs the text kept and rewritten there too (TARGET).

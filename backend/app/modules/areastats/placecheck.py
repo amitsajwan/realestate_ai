@@ -19,6 +19,14 @@ The system decides every case itself, nobody reviews a list (owner, 2026-11-02: 
   "position"). On the edge of both (an edge is not a wall), Google's address breaks the tie;
 - with no position, two or more sites agreeing on a place outside our areas, filed under the MahaRERA pincode or the pincode of
   Google's match, move it (`locality_from` "sources", which the register sweep keeps, like "position");
+- a pincode two of our areas share (newsroom.policy.SHARED_PINCODES: 411057 is Hinjawadi and Wakad) cannot say which, so a record
+  whose name names neither went to the pincode's default place and to no area list; there the sites' word is the best we have and
+  places it in the area they agree on, and moves it back when they change. On 2026-12-07 the sites put 62 such 411057 records in
+  Wakad, whose list held 12, while Hinjawadi's default kept them out of both. Only records on such a pincode are checked outside
+  our areas: the same check across all of Pune would move ~370 pages (Moshi to Charholi, Tathawade to Punawale ...), and a page
+  whose text is cleared leaves search for SEARCH_HOLD_DAYS, which nothing outside our areas would write again. A move between
+  the two areas of one shared pincode keeps the page's text and marks it to be written again (`page_text_version` 1, so
+  enrich.rewrite_due takes it): 25 of those Wakad pages were in search with text written for Hinjawadi;
 - with neither, MahaRERA's filing stands (Nanded City's "Melody" is another project with the same name; builders sell Wagholi as
   Kharadi) and the page claims no position. That is the decision, recorded in `place_check`; new readings, or Google's next answer
   (SEARCH_AGAIN), reopen it the next day. A wrong move on the sources corrects itself the same way.
@@ -27,7 +35,7 @@ found and sent on), and what was built on the wrong place is cleared: a position
 the written text and search description where they name the old area, the gathered fact sheet (through wiring). A record still
 ours is enriched again from its new place. Kesnand counts as Wagholi (PART_OF), and an Upper Kharadi page keeps a Wagholi or
 Kharadi address (SAME_GROUND: the same land, sold by both names).
-Writes only register records (`projects`): locality, locality_from, pune_place, pune_place_name, position, geo, the places step,
+Writes only register records (`projects`): locality, locality_from, pune_place, pune_place_name, position, geo, the places step, page_text_version,
 place_check, page_slug, old_slugs, and the cleared fields; the pin itself through wiring (propertyfacts owns `project_pins`).
 """
 import logging
@@ -38,6 +46,7 @@ from urllib.parse import urlparse
 
 from app.core import area_bounds, pune_places
 from app.core.areas import BY_KEY
+from app.modules.newsroom.policy import SHARED_PINCODES
 from app.modules.newsroom.store import Store
 
 from . import mappins, pages, placement
@@ -62,6 +71,7 @@ MIN_SITES = 2
 SEARCHES = 20                 # Google searches a day at most (Text Search is billed per call); disputes are few
 SEARCH_AGAIN = timedelta(days=30)
 BY_PINCODE = ("pincode", "pincode and project name", "project name")   # how a record was placed when no one checked it
+OUTSIDE = "not in our areas"   # a record in none of our areas, placed by its pincode's default place (newsroom.register)
 SKIP_SITES = ("avasetu.in",)
 # words in a name that do not tell one project from another
 _PLAIN = {"the", "a", "an", "of", "and", "at", "in", "by", "phase", "wing", "wings", "building", "buildings", "tower", "towers",
@@ -171,7 +181,10 @@ def decide(doc: dict, key: str, google_pins: List[str], spot: Optional[dict] = N
         if _at(spot, key):
             return "position"
     if key in BY_KEY:
-        return None   # no position: builders sell Wagholi as Kharadi, so the sites' word alone never moves it between our areas
+        # no position: builders sell Wagholi as Kharadi, so the sites' word alone never moves it between our areas; on a pincode
+        # two areas share, the pincode never decided, so the sites' word does (and undoes its own move when they change)
+        shared = key in SHARED_PINCODES.get(doc.get("pincode") or "", ())
+        return "sources" if shared and (doc.get("locality") is None or doc.get("locality_from") == "sources") else None
     pins = {doc.get("pincode") or "", *google_pins} - {""}
     return "sources" if pins & set(pune_places.BY_KEY[key].pincodes) else None
 
@@ -262,8 +275,12 @@ async def readdress(store: Store, doc: dict) -> Optional[str]:
         return None
     said = pune_places.BY_KEY[was].name.lower()
     stale = tuple(k for k in STALE if said in str(doc.get(k) or "").lower())
-    stale += () if (doc.get("geo") or {}).get("located_from") == "google" else STALE_POSITION
     update: Dict[str, Any] = {"$set": {"page_slug": new}, "$addToSet": {"old_slugs": old}}
+    if stale and {was, doc.get("locality")} <= set(SHARED_PINCODES.get(doc.get("pincode") or "", ())):
+        # next door on one pincode (Hinjawadi to Wakad): the text stays, so the page stays in search, until the writer redoes it
+        update["$set"]["page_text_version"] = 1
+        stale = ()
+    stale += () if (doc.get("geo") or {}).get("located_from") == "google" else STALE_POSITION
     if stale:
         update["$unset"] = {k: "" for k in stale}
     await store.projects.update_one({"_id": doc["_id"]}, update)
@@ -292,12 +309,14 @@ async def refresh(store: Store, now: datetime, force: bool = False) -> Optional[
         if d.get("place_doubt"):   # the old review mark: the check decides now
             await store.projects.update_one({"_id": regno}, {"$unset": {"place_doubt": ""}})
         by_sources = d.get("locality_from") == "sources"
-        if not d.get("page_slug") or not (by_sources or d.get("locality") in BY_KEY and d.get("locality_from") in BY_PINCODE):
+        by_default = d.get("locality") is None and d.get("locality_from") == OUTSIDE and (d.get("pincode") or "") in SHARED_PINCODES
+        if not d.get("page_slug") or not (by_sources or by_default
+                                          or d.get("locality") in BY_KEY and d.get("locality_from") in BY_PINCODE):
             continue
         votes = readings(d, found.get(regno, []))
         key = disputed(d, votes)
-        if key is None:
-            continue
+        if key is None or by_default and key not in SHARED_PINCODES[d["pincode"]]:
+            continue   # outside our areas, only a move into one of the pincode's own areas (Baner's 411045 is Balewadi's too)
         pins = await _deps["pin_pincodes"](store.db, regno) if _deps.get("pin_pincodes") else []
         spot, asked = await _position(store, d, key, now, budget)
         how = decide(d, key, pins, spot)
