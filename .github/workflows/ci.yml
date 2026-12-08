@@ -19,6 +19,8 @@ jobs:
       CYPRESS_INSTALL_BINARY: '0'   # not needed for unit tests or the build
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - uses: actions/setup-node@v4
       with:
@@ -28,6 +30,11 @@ jobs:
 
     - name: Install
       run: npm ci --no-audit --no-fund
+
+    - name: Check editorial page dates
+      env:
+        PAGE_FRESHNESS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: npm run check:page-freshness
 
     - name: Unit tests
       run: npx jest --ci --silent

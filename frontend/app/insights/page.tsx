@@ -5,6 +5,7 @@ import AgentStrip from '@/components/marketing/AgentStrip'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { INSIGHTS, INSIGHT_NOTE } from '@/lib/marketing/insights'
+import { contentDateLabel } from '@shared/marketing/dates'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 
 export function generateMetadata(): Metadata {
@@ -33,7 +34,7 @@ export default function InsightsPage() {
               <Link href={`/insights/${a.slug}`} className="block rounded-2xl border border-slate-200 p-5 hover:border-slate-400">
                 <h2 className="text-xl font-semibold text-slate-900">{a.title}</h2>
                 <p className="mt-2 text-slate-700">{a.summary}</p>
-                <p className="mt-3 text-sm text-slate-600">Updated {a.updatedLabel}</p>
+                <p className="mt-3 text-sm text-slate-600">Updated {contentDateLabel(a.updated)}</p>
               </Link>
             </li>
           ))}

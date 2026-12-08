@@ -123,6 +123,8 @@ def compare(a: Area, b: Area, stats: Dict[str, dict], moves: Dict[str, dict]) ->
             "attribution": landmarks.ATTRIBUTION, "source": stats[a.key].get("source")}
 
 
-def listing() -> List[dict]:
-    """Every pair: the sitemap, the area guides' links and the static pages read it."""
-    return [{"slug": pair_slug(a, b), "a": _area(a), "b": _area(b), "apart_km": apart_km(a, b)} for a, b in pairs()]
+def listing(page_updated: Optional[Dict[str, str]] = None) -> List[dict]:
+    """Every pair and the newest data change that can alter it, for the page rebuild sitemap."""
+    dates = page_updated or {}
+    return [{"slug": pair_slug(a, b), "a": _area(a), "b": _area(b), "apart_km": apart_km(a, b),
+             "page_updated": max((d for d in (dates.get(a.key), dates.get(b.key)) if d), default=None)} for a, b in pairs()]

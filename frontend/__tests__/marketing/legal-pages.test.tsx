@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react'
 import PrivacyPage from '@/app/privacy/page'
 import TermsPage from '@/app/terms/page'
 import DataDeletionPage from '@/app/data-deletion/page'
-import { LEGAL_LAST_UPDATED } from '@/lib/marketing/strings'
+import { LEGAL_LAST_UPDATED_ISO } from '@/lib/marketing/strings'
+import { contentDateLabel } from '@shared/marketing/dates'
 
 const ENV = ['NEXT_PUBLIC_BUSINESS_NAME', 'NEXT_PUBLIC_CONTACT_EMAIL', 'NEXT_PUBLIC_CONTACT_WHATSAPP'] as const
 const saved: Record<string, string | undefined> = {}
@@ -15,7 +16,7 @@ const headings = (names: RegExp[]) =>
 
 const sharedChecks = (title: RegExp) => {
   expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
-  expect(screen.getByText(LEGAL_LAST_UPDATED)).toBeInTheDocument()
+  expect(screen.getByText(contentDateLabel(LEGAL_LAST_UPDATED_ISO))).toBeInTheDocument()
   const footer = screen.getByRole('contentinfo')
   for (const [name, href] of [['Privacy', '/privacy'], ['Terms', '/terms'], ['Data deletion', '/data-deletion'], ['Join free', '/trial'], ['Sign in', '/studio']]) {
     expect(within(footer).getByRole('link', { name })).toHaveAttribute('href', href)

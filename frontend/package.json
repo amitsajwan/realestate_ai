@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
+    "check:page-freshness": "node scripts/check-page-freshness.mjs",
     "start": "next start",
     "lint": "next lint",
     "test": "jest",

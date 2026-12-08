@@ -15,9 +15,8 @@ export const POLICY_PATHS = {
   funding: '/editorial-policy#independence',
 } as const
 
-/** The day the policy pages last changed, shown on each of them. */
+/** The day the policy pages last changed, shown on each of them and used in the sitemap. */
 export const POLICIES_UPDATED_ISO = '2026-11-28'
-export const POLICIES_UPDATED = '28 November 2026'
 
 /** The four pages, in the order the footer and the article box list them. */
 export const POLICY_LINKS: { href: string; label: string }[] = [

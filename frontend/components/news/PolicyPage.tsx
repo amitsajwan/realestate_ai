@@ -4,7 +4,8 @@ import MarketingShell from '@/components/marketing/MarketingShell'
 import { breadcrumbJsonLd, jsonLdString } from '@/lib/marketing/seo'
 import type { MarketingConfig } from '@/lib/marketing/config'
 import { TEAM } from '@/lib/brand'
-import { POLICIES_UPDATED, POLICIES_UPDATED_ISO, POLICY_LINKS } from '@/lib/news/policies'
+import { POLICIES_UPDATED_ISO, POLICY_LINKS } from '@/lib/news/policies'
+import { contentDateLabel } from '@shared/marketing/dates'
 
 export const policyStyle = {
   h2: 'text-2xl font-semibold tracking-tight text-slate-900',
@@ -33,7 +34,7 @@ export default function PolicyPage({ cfg, path, title, crumb, lead, children, te
         <p className="text-sm"><Link href="/news" className={policyStyle.a}>Pune property news</Link></p>
         <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{title}</h1>
         <p className="mt-3 text-sm text-slate-700" data-testid="policy-byline">
-          By the {TEAM} &middot; Updated <time dateTime={POLICIES_UPDATED_ISO}>{POLICIES_UPDATED}</time>
+          By the {TEAM} &middot; Updated <time dateTime={POLICIES_UPDATED_ISO}>{contentDateLabel(POLICIES_UPDATED_ISO)}</time>
         </p>
         <div className="mt-4 text-lg leading-relaxed text-slate-800">{lead}</div>
         {children}

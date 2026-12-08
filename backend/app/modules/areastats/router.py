@@ -12,7 +12,7 @@ from app.core.database import get_database
 from app.models.user import User
 from app.modules.newsroom.store import Store
 
-from .pages import date_moves
+from .pages import cluster_stamps, cluster_updated, date_moves
 from .service import CACHE_SECONDS, IST, SOURCE, all_area_stats, area_stats
 
 public_router = APIRouter()
@@ -165,10 +165,19 @@ from . import compare  # noqa: E402
 
 
 @public_router.get("/areas/compare")
-async def public_area_pairs(response: Response) -> list:
-    """Every pair of neighbouring areas we compare: [{slug, a, b, apart_km}] (compare.py). Fixed by the code, no database."""
+async def public_area_pairs(response: Response, db=Depends(get_db)) -> list:
+    """Every neighbouring-area comparison and its data date for the public sitemap."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return compare.listing()
+    stats = await all_area_stats(db)
+    dates = {x["area"]["key"]: x["as_of"] for x in stats if x.get("area") and x.get("as_of")}
+    docs = await Store(db).shared_projects()
+    stamps = cluster_stamps(docs)
+    for doc in docs:
+        area = doc.get("locality")
+        changed = cluster_updated(doc, docs, stamps) if area else None
+        if changed and (area not in dates or changed > dates[area]):
+            dates[area] = changed
+    return compare.listing(dates)
 
 
 @public_router.get("/areas/compare/{pair}")

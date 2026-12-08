@@ -1,7 +1,8 @@
 import React from 'react'
 import Link from 'next/link'
 import type { MarketingConfig } from '@/lib/marketing/config'
-import { LEGAL_LAST_UPDATED, LEGAL_LAST_UPDATED_ISO, LEGAL_NOTICE, NAV, PATHS, type LegalDoc } from '@/lib/marketing/strings'
+import { LEGAL_LAST_UPDATED_ISO, LEGAL_NOTICE, NAV, PATHS, type LegalDoc } from '@/lib/marketing/strings'
+import { contentDateLabel } from '@shared/marketing/dates'
 import ContactLines from './ContactLines'
 import MarketingShell from './MarketingShell'
 
@@ -12,7 +13,7 @@ export default function LegalPage({ doc, cfg }: { doc: LegalDoc; cfg: MarketingC
       <article className="mx-auto max-w-3xl px-4 py-10 sm:py-14">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{doc.title}</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Last updated: <time dateTime={LEGAL_LAST_UPDATED_ISO}>{LEGAL_LAST_UPDATED}</time>
+          Last updated: <time dateTime={LEGAL_LAST_UPDATED_ISO}>{contentDateLabel(LEGAL_LAST_UPDATED_ISO)}</time>
         </p>
         <p className="mt-5 text-lg leading-relaxed text-slate-800">{doc.intro}</p>
         <p className="mt-3 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">{LEGAL_NOTICE}</p>

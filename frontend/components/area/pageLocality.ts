@@ -18,7 +18,6 @@ export type PageLocality = (Locality & { fallback?: false }) | {
   guides: string[]
   sources: { label: string; href: string }[]
   updated?: string
-  updatedLabel?: string
 }
 
 export function pageLocality(slug: string): PageLocality {

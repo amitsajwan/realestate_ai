@@ -12,7 +12,6 @@ export interface Insight {
   title: string
   summary: string
   updated: string // ISO date
-  updatedLabel: string
   sections: InsightSection[]
   sources: InsightSource[]
   /** about how Avasetu works rather than a guide to buying, so agents' pages, which list buyer guides, leave it out */
@@ -30,7 +29,6 @@ export const INSIGHTS: Insight[] = [
     summary:
       'AI can write about any Pune project, including things that are not true. How every Avasetu page starts from MahaRERA and checked sources, what AI may and may not do, and two live pages that show it: Kohinoor Kaleido in Wagholi and Venkatesh Vanaya in Kharadi.',
     updated: '2026-11-21',
-    updatedLabel: '21 November 2026',
     aboutUs: true,
     sections: [
       {
@@ -117,7 +115,6 @@ export const INSIGHTS: Insight[] = [
     summary:
       'Festive offers are real money, but only if the price is not raised to pay for them. A worked example on a ₹75 lakh flat, and what to get in writing before you pay a booking amount.',
     updated: '2026-10-15',
-    updatedLabel: '15 October 2026',
     sections: [
       {
         heading: 'The short version',
@@ -213,7 +210,6 @@ export const INSIGHTS: Insight[] = [
     title: 'Kharadi, Upper Kharadi or Wagholi? How to choose in 10 minutes',
     summary: 'Three neighbourhoods on one corridor, very different daily lives. A quick way to decide where to spend your weekends viewing flats.',
     updated: '2026-09-30',
-    updatedLabel: '30 September 2026',
     sections: [
       {
         heading: 'The one-line version',
@@ -273,7 +269,6 @@ export const INSIGHTS: Insight[] = [
     title: 'Metro near Kharadi and Wagholi: approved is not the same as running',
     summary: 'What has been approved, what it means for buyers today, and what not to pay extra for.',
     updated: '2026-09-30',
-    updatedLabel: '30 September 2026',
     sections: [
       {
         heading: 'What has been approved',
@@ -309,7 +304,6 @@ export const INSIGHTS: Insight[] = [
     title: 'Site visit checklist for Upper Kharadi and Wagholi: 6 things to check',
     summary: 'A practical list to carry to your next site visit, so you judge the home and not the brochure.',
     updated: '2026-09-30',
-    updatedLabel: '30 September 2026',
     sections: [
       {
         heading: 'Before you go',

@@ -31,7 +31,6 @@ export interface Locality {
   guides: string[] // insight slugs
   sources: { label: string; href: string }[]
   updated: string
-  updatedLabel: string
 }
 
 const METRO_2B = { label: 'PIB: Pune Metro Phase-2, Corridor 2B (Ramwadi to Wagholi/Vitthalwadi)', href: 'https://www.pib.gov.in/PressReleasePage.aspx?PRID=2139488&reg=48&lang=2' }
@@ -74,7 +73,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: ['kharadi-upper-kharadi-wagholi', 'metro-kharadi-wagholi-approved-not-running', 'site-visit-checklist-upper-kharadi-wagholi'],
     sources: [METRO_L4, RERA],
-    updated: '2026-12-07', updatedLabel: '7 December 2026',
+    updated: '2026-12-07',
   },
   {
     slug: 'upper-kharadi', key: 'upper_kharadi', name: 'Upper Kharadi', tier: 'affordable', aliases: ['upper kharadi', 'upper-kharadi'], listingName: 'Upper Kharadi',
@@ -93,7 +92,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: ['kharadi-upper-kharadi-wagholi', 'site-visit-checklist-upper-kharadi-wagholi'],
     sources: [METRO_L4, METRO_2B, RERA],
-    updated: '2026-09-30', updatedLabel: '30 September 2026',
+    updated: '2026-09-30',
   },
   {
     slug: 'wagholi', key: 'wagholi', name: 'Wagholi', tier: 'affordable', aliases: ['wagholi'], listingName: 'Wagholi',
@@ -112,7 +111,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: ['kharadi-upper-kharadi-wagholi', 'metro-kharadi-wagholi-approved-not-running', 'site-visit-checklist-upper-kharadi-wagholi'],
     sources: [METRO_2B, RERA],
-    updated: '2026-09-30', updatedLabel: '30 September 2026',
+    updated: '2026-09-30',
   },
   {
     slug: 'lohegaon', key: 'lohegaon', name: 'Lohegaon', tier: 'affordable', aliases: ['lohegaon', 'lohgaon'], listingName: 'Lohegaon',
@@ -135,7 +134,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: ['site-visit-checklist-upper-kharadi-wagholi'],
     sources: [AAI_PUNE, RERA],
-    updated: '2026-10-04', updatedLabel: '4 October 2026',
+    updated: '2026-10-04',
   },
   {
     slug: 'keshav-nagar', key: 'keshav_nagar', name: 'Keshav Nagar', tier: 'affordable', aliases: ['keshav nagar', 'keshavnagar', 'keshav-nagar'], listingName: 'Keshav Nagar',
@@ -154,7 +153,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: ['site-visit-checklist-upper-kharadi-wagholi'],
     sources: [RERA],
-    updated: '2026-10-04', updatedLabel: '4 October 2026',
+    updated: '2026-10-04',
   },
   {
     slug: 'hinjawadi', key: 'hinjawadi', name: 'Hinjawadi', tier: 'it', aliases: ['hinjawadi', 'hinjewadi'], listingName: 'Hinjawadi',
@@ -174,7 +173,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: [],
     sources: [METRO_L3, PMRDA_SEP_2026, PMRDA_JUN_2026, RERA],
-    updated: '2026-10-04', updatedLabel: '4 October 2026',
+    updated: '2026-10-04',
   },
   {
     slug: 'wakad', key: 'wakad', name: 'Wakad', tier: 'it', aliases: ['wakad'], listingName: 'Wakad',
@@ -193,7 +192,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: [],
     sources: [METRO_L3, PMRDA_SEP_2026, PCMC_TP, RERA],
-    updated: '2026-10-04', updatedLabel: '4 October 2026',
+    updated: '2026-10-04',
   },
   {
     slug: 'baner', key: 'baner', name: 'Baner', tier: 'it', aliases: ['baner'], listingName: 'Baner',
@@ -213,7 +212,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: [],
     sources: [METRO_L3, PMRDA_SEP_2026, RERA],
-    updated: '2026-10-04', updatedLabel: '4 October 2026',
+    updated: '2026-10-04',
   },
 ]
 

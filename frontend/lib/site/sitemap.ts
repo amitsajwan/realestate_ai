@@ -4,7 +4,9 @@ import { INSIGHTS } from '@/lib/marketing/insights'
 import { LOCALITIES, getLocality, localitySlug } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { fetchNews } from '@/lib/news/data'
+import { newsDates } from '@/lib/news/seo'
 import { POLICIES_UPDATED_ISO, POLICY_LINKS } from '@/lib/news/policies'
+import { LEGAL_LAST_UPDATED_ISO, PATHS } from '@/lib/marketing/strings'
 import { fetchTrackers, trackerPath } from '@/lib/news/trackers'
 import { getCatalog, getSitemapEntries } from '@/lib/site/api'
 import { getFacets, withoutMovedSizePages } from '@/lib/site/facets'
@@ -86,6 +88,12 @@ export async function buildSitemap(): Promise<Grouped> {
   // names itself, so it is listed.
   const registerByRegno = new Map(register.map((r) => [regnoKey(r.regno), r]))
   const registerBySlug = new Map(register.map((r) => [r.slug, r]))
+  const placeUpdated = new Map<string, string>()
+  for (const row of register) {
+    if (!row.place || !row.page_updated) continue
+    const have = placeUpdated.get(row.place)
+    if (!have || row.page_updated > have) placeUpdated.set(row.place, row.page_updated)
+  }
   const listingShowsProject = async (regno?: string | null): Promise<boolean> => {
     if (!regnoKey(regno)) return false
     const row = registerByRegno.get(regnoKey(regno))
@@ -105,10 +113,11 @@ export async function buildSitemap(): Promise<Grouped> {
     if (!latest.has(e.agent_slug) || (e.updated_at && (!prev || e.updated_at > prev))) latest.set(e.agent_slug, e.updated_at)
   }
   const core = (entry: SitemapEntry) => ({ group: 'core', entry })
+  const newest = (values: Array<string | null | undefined>) => values.filter((v): v is string => !!v).sort().pop()
   const all: Grouped = [
     core(at('/', 1)),
     core(at('/localities', 0.8)),
-    core(at('/pune-maharera-tracker', 0.8)),
+    core(at('/pune-maharera-tracker', 0.8, newest(register.map((r) => r.page_updated)))),
     // the project check ("maharera project search") and the stamp duty guide: pages buyers search for before they pick a project
     core(at('/check', 0.8)),
     core(at(STAMP_DUTY_PATH, 0.8)),
@@ -120,11 +129,11 @@ export async function buildSitemap(): Promise<Grouped> {
     // would list a redirect)
     ...LOCALITIES.filter((l) => !AREA_GUIDES.has(l.slug)).map((l) => core(at(`/localities/${l.slug}`, 0.8, l.updated))),
     // neighbouring areas side by side (lib/site/compare.ts): 13 pairs, each made of the two areas' own figures
-    ...pairs.map((p) => core(at(comparePath(p.slug), 0.6))),
+    ...pairs.map((p) => core(at(comparePath(p.slug), 0.6, p.page_updated))),
     core(at('/news', 0.8)),
-    ...(trackers.length ? [core(at('/news/track', 0.8))] : []),
-    ...trackers.map((t) => core(at(trackerPath(t.slug), 0.8, t.updated))),
-    ...news.items.map((n) => core(at(`/news/${n.id}`, 0.6, n.published_at ?? n.as_of))),
+    ...(trackers.length ? [core(at('/news/track', 0.8, newest(trackers.map((t) => t.updated))))] : []),
+    ...trackers.map((t) => core(at(trackerPath(t.slug), 0.8, [t.updated, t.as_of].filter(Boolean).sort().pop()))),
+    ...news.items.map((n) => core(at(`/news/${n.id}`, 0.6, newsDates(n).modified))),
     core(at('/insights', 0.7)),
     ...INSIGHTS.map((a) => core(at(`/insights/${a.slug}`, 0.7, a.updated))),
     ...topics.map((t) => core(at(topicPath(t.slug), 0.8, t.checked_on))),
@@ -137,11 +146,11 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at(DETAILS_COMING_PATH, 0.6)),
     // a shared page's address is its register page's (under its Pune place), so the sitemap never lists an address that 308s
     ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at(projectPath(registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no)) ?? p), 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
-    ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7))),
+    ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7, f.page_updated ?? f.as_of))),
     // Avasetu's own page for each MahaRERA project with real facts (thin ones are noindex and left out)
     // (dated by page_updated, when the page's facts last changed; no date when unknown; finished projects rank lower)
     // one page per Pune area listing its projects, once one of them has real facts
-    ...places.filter((p) => p.indexable > 0).map((p) => ({ group: area(p.slug), entry: at(placePath(p.slug), 0.6) })),
+    ...places.filter((p) => p.indexable > 0).map((p) => ({ group: area(p.slug), entry: at(placePath(p.slug), 0.6, placeUpdated.get(p.key)) })),
     // each place's lists that grew from searches (docs/plan/area-intent-pages.md): live and with 3+ projects; dated by the newest
     // change among their projects, or the day the page went live
     ...facets.filter((f) => f.indexable).map((f) => ({ group: area(f.place_slug), entry: at(f.path, 0.7, f.page_updated) })),
@@ -159,8 +168,9 @@ export async function buildSitemap(): Promise<Grouped> {
     // the agents' one page in search; the trial, invite and printable pitch pages are reached from our own links and WhatsApp,
     // and are noindex so they never stand for the brand (owner 2026-10-29: buyers first)
     core(at('/agents', 0.7)),
-    core(at('/privacy', 0.2)),
-    core(at('/terms', 0.2)),
+    core(at(PATHS.privacy, 0.2, LEGAL_LAST_UPDATED_ISO)),
+    core(at(PATHS.terms, 0.2, LEGAL_LAST_UPDATED_ISO)),
+    core(at(PATHS.deletion, 0.2, LEGAL_LAST_UPDATED_ISO)),
   ]
   return datedHubs(all)
 }

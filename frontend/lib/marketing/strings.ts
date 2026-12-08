@@ -3,7 +3,6 @@ import type { MarketingConfig } from './config'
 import { BRAND_NAME, TAGLINE } from '@/lib/brand'
 
 export const LEGAL_LAST_UPDATED_ISO = '2026-11-27'
-export const LEGAL_LAST_UPDATED = '27 November 2026'
 export const LEGAL_NOTICE =
   'This page is written in plain language to explain how the service works. It is not legal advice.'
 

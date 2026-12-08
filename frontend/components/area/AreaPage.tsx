@@ -32,6 +32,7 @@ import { INSIGHT_NOTE, getInsight } from '@/lib/marketing/insights'
 import { localitiesByTier, localitySource, localitySourceFromSlug, type LocalityTier } from '@/lib/marketing/localities'
 import { articleJsonLd, breadcrumbJsonLd, jsonLdString } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
+import { contentDateLabel } from '@shared/marketing/dates'
 import { fetchTrackers } from '@/lib/news/trackers'
 import { KEEP_S } from '@/lib/site/api'
 import { getCatalog, getLocalityListings } from '@/lib/site/api'
@@ -293,7 +294,7 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
     ...(topic ? [{ ...articleJsonLd(cfg, { title: topic.title.en, summary: topic.summary.en, path, updated: topic.checked_on ?? '' }), inLanguage: lang === 'en' ? 'en-IN' : `${lang}-IN` }] : []),
     breadcrumb, ...(faqLd ? [faqLd] : []),
   ]
-  const checked = topic?.checked_on ? day(topic.checked_on, lang) : l.updatedLabel ?? null
+  const checked = topic?.checked_on ? day(topic.checked_on, lang) : contentDateLabel(l.updated) || null
 
   return (
     <MarketingShell hot={{ area: l.slug }}>

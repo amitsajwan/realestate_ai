@@ -8,7 +8,7 @@ import { dontCacheThisRender } from './noCacheOnError'
 import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
 
 export interface PairArea { key: string; name: string; slug: string }
-export interface AreaPair { slug: string; a: PairArea; b: PairArea; apart_km: number }
+export interface AreaPair { slug: string; a: PairArea; b: PairArea; apart_km: number; page_updated?: string | null }
 
 export interface CompareSide {
   area: PairArea
@@ -41,6 +41,7 @@ export interface AreaCompare {
 
 export const PAIR_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*-vs-[a-z0-9]+(?:-[a-z0-9]+)*$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const PAIR_LIST_TTL_S = 300
 const MAPS = /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=-?\d+(\.\d+)?,-?\d+(\.\d+)?$/
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 const km = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
@@ -55,7 +56,8 @@ function pair(v: unknown): AreaPair | null {
   const x = v as Record<string, unknown> | null
   const a = area(x?.a), b = area(x?.b)
   if (!x || !a || !b || !text(x.slug) || x.slug !== `${a.slug}-vs-${b.slug}` || !km(x.apart_km)) return null
-  return { slug: x.slug, a, b, apart_km: x.apart_km }
+  const page_updated = typeof x.page_updated === 'string' && !Number.isNaN(Date.parse(x.page_updated)) ? x.page_updated : null
+  return { slug: x.slug, a, b, apart_km: x.apart_km, ...(page_updated ? { page_updated } : {}) }
 }
 
 export function cleanPairs(raw: unknown): AreaPair[] {
@@ -105,12 +107,12 @@ export function cleanAreaCompare(raw: unknown, slug: string): AreaCompare | null
   }
 }
 
-async function read(path: string): Promise<Response | null> {
+async function read(path: string, revalidate = KEEP_S): Promise<Response | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 5000)
   try {
     return await fetch(serverApiBase() + '/api/v1/public/areas/compare' + path, {
-      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate }, signal: ctrl.signal,
     })
   } catch {
     return null
@@ -147,7 +149,7 @@ export async function getAreaCompare(slug: string): Promise<AreaCompare | { redi
 /** Every pair we compare; [] when the API cannot be read. */
 export async function getAreaPairs(): Promise<AreaPair[]> {
   if (fixturesForced()) return []
-  const res = await read('')
+  const res = await read('', PAIR_LIST_TTL_S)
   if (!res || !res.ok) return []
   try {
     return cleanPairs(await res.json())
