@@ -389,7 +389,10 @@ class ChatBrain:
                 seen.update(x for x in (ctx.get("ref"), ctx.get("slug")) if x)
         earlier = " ".join(x["text"] for x in (conv.get("messages") or [])[-4:] if x["role"] == "user")
         project = await adapters.project_for(self.db, text)
-        for found in (project, await adapters.guide_for(self.db, text, earlier, exclude=seen)):
+        # A project-page/register chat has a specific source. If it cannot answer,
+        # do not fill the gap with an unrelated guide post.
+        guide = None if ctx.get("kind") == "register" else await adapters.guide_for(self.db, text, earlier, exclude=seen)
+        for found in (project, guide):
             if found and found["ref"] not in seen and found.get("slug") not in seen:
                 g = await adapters.grounding_for(self.db, found, None)
                 if g is not None:

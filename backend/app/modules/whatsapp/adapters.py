@@ -849,14 +849,20 @@ def _topic_words(text: str) -> set:
 async def guide_for(db, text: str, earlier: str = "", exclude=()) -> Optional[dict]:
     """One of our own guide posts (MHADA, how-to reels: rows with a reply sheet) on what the person asks, by the words they share with it;
     the post's title words count double. None when nothing clearly fits."""
-    asked = _topic_words(f"{text} {earlier}")
+    # Only the current message may select a guide. Conversation history often
+    # contains unrelated listings and makes generic follow-ups match the wrong one.
+    generic = {"project", "projects", "name", "location", "share", "price", "prices", "sheet", "floor", "plan", "plans", "details", "today"}
+    asked = _topic_words(text) - generic
     if not asked:
         return None
     best, best_score = None, 0
     for doc in await db.get_collection("content_calendar").find({"reply_facts": {"$exists": True, "$ne": []}}).to_list(300):
         title = _topic_words(f"{doc.get('title') or ''} {(doc.get('slug') or '').replace('-', ' ')} {_first_line(doc.get('caption') or '', 200)}")
         body = _topic_words(" ".join(list(doc.get("reply_facts") or []) + [f"{x.get('q', '')} {x.get('a', '')}" for x in doc.get("reply_faq") or []]))
-        score = 0 if doc["_id"] in exclude or doc.get("slug") in exclude else 2 * len(asked & title) + len(asked & body)
+        # Require a distinctive current-query word in the title before body
+        # overlap can contribute; generic facts like "price" are not enough.
+        title_hits = asked & title
+        score = 0 if doc["_id"] in exclude or doc.get("slug") in exclude or not title_hits else 2 * len(title_hits) + len(asked & body)
         newer = best is not None and str(doc.get("due_at") or "") > str(best.get("due_at") or "")
         if score > best_score or (score == best_score and score and newer):
             best, best_score = doc, score
