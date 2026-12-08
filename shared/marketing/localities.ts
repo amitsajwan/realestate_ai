@@ -74,7 +74,7 @@ export const LOCALITIES: Locality[] = [
     ],
     guides: ['kharadi-upper-kharadi-wagholi', 'metro-kharadi-wagholi-approved-not-running', 'site-visit-checklist-upper-kharadi-wagholi'],
     sources: [METRO_L4, RERA],
-    updated: '2026-09-30', updatedLabel: '30 September 2026',
+    updated: '2026-12-07', updatedLabel: '7 December 2026',
   },
   {
     slug: 'upper-kharadi', key: 'upper_kharadi', name: 'Upper Kharadi', tier: 'affordable', aliases: ['upper kharadi', 'upper-kharadi'], listingName: 'Upper Kharadi',
