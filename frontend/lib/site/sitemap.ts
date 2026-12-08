@@ -146,7 +146,7 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at(DETAILS_COMING_PATH, 0.6)),
     // a shared page's address is its register page's (under its Pune place), so the sitemap never lists an address that 308s
     ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at(projectPath(registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no)) ?? p), 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
-    ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7, f.page_updated ?? f.as_of))),
+    ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7, placeUpdated.get(f.area.key)))),
     // Avasetu's own page for each MahaRERA project with real facts (thin ones are noindex and left out)
     // (dated by page_updated, when the page's facts last changed; no date when unknown; finished projects rank lower)
     // one page per Pune area listing its projects, once one of them has real facts
