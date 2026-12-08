@@ -126,5 +126,11 @@ def compare(a: Area, b: Area, stats: Dict[str, dict], moves: Dict[str, dict]) ->
 def listing(page_updated: Optional[Dict[str, str]] = None) -> List[dict]:
     """Every pair and the newest data change that can alter it, for the page rebuild sitemap."""
     dates = page_updated or {}
-    return [{"slug": pair_slug(a, b), "a": _area(a), "b": _area(b), "apart_km": apart_km(a, b),
-             "page_updated": max((d for d in (dates.get(a.key), dates.get(b.key)) if d), default=None)} for a, b in pairs()]
+    out = []
+    for a, b in pairs():
+        changed = max((d for d in (dates.get(a.key), dates.get(b.key)) if d), default=None)
+        item = {"slug": pair_slug(a, b), "a": _area(a), "b": _area(b), "apart_km": apart_km(a, b)}
+        if changed:
+            item["page_updated"] = changed
+        out.append(item)
+    return out

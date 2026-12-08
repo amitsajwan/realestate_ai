@@ -117,4 +117,5 @@ async def test_other_orders_and_far_pairs_are_404_naming_the_address_to_use():
     assert r.status_code == 404 and r.json()["detail"]["canonical"] is None
     listed = c.get("/public/areas/compare").json()
     assert [p["slug"] for p in listed] == [compare.pair_slug(a, b) for a, b in compare.pairs()]
-    assert set(listed[0]) == {"slug", "a", "b", "apart_km"}
+    assert set(listed[0]) == {"slug", "a", "b", "apart_km", "page_updated"}
+    assert all(p["page_updated"] for p in listed)
