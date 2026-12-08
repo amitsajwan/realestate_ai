@@ -35,6 +35,8 @@ WINDOW = timedelta(hours=24)
 MAX_KEPT = 20
 MAX_TEXT = 500
 MAX_REPLIES_PER_HOUR = 30
+AGENT_REMINDER_TEMPLATES = frozenset({"lead_report_v1", "agent_post_results_v1"})
+AGENT_REMINDER_COOLDOWN = timedelta(hours=24)
 AGENT_ACK_EVERY = timedelta(hours=12)
 AUTO_QUIET = timedelta(hours=24)      # kept on old chats as auto_until; since 2026-10-20 a flagged chat stays quiet for good (auto_sender)
 AUTO_SAME = 3                         # the same text (AUTO_MIN_CHARS or longer) this many times within AUTO_SPAN ...
@@ -403,6 +405,8 @@ class WhatsAppService(ChatBrain):
                     "needs_human_notified": False}
             await self.convs.insert_one(conv)
         rec = await self.send_template(conv, template, "en", params, text, now)
+        if rec["status"] == "rate_limited":
+            return rec
         await self.messages.update_one({"_id": rec["_id"]}, {"$set": {"sent_by": "auto", "about": about}})
         msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": "auto", "text": text, "ts": now, "status": rec["status"]}]
         await self.convs.update_one({"_id": cid}, {"$set": {"messages": msgs[-MAX_KEPT:], "updated_at": now}})
@@ -413,6 +417,17 @@ class WhatsAppService(ChatBrain):
         kept so the thread shows what went out. Same records, dry run and connection checks as _send."""
         rec = {"direction": "out", "wa_id": conv["wa_id"], "phone_number_id": conv["phone_number_id"], "agent_id": conv.get("agent_id"),
                "type": "template", "template": name, "text": text, "ts": now, "error": None, "dry_run": self.cfg.dry_run}
+        if name in AGENT_REMINDER_TEMPLATES and not self.cfg.dry_run:
+            recent = await self.messages.find_one({
+                "direction": "out", "phone_number_id": conv["phone_number_id"], "wa_id": conv["wa_id"],
+                "template": {"$in": list(AGENT_REMINDER_TEMPLATES)}, "status": "sent",
+                "ts": {"$gte": now - AGENT_REMINDER_COOLDOWN},
+            })
+            if recent:
+                rec.update(status="rate_limited", error="An agent reminder was already sent in the last 24 hours")
+                rec["_id"] = f"out-{uuid.uuid4().hex}"
+                await self.messages.insert_one(rec)
+                return rec
         if self.cfg.dry_run:
             rec["status"] = "dry_run"
         elif self.graph is None or not self.cfg.can_send:
