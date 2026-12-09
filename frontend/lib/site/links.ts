@@ -20,12 +20,11 @@ export function chatWhatsAppUrl(): string | null {
   return n ? 'https://wa.me/' + n : null
 }
 
-/** The project page's WhatsApp ask: the platform chat link (`wa.me/<number>`) with a first message naming the project and its page. The
- *  bot reads `(page <slug>)` as a price-sheet ask from that page (whatsapp/brain.py PAGE_ASK); no MahaRERA number in it, which would
- *  start the status check instead. */
+/** The project page's WhatsApp link: start a project-aware chat, then let the buyer choose what they need. The bot reads
+ *  `(page <slug>)` to load the right project context (whatsapp/brain.py PAGE_ASK); no MahaRERA number, which starts a status check. */
 export function pageWhatsApp(base: string | null | undefined, name: string, slug: string): string | null {
   if (!base) return null
-  const text = `Hi, please send today's price sheet and floor plans for ${name} (page ${slug})`
+  const text = `Hi, I am looking at ${name} (page ${slug})`
   return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
 }
 

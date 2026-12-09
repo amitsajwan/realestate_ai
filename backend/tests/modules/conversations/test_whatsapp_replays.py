@@ -119,6 +119,30 @@ async def test_a_buyer_from_a_project_page_keeps_its_area_and_is_never_offered_e
     assert db.get_collection("contacts").docs[0]["requirement"]["localities"] == ["Kamshet"]
 
 
+async def test_project_page_whatsapp_opener_asks_what_the_buyer_needs_first():
+    svc, db, _, _ = make()
+    await with_project(db)
+    r = await say(svc, "Hi, I am looking at Forisaqua (page forisaqua-kamshet)")
+    assert "What would you like to know about Forisaqua?" in r["reply"]
+    assert "price sheet" not in r["reply"].lower() and "floor plans" in r["reply"].lower()
+    conv = await conv_of(db)
+    assert conv["awaiting_project_need"] is True
+    assert conv["context"]["slug"] == "forisaqua-kamshet"
+    assert not conv["data"]["needs_human"] and "tasks" not in conv
+
+
+async def test_project_page_whatsapp_choice_only_creates_follow_up_for_the_requested_material():
+    svc, db, _, _ = make()
+    await with_project(db)
+    await say(svc, "Hi, I am looking at Forisaqua (page forisaqua-kamshet)")
+    r = await say(svc, "Price sheet please")
+    assert "team will send today's price sheet" in r["reply"]
+    assert "floor plans" not in r["reply"].lower()
+    lead = db.get_collection("contacts").docs[0]
+    assert len(lead["notes"]) == 1 and "price sheet" in lead["notes"][0]["text"]
+    assert "floor plans" not in lead["notes"][0]["text"]
+
+
 async def test_the_area_question_offers_the_area_they_came_from_and_its_neighbours():
     from app.modules.chat import engine
     d = engine.new_data()

@@ -23,9 +23,9 @@ export const PROJECT_CTA = {
   formTitle: (name: string) => `Get the price sheet and floor plans for ${name}`,
   /** the register project page's main action: the price sheet is the day's, which is why a buyer asks rather than reads */
   today: "Get today's price sheet & floor plans",
-  /** the same ask on WhatsApp, the register page's first button (owner 2026-11-19: leads that do not depend on Google) */
-  whatsapp: "Get today's price sheet on WhatsApp",
-  whatsappShort: 'Price sheet on WhatsApp',
+  /** start a project-aware WhatsApp chat so the buyer can choose what they need */
+  whatsapp: 'Ask about this project on WhatsApp',
+  whatsappShort: 'Ask on WhatsApp',
   byForm: 'Or ask by form',
   /** a page 90% or more booked: its first button asks for similar projects instead of its price sheet */
   similar: 'Similar options on WhatsApp',

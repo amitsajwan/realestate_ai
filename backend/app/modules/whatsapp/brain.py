@@ -137,13 +137,19 @@ CARD_END = {
     "mr_latn": "Yabaddal kahihi ithech vichara, kiva site visit sathi VISIT liha.",
 }
 
-# The project page's WhatsApp button (frontend lib/site/links pageWhatsApp) fills in "Hi, please send today's price sheet and floor plans
-# for <name> (page <slug>)": the buyer asked for the day's sheet, which a person sends (2026-11-19, WhatsApp the page's first action).
-# The chat carries the page's project, as a status check does (check_flow._carry), so the lead says what they asked about.
-# Since 6 Dec 2026 the site adds where the visitor came from: "(page <slug>, src google)" (adapters.src_of reads it into the lead).
-# "(page <slug>, alt)" (similar options on a sold-out page) is not a price-sheet ask and does not match.
+# The project page's WhatsApp button (frontend lib/site/links pageWhatsApp) names the project and its page, then the bot asks what they
+# need. Legacy links that explicitly ask for a price sheet and plans still use the direct materials reply. Since 6 Dec 2026 links may add
+# "(page <slug>, src google)"; "(page <slug>, alt)" (similar options) is handled separately and does not match.
 PAGE_ASK = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})(?:,\s*src\s+[a-z0-9_.-]{2,40})?(?:,\s*v\s+[0-9a-f]{8,32})?\)", re.I)
-PAGE_NAME = re.compile(r"\bfor\s+(.+?)\s*\(page\s", re.I | re.S)
+PAGE_NAME = re.compile(r"\b(?:for|at|about)\s+(.+?)\s*\(page\s", re.I | re.S)
+PAGE_MATERIAL_REQUEST = re.compile(r"\b(?:price\s*(?:sheet|list)?|prices?|rates?|costs?|floor\s*plans?|plans?|layouts?|brochure)\b", re.I)
+PAGE_INTRO_REPLY = {
+    "en": "What would you like to know about {name}? Reply with prices, floor plans, brochure, site visit, or ask your question. If you would like a call, tell me.",
+    "hinglish": "{name} ke baare mein kya jaanna chahenge? Price, floor plans, brochure, site visit, ya apna sawaal bhejein. Call chahiye to batayein.",
+    "hi": "{name} के बारे में आप क्या जानना चाहेंगे? कीमत, फ्लोर प्लान, ब्रोशर, साइट विज़िट या अपना सवाल भेजें। कॉल चाहिए तो बताएं।",
+    "mr": "{name} बद्दल तुम्हाला काय जाणून घ्यायचे आहे? किंमत, फ्लोअर प्लॅन, ब्रोशर, साइट भेट किंवा तुमचा प्रश्न पाठवा. फोन हवा असल्यास सांगा.",
+    "mr_latn": "{name} baddal tumhala kay janun ghyayche aahe? Price, floor plans, brochure, site visit, kiva tumcha prashna pathva. Call hava asel tar sanga.",
+}
 PAGE_ASK_REPLY = {
     "en": "Thanks! Our team will send today's price sheet and floor plans for {name} here shortly. Meanwhile, ask me anything about it, "
           "or reply VISIT to book a site visit.",
@@ -166,14 +172,19 @@ def page_ask(conv: dict, text: str, lang: str, site: str) -> Optional[str]:
     name = " ".join((named.group(1) if named else slug.replace("-", " ").title()).split())[:80]
     asked = conv.setdefault("pages_asked", [])
     conv["context"] = {"kind": "register", "ref": None, "slug": slug, "title": name,
-                       "came_from": f"asked for today's price sheet on the project page {site}/projects/{slug}"}
-    if slug in asked:
-        return None   # asked again: the brain answers what else they wrote
-    asked.append(slug)
+                       "came_from": f"started a WhatsApp chat from the project page {site}/projects/{slug}"}
+    material_request = bool(PAGE_MATERIAL_REQUEST.search((text or "")[:m.start()]))
+    if slug in asked and material_request:
+        return None   # a repeated explicit materials ask goes through the ordinary follow-up flow
+    if slug not in asked:
+        asked.append(slug)
     data = conv["data"]
-    data["needs_human"] = True   # the team sends the sheet and plans (WhatsApp service: whatsapp_needs_you)
-    data.setdefault("questions", []).append(f"Send today's price sheet and floor plans of {name}"[:200])
-    return L.pick(PAGE_ASK_REPLY, lang, name=name)
+    if material_request:
+        data["needs_human"] = True   # legacy links explicitly asked for materials (WhatsApp service: whatsapp_needs_you)
+        data.setdefault("questions", []).append(f"Send today's price sheet and floor plans of {name}"[:200])
+        return L.pick(PAGE_ASK_REPLY, lang, name=name)
+    conv["awaiting_project_need"] = True
+    return L.pick(PAGE_INTRO_REPLY, lang, name=name)
 
 
 def card_facts(facts) -> list:
@@ -229,6 +240,10 @@ class ChatBrain:
         if asked is not None:   # what we keep goes now, the rest becomes a follow-up (materials.py)
             await self._from_page(conv)
             return await materials.page_ask_reply(self, conv, lang, asked, was_needed)
+        if conv.pop("awaiting_project_need", False):
+            requested = materials.requested_materials(text)
+            if requested:
+                return await materials.page_ask_reply(self, conv, lang, "", was_needed, requested=requested)
         if PAGE_ASK.search(text):
             text = PAGE_ASK.sub(" ", text).strip()
         booked = visit_flow.turn(conv, text, lang, self.now(), self.channel)   # VISIT, or the day and time we asked for
@@ -311,9 +326,8 @@ class ChatBrain:
                     return self._grounded_text(conv, own[0], r.text, True, text)
                 if asks:
                     return self._not_answered(conv, own[0], text)
-            elif asks:
-                # No source is still a gap when the buyer asked for project information or a document. Leaving them
-                # with the generic buy/rent qualifier loses the actual question and creates no team follow-up.
+            elif asks and adapters.asks_for_materials(text):
+                # A document request with no matching source still needs a team follow-up; normal questions continue through the answer planner.
                 return self._not_answered(conv, groundings[0] if groundings else None, text)
         return await self._buyer_answer(conv, text, lang)
 

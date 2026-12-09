@@ -226,6 +226,11 @@ def asks_something(text: str) -> bool:
     return engine.is_question(text) or bool(ASKS_FOR.search(text or ""))
 
 
+def asks_for_materials(text: str) -> bool:
+    """An explicit ask for a document, plan or price sheet that should become a human follow-up when we have no source."""
+    return bool(ASKS_FOR.search(text or ""))
+
+
 def states_requirement(text: str) -> bool:
     """The message says what home they want (an area, a size or a budget): the buyer conversation's to answer."""
     found = rq.infer_from_message(text)

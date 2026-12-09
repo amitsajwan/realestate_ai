@@ -171,15 +171,17 @@ describe('asking about a project without scrolling to the end', () => {
     expect(ask.startsWith('https://wa.me/919800000000?text=')).toBe(true)
     const text = decodeURIComponent(ask.split('text=')[1])
     expect(text).toContain(`(page ${P.slug})`)
+    expect(text).toContain(`I am looking at ${P.name}`)
+    expect(text).not.toMatch(/price sheet|floor plans/i)
     expect(text).not.toContain(P.regno)
     expect(screen.getByTestId('sticky-whatsapp')).toHaveAttribute('href', ask)
   })
 
   it('makes WhatsApp the first action, with the form after it', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl="https://wa.me/919800000000" />)
-    expect(screen.getByTestId('hero-whatsapp')).toHaveTextContent("Get today's price sheet on WhatsApp")
+    expect(screen.getByTestId('hero-whatsapp')).toHaveTextContent('Ask about this project on WhatsApp')
     // on a phone the full label wrapped to two lines inside the button: the short one there
-    expect(within(screen.getByTestId('hero-whatsapp')).getByText('Price sheet on WhatsApp')).toHaveClass('sm:hidden')
+    expect(within(screen.getByTestId('hero-whatsapp')).getByText('Ask on WhatsApp')).toHaveClass('sm:hidden')
     // and the side column's box, a narrow one, says the short action, which fits on one line
     expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Get price & plans' })).toHaveAttribute('href', '#enquire')
     expect(screen.getByTestId('hero-form')).toHaveAttribute('href', '#enquire')

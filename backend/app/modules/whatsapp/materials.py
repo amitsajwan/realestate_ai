@@ -1,9 +1,8 @@
-"""The price sheet and floor plans a WhatsApp buyer asks for, sent at once when we have them (5 Dec 2026 review: about 12 buyers
-were told "Our team will send today's price sheet and floor plans ... shortly" and 5 check-ins came back "No, nobody called").
+"""Project materials selected by a WhatsApp buyer, sent at once when we have them (5 Dec 2026 review: about 12 buyers were told
+"Our team will send today's price sheet and floor plans ... shortly" and 5 check-ins came back "No, nobody called").
 
-The project page's WhatsApp button writes "... price sheet and floor plans for <name> (page <slug>)" (brain.page_ask). Before the
-reply goes out, `page_ask_reply` reads what the server keeps for that page (areastats.materials: the page's floor plans, an agent's
-brochure PDF, the page's prices) and:
+The project page's WhatsApp opener names the project and page, then asks what the buyer needs (brain.page_ask). `page_ask_reply` reads
+what the server keeps for that page (areastats.materials: its floor plans, an agent's brochure PDF, and its prices) and:
   - sends each floor plan as an image and the brochure as a document, in this chat, then the prices and the page in the reply;
   - for anything we do not have, keeps the old promise ("our team will send ... shortly") and leaves a follow-up due in 2 hours:
     on the chat (`promise`: what, when asked, due_at) and on the lead's call list (a "send" task, service._tasks). The chat stays
@@ -13,6 +12,7 @@ Inside the 24-hour window only (the buyer just wrote), never over the hourly cap
 Any failure falls back to the old reply and the follow-up: a buyer is never left without an answer because a picture failed.
 """
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional
@@ -76,6 +76,22 @@ END = {
 }
 
 
+WHAT["brochure"] = {"en": "the brochure", "hi": "brochure", "hinglish": "brochure", "mr": "brochure", "mr_latn": "brochure"}
+
+
+def requested_materials(text: str) -> list[str]:
+    """The project material(s) the buyer chose after the project page's WhatsApp opener; [] for normal questions or visits."""
+    low = text or ""
+    wanted = []
+    if re.search(r"\b(?:price|prices|pricing|rate|rates|cost|costs|quotation|quote)\b", low, re.I):
+        wanted.append("price sheet")
+    if re.search(r"\b(?:floor\s*plans?|plans?|layouts?)\b", low, re.I):
+        wanted.append("floor plans")
+    if re.search(r"\bbrochures?\b", low, re.I):
+        wanted.append("brochure")
+    return wanted
+
+
 async def send_media(svc, conv: dict, kind: str, link: str, now: datetime, caption: str = "", filename: str = "") -> str:
     """One image or document to the buyer, recorded like a text reply. -> its status (sent | dry_run | refused | failed)."""
     rec = {"direction": "out", "wa_id": conv["wa_id"], "phone_number_id": conv["phone_number_id"], "agent_id": conv.get("agent_id"),
@@ -116,27 +132,38 @@ def _promise(conv: dict, what: list, name: str, now: datetime) -> None:
     conv.setdefault("tasks", []).append({"kind": "send", "text": task, "due_at": now + PROMISE_DUE})   # on the lead (service._tasks)
 
 
-async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: bool) -> str:
+async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: bool,
+                         requested: Optional[list[str]] = None) -> str:
     """The reply to the project page's WhatsApp ask (brain.page_ask already set the chat's context and flagged it for a person):
     what we have goes now, what we do not becomes a follow-up. `fallback` is page_ask's own reply, kept when we have nothing."""
+    if conv.get("awaiting_project_need"):
+        return fallback   # the project-aware opener asks what they need before sending any materials
     now = svc.now()
     ctx = conv.get("context") or {}
     name = (ctx.get("title") or "this project").strip()
+    wanted = requested or ["price sheet", "floor plans"]
     try:
         m = await adapters.page_materials(svc.db, ctx.get("slug") or "", now)
     except Exception:
         log.exception("whatsapp: materials not read for %s", ctx.get("slug"))
         m = None
     if not m:
-        _promise(conv, ["price sheet", "floor plans"], name, now)
-        return fallback
+        _promise(conv, wanted, name, now)
+        if fallback:
+            return fallback
+        what = AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in wanted)
+        return L.pick(STILL, lang, what=what)
     name = m["name"] or name
+    if "price sheet" not in wanted:
+        m["prices"] = []
     sent_plans = 0
-    for i, url in enumerate(m["plans"]):
+    plans = m["plans"] if "floor plans" in wanted else []
+    for i, url in enumerate(plans):
         cap = f"{name}: floor plan {i + 1} of {len(m['plans'])}" if len(m["plans"]) > 1 else f"{name}: floor plan"
         sent_plans += await send_media(svc, conv, "image", url, now, caption=cap) in ("sent", "dry_run")
-    sent_brochure = bool(m["brochure"]) and await send_media(svc, conv, "document", m["brochure"], now, caption=f"{name}: brochure",
-                                                             filename=f"{name} brochure.pdf") in ("sent", "dry_run")
+    send_brochure = "brochure" in wanted or ("floor plans" in wanted and not plans)
+    sent_brochure = send_brochure and bool(m["brochure"]) and await send_media(svc, conv, "document", m["brochure"], now, caption=f"{name}: brochure",
+                                                                                   filename=f"{name} brochure.pdf") in ("sent", "dry_run")
     out = []
     if m["prices"]:
         out.append(L.pick(PRICES, lang, name=name, said=m["prices_said"] or "checked"))
@@ -145,7 +172,13 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         out.append(L.pick(SENT_PLANS, lang, name=name))
     if sent_brochure:
         out.append(L.pick(SENT_BROCHURE, lang))
-    owed = [w for w, have in (("floor plans", sent_plans or sent_brochure), ("price sheet", m["prices"])) if not have]
+    owed = []
+    if "floor plans" in wanted and not (sent_plans or (sent_brochure and "floor plans" in wanted)):
+        owed.append("floor plans")
+    if "brochure" in wanted and not sent_brochure:
+        owed.append("brochure")
+    if "price sheet" in wanted and not m["prices"]:
+        owed.append("price sheet")
     if owed:
         out.append(L.pick(STILL, lang, what=AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owed)))
         _promise(conv, owed, name, now)
