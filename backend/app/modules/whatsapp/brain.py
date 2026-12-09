@@ -311,8 +311,10 @@ class ChatBrain:
                     return self._grounded_text(conv, own[0], r.text, True, text)
                 if asks:
                     return self._not_answered(conv, own[0], text)
-            elif groundings and asks:
-                return self._not_answered(conv, groundings[0], text)
+            elif asks:
+                # No source is still a gap when the buyer asked for project information or a document. Leaving them
+                # with the generic buy/rent qualifier loses the actual question and creates no team follow-up.
+                return self._not_answered(conv, groundings[0] if groundings else None, text)
         return await self._buyer_answer(conv, text, lang)
 
     async def _from_page(self, conv: dict) -> None:
