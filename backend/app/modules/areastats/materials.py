@@ -18,7 +18,7 @@ from app.core import brand, paths
 from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
-from . import pages, prices as project_prices
+from . import pages, planlibrary, prices as project_prices
 from .profile import public as profile_public
 
 log = logging.getLogger(__name__)
@@ -39,7 +39,11 @@ async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = br
     group = [d async for d in store.projects.find({"cluster_id": doc["cluster_id"]})] if doc.get("cluster_id") else []
     primary = next((d for d in group if d["_id"] == doc.get("cluster_primary")), doc)
     shown = profile_public(primary.get("profile"), doc=primary) or {}
-    plans = [_absolute(p["url"], site) for p in shown.get("plans") or [] if p.get("url")][:MAX_PLANS]
+    approved = planlibrary.public(primary)
+    plan_rows = list(shown.get("plans") or [])
+    existing = {p.get("url") for p in plan_rows}
+    plan_rows.extend(p for p in approved if p.get("url") not in existing)
+    plans = [_absolute(p["url"], site) for p in plan_rows if p.get("url")][:MAX_PLANS]
     regnos = list(dict.fromkeys(d.get("regno") or d["_id"] for d in [doc, *group]))
     brochure = None
     live = await projectlive.live_for_projects(db, regnos)

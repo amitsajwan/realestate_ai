@@ -185,6 +185,7 @@ class TrackingService:
                 "utm": i.utm,
                 "first_touch": came_from, "channel": i.channel,
                 "first_listing_id": i.listing_id,
+                "callback": bool(i.callback), "callback_time": i.callback_time,
                 "consent": {"given_at": now, "purpose": "enquiry follow-up", "agent_slug": i.agent_slug},
                 "score_base": base, "created_at": now, "last_activity_at": now, "notes": [],
                 "requirement": reqmod.merge(None, fields, sources) if fields else None,
@@ -195,6 +196,8 @@ class TrackingService:
         else:
             contact_id = contact["_id"]
             await self.contacts.update_one({"_id": contact_id}, {"$addToSet": {"anon_ids": i.anon_id}})
+            if i.callback:
+                await self.contacts.update_one({"_id": contact_id}, {"$set": {"callback": True, "message": i.message}})
             if not contact.get("first_touch"):  # leads from before page tracking learn where they came from now
                 await self.contacts.update_one({"_id": contact_id}, {"$set": {"first_touch": origin.first_touch([], i)}})
             if fields:
@@ -206,6 +209,8 @@ class TrackingService:
         points = await self._record(agent_id, i, "inquiry", contact_id, app, visitor.fields(user_agent, ip, False, self.geo))
         await self.contacts.update_one(
             {"_id": contact_id}, {"$inc": {"score_base": points}, "$set": {"last_activity_at": now, "last_message": i.message}})
+        if i.callback_time:
+            await self.contacts.update_one({"_id": contact_id}, {"$set": {"callback_time": i.callback_time}})
         # a new lead from the website form: the agent hears now, not when the 2-hour waiting alert comes (inbox/followups.py).
         # The website chat tells them itself (new_chat_lead), and a repeat enquiry from the same number is not a new lead.
         if created and i.channel == "form" and _on_new_lead is not None:
@@ -290,6 +295,7 @@ class TrackingService:
         return {
             "id": c["_id"], "name": c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
             "source": c.get("source"), "message": c.get("last_message") or c.get("message"),
+            "callback_time": c.get("callback_time"),
             "score": value, "temperature": scoring.temperature(value),
             "first_listing_id": c.get("first_listing_id"),
             "first_touch": c.get("first_touch"), "channel": origin.channel_of(c),

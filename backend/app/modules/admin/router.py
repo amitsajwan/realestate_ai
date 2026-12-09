@@ -17,6 +17,7 @@ from app.modules.concierge import config as concierge_config
 from app.modules.concierge.router import get_service as get_concierge, limiter
 from app.modules.concierge.service import ConciergeError
 from app.modules.onboarding import verification
+from app.modules.areastats import planlibrary
 
 from app.modules.whatsapp import health as wa_health
 from app.platform import controls
@@ -159,6 +160,13 @@ class MapPinDecisionIn(BaseModel):
     approve: bool
 
 
+class FloorPlanDecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    regno: str = Field(min_length=8, max_length=20)
+    path: str = Field(min_length=1, max_length=300)
+    approve: bool
+
+
 @router.get("/map-pins")
 async def get_map_pins(user: User = Depends(owner_only), svc: AdminService = Depends(get_service)) -> dict:
     """Pins the daily round was not sure of: the project, the Google place, why it is in doubt and a Google Maps link."""
@@ -175,6 +183,23 @@ async def decide_map_pin(regno: str, body: MapPinDecisionIn, user: User = Depend
     except mappins.PinError as e:
         raise HTTPException(404, str(e))
     return {"items": await mappins.doubtful(svc.db)}
+
+
+@router.get("/floor-plans")
+async def get_floor_plans(user: User = Depends(owner_only), svc: AdminService = Depends(get_service)) -> dict:
+    """Floor plans found during project enrichment, waiting for the owner to approve or reject."""
+    return {"items": await planlibrary.pending(svc.db)}
+
+
+@router.post("/floor-plans/decision")
+async def decide_floor_plan(body: FloorPlanDecisionIn, user: User = Depends(owner_only),
+                            svc: AdminService = Depends(get_service)) -> dict:
+    limiter.check(str(user.id), "admin-floor-plans", 60, 60.0)
+    try:
+        await planlibrary.decide(svc.db, body.regno, body.path, body.approve, str(user.id), svc.now())
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"items": await planlibrary.pending(svc.db)}
 
 
 # ---- on the ground: a person's dated note from the site (areastats/sitevisits.py) ----------------------------------------------

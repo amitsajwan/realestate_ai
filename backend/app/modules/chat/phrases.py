@@ -206,6 +206,13 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "मी हे {team} टीमकडे पाठवले आहे. तुमचा मोबाइल नंबर द्या, ते तुम्हाला कॉल किंवा WhatsApp करतील.",
         "mr_latn": "Mi he {team} team kade pathavle aahe. Tumcha mobile number dya, te tumhala call kinva WhatsApp kartil.",
     },
+    "handoff_web_callback": {
+        "en": "Share your mobile number and a good time, and our team will call you.",
+        "hinglish": "Apna mobile number aur sahi samay bhejein, hamari team aapko call karegi.",
+        "hi": "à¤…à¤ªà¤¨à¤¾ à¤®à¥‹à¤¬à¤¾à¤‡à¤² à¤¨à¤‚à¤¬à¤° à¤”à¤° à¤¸à¤¹à¥€ à¤¸à¤®à¤¯ à¤¦à¥‡à¤‚, à¤¹à¤®à¤¾à¤°à¥€ à¤Ÿà¥€à¤® à¤†à¤ªà¤•à¥‹ à¤•à¥‰à¤² à¤•à¤°à¥‡à¤—à¥€à¥¤",
+        "mr": "à¤¤à¥à¤®à¤šà¤¾ à¤®à¥‹à¤¬à¤¾à¤‡à¤² à¤¨à¤‚à¤¬à¤° à¤†à¤£à¤¿ à¤¸à¥‹à¤¯à¥€à¤šà¤¾ à¤¸à¤®à¤¯ à¤¦à¥à¤¯à¤¾, à¤†à¤®à¤šà¥€ à¤Ÿà¥€à¤® à¤¤à¥à¤®à¥à¤¹à¤¾à¤²à¤¾ à¤•à¥‰à¤² à¤•à¤°à¥‡à¤².",
+        "mr_latn": "Tumcha mobile number ani soyicha vel dya, aamchi team tumhala call karel.",
+    },
     # the hand-off on the website when the buyer asked for one thing: the line says what the team sends, so floor plans, the price sheet
     # and a visit do not all end in the same sentence (2026-10-25)
     "handoff_web_plans": {
@@ -287,12 +294,40 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "{team} टीमला तुमचा संदेश मिळाला आहे, ते तुमच्याशी संपर्क करतील.",
         "mr_latn": "{team} team la tumcha sandesh milala aahe, te tumchyashi samparka kartil.",
     },
+    "ask_callback_time": {
+        "en": "What time works best for our team to call?",
+        "hinglish": "Hamari team ko call karne ke liye kaunsa samay theek rahega?",
+        "hi": "à¤¹à¤®à¤¾à¤°à¥€ à¤Ÿà¥€à¤® à¤•à¥‹ à¤•à¥‰à¤² à¤•à¤°à¤¨à¥‡ à¤•à¥‡ à¤²à¤¿à¤ à¤•à¥Œà¤¨ à¤¸à¤¾ à¤¸à¤®à¤¯ à¤ à¥€à¤• à¤°à¤¹à¥‡à¤—à¤¾?",
+        "mr": "à¤†à¤®à¤šà¥à¤¯à¤¾ à¤Ÿà¥€à¤®à¤¨à¥‡ à¤•à¥‰à¤² à¤•à¤°à¤£à¥à¤¯à¤¾à¤¸à¤¾à¤ à¥€ à¤•à¥‹à¤£à¤¤à¤¾ à¤¸à¤®à¤¯ à¤¸à¥‹à¤¯à¥€à¤šà¤¾ à¤†à¤¹à¥‡?",
+        "mr_latn": "Aamchya team la call karayla konta vel soyicha aahe?",
+    },
+    "ask_callback_details": {
+        "en": "Please share your mobile number and a good time for our team to call. {consent}",
+        "hinglish": "Hamari team ke call ke liye apna mobile number aur sahi samay bhejein. {consent}",
+        "hi": "à¤¹à¤®à¤¾à¤°à¥€ à¤Ÿà¥€à¤® à¤•à¥‰à¤² à¤•à¤° à¤¸à¤•à¥‡, à¤‡à¤¸à¤•à¥‡ à¤²à¤¿à¤ à¤…à¤ªà¤¨à¤¾ à¤®à¥‹à¤¬à¤¾à¤‡à¤² à¤¨à¤‚à¤¬à¤° à¤”à¤° à¤¸à¤¹à¥€ à¤¸à¤®à¤¯ à¤¬à¤¤à¤¾à¤à¤‚à¥¤ {consent}",
+        "mr": "à¤†à¤®à¤šà¥€ à¤Ÿà¥€à¤® à¤¤à¥à¤®à¥à¤¹à¤¾à¤²à¤¾ à¤•à¥‰à¤² à¤•à¤°à¥‚ à¤¶à¤•à¥‡à¤². à¤¤à¥à¤®à¤šà¤¾ à¤®à¥‹à¤¬à¤¾à¤‡à¤² à¤¨à¤‚à¤¬à¤° à¤†à¤£à¤¿ à¤¸à¥‹à¤¯à¥€à¤šà¤¾ à¤¸à¤®à¤¯ à¤¦à¥à¤¯à¤¾. {consent}",
+        "mr_latn": "Aamchi team tumhala call karu shakel. Tumcha mobile number ani soyicha vel dya. {consent}",
+    },
+    "ask_callback_phone": {
+        "en": "Please share your mobile number so our team can call you.",
+        "hinglish": "Hamari team ke call ke liye apna mobile number bhejein.",
+        "hi": "à¤¹à¤®à¤¾à¤°à¥€ à¤Ÿà¥€à¤® à¤•à¥‰à¤² à¤•à¤° à¤¸à¤•à¥‡, à¤‡à¤¸à¤•à¥‡ à¤²à¤¿à¤ à¤…à¤ªà¤¨à¤¾ à¤®à¥‹à¤¬à¤¾à¤‡à¤² à¤¨à¤‚à¤¬à¤° à¤¦à¥‡à¤‚à¥¤",
+        "mr": "à¤†à¤®à¤šà¥€ à¤Ÿà¥€à¤® à¤¤à¥à¤®à¥à¤¹à¤¾à¤²à¤¾ à¤•à¥‰à¤² à¤•à¤°à¥‚ à¤¶à¤•à¥‡à¤². à¤¤à¥à¤®à¤šà¤¾ à¤®à¥‹à¤¬à¤¾à¤‡à¤² à¤¨à¤‚à¤¬à¤° à¤¦à¥à¤¯à¤¾.",
+        "mr_latn": "Aamchi team tumhala call karu shakel, tumcha mobile number dya.",
+    },
+    "callback_noted": {
+        "en": "Thanks. I have passed your preferred call time to our team.",
+        "hinglish": "Shukriya. Aapka call ka samay hamari team ko bhej diya hai.",
+        "hi": "à¤§à¤¨à¥à¤¯à¤µà¤¾à¤¦à¥¤ à¤†à¤ªà¤•à¤¾ à¤•à¥‰à¤² à¤•à¤¾ à¤¸à¤®à¤¯ à¤¹à¤®à¤¾à¤°à¥€ à¤Ÿà¥€à¤® à¤•à¥‹ à¤­à¥‡à¤œ à¤¦à¤¿à¤¯à¤¾ à¤¹à¥ˆà¥¤",
+        "mr": "à¤§à¤¨à¥à¤¯à¤µà¤¾à¤¦. à¤¤à¥à¤®à¤šà¥à¤¯à¤¾ à¤•à¥‰à¤²à¤šà¤¾ à¤¸à¤®à¤¯ à¤†à¤®à¤šà¥à¤¯à¤¾ à¤Ÿà¥€à¤®à¤²à¤¾ à¤•à¤³à¤µà¤²à¤¾ à¤†à¤¹à¥‡.",
+        "mr_latn": "Dhanyavad. Tumcha call cha vel aamchya team la kalavla aahe.",
+    },
     "ask_phone": {
-        "en": "If you like, share your mobile number and our team will send you options and answer anything I cannot.",
-        "hinglish": "Aap chahein to apna mobile number share karein, hamari team aapko options bhejegi aur baaki sawaalon ke jawab degi.",
+        "en": "If you would like a call, share your mobile number and a good time. Otherwise, our team can send options and answer anything I cannot.",
+        "hinglish": "Call chahiye to apna mobile number aur sahi samay bhejein. Warna hamari team options aur baaki sawaalon ke jawab bhej sakti hai.",
         "hi": "आप चाहें तो अपना मोबाइल नंबर दें, हमारी टीम आपको विकल्प भेजेगी और बाकी सवालों के जवाब देगी।",
         "mr": "हवे असल्यास तुमचा मोबाइल नंबर द्या, आमची टीम तुम्हाला पर्याय पाठवेल आणि इतर प्रश्नांची उत्तरे देईल.",
-        "mr_latn": "Have aslyas tumcha mobile number dya, aamchi team tumhala paryay pathvel ani itar prashnanchi uttare deil.",
+        "mr_latn": "Call hava asel tar tumcha mobile number ani soyicha vel dya. Nahi tar aamchi team paryay ani uttare pathvel.",
     },
     "ask_phone_again": {
         "en": "Would you like our team to follow up? Just share your mobile number.",

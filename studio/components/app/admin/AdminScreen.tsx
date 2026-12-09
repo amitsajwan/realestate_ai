@@ -173,7 +173,7 @@ export function AdminScreen() {
       <Section title="Site" id="site">
         <Link href="/studio/site" data-testid="admin-site-link"
           className="flex min-h-[56px] items-center justify-between rounded-2xl border border-gray-200 bg-white p-3 active:bg-gray-50">
-          <span>Hot projects banner, map pins, pictures from above, area photos</span><span aria-hidden className="text-xl text-gray-400">›</span>
+          <span>Hot projects banner, map pins, floor plans, pictures from above, area photos</span><span aria-hidden className="text-xl text-gray-400">›</span>
         </Link>
       </Section>
 

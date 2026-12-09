@@ -224,6 +224,7 @@ export function LeadDetailView({ id }: { id: string }) {
         <TempChip temperature={lead.temperature} score={lead.score} />
       </div>
       <p className="text-gray-600">{displayPhone(lead.phone)}</p>
+      {lead.callback_time && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Requested call time: {lead.callback_time}</p>}
       {contact && <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${CONTACT_TONE[contact.tone]}`}>{contact.text}</p>}
       {cameFromLine(lead) && <p className="break-words text-sm text-gray-600"><PageLinks text={cameFromLine(lead)} /></p>}
       {pagesReadLine(lead) && <p data-testid="pages-read" className="break-words text-sm text-gray-600">{pagesReadLine(lead)}</p>}

@@ -107,6 +107,11 @@ export interface MapPinWaiting {
   maps_url: string
 }
 
+export interface FloorPlanWaiting {
+  regno: string; name: string; path: string; url: string; label: string; site: string | null
+  source_url: string | null; source: string | null; found_at: string | null
+}
+
 /** A person's note from a project's site (backend areastats/sitevisits.py), as the owner's list shows it. */
 export interface SiteVisit {
   regno: string; slug: string | null; project: string | null
@@ -145,6 +150,8 @@ export interface AdminApi {
   setSpotlight(body: { auto: boolean; items: SpotlightPick[] }): Promise<SpotlightConfig>
   mapPins(): Promise<MapPinWaiting[]>
   decideMapPin(regno: string, approve: boolean): Promise<MapPinWaiting[]>
+  floorPlans(): Promise<FloorPlanWaiting[]>
+  decideFloorPlan(body: { regno: string; path: string; approve: boolean }): Promise<FloorPlanWaiting[]>
   siteVisits(): Promise<SiteVisit[]>
   addSiteVisit(body: SiteVisitIn): Promise<SiteVisit[]>
   withdrawSiteVisit(project: string, at: string): Promise<SiteVisit[]>
@@ -227,6 +234,9 @@ export function createAdminApi(opts: { getToken: () => string | null; baseUrl?: 
     mapPins: async () => (await request<{ items: MapPinWaiting[] }>('/map-pins')).items ?? [],
     decideMapPin: async (regno, approve) =>
       (await request<{ items: MapPinWaiting[] }>(`/map-pins/${encodeURIComponent(regno)}`, { method: 'POST', json: { approve } })).items ?? [],
+    floorPlans: async () => (await request<{ items: FloorPlanWaiting[] }>('/floor-plans')).items ?? [],
+    decideFloorPlan: async (body) =>
+      (await request<{ items: FloorPlanWaiting[] }>('/floor-plans/decision', { method: 'POST', json: body })).items ?? [],
     siteVisits: async () => (await request<{ items: SiteVisit[] }>('/site-visits')).items ?? [],
     addSiteVisit: async (body) => (await request<{ items: SiteVisit[] }>('/site-visits', { method: 'POST', json: body })).items ?? [],
     withdrawSiteVisit: async (project, at) =>
@@ -332,6 +342,8 @@ export function createFixtureAdminApi(): AdminApi {
       pins = pins.filter((x) => x.regno !== regno)
       return [...pins]
     },
+    floorPlans: async () => [],
+    decideFloorPlan: async () => [],
     siteVisits: async () => [...visits],
     addSiteVisit: async (body) => {
       if (body.text.trim().split(/\s+/).length < 60) throw new ApiError(422, 'Write at least 60 words about what you saw')
@@ -369,6 +381,8 @@ export const adminApi: AdminApi = {
   setSpotlight: (b) => impl().setSpotlight(b),
   mapPins: () => impl().mapPins(),
   decideMapPin: (regno, approve) => impl().decideMapPin(regno, approve),
+  floorPlans: () => impl().floorPlans(),
+  decideFloorPlan: (body) => impl().decideFloorPlan(body),
   siteVisits: () => impl().siteVisits(),
   addSiteVisit: (b) => impl().addSiteVisit(b),
   withdrawSiteVisit: (project, at) => impl().withdrawSiteVisit(project, at),

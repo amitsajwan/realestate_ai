@@ -390,6 +390,7 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
     contacts = db.get_collection("contacts")
     fields, sources = requirement_fields(data)
     text = summary(data)
+    lead_message = ("Call back: " if data.get("callback_requested") else "") + text
     existing = await contacts.find_one({"agent_id": agent_id, "phone": phone})
     if not existing:
         # a lead this agent passed on is still this buyer: a second lead here split them, and the budget they gave 25 seconds after
@@ -406,6 +407,10 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
         wa = {**(existing.get("whatsapp") or {"opted_out": False}), "wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text,
               "last_inbound_at": now}
         changes = {"last_activity_at": now, "last_message": message[:1000], "whatsapp": wa}
+        if data.get("callback_requested"):
+            changes.update(message=lead_message, callback=True)
+        if data.get("call_time"):
+            changes["callback_time"] = data["call_time"][:100]
         if src_of(message) and existing.get("source") in (None, "", "whatsapp"):   # where they found us, once we know it
             changes["source"] = src_of(message)
         if fields:
@@ -425,7 +430,8 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
     cid = uuid.uuid4().hex
     await contacts.insert_one({
         "_id": cid, "agent_id": agent_id, "name": (name or data.get("name") or "WhatsApp buyer")[:100], "phone": phone,
-        "message": text, "anon_ids": [f"whatsapp:{wa_id}"], "stage": "new", "source": src_of(message) or "whatsapp", "channel": "whatsapp",
+        "message": lead_message, "callback": bool(data.get("callback_requested")), "callback_time": data.get("call_time"),
+        "anon_ids": [f"whatsapp:{wa_id}"], "stage": "new", "source": src_of(message) or "whatsapp", "channel": "whatsapp",
         "utm": {},
         "first_listing_id": (interest or {}).get("listing_id"),
         "consent": {"given_at": now, "purpose": "enquiry follow-up", "basis": CONSENT_BASIS, "channel": "whatsapp"},
@@ -543,6 +549,8 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {task.get('when') or 'day and time not given'}"
     elif task.get("kind") == "send":   # something we promised to send and do not keep (whatsapp/materials.py): due when promised
         note = f"WhatsApp bot: promised to send it here. {(task.get('text') or '')[:160]}"
+    elif task.get("kind") == "callback":
+        note = f"WhatsApp bot: buyer asked for a call at {(task.get('when') or 'a time not given')[:100]}"
     else:
         note = f"WhatsApp bot: could not answer \"{(task.get('text') or '')[:160]}\", a person should reply"
     changes = {"last_activity_at": now}
@@ -551,6 +559,9 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         changes["follow_up_due_at"] = when
     if task.get("kind") == "visit":
         changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now}
+    if task.get("kind") == "callback":
+        changes["callback"] = True
+        changes["callback_time"] = (task.get("when") or "")[:100] or None
     await contacts.update_one({"_id": contact_id}, {"$set": changes,
                                                     "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": "whatsapp_bot"}}})
 
@@ -669,6 +680,7 @@ async def upsert_dm_lead(db, *, agent_id: str, platform: str, sender: str, data:
     contacts = db.get_collection("contacts")
     fields, sources = requirement_fields(data)
     text = summary(data).replace("WhatsApp enquiry", f"{DM_LABEL[platform]} enquiry", 1)
+    lead_message = ("Call back: " if data.get("callback_requested") else "") + text
     phone = (data.get("phone") or "").strip()
     consent = {"given_at": now, "purpose": "enquiry follow-up", "basis": f"shared their number in a {DM_LABEL[platform]} chat",
                "channel": platform}
@@ -682,6 +694,10 @@ async def upsert_dm_lead(db, *, agent_id: str, platform: str, sender: str, data:
     dm = {"channel": DM_SOURCE[platform], "id": sender, "platform": platform, "summary": text, "last_inbound_at": now}
     if existing:
         changes = {"last_activity_at": now, "last_message": message[:1000], "dm": {**(existing.get("dm") or {}), **dm}}
+        if data.get("callback_requested"):
+            changes.update(message=lead_message, callback=True)
+        if data.get("call_time"):
+            changes["callback_time"] = data["call_time"][:100]
         if fields:
             changes["requirement"] = rq.merge(existing.get("requirement"), fields, sources)
         if phone and not existing.get("phone"):
@@ -695,7 +711,8 @@ async def upsert_dm_lead(db, *, agent_id: str, platform: str, sender: str, data:
     cid = uuid.uuid4().hex
     await contacts.insert_one({
         "_id": cid, "agent_id": agent_id, "name": (data.get("name") or f"{DM_LABEL[platform]} buyer")[:100], "phone": phone,
-        "message": text, "anon_ids": [f"{platform}_dm:{sender}"], "stage": "new", "source": DM_SOURCE[platform], "utm": {},
+        "message": lead_message, "callback": bool(data.get("callback_requested")), "callback_time": data.get("call_time"),
+        "anon_ids": [f"{platform}_dm:{sender}"], "stage": "new", "source": DM_SOURCE[platform], "utm": {},
         "first_listing_id": (interest or {}).get("listing_id"), "consent": consent if phone else None,
         "score_base": 25 if phone else 10, "created_at": now, "last_activity_at": now, "last_message": message[:1000], "notes": [],
         "requirement": rq.merge(None, fields, sources) if fields else None, "interest_code": (interest or {}).get("code"), "dm": dm,

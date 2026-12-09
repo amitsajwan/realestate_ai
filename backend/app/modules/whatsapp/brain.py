@@ -510,6 +510,10 @@ class ChatBrain:
         try:
             t = await adapters.chat_turn(data, text, self.llm, grounding, finder=await adapters.homes_finder(self.db, conv.get("agent_id")),
                                         history=conv.get("messages") or [])
+            if data.get("callback_requested") and data.get("call_time") and not data.get("callback_task_saved"):
+                conv.setdefault("tasks", []).append({"kind": "callback", "when": data["call_time"],
+                                                      "text": f"Call buyer at their requested time: {data['call_time']}"[:200]})
+                data["callback_task_saved"] = True
         finally:
             data.pop("no_ask", None)
         # the homes sit between what we found and what we ask next, as on the website; the links are never translated

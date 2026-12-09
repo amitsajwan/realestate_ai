@@ -101,6 +101,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
                 <figure key={p.url}>
                   <div className="[&_img]:h-auto [&_img]:bg-white [&_img]:object-contain"><Picture pic={p} fallback={`${name} – floor plan`} /></div>
                   <figcaption className="mt-1 text-sm text-slate-700">{p.alt || `${name} floor plan`}</figcaption>
+                  {p.found_at && <p className="text-xs text-slate-500">Source checked {new Date(`${p.found_at}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}{p.site ? ` · ${p.site}` : ''}</p>}
                 </figure>
               ))}
             </div>

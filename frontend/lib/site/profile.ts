@@ -15,6 +15,8 @@ export interface ProfilePicture {
    *  profile.illustrations); brochure: a page of the builder's brochure an agent uploaded (backend profile.brochure_pictures).
    *  Pictures copied from other sites stay on the record and are never sent (backend pages.shown_pictures, 2026-10-29). */
   source?: 'builder' | 'brochure' | 'ai' | 'agent'
+  /** Date the approved plan was found and checked for the project page. */
+  found_at?: string | null
 }
 
 export interface ProjectProfile {

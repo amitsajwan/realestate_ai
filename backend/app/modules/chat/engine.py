@@ -71,6 +71,14 @@ UNSURE_BUDGET = re.compile(r"not sure|no idea|don'?t know|dont know|you (tell|su
 # 'how much is a 3 BHK in Kharadi?' off a listing page: the prices of what we have, not a general answer
 PRICE_Q = re.compile(r"\b(how much|price|prices|rate|rates|cost|kitne|kitna|kiti)\b|कितने|किती", re.I)
 _RENT_AMT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|hazaar|hazar|hajar)?\b", re.I)
+CALL_TIME_RX = re.compile(r"\b(?:(?:today|tomorrow|tonight|this morning|this afternoon|this evening|weekday|weekend|"
+                          r"(?:on\s+)?(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))\s+)?"
+                          r"(?:morning|afternoon|evening|night|after work|lunch|anytime|any time|after\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|"
+                          r"before\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|around\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|"
+                          r"at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|between\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s+and\s+"
+                          r"\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b", re.I)
+CALL_REQUEST_RX = re.compile(r"\b(?:call me|call back|call me back|please call|want a call|would like a call|call kar|phone me)\b", re.I)
+CALL_DECLINE_RX = re.compile(r"\b(?:don't|dont|do not|never|no need to)\s+(?:call|phone)\b", re.I)
 
 PROMPTS = {
     "tx": (say("ask_tx"), ["Buy", "Rent", "Just exploring"]),
@@ -102,6 +110,8 @@ def new_data(localise: bool = False) -> dict:
             "localise": localise, "lang": "en", "turn_no": 0, "asks": {}, "phone_asks": 0, "phone_snooze_until": 0, "after_lead": False,
             "name_uses": 0, "value_given": False, "shown_sig": None, "shown_ids": [], "needs_you_sent": False, "phone_asked_turn": 0, "locality_src": None, "bhk_src": None,
             "page": None, "visit_wanted": False, "audience": None,
+            "call_time": None, "callback_requested": False, "callback_offer": False,
+            "awaiting_callback_time": False, "callback_task_saved": False,
             # what they read earlier in this visit (chat/visit.py, checked pages only) and the price sheets they asked for from it
             "history": [], "sheets_for": []}
 
@@ -295,6 +305,19 @@ def extract(d: dict, text: str) -> List[str]:
             d["phone"], d["pending_phone"] = phone, None
         else:  # volunteered before we showed the consent line: ask to confirm first
             d["pending_phone"] = phone
+    if d.get("callback_offer") or d.get("awaiting_callback_time"):
+        declined_call = bool(CALL_DECLINE_RX.search(t))
+        if declined_call:
+            d.update(callback_requested=False, callback_offer=False, awaiting_callback_time=False, call_time=None)
+        # A website visitor may send their number in a later turn after the handoff asked if they want a callback.
+        if not declined_call and d.get("callback_offer") and (phone or CALL_TIME_RX.search(t)):
+            d["callback_requested"] = True
+        if not declined_call and CALL_REQUEST_RX.search(t):
+            d["callback_requested"] = True
+        call = None if declined_call else CALL_TIME_RX.search(t)
+        if call:
+            d["call_time"] = " ".join(call.group(0).split())[:100]
+            d["callback_requested"] = True
     if not d["name"]:
         d["name"] = _name_in(t, asked)
     newly = [f for f in ORDER if filled(d, f) and not before[f]]
@@ -350,6 +373,10 @@ def summary(d: dict) -> str:
         bits.append(f"budget {b}")
     if d["timeline"]:
         bits.append(f"timeline {d['timeline'].replace('_', '-')}")
+    if d.get("call_time"):
+        bits.append(f"preferred call time: {d['call_time'][:100]}")
+    if d.get("callback_requested") and not d.get("call_time"):
+        bits.append("asked for a call back; preferred time not given")
     text = ", ".join(bits) + "."
     if d.get("visit_wanted"):
         text += " Wants a site visit."
@@ -434,6 +461,7 @@ def _phone_ask(d: dict) -> tuple:
     d["phone_asks"] = d.get("phone_asks", 0) + 1
     d["phone_asked_turn"] = d.get("turn_no", 0)
     d["asked"] = "phone"
+    d["callback_offer"] = True
     if not d["consent_shown"]:
         d["consent_shown"] = True
         return f"{say('ask_phone', lang)} {say('consent', lang)}", [qr("not_now", lang)]
@@ -778,9 +806,11 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
     if "phone" in new and not d["lead_done"]:
         d["lead_done"] = d["after_lead"] = True
         d["asked"] = None
-        lead = {"name": d["name"] or "Website visitor", "phone": d["phone"], "message": summary(d), "bhk": d["bhk"],
+        lead = {"name": d["name"] or "Website visitor", "phone": d["phone"],
+                "message": ("Call back: " if d.get("callback_requested") else "") + summary(d),
+                "callback": bool(d.get("callback_requested")), "bhk": d["bhk"],
                 "budget_min_inr": d["budget_min"] if d["tx"] != "rent" else None, "budget_max_inr": d["budget_max"] if d["tx"] != "rent" else None,
-                "timeline": d["timeline"], "financing": d["financing"]}
+                "timeline": d["timeline"], "financing": d["financing"], "callback_time": d.get("call_time")}
         name = _use_name(d)
         parts.append(say("thanks_lead", lang, name=(", " + name) if name else ""))
         return Turn(" ".join(parts), [WHATSAPP] if whatsapp else [], lead, needs_human, [], notify)

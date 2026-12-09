@@ -337,6 +337,8 @@ export interface Lead {
   stage: Stage
   source?: string | null
   message?: string | null
+  /** Buyer-requested call window, kept in the buyer's own words. */
+  callback_time?: string | null
   score: number
   temperature: Temperature
   first_listing_id?: string | null

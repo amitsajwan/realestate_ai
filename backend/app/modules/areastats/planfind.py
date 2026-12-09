@@ -13,7 +13,7 @@ and a plan that fails its checks is never drawn. A project with no plan found ge
 import asyncio
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -24,6 +24,9 @@ log = logging.getLogger(__name__)
 MAX_PAGES = 5                          # pages read for plans
 MAX_PLANS = 8                          # plan pictures kept per project
 MAX_TRIED = 24                         # pictures downloaded per project, at most
+DAILY_PROJECTS = 4                     # bounded Serper/image fetch work per day
+REFRESH_DAYS = 30
+DAILY_RUNS = "project_planfind_runs"
 
 
 async def collect(store, doc: dict, now: datetime, fetch: Optional[webfacts.Fetch] = None,
@@ -74,3 +77,41 @@ async def collect(store, doc: dict, now: datetime, fetch: Optional[webfacts.Fetc
         read.append({"site": src["site"], "url": src["url"], "ok": bool(found), "why": f"{found} plans" if found else "no plan pictures"})
     log.info("planfind: %s %d plans from %d pages", regno, len(plans), len(read))
     return {"plan_sources": {"at": now, "plans": plans, "read": read}}
+
+
+async def refresh(store, now: datetime) -> dict:
+    """Daily bounded discovery for active project pages. Candidates stay private until approved in Studio."""
+    day = now.date().isoformat()
+    runs = store.db.get_collection(DAILY_RUNS)
+    if await runs.find_one({"_id": day}):
+        return {"done": 0, "why": "already ran today"}
+    from . import plans3d
+    docs = [d for d in await store.all_projects() if not d.get("cluster_primary") and plans3d.target(d, now.date())]
+    cutoff = now - timedelta(days=REFRESH_DAYS)
+    def due(d: dict) -> bool:
+        # The collector fills gaps left by the builder profile; do not fetch the same project when it already has plans.
+        if (d.get("profile") or {}).get("plans"):
+            return False
+        at = (d.get("plan_sources") or {}).get("at")
+        if isinstance(at, datetime):
+            if at.tzinfo is None:
+                at = at.replace(tzinfo=timezone.utc)
+            if at > cutoff:
+                return False
+        return not (d.get("approved_plan_sources") or {}).get("plans")
+    docs = [d for d in docs if due(d)]
+    docs.sort(key=lambda d: (-int(d.get("hot_score") or 0), -int(d.get("gsc_impressions") or 0), str(d.get("regno") or d["_id"])))
+    done = 0
+    for doc in docs[:DAILY_PROJECTS]:
+        regno = str(doc.get("regno") or doc["_id"])
+        try:
+            fields = await asyncio.wait_for(collect(store, doc, now), timeout=120)
+            await store.set_project(doc["_id"], **fields)
+            done += len((fields.get("plan_sources") or {}).get("plans") or [])
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("planfind: daily collection failed for %s (%s)", regno, type(e).__name__)
+    await runs.insert_one({"_id": day, "at": now, "projects": min(len(docs), DAILY_PROJECTS), "candidates": done})
+    log.info("planfind: daily collection reviewed %d projects, retained %d candidates", min(len(docs), DAILY_PROJECTS), done)
+    return {"projects": min(len(docs), DAILY_PROJECTS), "candidates": done}

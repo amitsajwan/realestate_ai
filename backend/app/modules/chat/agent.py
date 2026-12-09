@@ -73,6 +73,7 @@ Return ONE JSON object:
   "timeline": {" | ".join(f'"{t}"' for t in TIMELINES)} | null,
   "financing": {" | ".join(f'"{t}"' for t in FINANCING)} | null,
   "name": their own name exactly as they typed it | null,
+  "call_time": their preferred time to be called, using only words they gave | null,
   "declined": the detail they will not give ("budget", "timeline", "name", "locality", "bhk", "phone") | null}}
 
 intent:
@@ -342,11 +343,14 @@ def _handoff(d: dict, channel: str, answer: str = "", cards: Optional[List[dict]
     # (2026-11-06: a returning visitor tapped the note's button and was told the team would get back, with no number to reach them)
     if (first or ask_for) and no_number and "phone" not in d["declined"] and not d.get("pending_phone"):
         # the model's reply already names the project, so the line does not say it again
-        line = say(f"handoff_web_{ask_for}", lang, team=brand.NAME) if ask_for else say("handoff_web", lang, team=brand.NAME)
+        line = say("handoff_web_callback", lang) if d.get("callback_requested") else \
+            say(f"handoff_web_{ask_for}", lang, team=brand.NAME) if ask_for else say("handoff_web", lang, team=brand.NAME)
         if not d.get("consent_shown"):
             d["consent_shown"] = True
             line = f"{line} {say('consent', lang)}"
         d["asked"], d["phone_asks"], d["phone_asked_turn"] = "phone", d.get("phone_asks", 0) + 1, d.get("turn_no", 0)
+        if d.get("callback_requested"):
+            d["callback_offer"] = True
         quick = [engine.qr("not_now", lang)]
     elif first:
         line = say("handoff", lang, team=brand.NAME)
@@ -386,6 +390,8 @@ def _buyer_text(d: dict) -> str:
         bits.append(f"financing: {d['financing'].replace('_', ' ')}")
     if d.get("name"):
         bits.append(f"name: {d['name']}")
+    if d.get("call_time"):
+        bits.append(f"preferred call time: {d['call_time']}")
     if d.get("phone"):
         bits.append("has shared their number (the agent will contact them)")
     if d.get("visit_wanted"):
@@ -431,6 +437,13 @@ def _apply(d: dict, u: dict, text: str, rules_new: List[str]) -> None:
             d["budget_min"], d["budget_max"] = lo, hi
     if u.get("timeline") in TIMELINES and "timeline" not in rules_new:
         d["timeline"] = u["timeline"]
+    call_time = u.get("call_time")
+    if isinstance(call_time, str) and call_time.strip() and len(call_time.strip()) <= 100:
+        candidate = " ".join(call_time.split()).strip(" .,!?:;")
+        # Preserve only a time phrase actually present in the buyer's message.
+        if candidate and candidate.casefold() in " ".join(text.split()).casefold():
+            d["call_time"] = candidate
+            d["callback_requested"] = True
     if u.get("financing") in FINANCING and not d.get("financing"):
         d["financing"] = u["financing"]
     name = u.get("name")
@@ -537,11 +550,7 @@ def _next_text(nxt: str, d: dict) -> str:
     if nxt == "none":
         return "none (offer help, ask nothing)"
     if nxt == "phone":
-        team = _voice(d)["team"]
-        why = f"so {team} can arrange the visit" if d.get("visit_wanted") else \
-            f"so {team} can send new matching homes when they come up" if d.get("timeline") == "exploring" else \
-            f"so {team} can send matching options and answer what you could not"
-        return f"ask if they would like to share their mobile number, {why} (optional; do not write a consent sentence, it is added)"
+        return "ask if they would like a call; if yes, invite them to share their mobile number and a good time to call (optional; consent sentence is added)"
     if nxt == "locality" and d.get("area_unread"):
         return "say you could not find the place they wrote in Pune, then ask which area of Pune (never repeat their words as a place)"
     return f"ask {FIELD_WORDS[nxt]}"
@@ -568,6 +577,38 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     if intent == "agent" and d.get("audience") == "buyer":   # a page for buyers: the one line to /agents, from the rules
         return engine.for_agents_turn(d)
     _apply(d, u, text, rules_new)
+    if d.get("call_time"):
+        d["callback_requested"] = True
+    if intent == "human":
+        d["callback_requested"] = True
+        if channel != WEB:
+            d["consent_shown"] = True
+            if d.get("pending_phone"):
+                d["phone"], d["pending_phone"] = d["pending_phone"], None
+    if channel != WEB and intent == "human" and (not d.get("call_time") or not d.get("phone")):
+        # WhatsApp already has the buyer's number; DMs collect it here with the buyer's explicit callback request.
+        d["awaiting_callback_time"] = True
+        d["callback_offer"] = True
+        d["needs_human"] = True
+        d["questions"].append("Call back: preferred time requested" if d.get("phone") else "Call back: mobile number and preferred time requested")
+        if not d.get("phone"):
+            d["consent_shown"] = True   # the buyer explicitly asked us to call
+            d["asked"] = "phone"
+            question = say("ask_callback_details", lang, consent=say("consent", lang)) if not d.get("call_time") else \
+                f"{say('ask_callback_phone', lang)} {say('consent', lang)}"
+        else:
+            d["asked"] = "call_time"
+            question = say("ask_callback_time", lang)
+        return engine.Turn(question, [], None, True, [], not was_needed)
+    if channel != WEB and d.get("awaiting_callback_time"):
+        if d.get("call_time"):
+            d["awaiting_callback_time"] = False
+            d["questions"].append(f"Call back: preferred time {d['call_time']}"[:200])
+            d["needs_human"] = True
+            return engine.Turn(say("callback_noted", lang), [], None, True, [], False)
+        if d.get("phone") and intent not in ("skip", "chat"):
+            d["asked"] = "call_time"
+            return engine.Turn(say("ask_callback_time", lang), [], None, True, [], False)
     if asked_before and asked_before != "phone" and not engine.filled(d, asked_before) and intent in ("suggest", "skip", "chat", "question"):
         d.setdefault("asks", {})[asked_before] = engine.MAX_ASKS   # never the same question twice in a row
     elif asked_before == "locality" and d.get("area_unread") and not d.get("area_reasked") and not engine.filled(d, "locality"):

@@ -1175,13 +1175,18 @@ async def web_facts_for(db, regno: str) -> Optional[dict]:
 async def profile_for(db, regno: str) -> Optional[dict]:
     """The public profile (highlights, pictures, floor plans) for a registration (its tower group's), or None."""
     from .profile import public as profile_public
+    from . import planlibrary
     store = Store(db)
     doc = await store.project((regno or "").strip().upper())
     if doc is None:
         return None
     if doc.get("cluster_primary"):
         doc = await store.project(doc["cluster_primary"]) or doc
-    return profile_public(doc.get("profile"), doc=doc)
+    out = profile_public(doc.get("profile"), doc=doc) or {"plans": [], "photos": [], "highlights": []}
+    plans = planlibrary.public(doc)
+    existing = {p.get("url") for p in out.get("plans") or []}
+    out["plans"] = (out.get("plans") or []) + [p for p in plans if p.get("url") not in existing]
+    return out if out["plans"] or out.get("photos") or out.get("highlights") else None
 
 
 def primary_of(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> dict:
@@ -1411,8 +1416,15 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     out["web_facts"] = pagefacts.with_scope(pagefacts.against_register(web_public(group.get("web_facts")), pagefacts.filed_floors(filed)),
                                             out["details"])
     from .profile import public as profile_public
+    from . import planlibrary
     # no AI pictures on any page (owner 2026-11-04); they stay on the record
     out["profile"] = profile_public(group.get("profile"), doc=group)
+    approved_plans = planlibrary.public(group)
+    if approved_plans:
+        profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
+        existing = {p.get("url") for p in profile.get("plans") or []}
+        profile["plans"] = (profile.get("plans") or []) + [p for p in approved_plans if p.get("url") not in existing]
+        out["profile"] = profile
     out["plans_3d"] = plans3d.public(group.get("plans_3d"))   # 3D drawings of its checked floor plans
     from .prices import homes_only, ideas, public as prices_public, starts   # asked prices per home size, from the builder's site or two sites
     # the area's records, each project once (its group's primary record): its prices for the rate and the usual band per size

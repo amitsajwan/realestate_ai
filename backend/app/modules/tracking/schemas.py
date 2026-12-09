@@ -71,6 +71,7 @@ class InquiryIn(TrackedTouch):
     callback: bool = False
     phone: str
     message: Optional[str] = Field(None, max_length=1000)
+    callback_time: Optional[str] = Field(None, max_length=100)
     website: Optional[str] = None  # honeypot: hidden input, real visitors leave it empty
     channel: Literal["form", "chat"] = "form"  # how they reached us: the website chat sets "chat"
     consent: bool = False  # DPDP: explicit consent to be contacted about this enquiry
