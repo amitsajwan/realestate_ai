@@ -51,7 +51,7 @@ STOP = {"price", "prices", "rate", "rates", "cost", "rera", "maharera", "possess
         "lakhs", "crore", "cr", "details", "number", "builder", "builders", "developer", "developers", "carpet", "area", "sq",
         "ft", "sqft", "amenities", "construction", "update", "updates", "ready", "move", "resale", "rent", "buy", "book",
         "booking", "residential", "commercial", "luxury", "premium", "homes", "home", "property", "properties", "real",
-        "estate", "upcoming", "ongoing", "overview", "info", "information", "registration", "registered", "certificate",
+        "estate", "upcoming", "ongoing", "overview", "faq", "faqs", "gallery", "specifications", "specification", "info", "information", "registration", "registered", "certificate",
         "group", "ltd", "limited", "pvt", "private", "llp", "realty", "official", "website", "site", "page", "list", "top",
         "best", "near", "east", "west", "north", "south", "maharashtra", "india", "pune", "pcmc", "pmc"}
 PLACE_WORDS = frozenset(w for p in pune_places.PLACES for al in (p.name, *p.aliases) for w in re.findall(r"[a-z0-9]+", al.lower()))
@@ -96,15 +96,26 @@ def candidates(doc: dict, results: Iterable[dict]) -> List[dict]:
     return out
 
 
-def title_name(title: str) -> List[str]:
+def _designator(w: Optional[str]) -> bool:
+    """What follows a tower or phase word when it names a part: a number, a single letter or a Roman numeral ("Tower 15")."""
+    return w is not None and (w.isdigit() or len(w) == 1 or w.lower() in ("i", "ii", "iii", "iv", "v", "vi"))
+
+
+def title_name(title: str, own: frozenset = frozenset()) -> List[str]:
     """The project's name at the head of a title, as written: "Lodha Sylvan Hinjewadi Phase 3, Pune | 2 & 3 BHK" -> Lodha Sylvan.
     The head ends at a separator or " in/at/near/vs/by "; the name is the run of its own words, ended by the first place,
-    tower, filler word or number after it (those before it are skipped)."""
+    filler word or number after it (those before it are skipped). A tower or phase word ends it only when it names a part
+    ("Tower 15"; "August Towers" keeps it), and a word of our own registered name (`own`, no place or number) never ends it
+    ("Well Home Riverside", "The Collection")."""
     head = _SEGMENT.split(re.sub(r"[®™©]", "", title or ""), maxsplit=1)[0]
+    words = _WORD.findall(head)
     out: List[str] = []
-    for w in _WORD.findall(head):
+    for i, w in enumerate(words):
         low = w.lower()
-        if low in PLACE_WORDS or low in STOP or low in TAIL or low.isdigit() or len(low) < 2:
+        part = low in TAIL and (_designator(words[i + 1] if i + 1 < len(words) else None) or len(low) == 1 or low in
+                                ("i", "ii", "iii", "iv", "v", "vi"))
+        ends = low in PLACE_WORDS or low.isdigit() or len(low) < 2 or part or (low in STOP and low not in own)
+        if ends:
             if out:
                 break
             continue
@@ -116,31 +127,36 @@ def key(words: List[str]) -> Tuple[str, ...]:
     return tuple(w.lower() for w in words)
 
 
+def _within(short: Tuple[str, ...], long: Tuple[str, ...]) -> bool:
+    return all(w in long for w in short)
+
+
 def name_vote(doc: dict, cands: List[dict]) -> dict:
-    """{name, sites, named, second, conflict}: the name most sites printing the number lead their titles with (one vote a site).
-    A shorter name inside a longer one counts for the longer ("Sylvan" for "Lodha Sylvan"), never the other way."""
-    votes: Counter = Counter()
+    """{name, sites, named, second, conflict}: the name the sites printing the number agree on (one vote a site).
+    A site agrees with a name when its own is that name or inside it ("Sylvan" agrees with "Lodha Sylvan"). The name is the
+    one most sites agree with, taken only from names at least two sites wrote exactly, so one page's title ("Neoworld FAQs")
+    cannot win by collecting everyone's shorter votes; the longer name wins a tie."""
+    own = frozenset(w for w in _words(str(doc.get("name") or "")) if w not in PLACE_WORDS and not w.isdigit() and len(w) > 1)
+    names: List[Tuple[str, ...]] = []
     shown: Dict[Tuple[str, ...], List[str]] = {}
     for r in cands:
-        words = title_name(r.get("title") or "")
+        words = title_name(r.get("title") or "", own)
         if words:
             k = key(words)
-            votes[k] += 1
+            names.append(k)
             shown.setdefault(k, words)
-    for k in list(votes):                       # "sylvan" also votes for "lodha sylvan"
-        for longer in votes:
-            if longer != k and len(longer) > len(k) and all(w in longer for w in k):
-                votes[longer] += votes[k]
-    ranked = sorted(votes.items(), key=lambda kv: (-kv[1], -len(kv[0])))
-    # a shorter name that only fed a longer one is not a rival of it
-    ranked = [ranked[0]] + [(k, n) for k, n in ranked[1:] if not all(w in ranked[0][0] for w in k)] if ranked else []
-    named = sum(1 for r in cands if title_name(r.get("title") or ""))
+    exact = Counter(names)
+    pool = [k for k, n in exact.items() if n >= 2] or list(exact)
+    agree = {k: sum(1 for n in names if _within(n, k)) for k in pool}
+    ranked = sorted(agree.items(), key=lambda kv: (-kv[1], -len(kv[0])))
     best, n = ranked[0] if ranked else ((), 0)
-    second = ranked[1][1] if len(ranked) > 1 else 0
+    rivals = [(k, m) for k, m in ranked[1:] if not _within(k, best) and not _within(best, k)]
+    second = rivals[0][1] if rivals else 0
+    named = len(names)
     conflict = n >= CONFLICT_SITES and second >= CONFLICT_SITES
     won = n >= MIN_SITES and not conflict and n * 2 > named
     return {"name": " ".join(_case(w) for w in shown[best]) if won else None, "sites": n, "named": named, "second": second,
-            "conflict": conflict, "rival": " ".join(shown[ranked[1][0]]) if conflict else None}
+            "conflict": conflict, "rival": " ".join(shown[rivals[0][0]]) if conflict else None}
 
 
 def _case(w: str) -> str:

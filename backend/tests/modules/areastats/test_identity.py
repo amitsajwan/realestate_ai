@@ -194,3 +194,27 @@ def test_the_readers_take_the_confirmed_builders_page_first_and_its_brand_as_the
 def test_a_place_in_another_spelling_is_never_the_name_searched_for():
     assert pages.family_name({"name": "Hinjewadi Phase 3 - Tower 15", "pune_place_name": "Hinjawadi"}) == "Hinjewadi Phase 3 - Tower 15"
     assert pages.family_name({"name": "Pristine O2 World Part 3"}) == "Pristine O2 World"
+
+
+def _titles(*ts):
+    return [{"title": t, "link": f"https://site{i}.com/x"} for i, t in enumerate(ts)]
+
+
+def test_one_faq_page_does_not_take_everyone_elses_votes_and_no_count_passes_the_sites():
+    # production 2026-12-11: "Neoworld" -> "Sparkle Neoworld FAQs", "Alfa Premio" -> 14 votes from 8 sites
+    vote = identity.name_vote({"name": "Neoworld"}, _titles(
+        "Sparkle Neoworld Wakad | Price", "Sparkle Neoworld, Pune", "Sparkle Neoworld in Wakad", "Neoworld by Sparkle",
+        "Sparkle Neoworld FAQs", "Sparkle Neoworld Reviews - Wakad"))
+    assert vote["name"] == "Sparkle Neoworld" and vote["sites"] <= vote["named"] == 6
+
+
+def test_a_tower_word_ends_the_name_only_when_it_names_a_part():
+    assert identity.title_name("August Towers Kharadi | Bramhacorp") == ["August", "Towers"]
+    assert identity.title_name("Lodha Sylvan Tower 15, Hinjewadi") == ["Lodha", "Sylvan"]
+    assert identity.title_name("Ganga Altus Wing F Kharadi") == ["Ganga", "Altus"]
+
+
+def test_a_word_of_our_own_name_never_ends_the_name():
+    own = frozenset({"well", "home", "riverside"})
+    assert identity.title_name("Well Home Riverside Wagholi | Price", own) == ["Well", "Home", "Riverside"]
+    assert identity.title_name("Well Home Riverside Wagholi | Price") == ["Well"]
