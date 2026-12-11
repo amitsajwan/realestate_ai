@@ -96,6 +96,21 @@ async def public_profile(regno: str, response: Response, db=Depends(get_db)) -> 
     return out
 
 
+from fastapi.responses import FileResponse  # noqa: E402
+
+from . import projectsheet  # noqa: E402
+
+
+@public_router.get("/register/sheet/{slug}.pdf")
+async def public_sheet(slug: str, db=Depends(get_db)) -> FileResponse:
+    """Our project sheet (areastats.projectsheet): the page linked to it only after the floor plans form, so search stays out."""
+    path = await projectsheet.build(db, slug)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No project")
+    return FileResponse(path, media_type="application/pdf", filename=f"{slug}-avasetu-project-sheet.pdf",
+                        headers={"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"})
+
+
 @public_router.get("/register/projects")
 async def public_project_list(response: Response, area: Optional[str] = None, all: bool = False, limit: int = 2000,
                               place: Optional[str] = None, db=Depends(get_db)) -> list:

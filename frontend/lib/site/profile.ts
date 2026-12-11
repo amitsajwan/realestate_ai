@@ -48,7 +48,7 @@ export async function getProfile(regno: string | null | undefined): Promise<Proj
     })
     if (!res.ok) return null
     const body = (await res.json()) as ProjectProfile
-    return body && (body.highlights?.length || body.photos?.length || body.plans?.length || body.brochure_facts) ? body : null
+    return body && (body.highlights?.length || body.photos?.length || body.plans?.length || body.brochure_facts || body.brochure) ? body : null
   } catch {
     return null
   } finally {

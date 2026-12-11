@@ -142,7 +142,8 @@ CARD_END = {
 # "(page <slug>, src google)"; "(page <slug>, alt)" (similar options) is handled separately and does not match.
 PAGE_ASK = re.compile(r"\(page\s+([a-z0-9][a-z0-9-]{1,120})(?:,\s*src\s+[a-z0-9_.-]{2,40})?(?:,\s*v\s+[0-9a-f]{8,32})?\)", re.I)
 PAGE_NAME = re.compile(r"\b(?:for|at|about)\s+(.+?)\s*\(page\s", re.I | re.S)
-PAGE_MATERIAL_REQUEST = re.compile(r"\b(?:price\s*(?:sheet|list)?|prices?|rates?|costs?|floor\s*plans?|plans?|layouts?|brochure)\b", re.I)
+PAGE_MATERIAL_REQUEST = re.compile(r"\b(?:price\s*(?:sheet|list)?|prices?|rates?|costs?|floor\s*plans?|plans?|layouts?)\b|"
+                                   + adapters.BROCHURE, re.I)
 PAGE_INTRO_REPLY = {
     "en": "What would you like to know about {name}? Reply with prices, floor plans, brochure, site visit, or ask your question. If you would like a call, tell me.",
     "hinglish": "{name} ke baare mein kya jaanna chahenge? Price, floor plans, brochure, site visit, ya apna sawaal bhejein. Call chahiye to batayein.",

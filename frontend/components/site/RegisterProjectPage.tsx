@@ -1293,7 +1293,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             building={!p.finished} />}
           {!sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
           {!closed && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} lead={{ agentSlug: leadSlug, agentName: leadName,
-            topic: enquiryTopic, waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}` }} /></div>}
+            topic: enquiryTopic, waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`,
+            sheet: `/api/v1/public/register/sheet/${encodeURIComponent(p.slug)}.pdf` }} /></div>}
           <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}

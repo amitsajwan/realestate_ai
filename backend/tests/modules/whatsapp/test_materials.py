@@ -95,3 +95,67 @@ async def test_the_follow_up_lands_on_the_lead_due_when_promised():
     lead = await db.get_collection("contacts").find_one({"_id": conv["lead_id"]})
     assert lead["follow_up_due_at"] == NOW + timedelta(hours=2)
     assert "promised to send" in lead["notes"][-1]["text"] and "floor plans of Gera Island" in lead["notes"][-1]["text"]
+
+
+# ---- brochures (owner 2026-12-11: of 35 buyers who asked for plans or a brochure, 1 was sent anything) -------------------
+
+def with_builder_brochure(doc):
+    doc["profile"] = {"at": NOW, "highlights": [], "photos": [], "plans": [],
+                      "brochure": {"path": "project_media/p52100000001-brochure/gera-island-brochure-144c1a01.pdf", "pages": 24}}
+    return doc
+
+
+async def test_the_builders_brochure_we_keep_goes_as_a_pdf_when_the_page_has_no_plan_pictures():
+    svc, db, rec, _ = await setup(with_builder_brochure(project(plans=False)), c=cfg(dry_run=False))
+    r = await say(svc, ASK)
+    docs = [json.loads(q.content) for q in rec.requests if q.method == "POST" and json.loads(q.content).get("type") == "document"]
+    assert docs and docs[0]["document"]["link"] == f"{brand.SITE}/uploads/project_media/p52100000001-brochure/gera-island-brochure-144c1a01.pdf"
+    assert "brochure is above" in r["reply"] and not (await conv_of(db)).get("promise")
+
+
+async def test_a_project_we_have_no_plans_for_is_marked_wanted_and_read_again_now():
+    svc, db, _, _ = await setup(project(plans=False))
+    await say(svc, ASK)
+    doc = await Store(db).projects.find_one({"_id": "P52100000001"})
+    assert doc["brochure_wanted_at"] == NOW
+    assert await db.get_collection("project_enrich_requests").find_one({"_id": "P52100000001"}) or \
+        await db.get_collection("enrich_requests").find_one({"_id": "P52100000001"})
+
+
+async def test_a_project_whose_plans_we_send_is_not_marked_wanted():
+    svc, db, _, _ = await setup(project())
+    await say(svc, ASK)
+    assert "brochure_wanted_at" not in await Store(db).projects.find_one({"_id": "P52100000001"})
+
+
+def test_brochure_as_buyers_type_it_is_understood():
+    from app.modules.whatsapp import materials
+    for typed in ("Broucher", "Broached", "brocher", "Brocure", "broshure", "brochure pls", "ब्रोशर पाठवा", "pdf"):
+        assert materials.requested_materials(typed) == ["brochure"], typed
+    for other in ("brother", "broker", "broccoli", "hi"):
+        assert materials.requested_materials(other) == [], other
+
+
+async def test_estrellas_buyer_who_typed_broucher_after_the_opener_is_sent_the_brochure():
+    # 2026-12-10: "Hi, I am looking at Estrella (page ...)", then "Broucher": the bot said a person would answer, and none did
+    svc, db, rec, _ = await setup(with_builder_brochure(project(plans=False)), c=cfg(dry_run=False))
+    await say(svc, "Hi, I am looking at Gera Island (page gera-island-kharadi)")
+    r = await say(svc, "Broucher")
+    docs = [json.loads(q.content) for q in rec.requests if q.method == "POST" and json.loads(q.content).get("type") == "document"]
+    assert docs and "brochure is above" in r["reply"]
+
+
+async def test_with_no_builders_brochure_our_project_sheet_goes_and_the_team_still_owes_the_plans():
+    svc, db, _, _ = await setup(project(plans=False))
+    r = await say(svc, ASK)
+    docs = [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]
+    assert [m["link"] for m in docs] == [f"{brand.SITE}/api/v1/public/register/sheet/gera-island-kharadi.pdf"]
+    assert "our project sheet of Gera Island" in r["reply"] and "not the builder's brochure" in r["reply"]
+    assert "Our team will send the floor plans here shortly." in r["reply"]
+    assert (await conv_of(db))["materials_sent"][-1]["sheet"] is True
+
+
+async def test_a_page_with_plans_sends_no_sheet():
+    svc, db, _, _ = await setup(project())
+    await say(svc, ASK)
+    assert not [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]

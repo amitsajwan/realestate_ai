@@ -40,6 +40,13 @@ SENT_BROCHURE = {
     "mr": "ब्रोशरही वर आहे.",
     "mr_latn": "Brochure pan var aahe.",
 }
+SENT_SHEET = {
+    "en": "Above is our project sheet of {name}: what our page shows, checked with MahaRERA. It is ours, not the builder's brochure.",
+    "hi": "ऊपर {name} की हमारी प्रोजेक्ट शीट है: हमारे पेज की जानकारी, MahaRERA से जाँची हुई। यह बिल्डर का ब्रोशर नहीं है।",
+    "hinglish": "Upar {name} ki hamari project sheet hai: hamare page ki jaankari, MahaRERA se check ki hui. Yeh builder ka brochure nahi hai.",
+    "mr": "वर {name} ची आमची प्रोजेक्ट शीट आहे: आमच्या पेजवरची माहिती, MahaRERA ने तपासलेली. हे बिल्डरचे ब्रोशर नाही.",
+    "mr_latn": "Var {name} chi aamchi project sheet aahe: aamchya page varchi mahiti, MahaRERA ne tapasleli. He builder che brochure nahi.",
+}
 PRICES = {
     "en": "Prices on our page for {name} ({said}):",
     "hi": "{name} की कीमतें हमारे पेज पर ({said}):",
@@ -87,7 +94,7 @@ def requested_materials(text: str) -> list[str]:
         wanted.append("price sheet")
     if re.search(r"\b(?:floor\s*plans?|plans?|layouts?)\b", low, re.I):
         wanted.append("floor plans")
-    if re.search(r"\bbrochures?\b", low, re.I):
+    if re.search(adapters.BROCHURE, low, re.I):
         wanted.append("brochure")
     return wanted
 
@@ -132,6 +139,15 @@ def _promise(conv: dict, what: list, name: str, now: datetime) -> None:
     conv.setdefault("tasks", []).append({"kind": "send", "text": task, "due_at": now + PROMISE_DUE})   # on the lead (service._tasks)
 
 
+def missing_now(m: Optional[dict], wanted: list) -> list:
+    """What of `wanted` we keep nothing for (a brochure stands in for the plans, as page_ask_reply sends it)."""
+    if not m:
+        return list(wanted)
+    have = {"floor plans": bool(m.get("plans") or m.get("brochure")), "brochure": bool(m.get("brochure")),
+            "price sheet": bool(m.get("prices"))}
+    return [w for w in wanted if not have.get(w, True)]
+
+
 async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: bool,
                          requested: Optional[list[str]] = None) -> str:
     """The reply to the project page's WhatsApp ask (brain.page_ask already set the chat's context and flagged it for a person):
@@ -147,6 +163,11 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
     except Exception:
         log.exception("whatsapp: materials not read for %s", ctx.get("slug"))
         m = None
+    if not m or any(w in ("floor plans", "brochure") for w in missing_now(m, wanted)):
+        try:   # nothing to send yet: the project's brochure is looked for now, not when its turn comes
+            await adapters.want_materials(svc.db, ctx.get("slug") or "", now)
+        except Exception:
+            log.exception("whatsapp: materials want for %s not passed on", ctx.get("slug"))
     if not m:
         _promise(conv, wanted, name, now)
         if fallback:
@@ -164,6 +185,10 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
     send_brochure = "brochure" in wanted or ("floor plans" in wanted and not plans)
     sent_brochure = send_brochure and bool(m["brochure"]) and await send_media(svc, conv, "document", m["brochure"], now, caption=f"{name}: brochure",
                                                                                    filename=f"{name} brochure.pdf") in ("sent", "dry_run")
+    # no builder's brochure: our sheet goes now, and the team still owes the builder's plans or brochure
+    sent_sheet = (send_brochure and not sent_brochure and bool(m.get("sheet"))
+                  and await send_media(svc, conv, "document", m["sheet"], now, caption=f"{name}: Avasetu project sheet",
+                                       filename=f"{name} project sheet.pdf") in ("sent", "dry_run"))
     out = []
     if m["prices"]:
         out.append(L.pick(PRICES, lang, name=name, said=m["prices_said"] or "checked"))
@@ -172,6 +197,8 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         out.append(L.pick(SENT_PLANS, lang, name=name))
     if sent_brochure:
         out.append(L.pick(SENT_BROCHURE, lang))
+    if sent_sheet:
+        out.append(L.pick(SENT_SHEET, lang, name=name))
     owed = []
     if "floor plans" in wanted and not (sent_plans or (sent_brochure and "floor plans" in wanted)):
         owed.append("floor plans")
@@ -188,7 +215,7 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         asked = conv["data"].get("questions") or []
         if asked and asked[-1].startswith(PAGE_TASK):
             asked.pop()
-    conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "plans": sent_plans, "brochure": sent_brochure,
+    conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "plans": sent_plans, "brochure": sent_brochure, "sheet": bool(sent_sheet),
                                                                      "prices": bool(m["prices"]), "at": now}]
     if m.get("page"):
         out.append(L.pick(PAGE, lang, page=m["page"]))

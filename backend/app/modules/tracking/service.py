@@ -22,15 +22,23 @@ _project_area: Optional[Callable[[object, str], Awaitable[Optional[str]]]] = Non
 _on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None
 # (db, project page slugs) -> {slug: {name, url}}: the full address of the page each lead asked about; set by app/wiring.py
 _project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None
+# (db, a project page slug or MahaRERA number, now) -> None: a buyer asked for its floor plans or brochure, so the project is read
+# again and its builder's brochure looked for (areastats.materials.want); set by app/wiring.py (project pages sit above tracking)
+_on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None
+# "Floor plans of Estrella (MahaRERA PR1260002601100)": the plans form's message (frontend FloorPlansLock)
+MATERIALS_ASK = re.compile(r"\b(?:floor\s*plans?|brochure)\b", re.I)
+REGNO_IN = re.compile(r"MahaRERA ([A-Z]{1,2}\d{10,14})")
 
 
 def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[str]]]] = None,
               on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None,
-              project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None) -> None:
-    global _project_area, _on_new_lead, _project_links
+              project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None,
+              on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None) -> None:
+    global _project_area, _on_new_lead, _project_links, _on_materials_asked
     _project_area = project_area
     _on_new_lead = on_new_lead
     _project_links = project_links
+    _on_materials_asked = on_materials_asked
 
 
 def lead_project_slug(c: dict) -> Optional[str]:
@@ -218,6 +226,13 @@ class TrackingService:
                 await _on_new_lead(self.db, await self.contacts.find_one({"_id": contact_id}) or {})
             except Exception:
                 logger.exception("new lead alert for %s failed", contact_id)
+        # floor plans or a brochure asked for (2026-12-11: 35 buyers asked, 1 was sent any): the project's brochure is looked for now
+        m = REGNO_IN.search(i.message or "")
+        if _on_materials_asked is not None and m and MATERIALS_ASK.search(i.message or ""):
+            try:
+                await _on_materials_asked(self.db, m.group(1), now)
+            except Exception:
+                logger.exception("materials ask for %s not passed on", m.group(1))
         return {"received": True, "new_lead": created}
 
     async def _own_listing(self, agent_id: str, listing_id: Optional[str]) -> Optional[dict]:

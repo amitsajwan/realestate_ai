@@ -36,4 +36,16 @@ describe("the builder's brochure", () => {
     expect(screen.getByText(/3 BHK: 1,336 to 1,400 sq ft carpet/)).toBeTruthy()
     expect(screen.getByText(/Infinity pool, Gym/)).toBeTruthy()
   })
+
+  it('gives our project sheet after the form when we hold no brochure', async () => {
+    const sheet = '/api/v1/public/register/sheet/aurum-heights.pdf'
+    render(<ProjectProfile profile={{ ...profile, brochure: undefined } as never} name="Aurum Heights" part="plans" lead={{ ...lead, sheet }} />)
+    expect(screen.queryByTestId('sheet-download')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Asha' } })
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Show the floor plans' }))
+    expect((await screen.findByTestId('sheet-download')).getAttribute('href')).toBe(sheet)
+    expect(screen.queryByTestId('brochure-download')).toBeNull()
+  })
 })

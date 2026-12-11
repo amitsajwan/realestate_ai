@@ -4,21 +4,22 @@ review: about 12 buyers were told "Our team will send ... shortly", and 5 check-
 `for_page(db, slug)` gathers, from what the server already keeps:
   plans      the floor plans the project page shows (areastats.profile: the builder's site and the brochure's pages; never a copy
              from another site or an AI picture, profile.public), as full addresses a WhatsApp image message can fetch
-  brochure   the brochure PDF an agent uploaded with a live listing of the project (listing media of kind "document")
+  brochure   the brochure PDF an agent uploaded with a live listing of the project (listing media of kind "document"), else our
+             copy of the builder's brochure proved by its MahaRERA number (profile.brochure_file)
   prices     the page's own price lines (prices.for_chat: an agent's sheet first, else the checked rows), with how they were read
   page       the project page's address
 None when the slug is not a page. The caller decides what to send; anything missing is a person's job (a follow-up with a due time).
 One project record and its group are read, never the whole register: this runs inside a chat reply.
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from app.core import brand, paths
 from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
-from . import pages, planlibrary, prices as project_prices
+from . import enrich, pages, planlibrary, prices as project_prices, projectsheet
 from .profile import public as profile_public
 
 log = logging.getLogger(__name__)
@@ -52,13 +53,17 @@ async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = br
         if docs:
             brochure = _absolute(docs[0]["url"], site)
             break
+    if not brochure and (shown.get("brochure") or {}).get("url"):   # the builder's own, verified: the buyer gave us their number
+        brochure = _absolute(shown["brochure"]["url"], site)
     try:
         sheet = await project_prices.for_chat(db, doc["page_slug"], now)
     except Exception:   # the prices are a help: the plans still go
         log.exception("materials: prices not read for %s", slug)
         sheet = None
+    # ours, from what the page says (projectsheet), drawn when the address is fetched: sent beside "the team will send the builder's"
+    sheet_url = None if brochure else f"{site}{projectsheet.ADDRESS.format(slug=doc['page_slug'])}"
     return {"name": pages.names(primary)[0], "slug": doc["page_slug"], "page": f"{site}{paths.project_path(doc)}",
-            "plans": plans, "brochure": brochure, "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or ""}
+            "plans": plans, "brochure": brochure, "sheet": sheet_url, "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or ""}
 
 
 def missing(m: Optional[dict]) -> List[str]:
@@ -66,3 +71,33 @@ def missing(m: Optional[dict]) -> List[str]:
     if not m:
         return ["floor plans", "price sheet"]
     return [w for w, have in (("floor plans", m["plans"] or m["brochure"]), ("price sheet", m["prices"])) if not have]
+
+
+REQUEUE_AFTER = timedelta(days=1)   # a second ask the same day does not queue the project again
+
+
+def _naive(t: datetime) -> datetime:
+    return t.replace(tzinfo=None)
+
+
+async def want(db, key: str, now: datetime) -> bool:
+    """A buyer asked for a project's floor plans or brochure. When its page shows neither, the project is marked wanted
+    (`brochure_wanted_at`, which makes profile.brochure_target search its builder's site whatever its price) and read again
+    now. Owner 2026-12-11: of 35 buyers who asked, 1 was sent anything; the rest were promised a person who never came.
+    `key` is a page slug or a MahaRERA number. True when the project was marked."""
+    store = Store(db)
+    doc = await store.projects.find_one({"$or": [{"page_slug": key}, {"old_slugs": key}, {"regno": key}, {"_id": key}]})
+    if doc is None:
+        return False
+    primary = await store.projects.find_one({"_id": doc["cluster_primary"]}) if doc.get("cluster_primary") else None
+    primary = primary or doc
+    shown = profile_public(primary.get("profile"), doc=primary) or {}
+    if shown.get("plans") or shown.get("brochure") or planlibrary.public(primary):
+        return False
+    last = primary.get("brochure_wanted_at")
+    await store.projects.update_one({"_id": primary["_id"]}, {"$set": {"brochure_wanted_at": now}})
+    if not (isinstance(last, datetime) and _naive(now) - _naive(last) < REQUEUE_AFTER):
+        await enrich.enrich_now(db, primary.get("regno") or primary["_id"], by="buyer_asked")
+    log.info("materials: %s wanted (plans or brochure asked, none shown)", primary.get("regno") or primary["_id"])
+    return True
+

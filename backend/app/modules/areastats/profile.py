@@ -422,7 +422,11 @@ BROCHURE_SEARCH_DAYS = 30
 
 def brochure_target(doc: dict, now: datetime) -> bool:
     """The projects the brochure search is for (owner, 2026-12-11): hot, completing in 2027 or later, homes still unbooked and a
-    home priced at 80 lakh or more. Others find a brochure only when their builder's page links it."""
+    home priced at 80 lakh or more. Others find a brochure only when their builder's page links it, or when a buyer asked for
+    its plans or brochure in the last BROCHURE_SEARCH_DAYS (`brochure_wanted_at`, set by areastats.materials.want)."""
+    wanted = doc.get("brochure_wanted_at")
+    if isinstance(wanted, datetime) and (now.replace(tzinfo=None) - wanted.replace(tzinfo=None)).days < BROCHURE_SEARCH_DAYS:
+        return True
     if int(doc.get("hot_score") or 0) < hot.HOT_MIN:
         return False
     day = str(doc.get("completion_now") or "")[:10]
@@ -840,7 +844,9 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     searched_at = old.get("brochure_searched_at")
     if (not links and not old.get("brochure_links") and sources and brochure_target(doc, now)
             and (not isinstance(searched_at, datetime)
-                 or (now.replace(tzinfo=None) - searched_at.replace(tzinfo=None)).days >= BROCHURE_SEARCH_DAYS)):
+                 or (now.replace(tzinfo=None) - searched_at.replace(tzinfo=None)).days >= BROCHURE_SEARCH_DAYS
+                 or (isinstance(doc.get("brochure_wanted_at"), datetime)
+                     and doc["brochure_wanted_at"].replace(tzinfo=None) > searched_at.replace(tzinfo=None)))):
         domain = own_domain(sources, raw_of, name, regno)
         if domain:
             links = await searched_brochures(search if search is not None else websearch.provider(), domain, exact)
@@ -1042,7 +1048,8 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
     said = {"carpet": facts.get("carpet") or [], "amenities": facts.get("amenities"), "specs": facts.get("specs")}
     if not (said["carpet"] or said["amenities"] or said["specs"]):
         said = None
-    if not profile or not (profile.get("highlights") or profile.get("photos") or profile.get("plans") or said):
+    if not profile or not (profile.get("highlights") or profile.get("photos") or profile.get("plans") or said
+                           or (profile.get("brochure") or {}).get("path")):
         return None
     pdf = profile.get("brochure") or {}
     at = profile.get("at")

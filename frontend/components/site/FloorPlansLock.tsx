@@ -17,6 +17,8 @@ export interface PlansLead {
   /** what the request is about, e.g. "Godrej Ivara (MahaRERA PR...)" */
   topic: string
   waMessage: string
+  /** our project sheet (backend areastats/projectsheet.py), offered when we hold no builder's brochure */
+  sheet?: string
 }
 
 const KEY = 'avasetu-plans-open'
@@ -60,6 +62,17 @@ function BrochureLink({ brochure, name }: { brochure: { url: string; pages: numb
     <a href={brochure.url} target="_blank" rel="noopener nofollow" data-testid="brochure-download"
       className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
       Download the {name} brochure (PDF{brochure.pages ? `, ${brochure.pages} pages` : ''})
+    </a>
+  )
+}
+
+/** Our project sheet when there is no builder's brochure (owner 2026-12-11: "we create floor plans and PDF out of them"): what
+ *  the page says, in one file a buyer can keep, named as ours. */
+function SheetLink({ url, name }: { url: string; name: string }) {
+  return (
+    <a href={url} target="_blank" rel="noopener nofollow" data-testid="sheet-download"
+      className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
+      Download our {name} project sheet (PDF)
     </a>
   )
 }
@@ -174,6 +187,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure
         </div>
       )}
       {open && brochure && <BrochureLink brochure={brochure} name={name} />}
+      {open && !brochure && lead.sheet && <SheetLink url={lead.sheet} name={name} />}
     </section>
   )
 }

@@ -205,7 +205,10 @@ def wire() -> None:
     # ...and a new website form lead is told to its agent at once: the Studio badge and, where they turned it on, their phone
     # ...and every lead in Studio carries the full address of the project page it is about
     from app.modules.areastats.leadlinks import page_links
-    tracking_service.configure(project_area=_project_area, on_new_lead=_new_lead_alert, project_links=page_links)
+    # ...and a plans form or brochure ask on a page that shows neither sends the project's brochure search to the front
+    from app.modules.areastats.materials import want as materials_wanted
+    tracking_service.configure(project_area=_project_area, on_new_lead=_new_lead_alert, project_links=page_links,
+                               on_materials_asked=materials_wanted)
     # a visit from Google in Studio's live panel shows the searches that bring clicks to its first page (areastats' phrases)
     from app.modules.areastats.demand import searches_by_page
     from app.modules.tracking import live as tracking_live

@@ -161,3 +161,32 @@ Owner: "download button should get us the number"; brochure facts on the page wh
 - **Held, not shown:** carpet areas whose home types share none with the page's, or a shared type more than 15% from the page's
   carpet size. The reason stays on the record (`profile.brochure_facts.held`). Studio does not list them yet.
 
+## Buyers who ask come first (2026-12-11, BUILT)
+
+Read from production on 2026-12-11: 35 buyers asked for floor plans or a brochure (website plans form, WhatsApp, chat) since
+24 Oct, and one was sent anything (Adhya Radha Krishna's plans, from the builder's site). The rest were told a person would send
+them or call, and none did. Estrella's buyer typed "Broucher" and the bot did not know the word.
+
+- **Asked, nothing to send: the project goes first.** `areastats.materials.want` marks a project `brochure_wanted_at` when a buyer
+  asks for its plans or brochure and its page shows neither, and queues it as urgent (`enrich_now`, by `buyer_asked`, once a
+  day at most). Called from the WhatsApp bot (`whatsapp/materials.page_ask_reply`) and from the website plans form
+  (`tracking` hook `on_materials_asked`, passed in by `wiring.py`). `profile.brochure_target` takes a project wanted in the last
+  30 days whatever its price or date, so its builder's site is searched for a brochure.
+- **The builder's brochure goes on WhatsApp.** `areastats.materials.for_page` offers our copy of the verified builder brochure
+  when no agent uploaded one, so the bot sends it as a PDF in the chat. The buyer wrote to us, so we have their number.
+- **Brochure as buyers type it.** `whatsapp/adapters.BROCHURE` (broucher, broached, brocher, brocure, broshure, ब्रोशर,
+  catalogue, pdf) is used by the bot's three checks.
+- **A page with only a brochure** (no pictures yet) still offers the download: `profile.public` kept nothing before.
+
+
+## Our project sheet (LIVE with this commit)
+
+Few builders put a brochure on the open web (4 verified out of 194 hot projects searched), so a buyer who asks for plans or a
+brochure gets our own PDF instead, from `areastats/projectsheet.py`: the project's MahaRERA numbers and promoter, its homes,
+bookings and filed dates (the whole project's for a page of several registrations, rule 11), the page's prices and how they were
+read, official amenities and specs, and each builder floor plan with its source. It is drawn with Pillow and no model, labelled
+"not the builder's brochure", and kept by content hash under `uploads/project_media/<regno>-sheet/`.
+
+- On the page: after the floor plans form, when we hold no builder's brochure (`PlansLead.sheet`).
+- On WhatsApp: sent as a document when the buyer asks and no brochure is kept. The team still owes the builder's plans.
+- Address: `/api/v1/public/register/sheet/<slug>.pdf` (noindex). It is drawn when first fetched.

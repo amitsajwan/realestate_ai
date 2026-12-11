@@ -218,7 +218,10 @@ async def project_page_brief(db, slug: str) -> Optional[dict]:
         return None
 
 
-ASKS_FOR = re.compile(r"floor\s*plans?|layouts?|brochure|price\s*(?:list|sheet)|\bplans?\b|send\b|share\b|bhejo|पाठवा|भेजो|भेजिए", re.I)
+# "brochure" as buyers type it: Estrella's buyer wrote "Broached" then "Broucher" and was told a person would answer (2026-12-10)
+BROCHURE = (r"\bbro(?:u|a|o)?(?:ch|sh)(?:u|e|a)?r(?:e|ed)?s?\b|\bbroached\b|\bbrocu?res?\b|\bbrochure\w*|\be-?brochure\b|\bcatalog(?:ue)?\b|\bpdf\b"
+            r"|ब्रोशर|ब्रोचर|ब्रॉशर")
+ASKS_FOR = re.compile(r"floor\s*plans?|layouts?|" + BROCHURE + r"|price\s*(?:list|sheet)|\bplans?\b|send\b|share\b|bhejo|पाठवा|भेजो|भेजिए", re.I)
 
 
 def asks_something(text: str) -> bool:
@@ -569,6 +572,11 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         changes["callback_time"] = (task.get("when") or "")[:100] or None
     await contacts.update_one({"_id": contact_id}, {"$set": changes,
                                                     "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": "whatsapp_bot"}}})
+
+
+async def want_materials(db, slug: str, now: datetime) -> bool:
+    """We could not send a project's plans or brochure: the project is marked wanted and read again (areastats.materials.want)."""
+    return await _materials.want(db, slug, now) if slug else False
 
 
 async def page_materials(db, slug: str, now: datetime) -> Optional[dict]:
