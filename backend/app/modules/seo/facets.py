@@ -272,31 +272,35 @@ def builder_records(docs: List[dict]) -> Dict[str, dict]:
     return {k: delivery(v) for k, v in by.items()}
 
 
-def _top(pool: List[dict], docs: List[dict], now: datetime) -> List[Tuple[tuple, dict, str]]:
+def _top(pool: List[dict], docs: List[dict], now: datetime, whole: Optional[List[dict]] = None) -> List[Tuple[tuple, dict, str]]:
     """The top list: one row per project, among projects a buyer can still buy (OPEN_MIN or more homes open, TOP_MIN_HOMES or
     more in the whole project), homes booked in the last 90 days first where two readings show it (hot.bookings), else homes
     booked a month since registration (`pace`). Each row says how fast it sells, what is left, whether its date moved and the
-    builder's date record: facts no portal sets side by side."""
+    builder's date record: facts no portal sets side by side.
+
+    `whole` is every register record (the pages and the towers behind them). A row whose page stands for several MahaRERA
+    registrations says the whole project (`_project_lead`): its record is one registration, and read alone it said "40 homes
+    booked (8% of its 517 homes)" for a project of 973 (Gera Avive, 2026-12-11)."""
+    whole = whole if whole is not None else docs
+    ix = load_index(whole)
     size: Dict[tuple, int] = {}
     for d in pool:
         size[_family(d)] = size.get(_family(d), 0) + (_count(d.get("units_total")) or 0)
     records = builder_records(docs)
     rows = []
     for d in pool:
+        scope = project_scope(d, whole, ix) if d.get("cluster_id") else None
+        parts = ix.by_cluster.get(d["cluster_id"], []) if scope else []
+        homes_all = max(size[_family(d)], scope["units_total"] or 0) if scope else size[_family(d)]
         # offices and shops are not listed, sold out ones are listed apart (sold_out), never ranked (owner 2026-10-26)
-        if not buyable(d, now.date()) or size[_family(d)] < TOP_MIN_HOMES:
+        if not buyable(d, now.date()) or homes_all < TOP_MIN_HOMES:
             continue
-        left = f"{_open(d)} of {_count(d.get('units_total'))} homes still open"
-        sig, p = hot.bookings(d, now), pace(d, now)
-        if sig:
-            key, lead = (0, -sig["value"]), sig["evidence"]
-        elif p is not None:
-            since = _aware(d.get("registered_on"))
-            key, lead = (1, -p), f"about {max(1, round(p))} homes booked a month since registration ({_month(since)})"
-        else:
+        got = _project_lead(d, scope, parts, now) if scope else _lead(d, now)
+        if got is None:
             continue
-        notes = [n for n in (_date_note(d), _builder_note(d, records)) if n]
-        rows.append((key, d, "; ".join([lead, left, *notes])))
+        key, lead, left = got
+        notes = [n for n in ((_dates_note(parts) if scope else _date_note(d)), _builder_note(d, records)) if n]
+        rows.append((key, d, "; ".join([lead, *([left] if left else []), *notes])))
     rows.sort(key=lambda r: (r[0], link_name(r[1]).lower()))
     seen, out = set(), []
     for r in rows:
@@ -305,6 +309,55 @@ def _top(pool: List[dict], docs: List[dict], now: datetime) -> List[Tuple[tuple,
             seen.add(fam)
             out.append(r)
     return out
+
+
+def _lead(d: dict, now: datetime) -> Optional[Tuple[tuple, str, str]]:
+    """(sort key, how fast it sells, what is left) for a page that is one registration."""
+    left = f"{_open(d)} of {_count(d.get('units_total'))} homes still open"
+    sig, p = hot.bookings(d, now), pace(d, now)
+    if sig:
+        return (0, -sig["value"]), sig["evidence"], left
+    if p is not None:
+        since = _aware(d.get("registered_on"))
+        return (1, -p), f"about {max(1, round(p))} homes booked a month since registration ({_month(since)})", left
+    return None
+
+
+def _project_lead(d: dict, scope: dict, parts: List[dict], now: datetime) -> Optional[Tuple[tuple, str, str]]:
+    """_lead for a page that stands for several registrations: homes booked lately added up over them (each keeps its own dated
+    readings, so the span runs from the earliest start to the latest reading, as pagefacts.sales_of), else the whole project's
+    bookings a month since its first registration; what is left is the whole project's."""
+    n = scope["registrations"]
+    homes_of = scope["booked_of"] or scope["units_total"]
+    left = (f"{scope['booked_of'] - scope['units_booked']} of {scope['booked_of']} homes still open"
+            if scope["units_booked"] is not None and scope["booked_of"] else "")
+    windows = [w for m in parts if (w := hot.booking_window(m, now))]
+    if windows:
+        sold = sum(w[0] for w in windows)
+        share = f" ({round(100 * sold / homes_of)}% of its {homes_of} homes)" if homes_of else ""
+        start, end = min(w[1] for w in windows), max(w[2] for w in windows)
+        return ((0, -float(sold)), f"{sold} homes booked{share} across its {n} MahaRERA registrations between "
+                f"{start.date().isoformat()} and {end.date().isoformat()}", left)
+    ons = [on for m in parts if (on := _aware(m.get("registered_on")))]
+    b = scope["units_booked"]
+    if not ons or not b:
+        return None
+    first = min(ons)
+    p = b / max((now - first).days / _MONTH_DAYS, PACE_MIN_MONTHS)
+    return ((1, -p), f"about {max(1, round(p))} homes booked a month across its {n} MahaRERA registrations since the first "
+            f"({_month(first)})", left)
+
+
+def _dates_note(parts: List[dict]) -> Optional[str]:
+    """_date_note for a project in several registrations: each has its own filed date, so a row says how many the builder moved."""
+    known = [m for d in parts if (m := months_later(d)) is not None]
+    if not known:
+        return None
+    moved = [m for m in known if m > 0]
+    if not moved:
+        return "completion dates not moved by the builder"
+    return (f"the builder moved the completion date of {len(moved)} of its {len(parts)} registrations "
+            f"(up to {max(moved)} month{'s' if max(moved) > 1 else ''} later)")
 
 
 PICKS_MIN = 3   # different projects the picks must name: fewer is the cards again in a table, left out (a thin place shows none)
@@ -438,8 +491,9 @@ def footing(sp: dict) -> str:
     return "all in" if sp.get("all_in") else "+ taxes"
 
 
-def members(f: Facet, docs: List[dict], now: datetime) -> List[Tuple[dict, str]]:
-    """[(record, reason)] the facet lists, best first. Only pages search may list (indexable primaries)."""
+def members(f: Facet, docs: List[dict], now: datetime, whole: Optional[List[dict]] = None) -> List[Tuple[dict, str]]:
+    """[(record, reason)] the facet lists, best first. Only pages search may list (indexable primaries). `whole`: every register
+    record, the towers behind the pages too, so a top list row can say the whole project (_top)."""
     pool = [d for d in docs if d.get("pune_place") == f.place and indexable(d)]
     if f.budget:
         return _budget_members(f.budget, pool, now)
@@ -461,14 +515,14 @@ def members(f: Facet, docs: List[dict], now: datetime) -> List[Tuple[dict, str]]
                     seen.add(key)
                     out.append((d, why))
             return out
-        out = members(Facet(f.place, f.intent, f.possession, f.builder), pool, now)
+        out = members(Facet(f.place, f.intent, f.possession, f.builder), pool, now, whole)
         return [(d, f"{_price_why(sized[id(d)], f.bhk)}; {why}") for d, why in out]
     if f.builder:
         pool = [d for d in pool if builder_slug(d.get("promoter")) == f.builder]
     if f.possession:
         pool = [d for d in pool if _year(_day(d.get("completion_now"))) == f.possession]
     if f.intent == "top":
-        return [(d, why) for _, d, why in _top(pool, docs, now)]
+        return [(d, why) for _, d, why in _top(pool, docs, now, whole)]
     rows: List[Tuple[tuple, dict, str]] = []
     for d in pool:
         if f.intent == "new-launches":
@@ -702,7 +756,7 @@ def in_search(listed: List[Tuple[dict, str]]) -> bool:
 def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict] = None) -> dict:
     """Everything the page shows for a facet, from records already loaded (`docs`: every register record)."""
     prim = _primaries(docs)
-    listed = members(f, prim, now)
+    listed = members(f, prim, now, docs)
     rows_docs = [d for d, _ in listed[:MAX_ROWS]]
     rows = [_row(d, why, i + 1, now, docs) for i, (d, why) in enumerate(listed[:MAX_ROWS])]
     gone = sold_out(f, prim, now) if f.intent == "top" and not f.bhk else []

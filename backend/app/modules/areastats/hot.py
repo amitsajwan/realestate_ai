@@ -21,7 +21,7 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 import httpx
@@ -81,8 +81,9 @@ def launch(d: dict, now: datetime) -> Optional[dict]:
             "source": "MahaRERA"}
 
 
-def bookings(d: dict, now: datetime) -> Optional[dict]:
-    """Homes booked since the oldest reading inside BOOKING_DAYS (needs two readings at least)."""
+def booking_window(d: dict, now: datetime) -> Optional[Tuple[int, datetime, datetime]]:
+    """(homes booked, window start, last reading) inside BOOKING_DAYS from the dated readings (needs two at least); None when
+    the count did not go up. The top lists add these up over a project's registrations (seo.facets)."""
     hist = sorted(((t, h["booked"]) for h in d.get("booked_history") or []
                    if (t := _when(h.get("at"))) is not None and isinstance(h.get("booked"), int)), key=lambda x: x[0])
     if len(hist) < 2:
@@ -98,11 +99,19 @@ def bookings(d: dict, now: datetime) -> Optional[dict]:
     if sold <= 0:
         return None
     # the history keeps a reading only when the count changed, so the count at the window's start is the reading before it
-    start = max(base[0], since)
+    return sold, max(base[0], since), hist[-1][0]
+
+
+def bookings(d: dict, now: datetime) -> Optional[dict]:
+    """Homes booked since the oldest reading inside BOOKING_DAYS (needs two readings at least)."""
+    got = booking_window(d, now)
+    if got is None:
+        return None
+    sold, start, end = got
     total = d.get("units_total")
     share = f" ({round(100 * sold / total)}% of its {total} homes)" if isinstance(total, int) and total > 0 else ""
     return {"value": float(sold), "evidence": f"{sold} homes booked{share} between {start.date().isoformat()} and "
-            f"{hist[-1][0].date().isoformat()}", "source": "MahaRERA"}
+            f"{end.date().isoformat()}", "source": "MahaRERA"}
 
 
 def news(d: dict, now: datetime) -> Optional[dict]:

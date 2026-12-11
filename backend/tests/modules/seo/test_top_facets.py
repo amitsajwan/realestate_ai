@@ -206,3 +206,38 @@ def test_a_new_launches_list_says_new_projects_the_words_people_search():
         assert len(facets.title(Facet("x", "new-launches"), name, 120, "Nov 2026")) <= 62
     # the place page keeps its own words: "flats" and "residential projects", not "new"
     assert "new" not in facets.title(Facet("kharadi", "all"), "Kharadi", 286, None).lower()
+
+
+def _towers():
+    """Gera Avive (2026-12-11): one page for two MahaRERA registrations, 517 and 456 homes. The page's record is the first."""
+    base = {"pune_place": "kharadi", "promoter": "Gera Developments", "cluster_id": "C9", "registered_on": "2025-07-01"}
+    host = {**base, "_id": "PR1", "regno": "PR1", "name": "Gera Avive", "page_slug": "gera-avive", "units_total": 517,
+            "units_booked": 219, "completion_now": "2031-01-31", "completion_at_registration": "2031-01-31",
+            "booked_history": [{"at": NOW - timedelta(days=60), "booked": 179}, {"at": NOW - timedelta(days=10), "booked": 219}]}
+    tower = {**base, "_id": "PR2", "regno": "PR2", "name": "Gera Avive Tower B", "page_slug": "gera-avive-tower-b",
+             "cluster_primary": "PR1", "units_total": 456, "units_booked": 100, "completion_now": "2031-10-31",
+             "completion_at_registration": "2031-02-28",   # 8 months later, 4 of them MahaRERA's 2026 extension
+             "booked_history": [{"at": NOW - timedelta(days=80), "booked": 90}, {"at": NOW - timedelta(days=3), "booked": 100}]}
+    return [host, tower]
+
+
+def test_a_project_in_several_registrations_is_ranked_and_described_as_the_whole_project():
+    docs = [*DOCS, *_towers()]
+    v = facets.facet_view(Facet("kharadi", "top"), docs, NOW)
+    first = v["rows"][0]
+    assert first["slug"] == "gera-avive"
+    # 40 + 10 booked across both towers, against the 973 homes of both, never "8% of its 517 homes"
+    assert first["reason"].startswith("50 homes booked (5% of its 973 homes) across its 2 MahaRERA registrations between "
+                                      f"{(NOW - timedelta(days=80)).date().isoformat()} and {(NOW - timedelta(days=3)).date().isoformat()}")
+    assert "654 of 973 homes still open" in first["reason"] and "517" not in first["reason"]
+    # tower B's date moved 4 months, so the row cannot say the project's dates did not move
+    assert "the builder moved the completion date of 1 of its 2 registrations (up to 4 months later)" in first["reason"]
+    assert (first["units_total"], first["units_booked"]) == (973, 319)
+    assert v["answer"].split("sells fastest: ")[1].startswith("50 homes booked (5% of its 973 homes)")
+
+
+def test_a_project_in_several_registrations_without_two_readings_goes_by_its_whole_pace():
+    docs = [*DOCS, *[{k: v for k, v in t.items() if k != "booked_history"} for t in _towers()]]
+    listed = dict((d["_id"], why) for d, why in facets.members(Facet("kharadi", "top"), facets._primaries(docs), NOW, docs))
+    # 319 booked over the 16 months since the first registration (Jul 2025)
+    assert listed["PR1"].startswith("about 20 homes booked a month across its 2 MahaRERA registrations since the first (Jul 2025)")

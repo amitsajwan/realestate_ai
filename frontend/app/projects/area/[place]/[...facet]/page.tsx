@@ -12,7 +12,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog } from '@/lib/site/api'
-import { builderLine, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
+import { builderLine, dateMove, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
 import type { FacetPage, FacetRow } from '@/lib/site/facets'
 import { livePages } from '@/lib/site/filters'
 import { fitDescription, formatPrice, readableName } from '@/lib/site/format'
@@ -82,15 +82,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const n = (v: number | null | undefined) => (v == null ? null : v.toLocaleString('en-IN'))
 
-function moved(r: FacetRow): string | null {
-  if (!r.completion_now || !r.completion_at_registration || monthYear(r.completion_now) === monthYear(r.completion_at_registration)) return null
-  return `moved from ${monthYear(r.completion_at_registration)}`
-}
-
 // `ranked`: only the Top list is ordered by merit; numbering a list ordered by date or price read as "Rank 1" for the newest
 // launch in Google's snippet (2026-12-01)
 function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked: boolean }) {
-  const m = moved(r)
+  const m = dateMove(r)
   const builder = builderLine(r)
   return (
     <li className="overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid sm:grid-cols-[220px_1fr]" data-testid="facet-row">
@@ -105,7 +100,7 @@ function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-4">
           {r.price_from != null && <div><dt className="text-xs text-slate-500">Price</dt><dd><span className="font-semibold text-slate-900">{formatPrice(r.price_from)}{r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}</span>{r.price_all_in != null && <span className="ml-1 text-xs text-slate-600" data-testid="price-footing">{r.price_all_in ? 'all in' : '+ taxes'}</span>}</dd></div>}
           {r.registered_on && <div><dt className="text-xs text-slate-500">Registered</dt><dd>{monthYear(r.registered_on)}</dd></div>}
-          {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd>{monthYear(r.completion_now)}{m ? <span className="block text-xs text-amber-800">{m}</span> : null}</dd></div>}
+          {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd>{monthYear(r.completion_now)}{m ? <span className={`block text-xs ${m.moved ? 'text-amber-800' : 'text-slate-500'}`}>{m.text}</span> : null}</dd></div>}
           {r.units_total != null && <div><dt className="text-xs text-slate-500">Homes</dt><dd>{n(r.units_total)}</dd></div>}
           {r.units_booked != null && r.units_total ? <div><dt className="text-xs text-slate-500">Booked</dt><dd>{justOpened(r) ? 'booking just opened' : `${n(r.units_booked)} (${Math.round((100 * r.units_booked) / r.units_total)}%)`}</dd></div> : null}
         </dl>
