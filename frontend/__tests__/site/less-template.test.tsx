@@ -79,7 +79,7 @@ describe('the opening points', () => {
       { label: 'Low-rise', text: 'No building is taller than 4 floors.' },
     ] }} />)
     expect(screen.getByRole('heading', { name: 'What stands out' })).toBeInTheDocument()
-    expect(screen.getByTestId('points-asof')).toHaveTextContent('As of 3 Nov 2026')
+    expect(screen.getByTestId('points-asof')).toHaveTextContent('Read on MahaRERA on 3 Nov 2026')
     const items = within(screen.getByTestId('project-points')).getAllByRole('listitem')
     expect(items[0]).toHaveTextContent(/^None of the 523 homes have been booked\.$/)
     expect(items[1]).toHaveTextContent('Low-rise: No building is taller than 4 floors.')

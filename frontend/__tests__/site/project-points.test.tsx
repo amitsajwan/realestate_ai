@@ -5,8 +5,17 @@ describe('the points and the sizes', () => {
   it('opens with a dated line and each point', () => {
     render(<ProjectPoints p={{ regno: 'P1', details_read_at: '2026-11-03', points: [{ label: '99% of 832 homes booked', text: 'Almost all are sold.' }] }} />)
     expect(screen.getByRole('heading', { name: 'What stands out' })).toBeTruthy()
-    expect(screen.getByTestId('points-asof')).toHaveTextContent('As of 3 Nov 2026, from MahaRERA and the sources below.')
+    expect(screen.getByTestId('points-asof')).toHaveTextContent('Read on MahaRERA on 3 Nov 2026, with the sources below.')
     expect(screen.getByText('99% of 832 homes booked:')).toBeTruthy()
+  })
+
+  // owner 2026-12-11: "As of 11 Dec 2026, from MahaRERA" sat over a booked count unchanged since 16 Nov
+  it('says how old the builder\'s booked count is, not only when we read MahaRERA', () => {
+    render(<ProjectPoints p={{ regno: 'P1', details_read_at: '2026-12-11', points: [{ label: '0 of 108 homes booked', text: 'None are booked.' }] }}
+      booked={{ on: '2026-11-16', changed: false }} />)
+    expect(screen.getByTestId('points-asof')).toHaveTextContent(
+      "Read on MahaRERA on 11 Dec 2026, with the sources below. Homes booked: builder's count, same since 16 Nov 2026.")
+    expect(screen.getByTestId('points-asof')).not.toHaveTextContent('As of')
   })
 
   it('shows nothing without points', () => {

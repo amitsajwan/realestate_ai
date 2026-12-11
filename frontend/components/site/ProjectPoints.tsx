@@ -1,5 +1,5 @@
-import { longDay } from '@/lib/site/register'
-import type { RegisterProject } from '@/lib/site/register'
+import { bookedAge, longDay } from '@/lib/site/register'
+import type { BookedDated, RegisterProject } from '@/lib/site/register'
 
 const numbers = (s: string): string[] => s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]+$/, '').replace(/,/g, '')) ?? []
 
@@ -14,8 +14,16 @@ export function labelRepeats(label: string, text: string): boolean {
   return own.every((x) => said.has(x))
 }
 
-/** What stands out, the points picked from the stored fact sheet, under one dated line. Both kinds of project page open with it. */
-export default function ProjectPoints({ p, updated }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read'>; updated?: string | null }) {
+/** The dated line under the heading: the day we read MahaRERA, and how old the homes-booked count is, since it is the builder's
+ *  quarterly filing (owner 2026-12-11: "As of 11 Dec 2026, from MahaRERA" sat over a count unchanged since 16 Nov). */
+export function pointsAsOf(read: string | null | undefined, booked?: BookedDated | null): string {
+  const first = read ? `Read on MahaRERA on ${longDay(read)}, with the sources below.` : 'From MahaRERA and the sources below.'
+  return booked ? `${first} Homes booked: ${bookedAge(booked, true)}.` : first
+}
+
+/** What stands out, the points picked from the stored fact sheet, under one dated line. Both kinds of project page open with it.
+ *  `booked`: the whole project's booked-count date (homesOf(p).dated, rule 11). */
+export default function ProjectPoints({ p, updated, booked }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read'>; updated?: string | null; booked?: BookedDated | null }) {
   const points = (p.points ?? []).filter((x) => x.label && x.text)
   if (!points.length) return null
   return (
@@ -30,7 +38,7 @@ export default function ProjectPoints({ p, updated }: { p: Pick<RegisterProject,
           date and a number read as a template (2026-11-20) */}
       <h2 id="points-title" className="text-lg font-semibold text-slate-900">What stands out</h2>
       <p className="text-sm text-slate-600" data-testid="points-asof">
-        {p.details_read_at ? `As of ${longDay(p.details_read_at)}, from MahaRERA and the sources below.` : 'From MahaRERA and the sources below.'}
+        {pointsAsOf(p.details_read_at, booked)}
       </p>
       <ul className="mt-2 list-none space-y-2 p-0">
         {points.map((x) => (

@@ -1244,7 +1244,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* the one answer, written by code from the facts below: what AI search quotes (the model's old summary is not shown) */}
       <div id="project-insights" className="scroll-mt-32">
       {points.length > 0 ? (
-        <div className="mt-6"><ProjectPoints p={p} updated={updated} /></div>
+        <div className="mt-6"><ProjectPoints p={p} updated={updated} booked={homesOf(p).dated} /></div>
       ) : answer && (
         <div className="mt-6 max-w-4xl">
           <p className="text-lg font-medium leading-relaxed text-slate-900" data-testid="project-answer">{answer}</p>

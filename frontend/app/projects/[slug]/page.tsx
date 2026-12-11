@@ -24,7 +24,7 @@ import { getFacets } from '@/lib/site/facets'
 import RegisterProjectPage, { ASK_NOTE, type Around } from '@/components/site/RegisterProjectPage'
 import { getPlaceResearch, getProjectResearch } from '@/lib/site/research'
 import { pageMetadata } from '@/lib/marketing/seo'
-import { getRegisterProject, getRegisterProjectByRegno, longDay, offerPrice, registerOfListing, type RegisterProject } from '@/lib/site/register'
+import { getRegisterProject, getRegisterProjectByRegno, homesOf, longDay, offerPrice, registerOfListing, type RegisterProject } from '@/lib/site/register'
 import ListThisProject from '@/components/site/ListThisProject'
 import { searchDescription, searchTitle } from '@/lib/site/projectSeo'
 import type { Offer } from '@/lib/site/register'
@@ -214,7 +214,7 @@ export default async function SharedProjectPage({ params }: Props) {
         <ProjectProfile profile={profile} name={p.name}
           lead={{ agentSlug: lead.slug, agentName: BRAND_NAME, agentPhone: lead.phone, topic: `${p.name} (${p.rera_no})`, waMessage: msg }} />
 
-        {register?.points?.length ? <ProjectPoints p={register} updated={updated} /> : null}
+        {register?.points?.length ? <ProjectPoints p={register} updated={updated} booked={homesOf(register).dated} /> : null}
         <HomeSizes sizes={register?.home_sizes} name={p.name} />
 
         <ProjectDetails p={p} agentName={main.name} />
