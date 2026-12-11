@@ -88,8 +88,10 @@ def test_only_large_unfinished_projects_with_their_own_pin_and_page_are_looked_a
     assert fa.due({**big, "completion_now": "2024-03-31"}, [big], NOW) is None                      # finished
     assert fa.due({**big, "cluster_primary": "P9"}, [big], NOW) is None                            # its page is P9's
     done = {**big, "from_above": {"lat": 18.5447, "lon": 73.9685, "at": datetime(2026, 11, 1, tzinfo=timezone.utc),
-                                  "version": fa.LOOK_VERSION}}
+                                  "version": fa.LOOK_VERSION, "source": fa.source()}}
     assert fa.due(done, [done], NOW) is None
+    from_copernicus = {**big, "from_above": {k: v for k, v in done["from_above"].items() if k != "source"}}
+    assert fa.source() == "aws" and fa.due(from_copernicus, [from_copernicus], NOW) == (18.5447, 73.9685)   # made again
     older_rules = {**big, "from_above": {**done["from_above"], "version": 3}}
     assert fa.due(older_rules, [older_rules], NOW) == (18.5447, 73.9685)
     a_season_ago = {**big, "from_above": {**done["from_above"], "at": datetime(2026, 8, 1, tzinfo=timezone.utc)}}
@@ -106,8 +108,8 @@ def test_parallel_runs_split_the_pages_without_overlap():
 def test_a_month_is_asked_once_and_the_month_still_running_again(tmp_path):
     sat = Sat()
     kept = fa.read_new(sat, (0, 0, 1, 1), {"months": {}}, tmp_path, date(2026, 11, 20))
-    assert sat.asked[0] == "2021-01" and "2021-07" not in sat.asked and sat.asked[-1] == "2026-11"
-    assert kept["partial"] == "2026-11" and kept["months"]["2021-01"]["plants"] == 100
+    assert sat.asked[0] == "2022-01" and "2022-07" not in sat.asked and sat.asked[-1] == "2026-11"
+    assert kept["partial"] == "2026-11" and kept["months"]["2022-01"]["plants"] == 100
     later = Sat()
     fa.read_new(later, (0, 0, 1, 1), kept, tmp_path, date(2026, 12, 5))
     assert later.asked == ["2026-11", "2026-12"]
@@ -130,14 +132,15 @@ async def test_the_pass_stores_the_yearly_row_season_lines_and_video_with_gemini
     assert got["done"] == 1 and got["stopped"] is None
     rec = (await store.projects.find_one({"_id": "P1"}))["from_above"]
     assert rec["story"] == "Plants cleared after the Aug 2022 registration." and rec["pin"] == "ok"
-    assert [f["year"] for f in rec["frames"]] == [2021, 2022, 2023, 2024, 2025, 2026]
-    assert rec["seasons"][0] == {"label": "Jan-Mar 2021", "day": "2021-01-01", "line": "Ground cleared inside the ring."}
+    assert [f["year"] for f in rec["frames"]] == [2022, 2023, 2024, 2025, 2026]   # from 2022, however old the project
+    assert rec["seasons"][0] == {"label": "Jan-Mar 2022", "day": "2022-01-01", "line": "Ground cleared inside the ring."}
+    assert rec["source"] == "aws"
     # one picture a season, named by its season (owner 2026-11-21: month after month "looks same")
     assert rec["video"]["seasons"] == len(render.shots) == len(rec["seasons"]) < rec["video"]["months"]
-    assert render.shots[0][2:] == ("Ground cleared inside the ring.", "Jan-Mar 2021")
+    assert render.shots[0][2:] == ("Ground cleared inside the ring.", "Jan-Mar 2022")
     told = gem.calls[0][0]["text"]
     assert "registered Aug 2022" in told and "Tower A (28 floors)" in told and "Phase 2" in told   # every registration
-    assert sum(1 for c in gem.calls[0] if c["type"] == "image_url") == len(rec["seasons"]) + 6   # + each year's infrared
+    assert sum(1 for c in gem.calls[0] if c["type"] == "image_url") == len(rec["seasons"]) + 5   # + each year's infrared
     assert (tmp_path / "p1" / "2024.webp").is_file() and (tmp_path / "p1" / "reads.json").is_file()
     shown = pages.view(await store.projects.find_one({"_id": "P1"}), [])["from_above"]
     assert shown["seasons"][0]["line"] == "Ground cleared inside the ring." and "plants" not in shown["frames"][0]
@@ -186,7 +189,8 @@ async def test_a_later_look_asks_only_for_the_months_since(tmp_path):
     later = Sat()
     await fa.refresh(store, datetime(2027, 2, 20, 6, 0, tzinfo=timezone.utc), sat=later, ask=Gemini(), out_dir=tmp_path,
                      force=True)
-    assert later.asked == ["2026-11", "2026-12", "2027-01", "2027-02"] and first.used > 40
+    assert later.asked == ["2026-11", "2026-12", "2027-01", "2027-02"]
+    assert first.used == len(fa.dry_months(fa.FIRST_YEAR, NOW.date()))   # the first look read every dry month since 2022
     rec = (await store.projects.find_one({"_id": "P1"}))["from_above"]
     assert rec["seasons"][-1]["label"] == "Jan-Mar 2027"
 
@@ -256,7 +260,7 @@ async def test_the_timeline_starts_the_year_before_the_project_first_registered(
     rec = (await store.projects.find_one({"_id": "P1"}))["from_above"]
     assert [f["year"] for f in rec["frames"]] == [2022, 2023, 2024, 2025, 2026]   # 2023 registration behind the page, less a year
     assert rec["seasons"][0]["label"] == "Jan-Mar 2022" and render.shots[0][0] == "2022-01-01"
-    assert rec["registered"] == "2023-05-10" and min(sat.asked) == "2021-01"     # two spare years read, no more
+    assert rec["registered"] == "2023-05-10" and min(sat.asked) == "2022-01"     # spare years read, never before 2022
     assert pages.view(await store.projects.find_one({"_id": "P1"}), [])["from_above"]["registered"] == "2023-05-10"
 
 
@@ -364,4 +368,51 @@ async def test_the_from_space_list_has_every_page_showing_it_for_the_video_sitem
     await store.projects.update_one({"_id": "P2"}, {"$set": {"from_above.pin": "doubtful"}})
     listed = await pages.from_space(store.db)
     assert [x["slug"] for x in listed] == ["p1"]
-    assert listed[0]["video"]["src"].endswith("/months.mp4") and listed[0]["years"] == [2021, 2026]
+    assert listed[0]["video"]["src"].endswith("/months.mp4") and listed[0]["years"] == [2022, 2026]
+
+
+def test_pictures_come_from_aws_unless_copernicus_is_chosen_and_then_only_with_an_account(monkeypatch):
+    """Owner 2026-12-11: the AWS move. AWS needs no account, so the pass is on by itself; Copernicus still needs one."""
+    monkeypatch.setattr(fa.settings, "copernicus_client_id", None)
+    monkeypatch.setattr(fa.settings, "copernicus_client_id_2", None)
+    assert fa.source() == "aws" and fa.enabled() and fa.day_budget() == fa.AWS_MONTHS_PER_DAY
+    sat = fa._open(fa.day_budget())
+    assert isinstance(sat, fa.EarthSearch) and sat.left == fa.AWS_MONTHS_PER_DAY
+    sat.client.close()
+    monkeypatch.setattr(fa.settings, "sentinel_source", "Copernicus")
+    assert fa.source() == "copernicus" and not fa.enabled() and fa.day_budget() == fa.REQUESTS_PER_DAY
+
+
+def test_months_kept_from_the_other_source_are_read_again_so_one_timeline_never_mixes_two(tmp_path, monkeypatch):
+    pin = (18.5447, 73.9685)
+    monkeypatch.setattr(fa.settings, "sentinel_source", "copernicus")
+    fa.save_kept(tmp_path, pin, fa.read_new(Sat(), (0, 0, 1, 1), {"months": {}}, tmp_path, date(2026, 11, 20)))
+    assert fa.load_kept(tmp_path, pin)["months"]
+    monkeypatch.setattr(fa.settings, "sentinel_source", "aws")
+    assert fa.load_kept(tmp_path, pin) == {"months": {}}
+    again = Sat()
+    fa.read_new(again, (0, 0, 1, 1), fa.load_kept(tmp_path, pin), tmp_path, date(2026, 11, 20))
+    assert again.asked[0] == "2022-01" and again.used == len(fa.dry_months(2022, date(2026, 11, 20)))
+
+
+def test_a_new_launchs_timeline_never_reaches_back_before_2022():
+    months = fa.dry_months(2017, date(2026, 11, 20))               # months kept from before the change, say
+    assert fa.window(months, 2025)[0] == "2024-01"                 # three January to March seasons: 2024, 2025, 2026
+    assert fa.window([m for m in months if m < "2025-01"], 2025)[0] == "2022-01"   # reaching back, but not before 2022
+    assert min(fa.window(months, 2019)) == "2022-01"
+
+
+async def test_when_aws_does_not_answer_the_pass_stops_and_health_says_so(tmp_path):
+    class Down(Sat):
+        def month(self, box, start, end):
+            raise fa.Budget("Earth Search did not answer (HTTP 503)")
+    fa.configure(render=render)
+    store = await seeded(("P1", PIN))
+    got = await fa.refresh(store, NOW, sat=Down(), ask=Gemini(), out_dir=tmp_path)
+    assert got["stopped"]["reason"] == "aws" and got["source"] == "aws"
+    row = health.from_above_row(True, await store.status.find_one({"_id": fa.MARK}), NOW)
+    assert row["status"] == "warn" and "AWS open data did not answer" in row["text"] and "SENTINEL_SOURCE" in row["fix"]
+    later = datetime(2026, 11, 21, 6, 0, tzinfo=timezone.utc)
+    await fa.refresh(store, later, sat=Sat(), ask=Gemini(), out_dir=tmp_path)
+    row = health.from_above_row(True, await store.status.find_one({"_id": fa.MARK}), later)
+    assert row["status"] == "ok" and "months read from AWS" in row["text"]

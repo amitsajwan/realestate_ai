@@ -136,7 +136,7 @@ def test_overview_counts_waiting_agents_health_and_controls(monkeypatch):
     assert rows["system_watch"]["status"] == "bad"   # no worker in a test: the watch never ran, and the screen says so
     assert rows["press"]["status"] == "warn" and "PRESS_AGENT" in rows["press"]["fix"]   # off by default
     assert rows["area_pictures"]["status"] == "warn" and "AREA_FROM_ABOVE" in rows["area_pictures"]["fix"]   # off by default
-    assert rows["from_above"]["status"] == "warn" and "COPERNICUS_CLIENT_ID" in rows["from_above"]["fix"]   # no account set
+    assert rows["from_above"]["status"] == "ok"   # AWS open data needs no account (areastats.earthsearch)
     assert rows["enrich"]["status"] == "warn" and "PROJECT_ENRICH_ENABLED" in rows["enrich"]["fix"]   # off by default
     assert rows["freshness"]["status"] == "ok" and rows["freshness"]["text"] == "First count runs within a day"
     assert rows["messenger"]["status"] == "warn"  # off by default

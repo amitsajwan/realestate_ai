@@ -204,7 +204,7 @@ Owner, 2026-11-20: "lets get it for all pages". `areastats/fromabove.py`, a once
   once when the pin moves more than 50 m.
 - **Cost**: one class map a pass over the whole 600 m square serves both the month's cloud check and the year's measure;
   then the true-colour pictures. About 130 requests a project, about the same when nothing changed (the class maps are
-  most of it). No project starts once 2,000 are spent that day (`REQUESTS_PER_DAY`; the free account gives 30,000 requests a month, not 10,000 as first read, owner's dashboard 2026-11-20); a started one may run 200 past it
+  most of it). No project starts once 2,000 are spent that day (`REQUESTS_PER_DAY`; the free account gives 30,000 requests a month, not 10,000 as first read, owner's dashboard 2026-11-20; superseded by the AWS source, below); a started one may run 200 past it
   (`OVERRUN`) so its requests are not wasted. About two projects a day, about 8,000 of the free 10,000 requests a month:
   the first round of 232 takes about four months. A quota refusal (HTTP 402/403/429) ends the day. First live round
   2026-11-20: 229 due, the first (no change) took 129 requests.
@@ -289,6 +289,40 @@ before, where change is too slow to see; 38% of all project season lines said th
   answer that sees almost nothing (lines for under a third of its seasons, or a summary saying nothing changed,
   `areaspace.SAYS_NONE`) is asked once more, pointed at the first and last pictures; a summary saying nothing changed is never
   kept (the code's sentence stands, measured from the greenest year when the first was dry: Kharadi 28% in 2021, 18% in 2026).
+
+### From AWS open data (2026-12-11, BUILT)
+
+Owner, 2026-12-11, after a review of a "100% free satellite pipeline" proposal: "AWS move ... go for it", and "last 2022 is
+fine for projects if they were started even before". The Copernicus quota was the bottleneck: about two projects a day, the
+first round of 232 about four months. The same Sentinel-2 passes are on AWS open data (Element 84's Earth Search) with no
+account and no quota.
+
+- **Same pictures, worked out here.** `areastats/earthsearch.py` gives the same answer as the Copernicus month request: it
+  reads each pass's cloud classes (SCL) and haze (AOT) first, skips a pass with nothing of the frame clear, reads the four
+  colour bands only for the rest, and takes the per-pixel median with numpy, with MONTH_EVALSCRIPT's rules (SCL 0, 1, 3, 8,
+  9, 10 and AOT over 0.4 left out; gains 2.5 and 2). The passes call `month()` as before; nothing after it changed.
+- **Which collection.** From 2022, `sentinel-2-l2a` (complete over Pune); the reprocessed `sentinel-2-c1-l2a` has one
+  pass of January to November 2022. Before 2022 (the areas, from 2019), `c1` first and `sentinel-2-l2a` where it has none
+  (c1 has no February 2019). A pass listed twice counts once; a frame on a tile edge is pieced from both tiles.
+- **The offset trap.** Each item's `raster:bands` says offset -0.1 and `earthsearch:boa_offset_applied` is often false,
+  but compared pass by pass on Kharadi, 2022 to 2026, `sentinel-2-l2a` reads exactly 1000 lower than `c1` on every one:
+  its values already have ESA's +1000 taken out. Read as written, 2025 came out a third as bright. The offset is set by
+  collection (`c1` -0.1 from baseline 04.00, `sentinel-2-l2a` 0), pinned by `test_earthsearch.py`.
+- **Projects from 2022** (`sitepics.FIRST_YEAR`), however long before they registered; `window` never reaches back past
+  it. Areas still start in 2019.
+- **One timeline, one source.** Kept months and looks record their `source`; months kept from Copernicus are not mixed with
+  AWS ones but read again, and a look from the other source is due again (it stays on the page until the new one is made).
+  Every existing project and area timeline is remade once, at the switch, within the daily caps.
+- **Cost, measured 2026-12-11** from a cloud machine: about 64 MB and 6 seconds a month (five clear passes, the 1024-pixel
+  file blocks are the floor whatever the frame), so about 2.3 GB for a project's first look (36 months). Free to read;
+  the server's network carries it. `AWS_MONTHS_PER_DAY` = 400 (about 25 GB, under an hour, about 11 first looks): the day's
+  Gemini budget (about Rs 2 a project) describes about that many anyway, so the first round takes about three weeks, not
+  four months.
+- **The switch.** `SENTINEL_SOURCE` = `aws` (default) or `copernicus` (the accounts, two as before). With AWS the pass is on
+  without any Copernicus key. When AWS does not answer, the day stops (`stopped.reason` "aws", Studio > Admin > Health
+  "Site from above") rather than keep an unread month as a cloudy one, and tries again the next day.
+- **New dependency**: `rasterio` (its wheel carries GDAL), imported only inside `earthsearch.rasterio_read`.
+- Not changed: the area "then and now" pair (`pictures.py`, `picturesloop.py`) still asks Copernicus.
 
 ### Esri's sharp past pictures, on tap (2026-11-21)
 

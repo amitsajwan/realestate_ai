@@ -88,8 +88,9 @@ def test_plant_cover_is_measured_over_the_whole_picture():
 
 def test_an_area_is_looked_at_again_each_season_and_under_new_rules():
     assert asp.due(None, NOW)
-    done = {"version": asp.VERSION, "at": datetime(2026, 11, 1, tzinfo=timezone.utc)}
+    done = {"version": asp.VERSION, "at": datetime(2026, 11, 1, tzinfo=timezone.utc), "source": "aws"}
     assert not asp.due(done, NOW)
+    assert asp.due({k: v for k, v in done.items() if k != "source"}, NOW)   # a look from Copernicus is made again from AWS
     assert asp.due({**done, "at": datetime(2026, 8, 1, tzinfo=timezone.utc)}, NOW)
     assert asp.due({**done, "version": asp.VERSION - 1}, NOW)
     assert not asp.due({**done, "none": True, "at": datetime(2026, 8, 1, tzinfo=timezone.utc)}, NOW)

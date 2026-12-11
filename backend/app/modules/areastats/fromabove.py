@@ -1,7 +1,7 @@
 """Every project page the satellite can say something true about gets its site from above, by itself (owner 2026-11-20: "lets
 get it for all pages"; docs/plan/satellite-view.md, "On every page that qualifies").
 
-Once a day, inside the enrichment loop, for our areas' pages first, then the hottest, within a Copernicus request budget:
+Once a day, inside the enrichment loop, for our areas' pages first, then the hottest, within the day's satellite budget:
 
 1. Which pages: a checked Google pin of its own (pages.own_position), MIN_HOMES or more homes across the project's
    registrations, not finished, a page of its own (not a tower standing behind its project's page), and not looked at
@@ -23,8 +23,12 @@ Once a day, inside the enrichment loop, for our areas' pages first, then the hot
    there), dissolve into one another in the video (`render`, calendar.site_timelapse through wiring), each season's line on
    screen while its months play.
 
-Two Copernicus accounts: when the first one's month is spent, the pass carries on with the second (owner's choice); when
-both are spent, or Gemini does not answer, it stops and says why (the MARK document; admin.health shows it).
+Where the pictures come from (`source`, setting SENTINEL_SOURCE): AWS open data by default (areastats.earthsearch: no
+account, no quota, the same median worked out here; owner 2026-12-11), at most AWS_MONTHS_PER_DAY months a day; or
+Copernicus, two accounts: when the first one's month is spent, the pass carries on with the second (owner's choice). One
+timeline is never made from both: what was kept from the other source is read again, and a look made from it is due again
+(it stays on the page until then). When the source is spent or does not answer, or Gemini does not answer, the pass stops
+and says why (the MARK document; admin.health shows it).
 """
 import asyncio
 import base64
@@ -50,6 +54,7 @@ from app.modules.newsroom.store import Store
 
 from . import budget as ai_budget
 from . import fromabove_view, sitepics
+from .earthsearch import Budget, EarthSearch
 from .hubs import _primaries
 from .pages import is_old, own_position
 from .pictures import PROCESS_URL, classic, enhance, stretch_for, token
@@ -59,6 +64,8 @@ log = logging.getLogger(__name__)
 MARK = "site_from_above"        # newsroom_status document: when the pass last ran, what it did, why it stopped
 OUT_DIR = Path("uploads") / "from_above"
 REQUESTS_PER_DAY = 2000         # no project starts once this many are spent (a first look ~45 requests, a season's ~3)
+AWS_MONTHS_PER_DAY = 400        # the same from AWS, in months read: ~64 MB and ~6 s each, so ~25 GB and under an hour, and
+                                # about 11 first looks (~36 months each), about what the day's Gemini budget describes
 OVERRUN = 100
 MIN_HOMES = 300
 REDO_DAYS = 85                  # a page with pictures is looked at again each season: its timeline grows
@@ -105,6 +112,11 @@ def configure(render: Optional[Render] = None) -> None:
         _deps["render"] = render
 
 
+def source() -> str:
+    """"aws" (the default) or "copernicus": where the month pictures come from."""
+    return "copernicus" if str(settings.sentinel_source or "").strip().lower() == "copernicus" else "aws"
+
+
 def accounts() -> List[Tuple[str, str]]:
     """The Copernicus OAuth clients, in the order used: the second only once the first one's month is spent."""
     out = [(settings.copernicus_client_id, settings.copernicus_client_secret),
@@ -113,7 +125,11 @@ def accounts() -> List[Tuple[str, str]]:
 
 
 def enabled() -> bool:
-    return bool(accounts())
+    return source() == "aws" or bool(accounts())
+
+
+def day_budget() -> int:
+    return AWS_MONTHS_PER_DAY if source() == "aws" else REQUESTS_PER_DAY
 
 
 # --- which pages ----------------------------------------------------------------------------------------------------------
@@ -138,7 +154,7 @@ def due(d: dict, docs: Sequence[dict], now: datetime) -> Optional[Tuple[float, f
         return None   # a tower whose page is its project's (Kharadi new project tower 1 -> Lodha Camelot, 2026-11-20)
     pin = (float(d["geo"]["lat"]), float(d["geo"]["lon"]))
     old = d.get("from_above") or {}
-    if int(old.get("version") or 1) < LOOK_VERSION:
+    if int(old.get("version") or 1) < LOOK_VERSION or old.get("source", "copernicus") != source():
         return pin
     at = _aware(old.get("at"))
     wait = REDO_NONE_DAYS if old.get("none") else REDO_DAYS
@@ -154,10 +170,6 @@ def in_shard(regno: str, shard: Optional[Tuple[int, int]]) -> bool:
 
 
 # --- the satellite --------------------------------------------------------------------------------------------------------
-
-class Budget(Exception):
-    """The day's requests are spent, or every Copernicus account refused for quota: stop until tomorrow."""
-
 
 class Waiting(Exception):
     """Gemini did not answer: stop, publish nothing with the code's words alone, try again tomorrow."""
@@ -240,7 +252,7 @@ def window(months: Sequence[str], since: int) -> List[str]:
     yearly row needs three: a new launch still shows its ground, starting earlier)."""
     jan = sorted({int(m[:4]) for m in months if sitepics.SEASONS[int(m[5:7])] == 1})
     if len(jan) >= 3:
-        since = min(since, jan[-3])
+        since = max(FIRST_YEAR, min(since, jan[-3]))
     return [m for m in months if int(m[:4]) >= since]
 
 
@@ -279,12 +291,13 @@ def folder_of(regno: str, out_dir: Path = OUT_DIR) -> Path:
 
 def load_kept(folder: Path, pin: Tuple[float, float]) -> dict:
     """{lat, lon, months: {"2024-01": {clear, passes, plants}}, partial}; a pin moved over PIN_MOVED_M starts afresh, and so
-    does a folder from before the monthly medians (no `months` of that shape)."""
+    does a folder from before the monthly medians (no `months` of that shape) or from the other source (`source`): one
+    timeline is never pieced from two."""
     try:
         kept = json.loads((folder / "reads.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"months": {}}
-    if kept.get("kind") != "monthly" or \
+    if kept.get("kind") != "monthly" or kept.get("source", "copernicus") != source() or \
             fromabove_view.metres_apart(pin, (kept.get("lat", 0), kept.get("lon", 0))) > fromabove_view.PIN_MOVED_M:
         return {"months": {}}
     return kept
@@ -292,10 +305,13 @@ def load_kept(folder: Path, pin: Tuple[float, float]) -> dict:
 
 def save_kept(folder: Path, pin: Tuple[float, float], kept: dict) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "reads.json").write_text(json.dumps({**kept, "kind": "monthly", "lat": pin[0], "lon": pin[1]}), encoding="utf-8")
+    (folder / "reads.json").write_text(json.dumps({**kept, "kind": "monthly", "source": source(), "lat": pin[0], "lon": pin[1]}), encoding="utf-8")
 
 
-def read_new(sat: Copernicus, box, kept: dict, folder: Path, today: date, since: int = FIRST_YEAR) -> dict:
+Satellite = Any   # Copernicus or EarthSearch: `month(box, start, end, px)`, `used`, `switched`, `client`
+
+
+def read_new(sat: Satellite, box, kept: dict, folder: Path, today: date, since: int = FIRST_YEAR) -> dict:
     """Ask for each dry month from January of `since` not read before (and again for the month still running at the last
     look)."""
     months = dict(kept.get("months") or {})
@@ -486,7 +502,7 @@ class Gathered:
     frames: List[dict] = field(default_factory=list)
 
 
-def gather(d: dict, pin: Tuple[float, float], sat: Optional[Copernicus], today: date, out_dir: Path = OUT_DIR,
+def gather(d: dict, pin: Tuple[float, float], sat: Optional[Satellite], today: date, out_dir: Path = OUT_DIR,
            opened: Optional[str] = None) -> Gathered:
     """Read the new months, make the seasons and the pictures as they will be shown, save the yearly row (sync: a thread).
     `sat` None: only the months already kept (a redraw). `opened`, the project's first registration day, starts the timeline
@@ -502,7 +518,7 @@ def gather(d: dict, pin: Tuple[float, float], sat: Optional[Copernicus], today: 
         save_kept(folder, pin, kept)
     months = window(usable(kept, folder), since)
     shown = seasons(months, folder)
-    base = {"lat": lat, "lon": lon, "months": len(months), "version": LOOK_VERSION, "registered": opened}
+    base = {"lat": lat, "lon": lon, "months": len(months), "version": LOOK_VERSION, "registered": opened, "source": source()}
     years = [s for s in shown if s.key[1] == 1]
     if len(shown) < 3 or len(years) < 3:
         return Gathered({**base, "none": True})        # too few clear seasons to show anything
@@ -547,7 +563,7 @@ def finish(d: dict, g: Gathered, words: dict, today: date, folder: Path) -> dict
             "words": {"gemini": len(words["lines"]), "dropped": words["dropped"]}}
 
 
-async def look(d: dict, docs: Sequence[dict], pin: Tuple[float, float], sat: Copernicus, ask: Any, today: date,
+async def look(d: dict, docs: Sequence[dict], pin: Tuple[float, float], sat: Satellite, ask: Any, today: date,
                out_dir: Path = OUT_DIR) -> dict:
     g = await asyncio.to_thread(gather, d, pin, sat, today, out_dir, registered(d, docs))
     if g.base.get("none"):
@@ -589,7 +605,9 @@ def redraw(d: dict, today: date, out_dir: Path = OUT_DIR, opened: Optional[str] 
 
 # --- the pass -------------------------------------------------------------------------------------------------------------
 
-def _open(budget: int, start_account: int = 0) -> Copernicus:
+def _open(budget: int, start_account: int = 0) -> Satellite:
+    if source() == "aws":
+        return EarthSearch(httpx.Client(), budget)
     keys = accounts()
     sat = Copernicus(httpx.Client(), keys, budget, at=min(start_account, len(keys) - 1))
     sat.login()
@@ -601,14 +619,16 @@ async def _ask(store: Store, now: datetime) -> Any:
     return reader.ask(ai_budget.PLAIN, "site_from_above") if reader is not None else None
 
 
-async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, force: bool = False,
-                  sat: Optional[Copernicus] = None, ask: Any = "default", out_dir: Path = OUT_DIR,
+async def refresh(store: Store, now: datetime, budget: Optional[int] = None, force: bool = False,
+                  sat: Optional[Satellite] = None, ask: Any = "default", out_dir: Path = OUT_DIR,
                   shard: Optional[Tuple[int, int]] = None, start_account: int = 0) -> Optional[dict]:
     """Look at the due pages from above until the day's requests are spent: {due, done, none, failed, requests, stopped}, or
-    None when not due (ran in the last 24 hours) or there is no Copernicus account. Stops, and records why, when every
-    account's month is spent or Gemini does not answer."""
+    None when not due (ran in the last 24 hours) or the source is Copernicus with no account. Stops, and records why, when
+    the source is spent or does not answer, or Gemini does not answer."""
     if sat is None and not enabled():
         return None
+    budget = day_budget() if budget is None else budget
+    why = "copernicus" if source() == "copernicus" else "aws"
     mark = await store.status.find_one({"_id": MARK}) or {}
     last = _aware(mark.get("at"))
     if not force and last and (now - last).total_seconds() < 24 * 3600:
@@ -616,14 +636,15 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
     docs = await store.all_projects()
     todo = [(d, pin) for d in _primaries(docs) if in_shard(d["_id"], shard) for pin in [due(d, docs, now)] if pin]
     todo.sort(key=lambda dp: (dp[0].get("locality") not in BY_KEY, -float(dp[0].get("hot_score") or 0)))
-    out: Dict[str, Any] = {"due": len(todo), "done": 0, "none": 0, "failed": 0, "requests": 0, "stopped": None}
+    out: Dict[str, Any] = {"due": len(todo), "done": 0, "none": 0, "failed": 0, "requests": 0, "stopped": None,
+                           "source": source()}
     if ask == "default":
         ask = await _ask(store, now)
     own = sat is None
     try:
         sat = sat or await asyncio.to_thread(_open, budget + OVERRUN, start_account)
     except Exception as e:
-        out["stopped"] = {"reason": "copernicus", "text": f"no Copernicus token ({type(e).__name__})", "since": now}
+        out["stopped"] = {"reason": why, "text": f"could not open the satellite source ({type(e).__name__})", "since": now}
         await _mark(store, now, out)
         return out
     try:
@@ -633,7 +654,7 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
             try:
                 got = await look(d, docs, pin, sat, ask, now.date(), out_dir)
             except Budget as e:
-                out["stopped"] = {"reason": "copernicus", "text": str(e), "since": now}
+                out["stopped"] = {"reason": why, "text": str(e), "since": now}
                 break
             except Waiting as e:
                 out["stopped"] = {"reason": "gemini", "text": str(e), "since": now}

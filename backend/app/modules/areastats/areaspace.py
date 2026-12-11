@@ -97,8 +97,8 @@ def _aware(v: object) -> Optional[datetime]:
 
 
 def due(doc: Optional[dict], now: datetime) -> bool:
-    """Not looked at yet, looked at under older rules, or not this season."""
-    if not doc or int(doc.get("version") or 0) < VERSION:
+    """Not looked at yet, looked at under older rules or from the other source (fromabove.source), or not this season."""
+    if not doc or int(doc.get("version") or 0) < VERSION or doc.get("source", "copernicus") != fa.source():
         return True
     at = _aware(doc.get("at"))
     return at is None or (now - at).days >= (REDO_NONE_DAYS if doc.get("none") else REDO_DAYS)
@@ -287,7 +287,8 @@ def gather(area: areas.Area, sat: Any, today: date, out_dir: Path = OUT_DIR) -> 
     save_kept(folder, middle, side, kept)
     months = fa.usable(kept, folder)
     shown = fa.seasons(months, folder, measure=cover)
-    base = {"lat": middle[0], "lon": middle[1], "side_m": side, "months": len(months), "version": VERSION}
+    base = {"lat": middle[0], "lon": middle[1], "side_m": side, "months": len(months), "version": VERSION,
+            "source": fa.source()}
     years = [s for s in shown if s.key[1] == 1]
     if len(shown) < 3 or len(years) < 3:
         return Gathered({**base, "none": True})
@@ -421,7 +422,7 @@ async def _ask(store: Store, now: datetime) -> Any:
 async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, force: bool = False, sat: Any = None,
                   ask: Any = "default", out_dir: Path = OUT_DIR) -> Optional[dict]:
     """Look at the due areas from space, LOOKS_PER_DAY at most, until the day's requests are spent: {due, done, none,
-    failed, requests, stopped}, or None when not due (ran in the last 24 hours) or there is no Copernicus account."""
+    failed, requests, stopped}, or None when not due (ran in the last 24 hours) or the source is Copernicus with no account."""
     if sat is None and not fa.enabled():
         return None
     mark = await store.status.find_one({"_id": MARK}) or {}
@@ -442,7 +443,7 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
     try:
         sat = sat or await asyncio.to_thread(fa._open, budget + fa.OVERRUN)
     except Exception as e:
-        out["stopped"] = {"reason": "copernicus", "text": f"no Copernicus token ({type(e).__name__})", "since": now}
+        out["stopped"] = {"reason": fa.source(), "text": f"could not open the satellite source ({type(e).__name__})", "since": now}
         await _mark(store, now, out)
         return out
     try:
@@ -452,7 +453,7 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
             try:
                 got = await look(a, views.get(a.key), sat, ask, now.date(), out_dir)
             except fa.Budget as e:
-                out["stopped"] = {"reason": "copernicus", "text": str(e), "since": now}
+                out["stopped"] = {"reason": fa.source(), "text": str(e), "since": now}
                 break
             except fa.Waiting as e:
                 out["stopped"] = {"reason": "gemini", "text": str(e), "since": now}
