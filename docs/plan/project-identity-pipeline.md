@@ -3,6 +3,7 @@
 Status: TARGET (owner 2026-12-11: "create a pipeline that works and is manageable, from identification to gathering").
 Replaces how `areastats.webfacts.results_for` / `sources_for` pick sources today; the readers (web facts, profile, prices,
 brochures) stay, fed differently.
+For the teams building it: `project-identity-implementation.md` (work packages, data model, open decisions).
 
 ## Why
 
