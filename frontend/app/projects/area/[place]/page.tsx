@@ -10,7 +10,12 @@ import CheckBadge from '@/components/site/CheckBadge'
 import { comingSoonFor } from '@/components/site/ComingSoonBand'
 import ComingSoonDock from '@/components/site/ComingSoonDock'
 import FacetChips from '@/components/site/FacetChips'
-import ProjectRail, { READY_SUB, READY_TITLE } from '@/components/site/ProjectRail'
+import ProjectRail from '@/components/site/ProjectRail'
+import HomeFinder from '@/components/site/finder/HomeFinder'
+import { BRAND_NAME } from '@/lib/brand'
+import { areaSlug } from '@/lib/site/finder'
+import { fromRegister, type AgentOffer } from '@/lib/site/finderItems'
+import { agentOffers } from '@/lib/site/offers'
 import { getLocality } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
@@ -176,9 +181,13 @@ export default async function PlaceProjectsPage({ params }: Props) {
   const launches = facets.some((f) => f.place === place.key && f.intent === 'new-launches' && !f.possession && !f.builder && f.indexable)
   // rows of cards into the place's own lists (top, new launches, ready to move): only lists that are live in search
   const live = (intent: string) => facets.some((f) => f.place === place.key && f.intent === intent && !f.possession && !f.builder && !f.bhk && f.indexable)
-  const [topList, launchList, readyList] = await Promise.all((['top', 'new-launches', 'ready-to-move'] as const)
-    .map((i) => (live(i) ? getFacetQuiet(place.slug, [i]) : Promise.resolve(null))))
+  const [topList, offers] = await Promise.all([live('top') ? getFacetQuiet(place.slug, ['top']) : Promise.resolve(null),
+    // an agent's sheet is a bonus on a card: without it (an outage) the register's own facts still make the directory
+    agentOffers().catch(() => new Map<string, AgentOffer>())])
   const building = projects.filter((r) => r.active !== false && !r.sold_out).sort((a, b) => displayName(a).localeCompare(displayName(b)))
+  // the directory: this place's projects still being sold, each card named for this place so the finder's area choice matches
+  const finderItems = fromRegister(building.filter((r) => r.indexable || offers.has(r.regno.toUpperCase())), offers).map((i) => ({ ...i, area: place.name }))
+  const finderMaps = showsMap(map) && map ? { [areaSlug(place.name)]: { name: map.name, map: map.map, box: map.box, attribution: map.attribution } } : {}
   const soldOut = projects.filter((r) => r.active !== false && r.sold_out).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   // Housiey-style stage groups (docs/plan/project-pages.md): by dates, with the ones we cannot place last
   const groups = [...STAGES.map((st) => ({ key: st, title: STAGE_LABEL[st], items: building.filter((r) => r.stage === st) })),
@@ -244,9 +253,17 @@ export default async function PlaceProjectsPage({ params }: Props) {
 
         <ComingSoonDock items={comingSoon} />
 
-        {topList && <ProjectRail id="top" title="Top projects you can still buy" sub="Most homes booked first, with 10 or more open" href={topList.path} count={topList.count} rows={topList.rows} ranked />}
-        {launchList && <ProjectRail id="launches" title="Just launched" sub="Registered with MahaRERA in the last 12 months" href={launchList.path} count={launchList.count} rows={launchList.rows} />}
-        {readyList && <ProjectRail id="ready" title={READY_TITLE} sub={READY_SUB} href={readyList.path} count={readyList.count} rows={readyList.rows} />}
+        {/* one compact Top 5, then one directory with filters (audit 2026-12-11: the same projects came round in three rows of
+            cards and two lists). Just launched and ready to move are their own list pages, linked by the chips above. */}
+        {topList && <ProjectRail id="top" title="Top 5 you can still buy" sub="Ranked by homes booked in the last 90 days (else a month since registration), with 10 or more open" href={topList.path} count={topList.count} rows={topList.rows.slice(0, 5)} ranked />}
+
+        {finderItems.length > 0 && (
+          <section aria-labelledby="find-title" className="mt-10" data-testid="place-finder">
+            {/* the finder's choices are links to /projects?area=… (a page made per ask); this page stays one kept copy */}
+            <HomeFinder id="find" title={`Explore ${place.name} projects`} q={{ area: areaSlug(place.name) }} basePath="/projects" items={finderItems}
+              maps={finderMaps} lead={{ agentSlug: process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu', agentName: BRAND_NAME }} origin={cfg.siteUrl} />
+          </section>
+        )}
 
         {prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0) && <Prices place={place} prices={prices} />}
 
@@ -260,8 +277,10 @@ export default async function PlaceProjectsPage({ params }: Props) {
           : <ActiveProjects title={`Most active projects in ${place.name}`} items={active} className="mt-10" />}
 
         {building.length > 0 && (
-          <section aria-labelledby="building-title" className="mt-10">
-            <h2 id="building-title" className="text-2xl font-bold text-slate-900">Being built ({building.length})</h2>
+          <details className="mt-10 rounded-xl border border-slate-200 bg-white p-4" data-testid="all-building">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-lg font-semibold text-slate-900">
+              <span id="building-title">Every project being built in {place.name}, by stage ({building.length})</span>
+            </summary>
             {groups.length > 1 && (
               <nav aria-label="Stages" className="mt-3 flex flex-wrap gap-2">
                 {groups.map((g) => (
@@ -282,7 +301,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
               ))}
             </div>
             <p className="mt-4 text-xs text-slate-600">{STAGE_NOTE}</p>
-          </section>
+          </details>
         )}
         {soldOut.length > 0 && (
           <details className="mt-8 rounded-xl border border-slate-200 bg-white p-4" data-testid="sold-out">

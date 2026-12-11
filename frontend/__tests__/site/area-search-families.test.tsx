@@ -67,6 +67,16 @@ describe('place page answers flats, property and price searches', () => {
     expect(list.itemListElement).toHaveLength(2)
     expect(list.about.alternateName).toEqual(['Lohgaon, Pune', 'Lohogaon, Pune'])
   })
+
+  it('has one directory with filters, and every project still one link away in the page itself', async () => {
+    render(await PlaceProjectsPage({ params }))
+    const finder = screen.getByTestId('place-finder')
+    expect(finder).toHaveTextContent('Explore Lohegaon projects')
+    // the choices go to the projects page with this place picked, so this page stays one kept copy
+    expect(finder.querySelector('a[href^="/projects?"]')?.getAttribute('href')).toMatch(/area=lohegaon/)
+    const all = screen.getByTestId('all-building')
+    expect(all.querySelectorAll('a[href="/projects/sky-one"], a[href="/projects/river-two"]')).toHaveLength(2)
+  })
 })
 
 describe('size pages take over from the old /2-bhk/<area> pages', () => {
