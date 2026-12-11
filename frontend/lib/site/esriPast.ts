@@ -62,3 +62,31 @@ export function datesSaid(shots: EsriShot[]): string {
   const m = shots.map((s) => shortMonth(s.captured))
   return m.length < 2 ? m.join('') : `${m.slice(0, -1).join(', ')} and ${m[m.length - 1]}`
 }
+
+export const PAIR_MAX_MONTHS = 12 // a sharp picture further than this from a year's satellite picture says nothing about that year
+
+export interface EsriPair<F> {
+  frame: F
+  shot: EsriShot | null
+  apart: number // months between the two pictures, 0 when there is no sharp one
+}
+
+const monthOf = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7))
+
+/** Each year's satellite picture beside the sharp picture nearest its date (owner 2026-12-11, after sample sheets): every
+ *  sharp picture is used once, the closest pairs first, and only within PAIR_MAX_MONTHS, so a year Esri missed shows no
+ *  sharp picture rather than one from another year. Null when no year has one (the page keeps the plain sharp pictures). */
+export function pairUp<F extends { day: string }>(frames: F[], shots: EsriShot[]): EsriPair<F>[] | null {
+  const pairs = frames.map((frame) => ({ frame, shot: null as EsriShot | null, apart: 0 }))
+  const options = pairs.flatMap((p, i) => shots.map((s) => ({ i, s, apart: Math.abs(monthOf(p.frame.day) - monthOf(s.captured)) })))
+    .filter((o) => o.apart <= PAIR_MAX_MONTHS)
+    .sort((a, b) => a.apart - b.apart || (a.s.captured < b.s.captured ? 1 : -1))
+  const used = new Set<number>()
+  for (const o of options) {
+    if (pairs[o.i].shot || used.has(o.s.release)) continue
+    pairs[o.i].shot = o.s
+    pairs[o.i].apart = o.apart
+    used.add(o.s.release)
+  }
+  return pairs.some((p) => p.shot) ? pairs : null
+}

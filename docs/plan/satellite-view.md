@@ -324,6 +324,23 @@ account and no quota.
 - **New dependency**: `rasterio` (its wheel carries GDAL), imported only inside `earthsearch.rasterio_read`.
 - Not changed: the area "then and now" pair (`pictures.py`, `picturesloop.py`) still asks Copernicus.
 
+### Satellite and sharp, side by side (2026-12-11, BUILT)
+
+Owner, 2026-12-11: the Sentinel video "remains distorted", then "see how we use Google and Esri to enhance ours". Blending a
+sharp picture into ours was refused: Esri's captures come about once a year and Google's have no date, so a sharpened
+2026 frame would show another year's ground. Sample sheets (Godrej Ivara, VJ IndiLife Wakad, Gera's Avive) were approved:
+"looks better".
+
+- **On the project section** (`EsriPairs`, `lib/site/esriPast.pairUp`): each yearly Sentinel picture beside Esri's sharp
+  picture nearest its date, same square and 100 m ring, both dated, newest first. Each sharp picture is used once, the
+  closest pairs first, and only within 12 months; a year with none says "No sharp picture taken near this date". A gap over
+  3 months is said. Without any pair, the plain sharp pictures show as before.
+- The sharp pictures are still drawn from Esri's tiles in the reader's browser; nothing is stored or blended.
+- Seen on the samples: Gemini's "white structure or shed along the southern ring edge" (Ivara, Jan-Mar 2026) is the site
+  sheds in Esri's Apr 2026 picture; and Wakad's ring sits on the highway, so a wrong pin now shows at a glance.
+- The from-space video shows at most 320 px wide (60 satellite pixels across look less blurred small).
+- Not yet on the area guides.
+
 ### Esri's sharp past pictures, on tap (2026-11-21)
 
 Owner, 2026-11-21: "embed esri". Under Google's view on the project section, a **Compare sharp past pictures** button makes

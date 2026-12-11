@@ -1,7 +1,8 @@
 import React from 'react'
+import EsriPairs from '@/components/site/EsriPairs'
 import EsriPastPictures from '@/components/site/EsriPastPictures'
 import EsriWaybackOnTap from '@/components/site/EsriWaybackOnTap'
-import type { EsriPast } from '@/lib/site/esriPast'
+import { pairUp, type EsriPast } from '@/lib/site/esriPast'
 import FromAboveProof from '@/components/site/FromAboveProof'
 import FromAboveVideo from '@/components/site/FromAboveVideo'
 import { mapsEmbedKey, satelliteSrc } from '@/components/site/mapsEmbed'
@@ -30,6 +31,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
   const newest = seasons.slice(-SHOWN_SEASONS - 1, -1).reverse()
   const earlier = seasons.slice(0, Math.max(0, seasons.length - SHOWN_SEASONS - 1)).reverse()
   const key = mapsEmbedKey()
+  const pairs = esriPast ? pairUp(view.frames, esriPast.shots) : null
   const transcript = seasons.map((s) => `${s.label}: ${s.line}`).join(' ')
   const span = video ? `${shortMonth(video.from)} to ${shortMonth(video.to)}` : `${first.year} to ${last.year}`
   const ld = {
@@ -99,7 +101,9 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
         </figure>
       )}
       {/* Esri's sharp pictures of the last few years, picked for the reader; Esri's own viewer only until they are looked up */}
-      {esriPast ? <EsriPastPictures past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} centredOn="the project's map pin" ringM={100} />
+      {/* each year's Sentinel picture beside the sharp one nearest its date when Esri has any near our years (owner 2026-12-11) */}
+      {pairs && esriPast ? <EsriPairs pairs={pairs} past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} />
+        : esriPast ? <EsriPastPictures past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} centredOn="the project's map pin" ringM={100} />
         : <EsriWaybackOnTap lat={view.pin.lat} lon={view.pin.lon} label={shown} />}
       {latest && (
         <div className="mt-3 rounded-lg border border-slate-200 p-3" data-testid="from-above-latest">
