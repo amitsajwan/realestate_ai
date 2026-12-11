@@ -1,0 +1,141 @@
+"""Who a project is, settled from the pages that print its MahaRERA number (areastats.identity; owner 2026-12-11). The cases are
+real: Lodha Sylvan's number search as Google gave it on 2026-12-05."""
+from app.modules.areastats import identity
+
+SYLVAN = {"_id": "PR1260002502408", "regno": "PR1260002502408", "name": "Hinjewadi Phase 3 - Tower 15",
+          "promoter": "BELLISSIMO INFRATECH PRIVATE LIMITED", "locality": "hinjawadi", "page_slug": "hinjewadi-phase-3-tower-15-hinjawadi"}
+N = "PR1260002502408"
+
+
+def r(link, title, snippet=f"MahaRERA {N}"):
+    return {"link": link, "title": title, "snippet": snippet, "type": "organic"}
+
+
+SYLVAN_RESULTS = [
+    r("https://www.realestateindia.com/projects/lodha-sylvan-phase-3-in-hinjewadi-phase-3-pune-pjid-62791/",
+      "Lodha Sylvan Phase 3 in Hinjewadi Phase 3, Pune by Lodha Group"),
+    r("https://260launches.info/lodha-sylvan-hinjewadi-phase-3-vs-premium-residential-projects-pune/",
+      "Lodha Sylvan Hinjewadi Phase 3 vs Other Premium Residential Projects"),
+    r("https://gopropify.com/project-details/lodha-sylvan-hinjewadi-mulshi-taluka-pune-maharashtra", "Lodha Sylvan - Pune Maharashtra"),
+    r("https://www.hhomy.in/buy/lodha-sylvan-property-hinjewadi-pune-735", "Lodha Sylvan Hinjewadi Phase 3, Pune | 2 & 3 BHK Apartments."),
+    r("https://investorsavenue.co.in/pune/lodha-sylvan-hinjewadi-pune", "Lodha Sylvan Hinjewadi, Pune | Price List & Brochure"),
+    r("https://realtypromoo.com/projects/lodha-sylvan", "Lodha Sylvan Review: Price"),
+    r("https://www.lodhagroup.com/projects/residential-property-in-pune/lodha-sylvan-hinjewadi-phase-3",
+      "Lodha Sylvan: 2 & 3 BHK Flats In Hinjewadi, Pune", f"Lodha Sylvan has been registered via MahaRERA registration number: {N}"),
+]
+
+
+def test_a_placeholder_name_takes_the_name_the_pages_printing_its_number_agree_on():
+    got = identity.read(SYLVAN, SYLVAN_RESULTS)
+    assert got["placeholder"] and got["name"] == "Lodha Sylvan" and got["name_sites"] == 7
+
+
+def test_the_builders_own_page_printing_the_number_confirms_it_whatever_the_promoter_company_is_called():
+    got = identity.read(SYLVAN, SYLVAN_RESULTS)
+    assert got["brand"] == "lodha"
+    assert got["builder_page"] == "https://www.lodhagroup.com/projects/residential-property-in-pune/lodha-sylvan-hinjewadi-phase-3"
+    assert got["state"] == "confirmed"
+
+
+def test_without_the_builders_page_the_same_vote_is_probable():
+    got = identity.read(SYLVAN, SYLVAN_RESULTS[:-1])
+    assert got["state"] == "probable" and got["name"] == "Lodha Sylvan" and got["builder_page"] is None
+
+
+def test_pages_that_do_not_print_the_number_are_no_evidence():
+    others = [r(x["link"], x["title"], "no number here") for x in SYLVAN_RESULTS]
+    for o in others:
+        o["link"] = o["link"].replace(N.lower(), "")
+    got = identity.read(SYLVAN, others)
+    assert got["sites"] == 0 and got["state"] == "unknown"
+
+
+def test_two_names_with_two_sites_each_are_a_conflict_not_a_guess():
+    mixed = [r("https://a.test/1", "Lodha Sylvan Pune"), r("https://b.test/2", "Lodha Sylvan, Hinjewadi"),
+             r("https://c.test/3", "Lodha Panache Hinjewadi"), r("https://d.test/4", "Lodha Panache | Price")]
+    got = identity.read(SYLVAN, mixed)
+    assert got["state"] == "conflict" and got["name"] is None
+
+
+def test_a_real_registered_name_is_not_replaced_by_a_name_with_no_word_of_it():
+    doc = {**SYLVAN, "name": "GODREJ IVARA"}
+    assert identity.read(doc, SYLVAN_RESULTS)["state"] == "conflict"
+
+
+def test_a_list_of_many_numbers_proves_nothing():
+    many = " ".join(f"P5210000{i:04d}" for i in range(12)) + f" {N}"
+    got = identity.read(SYLVAN, [r(f"https://list{i}.test/x", "Lodha Sylvan", many) for i in range(4)])
+    assert got["sites"] == 0
+
+
+def test_title_names_end_at_places_towers_and_filler():
+    assert identity.title_name("Lodha Sylvan Phase 3 in Hinjewadi Phase 3, Pune by Lodha Group") == ["Lodha", "Sylvan"]
+    assert identity.title_name("VTP Altamira Kharadi Pune | Book 3 BHK") == ["VTP", "Altamira"]
+    assert identity.placeholder({"name": "Kharadi New Project - Tower 1"}) and not identity.placeholder({"name": "Godrej Ivara"})
+
+
+# ---- the analyst ---------------------------------------------------------------------------------------------------------
+import pytest  # noqa: E402
+
+
+class Model:
+    def __init__(self, answer=None, fails=False):
+        self.answer, self.fails, self.asked = answer, fails, []
+
+    async def json(self, system, user):
+        self.asked.append(user)
+        if self.fails:
+            raise TimeoutError()
+        return self.answer
+
+
+LODHA = "https://www.lodhagroup.com/projects/residential-property-in-pune/lodha-sylvan-hinjewadi-phase-3"
+GOOD = {"marketed_name": {"value": "Lodha Sylvan", "evidence": ["E1", "E3"], "quotes": ["Lodha Sylvan Phase 3", "Lodha Sylvan - Pune"]},
+        "brand": {"value": "Lodha", "evidence": ["E1"], "quotes": ["by Lodha Group"]},
+        "builder_page": {"value": LODHA, "evidence": ["E7"]},
+        "same_project": [{"regno": "PR1260002502131", "evidence": ["E1"], "quotes": ["PR1260002502131"]}],
+        "doubts": ""}
+
+
+@pytest.mark.asyncio
+async def test_the_analyst_reads_every_page_printing_the_number_and_its_quoted_answer_confirms_the_vote():
+    m = Model(GOOD)
+    got = await identity.settle(SYLVAN, SYLVAN_RESULTS, m)
+    assert "[E7] " + LODHA in m.asked[0] and "Hinjewadi Phase 3 - Tower 15" in m.asked[0]
+    assert got["state"] == "confirmed" and got["name"] == "Lodha Sylvan" and got["builder_page"] == LODHA
+    # PR...2131 is not quoted in E1 (its snippet prints only our number): a claimed sibling needs its number in the evidence
+    assert got["same_project"] == [] and any("PR1260002502131" in x for x in got["analyst"]["refused"])
+
+
+@pytest.mark.asyncio
+async def test_a_name_the_evidence_does_not_carry_is_refused_and_the_vote_stands():
+    made_up = {**GOOD, "marketed_name": {"value": "Lodha Bellagio", "evidence": ["E1", "E2"], "quotes": ["Lodha Bellagio"]}}
+    got = await identity.settle(SYLVAN, SYLVAN_RESULTS, Model(made_up))
+    assert got["name"] == "Lodha Sylvan" and "name 'Lodha Bellagio'" in got["analyst"]["refused"][0]
+
+
+@pytest.mark.asyncio
+async def test_the_analyst_and_the_vote_naming_different_projects_is_a_conflict_for_the_owner():
+    other = {**GOOD, "marketed_name": {"value": "Lodha Panache", "evidence": ["E1", "E2"], "quotes": ["Lodha", "Lodha"]}}
+    results = SYLVAN_RESULTS + [r("https://x.test/a", "Lodha Panache Hinjewadi", f"Lodha Panache {N}"),
+                                r("https://y.test/b", "Lodha Panache | Price", f"Lodha Panache {N}")]
+    other["marketed_name"] = {"value": "Lodha Panache", "evidence": ["E8", "E9"], "quotes": ["Lodha Panache"]}
+    got = await identity.settle(SYLVAN, results, Model(other))
+    assert got["state"] == "conflict" and got["rival"] == "Lodha Panache"
+
+
+@pytest.mark.asyncio
+async def test_when_the_model_fails_the_code_vote_decides():
+    got = await identity.settle(SYLVAN, SYLVAN_RESULTS, Model(fails=True))
+    assert got["state"] == "confirmed" and got["analyst"] == {"failed": "TimeoutError"}
+
+
+@pytest.mark.asyncio
+async def test_the_analyst_names_a_project_the_titles_alone_could_not():
+    # only two sites, one being the builder's: too few for the vote, enough for a quoted answer with the builder's page
+    two = [SYLVAN_RESULTS[0], SYLVAN_RESULTS[-1]]
+    ans = {**GOOD, "marketed_name": {"value": "Lodha Sylvan", "evidence": ["E1", "E2"], "quotes": ["Lodha Sylvan"]},
+           "builder_page": {"value": LODHA, "evidence": ["E2"]}, "same_project": []}
+    assert identity.read(SYLVAN, two)["name"] is None
+    got = await identity.settle(SYLVAN, two, Model(ans))
+    assert got["name"] == "Lodha Sylvan" and got["state"] == "confirmed"

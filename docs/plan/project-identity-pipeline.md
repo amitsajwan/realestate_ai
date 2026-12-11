@@ -23,6 +23,44 @@ The cause is structural: **no step decides who the project is.** Each reader wor
 and a rule that cannot see the answer refuses it. The fix is one stage that settles identity from evidence, stores it with its
 proof, and is the only thing that decides what every later stage may read.
 
+## What exists, and why it is not enough
+
+Four parts of the code each settle a piece of identity, by different rules, and nothing joins them:
+
+| Piece | Where | What it decides | Why it missed Lodha Sylvan |
+|---|---|---|---|
+| Name vote | `seo/marketname.py` (daily, pages in search only) | `market_name` from the titles of pages printing the number | Accepts a name only when all its words are already in our names; a placeholder name ("Hinjewadi Phase 3 - Tower 15") has no word of its own, so no name can ever win |
+| Builder's site | `webfacts.builder_words`, `official`, `title_brands`, `builder_results` | which domain is the builder's | Promoter word "bellissimo", a hand list of about 30 brands, and brands before the name in titles; Lodha's project company is in none |
+| Brands | `areastats/brands.py` | promoter company -> brand | Hand-made; Lodha only as "Lodha Developers" / "Macrotech Developers" |
+| Grouping | `clusters.py`, `samegroup.py` | which registrations are one project | Uses `market_name` (rule 5), so it inherits the name vote's miss |
+
+Identity takes these over: one module (`areastats/identity.py`) owns the vote, the brand and the builder's page; `market_name`,
+the brand table and the builder's page are written by it alone; `seo/marketname`, `webfacts.builder_words`/`title_brands` and
+`brands.py` read from it (and in P5 lose their own rules). Grouping keeps its order of rules and reads identity's name and
+siblings, so a better identity also joins the right registrations.
+
+## The data: five levels
+
+```
+Brand         lodha                         promoter_brands: {_id: promoter_key, brand, domains, evidence, by, at}
+                                            learned from identity votes; owner can set; brands.py is its seed
+ Layout       Lodha Hinjewadi Phase 3       (TARGET, after P3) a builder's master layout holding several sold projects;
+                                            set from the builder's site structure or by the owner; a page later
+  Project     Lodha Sylvan                  a cluster (cluster_id, its primary record) = one page; identity on the primary:
+                                            name, brand, builder_page, state, siblings
+   Registration PR1260002502408             the register record: MahaRERA's facts, untouched; its own identity evidence
+                                            (what the pages printing THIS number call it: "Lodha Sylvan Tower 15")
+    Building  T15-A1, 36 floors, 124 flats  MahaRERA's building/wing rows on the registration (`buildings`, exists)
+```
+
+Rules that keep it straight:
+- Facts live at the level they describe (rule 11): homes, bookings, dates per registration, summed only through
+  `pages.project_scope`; floors and flats per building; name, brand, builder's page, plans, amenities per project.
+- Identity is decided per registration (from its own number) and agreed per project: the project's name is the one its
+  registrations' votes share. A registration whose vote names another project (Lodha Hinjewadi Phase 3's PR...2131 inside a
+  Lodha Sylvan group) is a conflict for the Studio queue, never silently merged or split.
+- A layout never merges projects: Sylvan and Lodha Hinjewadi Phase 3 stay two pages linked to one layout.
+
 ## The pipeline
 
 ```
@@ -83,8 +121,16 @@ How, in order, code before any model:
    - probable: name and brand voted, no builder's page found;
    - unknown: too few candidates (new launches; checked again in 14 days);
    - conflict: two names each with 2+ sites, or the builder's page names a different project.
-6. **Model only for conflicts**: given the candidates' titles and snippets, it picks one name and must quote two candidates
-   that say it; an answer that fails the check leaves the state `conflict`. No model call for the other three states.
+6. **The analyst (every project, owner 2026-12-11: "a proper LLM prompt that does proper analysis with facts as a step")**:
+   one model call reads all the evidence together, as a person would: the registration as MahaRERA files it, then each page
+   printing the number as a numbered item (title, snippet, and the text of the pages fetched). It answers the name buyers use,
+   the builder group, the builder's page, other registrations of the same project and a larger layout, each with the items it
+   cites and quotes copied from them (`identity.ANALYST`). Code then keeps only what the evidence carries (`identity.checked`):
+   every quote must be in the item it cites; a name needs its words quoted from two sites or the builder's page; the builder's
+   page must be one of the items, on the brand's own domain; a sibling registration needs its number in a quote. Merged with the
+   code vote (`identity.settle`): agree -> the state stands (confirmed with the builder's page); different names -> conflict for
+   the owner; the model failed or is out of budget -> the vote alone. About one small call a project (a few thousand tokens),
+   cached by its question in `enrich_answers` like the other model steps.
 7. **The legal name is not thrown away**: MahaRERA's name stays on the page as "registered as"; a real legal name (not a
    placeholder like "Hinjewadi Phase 3 - Tower 15", "Kharadi New Project - Tower 1") is kept as the page's name and the voted
    one added as "also sold as".
@@ -130,6 +176,28 @@ SEARCH_ENTRY_PACE a day), and a title change is logged with its old title for th
 - **Health, daily**, in Rankings or To do: share of hot pages confirmed; share with a builder's page; facts dropped by the
   sources gate; pages with conflicts. The numbers that tell us the pipeline works, not just runs.
 
+## How it runs: fast, on Cloud Run, pages refreshed as they finish
+
+Today one VM loop takes one project every 5 minutes, and the model steps wait for budget: about 7 hot projects per 25
+minutes, so the 161 hot projects take most of a day and the 4,342 building ones weeks. Each project's work is independent, so
+it runs in parallel the way reels already do (`reels/render_job.py`):
+
+- **Queue**: `enrich_batch` (owned by areastats) {_id: regno, stage, priority, state, claimed_at, tries}; filled by the VM
+  (hot first, then leads waiting, pages in search, the rest) and by a rules version bump.
+- **Job**: Cloud Run Job `enricher`, the backend image, `python -m app.worker --enrich-drain`, N tasks in parallel
+  (start with 8). Each task claims one project at a time (`find_one_and_update`), runs identity, then `enrich_one` for that
+  project, writes, and takes the next; exits when the queue stays empty. Reaches Mongo and the uploads the way the renderer does.
+- **Limits stay shared**: the model spend is the same Mongo-metered budget (`areastats.budget`, daily caps in rupees); the
+  Serper credit floor is checked before each search; MahaRERA reads keep their pause per task and at most 4 tasks read
+  MahaRERA at once.
+- **Pages refresh as each project finishes**: the write marks the page changed and the existing rebuild loop remakes it
+  (`/internal/rebuild`, minutes), so a buyer sees the new name, plans and facts without waiting for a deploy or the daily remake.
+- **Dispatch**: the VM's dispatcher starts the job when the queue has work and no execution runs (the renderer's code path).
+- **Rollback**: `ENRICH_BATCH=off`: the queue is left alone and the VM loop works as today.
+
+Rough time: identity is one search (kept), one fetch and code, under 30 s a project; a full enrichment with model reads 2 to 4
+minutes. 8 tasks: the 161 hot projects in under an hour, the 4,342 building ones in about a day, inside the daily model cap.
+
 ## Cost
 
 Identity uses the number search we already make (1 search per project per 30 days) and at most one more search and one fetch
@@ -140,8 +208,9 @@ project pages), so model spend should fall.
 
 | Step | What | Shippable alone |
 |---|---|---|
-| P0 | Measure: run the name and brand vote over the stored number searches, no new searches, no model. Report: how many pages have a voted name different from ours, a builder's page we refused, facts backed by `area`/`other_project` pages | yes, read only |
+| P0 | Measure: `python -m app.modules.areastats.identity --report` runs the vote over the stored number searches, no new searches, no model. Report: how many pages have a voted name different from ours, a builder's page we refused, facts backed by `area`/`other_project` pages | yes, read only |
 | P1 | `identity.py` in shadow: stored on records, used by nothing; Studio queue to look at it | yes |
+| P1b | Cloud Run `enricher` job and the `enrich_batch` queue; hot projects first | yes |
 | P2 | `sources.py`: readers take sources from it; hot projects read again; facts and pictures that only `area`/`other_project` pages backed are removed | yes |
 | P3 | Names on the page and in titles, gradually | yes |
 | P4 | MahaRERA position; pin from it or the builder's page | yes |
