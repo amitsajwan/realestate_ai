@@ -39,7 +39,7 @@ from PIL import Image
 
 from app.core.areas import AREAS, BY_KEY
 
-from . import pages, webfacts, websearch
+from . import hot, pages, webfacts, websearch
 from .text import home_sizes
 
 log = logging.getLogger(__name__)
@@ -362,26 +362,106 @@ def builders_page(s: dict, raw: str, name: str, regno: str) -> bool:
     return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
 
 
-BROCHURE_LINK = re.compile(r"brochure|floor[-_ ]?plans?|master[-_ ]?plan|unit[-_ ]?plans?", re.I)
-MAX_BROCHURE_LINKS = 2
+BROCHURE_LINK = re.compile(r"brochure|floor[-_ ]?plans?|master[-_ ]?plan|unit[-_ ]?plans?|e[-_ ]?brochure", re.I)
+MAX_BROCHURE_LINKS = 4
+# a PDF address anywhere in the page or its scripts: buttons that open the file by script, data-href, JSON page data
+PDF_IN_PAGE = re.compile(r"""["'(]([^"'<>()]*?\.pdf)(?:[?#][^"'<>()]*)?["')]""", re.I)   # whole, between quotes: names have spaces
+ANCHOR = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.I | re.S)
+
+
+def pdf_url(base: str, link: str) -> str:
+    """A link as a fetchable address: Windows slashes turned round (sharadaalliance.com writes images\\pdf\\x.pdf) and spaces
+    escaped ("ANP Universe - Brochure.PDF")."""
+    link = (link or "").strip().replace("\\/", "/").replace("\\", "/")
+    url = urljoin(base, link)
+    return url.replace(" ", "%20")
 
 
 def brochure_links(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str) -> List[str]:
     """PDFs the builder's own project page links, on its own site, that name a brochure or plans: the brochure reader
     (propertyfacts.brochure_once) reads each once and its plans reach the page when the brochure prints this project's MahaRERA
     number. The Strand's site hands its brochure to anyone who fills a form; the file is a plain link in its script (2026-12-01).
-    A builder's corporate profile or environment report is not a brochure of the project, so the name must say so."""
+    A builder's corporate profile or environment report is not a brochure of the project, so the name must say so.
+    The project page's own gallery and plans pages (read by `pictures` into raw_of) count as the project page, and a link's
+    words count as well as its address: most builders write "Download Brochure" on a link to "/assets/pdf/xyz.pdf" (2026-12-11:
+    of 161 hot projects, 155 had their builder's page read and 8 had a brochure found)."""
     out: List[str] = []
-    for s in sources:
+
+    def add(base: str, link: str, words: str) -> None:
+        url = pdf_url(base, link)
+        path = urlparse(url).path
+        if (url.startswith("http") and path.lower().endswith(".pdf") and webfacts.same_owner(base, url)
+                and BROCHURE_LINK.search(path + " " + words) and url not in out):
+            out.append(url)
+
+    pages_ = [s for s in sources if builders_page(s, raw_of.get(s["url"]) or "", name, regno)]
+    seen = {s["url"] for s in pages_}
+    for s in pages_:   # its subpages (gallery, plans) after it, on the same site
+        stem = s["url"].rstrip("/") + "/"
+        for url in raw_of:
+            if url not in seen and url.startswith(stem):
+                seen.add(url)
+                pages_.append({**s, "url": url})
+    for s in pages_:
         raw = raw_of.get(s["url"]) or ""
-        if not builders_page(s, raw, name, regno):
-            continue
-        for m in re.finditer(r"<a\b[^>]*>", raw, re.I):
-            url = urljoin(s["url"], _attr(m.group(0), "href"))
-            path = urlparse(url).path
-            if (url.startswith("http") and path.lower().endswith(".pdf") and webfacts.same_owner(s["url"], url)
-                    and BROCHURE_LINK.search(path + " " + _attr(m.group(0), "title")) and url not in out):
-                out.append(url)
+        for m in ANCHOR.finditer(raw):
+            attrs, inner = m.group(1), re.sub(r"<[^>]+>", " ", m.group(2))
+            words = f"{_attr('<a ' + attrs + '>', 'title')} {inner}"
+            for key in ("href", "data-href", "data-pdf", "data-url"):
+                if _attr("<a " + attrs + ">", key):
+                    add(s["url"], _attr("<a " + attrs + ">", key), words)
+        for m in PDF_IN_PAGE.finditer(raw.replace("\\/", "/")):
+            add(s["url"], m.group(1), "")
+    return out[:MAX_BROCHURE_LINKS]
+
+
+BROCHURE_MIN_INR = 8_000_000             # owner 2026-12-11: the brochure push is for projects with homes at 80 lakh or more
+BROCHURE_FROM = "2027-01-01"
+BROCHURE_SEARCH_DAYS = 30
+
+
+def brochure_target(doc: dict, now: datetime) -> bool:
+    """The projects the brochure search is for (owner, 2026-12-11): hot, completing in 2027 or later, homes still unbooked and a
+    home priced at 80 lakh or more. Others find a brochure only when their builder's page links it."""
+    if int(doc.get("hot_score") or 0) < hot.HOT_MIN:
+        return False
+    day = str(doc.get("completion_now") or "")[:10]
+    if not day or day < BROCHURE_FROM:
+        return False
+    if int(doc.get("units_total") or 0) <= int(doc.get("units_booked") or 0):
+        return False
+    prices = [int(v) for r in (doc.get("prices") or {}).get("rows") or [] for v in (r.get("from_inr"), r.get("to_inr")) if v]
+    return bool(prices) and max(prices) >= BROCHURE_MIN_INR
+
+
+def own_domain(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str) -> str:
+    """The builder's own site for this project (its project page read), or ""."""
+    for s in sources:
+        if builders_page(s, raw_of.get(s["url"]) or "", name, regno):
+            return urlparse(s["url"]).netloc
+    return ""
+
+
+async def searched_brochures(search: Optional[websearch.Search], domain: str, name: str) -> List[str]:
+    """PDFs Google holds on the builder's own site that name the project and a brochure or plans: one search. Many builders
+    hand the file out after a form, yet the file itself is public and Google has it. Never a portal's copy: the address must be
+    on the builder's site."""
+    if search is None or not domain:
+        return []
+    words = [w for w in re.findall(r"[a-z0-9]+", name.lower()) if len(w) > 2]
+    try:
+        results = await search(f"site:{domain} {name} brochure pdf")
+    except Exception as e:
+        log.info("profile: brochure search for %s failed (%s)", name, type(e).__name__)
+        return []
+    out: List[str] = []
+    for r in results:
+        link = str(r.get("link") or "")
+        path = urlparse(link).path.lower()
+        said = f"{path} {r.get('title') or ''}".lower()
+        if (path.endswith(".pdf") and webfacts.same_owner(f"https://{domain}/", link) and BROCHURE_LINK.search(said)
+                and (not words or any(w in said for w in words)) and link not in out):
+            out.append(link.replace(" ", "%20"))
     return out[:MAX_BROCHURE_LINKS]
 
 
@@ -640,7 +720,16 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
             log.exception("profile: illustrations failed for %s", regno)
             why += f"; illustrations failed ({type(e).__name__})"
     links = brochure_links(sources, raw_of, name, regno) if sources else []
-    profile = {"at": now, "name": name, "read": read, "pictures": why,
+    searched_at = old.get("brochure_searched_at")
+    if (not links and not old.get("brochure_links") and sources and brochure_target(doc, now)
+            and (not isinstance(searched_at, datetime)
+                 or (now.replace(tzinfo=None) - searched_at.replace(tzinfo=None)).days >= BROCHURE_SEARCH_DAYS)):
+        domain = own_domain(sources, raw_of, name, regno)
+        if domain:
+            links = await searched_brochures(search if search is not None else websearch.provider(), domain, exact)
+            searched_at = now
+            why += f"; brochure search on {domain}: {len(links)} found"
+    profile = {"at": now, "name": name, "read": read, "pictures": why, "brochure_searched_at": searched_at,
                # a round that finds nothing keeps the last good ones (a builder's site that is down for a day)
                "highlights": highlights or old.get("highlights") or [],
                "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans")),

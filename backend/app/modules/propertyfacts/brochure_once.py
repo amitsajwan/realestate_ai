@@ -53,6 +53,8 @@ TABLE_SIDE = 2600
 FACT_SIDE = 1600
 FACT_PAGES = 6
 NUMBER_PAGES = 3
+# builders' brochures run longer than agents' uploads (Livience Aleenta: 56 pages); the ₹10 cap still stops a costly one
+MAX_PAGES = 64
 SQM_SQFT, SQM_TOLERANCE = 10.7639, 0.015
 FACT_KINDS = ("legal", "cover", "amenities", "specs", "text", "master_plan", "location_map")
 NO_TRY = re.compile(r"HTTP (401|402|403|429)\b")
@@ -254,7 +256,7 @@ def page_facts(answer: Any, page: int) -> List[bp.Candidate]:
 
 async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
     """Everything one brochure says, with its page pictures in `folder`. Raises ReadFailed when the file gives nothing."""
-    read = await asyncio.to_thread(lambda: br.read_pdf(data, folder, budget_s=READ_S))
+    read = await asyncio.to_thread(lambda: br.read_pdf(data, folder, max_pages=MAX_PAGES, budget_s=READ_S))
     if read.error:
         raise ReadFailed(read.error)
     jpgs = [str(folder / f"p{n}.jpg") for n in range(1, read.pages + 1)]
@@ -320,7 +322,7 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
 
 
 SITE = "site:"              # a job for a brochure a builder's site links, not one an agent attached
-SITE_BROCHURES = 2
+SITE_BROCHURES = 4
 MAX_PDF_BYTES = 60_000_000
 
 

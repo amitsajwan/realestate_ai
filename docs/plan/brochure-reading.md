@@ -126,3 +126,21 @@ Drawing 3D plans (`plans3d`), asking builders for brochures, reading PDFs from o
 - Every message to an agent is kept in their Inbox thread. Two days after a listing's posts go out, once a listing, the agent gets
   the numbers with Boost, Keep and Remove buttons (template `agent_post_results_v1`). A tap only alerts the owner, says which listing,
   and opens WhatsApp's 24 hours so a person can reply. Studio's agent thread has "Ask: boost, keep or remove?" for any time.
+
+## More brochures for the projects that sell (2026-12-11, BUILT)
+
+Owner: brochures for hot projects completing in 2027 or later, with homes left and a home at 80 lakh or more, as fast as possible.
+That was 161 projects; 155 had their builder's page read, 8 had a brochure found and 3 showed brochure plans.
+
+- **Found on more of the builder's pages.** `profile.brochure_links` reads the project page and the gallery and plans pages under
+  it, takes a link by its words as well as its address ("Download Brochure" on `/assets/pdf/x.pdf`), and finds PDF addresses in
+  scripts. Windows slashes and spaces in an address are fixed. Up to 4 a project (`SITE_BROCHURES`, was 2).
+- **One search for those projects only.** When the builder's pages link none, `profile.searched_brochures` asks Google once for
+  `site:<builder domain> <project> brochure pdf`, at most every 30 days (`profile.brochure_searched_at`). Only a PDF on the
+  builder's own site whose address or title names the project and a brochure or plans is taken. Many builders hand the file out
+  after a form, but the file itself is public and Google has it; we never fill in a builder's form.
+- **Longer brochures.** Read up to 64 pages (was 40: Livience Aleenta has 56). The ₹10 cap still stops a costly one.
+- **Unchanged:** plans reach a page only when the brochure prints the project's MahaRERA number or its group's.
+- **Seen in production before this:** of 59 builder brochure jobs, 39 were read, 24 printed the project's own number, 8 another
+  number and 7 none. Most of the 16 failed downloads were dead links on the builder's own site (404 or a page in place of the PDF).
+
