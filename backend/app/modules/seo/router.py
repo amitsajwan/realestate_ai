@@ -227,3 +227,43 @@ async def index_state(paths: str = "", user: User = Depends(owner_only), db=Depe
     for d in await coll.find({}, {"state": 1}).to_list(None):
         counts[d.get("state") or "Unknown"] = counts.get(d.get("state") or "Unknown", 0) + 1
     return {"items": items, "counts": counts}
+
+
+# ---- the names buyers use for pages that carry MahaRERA placeholder names (Studio -> SEO -> Names; areastats/names.py) ------------
+from app.modules.areastats import names as project_names  # noqa: E402
+
+
+class NameIn(BaseModel):
+    regno: str
+    name: str = ""
+
+
+@owner_router.get("/insights/names")
+async def names_list(limit: int = 100, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """Pages whose buyers' name differs from the one shown, hottest first, and the names accepted here (for Undo)."""
+    return {"items": await project_names.rename_list(db, max(1, min(limit, 300))), "accepted": await project_names.accepted(db)}
+
+
+async def _names_do(fn, *args) -> dict:
+    try:
+        return await fn(*args)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such project")
+
+
+@owner_router.post("/insights/names/accept")
+async def names_accept(body: NameIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """The page takes this name, as the owner may have edited it."""
+    return await _names_do(project_names.accept_name, db, body.regno, body.name, str(user.id), datetime.now(timezone.utc))
+
+
+@owner_router.post("/insights/names/skip")
+async def names_skip(body: NameIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    return await _names_do(project_names.skip_name, db, body.regno, str(user.id), datetime.now(timezone.utc))
+
+
+@owner_router.post("/insights/names/undo")
+async def names_undo(body: NameIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    return await _names_do(project_names.undo_name, db, body.regno, str(user.id), datetime.now(timezone.utc))

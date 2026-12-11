@@ -233,6 +233,29 @@ export const getRankings = () => call<Rankings>('rankings')
 export const revertPage = (path: string) => call<{ reverted: number }>('rankings/revert', { path })
 export const decideSplit = (regnos: string[], decision: 'same' | 'apart' | 'undo') => call<{ decision: string }>('rankings/split', { regnos, decision })
 
+// ---- Names buyers use for pages that carry MahaRERA placeholder names (backend areastats/names.py, SEO → Names) -------------------
+export interface NameRow {
+  regno: string
+  page_slug: string | null
+  shown: string
+  proposed: string | null
+  brand: string | null
+  state: 'confirmed' | 'probable' | 'conflict'
+  name_sites: number | null
+  sites: number | null
+  rival: string | null
+  evidence: { site: string | null; url: string; title: string | null }[]
+  impressions: number
+  hot_score: number
+}
+export interface AcceptedName extends NameRow { name: string; at: string | null }
+export interface NamesView { items: NameRow[]; accepted: AcceptedName[] }
+
+export const getNames = () => call<NamesView>('names')
+export const acceptName = (regno: string, name: string) => call<{ regno: string; name: string }>('names/accept', { regno, name })
+export const skipName = (regno: string) => call<{ regno: string }>('names/skip', { regno })
+export const undoName = (regno: string) => call<{ regno: string }>('names/undo', { regno })
+
 // ---- Pages that grow from searches (docs/plan/area-intent-pages.md 11.7; backend app/modules/seo/grow.py) ------------------------
 export type GrownStatus = 'candidate' | 'live' | 'held' | 'never'
 
