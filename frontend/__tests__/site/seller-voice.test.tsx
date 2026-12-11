@@ -19,19 +19,10 @@ const page = (p: RegisterProject = P, facts: unknown = null) =>
   render(<RegisterProjectPage p={p} siteUrl="https://avasetu.in" facts={facts as never} />)
 
 describe('what a project page may promise', () => {
-  const none = { closed: false, offer: false, seller: false }
-
-  it("backs House Deal's areas by area or by place, and promises less elsewhere", () => {
-    expect(backing({ area: { slug: 'upper-kharadi' } }, none)).toBe('covered')
-    expect(backing({ pune_place: { key: 'keshav_nagar' } }, none)).toBe('covered')
-    expect(backing({ area: { slug: 'baner' } }, none)).toBe('ask')
-    expect(backing({}, none)).toBe('ask')
-  })
-
-  it("an agent's sheet or page is backed anywhere, and a closed page outranks everything", () => {
-    expect(backing({ area: { slug: 'baner' } }, { ...none, offer: true })).toBe('sheet')
-    expect(backing({ area: { slug: 'baner' } }, { ...none, seller: true })).toBe('covered')
-    expect(backing({ area: { slug: 'wagholi' } }, { closed: true, offer: false, seller: false })).toBe('closed')
+  it('backs every open page anywhere in Pune, an agent\'s sheet as a sheet, and a closed page outranks everything', () => {
+    expect(backing({ closed: false, offer: false })).toBe('covered')
+    expect(backing({ closed: false, offer: true })).toBe('sheet')
+    expect(backing({ closed: true, offer: true })).toBe('closed')
   })
 
   it("names the team on Avasetu's pages and the agent on theirs", () => {
@@ -39,9 +30,7 @@ describe('what a project page may promise', () => {
     expect(priceHelp('sheet', 'House Deal')?.body).toContain('House Deal confirms')
   })
 
-  it('offers no confirmed size or price sheet where nobody stands behind the page', () => {
-    expect(priceHelp('ask', 'Avasetu')?.body).not.toContain('price sheet')
-    expect(sizeHelp('ask', 'Avasetu')).toBeNull()
+  it('offers no confirmed size or price sheet on a closed page', () => {
     expect(priceHelp('closed', 'Avasetu')).toBeNull()
     expect(sizeHelp('closed', 'Avasetu')).toBeNull()
   })
@@ -88,10 +77,13 @@ describe('a project page in the seller voice', () => {
     expect(within(screen.getByTestId('sizes-note')).queryByRole('link')).toBeNull()
   })
 
-  it("does not promise a price sheet outside the partner's areas", () => {
-    page({ ...P, area: { key: 'baner', slug: 'baner', name: 'Baner' } } as RegisterProject)
-    expect(screen.getByTestId('price-help')).toHaveTextContent('Outside our main East Pune areas')
-    expect(screen.getByTestId('ask-offer')).toHaveTextContent('Send your question')
-    expect(within(screen.getByTestId('sizes-note')).queryByRole('link')).toBeNull()
+  it('promises the current price sheet anywhere in Pune, not only East Pune', () => {
+    for (const area of [{ key: 'baner', slug: 'baner', name: 'Baner' }, null]) {
+      const { unmount } = page({ ...P, area } as RegisterProject)
+      expect(screen.getByTestId('price-help')).toHaveTextContent('Get the exact price for your home')
+      expect(screen.getByTestId('price-help')).toHaveTextContent('gets you the current price sheet')
+      expect(screen.getByTestId('price-help')).not.toHaveTextContent(/outside our|finds out what it can/i)
+      unmount()
+    }
   })
 })

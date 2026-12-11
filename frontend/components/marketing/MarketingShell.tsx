@@ -5,6 +5,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { poppins } from '@/lib/marketing/font'
 import ChatWidget from '@/components/site/ChatWidget'
 import HotStrip from '@/components/site/HotStrip'
+import { HOT_STRIP_SHOWN } from '@/lib/site/shown'
 import PicksBar from '@/components/site/PicksBar'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 
@@ -32,7 +33,7 @@ export default function MarketingShell({ children, cta = 'buyer', stickyBar = fa
     <div data-surface="v2" lang="en" className={poppins.className + ' min-h-screen bg-white text-slate-900'}>
       <SiteHeader businessName={cfg.businessName} cta={cta} search={search ?? cta === 'buyer'} bottomBar={stickyBar} />
       {cta === 'buyer' && <PicksBar />}
-      {strip && <Suspense fallback={null}><HotStrip area={strip.area} exclude={strip.exclude} /></Suspense>}
+      {HOT_STRIP_SHOWN && strip && <Suspense fallback={null}><HotStrip area={strip.area} exclude={strip.exclude} /></Suspense>}
       {children}
       <div data-print="hide" data-chat-bubble><ChatWidget agentSlug={SITE_SLUG} bottomBar={stickyBar} /></div>
       <TrackingBeacon agentSlug={SITE_SLUG} />

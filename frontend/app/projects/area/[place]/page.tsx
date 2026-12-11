@@ -9,6 +9,7 @@ import AreaMap, { showsMap } from '@/components/site/AreaMap'
 import CheckBadge from '@/components/site/CheckBadge'
 import { comingSoonFor } from '@/components/site/ComingSoonBand'
 import ComingSoonDock from '@/components/site/ComingSoonDock'
+import { COMING_SOON_DOCK_SHOWN } from '@/lib/site/shown'
 import FacetChips from '@/components/site/FacetChips'
 import ProjectRail from '@/components/site/ProjectRail'
 import HomeFinder from '@/components/site/finder/HomeFinder'
@@ -251,7 +252,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
 
         {place.zone === 'East Pune' && <div className="mt-8"><HomePlanBox area={place.name} /></div>}
 
-        <ComingSoonDock items={comingSoon} />
+        {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={comingSoon} />}
 
         {/* one compact Top 5, then one directory with filters (audit 2026-12-11: the same projects came round in three rows of
             cards and two lists). Just launched and ready to move are their own list pages, linked by the chips above. */}

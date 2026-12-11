@@ -1130,7 +1130,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const ask = alt ? similarWhatsApp(whatsappUrl, shown, alt.area, p.slug) : waAsk
   // only Avasetu's own page of a project still being built, out of search, and an agent not selling it (their sheet is the details)
   const gaps = !p.indexable && !closed && !seller && !offer && !soldOutOf(p) ? missingDetails(p) : []
-  const backs: Backing = backing(p, { closed, offer: !!liveOffer(facts)?.price_inr, seller: !!seller })
+  const backs: Backing = backing({ closed, offer: !!liveOffer(facts)?.price_inr })
   // "possession sooner" from the same list: filed dates at least a year before this project's (lib/site/projectCompare)
   const sooner = closed ? [] : soonerNearby(p)
   const others = !seller && (p.same_area.length > 0 || closed) && (p.area || placeName) ? (

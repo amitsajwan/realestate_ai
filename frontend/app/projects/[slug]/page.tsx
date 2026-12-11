@@ -6,6 +6,7 @@ import MarketingShell from '@/components/marketing/MarketingShell'
 import { comingSoonFor } from '@/components/site/ComingSoonBand'
 import ComingSoonDock from '@/components/site/ComingSoonDock'
 import HotStrip from '@/components/site/HotStrip'
+import { COMING_SOON_DOCK_SHOWN, HOT_STRIP_SHOWN } from '@/lib/site/shown'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import AskPrompt from '@/components/site/AskPrompt'
 import BuilderLogoMark from '@/components/site/BuilderLogoMark'
@@ -121,8 +122,8 @@ async function RegisterView({ r }: { r: RegisterProject }) {
     <MarketingShell hot={false} stickyBar>
       <RegisterProjectPage p={r} siteUrl={getMarketingConfig().siteUrl} facts={facts} whatsappUrl={chatWhatsAppUrl()}
         lists={r.pune_place ? (await getFacets()).filter((f) => f.place === r.pune_place?.key && f.indexable && !f.builder) : []} around={around}
-        afterHero={<Suspense fallback={null}><HotStrip area={r.area?.slug} exclude={r.slug} /></Suspense>} />
-      <ComingSoonDock items={await comingSoonFor(r.pune_place?.key)} bottomBar />
+        afterHero={HOT_STRIP_SHOWN ? <Suspense fallback={null}><HotStrip area={r.area?.slug} exclude={r.slug} /></Suspense> : null} />
+      {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={await comingSoonFor(r.pune_place?.key)} bottomBar />}
     </MarketingShell>
   )
 }
@@ -262,7 +263,7 @@ export default async function SharedProjectPage({ params }: Props) {
         <EnquiryForm agentSlug={lead.slug} agentName={BRAND_NAME} agentPhone={lead.phone ?? undefined} topic={`${p.name} (${p.rera_no})`} waMessage={msg} id="enquire"
           title={PROJECT_CTA.formTitle(p.name)} submitLabel={PROJECT_CTA.full} />
       </div>
-      <ComingSoonDock items={comingSoon} bottomBar />
+      {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={comingSoon} bottomBar />}
       <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={wa} whatsappLabel="WhatsApp" />
     </MarketingShell>
   )
