@@ -28,6 +28,8 @@ function allIn(p: RegisterProject): Cell | null {
   const low = lowestPriceInr(p)
   if (!low) return null
   const row = (p.prices?.rows ?? []).find((r) => r.from_inr === low)
+  // the published price already holds the taxes (backend prices.public, 2026-12-11): adding them again counted them twice
+  if (row?.all_in) return { text: formatPrice(low), sub: 'GST, stamp duty, registration included; before the builder\'s charges' }
   const c = allInCost(low, completionPassedOf(p) ? 'completion_passed' : 'building', row?.sqft ?? null)
   return { text: `About ${formatPrice(c.total)}${c.gstLeftOut ? ' + GST if any' : ''}`, sub: 'GST, stamp duty, registration; before the builder\'s charges' }
 }

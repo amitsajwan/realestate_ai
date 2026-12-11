@@ -60,7 +60,10 @@ async def test_a_sheet_prices_the_group_page_its_number_names_and_keeps_the_buil
     doc = await db.get_collection("projects").find_one({"_id": "P1"})
     assert [(r["bhk"], r["from_inr"], r.get("official")) for r in doc["prices"]["rows"]] == [("2 BHK", 8_405_000, False), ("3 BHK", 9_900_000, True)]
     shown = prices.public(doc["prices"], NOW)
-    assert [(r["bhk"], r["all_in"]) for r in shown["rows"]] == [("2 BHK", True), ("3 BHK", False)]
+    # the builder's before-taxes price is shown with the taxes added, as every published price (2026-12-11)
+    assert [(r["bhk"], r["from_inr"], r["all_in"], r.get("quoted_inr")) for r in shown["rows"]] == [
+        ("2 BHK", 8_405_000, True, None), ("3 BHK", 9_900_000 + 1_188_000 + 30_000, True, 9_900_000)]
+    assert shown["rows"][0]["area_kind"] == "carpet area"                   # a price sheet lists carpet areas
     assert all(s["url"] is None for s in shown["rows"][0]["sources"])         # the site is never linked from our page
     assert doc["price_history"][0]["bhk"] == "2 BHK"
     assert (await db.get_collection("projects").find_one({"_id": "P52100076743"})).get("prices") is None
@@ -123,12 +126,12 @@ def test_an_areas_bands_and_rate_set_every_project_on_the_all_inclusive_footing(
                                  "sources": [{"site": "b", "url": "u", "official": True, "quote": "3 BHK 1101 sq ft ₹1.70 Cr onwards"}]}]}
     assert prices.starts(sheet, NOW, on_all_in=True) == {"3 BHK": 19_900_000}
     assert prices.starts(base, NOW, on_all_in=True) == {"3 BHK": 17_000_000 + 2_040_000 + 30_000}
-    assert prices.starts(base, NOW) == {"3 BHK": 17_000_000}                  # the floor check keeps prices as read
+    assert prices.starts(base, NOW) == {"3 BHK": 17_000_000 + 2_040_000 + 30_000}   # one footing for the floor check too (2026-12-11)
     seen = {"at": NOW, "rows": [], "seen": [{"bhk": "2 BHK", "from_inr": 9_000_000, "quote": "2 BHK 760 sq ft 90 L All In"}]}
     assert prices.ideas(seen, NOW) == [{"bhk": "2 BHK", "from_inr": 9_000_000, "to_inr": None, "all_in": True}]
     assert prices.starts(seen, NOW, on_all_in=True) == {"2 BHK": 9_000_000}
     shown = prices.public(base, NOW)
-    assert pagefacts.rate_of(shown) == round(17_000_000 / 1101) * 1.12
+    assert pagefacts.rate_of(shown) == round((17_000_000 + 2_040_000 + 30_000) / 1101)   # the published rate is all in already
     assert pagefacts.rate_of(prices.public(sheet, NOW)) == round(19_900_000 / 1101)
 
 
@@ -176,7 +179,8 @@ def test_a_price_from_a_site_that_always_quotes_all_in_is_all_in_whatever_its_li
                        {"site": "magicbricks.com", "url": "m", "official": False, "quote": "₹ 43.1 Lac - 73.4 Lac"}]}
     assert prices.public({"at": NOW, "rows": [row]}, NOW)["rows"][0]["all_in"] is True
     other = {**row, "sources": list(reversed(row["sources"]))}             # the price picked is the second site's: before taxes
-    assert prices.public({"at": NOW, "rows": [other]}, NOW)["rows"][0]["all_in"] is False
+    raised = prices.public({"at": NOW, "rows": [other]}, NOW)["rows"][0]
+    assert (raised["all_in"], raised["quoted_inr"], raised["from_inr"]) == (True, 3_983_000, 3_983_000 + 477_960 + 30_000)
     seen = {"at": NOW, "rows": [], "seen": [{"bhk": "2 BHK", "from_inr": 6_700_000, "site": "beyondwalls.com", "quote": "2 BHK ₹ 67 L"}]}
     assert prices.ideas(seen, NOW)[0]["all_in"] is True
 

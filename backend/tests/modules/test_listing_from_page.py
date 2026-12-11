@@ -54,7 +54,8 @@ class Register:
 async def test_the_page_gives_its_sizes_at_their_lowest_published_price_smallest_first():
     db = await db_with(project(prices=priced(("3 BHK", 15_000_000), ("2 BHK", 9_000_000), ("All homes", 8_000_000))))
     start = await pagestart.listing_start(db, REGNO, NOW)
-    assert start["homes"] == [{"bhk": 2.0, "price_inr": 9_000_000}, {"bhk": 3.0, "price_inr": 15_000_000}]
+    # the page's prices, all inclusive as the page shows them (these were read before taxes: 2026-12-11)
+    assert start["homes"] == [{"bhk": 2.0, "price_inr": 10_110_000}, {"bhk": 3.0, "price_inr": 16_830_000}]
     assert start["slug"] == "godrej-ivara-kharadi" and start["name"] == "Godrej Ivara" and start["property_type"] == "apartment"
 
 
@@ -84,6 +85,7 @@ async def test_the_draft_holds_mahareras_facts_and_the_pages_sizes_ready_to_publ
     assert d.draft["title"].startswith("Godrej Ivara") and "2 BHK and up from" in d.draft["title"]
     assert (d.draft["price_inr"], d.draft["bhk"], d.draft["rera_no"]) == (9_000_000, 2.0, REGNO)
     assert d.draft["listing_scope"] == "layout" and d.draft["transaction"] == "sale"
+    assert d.draft["price_all_in"] is True       # the page's prices hold the taxes: the listing's page must not add them again
 
 
 async def test_prices_from_the_page_are_marked_for_the_agent_to_check():

@@ -4,7 +4,7 @@
  *  Only what the law fixes is worked out here: stamp duty, registration and GST on a home being built. Rates outside PMC and PCMC
  *  limits (gram panchayat and municipal council areas, much of Hinjawadi among them) differ between published guides, so they are
  *  not given as a figure: the page says to ask the sub-registrar rather than guess (docs/plan/seo-system.md section 9). */
-import { GST_BUILDING, REGISTRATION, REGISTRATION_CAP, STAMP_DUTY } from './allin'
+import { GST_BUILDING, insideAllIn, REGISTRATION, REGISTRATION_CAP, STAMP_DUTY } from './allin'
 import type { PriceBand } from './register'
 
 /** 1% less when the home is bought in a woman's name (Maharashtra's concession since 1 April 2021). */
@@ -57,13 +57,16 @@ export interface AreaCostRow {
   high: StampCost | null
 }
 
-/** One row per area: the usual 2 BHK band and what the low and high ends cost in all. No figure without a band, and none for an
- *  area outside PMC and PCMC (its rate is not known here). */
+/** One row per area: the usual 2 BHK band and the stamp duty inside its low and high ends. The bands are all inclusive (backend
+ *  facets: prices.starts on the all-inclusive footing since 2026-11-30), so each end's agreement value is worked back out of it
+ *  (insideAllIn at the 5% rate) and the duty is charged on that: adding the taxes to the band counted them twice, about ₹10 L on
+ *  a ₹90 L flat (found 2026-12-11). No figure without a band, and none for an area outside PMC and PCMC (its rate is not known). */
 export function areaCostRow(area: { key: string; slug: string; name: string }, usual: PriceBand[] | undefined | null): AreaCostRow {
   const band = (usual ?? []).find((b) => b.bhk === '2 BHK' && b.low > 0 && b.high >= b.low) ?? null
   const body = AREA_BODY[area.key] ?? null
   const priced = band && body
-  return { ...area, body, band, low: priced ? stampCost(band.low) : null, high: priced ? stampCost(band.high) : null }
+  const inside = (allIn: number) => stampCost(insideAllIn(allIn, 'building', null)?.lines[0].amount ?? allIn)
+  return { ...area, body, band, low: priced ? inside(band.low) : null, high: priced ? inside(band.high) : null }
 }
 
 /** "₹5.95 L", "₹1.2 Cr", "₹30,000": how the page writes an amount. */

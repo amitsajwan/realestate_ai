@@ -415,12 +415,27 @@ def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[d
     rows = [(r, q) for r, q in rows if rate_ok(r, q)]
     if not rows:
         return None
-    return {"read_at": at.date().isoformat(),
-            "rows": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "to_inr": r.get("to_inr"), "official": r.get("official", False),
-                      "all_in": bool(r.get("all_in") or is_all_in(q, ((r.get("sources") or [{}])[0]).get("site"))),
-                      "sqft": sqft, "per_sqft": round(r["from_inr"] / sqft) if sqft else None,
-                      "sources": [{"site": s["site"], "url": s["url"] if s.get("official") else None} for s in r.get("sources") or []]}
-                     for r, q in rows for sqft in (sqft_of(r, q),)]}
+    return {"read_at": at.date().isoformat(), "rows": [_shown(r, q) for r, q in rows]}
+
+
+def _shown(r: dict, q: str) -> dict:
+    """One published row, always on the all-inclusive footing (owner 2026-12-11: "all pages prices all inclusive"). A price the
+    site quoted before taxes gets GST, stamp duty and registration added here (pagefacts.add_taxes), once, so the page, its
+    lists, cards, chat and search answers all say the same figure; `quoted_inr` keeps what the site said, and the page states
+    it. 364 rows of ~300 projects were quoted before taxes on 2026-12-11 (MagicBricks, Square Yards, NoBroker, builders' own
+    sites), shown about 12% under their all-inclusive neighbours."""
+    sqft = sqft_of(r, q)
+    plot = r["bhk"] == "Plot"
+    included = bool(r.get("all_in") or is_all_in(q, ((r.get("sources") or [{}])[0]).get("site")))
+    lo, hi = r["from_inr"], r.get("to_inr")
+    if not included:
+        lo, hi = pagefacts.add_taxes(lo, sqft, plot), (pagefacts.add_taxes(hi, None, plot) if hi else hi)
+    # the price sheets (areastats.sheets) list carpet areas; a web line says its kind or not
+    kind = "carpet area" if r.get("sheet") else area_kind(q)
+    return {"bhk": r["bhk"], "from_inr": lo, "to_inr": hi, "official": r.get("official", False), "all_in": True,
+            **({} if included else {"quoted_inr": r["from_inr"], "quoted_to_inr": r.get("to_inr")}),
+            "sqft": sqft, "area_kind": kind if sqft else None, "per_sqft": round(lo / sqft) if sqft else None,
+            "sources": [{"site": s["site"], "url": s["url"] if s.get("official") else None} for s in r.get("sources") or []]}
 
 
 def homes_only(shown: Optional[dict], floor: Optional[int]) -> Optional[dict]:
@@ -439,25 +454,26 @@ def _quote(row: dict) -> str:
 
 
 def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
-    """[{bhk, from_inr, to_inr, all_in}]: the sizes `public` does not show that one site priced (`seen`: every reading that passed the
+    """[{bhk, from_inr, to_inr, all_in}] (all inclusive, as `public`): the sizes `public` does not show that one site priced (`seen`: every reading that passed the
     checks, kept since 2026-10-31), lowest price to highest over the sites. For areastats.priceidea, which only shows them
     rounded; [] when none or the reading is past KEEP_DAYS."""
     if not prices or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return []
     shown = {r["bhk"] for r in (public(prices, now) or {}).get("rows") or []}
     per: dict = {}
-    inc: dict = {}   # whether the lowest reading of a size is an all-inclusive price
     for r in prices.get("seen") or []:
         if r.get("bhk") in shown or r.get("bhk") in (None, "All homes", "Plot") or not r.get("from_inr"):
             continue
         if not rate_ok(r, str(r.get("quote") or "")):
             continue
         lo, hi = per.get(r["bhk"], (None, None))
-        top = r.get("to_inr") or r["from_inr"]
-        if lo is None or r["from_inr"] < lo:
-            inc[r["bhk"]] = is_all_in(str(r.get("quote") or ""), r.get("site"))
-        per[r["bhk"]] = (min(lo or r["from_inr"], r["from_inr"]), max(hi or top, top))
-    return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None, "all_in": inc.get(b, False)} for b, (lo, hi) in per.items()]
+        q = str(r.get("quote") or "")
+        # each reading on the all-inclusive footing before the lowest and highest are taken, as `public` shows its rows
+        low, top = r["from_inr"], r.get("to_inr") or r["from_inr"]
+        if not is_all_in(q, r.get("site")):
+            low, top = pagefacts.add_taxes(low, sqft_of(r, q)), pagefacts.add_taxes(top)
+        per[r["bhk"]] = (min(lo or low, low), max(hi or top, top))
+    return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None, "all_in": True} for b, (lo, hi) in per.items()]
 
 
 all_in = pagefacts.all_in   # the all-inclusive footing every price comparison uses

@@ -84,14 +84,15 @@ export default async function StampDutyPage() {
           <section aria-labelledby="areas-title" className="mt-10" data-testid="stamp-areas">
             <h2 id="areas-title" className={H2}>A usual 2 BHK&apos;s cost in all, by area</h2>
             <p className={P}>
-              The usual 2 BHK price band in each area, rounded, from the builders&apos; and property sites&apos; prices we read
-              {asOf ? ` (${longDay(asOf)})` : ''}, with 5% GST, 7% stamp duty and registration added.
+              The usual 2 BHK price band in each area, all inclusive and rounded, from the builders&apos; and property sites&apos;
+              prices we read{asOf ? ` (${longDay(asOf)})` : ''}, with the agreement value and the 7% stamp duty inside it (5% GST and
+              registration make up the rest).
             </p>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm">
                 <thead><tr className="border-b border-slate-300 text-slate-600">
-                  <th className="py-2 pr-3 font-medium">Area</th><th className="py-2 pr-3 font-medium">2 BHK price</th>
-                  <th className="py-2 pr-3 font-medium">Stamp duty</th><th className="py-2 font-medium">In all</th>
+                  <th className="py-2 pr-3 font-medium">Area</th><th className="py-2 pr-3 font-medium">Agreement value</th>
+                  <th className="py-2 pr-3 font-medium">Stamp duty</th><th className="py-2 font-medium">2 BHK price, all in</th>
                 </tr></thead>
                 <tbody>
                   {shown.map((r) => (

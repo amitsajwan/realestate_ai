@@ -512,9 +512,12 @@ export interface ProjectPrices {
   /** url only for the builder's own site: property sites are named, not linked */
   /** sqft: the size the lowest price is for, when the site's line states it (carpet or saleable: sites differ) */
   /** per_sqft: ₹ per sq ft of the lowest price when its sqft is known (rounded) */
-  /** all_in: the price already holds GST, stamp duty and registration (the site's line says "All In"): never add them again */
+  /** all_in: the price already holds GST, stamp duty and registration: never add them again. Every published row is (2026-12-11) */
+  /** quoted_inr / quoted_to_inr: what the site said before taxes, when the backend added them (pagefacts.add_taxes) */
+  /** area_kind: "carpet area", "saleable area" or "area kind not stated", for sqft */
   rows: { bhk: string; from_inr: number; to_inr: number | null; official: boolean; sqft?: number | null; per_sqft?: number | null;
-    all_in?: boolean; sources: { site: string; url: string | null }[] }[]
+    all_in?: boolean; quoted_inr?: number | null; quoted_to_inr?: number | null; area_kind?: string | null;
+    sources: { site: string; url: string | null }[] }[]
 }
 
 export interface RegisterListItem {

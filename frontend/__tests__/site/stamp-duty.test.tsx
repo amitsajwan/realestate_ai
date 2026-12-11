@@ -26,11 +26,14 @@ describe('stamp duty in Pune (lib/site/stampDuty.ts)', () => {
     expect(stampCost(2_000_000).registration).toBe(20_000)
   })
 
-  it('works out an area’s usual 2 BHK band at both ends', () => {
+  it('finds the stamp duty inside an area’s all-inclusive 2 BHK band, never adding it on top (2026-12-11)', () => {
     const r = areaCostRow({ key: 'wagholi', slug: 'wagholi', name: 'Wagholi' }, usual)
     expect(r.body).toBe('PMC')
-    expect(r.low?.stamp).toBe(350_000)
-    expect(r.high?.total).toBe(stampCost(7_500_000).total)
+    // ₹50 L all in = agreement value A, A x 1.12 + ₹30,000: A = ₹44.38 L, stamp duty 7% of it
+    expect(r.low?.price).toBe(Math.round((5_000_000 - 30_000) / 1.12))
+    expect(r.low?.stamp).toBe(Math.round(r.low!.price * 0.07))
+    expect(Math.abs(r.low!.total - 5_000_000)).toBeLessThanOrEqual(2)
+    expect(Math.abs(r.high!.total - 7_500_000)).toBeLessThanOrEqual(2)
   })
 
   it('gives no figure for an area outside PMC and PCMC, whose rate is not known here', () => {

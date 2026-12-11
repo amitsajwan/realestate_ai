@@ -66,7 +66,31 @@ def test_a_stored_price_read_before_the_check_leaves_the_pages():
     bad = row("3 BHK", 96_000_000, "3 BHK 1,100 sq ft ₹ 9.6 Cr")
     shown = prices.public(stored(good, bad), NOW)
     assert [r["bhk"] for r in shown["rows"]] == ["2 BHK"]
-    assert prices.price_from({"prices": stored(good, bad)}, NOW) == 9_600_000
+    assert prices.price_from({"prices": stored(good, bad)}, NOW) == 9_600_000 + 1_152_000 + 30_000   # with the taxes the line left out
+
+
+def test_every_published_price_is_all_inclusive_and_keeps_what_the_site_quoted():
+    """Owner 2026-12-11: every page's prices all inclusive. A before-taxes ₹96 L gets GST 5%, stamp duty 7% and registration
+    (at most ₹30,000) added once, here, so the page, lists, cards and chat say one figure; the site's own figure is kept."""
+    shown = prices.public(stored(row("2 BHK", 9_600_000, "2 BHK 750 sq ft carpet ₹ 96 L")), NOW)["rows"][0]
+    assert (shown["from_inr"], shown["all_in"], shown["quoted_inr"]) == (10_782_000, True, 9_600_000)
+    assert (shown["sqft"], shown["area_kind"], shown["per_sqft"]) == (750, "carpet area", round(10_782_000 / 750))
+
+
+def test_a_small_cheap_home_quoted_before_taxes_gets_the_affordable_gst():
+    """Up to ₹45 L and 90 sq m carpet pays 1% GST, not 5%: the all-in figure must not overstate it by 4%."""
+    shown = prices.public(stored(row("1 BHK", 3_000_000, "1 BHK 420 sq ft ₹ 30 L")), NOW)["rows"][0]
+    assert shown["from_inr"] == 3_000_000 + 30_000 + 210_000 + 30_000
+
+
+def test_a_price_already_all_inclusive_is_never_raised():
+    shown = prices.public(stored(row("2 BHK", 9_600_000, "2 BHK 750 sq ft ₹ 96 L All In")), NOW)["rows"][0]
+    assert (shown["from_inr"], shown["all_in"], "quoted_inr" in shown) == (9_600_000, True, False)
+
+
+def test_a_plot_gets_stamp_duty_and_registration_but_no_gst():
+    shown = prices.public(stored(row("Plot", 2_000_000, "Plot ₹ 20 L")), NOW)["rows"][0]
+    assert shown["from_inr"] == 2_000_000 + 140_000 + 20_000
 
 
 def test_a_project_whose_only_price_fails_shows_none():

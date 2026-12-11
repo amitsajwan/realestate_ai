@@ -436,7 +436,7 @@ async def test_the_owner_row_names_the_project_with_its_full_address_and_price_r
     r = rows["wa"]
     assert r["project_name"] == "Mansha Phase-II" and r["project_url"].startswith("https://avasetu.in/")
     assert r["project_url"].endswith("mansha-phase-ii-wagholi")
-    assert (r["project_price"]["kind"], r["project_price"]["low"]) == ("checked", 6_200_000)
+    assert (r["project_price"]["kind"], r["project_price"]["low"]) == ("checked", 6_200_000 + 744_000 + 30_000)   # all in, as the page
     agent = (await board.cards(HD))["items"][0]
     assert "project_url" not in agent and "project_price" not in agent
 

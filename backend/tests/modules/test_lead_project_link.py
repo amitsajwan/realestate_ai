@@ -60,7 +60,8 @@ def test_the_lead_shows_the_checked_prices_as_a_range_and_per_size():
     doc = {"prices": priced([{"bhk": "2 BHK", "from_inr": 6_200_000, "to_inr": 6_900_000, "sources": [{"site": "b.test", "quote": "2 BHK 650 sq ft Rs 62 L onwards"}]},
                              {"bhk": "3 BHK", "from_inr": 8_800_000, "sources": [{"site": "b.test", "quote": "3 BHK 900 sq ft Rs 88 L onwards"}]}])}
     r = leadlinks.price_range(doc, NOW)
-    assert r["kind"] == "checked" and (r["low"], r["high"]) == (6_200_000, 8_800_000)
+    # the page's figures, all inclusive (before-taxes lines get GST, stamp duty and registration, 2026-12-11)
+    assert r["kind"] == "checked" and (r["low"], r["high"]) == (6_200_000 + 744_000 + 30_000, 8_800_000 + 1_056_000 + 30_000)
     assert [x["bhk"] for x in r["rows"]] == ["2 BHK", "3 BHK"]
 
 
@@ -68,5 +69,6 @@ def test_with_no_checked_price_the_lead_shows_the_rounded_band_the_page_shows():
     doc = {"prices": priced(seen=[{"bhk": "2 BHK", "from_inr": 6_340_000, "quote": "2 BHK from 63.4 L", "site": "a.test"}])}
     r = leadlinks.price_range(doc, NOW)
     assert r is not None and r["kind"] == "idea"
-    assert r["low"] <= 6_340_000 <= r["high"] and r["low"] % 500_000 == 0 and r["high"] % 500_000 == 0
+    all_in = 6_340_000 + 760_800 + 30_000                        # the reading all inclusive, as the page's band
+    assert r["low"] <= all_in <= r["high"] and r["low"] % 500_000 == 0 and r["high"] % 500_000 == 0
     assert leadlinks.price_range({}, NOW) is None

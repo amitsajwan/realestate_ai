@@ -26,8 +26,9 @@ def test_one_price_becomes_a_rounded_band_never_the_site_figure():
 def test_a_size_one_site_prices_is_an_idea_and_a_published_size_is_not():
     p = {"at": NOW - timedelta(days=2), "rows": [agreed("4 BHK", 27_700_000)],
          "seen": [seen("3 BHK", 23_400_000), seen("4 BHK", 27_700_000), seen("3 BHK", 24_000_000, 26_000_000, site="b.example")]}
-    assert prices.ideas(p, NOW) == [{"bhk": "3 BHK", "from_inr": 23_400_000, "to_inr": 26_000_000, "all_in": False}]
-    assert prices.starts(p, NOW) == {"3 BHK": 23_400_000, "4 BHK": 27_700_000}
+    # before-taxes readings, so each is shown with the taxes added (2026-12-11)
+    assert prices.ideas(p, NOW) == [{"bhk": "3 BHK", "from_inr": 26_238_000, "to_inr": 29_150_000, "all_in": True}]
+    assert prices.starts(p, NOW) == {"3 BHK": 26_238_000, "4 BHK": 27_700_000 + 3_324_000 + 30_000}
 
 
 def test_an_old_reading_and_a_price_too_high_for_its_size_give_no_idea():

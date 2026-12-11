@@ -33,8 +33,8 @@ def test_the_footing_formula():
 def test_a_size_list_ranks_on_the_footing_and_says_what_each_price_holds():
     docs = [_doc(1, "2 BHK", 8_000_000, False), _doc(2, "2 BHK", 8_600_000, True)]
     listed = facets.members(Facet("wagholi", "all", bhk=2), docs, NOW)
-    # ₹80 L before taxes is ₹89.9 L all in: the ₹86 L all-in flat is the cheaper one to buy
-    assert [(d["_id"], why) for d, why in listed] == [("P2", "2 BHK from ₹86 lakh all in"), ("P1", "2 BHK from ₹80 lakh + taxes")]
+    # ₹80 L before taxes is ₹89.9 L all in, and the list says that figure (2026-12-11): the ₹86 L all-in flat is the cheaper one to buy
+    assert [(d["_id"], why) for d, why in listed] == [("P2", "2 BHK from ₹86 lakh all in"), ("P1", "2 BHK from ₹89.9 lakh all in")]
 
 
 def test_a_budget_list_filters_on_what_the_buyer_pays():

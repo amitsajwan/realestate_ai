@@ -82,6 +82,16 @@ describe('prices on a project page fold out their all-in cost', () => {
     expect(screen.getByTestId('all-in-total')).toHaveTextContent('₹84.05 L')
   })
 
+  it('says what the site quoted before taxes beside the all-in price the backend worked out, and the kind of area (2026-12-11)', () => {
+    render(<PriceBox stage="building" prices={{ read_at: '2026-12-11', rows: [{ ...ROW, bhk: '2 BHK', from_inr: 10_782_000, to_inr: null, sqft: 750,
+      all_in: true, quoted_inr: 9_600_000, quoted_to_inr: null, area_kind: 'carpet area' }] }} />)
+    expect(screen.getByTestId('price-all-in')).toBeInTheDocument()
+    expect(screen.getByTestId('price-quoted')).toHaveTextContent('Quoted ₹96 L before taxes')
+    expect(screen.getByText(/from 750 sq ft carpet/)).toBeInTheDocument()
+    // the taxes are worked back out of the price, so the agreement value is the site's figure again
+    expect(screen.getByTestId('all-in-included')).toHaveTextContent('₹96 L')
+  })
+
   it('gives a plot no breakdown', () => {
     render(<PriceBox stage="building" prices={{ read_at: null, rows: [{ ...ROW, bhk: 'Plot', from_inr: 2_000_000, to_inr: null }] }} />)
     expect(screen.queryByTestId('all-in')).toBeNull()

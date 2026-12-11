@@ -27,13 +27,35 @@ FLOORS_LOW = 0.8
 
 TAXES = 0.12         # GST 5% (a home being built) + stamp duty 7%: what a before-taxes price lacks against an all-inclusive one
 ALL_IN_RATE = 1 + TAXES   # a before-taxes rate on the all-inclusive footing; registration is too small per sq ft
+# the rates the law fixes, as frontend lib/site/allin.ts states them (the page works the split back out with the same ones)
+GST_BUILDING = 0.05
+GST_AFFORDABLE = 0.01          # a home up to ₹45 L and 90 sq m carpet (Pune is outside the six metro cities)
+AFFORDABLE_MAX_INR = 4_500_000
+AFFORDABLE_MAX_SQFT = 968
+STAMP_DUTY = 0.07              # inside PMC and PCMC: 5% duty, 1% local body tax, 1% metro cess
+REGISTRATION = 0.01
+REGISTRATION_CAP = 30_000
 
 
-def all_in(inr: int, included: bool) -> int:
-    """A price on the all-inclusive footing: as it is when the site says so, else with GST, stamp duty and registration added
-    (frontend lib/site/allin.ts, at the building rate). Anything that compares projects by price uses this one footing: since
-    2026-11-30 most read prices are all-inclusive, and a before-taxes price beside them looked 12% cheaper than it is."""
-    return inr if included else int(round(inr * (1 + TAXES) + min(0.01 * inr, 30_000)))
+def add_taxes(base: int, sqft: Optional[int] = None, plot: bool = False) -> int:
+    """A before-taxes price with GST, stamp duty and registration added, at the rates the law fixes: GST 1% for an affordable
+    home (up to ₹45 L with a known size up to 90 sq m), else 5%; none on a plot, which is land. A home past its completion date
+    may owe no GST once the builder has the occupancy certificate, which no record here says, so it is counted: the page's
+    "all in" never comes out lower than what a buyer pays. frontend lib/site/allin.ts insideAllIn works the same split back out."""
+    if plot:
+        gst = 0.0
+    elif base <= AFFORDABLE_MAX_INR and sqft and 0 < sqft <= AFFORDABLE_MAX_SQFT:
+        gst = GST_AFFORDABLE
+    else:
+        gst = GST_BUILDING
+    return int(round(base * (1 + gst + STAMP_DUTY) + min(REGISTRATION * base, REGISTRATION_CAP)))
+
+
+def all_in(inr: int, included: bool, sqft: Optional[int] = None) -> int:
+    """A price on the all-inclusive footing: as it is when the site says so, else with the taxes added (`add_taxes`). Anything
+    that compares projects by price uses this one footing: since 2026-11-30 most read prices are all-inclusive, and a
+    before-taxes price beside them looked 12% cheaper than it is."""
+    return inr if included else add_taxes(inr, sqft)
 
 
 def rate_of(shown: Optional[dict]) -> Optional[float]:

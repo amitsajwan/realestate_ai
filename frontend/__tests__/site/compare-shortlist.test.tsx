@@ -66,6 +66,10 @@ describe('the side-by-side table', () => {
     expect(rows.price?.text).toBe('From ₹90 L')
     expect(rows['all-in']?.text).toMatch(/^About ₹/)
     expect(rows['per-sqft']?.sub).toBe('Upper Kharadi middle ₹9,800 (6 projects)')
+    // a published price that is all inclusive already is the all-in cost: never the taxes added twice (2026-12-11)
+    const allIn = { ...IVARA, prices: { ...IVARA.prices!, rows: IVARA.prices!.rows.map((r) => ({ ...r, all_in: true })) } }
+    const cells = Object.fromEntries(compareRows([allIn]).map((r) => [r.key, r.cells[0]]))
+    expect(cells['all-in']?.text).toBe('₹90 L')
     expect(rows.booked).toEqual({ text: '25% booked', sub: '100 of 400 homes' })
     expect(rows.open?.text).toBe('300 homes')
     expect(rows.moved?.text).toBe('Moved 6 months later')

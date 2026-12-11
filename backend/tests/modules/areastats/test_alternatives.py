@@ -66,7 +66,7 @@ async def test_a_nearly_sold_page_gets_three_open_projects_from_its_area():
     assert alt["booked_pct"] == 99 and alt["area"] == "Wakad"
     assert [c["name"] for c in alt["cards"]] == ["Open One", "Open Two", "Open Three"]
     first = alt["cards"][0]
-    assert first["bhk"] == "2 BHK" and first["price_from"] == 8_500_000 and first["booked_pct"] == 20 and first["path"].endswith("/open-one")
+    assert first["bhk"] == "2 BHK" and first["price_from"] == 8_500_000 + 1_020_000 + 30_000 and first["booked_pct"] == 20 and first["path"].endswith("/open-one")
 
 
 async def test_a_page_with_homes_to_sell_has_no_block():

@@ -362,8 +362,18 @@ MahaRERA publishes no prices at all (carpet areas, bookings and dates only), so 
 
 ### The price formulas (one place to look)
 
-All in one direction or the other from a price P as a site or agent quotes it. Code: backend `areastats/pagefacts.all_in`,
-frontend `lib/site/allin.ts` (`allInCost`, `insideAllIn`, `onAllIn`); the two must stay the same.
+All in one direction or the other from a price P as a site or agent quotes it. Code: backend `areastats/pagefacts.add_taxes`
+and `all_in`, frontend `lib/site/allin.ts` (`allInCost`, `insideAllIn`, `onAllIn`); the two must stay the same.
+
+**Every published price is all inclusive (LIVE 2026-12-11, owner: "all pages prices all inclusive").** `prices.public` (and
+`prices.ideas`) add the taxes to a before-taxes price once, with `pagefacts.add_taxes`: GST 1% when P ≤ ₹45 L and the stated size
+≤ 968 sq ft, else 5% (counted past the completion date too, since no record says the OC is in: the figure never comes out under
+what a buyer pays), stamp duty 7%, registration min(1%, ₹30,000); a plot no GST. The row keeps the site's figure as `quoted_inr`
+/ `quoted_to_inr` (the page says "Quoted ₹96 L before taxes"), `all_in` is always true, and `area_kind` says carpet or saleable
+(a price sheet's sizes are carpet). So the page, hero, lists, cards, compare, chat and search answers all say one figure, and the
+fold-out works the same split back out (`insideAllIn`). On 2026-12-11, 364 of 4,294 price rows (~300 of 2,203 priced projects)
+were quoted before taxes, mostly MagicBricks, Square Yards and NoBroker lines and builders' own sites. Agent listings are not
+changed: their `price_all_in` box says which they are (52 live, 50 all in).
 
 | Formula | When | Result |
 |---|---|---|

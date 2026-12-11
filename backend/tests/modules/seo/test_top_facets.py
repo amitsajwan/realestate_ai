@@ -52,7 +52,7 @@ def test_view_counts_answer_and_card_fields():
                                   "58 of 661 homes still open")
     assert "2 more are sold out or nearly" in v["answer"]
     by = {r["slug"]: r for r in v["rows"]}
-    assert by["project-4"]["price"] == {"bhk": 2, "from_inr": 9_500_000, "to_inr": 9_630_000}
+    assert by["project-4"]["price"] == {"bhk": 2, "from_inr": 10_670_000, "to_inr": 10_815_600}   # all in
     assert by["project-4"]["photo"] == {"url": "/uploads/p4/a.jpg", "alt": "Tower", "source": "builder"}
     assert by["project-3"]["price"] is None and by["project-3"]["photo"] is None and by["project-3"]["units_open"] == 58
     assert [by[f"project-{i}"]["stage"] for i in (3, 5, 6)] == ["under-construction", "possession-soon", "new-launch"]
@@ -134,7 +134,7 @@ def test_picks_name_one_project_per_need_with_the_fact_that_puts_it_there():
     v = facets.facet_view(Facet("kharadi", "top"), DOCS, NOW)
     assert [(p["need"], p["slug"], p["fact"]) for p in v["picks"]] == [
         ("Selling fastest", "project-3", "about 14 homes booked a month since registration (Apr 2023)"),
-        ("Lowest checked price", "project-4", "2 BHK from ₹95 lakh"),
+        ("Lowest checked price", "project-4", "2 BHK from ₹1.07 crore"),
         ("Earliest possession", "project-5", "possession filed for 31 Mar 2027"),
         ("Most homes to choose from", "project-6", "156 of 168 homes open"),
         ("Just launched", "project-6", "registered Jun 2026, 12 of 168 homes booked"),

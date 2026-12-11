@@ -181,7 +181,9 @@ class AIListingService:
         rows = page.get("homes") or []
         seed = {"project_name": page.get("name"), "property_type": page.get("property_type")}
         if rows:
-            seed.update(configurations=rows, bhk=rows[0]["bhk"], price_inr=min(r["price_inr"] for r in rows))
+            # the page's prices are all inclusive (areastats.prices.public, 2026-12-11): a listing that keeps them says so, or its
+            # page would add GST and stamp duty to them a second time
+            seed.update(configurations=rows, bhk=rows[0]["bhk"], price_inr=min(r["price_inr"] for r in rows), price_all_in=True)
         d = await self.from_text(f"MahaRERA {regno}", 0, None, None, [], register=register, seed=seed)
         d.page = page
         if rows:
