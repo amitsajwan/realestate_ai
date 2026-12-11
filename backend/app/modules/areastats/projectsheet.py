@@ -101,7 +101,8 @@ async def content(db, slug: str, now: datetime, uploads: Path = UPLOADS) -> Opti
     if homes:
         of = (scope or {}).get("booked_of") or homes
         dated = scope.get("booked_dated") if scope else pagefacts.booked_dated(doc)
-        facts.append(f"{homes:,} homes" + (f", {booked:,} of {of:,} booked ({booked_note(dated)})" if booked is not None else ""))
+        word = "homes" if pages.homes(primary) else "units (offices or shops)"   # as the page says it (pages.homes)
+        facts.append(f"{homes:,} {word}" + (f", {booked:,} of {of:,} booked ({booked_note(dated)})" if booked is not None else ""))
     if scope:
         facts.append(f"{scope['registrations']} MahaRERA registrations (towers or phases)")
     if date_line:
@@ -130,7 +131,7 @@ async def content(db, slug: str, now: datetime, uploads: Path = UPLOADS) -> Opti
             "regnos": [r for r in regnos if r], "facts": facts,
             "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or "",
             "amenities": amenities[:8], "specs": specs[:10], "plans": plans[:MAX_PLANS],
-            "page": f"{brand.SITE}{paths.project_path(doc)}", "checked": read_at or now.date().isoformat(),
+            "page": f"{brand.SITE}{paths.project_path(doc)}", "checked": _day(str(read_at or now.date().isoformat())[:10]),
             "whatsapp": public_whatsapp()}
 
 

@@ -82,3 +82,10 @@ def test_a_count_that_never_moved_is_dated_from_our_first_read_not_today():
     assert projectsheet.booked_note({"on": "2026-10-04", "changed": False}) == (
         "the builder's own count on MahaRERA, unchanged since we first read it on 4 Oct 2026")
 
+
+async def test_a_project_of_offices_says_units_not_homes(tmp_path):
+    doc = tower("P52100000009", "A", 24, 0, "2028-12-31", page_slug="meridian-business-bay-wagholi", project_type="Commercial",
+                booked_history=[{"at": datetime(2026, 11, 22), "booked": 0}])
+    c = await projectsheet.content(await db_with(doc), "meridian-business-bay-wagholi", NOW, tmp_path)
+    assert c["facts"][0].startswith("24 units (offices or shops), 0 of 24 booked")
+
