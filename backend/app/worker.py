@@ -36,7 +36,7 @@ ALL_LOOP_NAMES = (
     "lead_clock", "system_watch",
     "video_cleanup", "geoip", "press", "area_pictures", "area_photo_scout", "whatsapp_alerts",
     "listing_daily", "neighbourhood", "price_sheets",
-)   # render_dispatch is not among them: only the `dispatch` role starts it (it calls Cloud Run; development has none)
+)   # render_dispatch and enrich_dispatch are not among them: only the `dispatch` role starts it (it calls Cloud Run; development has none)
 ROLE_LOOPS = {
     "conversations": ("engage", "answer_gaps", "inbound_messages", "lead_followups", "lead_clock", "system_watch", "whatsapp_alerts"),
     "newsroom": ("newsroom", "seo", "page_rebuild", "communities", "project_enrich", "radar", "insights", "calendar", "token_cleanup",
@@ -44,7 +44,7 @@ ROLE_LOOPS = {
                  "neighbourhood", "price_sheets"),
     "media": ("calendar_reels", "listing_reels", "marketing_runs"),
     # on the VM in place of media once reels are drawn by the Cloud Run Job (reels.render_job): it only starts that job
-    "dispatch": ("render_dispatch",),
+    "dispatch": ("render_dispatch", "enrich_dispatch"),
 }
 
 
@@ -75,6 +75,7 @@ def loops() -> LoopTable:
     from app.modules.seo.runner import loop as seo_loop
     from app.modules.seo.rebuild import loop as page_rebuild_loop
     from app.modules.reels.render_job import dispatch_loop
+    from app.modules.areastats.batch import dispatch_loop as enrich_dispatch_loop
     from app.modules.tracking.jobs import loop as geoip_loop
     from app.modules.press import loop as press_loop
     from app.modules.areaphotos.runner import loop as area_photo_scout_loop
@@ -85,6 +86,7 @@ def loops() -> LoopTable:
             "answer_gaps": gaps_loop, "inbound_messages": inbound_loop, "token_cleanup": token_cleanup_loop,
             "radar": radar_loop, "seo": seo_loop, "page_rebuild": page_rebuild_loop,
             "communities": communities_loop, "knowledge_index": knowledge_index_loop, "render_dispatch": dispatch_loop,
+            "enrich_dispatch": enrich_dispatch_loop,
             "lead_followups": lead_followups_loop, "lead_clock": lead_clock_loop, "video_cleanup": video_cleanup_loop, "geoip": geoip_loop,
             "press": press_loop, "area_pictures": area_pictures_loop, "price_sheets": price_sheets_loop,
             "area_photo_scout": area_photo_scout_loop, "whatsapp_alerts": whatsapp_alerts_loop,
@@ -184,6 +186,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
     from app.modules.seo.rebuild import INTERVAL_S as PAGE_REBUILD_INTERVAL_S
     from app.modules.seo.rebuild import enabled as page_rebuild_on
     from app.modules.reels.render_job import DISPATCH_EVERY_S
+    from app.modules.areastats.batch import DISPATCH_EVERY_S as ENRICH_DISPATCH_EVERY_S
     from app.modules.tracking.jobs import INTERVAL_S as GEOIP_INTERVAL_S
     from app.modules.tracking.jobs import enabled as geoip_on
     from app.modules.press.runner import INTERVAL_S as PRESS_INTERVAL_S
@@ -211,6 +214,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
         "communities": float(COMMUNITIES_POLL_S) if communities_on() else None,  # COMMUNITY_ARTICLES_ENABLED
         "knowledge_index": float(KNOWLEDGE_INDEX_INTERVAL_S) if knowledge_index_on() else None,  # QDRANT_URL + EMBEDDER_URL
         "render_dispatch": float(DISPATCH_EVERY_S),  # always on where the dispatch role runs
+        "enrich_dispatch": float(ENRICH_DISPATCH_EVERY_S),
         "whatsapp_alerts": float(wa_alerts.INTERVAL_S) if wa_alerts.enabled() else None,  # WHATSAPP_ALERTS
         "listing_daily": float(listing_daily.INTERVAL_S) if listing_daily.per_day() > 0 else None,  # LISTING_DAILY_PICKS
         "lead_clock": float(lead_clock.INTERVAL_S) if lead_clock.enabled() else None,  # LEAD_CLOCK=shadow (default) | on | off
@@ -329,11 +333,31 @@ async def _drain() -> int:
     return 0
 
 
+async def _enrich_drain() -> int:
+    """`--enrich-drain`: the enricher's whole run (areastats.batch.drain), then exit 0; 2 without a database."""
+    setup_logging(environment=settings.environment)
+    try:
+        await init_database()
+    except Exception as e:
+        get_logger("worker").error(f"enricher: failed to connect to MongoDB: {e}")
+        return 2
+    from app.wiring import wire
+    wire()
+    from app.modules.areastats import batch, enrich
+    try:
+        await batch.drain(get_database(), enrich.load().batch_parallel)
+    finally:
+        await close_database()
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.worker", description="Run the background loops.")
     parser.add_argument("--check", action="store_true", help="report loop heartbeats; exit 1 if one is stale")
     parser.add_argument("--register", action="store_true",
                         help="with --check: also report the MahaRERA register and enrichment (reads the whole register)")
+    parser.add_argument("--enrich-drain", action="store_true",
+                        help="the enricher (Cloud Run Job): enrich the queued projects side by side until none waits, then exit")
     parser.add_argument("--drain", action="store_true",
                         help="the renderer (Cloud Run Job): do the queued media work until the queues stay empty, then exit")
     selection = parser.add_mutually_exclusive_group()
@@ -344,6 +368,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         names = requested_loop_names(args.role, args.loops)
     except ValueError as exc:
         parser.error(str(exc))
+    if args.enrich_drain:
+        return asyncio.run(_enrich_drain())
     if args.drain:
         return asyncio.run(_drain())
     if args.check:

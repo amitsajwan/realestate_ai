@@ -112,6 +112,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     from app.modules.whatsapp.jobs import loop as inbound_loop
     from app.services.token_cleanup_service import loop as token_cleanup_loop
     from app.modules.reels.render_job import dispatch_loop
+    from app.modules.areastats.batch import dispatch_loop as enrich_dispatch_loop
     from app.modules.inbox.followups import loop as lead_followups_loop
     from app.modules.inbox.clockloop import loop as lead_clock_loop
     from app.modules.admin.video_cleanup import loop as video_cleanup_loop
@@ -125,7 +126,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     table = worker.loops()
     watch = table.pop("system_watch")         # made with the worker's own intervals, so a new function each time
     assert callable(watch) and watch.__qualname__.startswith("loop_with")
-    assert table == {"render_dispatch": dispatch_loop, "engage": engage_loop, "newsroom": newsroom_loop, "calendar": calendar_loop,
+    assert table == {"render_dispatch": dispatch_loop, "enrich_dispatch": enrich_dispatch_loop, "engage": engage_loop, "newsroom": newsroom_loop, "calendar": calendar_loop,
                               "calendar_reels": calendar_reels_loop, "listing_reels": listing_reel.loop,
                               "marketing_runs": marketing_loop,
                               "project_enrich": enrich_loop, "insights": insights_loop,
@@ -148,8 +149,8 @@ def test_worker_roles_partition_every_loop_once():
     assert len(assigned) == len(set(assigned))
     assert worker.requested_loop_names("conversations") == ("engage", "answer_gaps", "inbound_messages", "lead_followups", "lead_clock",
                                                                 "system_watch", "whatsapp_alerts")
-    assert worker.requested_loop_names("dispatch") == ("render_dispatch",)
-    assert "render_dispatch" not in worker.ALL_LOOP_NAMES
+    assert worker.requested_loop_names("dispatch") == ("render_dispatch", "enrich_dispatch")
+    assert "render_dispatch" not in worker.ALL_LOOP_NAMES and "enrich_dispatch" not in worker.ALL_LOOP_NAMES
 
 
 def test_explicit_loop_selection_is_validated_and_deduplicated():

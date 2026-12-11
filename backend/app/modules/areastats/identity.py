@@ -28,7 +28,8 @@ from app.modules.newsroom.store import Store
 
 from . import brands, websearch
 from .pages import names
-from .webfacts import MAX_REGNOS, REGNO, official
+from .text import listing_portal
+from .webfacts import MAX_REGNOS, REGNO, official, page_text, regno_results
 
 log = logging.getLogger(__name__)
 
@@ -338,6 +339,43 @@ async def settle(doc: dict, results: List[dict], llm=None, pages: Optional[Dict[
     out["same_project"] = ans.get("same_project") or []
     out["layout"] = ans.get("layout")
     return out
+
+
+SETTLED = ("confirmed", "probable")
+
+
+def webfacts_portal(link: str) -> bool:
+    return listing_portal(websearch.site(link))
+BUILDER_PAGES = 2            # candidate pages fetched for the analyst: the builder's first
+
+
+async def gather(store, doc: dict, llm, now: datetime, fetch=None, search=None) -> tuple:
+    """(step, register fields) for areastats.enrich, before the pages are read: the identity, and the name buyers use as the
+    record's `market_name` when it is settled and the owner has set none. On the group's primary record only (as web facts)."""
+    if doc.get("cluster_primary"):
+        return {"ok": True, "at": now, "checked": "settled on the group's primary record"}, {}
+    results = await regno_results(store, doc, search if search is not None else websearch.provider(), now)
+    cands = candidates(doc, results)
+    pages_text: Dict[str, str] = {}
+    if fetch is not None:
+        vote = read(doc, results)
+        firsts = [vote["builder_page"]] if vote["builder_page"] else []
+        firsts += [r["link"] for r in cands if r["link"] not in firsts and not webfacts_portal(r["link"])]
+        for url in firsts[:BUILDER_PAGES]:
+            try:
+                raw = await fetch(url)
+            except Exception:
+                log.exception("identity: page not read: %s", url)
+                raw = None
+            if raw:
+                pages_text[url] = page_text(raw)
+    got = await settle(doc, results, llm, pages_text, now)
+    fields: dict = {"identity": got}
+    if got["state"] in SETTLED and got["name"] and not doc.get("marketed_name_override") and got["name"] != doc.get("market_name"):
+        fields["market_name"] = got["name"]
+    checked = f"{got['state']}" + (f": {got['name']}" if got["name"] else "") + f" ({got['name_sites']} of {got['sites']} sites" + \
+              (f", builder's page {websearch.site(got['builder_page'])}" if got.get("builder_page") else "") + ")"
+    return {"ok": got["state"] in SETTLED, "at": now, "checked": checked}, fields
 
 
 def _differs(doc: dict, name: Optional[str]) -> bool:

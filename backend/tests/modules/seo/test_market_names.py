@@ -123,3 +123,12 @@ async def test_switched_off_it_reads_nothing(monkeypatch):
     from ..fakes import FakeDb
     monkeypatch.setenv("SEO_MARKET_NAMES", "off")
     assert await marketname.run_once(Store(FakeDb()), NOW) is None
+
+
+def test_a_name_identity_settled_is_left_to_it():
+    # areastats.identity writes market_name for a settled project (builder's page or a checked analyst's answer)
+    from datetime import datetime
+    from app.modules.seo import marketname
+    doc = {"_id": "P1", "regno": "P1", "name": "Hinjewadi Phase 3 - Tower 15", "page_slug": "x", "status": "registered",
+           "identity": {"state": "confirmed", "name": "Lodha Sylvan"}}
+    assert marketname.all_reads([doc], {"P1": []}, datetime(2026, 12, 11)) == []

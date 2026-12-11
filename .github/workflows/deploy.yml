@@ -147,6 +147,12 @@ jobs:
         run: |
           project="$(cut -d/ -f2 <<<"$REGISTRY")"
           gcloud run jobs update renderer --project "$project" --region asia-south1 --image "$REGISTRY/backend:$SHA" --quiet
+          # the enricher (areastats.batch) runs the same image; left behind it would lose its image to the registry cleanup
+          if gcloud run jobs describe enricher --project "$project" --region asia-south1 --format "value(metadata.name)" >/dev/null 2>&1; then
+            gcloud run jobs update enricher --project "$project" --region asia-south1 --image "$REGISTRY/backend:$SHA" --quiet
+          else
+            echo "::notice::no enricher job yet; nothing to move"
+          fi
 
       - name: Forget the key
         if: always()

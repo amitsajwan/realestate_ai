@@ -139,3 +139,49 @@ async def test_the_analyst_names_a_project_the_titles_alone_could_not():
     assert identity.read(SYLVAN, two)["name"] is None
     got = await identity.settle(SYLVAN, two, Model(ans))
     assert got["name"] == "Lodha Sylvan" and got["state"] == "confirmed"
+
+
+# ---- in the round: identity first, the readers trust what it settled -------------------------------------------------------
+from datetime import datetime, timezone  # noqa: E402
+
+from app.modules.areastats import pages, webfacts  # noqa: E402
+from app.modules.newsroom.store import Store  # noqa: E402
+
+from ..fakes import FakeDb  # noqa: E402
+
+NOW = datetime(2026, 12, 11, 9, 0, tzinfo=timezone.utc)
+
+
+async def _db_with_search():
+    db = FakeDb()
+    await db.get_collection("web_search_results").insert_one({"_id": N, "kind": "regno", "regno": N, "at": NOW, "results": SYLVAN_RESULTS})
+    await Store(db).projects.insert_one(dict(SYLVAN))
+    return db
+
+
+@pytest.mark.asyncio
+async def test_the_round_settles_identity_from_the_kept_number_search_and_names_the_page():
+    db = await _db_with_search()
+    step, fields = await identity.gather(Store(db), SYLVAN, Model(GOOD), NOW)
+    assert step["ok"] and step["checked"].startswith("confirmed: Lodha Sylvan")
+    assert fields["market_name"] == "Lodha Sylvan" and fields["identity"]["builder_page"] == LODHA
+
+
+@pytest.mark.asyncio
+async def test_a_name_the_owner_set_is_never_replaced():
+    db = await _db_with_search()
+    _, fields = await identity.gather(Store(db), {**SYLVAN, "marketed_name_override": "Sylvan by Lodha"}, Model(GOOD), NOW)
+    assert "market_name" not in fields
+
+
+def test_the_readers_take_the_confirmed_builders_page_first_and_its_brand_as_the_builders_domain():
+    doc = {**SYLVAN, "identity": {"state": "confirmed", "brand": "lodha", "builder_page": LODHA}}
+    srcs = webfacts.sources_for(doc, [], "Lodha Sylvan")
+    assert srcs[0] == {"url": LODHA, "site": "lodhagroup.com", "official": True, "pinned": True}
+    assert webfacts.official("https://www.lodhagroup.com/projects/x/floor-plans", webfacts.builder_words(doc))
+    assert not webfacts.official("https://www.lodhagroup.com/x", webfacts.builder_words(SYLVAN))   # as before identity
+
+
+def test_a_place_in_another_spelling_is_never_the_name_searched_for():
+    assert pages.family_name({"name": "Hinjewadi Phase 3 - Tower 15", "pune_place_name": "Hinjawadi"}) == "Hinjewadi Phase 3 - Tower 15"
+    assert pages.family_name({"name": "Pristine O2 World Part 3"}) == "Pristine O2 World"

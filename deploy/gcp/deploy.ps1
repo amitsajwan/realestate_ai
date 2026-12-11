@@ -112,6 +112,11 @@ if (-not $Build) {
     Step "Pointing the renderer (Cloud Run Job) at the images of $sha"
     Run "gcloud run jobs update renderer --project $Project --region asia-south1 --image asia-south1-docker.pkg.dev/$Project/avasetu/backend:$sha --quiet"
   } else { throw "Could not read the renderer job, so it was not moved to $sha. Fix this before trusting marketing runs." }
+  $enricher = try { gcloud run jobs describe enricher --project $Project --region asia-south1 --format "value(metadata.name)" 2>$null } catch { $null }
+  if ($enricher) {
+    Step "Pointing the enricher (Cloud Run Job) at the images of $sha"
+    Run "gcloud run jobs update enricher --project $Project --region asia-south1 --image asia-south1-docker.pkg.dev/$Project/avasetu/backend:$sha --quiet"
+  }
 }
 
 Step "Checking the public health address"

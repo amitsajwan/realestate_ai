@@ -185,7 +185,7 @@ it runs in parallel the way reels already do (`reels/render_job.py`):
 - **Queue**: `enrich_batch` (owned by areastats) {_id: regno, stage, priority, state, claimed_at, tries}; filled by the VM
   (hot first, then leads waiting, pages in search, the rest) and by a rules version bump.
 - **Job**: Cloud Run Job `enricher`, the backend image, `python -m app.worker --enrich-drain`, N tasks in parallel
-  (start with 8). Each task claims one project at a time (`find_one_and_update`), runs identity, then `enrich_one` for that
+  (ENRICH_PARALLEL, 6). Each task claims one project at a time (`find_one_and_update`), runs identity, then `enrich_one` for that
   project, writes, and takes the next; exits when the queue stays empty. Reaches Mongo and the uploads the way the renderer does.
 - **Limits stay shared**: the model spend is the same Mongo-metered budget (`areastats.budget`, daily caps in rupees); the
   Serper credit floor is checked before each search; MahaRERA reads keep their pause per task and at most 4 tasks read
@@ -209,8 +209,8 @@ project pages), so model spend should fall.
 | Step | What | Shippable alone |
 |---|---|---|
 | P0 | Measure: `python -m app.modules.areastats.identity --report` runs the vote over the stored number searches, no new searches, no model. Report: how many pages have a voted name different from ours, a builder's page we refused, facts backed by `area`/`other_project` pages | yes, read only |
-| P1 | `identity.py` in shadow: stored on records, used by nothing; Studio queue to look at it | yes |
-| P1b | Cloud Run `enricher` job and the `enrich_batch` queue; hot projects first | yes |
+| P1 | `identity.py` in each round (BUILT 2026-12-11, owner: "high priority"): stored as `identity` on the record; a confirmed or probable name becomes `market_name` (a hand override wins), a confirmed builder's page is read as the project's official page, its brand joins the builder words. Studio queue still to do | yes |
+| P1b | Cloud Run `enricher` job and the `enrich_batch` queue; hot projects first (BUILT 2026-12-11: `areastats/batch.py`, 6 workers, 6 h job limit; queue by hand with `python -m app.modules.areastats.batch --hot [N]` or `--regno PR...`; the VM's `enrich_dispatch` loop starts the job) | yes |
 | P2 | `sources.py`: readers take sources from it; hot projects read again; facts and pictures that only `area`/`other_project` pages backed are removed | yes |
 | P3 | Names on the page and in titles, gradually | yes |
 | P4 | MahaRERA position; pin from it or the builder's page | yes |

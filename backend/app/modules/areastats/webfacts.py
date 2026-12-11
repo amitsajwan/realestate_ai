@@ -523,12 +523,26 @@ def builder_words(doc: dict, results: Optional[List[dict]] = None) -> tuple:
     word alone never reached koltepatil.com or katemozzeassociates.com. With the project's Google results, also the brand their
     titles print (`title_brands`)."""
     b, promoter = brands.of(doc), doc.get("promoter") or ""
-    found = [builder_word(promoter), whole_name(promoter)]
+    found = [builder_word(promoter), whole_name(promoter), identity_brand(doc) or ""]
     if b:
         found += [builder_word(b.name), whole_name(b.name), *brands.SITES.get(b.slug, ())]
     if results:
         found += title_brands(results, project_names(doc))
     return tuple(dict.fromkeys(w for w in found if w))
+
+
+def identity_page(doc: dict) -> Optional[str]:
+    """The builder's page areastats.identity confirmed for the project (it prints the MahaRERA number), read first and as the
+    builder's own whatever the promoter company is called. The record's stored identity is read, not the module (which sits
+    above this one)."""
+    ident = doc.get("identity") or {}
+    page = ident.get("builder_page")
+    return page if ident.get("state") == "confirmed" and isinstance(page, str) and page.startswith("http") else None
+
+
+def identity_brand(doc: dict) -> Optional[str]:
+    ident = doc.get("identity") or {}
+    return ident.get("brand") if ident.get("state") in ("confirmed", "probable") else None
 
 
 def project_names(doc: dict) -> List[str]:
@@ -599,6 +613,9 @@ def sources_for(doc: dict, results: List[dict], name: str, limit: int = MAX_SOUR
     top projects 2026-10-22): those are read first, count as the builder's own and as the project's page (`pinned`)."""
     pinned = [{"url": u, "site": websearch.site(u), "official": True, "pinned": True} for u in doc.get("builder_pages") or []
               if isinstance(u, str) and u.startswith("http")]
+    settled = identity_page(doc)
+    if settled and websearch.site(settled) not in {p["site"] for p in pinned}:
+        pinned.append({"url": settled, "site": websearch.site(settled), "official": True, "pinned": True})
     seen = {p["site"] for p in pinned}
     own = builder_words(doc)
     rest = [r for r in pick_sources(results, name, builder_words(doc, results), limit=limit) if r["site"] not in seen]

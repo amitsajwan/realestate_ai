@@ -216,6 +216,9 @@ def all_reads(docs: List[dict], kept: Dict[str, List[dict]], now: datetime) -> L
     for doc in docs:
         if not _served(doc) or doc.get("cluster_primary") or not searchable(doc, now):
             continue
+        ident = doc.get("identity") or {}
+        if ident.get("state") in ("confirmed", "probable") and ident.get("name"):
+            continue   # areastats.identity settled the name (with the builder's page or an analyst's quoted answer): it writes it
         regno = str(doc.get("regno") or doc["_id"])
         if regno in kept:
             out.append((doc, read(doc, kept[regno])))

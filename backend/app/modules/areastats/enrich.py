@@ -74,7 +74,7 @@ from app.modules.newsroom.store import Store
 from app.platform import trace
 from app.core import paths
 
-from . import brands, budget, entry, hot, launches, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
+from . import brands, budget, entry, hot, identity, launches, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
 from .websearch import mentions as websearch_mentions
 from .service import _day
 
@@ -215,6 +215,10 @@ class Config:
     every: timedelta = timedelta(minutes=EVERY_MINUTES)
     read_every: timedelta = timedelta(minutes=READ_EVERY_MINUTES)
     wider_per_day: int = WIDER_PER_DAY
+    # the Cloud Run Job that enriches many projects at once (areastats.batch); off: the queue is left alone
+    batch_on: bool = True
+    batch_job: str = "projects/trader-502012/locations/asia-south1/jobs/enricher"
+    batch_parallel: int = 6
 
 
 def load() -> Config:
@@ -222,7 +226,10 @@ def load() -> Config:
     mins = int(os.environ.get("PROJECT_ENRICH_EVERY_MINUTES") or EVERY_MINUTES)
     read = int(os.environ.get("PROJECT_READ_EVERY_MINUTES") or READ_EVERY_MINUTES)
     return Config(enabled=on, every=timedelta(minutes=max(1, mins)), read_every=timedelta(minutes=max(1, read)),
-                  wider_per_day=int(os.environ.get("PROJECT_WIDER_PER_DAY") or WIDER_PER_DAY))
+                  wider_per_day=int(os.environ.get("PROJECT_WIDER_PER_DAY") or WIDER_PER_DAY),
+                  batch_on=(os.environ.get("ENRICH_BATCH") or "on").strip().lower() not in ("0", "off", "false", "no"),
+                  batch_job=os.environ.get("ENRICH_JOB") or Config.batch_job,
+                  batch_parallel=max(1, int(os.environ.get("ENRICH_PARALLEL") or Config.batch_parallel)))
 
 
 def _aware(d: datetime) -> datetime:
@@ -1372,6 +1379,11 @@ async def enrich_one(store: Store, doc: dict, llm, now: datetime, reread: bool =
         steps["web"], steps["profile"] = kept_steps.get("web") or {}, kept_steps.get("profile") or {}
         steps["prices"] = kept_steps.get("prices") or {}
     elif reading:
+        # who the project is, before any page is read for it (areastats.identity): the name, brand and builder's page found
+        # here are what the readers search under and trust (docs/plan/project-identity-pipeline.md)
+        found = await model_step("identity", lambda a: identity.gather(store, doc, a, now, fetch=fetch))
+        if found:
+            doc = {**doc, **found}
         web = await model_step("web", lambda a: webfacts.gather(store, doc, a, now, fetch=fetch))
         prof = await model_step("profile", lambda a: profile.gather(store, doc, a, now, fetch=fetch))
         await model_step("prices", lambda a: prices.gather(store, doc, a, now, fetch=fetch))

@@ -16,7 +16,7 @@ from statistics import median
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from app.core import brand, paths
+from app.core import brand, paths, pune_places
 from app.core.seo_hold import on_hold
 from app.core.config import settings
 from app.core.areas import BY_KEY
@@ -590,7 +590,15 @@ def family_name(doc: dict) -> str:
         last, short = short, _REGISTRATION_TAIL.sub("", short).strip()
     words = re.findall(r"[a-z0-9]+", short.lower())
     places = set(re.findall(r"[a-z0-9]+", f"pune {doc.get('pune_place_name') or ''} {doc.get('pune_place') or ''} {doc.get('locality') or ''}".lower()))
-    return short if len(words) >= 2 and not set(words) <= places else marketed
+    # "Hinjewadi Phase 3": a place in another spelling with a phase number is still a place, and a search for it finds the
+    # area's overview pages (Lodha Sylvan, 2026-12-11): the cut name must keep a word no place or part label has
+    own = [w for w in words if w not in places and w not in _PLACE_WORDS and w not in _PART_WORDS and not w.isdigit() and len(w) > 1]
+    return short if len(words) >= 2 and own else marketed
+
+
+_PLACE_WORDS = frozenset(w for p in pune_places.PLACES for al in (p.name, *p.aliases) for w in re.findall(r"[a-z0-9]+", al.lower()))
+_PART_WORDS = frozenset({"phase", "ph", "part", "tower", "towers", "wing", "block", "building", "bldg", "stage", "sector", "new",
+                         "project", "i", "ii", "iii", "iv", "v"})
 
 
 # words a registration's name carries that say nothing of which project it is ("Kharadi New Project - Tower 3", Lodha Camelot's

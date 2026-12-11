@@ -178,6 +178,18 @@ class FakeCollection:
             self.docs.append(d)
         return _UpdateResult(0)
 
+    async def find_one_and_update(self, flt, update, sort=None, return_document=False, projection=None, upsert=False):
+        """Like Motor's: the first match by `sort` (several keys, in order) is updated; the document as it was before, or after
+        with return_document=True; None when nothing matches."""
+        found = [d for d in self.docs if _match(d, flt or {})]
+        for field, direction in reversed(sort or []):
+            found.sort(key=lambda d: (d.get(field) is None, d.get(field)), reverse=direction < 0)
+        if not found:
+            return None
+        before = copy.deepcopy(found[0])
+        self._apply(found[0], update)
+        return copy.deepcopy(found[0]) if return_document else before
+
     async def replace_one(self, flt, doc, upsert=False):
         for i, d in enumerate(self.docs):
             if _match(d, flt):
