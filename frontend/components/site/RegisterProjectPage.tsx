@@ -17,6 +17,8 @@ import { jsonLdString } from '@/lib/marketing/seo'
 import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import type { RegisterProject } from '@/lib/site/register'
+import { DateStatusPill } from './CardStatus'
+import { dateStatus } from '@/lib/site/dateStatus'
 import type { FacetLink } from '@/lib/site/facets'
 import ProjectProfile from '@/components/site/ProjectProfile'
 import { distinctPhotos } from '@/components/site/ProfilePictures'
@@ -262,9 +264,18 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   // a filed date already behind us is said as a status, never as if it were still to come (Nirvana Lifecity showed "Mar 2026"
   // in December 2026), with MahaRERA and the day we read it as the source
   const due = possessionStatus(p)
+  // a page of one registration says the date's one status in the cards' words (lib/site/dateStatus, audit 2026-12-11); a page
+  // of several says its parts' dates instead, since its own record is one part's (CLAUDE.md rule 11)
+  const own = projectScope(p) ? null : mainRegistration(p)
+  // without the registration day MahaRERA's own extension cannot be told from a move, so no pill then; the record's own
+  // `extension_only` (backend) settles it when set
+  const ownDates = own && own.details?.registered_on
+    ? { now: own.completion_now, first: own.completion_at_registration, registeredOn: own.details.registered_on, ...(own.extension_only ? { monthsLater: 0 } : {}) }
+    : null
   if (possession.date || possession.from) {
     stats.push({ id: 'chip-possession', label: 'Possession', value: due ? due.value : possessionLabel(p),
-      sub: due ? due.sub : possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}` : 'completion filed with MahaRERA' })
+      sub: due ? due.sub : possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}`
+        : ownDates && dateStatus(ownDates) ? <DateStatusPill d={ownDates} note={false} className="mt-1" /> : 'completion filed with MahaRERA' })
   }
   const homes = homesOf(p)
   // `sales` comes from the backend already summed over the parts for a page of several registrations

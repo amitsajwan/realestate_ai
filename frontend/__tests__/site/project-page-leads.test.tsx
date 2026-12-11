@@ -110,6 +110,18 @@ describe('a project whose possession date has passed', () => {
     expect(screen.getByTestId('chip-possession')).toHaveTextContent('Jun 2027')
     expect(projectFaq(P).some((f) => /delayed/.test(f.q))).toBe(false)
   })
+
+  it('says the date status in the cards\' words, and never calls MahaRERA\'s extension a move', () => {
+    const details = { towers: null, max_floors: null, units_total: null, units_residential: null, units_other: null, booked_pct: null,
+      registered_on: '2024-01-10', completion_moved_months: null }
+    const { unmount } = render(<RegisterProjectPage p={{ ...P, completion_now: '2027-12-31', completion_at_registration: '2027-06-30', details }}
+      siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
+    expect(within(screen.getByTestId('chip-possession')).getByTestId('date-status')).toHaveTextContent('Moved from Jun 2027')
+    unmount()
+    render(<RegisterProjectPage p={{ ...P, completion_now: '2027-10-31', completion_at_registration: '2027-06-30', extension_only: true, details }}
+      siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
+    expect(within(screen.getByTestId('chip-possession')).getByTestId('date-status')).toHaveTextContent('Date not moved by builder')
+  })
 })
 
 describe('search titles from the templates', () => {
