@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import EsriPastPictures from '@/components/site/EsriPastPictures'
 import ProjectFromAbove from '@/components/site/ProjectFromAbove'
 import { esriPastFrom, metresAcross, pairUp, tileOf } from '@/lib/site/esriPast'
@@ -71,19 +71,51 @@ describe("Esri's sharp past pictures", () => {
     expect(pairUp([{ day: '2019-02-15' }], wakad)).toBeNull()                         // nothing within a year
   })
 
-  it('shows the pairs in the project section, newest first, dated, with the ring and the gap said', () => {
+  const ivara = (years: number[]) => {
     const DIR = '/uploads/from_above/p1'
     const frame = (year: number) => ({ year, day: `${year}-02-15`, src: `${DIR}/${year}.webp`, width: 600, height: 600 })
-    const view = fromRecord({ pin: PIN, story: 'The ground around the pin.', where: 'w', credit: 'c',
-      frames: [frame(2023), frame(2024), frame(2025)], seasons: [], video: null }, 'p1')!
-    render(<ProjectFromAbove view={view} shown="Godrej Ivara" siteUrl="https://avasetu.in" esriPast={esriPastFrom(raw)} />)
-    expect(screen.queryByTestId('esri-past')).toBeNull()
-    const rows = screen.getAllByTestId('esri-pair')
-    expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining('Jan–Mar 2025'), expect.stringContaining('Jan–Mar 2024'), expect.stringContaining('Jan–Mar 2023')])
-    expect(rows[0].textContent).toContain('Feb 2025 · sharp, 0.3 m')
-    expect(rows[2].textContent).toContain('Nov 2022 · sharp, 0.3 m')   // three months from Feb 2023: close enough not to say the gap
-    expect(screen.getAllByTestId('esri-pair-sharp')).toHaveLength(3)
-    expect(screen.getByTestId('esri-pairs').textContent).toMatch(/intellectual property of Esri.*\(imagery: Maxar, Vantor\)/)
+    return fromRecord({ pin: PIN, story: 'The ground around the pin.', where: 'w', credit: 'c', frames: years.map(frame),
+      seasons: [{ label: 'Oct-Dec 2025', day: '2025-10-01', line: 'Site sheds along the southern edge.' }], video: null }, 'p1')!
+  }
+
+  it('shows one picture box: the latest reading first, the newest year sharp by default with our 10 m picture inset', () => {
+    render(<ProjectFromAbove view={ivara([2023, 2024, 2025])} shown="Godrej Ivara" siteUrl="https://avasetu.in" esriPast={esriPastFrom(raw)} />)
+    const viewer = screen.getByTestId('from-above-viewer')
+    expect(screen.getByTestId('from-above-latest').compareDocumentPosition(viewer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('esri-past')).toBeNull()                         // not the long list of pictures
+    expect(screen.getByTestId('viewer-tab-sharp').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('viewer-sharp').textContent).toContain('Feb 2025')
+    expect(screen.getByRole('img', { name: 'Godrej Ivara from above, sharp satellite picture of Feb 2025' })).toBeTruthy()
+    expect(screen.getByTestId('viewer-inset').querySelector('img')!.getAttribute('src')).toBe('/uploads/from_above/p1/2025.webp')
+    expect(screen.getByTestId('viewer-said').textContent).toContain('Inset: our satellite picture of Jan–Mar 2025, 10 m a pixel')
+    expect(viewer.textContent).toMatch(/intellectual property of Esri.*\(imagery: Maxar, Vantor\)/)
+    expect(viewer.hasAttribute('data-dock-clear')).toBe(true)                     // the launching-soon card steps aside here
+  })
+
+  it('switches both pictures with the year chips and says when Esri took nothing near a year', () => {
+    render(<ProjectFromAbove view={ivara([2020, 2024, 2025])} shown="Godrej Ivara" siteUrl="https://avasetu.in" esriPast={esriPastFrom(raw)} />)
+    fireEvent.click(screen.getByTestId('viewer-year-2024'))
+    expect(screen.getByTestId('viewer-sharp').textContent).toContain('Jan 2024')
+    expect(screen.getByTestId('viewer-inset').querySelector('img')!.getAttribute('src')).toBe('/uploads/from_above/p1/2024.webp')
+    fireEvent.click(screen.getByTestId('viewer-year-2020'))
+    expect(screen.getByTestId('viewer-sharp').textContent).toContain('No sharp picture taken near Jan–Mar 2020')
+    fireEvent.click(screen.getByTestId('viewer-tab-ours'))
+    expect(screen.getByTestId('viewer-ours').className).toContain('max-w-xs')    // our 10 m picture never shown large
+    expect(screen.getByTestId('viewer-ours').querySelector('img')!.getAttribute('src')).toBe('/uploads/from_above/p1/2020.webp')
+  })
+
+  it('asks Google for nothing until the reader taps its tab', () => {
+    const before = process.env.NEXT_PUBLIC_MAPS_EMBED_KEY
+    process.env.NEXT_PUBLIC_MAPS_EMBED_KEY = 'test-key'
+    try {
+      render(<ProjectFromAbove view={ivara([2023, 2024, 2025])} shown="Godrej Ivara" siteUrl="https://avasetu.in" esriPast={esriPastFrom(raw)} />)
+      expect(screen.queryByTestId('viewer-google')).toBeNull()
+      expect(screen.queryByTestId('from-above-today')).toBeNull()
+      fireEvent.click(screen.getByTestId('viewer-tab-google'))
+      expect(screen.getByTestId('viewer-google').getAttribute('src')).toContain('maptype=satellite')
+      expect(screen.getByTestId('viewer-said').textContent).toContain('Google does not date its picture')
+    } finally {
+      process.env.NEXT_PUBLIC_MAPS_EMBED_KEY = before
+    }
   })
 })

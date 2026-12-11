@@ -68,6 +68,29 @@ describe('coming-soon corner card', () => {
     expect(screen.getByTestId('coming-soon-dock')).toBeInTheDocument()
   })
 
+  it('steps aside while the satellite pictures are on screen, and comes back after', () => {
+    let seen: (entries: Array<{ isIntersecting: boolean; target: Element }>) => void = () => {}
+    const before = (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver
+    ;(window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
+      constructor(cb: typeof seen) { seen = cb }
+      observe() {}
+      unobserve() {}   // Next's <Link> keeps the observer it was first given
+      disconnect() {}
+      takeRecords() { return [] }
+    }
+    try {
+      render(<><div data-dock-clear="" data-testid="viewer" /><ComingSoonDock items={ITEMS} /></>)
+      arrive()
+      expect(screen.getByTestId('coming-soon-dock')).toBeInTheDocument()
+      act(() => seen([{ isIntersecting: true, target: screen.getByTestId('viewer') }]))
+      expect(screen.queryByTestId('coming-soon-dock')).toBeNull()
+      act(() => seen([{ isIntersecting: false, target: screen.getByTestId('viewer') }]))
+      expect(screen.getByTestId('coming-soon-dock')).toBeInTheDocument()
+    } finally {
+      ;(window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver = before
+    }
+  })
+
   it('folds to a tab that stays for a day, and the tab opens it again', () => {
     const first = render(<ComingSoonDock items={ITEMS} />)
     arrive()

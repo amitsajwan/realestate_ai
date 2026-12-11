@@ -1,5 +1,5 @@
 import React from 'react'
-import EsriPairs from '@/components/site/EsriPairs'
+import FromAboveViewer from '@/components/site/FromAboveViewer'
 import EsriPastPictures from '@/components/site/EsriPastPictures'
 import EsriWaybackOnTap from '@/components/site/EsriWaybackOnTap'
 import { pairUp, type EsriPast } from '@/lib/site/esriPast'
@@ -72,7 +72,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
   const media = (
     <>
       {!openVideo && film}
-      <ol className="mt-3 grid list-none grid-cols-3 gap-2 p-0 sm:grid-cols-6">
+      {!pairs && <ol className="mt-3 grid list-none grid-cols-3 gap-2 p-0 sm:grid-cols-6">
         {view.frames.map((f) => (
           <li key={f.year}>
             <figure className="m-0">
@@ -83,44 +83,63 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
             </figure>
           </li>
         ))}
-      </ol>
+      </ol>}
     </>
+  )
+  const latestCard = latest && (
+    <div className="mt-3 rounded-lg border border-slate-200 p-3" data-testid="from-above-latest">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+        Latest reading from space, {latest.label.replace('-', '–')}{view.updated ? ` (looked ${shortMonth(view.updated)})` : ''}
+      </p>
+      <p className="mt-1 text-sm font-medium text-slate-900">{latest.line}</p>
+      {dates.length > 0 && <p className="mt-1 text-xs text-slate-600" data-testid="from-above-dates">{dates.join(' · ')}</p>}
+    </div>
+  )
+  const before = newest.length > 0 && (
+    <div className="mt-2" data-testid="from-above-seasons">
+      <h3 className="text-base font-semibold text-slate-900">The seasons before</h3>
+      <ol className="mt-1 list-none p-0">{newest.map(line)}</ol>
+    </div>
   )
   return (
     <section id="from-above" aria-labelledby="from-above-title" data-testid="from-above" className="scroll-mt-20">
       <h2 id="from-above-title" className="text-xl font-bold text-slate-900">{shown} from above, today</h2>
-      {key && (
-        <figure className="m-0 mt-3" data-testid="from-above-today">
-          <iframe title={`${shown} today, Google satellite view`} src={satelliteSrc(key, view.pin.lat, view.pin.lon, 17)}
-            loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen
-            className="aspect-[4/3] w-full rounded-lg border border-slate-200 sm:aspect-[16/9]" />
-          <figcaption className="mt-1 text-xs text-slate-600">
-            Google satellite, centred on the project&apos;s map pin. Zoom in to see the site. Google does not date its picture,
-            and it can be a year or more old: the latest reading below is from this season.
-          </figcaption>
-        </figure>
-      )}
-      {/* Esri's sharp pictures of the last few years, picked for the reader; Esri's own viewer only until they are looked up */}
-      {/* each year's Sentinel picture beside the sharp one nearest its date when Esri has any near our years (owner 2026-12-11) */}
-      {pairs && esriPast ? <EsriPairs pairs={pairs} past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} />
-        : esriPast ? <EsriPastPictures past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} centredOn="the project's map pin" ringM={100} />
-        : <EsriWaybackOnTap lat={view.pin.lat} lon={view.pin.lon} label={shown} />}
-      {latest && (
-        <div className="mt-3 rounded-lg border border-slate-200 p-3" data-testid="from-above-latest">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-            Latest reading from space, {latest.label.replace('-', '–')}{view.updated ? ` (looked ${shortMonth(view.updated)})` : ''}
-          </p>
-          <p className="mt-1 text-sm font-medium text-slate-900">{latest.line}</p>
-          {dates.length > 0 && <p className="mt-1 text-xs text-slate-600" data-testid="from-above-dates">{dates.join(' · ')}</p>}
-        </div>
-      )}
-      {openVideo && film}
-      <p className="mt-3 text-sm text-slate-700">{view.story}</p>
-      {newest.length > 0 && (
-        <div className="mt-2" data-testid="from-above-seasons">
-          <h3 className="text-base font-semibold text-slate-900">The seasons before</h3>
-          <ol className="mt-1 list-none p-0">{newest.map(line)}</ol>
-        </div>
+      {pairs && esriPast ? (
+        // a sharp picture near our years: the latest reading first, then one picture box (Sharp, Google live, our 10 m) with
+        // year chips, then the video beside the season lines (owner 2026-12-11: "make satellite full block look good")
+        <>
+          {latestCard}
+          <FromAboveViewer pairs={pairs} past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown}
+            googleSrc={key ? satelliteSrc(key, view.pin.lat, view.pin.lon, 17) : null} />
+          <div className={openVideo ? 'mt-2 grid gap-x-6 lg:grid-cols-[320px_1fr] lg:items-start' : 'mt-2'}>
+            {openVideo && film}
+            <div>
+              <p className="mt-3 text-sm text-slate-700">{view.story}</p>
+              {before}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {key && (
+            <figure className="m-0 mt-3" data-testid="from-above-today">
+              <iframe title={`${shown} today, Google satellite view`} src={satelliteSrc(key, view.pin.lat, view.pin.lon, 17)}
+                loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen
+                className="aspect-[4/3] w-full rounded-lg border border-slate-200 sm:aspect-[16/9]" />
+              <figcaption className="mt-1 text-xs text-slate-600">
+                Google satellite, centred on the project&apos;s map pin. Zoom in to see the site. Google does not date its picture,
+                and it can be a year or more old: the latest reading below is from this season.
+              </figcaption>
+            </figure>
+          )}
+          {/* Esri's sharp pictures of the last few years, picked for the reader; Esri's own viewer only until they are looked up */}
+          {esriPast ? <EsriPastPictures past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} centredOn="the project's map pin" ringM={100} />
+            : <EsriWaybackOnTap lat={view.pin.lat} lon={view.pin.lon} label={shown} />}
+          {latestCard}
+          {openVideo && film}
+          <p className="mt-3 text-sm text-slate-700">{view.story}</p>
+          {before}
+        </>
       )}
       <FromAboveProof media={media} summary={
         <>

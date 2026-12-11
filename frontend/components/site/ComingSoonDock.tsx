@@ -46,6 +46,7 @@ export default function ComingSoonDock({ items, bottomBar = false }: { items: Up
   const [at, setAt] = useState(0)
   const [paused, setPaused] = useState(false)
   const [typing, setTyping] = useState(false)
+  const [covering, setCovering] = useState(false)
   const still = useRef(false)
   const touched = useRef(false)
 
@@ -88,7 +89,21 @@ export default function ComingSoonDock({ items, bottomBar = false }: { items: Up
     return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off) }
   }, [])
 
-  if (!items.length || !shown || typing) return null
+  // it steps aside while a picture the reader is looking at is on screen (the satellite viewer, data-dock-clear): on a phone
+  // it sat over Godrej Ivara's sharp pictures (2026-12-11)
+  useEffect(() => {
+    const clear = Array.from(document.querySelectorAll('[data-dock-clear]'))
+    if (!clear.length || typeof IntersectionObserver === 'undefined') return
+    const seen = new Set<Element>()
+    const watch = new IntersectionObserver((entries) => {
+      for (const e of entries) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target) }
+      setCovering(seen.size > 0)
+    })
+    clear.forEach((el) => watch.observe(el))
+    return () => watch.disconnect()
+  }, [shown])
+
+  if (!items.length || !shown || typing || covering) return null
   const place = 'fixed left-3 z-30 sm:left-4 ' + (bottomBar ? 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:bottom-6' : 'bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:bottom-6')
 
   if (folded) {

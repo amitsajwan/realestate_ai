@@ -331,10 +331,14 @@ sharp picture into ours was refused: Esri's captures come about once a year and 
 2026 frame would show another year's ground. Sample sheets (Godrej Ivara, VJ IndiLife Wakad, Gera's Avive) were approved:
 "looks better".
 
-- **On the project section** (`EsriPairs`, `lib/site/esriPast.pairUp`): each yearly Sentinel picture beside Esri's sharp
-  picture nearest its date, same square and 100 m ring, both dated, newest first. Each sharp picture is used once, the
-  closest pairs first, and only within 12 months; a year with none says "No sharp picture taken near this date". A gap over
-  3 months is said. Without any pair, the plain sharp pictures show as before.
+- **On the project section, one picture box** (`FromAboveViewer`, pairs from `lib/site/esriPast.pairUp`; owner 2026-12-11:
+  "make satellite full block look good ... you decide best for users"): the latest reading first, then tabs **Sharp**
+  (default: Esri's picture nearest the chosen year, dated, ring, with our 10 m picture of that year small in the corner),
+  **Google live** (the embed made on the first tap) and **Satellite 10 m** (ours, at most 320 px wide), with year chips
+  switching both pictures. Then the video beside the season lines on a laptop. The section went from about 2.8 screens to
+  about 1.2. Each sharp picture is used once, closest pairs first, within 12 months; a year with none says so. Without any
+  pair, the section is as before (Google first, then the plain sharp pictures).
+- The launching-soon corner card steps aside while the picture box is on screen (`data-dock-clear`).
 - The sharp pictures are still drawn from Esri's tiles in the reader's browser; nothing is stored or blended.
 - Seen on the samples: Gemini's "white structure or shed along the southern ring edge" (Ivara, Jan-Mar 2026) is the site
   sheds in Esri's Apr 2026 picture; and Wakad's ring sits on the highway, so a wrong pin now shows at a glance.
