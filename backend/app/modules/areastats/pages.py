@@ -105,6 +105,24 @@ def address_slug(doc: dict) -> str:
 
 
 RENAME_MARK = "project_renames"
+NAME_HOLD_DAYS = 7   # a name read from the web holds this long before the address follows it
+
+
+def name_held(doc: dict, name: str, now: datetime) -> bool:
+    """Whether the address may follow `name`: the owner's own name at once; a name read from the web once it has stood
+    NAME_HOLD_DAYS. A page with no record yet (pages before the hold) is taken as having held its current name."""
+    if (doc.get("marketed_name_override") or "").strip():
+        return True
+    seen = doc.get("address_name_seen")
+    if seen is None:
+        return True
+    if seen.get("name") != name:
+        return False
+    since = seen.get("since")
+    if since is None:
+        return True
+    since = since if since.tzinfo else since.replace(tzinfo=timezone.utc)   # Mongo hands back naive UTC
+    return now - since >= timedelta(days=NAME_HOLD_DAYS)
 
 
 async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = None, docs: Optional[List[dict]] = None) -> dict:
@@ -114,7 +132,9 @@ async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = N
     Only a project's own page (a group's primary or a page standing alone). A page moves again only when its address name has
     changed since the move (`address_name_used` is the name the move used), so a corrected name fixes an address that came from a wrong
     one; pages moved before that was recorded are taken as moved by their current name. Never onto an address another page has or
-    had, or an agent catalog page's; a page's own old address is free to go back to (the owner reverting a name). Returns {renamed, left, day}."""
+    had, or an agent catalog page's; a page's own old address is free to go back to (the owner reverting a name). A name read from
+the web must hold NAME_HOLD_DAYS before the address follows it (`address_name_seen` = {name, since}), so a market name that
+changes from day to day never moves a page back and forth; the owner's own name moves it at the next pass. Returns {renamed, left, day}."""
     cap = settings.project_renames_per_day if limit is None else limit
     day = now.date().isoformat()
     mark = await store.get_mark(RENAME_MARK)
@@ -141,6 +161,14 @@ async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = N
         name = address_name(d)
         if name is None:   # no selling name: the address stays (a wrong area is the place check's to fix)
             continue
+        seen = d.get("address_name_seen")
+        if not name_held(d, name, now):
+            if seen.get("name") != name:   # a new name: its hold starts now
+                await store.projects.update_one({"_id": d["_id"]}, {"$set": {"address_name_seen": {"name": name, "since": now}}})
+            continue
+        if seen is None or (seen.get("name") != name and not seen.get("since")):
+            # first look, or the owner's name over a recorded one: remembered as held, so the next web change starts a hold
+            await store.projects.update_one({"_id": d["_id"]}, {"$set": {"address_name_seen": {"name": name, "since": None}}})
         if d.get("address_from"):
             if d.get("address_name_used") is None:   # moved before the name was recorded: its current name is the one it moved by
                 await store.projects.update_one({"_id": d["_id"]}, {"$set": {"address_name_used": name}})
@@ -164,7 +192,8 @@ async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = N
         if old not in olds:
             olds.append(old)
         await store.projects.update_one({"_id": d["_id"]}, {"$set": {"page_slug": new, "address_from": old, "address_at": now,
-                                                                     "address_name_used": name, "old_slugs": olds}})
+                                                                     "address_name_used": name, "old_slugs": olds,
+                                                                     "address_name_seen": {"name": name, "since": None}}})
         holders.setdefault(new, set()).add(d["_id"])
         renamed += 1
         log.info("project address: %s now at /projects/%s (was %s)", d.get("name"), new, old)

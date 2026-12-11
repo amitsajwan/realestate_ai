@@ -211,8 +211,9 @@ from Studio accepts and a hand check of 30 to 40 strong-class projects. Open:
   their own date or nightly, so a rename reaches their link text up to about 24 h late. Fix: when a page's shown name
   changes, the rebuild loop also queues its place list, builder page and neighbours; and check that `revalidatePath`
   drops the `KEEP_S` fetch data, else tag those fetches.
-- A `market_name` that changes from day to day now moves an address each time (capped at 25 a day). If renames repeat,
-  move an address only for a name held for a week.
+- DONE: a name read from the web must hold 7 days (`pages.NAME_HOLD_DAYS`) before the address follows it, so a market name
+  changing from day to day never moves a page back and forth; the owner's own name moves it at the next pass. The 25-a-day
+  cap stays: it limits how many pages a wrong rename can reach, and Google sees a trickle of redirects.
 
 ## Continuous improvement (package G)
 

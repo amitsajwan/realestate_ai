@@ -112,8 +112,9 @@ async def test_a_page_moved_before_the_name_was_recorded_is_not_moved_but_rememb
     assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 0
     p = await store.project("P1")
     assert (p["page_slug"], p["address_name_used"]) == ("sky-one-elsewhere", "Sky One")
-    await store.set_project("P1", market_name="Sky Vista")   # a name changed after that is a correction
-    assert (await pages.rename_addresses(store, NOW + timedelta(days=1), limit=5))["renamed"] == 1
+    await store.set_project("P1", market_name="Sky Vista")   # a name changed after that is a correction, once it holds
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=1), limit=5))["renamed"] == 0
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=1 + pages.NAME_HOLD_DAYS), limit=5))["renamed"] == 1
 
 
 async def test_reverting_a_name_returns_the_page_to_its_own_old_address_and_the_one_it_leaves_becomes_old():
@@ -132,4 +133,35 @@ async def test_another_pages_old_address_is_still_refused_when_a_name_is_correct
                                                        "old_slugs": ["sky-one-building-a-upper-kharadi"]}),
         ("P2", "Other", "upper_kharadi", {**FULL, "page_slug": "other-upper-kharadi", "old_slugs": ["sky-one-upper-kharadi"]}))
     assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 0
+    assert (await store.project("P1"))["page_slug"] == "sky-vista-upper-kharadi"
+
+
+async def test_a_web_name_moves_the_address_only_after_it_has_held_a_week():
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi", MOVED))
+    assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 0   # first look: remembered as held
+    await store.set_project("P1", market_name="Sky Vista")
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=1), limit=5))["renamed"] == 0
+    assert (await store.project("P1"))["address_name_seen"]["name"] == "Sky Vista"
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=8), limit=5))["renamed"] == 1
+    assert (await store.project("P1"))["page_slug"] == "sky-vista-upper-kharadi"
+
+
+async def test_a_web_name_that_flips_back_within_the_week_never_moves_the_page():
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi", MOVED))
+    await pages.rename_addresses(store, NOW, limit=5)
+    await store.set_project("P1", market_name="Sky Vista")
+    await pages.rename_addresses(store, NOW + timedelta(days=1), limit=5)
+    await store.set_project("P1", market_name="Sky One")   # back again: its hold starts over
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=3), limit=5))["renamed"] == 0
+    await store.set_project("P1", market_name="Sky Vista")
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=9), limit=5))["renamed"] == 0   # Sky Vista only since day 9
+    p = await store.project("P1")
+    assert p["page_slug"] == MOVED["page_slug"] and p["address_name_seen"]["since"] is not None
+
+
+async def test_the_owners_name_moves_the_address_at_the_next_pass_without_a_hold():
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi", MOVED))
+    await pages.rename_addresses(store, NOW, limit=5)
+    await store.set_project("P1", marketed_name_override="Sky Vista")
+    assert (await pages.rename_addresses(store, NOW + timedelta(hours=1), limit=5))["renamed"] == 1
     assert (await store.project("P1"))["page_slug"] == "sky-vista-upper-kharadi"
