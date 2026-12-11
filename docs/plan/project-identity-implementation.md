@@ -53,6 +53,7 @@ Production numbers on 2026-12-11:
 | Queue `enrich_batch` and Cloud Run Job `enricher` (6 workers, 6 h limit), started by the VM loop `enrich_dispatch` | LIVE | `areastats/batch.py`, `platform/cloudrun.py`, `worker.py` |
 | Queue by hand | LIVE | `python -m app.modules.areastats.batch --hot [N]` or `--regno PR...` |
 | Page rebuilt as each record changes | LIVE (existing) | `seo.rebuild` |
+| A round that changes what the page shows marks it (`shown_changed_at`), so the rebuild remakes it within minutes | BUILT 1d959423, deploying 2026-12-11 | `enrich.enrich_one` wraps `enrich._round`; `pages.shown_key` fingerprints the page before and after |
 
 The name vote was revised on 2026-12-11 after its first production report gave names like "Sparkle Neoworld FAQs". It still
 cuts a name at a place word inside it ("Shanti Anand" becomes "Sankalp Shanti"); package A fixes that.
@@ -208,7 +209,9 @@ up. Package G adds four parts to the same loop and queue, with no new loop or co
    | An owner decision in Studio (name, pinned source, disputed fact) | package E | that project, at once |
    | A renamed page's 7-day impressions fall by half | the Search Console job | that project, for a look in Studio |
 
-3. **Did the round help.** Each round stores `round: {gaps_before, gaps_after, rules}`. A weekly report counts pages
+3. **Did the round help.** Each round stores `round: {gaps_before, gaps_after, rules}`. Gaps are worked out inside
+   `enrich._round`, where new round logic goes; `enrich_one` stays the thin wrapper that compares the page before and
+   after (`shown_key`), and `round` sits beside its `shown_changed_at`. A weekly report counts pages
    better, worse and unchanged, by rules version. A rules change that leaves more pages worse than better is switched off
    with its switch and looked at before it runs again.
 4. **Stop spending where nothing changes.** An `unknown` identity with no new search results waits 30 days, not every
