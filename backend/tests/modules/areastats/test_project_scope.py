@@ -109,6 +109,20 @@ async def test_the_knowledge_index_the_chat_answers_from_says_the_whole_project(
     assert "0 of 745 homes" in first["text"] and "7 MahaRERA registrations" in first["text"] and "168" not in first["text"]
 
 
+async def test_a_project_whose_first_part_finished_long_ago_is_not_listed_as_finished_while_later_parts_are_being_built():
+    # Majestique Towers East (2026-12-11): the page's record is Phase 1, filed for Dec 2022; Phases 3 to 7 run to Apr 2029, and the
+    # place page listed the whole project under "Finished more than a year ago" with "possession Dec 2022"
+    docs = vanaya()
+    docs[0] = {**docs[0], "completion_now": "2022-12-31", "completion_at_registration": "2022-12-31"}
+    db = await _db(docs + [ALONE])
+    card = {r["slug"]: r for r in await pages.listing(db, area="kharadi")}["venkatesh-vanaya-pr1261012601206"]
+    assert card["active"] is True
+    assert (card["completion_now"], card["possession_to"]) == ("2022-12-31", "2033-01-31")
+    gone = [{**d, "completion_now": "2022-12-31"} for d in vanaya()]                    # every part finished long ago
+    db = await _db(gone)
+    assert {r["slug"]: r for r in await pages.listing(db, area="kharadi")}["venkatesh-vanaya-pr1261012601206"]["active"] is False
+
+
 def test_a_top_list_card_counts_the_whole_project():
     docs = vanaya()
     row = facets._row(docs[0], "why", 1, NOW, docs)

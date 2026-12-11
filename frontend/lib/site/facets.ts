@@ -9,6 +9,8 @@ import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
 import { placePath, siteAddress } from './paths'
+import { extensionMonths, monthsLater } from './check'
+import { monthYear } from './register'
 
 export type Intent = 'new-launches' | 'top' | 'ready-to-move' | 'all'
 
@@ -183,6 +185,23 @@ const bare = (s: string) => s.replace(COMPANY_TAIL, '').replace(/[^a-z0-9]+/gi, 
 
 /** Who to name as the builder on a card: the brand buyers search, and the company MahaRERA files it under when that is a
  *  different name ("Godrej Properties", filed by "Oxford Realty LLP"). Both null when MahaRERA names no promoter. */
+/** What a list card says under its filed possession date when that date differs from the one filed at registration, by the
+ *  rule the row's reason sentence and the project page use (check.monthsLater, net of MahaRERA's 2026 extension). A card that
+ *  said "moved from Dec 2030" under a reason saying "completion date not moved by the builder" read as a contradiction
+ *  (Majestique Tower East Phase-8, 2026-12-11): the 4 months were MahaRERA's, so the card says so. `moved` is true only when the
+ *  builder moved it later (the card's warning colour). null when the dates are the same month or either is unknown. */
+export function dateMove(r: Pick<FacetRow, 'completion_now' | 'completion_at_registration' | 'registered_on'>): { text: string; moved: boolean } | null {
+  const now = r.completion_now, first = r.completion_at_registration
+  if (!now || !first || monthYear(now) === monthYear(first)) return null
+  const later = monthsLater(now, first, r.registered_on)
+  if (later == null) return null
+  if (later > 0) return { text: `moved from ${monthYear(first)}`, moved: true }
+  if (now > first && extensionMonths(now, r.registered_on)) {
+    return { text: `${monthYear(first)} at registration; MahaRERA's 2026 extension, not moved by the builder`, moved: false }
+  }
+  return { text: `${monthYear(first)} at registration`, moved: false }
+}
+
 export function builderLine(r: Pick<FacetRow, 'builder_name' | 'promoter'>): { name: string | null; filedBy: string | null } {
   const name = r.builder_name || r.promoter || null
   const filedBy = name && r.promoter && bare(r.promoter) !== bare(name) && !bare(r.promoter).startsWith(bare(name)) ? r.promoter : null

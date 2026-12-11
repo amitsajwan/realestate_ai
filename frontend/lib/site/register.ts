@@ -743,10 +743,17 @@ export function otherNames(p: { name: string; marketed_name?: string | null; ali
   return out
 }
 
-/** The one-line summary under a project link: "by {builder} · possession {Mon YYYY} · {booked}/{total} booked". */
-export function projectSummary(r: { promoter?: string | null; completion_now?: string | null; units_total?: number | null; units_booked?: number | null }): string {
-  return [r.promoter ? `by ${readableName(r.promoter)}` : null, r.completion_now ? `possession ${monthYear(r.completion_now)}` : null,
-    r.units_total ? (r.units_booked != null ? `${r.units_booked}/${r.units_total} booked` : `${r.units_total} homes`) : null].filter(Boolean).join(' · ')
+/** The one-line summary under a project link: "by {builder} · possession {Mon YYYY} · {booked}/{total} booked". A project in
+ *  several registrations says its whole span ("Dec 2022 to Apr 2029", cardPossession), never its first part's date alone. A count
+ *  of 0 says "no bookings reported": MahaRERA's figure is what the builder filed, and "0/616 booked" beside an old date read as a
+ *  stale record (Majestique Towers East, 2026-12-11). */
+export function projectSummary(r: { promoter?: string | null; completion_now?: string | null; possession_to?: string | null; units_total?: number | null; units_booked?: number | null }): string {
+  const homes = !r.units_total ? null
+    : r.units_booked == null ? `${r.units_total} homes`
+    : r.units_booked === 0 ? `${r.units_total} homes, no bookings reported`
+    : `${r.units_booked}/${r.units_total} booked`
+  return [r.promoter ? `by ${readableName(r.promoter)}` : null, r.completion_now ? `possession ${cardPossession(r)}` : null, homes]
+    .filter(Boolean).join(' · ')
 }
 
 /** The area name a project page shows: our locality, else the Pune place it is filed under. */

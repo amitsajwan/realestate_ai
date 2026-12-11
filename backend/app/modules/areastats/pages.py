@@ -193,6 +193,15 @@ def is_old(doc: dict, today: Optional[date] = None) -> bool:
     return bool(day) and day < ((today or date.today()) - timedelta(days=OLD_AFTER_DAYS)).isoformat()
 
 
+def project_old(doc: dict, scope: Optional[dict], today: Optional[date] = None) -> bool:
+    """is_old for what a page stands for: a page for several registrations is finished only when its LAST part's filed date is
+    that old. Its own record is one part: Majestique Towers East's is Phase 1 (Dec 2022) while Phases 3 to 7 run to Apr 2029,
+    and the place page listed the whole project as "finished more than a year ago" (2026-12-11)."""
+    if scope and scope.get("completion_last"):
+        return is_old({"completion_now": scope["completion_last"]}, today)
+    return is_old(doc, today)
+
+
 def recency(doc: dict) -> int:
     """Day number of the newest date we hold for the project (registered on, or last modified on MahaRERA); 0 when none."""
     days = [d for d in (_day(doc.get("registered_on")), _day(doc.get("last_modified"))) if d]
@@ -1629,22 +1638,25 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
                 # the card's picture: the first one a page may show (never one copied from another site), as the area map's
                 "photo": "/uploads/" + photo["path"] if photo else None}
 
-    return [{**finder(d), "slug": d["page_slug"], "path": paths.project_path(d), "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
+    def item(d: dict) -> dict:
+        scope = project_scope(d, every, ix) if d.get("cluster_id") else None
+        return {**finder(d), "slug": d["page_slug"], "path": paths.project_path(d), "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
              "search_name": d.get("search_name") or None,
              "market_name": d.get("market_name") or None,
              "branded_name": branded_name(d),
              "area": d.get("locality"), "units_total": _count(d.get("units_total")), "units_booked": booked(d),
              "place": d.get("pune_place"), "place_name": d.get("pune_place_name"),
              "promoter": d.get("promoter") or None, "completion_now": _day(d.get("completion_now")),
-             "checked": checked_count(d), "checks_total": len(CHECK_LABELS), "active": not is_old(d),
+             "checked": checked_count(d), "checks_total": len(CHECK_LABELS), "active": not project_old(d, scope),
              "listed_or_updated": _day(d.get("last_modified")), "stage": stage(d), "sold_out": sold_out(d),
              "price_from": price_from(d, now, floors=floors),   # the lowest asked price we publish (areastats.prices), else None
              "page_updated": cluster_updated(d, every, stamps),   # our own last change (the sitemap's lastmod; a primary: its newest tower), never MahaRERA's dates
              # `only_indexable` keeps every listable page for the area lists; this flag is the stricter one search sees
              "indexable": searchable(d),
              # last, so it wins: a card whose page stands for several registrations says the whole project (card_counts)
-             **(card_counts(d, project_scope(d, every, ix)) if d.get("cluster_id") and project_scope(d, every, ix) else {})}
-            for d in docs[:limit]]
+             **(card_counts(d, scope) if scope else {})}
+
+    return [item(d) for d in docs[:limit]]
 
 
 # ---- search by the names buyers type -------------------------------------------------------------------------------------
