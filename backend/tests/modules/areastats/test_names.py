@@ -106,3 +106,16 @@ def test_accepting_and_undoing_mark_the_page_changed_so_it_is_remade_within_minu
     run(names.undo_name(db, "PR1260002502408", "owner", later))
     doc = run(db.get_collection("projects").find_one({"_id": "PR1260002502408"}))
     assert doc["shown_changed_at"] == later and "marketed_name_override" not in doc
+
+
+@pytest.mark.parametrize("given,kept", [
+    ("Shedge Skylines in Mahalunge, Pune", "Shedge Skylines"),
+    ("Unique Prestigia Lohegaon", "Unique Prestigia"),
+    ("Raghukul Vrundavan Nanded", "Raghukul Vrundavan"),
+    ("Sky Wagholi", "Sky Wagholi"),                    # two words must stay
+    ("Godrej Park Springs", "Godrej Park Springs"),    # not a place name
+    ("Vyana at The Reserve", "Vyana at The Reserve"),  # "The Reserve" is no Pune place
+])
+def test_an_accepted_name_loses_a_place_at_its_end_because_the_title_adds_the_right_one(given, kept):
+    db = seed(proj("PM1260002601779", "SKYLINES", "Shedge Skylines"))
+    assert run(names.accept_name(db, "PM1260002601779", given, "owner", NOW))["name"] == kept

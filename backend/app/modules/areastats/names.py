@@ -3,10 +3,13 @@ Tower 15") while buyers' sites sell the project under another ("Lodha Sylvan").
 
 Identity (identity.py) reads that name from the web and stores it on the record as `identity`; it never replaces a name the owner
 chose. This module is the owner's side: list what differs, accept a name (it becomes `marketed_name_override`, which every page
-name already honours), skip a row, or undo an accepted name. Accepting also leaves an answer row in `identity_answers` (owned here)
+name honours first), skip a row, or undo an accepted name. Accepting also leaves an answer row in `identity_answers` (owned here)
 so a later identity round has the owner's word. Reads only; writes only the few fields named in each function."""
+import re
 from datetime import datetime
 from typing import List, Optional
+
+from app.core import pune_places
 
 from .identity import own_words
 from .pages import in_register, names as page_names
@@ -58,8 +61,28 @@ async def accepted(db, limit: int = 30) -> List[dict]:
     return [{**_row(d), "name": d["marketed_name_override"], "at": d.get("name_override_at")} for d in docs[:limit]]
 
 
+PLACES = frozenset(al.lower() for p in pune_places.PLACES for al in (p.name, *p.aliases))
+
+
+def no_place(name: str) -> str:
+    """The name without a place at its end ("Shedge Skylines in Mahalunge, Pune", "Unique Prestigia Lohegaon"): the page's
+    title and heading add the right place, so one inside the name repeats it or names another. Only a whole Pune place name
+    (pune_places) comes off, and only when two words of the name stay."""
+    out = name
+    m = re.search(r",?\s+(?:in|at|near)\s+([^,]+?)(?:,?\s*pune)?\s*$", out, re.I)
+    if m and m.group(1).strip().lower() in PLACES:
+        out = out[:m.start()]
+    out = re.sub(r",?\s*pune\s*$", "", out, flags=re.I) if len(out.split()) > 2 else out
+    words = out.split()
+    for n in (2, 1):
+        if len(words) - n >= 2 and " ".join(words[-n:]).lower() in PLACES:
+            words = words[:-n]
+            break
+    return " ".join(words).strip(" ,-") or name
+
+
 def clean(name: str) -> str:
-    out = " ".join((name or "").split())
+    out = no_place(" ".join((name or "").split()))
     if not out:
         raise ValueError("The name is empty")
     if len(out) > MAX_NAME:
