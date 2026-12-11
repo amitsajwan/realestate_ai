@@ -195,6 +195,8 @@ export function insightsFixture(path: string, body?: unknown): unknown {
   if (p === 'rankings/split') return { decision: (body as { decision?: string })?.decision ?? 'same' }
   if (p === 'hot') return HOT
   if (p === 'answers') return ANSWERS
+  if (p === 'names') return { items: [], accepted: [] }
+  if (p.startsWith('names/')) return { ok: true }
   if (p.startsWith('hot/')) return { queued: true }
   if (p === 'found') return FOUND
   if (p === 'system') return SYSTEM
