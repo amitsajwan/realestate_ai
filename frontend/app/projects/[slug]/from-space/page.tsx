@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import FromAboveVideo from '@/components/site/FromAboveVideo'
+import ThenNowSlider from '@/components/site/ThenNowSlider'
 import { mapsEmbedKey, satelliteSrc } from '@/components/site/mapsEmbed'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
@@ -76,6 +77,8 @@ export default async function FromSpaceWatchPage({ params }: Props) {
         <FromAboveVideo src={video.src} poster={video.poster} width={video.width} height={video.height}
           label={`${name} site from space, ${videoPace(video).by}, ${shortMonth(video.from)} to ${shortMonth(video.to)}`} />
         <p className="text-base leading-relaxed text-slate-800">{view.story}</p>
+        {/* the first and newest year side by side, wiped with a slider (audit 2026-12-11) */}
+        {view.frames.length >= 2 && <ThenNowSlider then={view.frames[0]} now={view.frames[view.frames.length - 1]} name={name} />}
         {/* the video ends on the newest Sentinel pass; Google's sharper view of today follows it (shown, never stored) */}
         {key && (
           <figure className="m-0" data-testid="watch-today">
