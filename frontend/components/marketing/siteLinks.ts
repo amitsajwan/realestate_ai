@@ -46,6 +46,8 @@ export function siteLinks() {
   // stamp duty and registration (app/stamp-duty-pune): a guide buyers search for, linked from every page's footer
   const stampDuty: SiteLink = { href: STAMP_DUTY_PATH, label: 'Stamp duty in Pune' }
   const insights: SiteLink = { href: '/insights', label: 'Insights' }
+  // the satellite timelines, a feature no portal has, get their own place in the header (audit 2026-12-11)
+  const fromSpace: SiteLink = { href: '/projects/from-space', label: 'From space' }
   // what Avasetu is and how the lists are ranked (app/about): in the footer and the phone menu, where people look for it
   const about: SiteLink = { href: '/about', label: 'About us' }
   // who answers and how to reach them (app/contact, lib/site/team)
@@ -58,12 +60,12 @@ export function siteLinks() {
   return {
     forAgents, about, contact, news, posts, areas, projects, homePlan, builders, check, insights, invite, signIn, need, instagram: ig, facebook: fb,
     /** Header, wide screens, by audience (the buyer or invite button sits next to these; 'For agents' is always there). */
-    headerWide: { buyer: [projects, homePlan, builders, areas, news, forAgents], agent: [projects, forAgents, areas] } as Record<Audience, SiteLink[]>,
+    headerWide: { buyer: [projects, homePlan, builders, areas, fromSpace, forAgents], agent: [projects, forAgents, areas] } as Record<Audience, SiteLink[]>,
     /** Header menu on phones: everything. */
     // no Posts: each one repeats a Facebook or Instagram post and is out of search (seo-system.md), so buyers lose nothing
-    menu: [projects, homePlan, builders, check, areas, news, insights, about, contact, forAgents, signIn, ig, fb],
+    menu: [projects, homePlan, builders, check, areas, fromSpace, news, insights, about, contact, forAgents, signIn, ig, fb],
     footerAgents: [forAgents, invite, signIn],
-    footerExplore: [projects, homePlan, builders, check, stampDuty, areas, news, insights, about, contact],
+    footerExplore: [projects, homePlan, builders, check, stampDuty, areas, fromSpace, news, insights, about, contact],
     footerFollow: [ig, fb],
   }
 }

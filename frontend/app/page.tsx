@@ -20,7 +20,8 @@ import { getBuilders, getListedSlugs, getSpotlight, linkListed } from '@/lib/sit
 import { getProjectVideos, videoPagePath } from '@/lib/site/projectVideos'
 import { getFromSpace, getRegisterPlaces, placePath } from '@/lib/site/register'
 import { placeNow as now, zonesOf } from '@/lib/site/zones'
-import { WORK } from '@/lib/site/homeplan'
+import HeroAsk from '@/components/site/homeplan/HeroAsk'
+import HeroPlanForm from '@/components/site/homeplan/HeroPlanForm'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { projectPath } from '@/lib/site/paths'
 
@@ -77,6 +78,13 @@ function SectionHead({ id, title, text, href, link }: { id: string; title: strin
 
 const n = (x: number) => x.toLocaleString('en-IN')
 
+/** The hero's ground: a deeper navy with a 48 px grid of faint lines, drawn by CSS so nothing extra loads. */
+const GRID_BG: React.CSSProperties = {
+  backgroundColor: '#07111f',
+  backgroundImage: 'linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px)',
+  backgroundSize: '48px 48px',
+}
+
 export default async function BuyerHome() {
   const cfg = getMarketingConfig()
   const [city, places, facets, spot, builders, listed, videos, space, trackers] = await Promise.all([
@@ -116,8 +124,6 @@ export default async function BuyerHome() {
     return poster ? [{ slug: v.slug, name: v.name, poster }] : []
   }).slice(0, 4)
   const seen = space.find((x) => x.video) ?? space[0]
-  // the ask on a phone: the offices east and west, then anywhere else; working from home has the plan's own question
-  const offices = WORK.filter((w) => w.key !== 'home')
   const ld = [
     { ...organizationJsonLd(cfg, ABOUT, brandProfiles()), alternateName: [BRAND_NAME_DEVANAGARI], ...teamForOrganization(cfg.siteUrl) },
     // Google retired the sitelinks search box in 2024, so the SearchAction draws no box in results; it still names the search,
@@ -135,9 +141,11 @@ export default async function BuyerHome() {
       {ld.map((x, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(x) }} />)}
 
       {/* the search is the hero's own action (so the header leaves its search pill off here); the enquiry is a quiet line under it */}
-      <section aria-labelledby="home-title" className="bg-[#0f2340] text-white">
-        <div className={wrap + ' grid gap-8 pb-10 pt-10 sm:pb-14 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:items-center lg:gap-12'}>
+      {/* the instrument look (2026-12-11 redesign): the brand navy, deepened, with fine grid lines drawn in CSS (no picture to load) */}
+      <section aria-labelledby="home-title" className="text-white" style={GRID_BG}>
+        <div className={wrap + ' grid gap-8 pb-16 pt-10 sm:pb-20 sm:pt-16 lg:grid-cols-[1.25fr_1fr] lg:items-center lg:gap-12'}>
           <div>
+            {city && <p className="mb-4 font-mono text-xs uppercase tracking-wider text-[#5ad1e6]">● Read from MahaRERA {longDate(city.asOf)}</p>}
             <h1 id="home-title" className="max-w-3xl text-[2rem] font-semibold leading-[1.15] tracking-tight [text-wrap:balance] sm:text-[2.75rem] lg:text-[2.5rem]">
               New projects in Pune, checked against MahaRERA
             </h1>
@@ -145,11 +153,11 @@ export default async function BuyerHome() {
               Every project&apos;s record in one place: the possession date the builder filed and whether it moved, how many homes
               are booked, and the builder&apos;s delivery record.
             </p>
-            <ProjectSearch hero />
+            {/* two ways in: the search (the brand's searchers land here), or the home plan's three questions (audit 2026-12-11) */}
+            <HeroAsk search={<ProjectSearch hero />} plan={<HeroPlanForm />} />
             <p className="mt-4 text-[15px] text-white/75">
-              Not sure where to start?{' '}
-              <Link href="/home-plan" className="font-semibold text-white underline decoration-[#f0b440] decoration-2 underline-offset-4 hover:text-[#f5c75e]">Get a free home plan for your family</Link>,{' '}
-              <a href={buyerEnquirePath()} className="font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">tell us what you need</a>
+              Rather talk?{' '}
+              <a href={buyerEnquirePath()} className="font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">Tell us what you need</a>
               {cfg.whatsappUrl && <>
                 {' '}or{' '}
                 <a href={cfg.whatsappUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">
@@ -188,6 +196,23 @@ export default async function BuyerHome() {
           )}
         </div>
       </section>
+
+      {/* three ways to look closer, lifted over the hero's edge */}
+      <nav aria-label="Look closer" className={wrap + ' relative -mt-8 grid gap-3 sm:grid-cols-3'} data-testid="home-tiles">
+        {[
+          { href: '/projects/from-space', tag: 'From space', title: 'See each site rise, season by season', text: space.length ? `Satellite timelines of ${n(space.length)} project sites, set beside what the builder filed.` : 'Satellite timelines of project sites, set beside what the builder filed.', dark: true },
+          { href: '/check', tag: 'Check a project', title: 'Before you pay a token', text: 'Registration, possession filed, date moves and bookings on one page.', dark: false },
+          { href: '#lists-title', tag: 'Top lists', title: 'Most booked in each area', text: 'Ranked by homes booked in the last 90 days. No builder pays to be listed.', dark: false },
+        ].map((t) => (
+          <Link key={t.href} href={t.href} className={'group flex flex-col gap-1.5 rounded-2xl p-5 no-underline ' + (t.dark
+            ? 'bg-[#0b1a2e] text-white ring-1 ring-inset ring-[#5ad1e6]/40 hover:ring-[#5ad1e6]'
+            : 'border border-slate-200 bg-white text-slate-900 shadow-[0_12px_30px_rgba(7,17,31,0.08)] hover:border-slate-300')}>
+            <span className={'font-mono text-xs uppercase tracking-wider ' + (t.dark ? 'text-[#5ad1e6]' : 'text-[#9a6a0a]')}>{t.tag}</span>
+            <span className="text-lg font-semibold">{t.title}</span>
+            <span className={'text-sm ' + (t.dark ? 'text-white/70' : 'text-slate-600')}>{t.text}</span>
+          </Link>
+        ))}
+      </nav>
 
       {hot.length > 0 && (
         <section aria-labelledby="hot-title" className={wrap + ' pt-10 sm:pt-14'} data-testid="home-hot">
@@ -301,25 +326,6 @@ export default async function BuyerHome() {
           </div>
         </section>
       )}
-
-      {/* the home plan (docs/plan/home-plan.md): one tap per office opens the questions with it already picked */}
-      <section aria-labelledby="plan-title" className={wrap + ' ' + section} data-testid="home-plan">
-        <SectionHead id="plan-title" title="Homes near your office" href="/home-plan" link="How the home plan picks" />
-        <p className="mt-2 max-w-2xl text-slate-700">
-          Tell us where you work, your budget and your family, and see the projects that fit, with the MahaRERA facts behind each
-          pick. Free, and no phone number needed.
-        </p>
-        <ul className="mt-4 flex list-none flex-wrap gap-3 p-0">
-          {offices.map((w) => (
-            <li key={w.key}>
-              <Link href={`/home-plan?work=${w.key}`}
-                className="inline-flex min-h-[48px] items-center rounded-full border border-[#0f2340] px-5 font-semibold text-[#0f2340] no-underline hover:bg-[#0f2340] hover:text-white">
-                {w.key === 'elsewhere' ? 'I work elsewhere in Pune' : `I work in ${w.label}`}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       {/* what we film and what the satellite sees: the site's own pictures, each opening its project's page */}
       {(clips.length > 0 || seen) && (

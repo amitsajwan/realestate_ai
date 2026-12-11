@@ -159,12 +159,23 @@ describe("buyers' home", () => {
     expect(screen.queryByTestId('corridor-map')).toBeNull()
   })
 
-  it('leads to the home plan from the hero and with one tap per office, east and west', async () => {
+  it('asks the home plan\'s three questions in the hero, as a form that needs no script or phone number', async () => {
     render(await BuyerHome())
-    expect(screen.getByRole('link', { name: 'Get a free home plan for your family' })).toHaveAttribute('href', '/home-plan')
-    const offices = within(screen.getByTestId('home-plan')).getAllByRole('link').filter((l) => l.textContent?.startsWith('I work'))
-    expect(offices.map((l) => l.getAttribute('href'))).toEqual(['/home-plan?work=kharadi', '/home-plan?work=magarpatta', '/home-plan?work=airport',
-      '/home-plan?work=west', '/home-plan?work=elsewhere'])
+    expect(screen.getByRole('tab', { name: 'Search a project' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Find homes that fit my life' })).toBeInTheDocument()
+    const form = screen.getByTestId('hero-plan')
+    expect(form).toHaveAttribute('action', '/home-plan/result')
+    expect(form).toHaveAttribute('method', 'get')
+    const work = within(form).getByLabelText('Where do you work') as HTMLSelectElement
+    expect([...work.options].map((o) => o.value)).toEqual(['kharadi', 'magarpatta', 'airport', 'home', 'west', 'elsewhere'])
+    expect(within(form).getByLabelText('Your budget')).toHaveAttribute('name', 'budget')
+    expect(within(form).getByLabelText('Looking for')).toHaveAttribute('name', 'bhk')
+  })
+
+  it('leads to From space, the project check and the Top lists right under the hero', async () => {
+    render(await BuyerHome())
+    const tiles = within(screen.getByTestId('home-tiles')).getAllByRole('link').map((a) => a.getAttribute('href'))
+    expect(tiles).toEqual(['/projects/from-space', '/check', '#lists-title'])
   })
 
   it('shows the videos that have a picture, the projects from space and every tracker', async () => {
