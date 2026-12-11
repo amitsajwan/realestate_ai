@@ -62,7 +62,7 @@ describe('an area list read as text, the way a search snippet quotes it', () => 
   it('says booking just opened rather than 0 booked for a launch with nothing booked yet', async () => {
     render(await FacetPageView({ params }))
     const first = screen.getAllByTestId('facet-row')[0]
-    expect(within(first).getByText('booking just opened')).toBeInTheDocument()
+    expect(within(first).getByTestId('booked-line')).toHaveTextContent(/homes · booking just opened/)
     expect(first).not.toHaveTextContent('0 (0%)')
   })
 
