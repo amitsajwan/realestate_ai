@@ -300,3 +300,11 @@ def test_the_score_counts_right_wrong_and_no_answer_and_precision_among_names_gi
 def test_the_answer_file_holds_sylvan_and_the_studio_rows_win_over_it():
     assert identity.load_answers()[N]["right_name"] == "Lodha Sylvan"
     assert identity.load_answers([{"_id": N, "right_name": "Sylvan"}])[N]["right_name"] == "Sylvan"
+
+
+def test_an_answer_the_owner_undid_is_left_out_of_the_key():
+    rows = [{"_id": "PR1260002502408", "regno": "PR1260002502408", "right_name": "Hinjewadi Tower", "undone": True},
+            {"_id": "PR0000000000001", "regno": "PR0000000000001", "right_name": "Some Name"}]
+    answers = identity.load_answers(rows)
+    assert answers["PR1260002502408"]["right_name"] == "Lodha Sylvan"   # the file's checked answer stands
+    assert answers["PR0000000000001"]["right_name"] == "Some Name"

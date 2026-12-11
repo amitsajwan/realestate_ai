@@ -526,9 +526,12 @@ def score(records: Iterable[dict], answers: Dict[str, dict]) -> dict:
 
 
 def load_answers(rows: Iterable[dict] = ()) -> Dict[str, dict]:
-    """The file's answers, then the rows from Mongo over them (the owner's check from Studio wins)."""
+    """The file's answers, then the rows from Mongo over them (the owner's check from Studio wins; a row the owner undid is
+    left out, so the file's answer for it stands)."""
     answers = {str(a["regno"]): a for a in json.loads(ANSWERS_FILE.read_text(encoding="utf-8"))}
     for row in rows:
+        if row.get("undone"):
+            continue
         answers[str(row.get("regno") or row["_id"])] = row
     return answers
 
