@@ -7,6 +7,8 @@ when it has a filed completion date and a promoter or pincode; bookings are opti
 Other modules get a project's page with `page_for(db, regno)`; a project the register does not have yet is added through the watch
 list first (areastats.watch), and then has its page at once.
 """
+import hashlib
+import json
 import logging
 import re
 import time
@@ -458,10 +460,37 @@ def page_updated(doc: dict) -> Optional[str]:
     if above.get("story") and not above.get("none"):   # the site from above went on the page or was renewed (fromabove)
         stamps.append(above.get("at"))
     stamps.append(sitevisits.saved_at(doc))   # a person's note from the site went on the page (2026-11-20)
+    stamps.append(doc.get("shown_changed_at"))   # an enrichment round changed what the page shows (enrich, shown_key)
     past = doc.get("esri_past") or {}
     if len(past.get("shown") or []) >= 2:   # a new sharp picture of the site went on the page (areastats.esripast)
         stamps.append(past.get("changed_at"))
     return _latest(stamps)
+
+
+# Dates and read stamps a page carries that move with every read although nothing a reader sees changed: left out of
+# shown_key, or every round would look like a change (the lesson of 2026-11-05, page_updated).
+_RESTLESS = frozenset({"page_updated", "enriched_at", "details_read_at", "read_at", "at", "checked_at", "fetched_at",
+                       "searched_at", "seen_at", "last_checked"})
+
+
+def _settled(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {k: _settled(x) for k, x in v.items() if k not in _RESTLESS}
+    if isinstance(v, list):
+        return [_settled(x) for x in v]
+    return v
+
+
+async def shown_key(db, slug: Optional[str], now: datetime) -> Optional[str]:
+    """A fingerprint of everything the project page shows, without its restless dates: an enrichment round compares it before
+    and after, and only a change moves the page's date (`shown_changed_at`, page_updated), so the page is remade within
+    minutes (seo.rebuild) while a round that found the same facts leaves the date alone. None when there is no page."""
+    if not slug:
+        return None
+    page = await project_page(db, slug, now)
+    if page is None:
+        return None
+    return hashlib.sha1(json.dumps(_settled(page), sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
 def last_checked(doc: dict) -> Optional[str]:

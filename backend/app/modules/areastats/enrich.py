@@ -1266,8 +1266,30 @@ def buildings_fresh(doc: dict, now: datetime) -> bool:
     return bool(st.get("ok")) and isinstance(st.get("at"), datetime) and now - _aware(st["at"]) < timedelta(days=BUILDINGS_FRESH_DAYS)
 
 
+async def _shown(store: Store, doc: dict, now: datetime) -> Optional[str]:
+    try:
+        return await pages.shown_key(store.db, doc.get("page_slug"), now)
+    except Exception:
+        log.exception("enrich: page fingerprint failed for %s", doc.get("_id"))
+        return None
+
+
 async def enrich_one(store: Store, doc: dict, llm, now: datetime, reread: bool = True, facts: bool = True,
                      urgent: bool = False, rewrite: bool = False) -> dict:
+    """One round (`_round`), and the page's date moved when the round changed what the page shows: the sitemap date moves only
+    on a change a reader sees (pages.page_updated), so new prices, plans or facts from the round are remade within minutes
+    (seo.rebuild) instead of waiting for the nightly pass (owner 2026-12-11: "refreshing pages as they enrich")."""
+    before = await _shown(store, doc, now)
+    out = await _round(store, doc, llm, now, reread, facts, urgent, rewrite)
+    after = await _shown(store, doc, now) if before else None
+    if before and after and after != before:
+        await store.set_project(doc["_id"], shown_changed_at=now)
+        out["shown_changed"] = True
+    return out
+
+
+async def _round(store: Store, doc: dict, llm, now: datetime, reread: bool = True, facts: bool = True,
+                 urgent: bool = False, rewrite: bool = False) -> dict:
     """One round for one project. `facts`: the steps that need no model (MahaRERA, the gatherer, the place, the pictures); a
     reading round (`facts=False`, read_step) uses what the last facts round kept. The model steps (web facts, highlights,
     prices, the page text) run when a model may be asked (`can_read`); otherwise, or when today's budget runs out half way
