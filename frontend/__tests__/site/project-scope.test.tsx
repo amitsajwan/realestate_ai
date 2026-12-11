@@ -14,7 +14,7 @@ jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: (
 
 // the record fields that are one registration's: a page reads them only through lib/site/register's accessors
 const ONE_REGISTRATION = ['units_total', 'units_booked', 'completion_now', 'completion_at_registration', 'completion_passed',
-  'booked_readings', 'area_compare', 'completion_moves', 'details', 'stage', 'sold_out', 'extension_only']
+  'booked_readings', 'booked_dated', 'area_compare', 'completion_moves', 'details', 'stage', 'sold_out', 'extension_only']
 const ROOT = path.join(__dirname, '..', '..')
 
 function sources(dir: string): string[] {

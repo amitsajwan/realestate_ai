@@ -38,7 +38,7 @@ import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
-  homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
+  bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope } from '@/lib/site/register'
 import type { AgentVideo, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -283,7 +283,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   if (homes.booked != null && homes.of) {
     stats.push({ id: 'chip-booked', label: 'Booked', value: `${n(homes.booked)} of ${n(homes.of as number)}`,
       sub: p.sales && p.sales.booked > 0 ? `${n(p.sales.booked)} booked in the last ${p.sales.days} days`
-        : homes.across ? homes.across : undefined })
+        : homes.across ? homes.across : bookedAge(homes.dated, true) ?? undefined })
   } else if (homes.total) stats.push({ id: 'chip-homes', label: 'Homes', value: `${n(homes.total)} homes`, sub: homes.across ?? undefined })
   // the phone's one line of facts under the name: what the price, sizes and possession chips say, before the buttons
   const keyFacts = [asked?.bhks || null, asked ? `from ${asked.from}` : null,
@@ -970,7 +970,8 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
           <h3 id="record-title" className="text-lg font-semibold text-slate-900">The record</h3>
           <dl className="mt-1 grid gap-x-6 sm:grid-cols-2">
             {homes.total ? <Row label={unitWord(p) === 'units' ? 'Units booked' : 'Homes booked'} value={homes.booked != null ? `${n(homes.booked)} of ${n(homes.of as number)}` : `Not reported (${n(homes.total)} ${unitWord(p)})`}
-              note={[whole && homes.across ? `${homes.across.charAt(0).toUpperCase()}${homes.across.slice(1)}.` : null,
+              note={[homes.booked != null ? bookedAge(homes.dated) : null,
+                whole && homes.across ? `${homes.across.charAt(0).toUpperCase()}${homes.across.slice(1)}.` : null,
                 whole && main.units_total ? `${p.regno} alone: ${main.units_booked != null ? `${n(main.units_booked)} of ` : ''}${n(main.units_total)}.` : null,
                 !unitsRow && homesNote ? `${homesNote}.` : null].filter(Boolean).join(' ') || undefined} /> : null}
             {d?.towers ? <Row label={lowRise(p) ? 'Buildings' : 'Towers'} value={`${n(d.towers)} in this registration`}

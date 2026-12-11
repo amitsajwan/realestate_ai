@@ -35,10 +35,12 @@ async def db_with(*docs):
 
 
 async def test_a_page_of_several_registrations_says_the_whole_projects_homes_and_dates(tmp_path):
-    a = tower("P52100000001", "A", 200, 150, "2028-06-30", cluster_id="c1", page_slug="aurum-heights-kharadi")
-    b = tower("P52100000002", "B", 120, 30, "2029-12-31", cluster_id="c1", cluster_primary="P52100000001")
+    a = tower("P52100000001", "A", 200, 150, "2028-06-30", cluster_id="c1", page_slug="aurum-heights-kharadi",
+              booked_history=[{"at": datetime(2026, 10, 4), "booked": 140}, {"at": datetime(2026, 11, 3), "booked": 150}])
+    b = tower("P52100000002", "B", 120, 30, "2029-12-31", cluster_id="c1", cluster_primary="P52100000001",
+              booked_history=[{"at": datetime(2026, 10, 4), "booked": 30}])
     c = await projectsheet.content(await db_with(a, b), "aurum-heights-kharadi", NOW, tmp_path)
-    assert "320 homes, 180 of 320 booked" in c["facts"]
+    assert "320 homes, 180 of 320 booked (the builder's own count on MahaRERA, last changed 3 Nov 2026)" in c["facts"]
     assert "MahaRERA completion dates: Jun 2028 to Dec 2029" in c["facts"]
     assert c["regnos"] == ["P52100000001", "P52100000002"]
 
@@ -74,3 +76,9 @@ def test_a_sheet_with_no_plans_or_prices_says_so_and_names_itself_ours():
          "prices_said": "", "amenities": [], "specs": [], "plans": [], "page": "https://avasetu.in/x", "checked": "2026-12-11",
          "whatsapp": "+91 98342 56406"}
     assert len(projectsheet.draw(c)) == 1
+
+
+def test_a_count_that_never_moved_is_dated_from_our_first_read_not_today():
+    assert projectsheet.booked_note({"on": "2026-10-04", "changed": False}) == (
+        "the builder's own count on MahaRERA, unchanged since we first read it on 4 Oct 2026")
+

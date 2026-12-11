@@ -31,7 +31,7 @@ from app.core import brand, paths
 from app.modules.engage.config import public_whatsapp
 from app.modules.newsroom.store import Store
 
-from . import pages, planlibrary, prices as project_prices
+from . import pagefacts, pages, planlibrary, prices as project_prices
 from .profile import confirmed, public as profile_public
 
 log = logging.getLogger(__name__)
@@ -56,6 +56,18 @@ def _month(day: Optional[str]) -> str:
         return datetime.strptime(str(day)[:10], "%Y-%m-%d").strftime("%b %Y")
     except ValueError:
         return ""
+
+
+def _day(day: str) -> str:
+    return datetime.strptime(day, "%Y-%m-%d").strftime("%d %b %Y").lstrip("0")
+
+
+def booked_note(dated: Optional[dict]) -> str:
+    """When the builder's count was last new in our reads: it is filed each quarter, so our read date does not date it."""
+    if not dated:
+        return "the builder's own count on MahaRERA"
+    return (f"the builder's own count on MahaRERA, last changed {_day(dated['on'])}" if dated["changed"]
+            else f"the builder's own count on MahaRERA, unchanged since we first read it on {_day(dated['on'])}")
 
 
 def _local(url: str, uploads: Path) -> Optional[Path]:
@@ -88,7 +100,8 @@ async def content(db, slug: str, now: datetime, uploads: Path = UPLOADS) -> Opti
     facts = []
     if homes:
         of = (scope or {}).get("booked_of") or homes
-        facts.append(f"{homes:,} homes" + (f", {booked:,} of {of:,} booked" if booked is not None else ""))
+        dated = scope.get("booked_dated") if scope else pagefacts.booked_dated(doc)
+        facts.append(f"{homes:,} homes" + (f", {booked:,} of {of:,} booked ({booked_note(dated)})" if booked is not None else ""))
     if scope:
         facts.append(f"{scope['registrations']} MahaRERA registrations (towers or phases)")
     if date_line:

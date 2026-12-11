@@ -103,6 +103,18 @@ def booked_readings(doc: dict) -> List[dict]:
     return rows[-READINGS_SHOWN:] if len(rows) >= 2 else []
 
 
+def booked_dated(doc: dict) -> Optional[dict]:
+    """{on, changed}: the day the homes-booked count we show was last new in our reads of MahaRERA. `changed` False when it has
+    not moved since our first read, so `on` is that read and the count may be older still. MahaRERA's count is the builder's
+    own, filed each quarter, so a count read today can be months old (owner 2026-12-11: "maharera records are mostly month
+    old"); the page dates it instead of letting our read date stand for it. None before any reading."""
+    rows = [(t, h["booked"]) for h in doc.get("booked_history") or [] if isinstance(h, dict)
+            for t in [_when(h.get("at"))] if t is not None and isinstance(h.get("booked"), int) and not isinstance(h.get("booked"), bool)]
+    if not rows:
+        return None
+    return {"on": rows[-1][0].date().isoformat(), "changed": len({b for _, b in rows}) > 1}
+
+
 def km_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance in km."""
     p1, p2 = math.radians(lat1), math.radians(lat2)

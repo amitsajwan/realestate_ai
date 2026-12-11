@@ -139,6 +139,8 @@ export interface RegisterProject {
   /** homes booked as we read them from MahaRERA over time, oldest first, one per day (backend pagefacts.booked_readings);
    *  empty with fewer than two days. MahaRERA itself shows only today's count. */
   booked_readings?: { on: string; booked: number }[] | null
+  /** the day the booked count was last new in our reads (backend pagefacts.booked_dated): the builder files it each quarter */
+  booked_dated?: BookedDated | null
   /** every change of the filed completion date we saw, oldest first; `blanket`: MahaRERA's 2026 extension, not the builder
    *  (backend pages.completion_moves) */
   completion_moves?: { seen_on: string | null; from: string; to: string; blanket: boolean }[] | null
@@ -221,6 +223,9 @@ export interface Faq { q: string; a: string }
  *  THE RULE: a project page never reads those record fields directly. It asks `homesOf`, `possessionOf`, `completionPassedOf`
  *  and `areaCompareOf` for what the page says about the project, and `mainRegistration` (by that name, so the scope shows where
  *  it is used) for what it says about one registration. __tests__/site/project-scope.test.ts fails on a direct read. */
+/** When a homes-booked count was last new in our reads of MahaRERA; `changed` false: unchanged since our first read on `on`. */
+export interface BookedDated { on: string; changed: boolean }
+
 export interface ProjectScope {
   registrations: number
   regnos: string[]
@@ -231,6 +236,8 @@ export interface ProjectScope {
   units_booked: number | null
   booked_of: number | null
   booked_counted: number
+  /** the newest day any part's count was new in our reads */
+  booked_dated?: BookedDated | null
   completion_first: string | null
   completion_last: string | null
   /** every part's filed date has passed */
@@ -254,16 +261,26 @@ export function mainRegistration(p: RegisterProject) {
 
 /** The homes and bookings the page says for the project. `booked` is compared with `of` (the same registrations' homes);
  *  `across` names the part of the project the counts cover, for a page of several registrations. */
-export interface HomesCount { total: number | null; booked: number | null; of: number | null; across: string | null }
+export interface HomesCount { total: number | null; booked: number | null; of: number | null; across: string | null; dated: BookedDated | null }
 
 export function homesOf(p: RegisterProject): HomesCount {
   const w = wholeProject(p)
   if (w) {
-    return { total: w.units_total, booked: w.units_booked, of: w.booked_of,
+    return { total: w.units_total, booked: w.units_booked, of: w.booked_of, dated: w.units_booked != null ? w.booked_dated ?? null : null,
       across: w.units_booked != null ? acrossRegistrations(w.booked_counted, w.registrations) : w.units_total ? acrossRegistrations(w.units_counted, w.registrations) : null }
   }
   const ok = p.units_total != null && p.units_booked != null && p.units_booked <= p.units_total
-  return { total: p.units_total ?? null, booked: ok ? p.units_booked : null, of: ok ? p.units_total : null, across: null }
+  return { total: p.units_total ?? null, booked: ok ? p.units_booked : null, of: ok ? p.units_total : null, across: null,
+    dated: ok ? p.booked_dated ?? null : null }
+}
+
+/** How old a booked count is (owner 2026-12-11: "maharera records are mostly month old"): the builder files it each quarter, so
+ *  the day we read MahaRERA does not date it. `short` for a chip: "count of 3 Nov 2026" / "same since 4 Oct 2026". */
+export function bookedAge(d: BookedDated | null | undefined, short = false): string | null {
+  if (!d) return null
+  if (short) return d.changed ? `builder's count, changed ${longDay(d.on)}` : `builder's count, same since ${longDay(d.on)}`
+  return d.changed ? `The builder's own count, filed with MahaRERA each quarter; it last changed on ${longDay(d.on)}.`
+    : `The builder's own count, filed with MahaRERA each quarter; unchanged since we first read it on ${longDay(d.on)}.`
 }
 
 /** The project's possession as a page states it: one filed date, or for a project in several registrations the span of
@@ -404,10 +421,11 @@ function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: stri
   if (whole?.units_total) {
     out.push({ topic: 'booked', q: `How many ${what} in ${shown} are booked?`,
       a: whole.units_booked != null ? `${whole.units_booked} of ${whole.booked_of} ${what} were booked as per MahaRERA${on}, ${acrossRegistrations(whole.booked_counted, whole.registrations)}.`
+        + (whole.booked_dated ? ` ${bookedAge(whole.booked_dated)}` : '')
         : 'The builder has not reported bookings on MahaRERA.' })
   } else if (p.units_total) {
     out.push({ topic: 'booked', q: `How many ${what} in ${shown} are booked?`,
-      a: p.units_booked != null ? `${p.units_booked} of ${p.units_total} ${what} were booked as per MahaRERA${on}.`
+      a: p.units_booked != null ? `${p.units_booked} of ${p.units_total} ${what} were booked as per MahaRERA${on}.` + (p.booked_dated ? ` ${bookedAge(p.booked_dated)}` : '')
         : 'The builder has not reported bookings on MahaRERA.' })
   }
   if (p.promoter) {

@@ -1026,7 +1026,7 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         # offices or shops only: the page says units, not homes, and shows no flat prices
         "homes": homes(doc),
         # what changed, as we read it over time (docs/plan/seo-system.md 8b, H1): MahaRERA shows only today's values
-        "booked_readings": pagefacts.booked_readings(doc), "completion_moves": completion_moves(doc),
+        "booked_readings": pagefacts.booked_readings(doc), "booked_dated": pagefacts.booked_dated(doc), "completion_moves": completion_moves(doc),
         "details_read_at": read.date().isoformat() if isinstance(read, datetime) and doc.get("details_ok") else None,
         "listed_or_updated": _day(doc.get("last_modified")), "maharera_url": doc.get("source_url") or None,
         # the enriched text (model-written from gathered facts, checked) when there is one, else the code-written paragraph
@@ -1219,7 +1219,8 @@ def towers(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> Lis
     mine.sort(key=lambda d: (d["_id"] != doc["_id"], _day(d.get("completion_now")) or "9999", d.get("name", "")))
     return [{"regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "completion_now": _day(d.get("completion_now")),
              "completion_at_registration": _day(d.get("completion_at_registration")), "units_total": _count(d.get("units_total")),
-             "units_booked": booked(d), "registered_on": _day(d.get("registered_on")), "maharera_url": d.get("source_url") or None}
+             "units_booked": booked(d), "booked_dated": pagefacts.booked_dated(d), "registered_on": _day(d.get("registered_on")),
+             "maharera_url": d.get("source_url") or None}
             for d in mine]
 
 
@@ -1241,10 +1242,13 @@ def project_scope(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None)
     both = [t for t in counted if t["units_booked"] is not None and t["units_booked"] <= t["units_total"]]
     dates = sorted(t["completion_now"] for t in rows if t["completion_now"])
     today = date.today().isoformat()
+    # the newest day any part's count was new, and whether any moved: the parts' counts are filed apart, on the builder's dates
+    seen = [t["booked_dated"] for t in both if t.get("booked_dated")]
+    booked_dated = {"on": max(s["on"] for s in seen), "changed": any(s["changed"] for s in seen)} if seen else None
     return {"registrations": len(rows), "regnos": [t["regno"] for t in rows],
             "units_total": sum(t["units_total"] for t in counted) or None, "units_counted": len(counted),
             "units_booked": sum(t["units_booked"] for t in both) if both else None,
-            "booked_of": sum(t["units_total"] for t in both) or None, "booked_counted": len(both),
+            "booked_of": sum(t["units_total"] for t in both) or None, "booked_counted": len(both), "booked_dated": booked_dated,
             "completion_first": dates[0] if dates else None, "completion_last": dates[-1] if dates else None,
             # every part's date has passed: only then is the project's "completion date passed"
             "completion_passed": bool(dates) and len(dates) == len(rows) and dates[-1] < today}
