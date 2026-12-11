@@ -19,11 +19,22 @@ export interface ProfilePicture {
   found_at?: string | null
 }
 
+/** What the builder's brochure says, each with the page it is on (backend profile.brochure_facts): carpet areas only when they
+ *  agree with the page, amenities and specifications as the brochure lists them. */
+export interface BrochureFacts {
+  carpet: { bhk: string; low: number; high: number; page: number }[]
+  amenities: { items: string[]; page: number } | null
+  specs: { items: string[]; page: number } | null
+}
+
 export interface ProjectProfile {
   read_at: string | null
   highlights: { topic: string; text: string; official: boolean; sources: { site: string; url: string | null }[] }[]
   photos: ProfilePicture[]
   plans: ProfilePicture[]
+  /** our copy of the builder's brochure, proved by its MahaRERA number; given only after the plans form */
+  brochure?: { url: string; pages: number } | null
+  brochure_facts?: BrochureFacts | null
 }
 
 /** The profile for a registration (its tower group's), or null. Optional extra on a page: any failure just hides it. */
@@ -37,7 +48,7 @@ export async function getProfile(regno: string | null | undefined): Promise<Proj
     })
     if (!res.ok) return null
     const body = (await res.json()) as ProjectProfile
-    return body && (body.highlights?.length || body.photos?.length || body.plans?.length) ? body : null
+    return body && (body.highlights?.length || body.photos?.length || body.plans?.length || body.brochure_facts) ? body : null
   } catch {
     return null
   } finally {

@@ -38,6 +38,40 @@ function Points({ items }: { items: Profile['highlights'] }) {
   )
 }
 
+/** What the builder's brochure says (backend profile.brochure_facts), each list with its page: carpet areas only when they agree
+ *  with the rest of the page, so a brochure for another phase never contradicts the prices above it. */
+function BrochureSays({ facts, name }: { facts: NonNullable<Profile['brochure_facts']>; name: string }) {
+  const sqft = (n: number) => n.toLocaleString('en-IN')
+  return (
+    <section aria-labelledby="brochure-title" data-testid="brochure-facts">
+      <h2 id="brochure-title" className="text-xl font-bold">From the builder&apos;s brochure</h2>
+      {facts.carpet.length > 0 && (
+        <ul className="mt-3 space-y-1 text-slate-800">
+          {facts.carpet.map((c) => (
+            <li key={c.bhk}>
+              {c.bhk}: {c.low === c.high ? sqft(c.low) : `${sqft(c.low)} to ${sqft(c.high)}`} sq ft carpet
+              {c.page > 0 && <span className="text-xs text-slate-500"> (page {c.page})</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {facts.amenities && (
+        <>
+          <h3 className="mt-4 font-semibold">Amenities the brochure lists{facts.amenities.page > 0 && <span className="text-xs font-normal text-slate-500"> (page {facts.amenities.page})</span>}</h3>
+          <p className="mt-1 text-slate-800">{facts.amenities.items.join(', ')}.</p>
+        </>
+      )}
+      {facts.specs && (
+        <>
+          <h3 className="mt-4 font-semibold">Specifications{facts.specs.page > 0 && <span className="text-xs font-normal text-slate-500"> (page {facts.specs.page})</span>}</h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-800">{facts.specs.items.map((x) => <li key={x}>{x}</li>)}</ul>
+        </>
+      )}
+      <p className="mt-2 text-xs text-slate-600">As printed in {name}&apos;s brochure, which carries its MahaRERA number. The builder&apos;s word, not checked by us.</p>
+    </section>
+  )
+}
+
 export default function ProjectProfile({ profile, name, part, lead, skip, omit = [], plans3d = [], photoPreview = false }: {
   profile: Profile | null | undefined; name: string; part?: 'highlights' | 'photos' | 'plans'; lead?: PlansLead; skip?: string | null
   omit?: string[]; plans3d?: Drawing[]; photoPreview?: boolean
@@ -71,6 +105,7 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
           {profile.read_at && <p className="mt-2 text-xs text-slate-600">Last checked {formatDay(profile.read_at)}.</p>}
         </section>
       )}
+      {(!part || part === 'highlights') && profile.brochure_facts && <BrochureSays facts={profile.brochure_facts} name={name} />}
       {photos.length > 0 && (
         <section aria-labelledby="photos-title" data-testid="photos">
           <h2 id="photos-title" className="text-xl font-bold">{drawn ? 'What it could look like' : 'Pictures'}</h2>
@@ -94,7 +129,7 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
           <Credit pics={photos} name={name} />
         </section>
       )}
-      {showPlans && lead && <FloorPlansLock plans={profile.plans} drawn={plans3d} name={name} lead={lead} />}
+      {showPlans && lead && <FloorPlansLock plans={profile.plans} drawn={plans3d} name={name} lead={lead} brochure={profile.brochure ?? null} />}
     </>
   )
 }

@@ -27,6 +27,11 @@ export const RSC_PAYLOADS = ['/*?_rsc=', '/*&_rsc=']
 
 export const CRAWL_TRAPS = ['/*?*compare=', '/compare', ...FINDER_FILTERS, ...RSC_PAYLOADS]
 
+/** Builders' brochures we keep (backend areastats/profile.brochure_file): a buyer gets one through the floor plans form, which
+ *  makes an enquiry (owner 2026-12-11: "download button should get us the number"). The PDF is the builder's, so it is no page
+ *  of ours for search either. */
+export const BROCHURE_FILES = ['/uploads/*.pdf']
+
 /** Crawlers that only collect text for model training: they bring no search visits and no citations, and on 2026-12-04 they made
  *  ~5,000 of the ~14,000 robot page loads by 07:00 while the site's CPU sat at 100%. The AI search and answer fetchers
  *  (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Claude-User, Bingbot, Googlebot) stay open. Google-Extended is
@@ -37,7 +42,7 @@ export default function robots(): MetadataRoute.Robots {
   const base = getMarketingConfig().siteUrl
   return {
     rules: [
-      { userAgent: '*', allow: '/', disallow: [...PRIVATE_PATHS, ...CRAWL_TRAPS] },
+      { userAgent: '*', allow: '/', disallow: [...PRIVATE_PATHS, ...CRAWL_TRAPS, ...BROCHURE_FILES] },
       { userAgent: TRAINING_ONLY, disallow: '/' },
     ],
     sitemap: [`${base}/sitemap.xml`, `${base}/news-sitemap.xml`, `${base}/video-sitemap.xml`],

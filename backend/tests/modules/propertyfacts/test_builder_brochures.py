@@ -194,3 +194,69 @@ async def test_a_long_builders_brochure_is_read_up_to_64_pages(monkeypatch, tmp_
     except once.ReadFailed:
         pass
     assert seen["max_pages"] == 64
+
+
+# ---- the brochure on the page: its file behind the plans form, and what it says (owner 2026-12-11) ------------------------
+
+def strand_kit(**over):
+    facts = [
+        {"key": "promoter", "value": "MEET YOUR SOULMATE", "page": 1, "quote": "A PROJECT BY", "by": "rules"},
+        {"key": "carpet_area", "value": "1567 SQ.FT.", "page": 17, "quote": "4 BHK: 1567 SQ.FT.", "config": "4 BHK", "by": "vision"},
+        {"key": "carpet_area", "value": "1336 sq ft", "page": 16, "quote": "3 BHK 1336 SQ.FT. CARPET", "config": "3 BHK", "by": "text"},
+        {"key": "carpet_area", "value": "1400 sq ft", "page": 16, "quote": "3 BHK 14 0 0 SQ.FT. CARPET", "config": "3 BHK", "by": "text"},
+        {"key": "carpet_area", "value": "9999 sq ft", "page": 3, "quote": "a home with a view", "config": "2 BHK", "by": "vision"},
+        {"key": "amenities", "value": ["brimming with", "SOCIETY"], "page": 6, "quote": "", "by": "rules"},
+        {"key": "amenities", "value": ["Infinity Swimming Pool", "Gym", "Gym", "The Strand", "Pet Park"], "page": 11, "quote": "", "by": "vision"},
+        {"key": "floors", "value": "22nd Floor", "page": 11, "quote": "22nd Floor", "by": "vision"},
+    ]
+    return {"listing_id": f"site:{REGNO}", "sha256": "144c1a01d8eb" + "0" * 52, "pages": 24, "status": "done",
+            "registration": {"status": "verified", "rera_no": REGNO}, "facts": facts, **over}
+
+
+def test_the_page_takes_carpet_areas_printed_in_the_brochure_and_the_models_amenities_never_the_promoter_or_floors():
+    said = profile.brochure_facts(strand_kit(), {"name": "The Strand", "prices": {"rows": [{"bhk": "3 BHK", "from_inr": 30_000_000}]}})
+    assert said["carpet"] == [{"bhk": "3 BHK", "low": 1336, "high": 1400, "page": 16}, {"bhk": "4 BHK", "low": 1567, "high": 1567, "page": 17}]
+    assert said["amenities"] == {"items": ["Infinity Swimming Pool", "Gym", "Pet Park"], "page": 11}
+    assert said["specs"] is None and said["held"] == []
+
+
+def test_a_brochure_whose_home_types_the_page_does_not_have_is_held_and_says_why():
+    # Estrella (2026-12-11): a report of 1/2 BHK against the page's 2/3 BHK; here a brochure with no type in common
+    said = profile.brochure_facts(strand_kit(), {"name": "The Strand", "prices": {"rows": [{"bhk": "1 BHK"}, {"bhk": "2 BHK"}]}})
+    assert said["carpet"] == [] and "the page shows 1 BHK, 2 BHK" in said["held"][0]
+    assert said["amenities"]   # amenities contradict nothing
+
+
+def test_a_shared_home_type_more_than_15_percent_apart_from_the_pages_size_is_held():
+    doc = {"name": "The Strand", "home_sizes": [{"bhk": "3 BHK", "low": 1000, "high": 1050, "kind": "carpet"}]}
+    said = profile.brochure_facts(strand_kit(), doc)
+    assert said["carpet"] == [] and said["held"] == ["3 BHK: the brochure says 1336-1400 sq ft carpet, the page 1000-1050."]
+
+
+async def test_our_copy_of_a_verified_brochure_sits_beside_the_plans_and_a_newer_file_replaces_it(tmp_path):
+    db = FakeDb()
+    kit = strand_kit()
+    await db.get_collection("brochures").insert_one({"_id": "k1", "uploaded_at": NOW, **kit})
+    await db.get_collection("brochure_jobs").insert_one({"_id": "j1", "sha256": kit["sha256"], "url": BROCHURE})
+    uploads = tmp_path / "uploads"
+    (uploads / "brochures" / f"site{REGNO}").mkdir(parents=True)
+    (uploads / "brochures" / f"site{REGNO}" / f"{kit['sha256']}.pdf").write_bytes(b"%PDF-1.7 strand")
+    media = uploads / "project_media"
+    found = await profile.verified_kit(db, REGNO)
+    got = await profile.brochure_file(db, found, REGNO, "The Strand", media, uploads)
+    assert got["from"] == "builder_site" and got["source_url"] == BROCHURE and got["pages"] == 24
+    assert got["path"].endswith("the-strand-brochure-144c1a01.pdf")
+    newer = {**kit, "sha256": "99aa" + "1" * 60}
+    (uploads / "brochures" / f"site{REGNO}" / f"{newer['sha256']}.pdf").write_bytes(b"%PDF-1.7 strand v2")
+    again = await profile.brochure_file(db, newer, REGNO, "The Strand", media, uploads)
+    assert [p.name for p in (media / f"{REGNO.lower()}-brochure").glob("*.pdf")] == [again["path"].rsplit("/", 1)[-1]]
+    assert await profile.verified_kit(db, "P52100099999") is None
+
+
+def test_the_page_gets_the_brochure_link_and_facts_but_never_what_was_held():
+    stored = {"at": NOW, "highlights": [], "photos": [], "plans": [],
+              "brochure": {"path": "project_media/x-brochure/the-strand-brochure-144c1a01.pdf", "pages": 24, "from": "builder_site"},
+              "brochure_facts": {"carpet": [], "amenities": {"items": ["Gym", "Pool"], "page": 11}, "specs": None, "held": ["3 BHK: ..."]}}
+    shown = profile.public(stored)
+    assert shown["brochure"] == {"url": "/uploads/project_media/x-brochure/the-strand-brochure-144c1a01.pdf", "pages": 24}
+    assert shown["brochure_facts"] == {"carpet": [], "amenities": {"items": ["Gym", "Pool"], "page": 11}, "specs": None}

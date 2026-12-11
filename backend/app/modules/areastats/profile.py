@@ -578,6 +578,116 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
     return [], [], "no brochure" if not kits else "brochure has no plans or renders"
 
 
+# ---- the brochure itself and what it says (owner 2026-12-11: "download button should get us the number") -----------------
+# A verified brochure (its MahaRERA number is this project's or its group's) gives the page more than plans: the PDF to download,
+# behind the same name-and-mobile form as the plans, and the facts read from it. Facts come in three kinds only, each with the
+# page it is on: carpet areas per home type, amenities and specifications. The builder's name, address, possession and tower
+# counts are MahaRERA's, never the brochure's: a code read gave "MEET YOUR SOULMATE" as The Strand's promoter, and "22nd floor"
+# was its clubhouse, not its height. Amenities read by the code rules were sentence pieces ("brimming with"), so only the
+# model's lists are kept. Carpet areas that contradict the page are held, not shown, and the reason stays on the record.
+
+BHK_IN = re.compile(r"(\d(?:\.5)?)\s*BHK", re.I)
+SQFT = re.compile(r"(\d[\d,]{2,5}(?:\.\d+)?)")
+CARPET_MIN, CARPET_MAX = 250, 8000
+DIFFERS = 0.15                        # a shared home type whose size is more than this apart is a conflict
+MAX_AMENITIES, MAX_SPECS = 24, 12
+
+
+async def verified_kit(db, regno: str) -> Optional[dict]:
+    """The newest brochure kit proved to be this project's (or its group's) by the number printed in it."""
+    q = {"status": "done", "registration.status": "verified",
+         "$or": [{"registration.rera_no": regno}, {"registration.group.registrations": regno}]}
+    kits = await db.get_collection("brochures").find(q).sort("uploaded_at", -1).limit(1).to_list(1)
+    return kits[0] if kits else None
+
+
+async def brochure_file(db, kit: Optional[dict], regno: str, name: str, media_dir: Path = MEDIA_DIR,
+                        uploads: Path = UPLOADS) -> Optional[dict]:
+    """Our copy of the verified brochure, beside the project's plans: {path, pages, from, source_url, sha256}, or None."""
+    if not kit or not kit.get("sha256"):
+        return None
+    src = uploads / "brochures" / _safe(kit["listing_id"]) / f"{kit['sha256']}.pdf"
+    if not src.is_file():
+        return None
+    out = media_dir / (re.sub(r"[^A-Za-z0-9]", "", regno).lower() + "-brochure")
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "project"
+    dest = out / f"{slug}-brochure-{kit['sha256'][:8]}.pdf"
+    if not dest.is_file():
+        out.mkdir(parents=True, exist_ok=True)
+        for old in out.glob("*-brochure-*.pdf"):   # the builder's newer file replaces the old one
+            old.unlink(missing_ok=True)
+        shutil.copyfile(src, dest)
+    site = str(kit["listing_id"]).startswith("site:")
+    job = await db.get_collection("brochure_jobs").find_one({"sha256": kit["sha256"], "url": {"$exists": True}}, {"url": 1}) if site else None
+    rel = dest.relative_to(UPLOADS).as_posix() if dest.is_relative_to(UPLOADS) else dest.as_posix()
+    return {"path": rel, "pages": int(kit.get("pages") or 0), "from": "builder_site" if site else "agent",
+            "source_url": (job or {}).get("url"), "sha256": kit["sha256"]}
+
+
+def _sqft(value: Any) -> Optional[int]:
+    m = SQFT.search(str(value or ""))
+    if not m:
+        return None
+    n = float(m.group(1).replace(",", ""))
+    return int(n) if CARPET_MIN <= n <= CARPET_MAX else None
+
+
+def _bhk(text: str) -> str:
+    m = BHK_IN.search(text or "")
+    return f"{m.group(1)} BHK" if m else ""
+
+
+def page_sizes(doc: dict) -> Dict[str, tuple]:
+    """Home types the page already states, with their size range when known: {"2 BHK": (low, high) or ()}."""
+    out: Dict[str, tuple] = {}
+    for r in (doc.get("prices") or {}).get("rows") or []:
+        if _bhk(str(r.get("bhk") or "")):
+            out.setdefault(_bhk(str(r.get("bhk"))), ())
+    for s in doc.get("home_sizes") or []:
+        b = _bhk(str(s.get("bhk") or ""))
+        if b and s.get("low") and str(s.get("kind") or "carpet") == "carpet":
+            out[b] = (float(s["low"]), float(s.get("high") or s["low"]))
+    return out
+
+
+def brochure_facts(kit: Optional[dict], doc: dict) -> dict:
+    """{"carpet": [{bhk, low, high, page}], "amenities": {items, page}, "specs": {items, page}, "held": [reasons]}: what the
+    page may say from the brochure. Carpet areas are kept only when the number is in the words the brochure prints, and held
+    when they contradict the page (no home type in common, or a shared one more than DIFFERS apart)."""
+    out: dict = {"carpet": [], "amenities": None, "specs": None, "held": []}
+    if not kit:
+        return out
+    sizes: Dict[str, List[tuple]] = {}
+    for f in kit.get("facts") or []:
+        if f.get("state") == "dropped":
+            continue
+        key, quote = f.get("key"), str(f.get("quote") or "")
+        if key == "carpet_area":
+            bhk, n = _bhk(str(f.get("config") or "")), _sqft(f.get("value"))
+            if bhk and n and str(n) in re.sub(r"[,\s]", "", quote):
+                sizes.setdefault(bhk, []).append((n, int(f.get("page") or 0)))
+        elif key in ("amenities", "specifications") and f.get("by") == "vision" and isinstance(f.get("value"), list):
+            slot = "amenities" if key == "amenities" else "specs"
+            if out[slot] is None:
+                cap, top = (MAX_AMENITIES, 60) if slot == "amenities" else (MAX_SPECS, 140)
+                items = list(dict.fromkeys(str(x).strip() for x in f["value"] if 3 <= len(str(x).strip()) <= top))
+                items = [x for x in items if x.lower() != str(doc.get("name") or "").lower()][:cap]
+                if len(items) >= 2:
+                    out[slot] = {"items": items, "page": int(f.get("page") or 0)}
+    carpet = [{"bhk": b, "low": min(n for n, _ in v), "high": max(n for n, _ in v), "page": v[0][1]}
+              for b, v in sorted(sizes.items(), key=lambda kv: float(kv[0].split()[0]))]
+    page = page_sizes(doc)
+    if carpet and page:
+        if not set(page) & {c["bhk"] for c in carpet}:
+            out["held"].append(f"The brochure shows {', '.join(c['bhk'] for c in carpet)}; the page shows {', '.join(sorted(page))}.")
+        for c in carpet:
+            known = page.get(c["bhk"])
+            if known and (abs(c["low"] - known[0]) > DIFFERS * known[0] or abs(c["high"] - known[1]) > DIFFERS * known[1]):
+                out["held"].append(f"{c['bhk']}: the brochure says {c['low']}-{c['high']} sq ft carpet, the page {int(known[0])}-{int(known[1])}.")
+    out["carpet"] = [] if out["held"] else carpet
+    return out
+
+
 # ---- illustrations: when no site has pictures of the project ---------------------------------------------------------------
 # Owner 2026-10-22: "if we don't find images, add illustrative images". Drawn by Cloudflare's FLUX (free tier, ~2 s a picture),
 # never called the project: source "ai", and the page says each one is an illustration made by AI. Never drawn as floor plans
@@ -674,6 +784,13 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     except Exception as e:
         log.exception("profile: brochure pictures failed for %s", regno)
         b_photos, b_plans, b_why = [], [], f"brochure failed ({type(e).__name__})"
+    try:   # the verified brochure itself, to download behind the plans form, and what it says
+        kit = await verified_kit(store.db, regno)
+        b_file = await brochure_file(store.db, kit, regno, exact, media_dir)
+        b_facts = brochure_facts(kit, doc)
+    except Exception as e:
+        log.exception("profile: brochure file or facts failed for %s", regno)
+        b_file, b_facts = None, None
     readings, read, raw_of = [], [], {}
     photos, plans, why = [], [], "no web results name the project"
     if sources:
@@ -733,7 +850,9 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
                # a round that finds nothing keeps the last good ones (a builder's site that is down for a day)
                "highlights": highlights or old.get("highlights") or [],
                "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans")),
-               "brochure_links": links or old.get("brochure_links") or []}
+               "brochure_links": links or old.get("brochure_links") or [],
+               "brochure": b_file or old.get("brochure"),
+               "brochure_facts": b_facts if b_facts is not None else old.get("brochure_facts")}
     checked = f"{len(highlights)} highlights from {sum(1 for r in read if r['ok'])} of {len(read)} sites; {why}" + webfacts.no_answer_note(read)
     if put_off:
         checked += "; highlights not read: " + ("no LLM key" if llm is None else "the model budget is spent")
@@ -919,8 +1038,13 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
             return [p for p in pics if not (p.get("source") == "builder" and p.get("image_url") and p.get("site") and foreign_picture(p["image_url"], p["site"]))]
         profile = {**profile, "photos": ours(pages.shown_pictures(profile.get("photos"))),
                    "plans": ours(pages.shown_pictures(profile.get("plans")))}
-    if not profile or not (profile.get("highlights") or profile.get("photos") or profile.get("plans")):
+    facts = (profile or {}).get("brochure_facts") or {}
+    said = {"carpet": facts.get("carpet") or [], "amenities": facts.get("amenities"), "specs": facts.get("specs")}
+    if not (said["carpet"] or said["amenities"] or said["specs"]):
+        said = None
+    if not profile or not (profile.get("highlights") or profile.get("photos") or profile.get("plans") or said):
         return None
+    pdf = profile.get("brochure") or {}
     at = profile.get("at")
 
     def pic(p: dict) -> dict:
@@ -931,4 +1055,7 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
                             "sources": [{"site": s["site"], "url": s["url"] if h.get("official") else None} for s in h.get("sources") or []]}
                            for h in shown_highlights(profile, doc) if confirmed(h)],
             "photos": [pic(p) for p in distinct_photos([p for p in profile.get("photos") or [] if p.get("path")])],
-            "plans": [pic(p) for p in profile.get("plans") or [] if p.get("path")]}
+            "plans": [pic(p) for p in profile.get("plans") or [] if p.get("path")],
+            # the PDF is given only after the plans form (FloorPlansLock): every download is an enquiry
+            "brochure": {"url": "/uploads/" + pdf["path"], "pages": pdf.get("pages") or 0} if pdf.get("path") else None,
+            "brochure_facts": said}

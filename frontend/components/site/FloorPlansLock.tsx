@@ -54,8 +54,20 @@ function Sketch() {
  * of ..."), then the plans we keep are shown; without any, the agent sends them on WhatsApp. Opened once per browser. Our 3D
  * drawings of the checked plans (`drawn`, backend areastats/plans3d.py) take the plans' place when there are any (owner
  * 2026-10-31: "once we get their enquiry or contact details, just show them our modified original"). */
-export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
-  plans: ProfilePicture[]; drawn?: Drawing[]; name: string; lead: PlansLead
+/** The builder's brochure, once the form is sent: a plain link to our copy (backend profile.brochure_file). */
+function BrochureLink({ brochure, name }: { brochure: { url: string; pages: number }; name: string }) {
+  return (
+    <a href={brochure.url} target="_blank" rel="noopener nofollow" data-testid="brochure-download"
+      className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
+      Download the {name} brochure (PDF{brochure.pages ? `, ${brochure.pages} pages` : ''})
+    </a>
+  )
+}
+
+/** Floor plans and, when we hold one, the builder's brochure behind one form (owner 2026-12-11: "download button should get us
+ *  the number"): the same lead, its message naming both. */
+export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure = null }: {
+  plans: ProfilePicture[]; drawn?: Drawing[]; name: string; lead: PlansLead; brochure?: { url: string; pages: number } | null
 }) {
   const [open, setOpen] = useState(false)
   const [who, setWho] = useState('')
@@ -73,7 +85,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
     if (!consent) return setError('Please tick the box so ' + contactName(lead.agentName) + ' can send you the plans')
     setBusy(true)
     const ok = await submitInquiry(lead.agentSlug, undefined, {
-      name: who.trim(), phone: n, consent, message: `Floor plans of ${lead.topic}`,
+      name: who.trim(), phone: n, consent, message: `${brochure ? 'Floor plans and brochure' : 'Floor plans'} of ${lead.topic}`,
     })
     setBusy(false)
     if (!ok) return setError('Could not send. Please try again or use WhatsApp.')
@@ -85,7 +97,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
   const field = 'mt-1 block min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400'
   return (
     <section aria-labelledby="plans-title" data-testid="plans" id="floor-plans" className="scroll-mt-20">
-      <h2 id="plans-title" className="text-xl font-bold">Floor plans</h2>
+      <h2 id="plans-title" className="text-xl font-bold">{brochure ? 'Floor plans and brochure' : 'Floor plans'}</h2>
       {open ? (
         drawn.length > 0 ? (
           <>
@@ -139,7 +151,8 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
             className="relative mx-auto max-w-sm space-y-3 rounded-2xl bg-white/95 p-4 shadow-lg">
             <p className="font-semibold text-slate-900">
               {drawn.length > 0 ? `See ${drawn.length > 1 ? `the ${drawn.length} homes` : 'the home'} in 3D, with room sizes`
-                : plans.length > 0 ? `See the ${plans.length} floor plan${plans.length > 1 ? 's' : ''}` : 'We send them to you on WhatsApp'}
+                : plans.length > 0 ? `See the ${plans.length} floor plan${plans.length > 1 ? 's' : ''}${brochure ? ' and download the brochure' : ''}`
+                : brochure ? 'Download the builder\'s brochure' : 'We send them to you on WhatsApp'}
             </p>
             <label className="block text-sm font-medium">Your name
               <input name="name" autoComplete="name" value={who} onChange={(e) => setWho(e.target.value)} className={field} />
@@ -155,11 +168,12 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead }: {
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <button type="submit" disabled={busy}
               className="min-h-[48px] w-full rounded-xl bg-[var(--site-primary,#0f2340)] px-4 font-bold text-[var(--site-on-primary,#fff)] disabled:opacity-60">
-              {busy ? 'Sending...' : drawn.length > 0 || plans.length > 0 ? 'Show the floor plans' : 'Get the floor plans'}
+              {busy ? 'Sending...' : drawn.length > 0 || plans.length > 0 ? 'Show the floor plans' : brochure ? 'Get the brochure' : 'Get the floor plans'}
             </button>
           </form>
         </div>
       )}
+      {open && brochure && <BrochureLink brochure={brochure} name={name} />}
     </section>
   )
 }

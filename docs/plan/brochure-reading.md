@@ -144,3 +144,20 @@ That was 161 projects; 155 had their builder's page read, 8 had a brochure found
 - **Seen in production before this:** of 59 builder brochure jobs, 39 were read, 24 printed the project's own number, 8 another
   number and 7 none. Most of the 16 failed downloads were dead links on the builder's own site (404 or a page in place of the PDF).
 
+## The brochure on the page: download for a number, and what it says (2026-12-11, BUILT)
+
+Owner: "download button should get us the number"; brochure facts on the page when they pass checks.
+
+- **Download behind the plans form.** `profile.brochure_file` copies the verified PDF beside the project's plans
+  (`uploads/project_media/<regno>-brochure/<name>-brochure-<sha8>.pdf`; a newer file replaces the old). The page's floor plans form
+  (`FloorPlansLock`: name, mobile, consent, an enquiry to the page's agent) now names "floor plans and brochure", and the download
+  link shows only after it is sent. `robots.txt` keeps `/uploads/*.pdf` out of search. Like the plans, the gate is the form on
+  the page: the file's address is not secret once someone has it.
+- **What the brochure says** (`profile.brochure_facts`, shown as "From the builder's brochure" with page numbers): carpet areas
+  per home type when the number is in the words the brochure prints (250 to 8,000 sq ft), and the model's amenity and
+  specification lists. Never the builder's name, address, possession or tower and floor counts: MahaRERA's win, a code read gave
+  The Strand's promoter as "MEET YOUR SOULMATE", and "22nd floor" was its clubhouse. Amenities from the code rules were sentence
+  pieces, so only the model's lists are kept.
+- **Held, not shown:** carpet areas whose home types share none with the page's, or a shared type more than 15% from the page's
+  carpet size. The reason stays on the record (`profile.brochure_facts.held`). Studio does not list them yet.
+
