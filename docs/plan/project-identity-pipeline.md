@@ -209,7 +209,7 @@ project pages), so model spend should fall.
 | Step | What | Shippable alone |
 |---|---|---|
 | P0 | Measure: `python -m app.modules.areastats.identity --report` runs the vote over the stored number searches, no new searches, no model. Report: how many pages have a voted name different from ours, a builder's page we refused, facts backed by `area`/`other_project` pages | yes, read only |
-| P1 | `identity.py` in each round (BUILT 2026-12-11, owner: "high priority"): stored as `identity` on the record; a confirmed or probable name becomes `market_name` (a hand override wins), a confirmed builder's page is read as the project's official page, its brand joins the builder words. Studio queue still to do | yes |
+| P1 | `identity.py` in each round (BUILT 2026-12-11, owner: "high priority"): stored as `identity` on the record; a confirmed builder's page is read as the project's official page, its brand joins the builder words. Names held back (`identity.NAMES` off): the first production report gave names like "Sparkle Neoworld FAQs", "Collection", "Well", "Bramhacorp August", and vote counts above the site count; the vote's naming is fixed and checked against the report before names reach pages. Studio queue still to do | yes |
 | P1b | Cloud Run `enricher` job and the `enrich_batch` queue; hot projects first (BUILT 2026-12-11: `areastats/batch.py`, 6 workers, 6 h job limit; queue by hand with `python -m app.modules.areastats.batch --hot [N]` or `--regno PR...`; the VM's `enrich_dispatch` loop starts the job) | yes |
 | P2 | `sources.py`: readers take sources from it; hot projects read again; facts and pictures that only `area`/`other_project` pages backed are removed | yes |
 | P3 | Names on the page and in titles, gradually | yes |

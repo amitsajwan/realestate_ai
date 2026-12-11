@@ -125,10 +125,12 @@ async def test_switched_off_it_reads_nothing(monkeypatch):
     assert await marketname.run_once(Store(FakeDb()), NOW) is None
 
 
-def test_a_name_identity_settled_is_left_to_it():
-    # areastats.identity writes market_name for a settled project (builder's page or a checked analyst's answer)
+def test_a_settled_identity_does_not_stop_the_market_name_read_while_identity_writes_no_names():
+    # areastats.identity.NAMES is off: its names are stored, not used, so this pass still names the page
     from datetime import datetime
+    from app.modules.areastats import identity
     from app.modules.seo import marketname
+    assert identity.NAMES is False
     doc = {"_id": "P1", "regno": "P1", "name": "Hinjewadi Phase 3 - Tower 15", "page_slug": "x", "status": "registered",
            "identity": {"state": "confirmed", "name": "Lodha Sylvan"}}
-    assert marketname.all_reads([doc], {"P1": []}, datetime(2026, 12, 11)) == []
+    assert marketname.all_reads([doc], {"P1": []}, datetime(2026, 12, 11)) == marketname.all_reads([{**doc, "identity": None}], {"P1": []}, datetime(2026, 12, 11))

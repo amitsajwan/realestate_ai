@@ -22,7 +22,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, Iterable, Optional
 
 import httpx
+from motor.motor_asyncio import AsyncIOMotorClient
 
+from app.core.config import settings
 from app.core.database import get_database
 from app.modules.newsroom.store import Store
 from app.platform import cloudrun
@@ -173,7 +175,8 @@ async def dispatch_loop(get_db: Optional[Callable[[], object]] = None) -> None:
 async def _main(argv) -> None:
     """`python -m app.modules.areastats.batch --hot [N]` or `--regno PR... PR...`: queue projects; the VM's dispatch loop starts the
     job within a minute."""
-    db, now = get_database(), _now()
+    client = AsyncIOMotorClient(settings.mongodb_url)
+    db, now = client[settings.database_name], _now()
     if argv and argv[0] == "--hot":
         n = await fill_hot(db, now, int(argv[1]) if len(argv) > 1 else 200)
     elif argv and argv[0] == "--regno":

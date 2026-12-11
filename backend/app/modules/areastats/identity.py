@@ -346,7 +346,11 @@ SETTLED = ("confirmed", "probable")
 
 def webfacts_portal(link: str) -> bool:
     return listing_portal(websearch.site(link))
-BUILDER_PAGES = 2            # candidate pages fetched for the analyst: the builder's first
+BUILDER_PAGES = 2
+# Whether a settled name becomes the page's market name. Off (2026-12-11): the first report over production gave names like
+# "Sparkle Neoworld FAQs", "Collection", "Well" (Well Home Riverside) and "Bramhacorp August" (August Towers); the identity is
+# stored and its builder's page read, the name waits until the vote's names hold up in the report.
+NAMES = False            # candidate pages fetched for the analyst: the builder's first
 
 
 async def gather(store, doc: dict, llm, now: datetime, fetch=None, search=None) -> tuple:
@@ -371,7 +375,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch=None, search=None) 
                 pages_text[url] = page_text(raw)
     got = await settle(doc, results, llm, pages_text, now)
     fields: dict = {"identity": got}
-    if got["state"] in SETTLED and got["name"] and not doc.get("marketed_name_override") and got["name"] != doc.get("market_name"):
+    if NAMES and got["state"] in SETTLED and got["name"] and not doc.get("marketed_name_override") and got["name"] != doc.get("market_name"):
         fields["market_name"] = got["name"]
     checked = f"{got['state']}" + (f": {got['name']}" if got["name"] else "") + f" ({got['name_sites']} of {got['sites']} sites" + \
               (f", builder's page {websearch.site(got['builder_page'])}" if got.get("builder_page") else "") + ")"

@@ -160,7 +160,8 @@ async def _db_with_search():
 
 
 @pytest.mark.asyncio
-async def test_the_round_settles_identity_from_the_kept_number_search_and_names_the_page():
+async def test_the_round_settles_identity_from_the_kept_number_search_and_names_the_page(monkeypatch):
+    monkeypatch.setattr(identity, "NAMES", True)
     db = await _db_with_search()
     step, fields = await identity.gather(Store(db), SYLVAN, Model(GOOD), NOW)
     assert step["ok"] and step["checked"].startswith("confirmed: Lodha Sylvan")
@@ -168,10 +169,18 @@ async def test_the_round_settles_identity_from_the_kept_number_search_and_names_
 
 
 @pytest.mark.asyncio
-async def test_a_name_the_owner_set_is_never_replaced():
+async def test_a_name_the_owner_set_is_never_replaced(monkeypatch):
+    monkeypatch.setattr(identity, "NAMES", True)
     db = await _db_with_search()
     _, fields = await identity.gather(Store(db), {**SYLVAN, "marketed_name_override": "Sylvan by Lodha"}, Model(GOOD), NOW)
     assert "market_name" not in fields
+
+
+@pytest.mark.asyncio
+async def test_while_names_are_off_the_round_stores_the_identity_but_leaves_the_page_name():
+    db = await _db_with_search()
+    step, fields = await identity.gather(Store(db), SYLVAN, Model(GOOD), NOW)
+    assert fields["identity"]["name"] == "Lodha Sylvan" and "market_name" not in fields
 
 
 def test_the_readers_take_the_confirmed_builders_page_first_and_its_brand_as_the_builders_domain():
