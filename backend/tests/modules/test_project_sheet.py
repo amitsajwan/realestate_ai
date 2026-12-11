@@ -89,3 +89,10 @@ async def test_a_project_of_offices_says_units_not_homes(tmp_path):
     c = await projectsheet.content(await db_with(doc), "meridian-business-bay-wagholi", NOW, tmp_path)
     assert c["facts"][0].startswith("24 units (offices or shops), 0 of 24 booked")
 
+
+async def test_a_page_without_the_builders_plans_gets_no_sheet(tmp_path):
+    # owner 2026-12-11: "without floor plans sheet makes no sense"
+    doc = tower("P52100000001", "A", 200, 150, "2028-06-30", page_slug="aurum-heights-kharadi")
+    assert await projectsheet.build(await db_with(doc), "aurum-heights-kharadi", NOW, tmp_path) is None
+    assert not list(tmp_path.rglob("*.pdf"))
+

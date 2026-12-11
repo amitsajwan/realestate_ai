@@ -60,8 +60,9 @@ async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = br
     except Exception:   # the prices are a help: the plans still go
         log.exception("materials: prices not read for %s", slug)
         sheet = None
-    # ours, from what the page says (projectsheet), drawn when the address is fetched: sent beside "the team will send the builder's"
-    sheet_url = None if brochure else f"{site}{projectsheet.ADDRESS.format(slug=doc['page_slug'])}"
+    # ours, from what the page says (projectsheet), drawn when the address is fetched; only with the builder's plans in it (owner
+    # 2026-12-11: "without floor plans sheet makes no sense")
+    sheet_url = f"{site}{projectsheet.ADDRESS.format(slug=doc['page_slug'])}" if plans and not brochure else None
     return {"name": pages.names(primary)[0], "slug": doc["page_slug"], "page": f"{site}{paths.project_path(doc)}",
             "plans": plans, "brochure": brochure, "sheet": sheet_url, "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or ""}
 

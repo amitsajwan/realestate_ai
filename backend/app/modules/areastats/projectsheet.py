@@ -254,10 +254,11 @@ def digest(c: dict) -> str:
 
 
 async def build(db, slug: str, now: Optional[datetime] = None, uploads: Path = UPLOADS) -> Optional[Path]:
-    """The project's sheet as a PDF file, drawn when what it says changed; None when the slug is no project page."""
+    """The project's sheet as a PDF file, drawn when what it says changed; None when the slug is no project page or we hold
+    none of the builder's floor plans (owner 2026-12-11: "without floor plans sheet makes no sense")."""
     now = now or datetime.now(timezone.utc)
     c = await content(db, slug, now, uploads)
-    if c is None:
+    if c is None or not c["plans"]:
         return None
     folder = uploads / "project_media" / f"{''.join(ch for ch in c['regno'].lower() if ch.isalnum())}-sheet"
     path = folder / f"{c['slug']}-{digest(c)}.pdf"

@@ -48,4 +48,16 @@ describe("the builder's brochure", () => {
     expect((await screen.findByTestId('sheet-download')).getAttribute('href')).toBe(sheet)
     expect(screen.queryByTestId('brochure-download')).toBeNull()
   })
+
+  it('gives no sheet when we hold none of the builder\'s plans', async () => {
+    // owner 2026-12-11: "without floor plans sheet makes no sense"
+    const sheet = '/api/v1/public/register/sheet/aurum-heights.pdf'
+    render(<ProjectProfile profile={{ ...profile, plans: [], brochure: undefined } as never} name="Aurum Heights" part="plans" lead={{ ...lead, sheet }} />)
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Asha' } })
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button'))
+    await waitFor(() => expect(submitInquiry).toHaveBeenCalled())
+    expect(screen.queryByTestId('sheet-download')).toBeNull()
+  })
 })

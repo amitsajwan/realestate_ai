@@ -145,13 +145,22 @@ async def test_estrellas_buyer_who_typed_broucher_after_the_opener_is_sent_the_b
     assert docs and "brochure is above" in r["reply"]
 
 
-async def test_with_no_builders_brochure_our_project_sheet_goes_and_the_team_still_owes_the_plans():
+async def test_without_the_builders_plans_no_sheet_goes_and_the_team_owes_the_plans():
+    # owner 2026-12-11: "without floor plans sheet makes no sense"
     svc, db, _, _ = await setup(project(plans=False))
     r = await say(svc, ASK)
+    assert not [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]
+    assert "project sheet" not in r["reply"] and "Our team will send the floor plans here shortly." in r["reply"]
+
+
+async def test_a_brochure_asked_for_with_no_brochure_kept_gets_our_sheet_of_the_builders_plans():
+    svc, db, _, _ = await setup(project())
+    await say(svc, "Hi, I am looking at Gera Island (page gera-island-kharadi)")
+    r = await say(svc, "Broucher")
     docs = [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]
     assert [m["link"] for m in docs] == [f"{brand.SITE}/api/v1/public/register/sheet/gera-island-kharadi.pdf"]
     assert "our project sheet of Gera Island" in r["reply"] and "not the builder's brochure" in r["reply"]
-    assert "Our team will send the floor plans here shortly." in r["reply"]
+    assert "Our team will send the brochure here shortly." in r["reply"]
     assert (await conv_of(db))["materials_sent"][-1]["sheet"] is True
 
 

@@ -106,7 +106,7 @@ async def public_sheet(slug: str, db=Depends(get_db)) -> FileResponse:
     """Our project sheet (areastats.projectsheet): the page linked to it only after the floor plans form, so search stays out."""
     path = await projectsheet.build(db, slug)
     if path is None:
-        raise HTTPException(status_code=404, detail="No project")
+        raise HTTPException(status_code=404, detail="No sheet")
     return FileResponse(path, media_type="application/pdf", filename=f"{slug}-avasetu-project-sheet.pdf",
                         headers={"Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex"})
 

@@ -187,6 +187,9 @@ bookings and filed dates (the whole project's for a page of several registration
 read, official amenities and specs, and each builder floor plan with its source. It is drawn with Pillow and no model, labelled
 "not the builder's brochure", and kept by content hash under `uploads/project_media/<regno>-sheet/`.
 
+- Only with at least one of the builder's floor plans in it (owner 2026-12-11: "without floor plans sheet makes no sense"):
+  without plans the address answers 404 and neither the page nor the bot offers it.
 - On the page: after the floor plans form, when we hold no builder's brochure (`PlansLead.sheet`).
-- On WhatsApp: sent as a document when the buyer asks and no brochure is kept. The team still owes the builder's plans.
+- On WhatsApp: sent as a document when the buyer asks for a brochure we do not keep; the plans also go as pictures. The team
+  still owes the builder's brochure.
 - Address: `/api/v1/public/register/sheet/<slug>.pdf` (noindex). It is drawn when first fetched.

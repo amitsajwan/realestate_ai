@@ -66,7 +66,8 @@ function BrochureLink({ brochure, name }: { brochure: { url: string; pages: numb
   )
 }
 
-/** Our project sheet when there is no builder's brochure (owner 2026-12-11: "we create floor plans and PDF out of them"): what
+/** Our project sheet when there is no builder's brochure and we hold the builder's plans (owner: "without floor plans sheet
+ *  makes no sense") (owner 2026-12-11: "we create floor plans and PDF out of them"): what
  *  the page says, in one file a buyer can keep, named as ours. */
 function SheetLink({ url, name }: { url: string; name: string }) {
   return (
@@ -187,7 +188,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure
         </div>
       )}
       {open && brochure && <BrochureLink brochure={brochure} name={name} />}
-      {open && !brochure && lead.sheet && <SheetLink url={lead.sheet} name={name} />}
+      {open && !brochure && lead.sheet && plans.length > 0 && <SheetLink url={lead.sheet} name={name} />}
     </section>
   )
 }
