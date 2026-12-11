@@ -1126,9 +1126,9 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "finished": is_old(doc),
         "marketed_name": names(doc)[0], "aliases": names(doc)[1], "page_updated": page_updated(doc),
         # how people search for the page (seo.targets, rank-loop R1): leads the title and H1; the legal name stays in the body
-        "search_name": doc.get("search_name") or None,
+        "search_name": lead(doc, "search_name"),
         # the name the sites printing its MahaRERA number sell it under (seo.marketname): after search_name, before branded_name
-        "market_name": doc.get("market_name") or None,
+        "market_name": lead(doc, "market_name"),
         # the place those sites put it in when it is not ours ("Kharadi" for a Wagholi pincode): the title says both, the page which is which
         "market_place": doc.get("market_place") or None,
         "market_sites": (doc.get("market_read") or {}).get("place_sites") or None,
@@ -1163,7 +1163,7 @@ SAME_PROMOTER = 8
 
 def same_promoter(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> List[dict]:
     """Up to 8 other pages by the same promoter, active (not finished) first: {name, marketed_name, slug, completion_now}."""
-    return [{"name": d.get("name", ""), "marketed_name": names(d)[0], "search_name": d.get("search_name") or None, "market_name": d.get("market_name") or None, "branded_name": branded_name(d), "slug": d["page_slug"], "path": paths.project_path(d),
+    return [{"name": d.get("name", ""), "marketed_name": names(d)[0], "search_name": lead(d, "search_name"), "market_name": lead(d, "market_name"), "branded_name": branded_name(d), "slug": d["page_slug"], "path": paths.project_path(d),
              "completion_now": _day(d.get("completion_now"))} for d in promoter_pages(doc, docs, ix)]
 
 
@@ -1189,8 +1189,18 @@ def promoter_pages(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None
 def shown_name(d: dict) -> str:
     """The name a project's page leads with, and every link and card into it: how people search for it (seo.targets), else the
     name the sites printing its number sell it under (seo.marketname), else with its brand in front, else its marketed name.
-    The site's lib/site/register.ts displayName is the same order."""
-    return d.get("search_name") or d.get("market_name") or branded_name(d) or names(d)[0]
+    The owner's own name (Studio, SEO, Names) comes before all of them. The site's lib/site/register.ts displayName is the same
+    order: it gets no search or market name while the owner's name is set (`lead`), so it falls to marketed_name, which is it."""
+    return owner_name(d) or d.get("search_name") or d.get("market_name") or branded_name(d) or names(d)[0]
+
+
+def owner_name(d: dict) -> Optional[str]:
+    return " ".join((d.get("marketed_name_override") or "").split()) or None
+
+
+def lead(d: dict, field: str) -> Optional[str]:
+    """`search_name` or `market_name` as sent to the site: none while the owner's own name is set, so it leads every page."""
+    return None if owner_name(d) else d.get(field) or None
 
 
 def card_name(d: dict) -> str:
@@ -1734,8 +1744,8 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
     def item(d: dict) -> dict:
         scope = project_scope(d, every, ix) if d.get("cluster_id") else None
         return {**finder(d), "slug": d["page_slug"], "path": paths.project_path(d), "regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "marketed_name": names(d)[0],
-             "search_name": d.get("search_name") or None,
-             "market_name": d.get("market_name") or None,
+             "search_name": lead(d, "search_name"),
+             "market_name": lead(d, "market_name"),
              "branded_name": branded_name(d),
              "area": d.get("locality"), "units_total": _count(d.get("units_total")), "units_booked": booked(d),
              "place": d.get("pune_place"), "place_name": d.get("pune_place_name"),

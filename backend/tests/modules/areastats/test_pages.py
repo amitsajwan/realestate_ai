@@ -360,3 +360,14 @@ def test_other_projects_show_each_name_once_and_never_the_page_itself():
               {"_id": "P4", "name": "Majestique Tower East Phase-8", "search_name": "Majestique Tower East Phase-8"},
               {"_id": "P5", "name": "Godrej Ivara", "search_name": "Godrej Ivara"}]
     assert [d["_id"] for d in pages._one_per_name(others, me)] == ["P2", "P4"]
+
+
+def test_the_owners_name_leads_the_page_over_the_search_and_market_names():
+    d = {"_id": "PR1260002502408", "regno": "PR1260002502408", "name": "Hinjewadi Phase 3 - Tower 15", "page_slug": "x",
+         "search_name": "Hinjewadi Phase 3", "market_name": "Hinjewadi Tower", "marketed_name_override": "Lodha Sylvan"}
+    assert pages.shown_name(d) == "Lodha Sylvan"
+    # the site's displayName reads search_name and market_name first: none is sent while the owner's name is set
+    assert pages.lead(d, "search_name") is None and pages.lead(d, "market_name") is None
+    assert pages.names(d)[0] == "Lodha Sylvan"
+    plain = {k: v for k, v in d.items() if k != "marketed_name_override"}
+    assert pages.shown_name(plain) == "Hinjewadi Phase 3" and pages.lead(plain, "search_name") == "Hinjewadi Phase 3"
