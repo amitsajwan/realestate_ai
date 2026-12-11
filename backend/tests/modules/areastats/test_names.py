@@ -95,3 +95,14 @@ def test_an_empty_or_too_long_name_is_refused(bad):
 def test_an_unknown_registration_is_refused():
     with pytest.raises(KeyError):
         run(names.accept_name(FakeDb(), "NOPE", "Lodha Sylvan", "owner1", NOW))
+
+
+def test_accepting_and_undoing_mark_the_page_changed_so_it_is_remade_within_minutes():
+    db = seed(proj("PR1260002502408", "Hinjewadi Phase 3 - Tower 15", "Lodha Sylvan"))
+    run(names.accept_name(db, "PR1260002502408", "Lodha Sylvan", "owner", NOW))
+    doc = run(db.get_collection("projects").find_one({"_id": "PR1260002502408"}))
+    assert doc["shown_changed_at"] == NOW
+    later = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+    run(names.undo_name(db, "PR1260002502408", "owner", later))
+    doc = run(db.get_collection("projects").find_one({"_id": "PR1260002502408"}))
+    assert doc["shown_changed_at"] == later and "marketed_name_override" not in doc

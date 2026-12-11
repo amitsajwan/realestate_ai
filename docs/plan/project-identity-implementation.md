@@ -184,6 +184,36 @@ Tests come from real cases: Lodha Sylvan (project-company promoter, placeholder 
 Shilp), Godrej Ivara (Manjari Housing to Godrej), The Strand (own-name microsite), a new launch with no results (unknown),
 and two projects sharing a name (conflict).
 
+## Names first: the order of work (2026-12-11)
+
+Waiting for one 98% bar over every page keeps easy, high-value names (Lodha Sylvan: 8 of 9 sites) behind the hard ones.
+Names reach pages in three lanes instead, each measured on its own:
+
+1. **Brand sites count as the builder's page** (package A). A project company as promoter (Bellissimo Infratech for Lodha)
+   no longer keeps a project at probable: a page on the voted brand's own domain that names the voted name and prints no
+   other MahaRERA number is the builder's page. Lodha Sylvan, Panache, Magnus and Altero become confirmed.
+2. **A strong class goes first** (package C, `identity.NAMES_STRONG`, off until scored): 5 or more sites agree, at least
+   80% of the sites printing the number, the brand word in the name, the analyst names the same project with no doubts.
+   `identity --score` reports this class's precision apart; it is switched on when it reaches 98% on the answer key,
+   before `NAMES` for the rest.
+3. **The owner clears the valuable rest in Studio** (package E, brought forward): SEO, Names lists pages whose identity
+   name differs from the shown name, hot and most seen first, with the evidence. Accept sets `marketed_name_override`
+   and adds an answer-key row (`identity_answers`, `checked_from: studio`); Skip and Undo are one click.
+
+Addresses follow names (`pages.rename_addresses`): a page now moves again when its name is corrected, and undo may move it
+back to one of its own old addresses. Other pages' link text must follow a rename as fast as the page itself does.
+
+Status 2026-12-11: lanes 1 and 3 and the address change are BUILT (4e0f4997, 299721f1, Studio Names tab); lane 2's gate
+`NAMES_STRONG` is BUILT, OFF until `identity --score` passes on the strong class. The answer key holds one project; it grows
+from Studio accepts and a hand check of 30 to 40 strong-class projects. Open:
+
+- Pages that show other projects' names (area lists, builder pages, similar projects, llms.txt, compare) remake only on
+  their own date or nightly, so a rename reaches their link text up to about 24 h late. Fix: when a page's shown name
+  changes, the rebuild loop also queues its place list, builder page and neighbours; and check that `revalidatePath`
+  drops the `KEEP_S` fetch data, else tag those fetches.
+- A `market_name` that changes from day to day now moves an address each time (capped at 25 a day). If renames repeat,
+  move an address only for a name held for a week.
+
 ## Continuous improvement (package G)
 
 Pages already improve on a clock. The VM loop (`enrich.priority`) takes, in order: campaign requests, rewrites of pages

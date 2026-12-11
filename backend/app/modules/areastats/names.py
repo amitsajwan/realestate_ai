@@ -80,7 +80,8 @@ async def accept_name(db, regno: str, name: str, by: str, now: datetime) -> dict
     doc = await _doc(db, regno)
     ident = doc.get("identity") or {}
     await db.get_collection(PROJECTS).update_one({"_id": regno}, {"$set": {
-        "marketed_name_override": name, "name_override_by": by, "name_override_at": now}})
+        "marketed_name_override": name, "name_override_by": by, "name_override_at": now,
+        "shown_changed_at": now}})   # the rebuild loop remakes the page within minutes (enrich.enrich_one sets the same)
     await db.get_collection(ANSWERS).replace_one({"_id": regno}, {
         "_id": regno, "regno": regno, "right_name": name, "brand": ident.get("brand"), "builder_page": ident.get("builder_page"),
         "checked_from": "studio", "checked_at": now, "by": by}, upsert=True)
@@ -98,6 +99,7 @@ async def undo_name(db, regno: str, by: str, now: datetime) -> dict:
     """Takes an accepted name back: the page returns to the name it had, and the row comes back to the list."""
     await _doc(db, regno)
     await db.get_collection(PROJECTS).update_one({"_id": regno}, {
-        "$unset": {"marketed_name_override": "", "name_override_by": "", "name_override_at": "", "identity_skipped_at": ""}})
+        "$unset": {"marketed_name_override": "", "name_override_by": "", "name_override_at": "", "identity_skipped_at": ""},
+        "$set": {"shown_changed_at": now}})
     await db.get_collection(ANSWERS).update_one({"_id": regno}, {"$set": {"undone": True, "undone_at": now, "undone_by": by}})
     return {"regno": regno}
