@@ -134,7 +134,13 @@ async def relabel(store: Store, docs: Optional[List[dict]] = None) -> int:
             # back; a hand placement wins
         place = register.place_fields(d.get("name", ""), d.get("pincode", ""), d["_id"], d.get("taluka", ""))
         if d.get("locality") != area or d.get("locality_from") != how or any(d.get(k) != v for k, v in place.items()):
-            await store.set_project(d["_id"], locality=area, locality_from=how, **place)
+            extra = {}
+            was = d.get("pune_place_name")
+            if was and was != place["pune_place_name"] and was.lower() in str(d.get("page_text") or "").lower():
+                # text written for the old place (Moshi for a Khed record now in Alandi, 2026-12-11) is written again; it stays
+                # shown until then, so the page keeps its place in search, as placecheck does for a shared pincode
+                extra["page_text_version"] = 1
+            await store.set_project(d["_id"], locality=area, locality_from=how, **place, **extra)
             changed += 1
     return changed
 

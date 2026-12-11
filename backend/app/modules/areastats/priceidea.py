@@ -112,3 +112,60 @@ def view(ideas: List[dict], area: List[dict], place: Optional[str], read_at: Opt
         return None
     return {"place": place, "read_at": read_at if rows else None, "rows": rows, "larger_only": larger_only(rows, said),
             "area": [{k: a[k] for k in ("bhk", "low", "high", "projects")} for a in area]}
+
+# ---- where this project's starting price sits in its area, and what explains it (owner 2026-12-11) ---------------------------
+# PRK Miracle's 2 BHK started at ₹32 L under Moshi's "about ₹40 - 65 L" band, and the page left the buyer to guess whether the price
+# was wrong. It was right (four sites agree): the flat is a small one, 535 sq ft carpet. Only facts we can show explain a gap: the
+# flat's carpet area and its price per sq ft of carpet, each against the area's own median for the size. Saleable areas run 30-40%
+# over carpet, so only carpet sizes are compared. Anything else (floor, view, the builder's name) is not on the record and is never
+# offered as a reason.
+POSITION_MIN = 8          # projects priced for the size before a price is placed among them
+SIZE_MIN = 5              # carpet sizes (and rates) for the size before the area has a usual one
+SIZE_GAP = 0.10           # a flat this much smaller or larger than the usual is a reason
+RATE_GAP = 0.08           # a rate this much under or over the usual is a reason
+
+
+def _carpet(row: dict) -> bool:
+    return row.get("area_kind") == "carpet area" and bool(row.get("sqft"))
+
+
+def position(own: List[dict], starts: List[Dict[str, int]], peers: List[List[dict]]) -> List[dict]:
+    """Each of this project's published sizes whose starting price lies outside the area's middle half: [{bhk, from_inr, side,
+    lower, higher, of, sqft, usual_sqft, per_sqft, usual_per_sqft, why}]. `own`: the page's price rows (prices.public, all
+    inclusive); `starts`: each other selling project's {bhk: starting price}, all inclusive (prices.starts, the bands' own input);
+    `peers`: each such project's published rows, for carpet sizes and rates. `side` is "below" or "above"; `why` lists the reasons
+    that point the same way as the gap ("smaller", "lower_rate"; "larger", "higher_rate"), empty when neither size nor rate
+    explains it. Sizes the area prices for fewer than POSITION_MIN projects are left out."""
+    out = []
+    for r in own:
+        bhk, price = r.get("bhk"), r.get("from_inr")
+        if bhk not in ORDER or not price:
+            continue
+        vals = sorted(s[bhk] for s in starts if s.get(bhk))
+        if len(vals) < POSITION_MIN:
+            continue
+        q1, _, q3 = quantiles(vals, n=4, method="inclusive")
+        side = "below" if price < q1 else "above" if price > q3 else None
+        if side is None:
+            continue
+        rows = [x for p in peers for x in p if x.get("bhk") == bhk and _carpet(x)]
+        usual_sqft = int(median(x["sqft"] for x in rows)) if len(rows) >= SIZE_MIN else None
+        rates = [x["per_sqft"] for x in rows if x.get("per_sqft")]
+        usual_rate = int(median(rates)) if len(rates) >= SIZE_MIN else None
+        sqft = r.get("sqft") if _carpet(r) else None
+        rate = r.get("per_sqft") if _carpet(r) else None
+        why = []
+        if sqft and usual_sqft:
+            if side == "below" and sqft < usual_sqft * (1 - SIZE_GAP):
+                why.append("smaller")
+            elif side == "above" and sqft > usual_sqft * (1 + SIZE_GAP):
+                why.append("larger")
+        if rate and usual_rate:
+            if side == "below" and rate < usual_rate * (1 - RATE_GAP):
+                why.append("lower_rate")
+            elif side == "above" and rate > usual_rate * (1 + RATE_GAP):
+                why.append("higher_rate")
+        out.append({"bhk": bhk, "from_inr": price, "side": side, "lower": sum(1 for v in vals if v < price),
+                    "higher": sum(1 for v in vals if v > price), "of": len(vals), "sqft": sqft, "usual_sqft": usual_sqft,
+                    "per_sqft": rate, "usual_per_sqft": usual_rate, "why": why})
+    return _sort(out)

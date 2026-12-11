@@ -106,6 +106,21 @@ async def test_relabel_moves_411047_from_wagholi_to_lohegaon():
     assert (await area_stats(store.db, "wagholi", NOW.date()))["projects"] == 1
 
 
+async def test_a_khed_record_on_moshis_pincode_moves_to_alandi_and_its_moshi_text_is_written_again():
+    """PRK Miracle (2026-12-11): MahaRERA files it in Khed taluka, the sites in Alandi; pincode 412105 alone put it in Moshi's
+    lists and price bands, where its ₹32 L 2 BHK sat under Moshi's ₹40 - 65 L."""
+    store = Store(FakeDb())
+    base = {"pincode": "412105", "locality": None, "locality_from": "not in our areas", "news": [],
+            "pune_place": "moshi", "pune_place_name": "Moshi"}
+    await store.projects.insert_one({**base, "_id": "P1", "name": "PRK Miracle", "taluka": "Khed",
+                                     "page_text": "PRK Miracle is a project in Moshi.", "page_text_version": 7})
+    await store.projects.insert_one({**base, "_id": "P2", "name": "Moshi Heights", "taluka": "Haveli"})
+    await store.projects.insert_one({**base, "_id": "P3", "name": "Green Vista", "taluka": "Mulshi"})   # a slip in the filing
+    await refresh.relabel(store)
+    got = {d["_id"]: (d["pune_place"], d["pune_place_name"], d.get("page_text_version")) for d in await store.all_projects()}
+    assert got == {"P1": ("alandi", "Alandi", 1), "P2": ("moshi", "Moshi", None), "P3": ("moshi", "Moshi", None)}
+
+
 def general(regno, units=120, sold=70):
     return {"status": "1", "responseObject": {
         "projectRegistartionNo": regno, "projectName": "X", "projectTypeName": "Residential / Group Housing",

@@ -128,3 +128,15 @@ Not done, counted the same day: the same check over all of Pune would move ~370 
 Charholi 71, Tathawade to Punawale 46, Baner to Balewadi 32, Ravet to Kiwale 30, Katraj to Ambegaon 28, ...), 100 of them shown by
 Google (1,500 impressions in 28 days). Outside our areas nothing writes a cleared text again, so each would leave search for a month.
 That needs the text kept and rewritten there too (TARGET).
+
+
+## A pincode across a taluka line (2026-12-11)
+
+India Post files 412105 under Khed, but it holds Moshi and Charholi Budruk (Haveli, PCMC) and Alandi with Charholi Khurd (Khed).
+The register put all of it in Moshi, so 54 Khed-filed records (PRK Miracle among them, which every site lists in Alandi or
+Charholi Khurd) sat in Moshi's lists, counts and price bands. MahaRERA's own taluka field now decides between places on such a
+pincode (`pune_places.Place.talukas`, `by_taluka`): a place named in the project name still wins, and a taluka no place there
+claims (a "Mulshi" against a Moshi pincode, a filing slip) changes nothing. The daily relabel moves the records; the page keeps
+its slug, its old `/pune/moshi/...` address redirects, and text naming the old place gets `page_text_version` 1 to be written
+again. Other places with a second taluka in the counts (Ravet with 83 Mawal records, Tathawade with Mulshi) are not yet set: each
+needs its own check of which villages the pincode covers.

@@ -1580,6 +1580,11 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     read = (own or {}).get("at")
     out["price_idea"] = priceidea.view(ideas(own, now), area_bands, place, read.date().isoformat() if isinstance(read, datetime) else None,
                                        priceidea.sizes_said(group))
+    if out["price_idea"] and out["prices"]:
+        # where each published size's starting price sits among the area's, and whether its size or rate says why
+        out["price_idea"]["position"] = priceidea.position(
+            out["prices"]["rows"], [starts(d.get("prices"), now, on_all_in=True) for d in selling],
+            [(prices_public(d.get("prices"), now) or {}).get("rows") or [] for d in selling])
     if not out["homes"]:
         # offices or shops: a flat price read under the whole project's name is its homes' price (Ganga Altus Building G showed
         # "2 & 3 BHK from ₹85 L"), and an area's rate or booked share is about homes

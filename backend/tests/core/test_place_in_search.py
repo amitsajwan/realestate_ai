@@ -44,3 +44,16 @@ def test_shared_sounds_are_never_used():
 def test_areas_in_search_falls_back_to_the_sound():
     assert [a.key for a in areas.in_search("flats in lohegoan")] == ["lohegaon"]
     assert areas.in_search("flats in pune") == ()
+
+
+
+def test_a_pincode_across_a_taluka_line_places_by_the_mahrera_taluka():
+    """412105 is Moshi (Haveli) and Alandi (Khed): the record's taluka picks the side; a place in the name still wins, and a
+    taluka no place there claims changes nothing."""
+    from app.core import pune_places
+    assert pune_places.place_key("PRK Miracle", "412105", "", "Khed") == "alandi"
+    assert pune_places.place_name("PRK Miracle", "412105", "Khed") == "Alandi"
+    assert pune_places.place_key("PRK Miracle", "412105", "", "Haveli") == "moshi"
+    assert pune_places.place_key("PRK Miracle", "412105") == "moshi"
+    assert pune_places.place_key("Green Vista", "412105", "", "Mulshi") == "moshi"
+    assert pune_places.place_key("Charholi Heights", "412105", "", "Khed") == "charholi"

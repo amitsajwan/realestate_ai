@@ -1,4 +1,4 @@
-import { bookedAge, longDay } from '@/lib/site/register'
+import { longDay } from '@/lib/site/register'
 import type { BookedDated, RegisterProject } from '@/lib/site/register'
 
 const numbers = (s: string): string[] => s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]+$/, '').replace(/,/g, '')) ?? []
@@ -18,7 +18,12 @@ export function labelRepeats(label: string, text: string): boolean {
  *  quarterly filing (owner 2026-12-11: "As of 11 Dec 2026, from MahaRERA" sat over a count unchanged since 16 Nov). */
 export function pointsAsOf(read: string | null | undefined, booked?: BookedDated | null): string {
   const first = read ? `Read on MahaRERA on ${longDay(read)}, with the sources below.` : 'From MahaRERA and the sources below.'
-  return booked ? `${first} Homes booked: ${bookedAge(booked, true)}.` : first
+  if (!booked) return first
+  // a reader took "55% booked" as today's figure (owner 2026-12-11): builders file the count once a quarter, so say how old it is
+  // and that bookings since the last filing are missing from it
+  const since = booked.changed ? `it last changed on ${longDay(booked.on)}` : `it has not changed since ${longDay(booked.on)}`
+  return `${first} Homes booked is the builder's own count, filed with MahaRERA once a quarter: ${since}, so homes booked after `
+    + 'their last filing are not in it yet.'
 }
 
 /** What stands out, the points picked from the stored fact sheet, under one dated line. Both kinds of project page open with it.

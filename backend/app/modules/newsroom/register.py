@@ -75,7 +75,7 @@ def records(projects: List[MahaReraProject], now: datetime) -> List[dict]:
 
 def place_fields(name: str, pincode: str, regno: str = "", taluka: str = "") -> dict:
     """{pune_place, pune_place_name} for a register record; both None outside Pune district."""
-    return {"pune_place": pune_places.place_key(name, pincode, regno),
+    return {"pune_place": pune_places.place_key(name, pincode, regno, taluka),
             "pune_place_name": pune_places.place_name(name, pincode, taluka, regno)}
 
 

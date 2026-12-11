@@ -5,14 +5,15 @@ pincodes). Area names and which pincode each belongs to are the market's names f
 
 How a project gets its place (`place_of`):
 1. a place named in the project name, when that place is filed under the same pincode ("Wakad" in 411057, not Hinjawadi);
-2. else the pincode's default place;
-3. else, for a pincode we have no entry for, the taluka India Post gives (e.g. "Maval taluka").
+2. else, on a pincode that crosses a taluka line, the place in the taluka MahaRERA files the project under (`talukas`);
+3. else the pincode's default place;
+4. else, for a pincode we have no entry for, the taluka India Post gives (e.g. "Maval taluka").
 A name alone never moves a project to another pincode's place: builders put famous names on far-off projects.
 """
 import re
 from difflib import SequenceMatcher
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,10 @@ class Place:
     zone: str                        # for grouping lists: "East Pune", "PCMC", ...
     pincodes: Tuple[str, ...]        # pincodes this place is filed under (several places may share one)
     aliases: Tuple[str, ...] = ()    # other spellings in project names, lower case; the name itself is always matched
+    # the MahaRERA talukas the place lies in, lower case, set only where one pincode crosses a taluka line: 412105 is Moshi and
+    # Charholi Budruk (Haveli, PCMC) and Alandi with Charholi Khurd (Khed). 54 Khed-filed records sat in Moshi's lists and bands
+    # by the pincode alone (PRK Miracle, 2026-12-11: its ₹32 L 2 BHK under Moshi's ₹40 - 65 L band; the sites file it in Alandi)
+    talukas: Tuple[str, ...] = ()
 
     @property
     def slug(self) -> str:
@@ -113,9 +118,9 @@ PLACES: Tuple[Place, ...] = (
     Place("kasarwadi", "Kasarwadi", Z_PCMC, ("411034",), ("kasarwadi",)),
     Place("dapodi", "Dapodi", Z_PCMC, ("411012", "411031"), ("dapodi",)),
     Place("chikhali", "Chikhali", Z_PCMC, ("411062",), ("chikhali", "talawade", "talwade")),
-    Place("moshi", "Moshi", Z_PCMC, ("412105",), ("moshi",)),
+    Place("moshi", "Moshi", Z_PCMC, ("412105",), ("moshi",), talukas=("haveli", "pune city")),
     Place("charholi", "Charholi", Z_PCMC, ("412105",), ("charholi", "charoli", "dudulgaon", "chovisawadi")),
-    Place("alandi", "Alandi", Z_PCMC, ("412105",), ("alandi",)),
+    Place("alandi", "Alandi", Z_PCMC, ("412105",), ("alandi",), talukas=("khed",)),
     Place("ravet", "Ravet", Z_PCMC, ("412101",), ("ravet",)),
     Place("kiwale", "Kiwale", Z_PCMC, ("412101",), ("kiwale", "dehu road", "dehuroad")),
     Place("dehu", "Dehu", Z_PCMC, ("412109",), ("dehu",)),
@@ -402,8 +407,19 @@ def _named(place: Place, text: str) -> int:
     return best
 
 
-def place_of(name: str, pincode: str, regno: str = "") -> Optional[Place]:
-    """The place of a project from its name and pincode; None outside Pune district or when the pincode is unknown."""
+def by_taluka(here: List[Place], taluka: str) -> Optional[Place]:
+    """On a pincode that crosses a taluka line, the place in the record's taluka when the pincode's default is not in it. A taluka
+    no place there claims (a "Mulshi" filed against a Moshi pincode is a slip, not a place) changes nothing."""
+    t = (taluka or "").strip().lower()
+    default = here[0]
+    if not t or not default.talukas or t in default.talukas:
+        return None
+    return next((p for p in here if t in p.talukas), None)
+
+
+def place_of(name: str, pincode: str, regno: str = "", taluka: str = "") -> Optional[Place]:
+    """The place of a project from its name, pincode and MahaRERA taluka; None outside Pune district or when the pincode is
+    unknown."""
     if regno and regno.strip().upper() in VERIFIED:
         return BY_KEY[VERIFIED[regno.strip().upper()]]
     pin = (pincode or "").strip()
@@ -412,12 +428,14 @@ def place_of(name: str, pincode: str, regno: str = "") -> Optional[Place]:
         return None
     text = _norm(name)
     scored = sorted(((_named(p, text), i, p) for i, p in enumerate(here)), key=lambda t: (-t[0], t[1]))
-    return scored[0][2] if scored[0][0] else DEFAULT_BY_PIN[pin]
+    if scored[0][0]:
+        return scored[0][2]
+    return by_taluka([DEFAULT_BY_PIN[pin], *[p for p in here if p is not DEFAULT_BY_PIN[pin]]], taluka) or DEFAULT_BY_PIN[pin]
 
 
 def place_name(name: str, pincode: str, taluka: str = "", regno: str = "") -> Optional[str]:
     """A display name for a project's place: a Place's name, else "<Taluka> taluka" from the record or the pincode."""
-    p = place_of(name, pincode, regno)
+    p = place_of(name, pincode, regno, taluka)
     if p:
         return p.name
     t = TALUKA_BY_PIN.get((pincode or "").strip()) or (taluka or "").strip().title()
@@ -426,9 +444,9 @@ def place_name(name: str, pincode: str, taluka: str = "", regno: str = "") -> Op
     return None
 
 
-def place_key(name: str, pincode: str, regno: str = "") -> Optional[str]:
+def place_key(name: str, pincode: str, regno: str = "", taluka: str = "") -> Optional[str]:
     """A stable grouping key: the Place's key, else "taluka_<name>" for a Pune district pincode, else None."""
-    p = place_of(name, pincode, regno)
+    p = place_of(name, pincode, regno, taluka)
     if p:
         return p.key
     t = TALUKA_BY_PIN.get((pincode or "").strip())

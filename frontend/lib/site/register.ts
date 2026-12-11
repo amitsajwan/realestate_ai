@@ -505,6 +505,15 @@ export interface PriceIdea {
   /** the rows price only the bigger homes: sites name smaller sizes the guide has no price for */
   larger_only?: boolean
   area: PriceBand[]
+  /** where a published size's starting price sits outside the area's middle half, and what explains it (backend
+   *  priceidea.position): `why` holds only reasons that point the same way as the gap */
+  position?: PricePosition[]
+}
+
+export interface PricePosition {
+  bhk: string; from_inr: number; side: 'below' | 'above'; lower: number; higher: number; of: number
+  sqft: number | null; usual_sqft: number | null; per_sqft: number | null; usual_per_sqft: number | null
+  why: ('smaller' | 'larger' | 'lower_rate' | 'higher_rate')[]
 }
 
 export interface ProjectPrices {

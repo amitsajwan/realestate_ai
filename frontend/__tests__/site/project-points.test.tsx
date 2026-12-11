@@ -14,8 +14,15 @@ describe('the points and the sizes', () => {
     render(<ProjectPoints p={{ regno: 'P1', details_read_at: '2026-12-11', points: [{ label: '0 of 108 homes booked', text: 'None are booked.' }] }}
       booked={{ on: '2026-11-16', changed: false }} />)
     expect(screen.getByTestId('points-asof')).toHaveTextContent(
-      "Read on MahaRERA on 11 Dec 2026, with the sources below. Homes booked: builder's count, same since 16 Nov 2026.")
+      "Read on MahaRERA on 11 Dec 2026, with the sources below. Homes booked is the builder's own count, filed with MahaRERA once a "
+      + "quarter: it has not changed since 16 Nov 2026, so homes booked after their last filing are not in it yet.")
     expect(screen.getByTestId('points-asof')).not.toHaveTextContent('As of')
+  })
+
+  it('says when a count that moved last changed, and that it still lags the bookings since', () => {
+    render(<ProjectPoints p={{ regno: 'P1', details_read_at: '2026-12-11', points: [{ label: '55% booked', text: 'x' }] }}
+      booked={{ on: '2026-10-21', changed: true }} />)
+    expect(screen.getByTestId('points-asof')).toHaveTextContent('it last changed on 21 Oct 2026, so homes booked after their last filing are not in it yet.')
   })
 
   it('shows nothing without points', () => {
