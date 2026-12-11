@@ -166,11 +166,12 @@ def from_above_row(on: bool, mark: Optional[Dict], now: datetime) -> Dict:
         since = stopped.get("since")
         since = since if not isinstance(since, datetime) or since.tzinfo else since.replace(tzinfo=timezone.utc)
         days = (now - since).total_seconds() / 86400 if isinstance(since, datetime) else 0
-        what = {"gemini": "Gemini is not answering", "copernicus": "Copernicus refused every account"}.get(stopped.get("reason"),
-                                                                                                       "stopped")
-        fix = ("Check the Gemini key and the day's Gemini budget (ENRICH_GEMINI_INR_PER_DAY); https://ai.studio/spend"
-               if stopped.get("reason") == "gemini" else
-               "The month's free quota is spent on every account: it comes back on the 1st, or add an account (keys.ps1)")
+        what = {"gemini": "Gemini is not answering", "copernicus": "Copernicus refused every account",
+                "aws": "AWS open data did not answer"}.get(stopped.get("reason"), "stopped")
+        fix = {"gemini": "Check the Gemini key and the day's Gemini budget (ENRICH_GEMINI_INR_PER_DAY); https://ai.studio/spend",
+               "aws": "Tried again by itself the next day; if it lasts, set SENTINEL_SOURCE=copernicus to use the accounts"}.get(
+            stopped.get("reason"),
+            "The month's free quota is spent on every account: it comes back on the 1st, or add an account (keys.ps1)")
         return _row("from_above", label, BAD if days >= FROM_ABOVE_STUCK_DAYS else WARN,
                     f"Stopped {round(days, 1)} days: {what} ({stopped.get('text', '')[:120]}). {showing} pages showing, "
                     f"{done.get('due', 0)} waiting", fix)
@@ -178,7 +179,8 @@ def from_above_row(on: bool, mark: Optional[Dict], now: datetime) -> Dict:
     if not isinstance(at, datetime):
         return _row("from_above", label, OK, "On, not run yet: the first pass comes with the next enrichment round")
     return _row("from_above", label, OK, f"{showing} pages showing; last pass did {done.get('done', 0)}, "
-                                         f"{done.get('due', 0)} were waiting, {done.get('requests', 0)} Copernicus requests")
+                                         f"{done.get('due', 0)} were waiting, {done.get('requests', 0)} "
+                                         + ("months read from AWS" if done.get("source") == "aws" else "Copernicus requests"))
 
 
 FRESH_WARN, FRESH_BAD = 0.7, 0.4   # share of our areas' live project pages re-read in the window (to tune on real readings)

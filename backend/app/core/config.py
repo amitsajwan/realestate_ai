@@ -171,6 +171,9 @@ class Settings(BaseSettings):
     # a second account, used when the first one's monthly quota is spent (areastats.fromabove switches by itself)
     copernicus_client_id_2: Optional[str] = None
     copernicus_client_secret_2: Optional[str] = None
+    # where the satellite passes get their Sentinel-2 months (areastats.fromabove.source): "aws" (open data, no account, the
+    # default) or "copernicus" (the accounts above)
+    sentinel_source: str = "aws"
     
     # AI Model Configuration
     ai_model_development: str = "llama-3.1-8b-instant"  # Fast, cheap model for development

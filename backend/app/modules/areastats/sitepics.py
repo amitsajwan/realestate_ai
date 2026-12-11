@@ -36,7 +36,7 @@ MAX_MASKED = 0.2          # share of the circle cloud may hide before the year i
 MAX_HAZE = 0.4            # mean aerosol optical thickness (AOT) above which a pass is too hazy: haze reads as grey roofs
 PASSES = 8                # cloud-free passes of a season compared for the least haze
 SEASON = ("01-01", "03-31")
-FIRST_YEAR = 2021
+FIRST_YEAR = 2022   # owner 2026-12-11: from 2022 is enough for any project, however long before it started
 CREDIT = "Contains modified Copernicus Sentinel data"
 
 MASKED, BUILT, BARE, GREEN, OTHER = 0, 1, 2, 3, 4
