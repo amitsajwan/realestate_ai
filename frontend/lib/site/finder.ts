@@ -247,7 +247,7 @@ export function facets(items: FinderItem[], q: FinderQuery): Facets {
   return {
     area, budget, bhk, movein, type,
     toggles: [
-      ...toggle('held', 'Date not moved', (i) => i.monthsLater === 0),
+      ...toggle('held', 'Date not moved by builder', (i) => i.monthsLater === 0),
       ...toggle('fast', 'Half or more booked', (i) => (bookedShare(i) ?? 0) >= FAST),
       ...toggle('video', 'Has a video', (i) => i.video),
     ],
@@ -274,7 +274,7 @@ export function describe(q: FinderQuery, areaName?: string | null): string {
     q.budget ? BUDGETS.find((b) => b.key === q.budget)?.label : null,
     q.area ? `in ${areaName || q.area.replace(/-/g, ' ')}` : null,
     q.movein ? `possession ${MOVE_INS.find((m) => m.key === q.movein)?.label.toLowerCase()}` : null,
-    q.held ? 'date not moved' : null, q.fast ? 'half or more booked' : null, q.video ? 'with a video' : null,
+    q.held ? 'date not moved by the builder' : null, q.fast ? 'half or more booked' : null, q.video ? 'with a video' : null,
   ].filter(Boolean)
   return parts.join(', ')
 }

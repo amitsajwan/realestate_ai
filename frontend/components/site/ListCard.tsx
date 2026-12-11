@@ -1,10 +1,12 @@
 import React from 'react'
 import Link from 'next/link'
-import { builderLine, cardFacts } from '@/lib/site/facets'
+import { builderLine, rankFacts } from '@/lib/site/facets'
 import type { FacetRow } from '@/lib/site/facets'
 import { formatPrice, readableName } from '@/lib/site/format'
 import { cardPossession, monthYear, sizePriceLine } from '@/lib/site/register'
 import CallbackButton from './CallbackButton'
+import { BookedLine, DateStatusPill } from './CardStatus'
+import { dateStatus, type DateStatusInput } from '@/lib/site/dateStatus'
 import OpenChatButton from './OpenChatButton'
 import CardPicture from './CardPicture'
 import PickButtons from './PickButtons'
@@ -52,19 +54,10 @@ export function ListPicture({ r, rank, tall }: { r: FacetRow; rank?: number; tal
     tagTone={r.stage === 'ready' ? 'warn' : 'plain'} height={tall ? 'h-44 sm:h-full sm:min-h-[200px]' : 'h-32'} />
 }
 
-function Booked({ r }: { r: FacetRow }) {
-  if (r.units_total == null || r.units_booked == null || !r.units_total) return null
-  if (justOpened(r)) return <p className="text-sm text-slate-700"><b className="text-slate-900">{r.units_total.toLocaleString('en-IN')} homes</b> · booking just opened</p>
-  const pct = Math.round((100 * r.units_booked) / r.units_total)
-  return (
-    <div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200" aria-hidden><div className="h-full bg-[#0f2340]" style={{ width: `${pct}%` }} /></div>
-      <p className="mt-1 text-sm text-slate-700">
-        {r.units_open != null && <b className="text-slate-900">{r.units_open.toLocaleString('en-IN')} homes open</b>}
-        {r.units_open != null ? ' · ' : ''}{r.units_booked.toLocaleString('en-IN')} of {r.units_total.toLocaleString('en-IN')} booked ({pct}%)
-      </p>
-    </div>
-  )
+/** A row's dates for its date status pill. A row whose page stands for several registrations has no date at registration (the
+ *  backend leaves it out: one part's), so it shows a pill only once the whole project's latest date has passed. */
+export function rowDates(r: FacetRow): DateStatusInput {
+  return { now: r.completion_now, first: r.completion_at_registration, registeredOn: r.registered_on, latest: r.possession_to }
 }
 
 /** The Top list's ranked card: wide, with the reason it is here and two actions. */
@@ -76,7 +69,8 @@ export function cardTopic(r: Pick<FacetRow, 'name' | 'legal_name' | 'regno'>): s
 export function RankedCard({ r }: { r: FacetRow }) {
   const price = cardPrice(r)
   const builder = builderLine(r)
-  const facts = cardFacts(r.reason)
+  const dates = rowDates(r)
+  const why = rankFacts(r.reason, !!dateStatus(dates))
   return (
     <li className="overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid sm:grid-cols-[260px_1fr]" data-testid="ranked-card">
       <ListPicture r={r} rank={r.rank} tall />
@@ -91,13 +85,15 @@ export function RankedCard({ r }: { r: FacetRow }) {
         </div>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-slate-500">Price</dt><dd className="font-semibold text-slate-900">{price ?? 'Ask for price'}</dd></div>
-          {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd>{cardPossession(r)}</dd></div>}
+          {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd className="font-mono tabular-nums">{cardPossession(r)}</dd></div>}
           {r.registered_on && <div><dt className="text-xs text-slate-500">Registered</dt><dd>{monthYear(r.registered_on)}</dd></div>}
         </dl>
-        <Booked r={r} />
-        {/* why it is ranked here and the builder's date record, as a sentence; the homes open part is the bar above */}
-        {facts && <p className="text-sm text-slate-800" data-testid="card-facts">{facts}</p>}
-        <p className="text-xs text-slate-500">MahaRERA {r.regno}{builder.filedBy ? ` · filed by ${readableName(builder.filedBy)}` : ''}</p>
+        <DateStatusPill d={dates} />
+        <BookedLine r={r} />
+        {/* why it is ranked here, on its own line (audit 2026-12-11); then the date and builder record */}
+        {why.measure && <p className="text-sm text-slate-900" data-testid="card-measure"><span className="font-semibold">Why #{r.rank}:</span> {why.measure}</p>}
+        {why.rest && <p className="text-sm text-slate-700" data-testid="card-facts">{why.rest}</p>}
+        <p className="font-mono text-xs text-slate-500">MahaRERA {r.regno}{r.registrations && r.registrations > 1 ? ` + ${r.registrations - 1} more` : ''}{builder.filedBy ? ` · filed by ${readableName(builder.filedBy)}` : ''}</p>
         <div className="mt-1 flex flex-wrap gap-2">
           <Link href={projectPath(r)} className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0f2340] px-4 text-sm font-semibold text-white no-underline">See project</Link>
           <Link href={`${projectPath(r)}#enquire`} className="inline-flex min-h-[44px] items-center rounded-xl border border-[#0f2340] px-4 text-sm font-semibold text-[#0f2340] no-underline">
@@ -111,18 +107,13 @@ export function RankedCard({ r }: { r: FacetRow }) {
   )
 }
 
-/** A small card for a row of cards (ProjectRail): picture and name both link to the project. The line under the name is
- *  the price when we have one; without one it is the homes booked (a bar, as on the Top list) and an "Ask the price" button
- *  that opens the chat about this project, so most cards no longer lead with the words "Ask for price" (owner review 2026-10-26). */
+/** A small card for a row of cards (ProjectRail) and the home page: the same slots as the ranked card in the same order (audit
+ *  2026-12-11): name, price or "Ask the price", possession and its one status, how it sells. Picture and name both link. */
 export function RailCard({ r, rank }: { r: FacetRow; rank?: number }) {
   const price = cardPrice(r)
   const name = readableName(r.name)
-  const pct = r.units_total && r.units_booked != null ? Math.round((100 * r.units_booked) / r.units_total) : null
-  const open = r.units_open != null && r.units_total
-    ? (justOpened(r) ? `${r.units_total.toLocaleString('en-IN')} homes · booking just opened` : `${r.units_open.toLocaleString('en-IN')} of ${r.units_total.toLocaleString('en-IN')} homes open`)
-    : null
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white hover:border-[#0f2340]">
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white hover:border-[#0f2340]" data-testid="rail-card">
       {/* the picture links itself: its slideshow's arrows are buttons, which may not sit inside a link */}
       <ListPicture r={r} rank={rank} />
       <Link href={projectPath(r)} className="block no-underline">
@@ -132,15 +123,12 @@ export function RailCard({ r, rank }: { r: FacetRow; rank?: number }) {
           {price && <>{' '}<span className="mt-1 block text-sm font-semibold text-slate-900">{price}</span></>}
         </span>
       </Link>
-      <div className="flex flex-1 flex-col px-3 pb-3">
-        {!price && pct != null && !justOpened(r) && (
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200" aria-hidden><div className="h-full bg-[#0f2340]" style={{ width: `${pct}%` }} /></div>
-        )}
-        <p className="mt-1 text-xs text-slate-600">
-          {[open, !price && pct != null && !justOpened(r) ? `${pct}% booked` : null, r.completion_now ? `possession ${cardPossession(r)}` : null].filter(Boolean).join(' · ')}
-        </p>
+      <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-1">
+        {r.completion_now && <p className="text-xs text-slate-700">Possession <span className="font-mono tabular-nums text-slate-900">{cardPossession(r)}</span></p>}
+        <DateStatusPill d={rowDates(r)} note={false} />
+        <BookedLine r={r} short />
         {!price && (
-          <div className="mt-auto pt-3">
+          <div className="mt-auto pt-1">
             <OpenChatButton message={`What is the price of ${name}?`} context={{ page: 'project', project: r.slug }} label="Ask the price"
               className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#0f2340] text-sm font-semibold text-[#0f2340]" />
           </div>

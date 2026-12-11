@@ -5,18 +5,19 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import FacetChips from '@/components/site/FacetChips'
 import CallbackButton from '@/components/site/CallbackButton'
-import { cardTopic, justOpened, ListPicture, RailCard, RankedCard } from '@/components/site/ListCard'
+import { cardTopic, ListPicture, RailCard, RankedCard, rowDates } from '@/components/site/ListCard'
+import { BookedLine, DateStatusPill } from '@/components/site/CardStatus'
 import ProjectRail, { READY_SUB, READY_TITLE } from '@/components/site/ProjectRail'
 import { getLocality } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog } from '@/lib/site/api'
-import { builderLine, dateMove, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
+import { builderLine, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
 import type { FacetPage, FacetRow } from '@/lib/site/facets'
 import { livePages } from '@/lib/site/filters'
 import { fitDescription, formatPrice, readableName } from '@/lib/site/format'
-import { getRegisterPlaces, longDay, monthYear, placePath } from '@/lib/site/register'
+import { cardPossession, getRegisterPlaces, longDay, monthYear, placePath } from '@/lib/site/register'
 import { HOW, HOW_PATH } from '@/lib/site/listRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { projectPath } from '@/lib/site/paths'
@@ -85,7 +86,6 @@ const n = (v: number | null | undefined) => (v == null ? null : v.toLocaleString
 // `ranked`: only the Top list is ordered by merit; numbering a list ordered by date or price read as "Rank 1" for the newest
 // launch in Google's snippet (2026-12-01)
 function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked: boolean }) {
-  const m = dateMove(r)
   const builder = builderLine(r)
   return (
     <li className="overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid sm:grid-cols-[220px_1fr]" data-testid="facet-row">
@@ -100,10 +100,11 @@ function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-4">
           {r.price_from != null && <div><dt className="text-xs text-slate-500">Price</dt><dd><span className="font-semibold text-slate-900">{formatPrice(r.price_from)}{r.price_to ? ` to ${formatPrice(r.price_to)}` : ''}</span>{r.price_all_in != null && <span className="ml-1 text-xs text-slate-600" data-testid="price-footing">{r.price_all_in ? 'all in' : '+ taxes'}</span>}</dd></div>}
           {r.registered_on && <div><dt className="text-xs text-slate-500">Registered</dt><dd>{monthYear(r.registered_on)}</dd></div>}
-          {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd>{monthYear(r.completion_now)}{m ? <span className={`block text-xs ${m.moved ? 'text-amber-800' : 'text-slate-500'}`}>{m.text}</span> : null}</dd></div>}
-          {r.units_total != null && <div><dt className="text-xs text-slate-500">Homes</dt><dd>{n(r.units_total)}</dd></div>}
-          {r.units_booked != null && r.units_total ? <div><dt className="text-xs text-slate-500">Booked</dt><dd>{justOpened(r) ? 'booking just opened' : `${n(r.units_booked)} (${Math.round((100 * r.units_booked) / r.units_total)}%)`}</dd></div> : null}
+          {r.completion_now && <div><dt className="text-xs text-slate-500">Possession filed</dt><dd className="font-mono tabular-nums">{cardPossession(r)}</dd></div>}
         </dl>
+        {/* the one date status and the one bookings line every card says (audit 2026-12-11) */}
+        <DateStatusPill d={rowDates(r)} className="mt-2" />
+        <BookedLine r={r} className="mt-2 max-w-md" />
         <p className="mt-1 text-xs text-slate-500">MahaRERA {r.regno}{r.legal_name && r.legal_name.toLowerCase() !== r.name.toLowerCase() ? ` · registered as ${readableName(r.legal_name)}` : ''}{builder.filedBy ? ` · filed by ${builder.filedBy}` : ''}</p>
         <div className="mt-2"><CallbackButton topic={cardTopic(r)} /></div>
       </div>
@@ -222,7 +223,15 @@ export default async function FacetPageView({ params }: Props) {
         {cards.length > 0 && (
           <section aria-labelledby="top-title" className="mt-8">
             <h2 id="top-title" className="text-2xl font-bold text-slate-900">Top {cards.length} you can still buy</h2>
-            <p className="text-sm text-slate-600">Most homes booked first (booked lately, where MahaRERA shows it), among projects with 10 or more homes open</p>
+            {/* the measure, said where the ranking starts rather than only at the foot of the page (audit 2026-12-11) */}
+            <div className="mt-2 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-800" data-testid="rank-rule">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#9a6a0a]">Independent ranking from MahaRERA</p>
+              <p className="mt-1">
+                Ranked by <b>homes booked in the last 90 days</b>, where two of our readings of MahaRERA show it; else by homes booked
+                a month since registration. Only projects with 10 or more homes still open. Towers and phases of one project count once.
+                No builder pays to be on it. Each card says which measure ranked it. <a href="#how-title" className="font-semibold text-[#0f2340] underline underline-offset-2">How this list is made</a>
+              </p>
+            </div>
             <ol className="mt-3 grid list-none gap-4 p-0" data-testid="facet-cards">
               {cards.map((r) => <RankedCard key={r.slug} r={r} />)}
             </ol>

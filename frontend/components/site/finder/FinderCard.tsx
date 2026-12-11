@@ -4,6 +4,7 @@ import Skyline from '@/components/site/Skyline'
 import { BRAND_NAME } from '@/lib/brand'
 import { formatArea, formatPrice } from '@/lib/site/format'
 import { monthYear } from '@/lib/site/register'
+import { DateStatusPill } from '../CardStatus'
 import { bhkRange, bookedShare, matchingHomes, MAX_COMPARE, toSearch, type FinderItem, type FinderQuery } from '@/lib/site/finder'
 
 const bhkText = (b: number | null) => (b == null ? 'Plot' : `${b} BHK`)
@@ -53,8 +54,7 @@ export default function FinderCard({ item, q, basePath, anchor = '' }: { item: F
         )}
         <ul className="mt-1 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-sm text-slate-700">
           {item.possession && <li>Possession {monthYear(item.possession)}</li>}
-          {item.monthsLater === 0 && <li className="font-semibold text-emerald-700">✓ Date not moved</li>}
-          {item.monthsLater != null && item.monthsLater > 0 && <li className="text-amber-800">Moved {item.monthsLater} months</li>}
+          {item.possession && item.monthsLater != null && <li><DateStatusPill d={{ now: item.possession, monthsLater: item.monthsLater }} note={false} /></li>}
           {share != null && share > 0 && <li>{Math.round(share * 100)}% booked</li>}
         </ul>
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">

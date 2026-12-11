@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { agentPath } from '@/lib/site/slug'
 import { bhkRange, formatDay, priceRange } from '@/lib/site/projects'
 import type { PublicProject } from '@/lib/site/types'
+import { DateStatusPill } from './CardStatus'
 
 /** A builder project on the agent's site. No photo: we show only images we have the right to use, so the card is typographic.
  *  `href` overrides the link (Avasetu's shared /projects pages link to themselves, not to one agent's site). */
@@ -30,6 +31,11 @@ export default function ProjectCard({ agentSlug, p, href }: { agentSlug?: string
             <dd className="font-semibold">{p.booked_pct != null ? p.booked_pct + '%' : '—'}</dd>
           </div>
         </dl>
+        {/* the one date status (lib/site/dateStatus); a project sold under several registrations has one part's dates in
+            `rera`, so its card says only the date (CLAUDE.md rule 11) */}
+        {!(p.registrations?.length) && p.rera?.completion_now && (
+          <DateStatusPill d={{ now: p.rera.completion_now, first: p.rera.completion_at_registration, registeredOn: p.rera.registered_on }} note={false} />
+        )}
       </div>
     </Link>
   )

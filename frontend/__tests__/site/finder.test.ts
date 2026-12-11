@@ -45,7 +45,7 @@ it('lives in the address: a shared link opens the same answers, and junk is drop
   expect(toSearch(q, { bhk: '3' })).toBe('?area=wagholi&budget=75l-1cr&bhk=3&held=1&sort=price&compare=a%2Cb%2Cc')
   expect(toSearch(q, { area: undefined, held: undefined })).toBe('?budget=75l-1cr&bhk=2&sort=price&compare=a%2Cb%2Cc')
   expect(asked({ sort: 'price', compare: ['a'] })).toBe(false)
-  expect(say(q, 'Wagholi')).toBe('2 BHK, ₹75 L – 1 Cr, in Wagholi, date not moved')
+  expect(say(q, 'Wagholi')).toBe('2 BHK, ₹75 L – 1 Cr, in Wagholi, date not moved by the builder')
 })
 
 it('with nothing asked the page is grouped by area, biggest first', () => {

@@ -218,6 +218,20 @@ export function cardFacts(reason: string | null | undefined): string | null {
   return `${s[0].toUpperCase()}${s.slice(1)}.`
 }
 
+const cap = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`
+
+/** A Top list row's reason taken apart (backend seo/facets._top: "<lead>; <homes open>; <date note>; <builder note>"): the
+ *  measure that ranked it, said on its own line so a buyer sees why it is where it is (audit 2026-12-11), and the rest. The
+ *  homes open part is left out (the bookings line says it); so is the one-registration date note when the card shows the date
+ *  status pill (`pill`), which says the same thing. */
+export function rankFacts(reason: string | null | undefined, pill: boolean): { measure: string | null; rest: string | null } {
+  const parts = (reason || '').split('; ').map((x) => x.trim()).filter(Boolean)
+  if (!parts.length) return { measure: null, rest: null }
+  const [lead, ...others] = parts
+  const rest = others.filter((x) => !/homes still open(, .*)?$/.test(x) && !(pill && /^completion date (not )?moved/.test(x)))
+  return { measure: /homes still open/.test(lead) ? null : cap(lead), rest: rest.length ? `${cap(rest.join('; '))}.` : null }
+}
+
 export function facetFaq(p: FacetPage): { q: string; a: string }[] {
   const out: { q: string; a: string }[] = []
   const place = p.place.name

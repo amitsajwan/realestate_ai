@@ -51,10 +51,11 @@ describe('a project card', () => {
     expect(screen.getByText(/filed by Oxford Realty LLP/)).toBeInTheDocument()
   })
 
-  it('says the ranking fact and the date record as a sentence, without the homes open part', () => {
+  it('says the ranking measure on its own line, then the date record, without the homes open part', () => {
     render(<ul><RankedCard r={row({ reason: 'about 23 homes booked a month since registration (May 2024); 140 of 835 homes still open; completion date not moved by the builder; the builder kept the date on 31 of 32 Pune projects' })} /></ul>)
+    expect(screen.getByTestId('card-measure')).toHaveTextContent('About 23 homes booked a month since registration (May 2024)')
     expect(screen.getByTestId('card-facts')).toHaveTextContent(
-      'About 23 homes booked a month since registration (May 2024); completion date not moved by the builder; the builder kept the date on 31 of 32 Pune projects.')
+      'Completion date not moved by the builder; the builder kept the date on 31 of 32 Pune projects.')
     expect(screen.queryByText(/140 of 835 homes still open/)).toBeNull()
   })
 })
