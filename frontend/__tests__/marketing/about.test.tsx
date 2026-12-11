@@ -32,6 +32,15 @@ describe('About page', () => {
     expect(container.querySelector('article')!.textContent!).not.toMatch(/(?:\+?\d[\s\-().]*){10,}|[a-z]@[a-z]+\./i)
   })
 
+  it('says what happens to an enquiry, and that an agent who lists here is not the team', () => {
+    render(<AboutPage />)
+    const box = screen.getByTestId('about-enquiries')
+    expect(box).toHaveTextContent('we may pass your enquiry to that agent')
+    expect(box).toHaveTextContent('We do not sell your personal data.')
+    expect(box).toHaveTextContent('House Deal is an agent in Pune that lists projects here; it is not part of the Avasetu team')
+    expect(box).toHaveTextContent('A listing never moves a project up our lists.')
+  })
+
   it('describes the organisation as an AboutPage, and every page names it as our publishing principles', () => {
     const { container } = render(<AboutPage />)
     const ld = Array.from(container.querySelectorAll('script[type="application/ld+json"]')).map((s) => JSON.parse(s.innerHTML))

@@ -110,6 +110,21 @@ export default function AboutPage() {
           </p>
         </section>
 
+        {/* what happens to an enquiry and who sells what, said where a buyer looks (audit 2026-12-11); the same as the privacy
+            policy's "Who sees your data". House Deal is an agent that lists projects here, never the team (owner 2026-11-27). */}
+        <section aria-labelledby="enquiry-title" className="mt-10" data-testid="about-enquiries">
+          <h2 id="enquiry-title" className={h2}>Your enquiry, and who sells what</h2>
+          <ul className={ul}>
+            <li>An enquiry, a call-back request or a chat on a project page comes to the {BRAND_NAME} team first, and we answer it.</li>
+            <li>When you ask for a site visit, a price sheet or an offer on a project an agent sells, we may pass your enquiry to that
+              agent: they see your name, your number and what you asked for. We do not sell your personal data.</li>
+            <li>An agent&apos;s listing on a project&apos;s page says whose it is, for example &ldquo;Listed by House Deal&rdquo;. House Deal
+              is an agent in Pune that lists projects here; it is not part of the {BRAND_NAME} team, and no agent is.</li>
+            <li>An agent who lists a project sells it, and is usually paid a brokerage by the builder when you book. Ask the agent how
+              they are paid. A listing never moves a project up our lists.</li>
+          </ul>
+        </section>
+
         {/* who runs the site: its own team, and no agent as a partner (owner 2026-11-27); the ways to reach it are lib/site/team's */}
         <section aria-labelledby="team-title" className="mt-10" data-testid="about-team">
           <h2 id="team-title" className={h2}>Who runs {BRAND_NAME}</h2>
