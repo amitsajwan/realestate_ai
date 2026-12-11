@@ -11,6 +11,12 @@ keeps the copies true. Every INTERVAL_S it reads the public sitemap, whose dates
   list's order, "possession in N months";
 - a new site container keeps nothing, so every page is remade on it, at any hour (it would otherwise make each on a visit).
 
+- a project whose shown name changed (areastats shown_changed_at, after the copy of its page was made) also has the pages that
+  write its name as link text remade at once: its place's list, its builder's page and the project pages of up to NEIGHBOURS
+  neighbours whose "similar projects" list it (names_elsewhere). At most EXTRA_MAX of these per round, so a bulk run cannot flood it.
+  The site's revalidatePath of each page also drops the fetches that page made (Next docs, revalidatePath: "Page A (/blog): Shows
+  fresh data (page re-rendered)"), so the link text is new on the first render.
+
 "Remade" is: POST the page's address to the site's /internal/rebuild (the kept copy expires), then GET it so it is made now, by
 us, not by the next visitor. Both go to each running site container by its address (during a deploy two run, each with its own
 pages). The GET must answer a page made just now (x-nextjs-cache MISS or REVALIDATED); a kept one (HIT) means the address was not
@@ -36,6 +42,9 @@ import httpx
 
 from app.modules.newsroom.store import Store
 
+from app.core import paths as site_paths
+from app.modules.areastats.pages import _similar, builder_key, indexable
+
 from . import indexnow
 from .config import Config, load
 
@@ -50,6 +59,9 @@ LOAD_MAX = 1.5                      # the 1-minute load average above which only
                                     # SHED_LOAD turns robots away above the same mark, so warming gets the room)
 WARM_REST = 4                       # a cold or nightly remake rests this many times its render (2 until 2026-12-04;
                                     # owner: warm at half the speed)
+EXTRA_MAX = 50                      # pages remade per round because a name they show as link text changed
+NEIGHBOURS = 6                      # project pages remade for one renamed project (the "similar projects" block's size)
+PEERS_MAX = 600
 MARK = "page_rebuild"
 USER_AGENT = "avasetu-rebuild"      # frontend proxy.ts REBUILD_UA: not logged as a visit
 MADE = ("MISS", "REVALIDATED")
@@ -119,6 +131,32 @@ def due(sitemap: List[Tuple[str, Optional[datetime]]], pages: Snapshot, now: dat
             + [(u, COLD) for u in cold] + [(u, DAILY_PASS) for _, u in sorted(daily)])
 
 
+async def names_elsewhere(store: Store, path: str, since: Optional[datetime]) -> List[str]:
+    """The pages that show a project's name as link text, when its name changed after `since` (when its own page was last made):
+    its place's list, its builder's page, and the neighbours whose "similar projects" block lists it. [] for anything else."""
+    slug = site_paths.project_slug(path)
+    if not slug or since is None:
+        return []
+    doc = await store.projects.find_one({"page_slug": slug})
+    changed = _utc(doc.get("shown_changed_at")) if doc else None
+    if not changed or changed <= since:
+        return []
+    out = []
+    place = site_paths.project_place(doc)
+    if place:
+        out.append(site_paths.place_path(place))
+    builder = builder_key(doc)
+    if builder:
+        out.append(f"/builders/{builder}")
+    key = "locality" if doc.get("locality") else "pune_place" if doc.get("pune_place") else None
+    if key:
+        peers = await store.projects.find({key: doc[key]}).to_list(PEERS_MAX)
+        peers = [d for d in peers if d.get("page_slug") and indexable(d)]
+        near = [d for d in peers if d["_id"] != doc["_id"] and any(x["_id"] == doc["_id"] for x in _similar(d, peers + [doc]))]
+        out += [site_paths.project_path(d) for d in near[:NEIGHBOURS]]
+    return out
+
+
 def is_night(now: datetime) -> bool:
     return NIGHT[0] <= now.astimezone(IST).hour < NIGHT[1]
 
@@ -175,7 +213,7 @@ async def run_once(store: Store, now: datetime, *, transport: Optional[httpx.Asy
     start = clock()
     host = urlparse(indexnow.site()).netloc
     pages, started = await read_snapshot(store)
-    out = {CHANGED: 0, LEFT: 0, COLD: 0, DAILY_PASS: 0, "failed": 0}
+    out = {CHANGED: 0, LEFT: 0, COLD: 0, DAILY_PASS: 0, "names": 0, "failed": 0}
     headers = {"User-Agent": USER_AGENT, **({"X-Internal-Token": cfg.internal_token} if cfg.internal_token else {})}
     async with httpx.AsyncClient(timeout=60, transport=transport, follow_redirects=True) as c:
         # a container that started since the last round keeps no pages: each one is made again (COLD)
@@ -194,12 +232,18 @@ async def run_once(store: Store, now: datetime, *, transport: Optional[httpx.Asy
         sitemap = [(u, d) for u, d in await indexnow.read_sitemap(c, indexnow.sitemap_url()) if urlparse(u).netloc == host]
         live = dict(sitemap)
         work = due(sitemap, pages, now, is_night(now))
+        extra: List[str] = []
         for u, why in work:
             if clock() - start > ROUND_S:
                 break
             if why in (COLD, DAILY_PASS) and is_busy():
                 break   # changed pages go on while the machine is busy; the rest waits for a quieter round
             path = urlparse(u).path or "/"
+            if why == CHANGED and pages.get(u) and len(extra) < EXTRA_MAX:
+                try:
+                    extra += await names_elsewhere(store, path, pages[u].get("at"))
+                except Exception:
+                    log.exception("page_rebuild: pages showing the name of %s not found", path)
             made, took, err = await remake(c, ips, cfg, path, sleep)
             if not made:
                 out["failed"] += 1
@@ -222,6 +266,20 @@ async def run_once(store: Store, now: datetime, *, transport: Optional[httpx.Asy
             # a changed page rests as long as its render (half of one CPU at most); warming a new container or the nightly pass
             # rests WARM_REST times as long: ~2,300 pages take hours, not minutes, and the visitors keep the machine (2026-12-04)
             await sleep(max(1.0, took * (WARM_REST if why in (COLD, DAILY_PASS) else 1)))
+        # pages that show a renamed project's name as link text: once each, never one this round already remade
+        own = {urlparse(u).path or "/" for u, _ in work}
+        for path in list(dict.fromkeys(extra))[:EXTRA_MAX]:
+            if path in own or clock() - start > ROUND_S:
+                continue
+            made, took, err = await remake(c, ips, cfg, path, sleep)
+            if not made:
+                out["failed"] += 1
+                log.warning("page_rebuild: %s not remade: %s", path, err)
+                if "answered 5" in err:
+                    break
+                continue
+            out["names"] += 1
+            await sleep(max(1.0, took))
         # the home page lists projects and areas: made again when any of them changed this round
         if out[CHANGED] and "/" not in {urlparse(u).path for u, w in work if w == CHANGED}:
             made, took, err = await remake(c, ips, cfg, "/", sleep)

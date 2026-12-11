@@ -193,6 +193,59 @@ async def test_pages_not_remade_for_a_day_are_remade_at_night_only(monkeypatch):
     assert pages[SITE + "/pune/kharadi"]["c"] == stale and pages[SITE + "/pune/kharadi"]["at"] == NIGHT   # same date: nothing for IndexNow
 
 
+def project(n, **kw):
+    return {"_id": f"P{n}", "page_slug": f"tower-{n}", "name": f"Tower {n}", "pune_place": "kharadi", "promoter": "Rohan Builders",
+            "pincode": "411014", "completion_now": "2028-06-30", **kw}
+
+
+async def renamed_round(monkeypatch, peers=3, name_changed=True):
+    """Tower 1 was renamed after its page was made; its peers sit in the same place. Only its own date moved."""
+    store = configured(monkeypatch)
+    docs = [project(1, **({"shown_changed_at": NOW - timedelta(minutes=20)} if name_changed else {}))]
+    docs += [project(n) for n in range(2, 2 + peers)]
+    for d in docs:
+        await store.projects.insert_one(d)
+    moved = NOW - timedelta(minutes=20)
+    rows = [("/pune/kharadi/tower-1", OLD, EARLIER)] + [(f"/pune/kharadi/tower-{n}", OLD, EARLIER) for n in range(2, 2 + peers)]
+    await seed(store, rows)
+    site = Site(sitemap(("/pune/kharadi/tower-1", moved), *[(f"/pune/kharadi/tower-{n}", OLD) for n in range(2, 2 + peers)]))
+    out = await round_(store, site)
+    return out, site
+
+
+async def test_a_renamed_project_also_remakes_its_place_list_its_builder_page_and_its_neighbours(monkeypatch):
+    out, site = await renamed_round(monkeypatch, peers=8)
+    assert out["changed"] == 1 and out["names"] == 2 + rebuild.NEIGHBOURS
+    assert site.remade[0] == "/pune/kharadi/tower-1"
+    assert "/pune/kharadi" in site.remade and "/builders/rohan-builders" in site.remade
+    neighbours = [p for p in site.remade if p.startswith("/pune/kharadi/tower-") and p != "/pune/kharadi/tower-1"]
+    assert len(neighbours) == rebuild.NEIGHBOURS
+    assert len(site.remade) == len(set(site.remade))
+
+
+async def test_a_page_changed_for_another_reason_remakes_only_itself(monkeypatch):
+    out, site = await renamed_round(monkeypatch, name_changed=False)
+    assert out["changed"] == 1 and out["names"] == 0
+    assert site.remade == ["/pune/kharadi/tower-1", "/"]
+
+
+async def test_a_neighbour_that_changed_itself_this_round_is_not_remade_twice(monkeypatch):
+    store = configured(monkeypatch)
+    for d in [project(1, shown_changed_at=NOW - timedelta(minutes=20)), project(2)]:
+        await store.projects.insert_one(d)
+    moved = NOW - timedelta(minutes=20)
+    await seed(store, [("/pune/kharadi/tower-1", OLD, EARLIER), ("/pune/kharadi/tower-2", OLD, EARLIER)])
+    site = Site(sitemap(("/pune/kharadi/tower-1", moved), ("/pune/kharadi/tower-2", moved)))
+    await round_(store, site)
+    assert site.remade.count("/pune/kharadi/tower-2") == 1
+
+
+async def test_pages_remade_for_names_are_capped_per_round(monkeypatch, ):
+    monkeypatch.setattr(rebuild, "EXTRA_MAX", 3)
+    out, site = await renamed_round(monkeypatch, peers=8)
+    assert out["names"] == 3
+
+
 def test_night_is_ist():
     assert rebuild.is_night(NIGHT) and not rebuild.is_night(NOW)
 
