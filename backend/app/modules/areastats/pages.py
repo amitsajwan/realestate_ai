@@ -111,8 +111,10 @@ async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = N
     """Moves up to `limit` (settings.project_renames_per_day) project pages a day to the address their stable name gives
     (address_slug), the pages Google shows least first, so a mistake shows where it matters least and Google sees a trickle. The old
     address stays in `old_slugs` and answers 308; the sitemap, links and Search Console counts follow (searchconsole.page_paths).
-    Only a project's own page (a group's primary or a page standing alone), once by code (`address_from` marks it); never onto an
-    address another page has or had, or an agent catalog page's. Returns {renamed, left, day}."""
+    Only a project's own page (a group's primary or a page standing alone). A page moves again only when its address name has
+    changed since the move (`address_name_used` is the name the move used), so a corrected name fixes an address that came from a wrong
+    one; pages moved before that was recorded are taken as moved by their current name. Never onto an address another page has or
+    had, or an agent catalog page's; a page's own old address is free to go back to (the owner reverting a name). Returns {renamed, left, day}."""
     cap = settings.project_renames_per_day if limit is None else limit
     day = now.date().isoformat()
     mark = await store.get_mark(RENAME_MARK)
@@ -120,31 +122,52 @@ async def rename_addresses(store: Store, now: datetime, limit: Optional[int] = N
     if cap <= done:
         return {"renamed": 0, "left": None, "day": day}
     docs = docs if docs is not None else await store.all_projects()
-    taken = {s for d in docs for s in [d.get("page_slug"), *(d.get("old_slugs") or [])] if s}
-    taken |= {d.get("slug") for d in await store.db.get_collection(clusters.AGENTPROJECTS).find({}, {"slug": 1}).to_list(None) if d.get("slug")}
+    holders: dict = {}   # address -> the pages that have or had it
+    for d in docs:
+        for s in [d.get("page_slug"), *(d.get("old_slugs") or [])]:
+            if s:
+                holders.setdefault(s, set()).add(d["_id"])
+    for d in await store.db.get_collection(clusters.AGENTPROJECTS).find({}, {"slug": 1}).to_list(None):
+        if d.get("slug"):
+            holders.setdefault(d["slug"], set()).add("agent-catalog")
+
+    def free_for(d: dict, slug: str) -> bool:
+        return not (holders.get(slug, set()) - {d["_id"]})
+
     due = []
     for d in docs:
-        if not d.get("page_slug") or d.get("cluster_primary") or d.get("address_from") or not in_register(d):
+        if not d.get("page_slug") or d.get("cluster_primary") or not in_register(d):
             continue
-        if address_name(d) is None:   # no selling name: the address stays (a wrong area is the place check's to fix)
+        name = address_name(d)
+        if name is None:   # no selling name: the address stays (a wrong area is the place check's to fix)
             continue
+        if d.get("address_from"):
+            if d.get("address_name_used") is None:   # moved before the name was recorded: its current name is the one it moved by
+                await store.projects.update_one({"_id": d["_id"]}, {"$set": {"address_name_used": name}})
+                continue
+            if d["address_name_used"] == name:
+                continue
         new = address_slug(d)
         was, now_words = set(d["page_slug"].split("-")), set(new.split("-"))
         b = brands.of(d)
         if was <= now_words and now_words - was <= set(re.findall(r"[a-z0-9]+", brand_word(b).lower()) if b else []):
             continue   # only the brand added: not worth a redirect
-        if new != d["page_slug"] and new not in taken:
-            due.append((int(d.get("gsc_impressions") or 0), d.get("regno") or d["_id"], d, new))
+        if new != d["page_slug"] and free_for(d, new):
+            due.append((int(d.get("gsc_impressions") or 0), d.get("regno") or d["_id"], d, new, name))
     due.sort(key=lambda x: (x[0], x[1]))
     renamed = 0
-    for _, _, d, new in due[:cap - done]:
-        if new in taken:   # two pages wanting one address today: the first takes it
+    for _, _, d, new, name in due[:cap - done]:
+        if not free_for(d, new):   # two pages wanting one address today: the first takes it
             continue
-        await store.projects.update_one({"_id": d["_id"]}, {"$set": {"page_slug": new, "address_from": d["page_slug"], "address_at": now},
-                                                            "$addToSet": {"old_slugs": d["page_slug"]}})
-        taken.add(new)
+        old = d["page_slug"]
+        olds = [s for s in (d.get("old_slugs") or []) if s != new]
+        if old not in olds:
+            olds.append(old)
+        await store.projects.update_one({"_id": d["_id"]}, {"$set": {"page_slug": new, "address_from": old, "address_at": now,
+                                                                     "address_name_used": name, "old_slugs": olds}})
+        holders.setdefault(new, set()).add(d["_id"])
         renamed += 1
-        log.info("project address: %s now at /projects/%s (was %s)", d.get("name"), new, d["page_slug"])
+        log.info("project address: %s now at /projects/%s (was %s)", d.get("name"), new, old)
     await store.set_mark(RENAME_MARK, day=day, done=done + renamed, at=now)
     return {"renamed": renamed, "left": max(len(due) - renamed, 0), "day": day}
 

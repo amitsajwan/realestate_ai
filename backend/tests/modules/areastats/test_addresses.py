@@ -54,9 +54,9 @@ async def test_pages_move_to_their_selling_name_a_few_a_day_least_seen_first_kee
     assert (await store.project("P1"))["page_slug"] == "aditya-vivaaz-upper-kharadi"
     # the old address still serves the page, under its new address (the site answers 308)
     assert (await pages.project_page(db, "sky-one-building-a-upper-kharadi"))["slug"] == "sky-one-upper-kharadi"
-    # renamed once by code: a later name never moves it again
-    await store.set_project("P2", market_name="Sky One Residences")
+    # a later name that is the same selling name leaves it where it is
     assert (await pages.rename_addresses(store, NOW + timedelta(days=2), limit=5))["renamed"] == 0
+    assert (await store.project("P2"))["address_name_used"] == "Sky One"
 
 
 async def test_an_address_another_page_has_or_had_is_never_taken():
@@ -85,3 +85,51 @@ async def test_a_banner_pick_saved_under_an_old_address_still_shows_its_project(
     assert [x["slug"] for x in got] == ["sky-one-upper-kharadi"]
     saved = await spotlight.set_config(db, {"items": [{"slug": "sky-one-building-a-upper-kharadi"}]}, "OWNER", NOW)
     assert [x["slug"] for x in saved["items"]] == ["sky-one-upper-kharadi"]
+
+
+MOVED = {**FULL, "market_name": "Sky One", "address_from": "sky-one-building-a-upper-kharadi", "address_name_used": "Sky One",
+         "page_slug": "sky-one-upper-kharadi", "old_slugs": ["sky-one-building-a-upper-kharadi"]}
+
+
+async def test_a_moved_page_whose_name_is_corrected_moves_again_and_keeps_the_address_it_leaves():
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi", MOVED))
+    await store.set_project("P1", market_name="Sky Vista")
+    assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 1
+    p = await store.project("P1")
+    assert (p["page_slug"], p["address_name_used"], p["address_from"]) == ("sky-vista-upper-kharadi", "Sky Vista", "sky-one-upper-kharadi")
+    assert sorted(p["old_slugs"]) == ["sky-one-building-a-upper-kharadi", "sky-one-upper-kharadi"]
+
+
+async def test_a_moved_page_with_an_unchanged_name_stays():
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi", {**MOVED, "page_slug": "sky-one-elsewhere"}))
+    assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 0
+    assert (await store.project("P1"))["page_slug"] == "sky-one-elsewhere"
+
+
+async def test_a_page_moved_before_the_name_was_recorded_is_not_moved_but_remembers_its_name():
+    old = {k: v for k, v in MOVED.items() if k != "address_name_used"}
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi", {**old, "page_slug": "sky-one-elsewhere"}))
+    assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 0
+    p = await store.project("P1")
+    assert (p["page_slug"], p["address_name_used"]) == ("sky-one-elsewhere", "Sky One")
+    await store.set_project("P1", market_name="Sky Vista")   # a name changed after that is a correction
+    assert (await pages.rename_addresses(store, NOW + timedelta(days=1), limit=5))["renamed"] == 1
+
+
+async def test_reverting_a_name_returns_the_page_to_its_own_old_address_and_the_one_it_leaves_becomes_old():
+    db, store = await seeded(("P1", "Sky One Building A", "upper_kharadi",
+                              {**MOVED, "page_slug": "sky-vista-upper-kharadi", "address_name_used": "Sky Vista",
+                               "old_slugs": ["sky-one-upper-kharadi", "sky-one-building-a-upper-kharadi"]}))
+    assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 1
+    p = await store.project("P1")
+    assert p["page_slug"] == "sky-one-upper-kharadi" and p["address_name_used"] == "Sky One"
+    assert sorted(p["old_slugs"]) == ["sky-one-building-a-upper-kharadi", "sky-vista-upper-kharadi"]
+
+
+async def test_another_pages_old_address_is_still_refused_when_a_name_is_corrected():
+    db, store = await seeded(
+        ("P1", "Sky One Building A", "upper_kharadi", {**MOVED, "page_slug": "sky-vista-upper-kharadi", "address_name_used": "Sky Vista",
+                                                       "old_slugs": ["sky-one-building-a-upper-kharadi"]}),
+        ("P2", "Other", "upper_kharadi", {**FULL, "page_slug": "other-upper-kharadi", "old_slugs": ["sky-one-upper-kharadi"]}))
+    assert (await pages.rename_addresses(store, NOW, limit=5))["renamed"] == 0
+    assert (await store.project("P1"))["page_slug"] == "sky-vista-upper-kharadi"
