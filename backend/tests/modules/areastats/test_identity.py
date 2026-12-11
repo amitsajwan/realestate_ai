@@ -218,3 +218,85 @@ def test_a_word_of_our_own_name_never_ends_the_name():
     own = frozenset({"well", "home", "riverside"})
     assert identity.title_name("Well Home Riverside Wagholi | Price", own) == ["Well", "Home", "Riverside"]
     assert identity.title_name("Well Home Riverside Wagholi | Price") == ["Well"]
+
+
+# ---- the brand's site that does not print the number, the strong gate, names with a place word, the score -------------------
+
+def _without_number(url):
+    return [x for x in SYLVAN_RESULTS if x["link"] != LODHA] + [
+        {"link": url, "title": "Lodha Sylvan: 2 & 3 BHK Flats In Hinjewadi, Pune", "snippet": "Luxury homes by Lodha", "type": "organic"}]
+
+
+def test_a_brand_site_naming_the_voted_name_is_the_builders_page_though_it_does_not_print_the_number():
+    got = identity.read(SYLVAN, _without_number(LODHA))
+    assert got["builder_page"] == LODHA and got["state"] == "confirmed" and got["rules"] == 2
+
+
+def test_a_brand_site_printing_another_number_or_another_name_is_not_the_builders_page():
+    other = _without_number(LODHA)
+    other[-1]["snippet"] = "RERA P52100012345"
+    assert identity.read(SYLVAN, other)["builder_page"] is None
+    named = _without_number(LODHA)
+    named[-1]["title"] = "Lodha Panache: 2 BHK Flats"
+    assert identity.read(SYLVAN, named)["builder_page"] is None
+
+
+def test_a_page_printing_the_number_is_preferred_to_a_brand_site_that_does_not():
+    results = _without_number("https://www.lodhagroup.com/projects/sylvan-home") + [
+        {**SYLVAN_RESULTS[-1], "link": "https://www.lodhagroup.in/projects/sylvan-printing"}]
+    assert identity.read(SYLVAN, results)["builder_page"] == "https://www.lodhagroup.in/projects/sylvan-printing"
+
+
+def _got(**kw):
+    base = {"state": "confirmed", "name": "Lodha Sylvan", "brand": "lodha", "sites": 6, "name_sites": 6,
+            "analyst": {"name": "Lodha Sylvan", "doubts": ""}}
+    return {**base, **kw}
+
+
+def test_a_strong_name_needs_five_sites_four_in_five_the_brand_in_the_name_and_the_analyst_agreeing_without_doubt():
+    assert identity.strong(_got())
+    assert not identity.strong(_got(name_sites=4, sites=4))
+    assert not identity.strong(_got(sites=8))                      # 6 of 8 is under four in five
+    assert not identity.strong(_got(brand="godrej"))
+    assert not identity.strong(_got(state="unknown"))
+    assert not identity.strong(_got(analyst={"name": "Lodha Panache"}))
+    assert not identity.strong(_got(analyst={"name": "Lodha Sylvan", "doubts": "two projects"}))
+    assert not identity.strong(_got(analyst={}))
+
+
+@pytest.mark.asyncio
+async def test_the_strong_gate_names_the_page_while_names_stay_off(monkeypatch):
+    db = await _db_with_search()
+    _, fields = await identity.gather(Store(db), SYLVAN, Model(GOOD), NOW)
+    assert fields["identity"]["strong"] is True and "market_name" not in fields
+    monkeypatch.setattr(identity, "NAMES_STRONG", True)
+    _, fields = await identity.gather(Store(db), SYLVAN, Model(GOOD), NOW)
+    assert fields["market_name"] == "Lodha Sylvan"
+    _, fields = await identity.gather(Store(db), {**SYLVAN, "marketed_name_override": "Sylvan"}, Model(GOOD), NOW)
+    assert "market_name" not in fields
+    _, fields = await identity.gather(Store(db), SYLVAN, Model({"doubts": "x"}), NOW)
+    assert fields["identity"]["strong"] is False and "market_name" not in fields
+
+
+def test_a_place_word_inside_a_name_does_not_cut_it():
+    assert identity.title_name("Sankalp Shanti Anand Wagholi | Price") == ["Sankalp", "Shanti", "Anand"]
+    assert identity.title_name("Vasupujya Neco Park Central Hadapsar, Pune") == ["Vasupujya", "Neco", "Park", "Central"]
+    assert identity.title_name("VTP Altamira Kharadi Pune | Book") == ["VTP", "Altamira"]
+    assert identity.title_name("Lodha Sylvan Hinjewadi Phase 3, Pune") == ["Lodha", "Sylvan"]
+
+
+def test_the_score_counts_right_wrong_and_no_answer_and_precision_among_names_given():
+    answers = {"A": {"right_name": "Lodha Sylvan"}, "B": {"right_name": "Neco Park Central"}, "C": {"right_name": "Altamira"},
+               "D": {"right_name": "Ivara"}}
+    records = [{"regno": "A", "name": "Sylvan Lodha", "strong": True}, {"regno": "B", "name": "Vasupujya Neco", "strong": False},
+               {"regno": "C", "name": None, "strong": False}, {"regno": "D", "name": "Ivara", "strong": False},
+               {"regno": "Z", "name": "Not in the key", "strong": True}]
+    got = identity.score(records, answers)
+    assert got["all"] == {"right": 2, "wrong": 1, "no_answer": 1, "precision": 0.667}
+    assert got["strong"] == {"right": 1, "wrong": 0, "no_answer": 0, "precision": 1.0}
+    assert got["wrong"] == [{"regno": "B", "name": "Vasupujya Neco", "right_name": "Neco Park Central", "strong": False}]
+
+
+def test_the_answer_file_holds_sylvan_and_the_studio_rows_win_over_it():
+    assert identity.load_answers()[N]["right_name"] == "Lodha Sylvan"
+    assert identity.load_answers([{"_id": N, "right_name": "Sylvan"}])[N]["right_name"] == "Sylvan"

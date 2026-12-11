@@ -17,10 +17,12 @@ Code only, no model; read-only on the searches `webfacts.regno_results` already 
 
 Shadow for now (P1): `read` gives the answer and `--report` measures it over production; nothing on the site uses it yet.
 """
+import json
 import logging
 import re
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from app.core import pune_places
@@ -33,7 +35,7 @@ from .webfacts import MAX_REGNOS, REGNO, official, page_text, regno_results
 
 log = logging.getLogger(__name__)
 
-RULES = 1                    # bumped when the rules change: a record settled under older rules is due again
+RULES = 2                    # bumped when the rules change: a record settled under older rules is due again
 MIN_SITES = 3                # sites printing the number that must agree on a name
 CONFLICT_SITES = 2           # a second name with this many sites makes the vote a conflict
 MIN_BRAND_SITES = 2
@@ -101,6 +103,25 @@ def _designator(w: Optional[str]) -> bool:
     return w is not None and (w.isdigit() or len(w) == 1 or w.lower() in ("i", "ii", "iii", "iv", "v", "vi"))
 
 
+def _plain(low: str, own: frozenset) -> bool:
+    return low not in PLACE_WORDS and not low.isdigit() and len(low) > 1 and low not in TAIL and (low not in STOP or low in own)
+
+
+def _inside(rest: List[str], own: frozenset) -> bool:
+    """Whether a place word is followed by the rest of the title's location, so it is the middle of a name and not the place
+    itself: a second place word right after it ("Shanti Anand Wagholi") or plain name words and then a place word ("Neco Park
+    Central Hadapsar"). A single place word ending the head, or followed by "Pune" or a tower word, is the location."""
+    low = [x.lower() for x in rest]
+    if not low:
+        return False
+    if low[0] in PLACE_WORDS and low[0] not in STOP:
+        return True
+    j = 0
+    while j < len(low) and _plain(low[j], own):
+        j += 1
+    return 0 < j < len(low) and low[j] in PLACE_WORDS and low[j] not in STOP
+
+
 def title_name(title: str, own: frozenset = frozenset()) -> List[str]:
     """The project's name at the head of a title, as written: "Lodha Sylvan Hinjewadi Phase 3, Pune | 2 & 3 BHK" -> Lodha Sylvan.
     The head ends at a separator or " in/at/near/vs/by "; the name is the run of its own words, ended by the first place,
@@ -114,6 +135,9 @@ def title_name(title: str, own: frozenset = frozenset()) -> List[str]:
         low = w.lower()
         part = low in TAIL and (_designator(words[i + 1] if i + 1 < len(words) else None) or len(low) == 1 or low in
                                 ("i", "ii", "iii", "iv", "v", "vi"))
+        if out and low in PLACE_WORDS and low not in STOP and _inside(words[i + 1:], own):
+            out.append(w)   # "Shanti Anand Wagholi": Anand is a place word too, but the name goes on past it
+            continue
         ends = low in PLACE_WORDS or low.isdigit() or len(low) < 2 or part or (low in STOP and low not in own)
         if ends:
             if out:
@@ -163,7 +187,13 @@ def _case(w: str) -> str:
     return w if (w.isupper() and len(w) <= 4) or not w.isupper() and w[:1].isupper() else w.capitalize()
 
 
-def brand_vote(doc: dict, cands: List[dict], name: Optional[str]) -> Optional[str]:
+def _naming(results: Optional[Iterable[dict]], name: Optional[str]) -> List[dict]:
+    """Results whose title names the voted name, printing the number or not (the brand's own site often does not)."""
+    return [r for r in results or [] if name and r.get("link") and not r.get("ad") and r.get("type") not in websearch.PHRASE_TYPES
+            and websearch.mentions(name, r.get("title") or "")]
+
+
+def brand_vote(doc: dict, cands: List[dict], name: Optional[str], results: Optional[Iterable[dict]] = None) -> Optional[str]:
     """The builder group's word: a known brand of the record (brands.py), else what the evidence says it is by: "by Lodha" in a
     title or snippet, or the first word of the voted name when a site's domain is that word with a company ending
     (lodhagroup.com). MIN_BRAND_SITES sites must say it."""
@@ -179,7 +209,7 @@ def brand_vote(doc: dict, cands: List[dict], name: Optional[str]) -> Optional[st
                 said.add(w)
         votes.update(said)
     first = _words(name)[0] if name else None
-    if first and first not in PLACE_WORDS and any(official(r.get("link") or "", [first]) for r in cands):
+    if first and first not in PLACE_WORDS and any(official(r.get("link") or "", [first]) for r in [*cands, *_naming(results, name)]):
         votes[first] += MIN_BRAND_SITES
     if not votes:
         return None
@@ -187,18 +217,34 @@ def brand_vote(doc: dict, cands: List[dict], name: Optional[str]) -> Optional[st
     return w if n >= MIN_BRAND_SITES else None
 
 
-def builder_page(doc: dict, cands: List[dict], brand: Optional[str]) -> Optional[str]:
-    """A page on the brand's own domain (or the promoter's) that prints the number, from the evidence."""
+def builder_page(doc: dict, cands: List[dict], brand: Optional[str], results: Optional[Iterable[dict]] = None,
+                 name: Optional[str] = None) -> Optional[str]:
+    """A page on the brand's own domain (or the promoter's) that prints the number, from the evidence. A project company's
+    number is rarely on the group's page (Lodha Sylvan: Bellissimo Infratech), so failing that, a result on the voted brand's
+    own domain whose title names the voted name counts too, when it prints no other MahaRERA number."""
     words = [w for w in [brand, *_words(doc.get("promoter") or "")[:1]] if w]
-    return next((r["link"] for r in cands if words and official(r.get("link") or "", words)), None)
+    page = next((r["link"] for r in cands if words and official(r.get("link") or "", words)), None)
+    if page or not (brand and name):
+        return page
+    regno = str(doc.get("regno") or doc.get("_id") or "").upper()
+    for r in results or []:
+        link = r.get("link") or ""
+        if r.get("type") in websearch.PHRASE_TYPES or r.get("ad") or not link or not official(link, [brand]):
+            continue
+        if not websearch.mentions(name, r.get("title") or ""):
+            continue
+        text = " ".join(str(r.get(k) or "") for k in ("title", "snippet", "link")).upper()
+        if set(REGNO.findall(text)) <= {regno}:
+            return link
+    return None
 
 
 def read(doc: dict, results: List[dict], now: Optional[datetime] = None) -> dict:
     """The identity the results for the record's number give (see the module's states)."""
     cands = candidates(doc, results)
     vote = name_vote(doc, cands)
-    brand = brand_vote(doc, cands, vote["name"])
-    page = builder_page(doc, cands, brand)
+    brand = brand_vote(doc, cands, vote["name"], results)
+    page = builder_page(doc, cands, brand, results, vote["name"])
     name = vote["name"]
     ours = own_words(str(doc.get("name") or "")) or own_words(names(doc)[0])
     if vote["conflict"]:
@@ -367,6 +413,22 @@ BUILDER_PAGES = 2
 # "Sparkle Neoworld FAQs", "Collection", "Well" (Well Home Riverside) and "Bramhacorp August" (August Towers); the identity is
 # stored and its builder's page read, the name waits until the vote's names hold up in the report.
 NAMES = False            # candidate pages fetched for the analyst: the builder's first
+# The narrow gate for names that may go on pages before NAMES does: only a name that every check agrees on (`strong`).
+NAMES_STRONG = False
+STRONG_SITES = 5
+STRONG_SHARE = 0.8
+
+
+def strong(got: dict) -> bool:
+    """A name the evidence leaves little doubt about: settled, five or more sites and four in five of all that print the number
+    saying it, the builder's word is one of its words, the analyst named the same project and raised no doubt."""
+    name, ans = got.get("name"), got.get("analyst") or {}
+    if got.get("state") not in SETTLED or not name or not ans.get("name") or ans.get("doubts"):
+        return False
+    sites = got.get("sites") or 0
+    return (got.get("name_sites") or 0) >= STRONG_SITES and got["name_sites"] >= STRONG_SHARE * sites and \
+        bool(got.get("brand")) and str(got["brand"]).lower() in _words(name) and \
+        set(own_words(ans["name"])) == set(own_words(name))
 
 
 async def gather(store, doc: dict, llm, now: datetime, fetch=None, search=None) -> tuple:
@@ -390,8 +452,10 @@ async def gather(store, doc: dict, llm, now: datetime, fetch=None, search=None) 
             if raw:
                 pages_text[url] = page_text(raw)
     got = await settle(doc, results, llm, pages_text, now)
+    got["strong"] = strong(got)
     fields: dict = {"identity": got}
-    if NAMES and got["state"] in SETTLED and got["name"] and not doc.get("marketed_name_override") and got["name"] != doc.get("market_name"):
+    named = (NAMES and got["state"] in SETTLED) or (NAMES_STRONG and got["strong"])
+    if named and got["name"] and not doc.get("marketed_name_override") and got["name"] != doc.get("market_name"):
         fields["market_name"] = got["name"]
     checked = f"{got['state']}" + (f": {got['name']}" if got["name"] else "") + f" ({got['name_sites']} of {got['sites']} sites" + \
               (f", builder's page {websearch.site(got['builder_page'])}" if got.get("builder_page") else "") + ")"
@@ -408,7 +472,7 @@ async def report(db) -> dict:
     kept = {d["_id"]: d.get("results") or [] for d in
             await db.get_collection(websearch.RESULTS).find({"kind": "regno"}, {"results": 1}).to_list(None)}
     states: Counter = Counter()
-    renamed, refused, examples = 0, 0, []
+    renamed, refused, examples, strong_n = 0, 0, [], 0
     for doc in await store.all_projects():
         if not doc.get("page_slug") or doc.get("cluster_primary"):
             continue
@@ -417,6 +481,8 @@ async def report(db) -> dict:
             continue
         got = read(doc, kept[regno])
         states[got["state"]] += 1
+        # the report reads the code vote alone, so the analyst's two conditions are taken as met here
+        strong_n += strong({**got, "analyst": {"name": got["name"]}})
         if got["state"] in ("confirmed", "probable") and _differs(doc, got["name"]):
             renamed += 1
             if len(examples) < 40:
@@ -426,7 +492,63 @@ async def report(db) -> dict:
         if got["builder_page"] and read_sites.get(websearch.site(got["builder_page"])) is False:
             refused += 1
     return {"pages": sum(states.values()), "states": dict(states), "renamed": renamed, "builder_refused": refused,
-            "examples": examples}
+            "strong": strong_n, "examples": examples}
+
+
+ANSWERS_FILE = Path(__file__).parent / "data" / "identity_answers.json"
+ANSWERS = "identity_answers"   # the owner's checked answers, written from Studio (_id = regno); read only here
+
+
+def score(records: Iterable[dict], answers: Dict[str, dict]) -> dict:
+    """How the names we would give compare with an answer key. `records` are {regno, name, strong}; `answers` is by regno. A
+    name is right when it has the same own words as the right one. Precision counts only the names given (right of right and
+    wrong); a record with no name is no-answer. Counted overall and for the strong class."""
+    out = {k: {"right": 0, "wrong": 0, "no_answer": 0} for k in ("all", "strong")}
+    wrong: List[dict] = []
+    for rec in records:
+        ans = answers.get(str(rec.get("regno")))
+        if not ans:
+            continue
+        name = rec.get("name")
+        if not name:
+            verdict = "no_answer"
+        elif set(own_words(name)) == set(own_words(ans.get("right_name") or "")):
+            verdict = "right"
+        else:
+            verdict = "wrong"
+            wrong.append({"regno": rec["regno"], "name": name, "right_name": ans.get("right_name"), "strong": bool(rec.get("strong"))})
+        for k in ("all", "strong") if rec.get("strong") else ("all",):
+            out[k][verdict] += 1
+    for c in out.values():
+        given = c["right"] + c["wrong"]
+        c["precision"] = round(c["right"] / given, 3) if given else None
+    return {**out, "wrong": wrong}
+
+
+def load_answers(rows: Iterable[dict] = ()) -> Dict[str, dict]:
+    """The file's answers, then the rows from Mongo over them (the owner's check from Studio wins)."""
+    answers = {str(a["regno"]): a for a in json.loads(ANSWERS_FILE.read_text(encoding="utf-8"))}
+    for row in rows:
+        answers[str(row.get("regno") or row["_id"])] = row
+    return answers
+
+
+async def score_report(db) -> dict:
+    """`score` over every project page with a search for its number: the identity the round stored, else the code vote."""
+    rows = await db.get_collection(ANSWERS).find({}).to_list(None)
+    answers = load_answers(rows)
+    store = Store(db)
+    kept = {d["_id"]: d.get("results") or [] for d in
+            await db.get_collection(websearch.RESULTS).find({"kind": "regno"}, {"results": 1}).to_list(None)}
+    records = []
+    for doc in await store.all_projects():
+        regno = str(doc.get("regno") or doc["_id"])
+        if regno not in answers:
+            continue
+        got = doc.get("identity") or (read(doc, kept[regno]) if regno in kept else {})
+        usable = got.get("state") in SETTLED
+        records.append({"regno": regno, "name": got.get("name") if usable else None, "strong": bool(got.get("strong"))})
+    return score(records, answers)
 
 
 if __name__ == "__main__":   # python -m app.modules.areastats.identity --report
@@ -436,15 +558,26 @@ if __name__ == "__main__":   # python -m app.modules.areastats.identity --report
     from motor.motor_asyncio import AsyncIOMotorClient
 
     async def _run() -> None:
+        import sys
         client = AsyncIOMotorClient(os.environ.get("MONGODB_URL") or os.environ.get("MONGO_URL", "mongodb://localhost:27017"))
+        db = client[os.environ.get("DATABASE_NAME") or os.environ.get("DB_NAME", "propertyai")]
         try:
-            out = await report(client[os.environ.get("DATABASE_NAME") or os.environ.get("DB_NAME", "propertyai")])
+            if "--score" in sys.argv:
+                res = await score_report(db)
+                for k in ("all", "strong"):
+                    c = res[k]
+                    print(f"{k}: right {c['right']}, wrong {c['wrong']}, no answer {c['no_answer']}, precision {c['precision']}")
+                print("\n".join(f"wrong {w['regno']}: {w['name']!r}, should be {w['right_name']!r}{' (strong)' if w['strong'] else ''}"
+                                for w in res["wrong"]))
+                return
+            out = await report(db)
         finally:
             client.close()
         print(f"{out['pages']} project pages with a search for their MahaRERA number")
         print("states:", out["states"])
         print(f"a different name buyers use: {out['renamed']}; builder's page among the evidence but refused by the readers: "
-              f"{out['builder_refused']}")
+              f"{out['builder_refused']}; "
+              f"strong (would go on pages with NAMES_STRONG): {out['strong']}")
         print("\n".join(out["examples"]))
 
     asyncio.run(_run())
