@@ -8,7 +8,8 @@ Sylvan) and facts read from area overviews or other projects' pages.
 
 The fix is one pipeline with an explicit identity step before any reading: Register, Identify, Sources, Gather, Publish,
 Manage. Identify and the Cloud Run runner are LIVE, with names held off pages. Sources (package B) improves the most pages
-and is not built.
+and is not built. After launch, pages keep improving through one loop that re-reads the pages with the most wrong or missing
+first (package G, see "Continuous improvement").
 
 The architecture review decides:
 
@@ -105,18 +106,36 @@ identity: {                          # LIVE
 }
 market_name, marketed_name_override  # existing; identity writes market_name only when NAMES is on
 
-sources: [                           # package B, new: the only pages readers may use
+sources: [                           # package B, new: the only pages readers may use; on the cluster primary
   { url, site,
     kind: builder | project_page | portal_project | area | other_project | news,
     about: this | other | area,
     proof,                           # "prints PR1260002502408" | "confirmed builder page"
-    official, read_at, status }
+    official, read_at, status,
+    text_hash }                      # the page text kept in `source_pages` so a rules bump re-runs without the network
 ]
 
-facts.<field>: { value, source_url, source_kind, quote, at }   # package B: no about:this source, not shown
+facts.<field>: {                     # package B: no about:this source, not shown
+  value, tier: 1 | 2,                # 1: price, possession, homes, carpet area, plans; 2: amenities, copy, highlights
+  status: verified | disputed | stale,
+  sources: [{url, kind, quote}],     # every about:this page that says it; disputed when they or MahaRERA disagree
+  rules, at
+}
 
 position: { lat, lon, from: maharera | builder_page | locality, accuracy_m, at }   # package D, new
+
+gaps: [name_unsettled, no_builder_source, missing:price, disputed:homes, pin_locality, ...]   # package G, by code each round
+round: { gaps_before, gaps_after, rules, at }                                                 # package G: did the round help
 ```
+
+`sources` and `facts` live on the cluster primary, as `web_facts` and identity already do; a registration's page reads them
+from there, and only the primary's round writes them, so two workers never write one project's sources. A registration's
+own MahaRERA figures stay on the registration (rule 11).
+
+Never merge two projects because they share a builder, a promoter company or a place: only a shared MahaRERA number on a
+page, or the confirmed builder page listing both, joins registrations. A brand is never carried from one project to another
+through its promoter company: joint-development companies build with different brands, so each project's brand comes from
+its own pages.
 
 Queue `enrich_batch` (LIVE):
 `{_id: regno, state: queued | claimed | done | failed, priority: 30 hot / 20 asked / 10 rest, by, at, claimed_at, tries, note}`.
@@ -138,23 +157,66 @@ A page is about this project only when at least one holds:
 Area overviews, "other projects by this builder" pages and pages printing a different number are labelled `area` or
 `other_project`, and their facts never reach the page. This rule alone would have stopped Lodha Sylvan's wrong facts.
 
+A page being about this project does not make every fact on it right. When `about: this` pages disagree with each other or
+with MahaRERA, the fact is `disputed`: the page shows MahaRERA's figure (or none, for price), and a disputed Tier 1 fact goes
+to the Studio queue (package E). Lodha Sylvan's 108 vs 124 homes is this case.
+
+The gate touches web facts only. MahaRERA's figures (dates, counts, buildings) never pass through it, so a page keeps them
+when web facts drop out; price has no MahaRERA fallback, which is why the shadow report counts lost prices on their own.
+
 ## Work packages
 
 Each package ships alone behind its own switch. B carries the most page quality; A gates C.
 
 | Package | Scope | Depends on | Done when | Owner |
 |---|---|---|---|---|
-| A. Answer key and name fixes | 100 projects checked by hand from builder sites and brochures; `identity --score` prints right / wrong / no answer; stop cutting names at a place word inside our own name | none | Name precision is a number, run in CI on every vote change | TBD |
-| B. Sources | `areastats/sources.py` labels every page `kind` and `about`; readers take only `about: this`; each fact stores its source and quote. Shadow first: a report of facts that would disappear; then on for hot projects and re-read. Cap MahaRERA readers at 4 tasks at once | none | Shadow report reviewed; hot pages show only `about: this` facts; no good facts lost on a sample of 50 | TBD |
-| C. Names on pages | Turn on `identity.NAMES` for confirmed, or probable with the analyst agreeing; Studio lists each rename with undo; titles change gradually | A | 98% or more right on the answer key | TBD |
-| D. Position | Pin from MahaRERA's position, else the builder's page, else the locality, with `accuracy_m` | B | Lodha Sylvan's pin within about 500 m; far-off pins listed | TBD |
-| E. Studio identity queue | Conflicts and high-value unknowns with one-click choices; overrides stored as `marketed_name_override` and a pinned source | A | The owner settles a conflict in Studio | TBD |
+| A. Answer key and name fixes | 100 projects checked by hand from builder sites and brochures, covering the test cases below, project-company promoters, rebrands, conflicts, unknowns and about 10 non-primary registrations (the name must carry across a cluster); `identity --score` prints right / wrong / no answer; stop cutting names at a place word inside our own name | none | Name precision is a number, run in CI on every vote change | TBD |
+| B. Sources | `areastats/sources.py` labels every page `kind` and `about`; readers take only `about: this`; each fact stores its sources, quotes, tier, status and rules version, on the cluster primary; source page text kept by hash (`source_pages`) so a rules bump re-runs offline. Shadow first: a report of facts that would disappear, Tier 1 counted apart from Tier 2 and price apart from the rest; then on for hot projects and re-read. Cap MahaRERA readers at 4 tasks at once | none | Shadow report reviewed; hot pages show only `about: this` facts; no Tier 1 fact lost on a sample of 50 that MahaRERA does not cover | TBD |
+| C. Names on pages | Turn on `identity.NAMES` for confirmed, or probable with the analyst agreeing; Studio lists each rename with undo; titles change gradually. The address follows the name through `pages.rename_addresses` (old slug kept in `old_slugs`, answers 308, fewest impressions first, a daily cap). Two changes there: a page moved once (`address_from`) may move again when its settled name is corrected, and undo restores the earlier address by taking it back out of `old_slugs` | A | 98% or more right on the answer key | TBD |
+| D. Position | Pin from MahaRERA's position, else the builder's page, else the locality, with `accuracy_m`. A MahaRERA pin more than about 3 km outside its filed village or locality is dropped for the next source (reuse the bounds check in `mappins.py`) | B | Lodha Sylvan's pin within about 500 m; far-off pins listed | TBD |
+| E. Studio identity queue | Conflicts, high-value unknowns and disputed Tier 1 facts with one-click choices; overrides stored as `marketed_name_override` and a pinned source; each answer also joins the answer key (`checked_from: studio`) | A | The owner settles a conflict in Studio | TBD |
 | F. Remove old paths | Delete `title_brands`, the "official website" search in `builder_results`, naming by `family_name` | B live 2 weeks | Old paths gone, tests and reports unchanged | TBD |
+| G. Continuous improvement | `gaps` by code each round; gaps weighted by impressions in the loop's order; triggers into `enrich_batch`; `round` before/after and a weekly better/worse report; longer waits for pages that rounds do not improve (section below) | B | The weekly report shows gaps falling on hot pages, and a rules bump reaches every hot page within a day | TBD |
 | Later. Layout level | One page per marketed project across its registrations | C, review decision | Decided in the architecture review | TBD |
 
 Tests come from real cases: Lodha Sylvan (project-company promoter, placeholder name), Vraja Vilas (Supra Home to Suma
 Shilp), Godrej Ivara (Manjari Housing to Godrej), The Strand (own-name microsite), a new launch with no results (unknown),
 and two projects sharing a name (conflict).
+
+## Continuous improvement (package G)
+
+Pages already improve on a clock. The VM loop (`enrich.priority`) takes, in order: campaign requests, rewrites of pages
+Google shows, new launches, east Pune hot and featured projects, then everything else area by area outward from Kharadi.
+It re-reads hot pages every 14 days, the rest every 60, a failed read after 1, a thin page after 7. `areastats.refresh`
+re-reads MahaRERA every 30 days, and any record change rebuilds its page.
+
+That clock knows how popular and how old a page is, not what is wrong with it. After B, C and D a page can be popular and
+fresh yet have an unsettled name, no `about: this` source, a missing price or a locality-centre pin, and nothing moves it
+up. Package G adds four parts to the same loop and queue, with no new loop or collection.
+
+1. **Gaps.** Each round, code works out what the page lacks and stores it as `gaps`: `name_unsettled`,
+   `no_builder_source`, `missing:<tier 1 field>`, `disputed:<field>`, `pin_locality`, `name_conflict`. The loop's order
+   gains one key after hot/featured: gaps weighted by 7-day impressions, so a seen page with gaps goes before a complete
+   quiet one. The existing order stays above it; completed projects stay out (`enrich.worth_model`).
+2. **Triggers into `enrich_batch`.** Each queues the affected projects at a priority, hot first, so the Cloud Run job
+   takes them that day instead of waiting up to 60 days:
+
+   | Trigger | Who notices | Queued |
+   |---|---|---|
+   | A rules version bump in identity, sources or a reader | the round compares `identity.rules` / `facts.*.rules` | every page with the old version, hot first |
+   | A new registration joins a cluster, or MahaRERA's name or promoter changes | `areastats.refresh` | the cluster primary |
+   | An owner decision in Studio (name, pinned source, disputed fact) | package E | that project, at once |
+   | A renamed page's 7-day impressions fall by half | the Search Console job | that project, for a look in Studio |
+
+3. **Did the round help.** Each round stores `round: {gaps_before, gaps_after, rules}`. A weekly report counts pages
+   better, worse and unchanged, by rules version. A rules change that leaves more pages worse than better is switched off
+   with its switch and looked at before it runs again.
+4. **Stop spending where nothing changes.** An `unknown` identity with no new search results waits 30 days, not every
+   round. A page with two rounds in a row that filled no gap waits like a parked page (`PARK_DAYS`), with its gaps in the
+   owner's list. Model calls go where a round can still change something.
+
+Owner answers in Studio feed back too: each becomes an answer-key row (`checked_from: studio`), so `identity --score`
+grows past 100 projects, and each pinned builder page teaches the source rule which site is the builder's.
 
 ## Measurement and rollout
 
@@ -167,6 +229,8 @@ Nothing reaches pages until its measure passes, and every stage has a switch tha
 | Builder coverage | Read pages with a builder source | Up from 772 of 2,303 (2026-12-11) |
 | Identity states | Weekly counts of confirmed, probable, unknown, conflict | Unknown and conflict fall |
 | Pins | Pins more than 1 km from MahaRERA's position | Listed weekly, falling |
+| Tier 1 facts lost to the gate | Shadow report, price apart | 0 on the sample of 50 beyond what MahaRERA covers |
+| Pages improving | Weekly `round` report: better, worse, unchanged | Gaps fall on hot pages; no rules version leaves more worse than better |
 
 | Switch | Off means |
 |---|---|
@@ -200,7 +264,9 @@ Enforced by CI or review (`CLAUDE.md`, `docs/ARCHITECTURE.md`):
 | Facts that fail the source rule | Hide; hide and keep for Studio; keep with a lower-trust label | Hide and keep for Studio review |
 | Where sources live | Array on the record; a `sources` collection keyed by regno and url | Array on the record; revisit past 20 sources a project |
 | Name bar | Confirmed only; confirmed or probable with analyst agreement; any settled | Confirmed, or probable with the analyst agreeing, at 98% on the answer key |
-| Identity re-check | Every round; when the number search is over 30 days old; on a rules version bump | On a rules bump and every 30 days |
+| Identity re-check | Every round; when the number search is over 30 days old; on a rules version bump | On a rules bump and every 30 days, through package G's triggers; an unknown with no new results waits 30 days |
+| Analyst when the vote is already confirmed | Always call it (a conflict check); skip it | Always, while confirmed is about 140 projects; skip once the answer key shows the vote alone is right there |
+| Source page text | Keep it by hash; read the web again on each rules bump | Keep it (`source_pages`), read again after 30 days or when a new site search is needed |
 | Bulk runner scale | 6 workers; more workers; more tasks per execution | 6 until spend and MahaRERA load are watched for a week |
 | Studio overrides | Field on the record; an `identity_overrides` collection with history | Field on the record, with who set it and when |
 
@@ -215,3 +281,7 @@ Enforced by CI or review (`CLAUDE.md`, `docs/ARCHITECTURE.md`):
 | MahaRERA load from parallel reads | Throttling or blocks | Pause per task today; a cap of 4 readers at once is part of package B |
 | Two projects share a name | Facts merge across projects | `conflict` writes nothing and goes to the Studio queue |
 | Builder sites change or go down | Official source lost | Keep the last read with its date; fall back to project pages printing the number |
+| A wrong MahaRERA pin | Map and distances wrong | A pin far outside its filed village is dropped (package D) |
+| A promoter company builds with several brands | One project's brand reaches another's page | A brand comes only from the project's own pages, never through its promoter |
+| Two workers write one project | Sources or identity overwritten | Only the cluster primary's round writes `identity`, `sources` and `facts` |
+| A rules change makes pages worse | Quality falls quietly | Weekly better/worse report by rules version; the change has a switch |
