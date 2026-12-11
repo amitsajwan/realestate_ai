@@ -137,3 +137,6 @@ docs/brand/reel-samples/*.mp4
 
 # Claude Code agent worktrees (temporary isolated checkouts)
 .claude/worktrees/
+
+# the Playwright browser tool's console logs and snapshots (Claude sessions checking the site)
+.playwright-mcp/
