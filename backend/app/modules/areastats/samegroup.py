@@ -59,10 +59,20 @@ def _pin(d: dict) -> Optional[tuple]:
     return None
 
 
+def km_apart(a: dict, b: dict) -> Optional[float]:
+    """Distance between the pins measured on two projects, or None when either has none (clusters.doubts reads it too)."""
+    pa, pb = _pin(a), _pin(b)
+    return km_between(*pa, *pb) if pa and pb else None
+
+
+def has_pin(d: dict) -> bool:
+    return _pin(d) is not None
+
+
 def apart(a: dict, b: dict) -> bool:
     """Both pins measured on the projects and more than FAR_KM apart: two places, whatever the pages say."""
-    pa, pb = _pin(a), _pin(b)
-    return bool(pa and pb) and km_between(*pa, *pb) > FAR_KM
+    km = km_apart(a, b)
+    return km is not None and km > FAR_KM
 
 
 def linked(regnos: List[str], results: Dict[str, List[dict]]) -> List[tuple]:

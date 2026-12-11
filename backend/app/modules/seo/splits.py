@@ -11,6 +11,8 @@ can be undone. A merge 301s pages, so it never crosses two promoters, whoever as
 """
 from typing import Dict, List
 
+from app.core.areas import BY_KEY
+
 from app.modules.areastats import clusters, pages, samegroup
 from app.modules.areastats.text import group_name, promoter_key, words
 from app.modules.newsroom.store import Store
@@ -107,6 +109,11 @@ def view(docs: List[dict], results: Dict[str, List[dict]], conflicts: List[dict]
     cands = clusters.split_candidates([d for d in docs if pages.homes(d) and not pages.is_old(d)])
     rows = [_row(c["docs"], c["name"], c["where"], c["why"], c["ours"], c["homes"], results) for c in cands]
     by_reg = {m["regno"]: r for r in rows for m in r["members"]}
+    for row in doubted(docs, results):
+        for r in {id(by_reg[m["regno"]]): by_reg[m["regno"]] for m in row["members"] if m["regno"] in by_reg}.values():
+            rows.remove(r)   # the doubt says more than the name match it repeats
+        rows.append(row)
+        by_reg.update({m["regno"]: row for m in row["members"]})
     competing = []
     for raw in conflicts:
         c = explain(raw, by_slug)
@@ -121,9 +128,35 @@ def view(docs: List[dict], results: Dict[str, List[dict]], conflicts: List[dict]
             rows.append(row)
             by_reg.update({m["regno"]: row for m in row["members"]})
         row["searches"].append({k: c.get(k) for k in ("phrase", "impressions", "position")})
-    rows.sort(key=lambda r: (not r["searches"], not r["ours"], -r["impressions"], -r["homes"], r["name"]))
-    count = {s: sum(1 for r in rows if r["state"] == s) for s in ("proved", "waiting", "no_proof")}
+    # a merge held for a doubt comes first: until the owner says, its pages stay apart
+    rows.sort(key=lambda r: (r["state"] not in DOUBT_STATES, not r["searches"], not r["ours"], -r["impressions"], -r["homes"], r["name"]))
+    count = {s: sum(1 for r in rows if r["state"] == s) for s in ("proved", "waiting", "no_proof", *DOUBT_STATES)}
     return {"split": {"total": len(rows), **count, "items": rows[:SHOWN], "decided": decided(docs)}, "competing": competing}
+
+
+DOUBT_STATES = ("held", "check")   # clusters.hold_doubts: a merge waiting for the owner, and one on one page to check
+
+
+def doubted(docs: List[dict], results: Dict[str, List[dict]]) -> List[dict]:
+    """The groups clusters.hold_doubts put to the owner (`cluster_doubt` on their records), one row each: `held` when the merge
+    waits ("Same project" makes it, "Keep separate" ends the question), `check` when the pages are already one and the location
+    disagrees ("Keep separate" splits them)."""
+    by_group: Dict[str, List[dict]] = {}
+    for d in docs:
+        ask = d.get("cluster_doubt")
+        if ask and ask.get("cluster"):
+            by_group.setdefault(ask["cluster"], []).append(d)
+    out = []
+    for found in by_group.values():
+        found.sort(key=_regno)
+        ask = found[0]["cluster_doubt"]
+        why = "; ".join(ask.get("why") or [])
+        row = _row(found, group_name([d.get("name") or "" for d in found]), _where(found[0]), why,
+                   any(d.get("locality") in BY_KEY for d in found), sum(int(d.get("units_total") or 0) for d in found), results)
+        row["state"] = "held" if ask.get("held") else "check"
+        row["rule"] = ask.get("rule")
+        out.append(row)
+    return out
 
 
 def decided(docs: List[dict]) -> List[dict]:

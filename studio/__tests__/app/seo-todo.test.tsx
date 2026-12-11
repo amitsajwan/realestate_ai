@@ -72,3 +72,30 @@ it('a decision can be undone', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
   await waitFor(() => expect(mockDecide).toHaveBeenCalledWith(['P1', 'P2'], 'undo'))
 })
+
+it('shows a merge held for a location doubt with its reason, even with no searches', async () => {
+  mockRankings.mockResolvedValue({ ...data([row({ state: 'held', why: 'pins 3.3 km apart', searches: [], impressions: 0 })]),
+    split: { total: 1, proved: 0, waiting: 0, no_proof: 0, held: 1, check: 0, items: [row({ state: 'held', why: 'pins 3.3 km apart', searches: [], impressions: 0 })], decided: [] } })
+  render(<TodoTab />)
+  expect(await screen.findByText('Held: location doubt')).toBeInTheDocument()
+  expect(screen.getByText(/Not merged yet: pins 3.3 km apart/)).toBeInTheDocument()
+  expect(screen.getByTestId('split-doubts')).toHaveTextContent('1 held, not merged')
+  fireEvent.click(screen.getByRole('button', { name: 'Same project' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, merge' }))
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith(['P1', 'P2'], 'same'))
+})
+
+it('a merged project with a location doubt can be kept or split at one press', async () => {
+  mockRankings.mockResolvedValue(data([row({ state: 'check', why: 'different pincodes: 411014, 412207' })]))
+  render(<TodoTab />)
+  expect(await screen.findByText(/On one page, but different pincodes: 411014, 412207/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Split apart' }))
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith(['P1', 'P2'], 'apart'))
+})
+
+it('keeping a doubtful merge is the owner saying same project', async () => {
+  mockRankings.mockResolvedValue(data([row({ state: 'check', why: 'pins 2.1 km apart' })]))
+  render(<TodoTab />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep merged' }))
+  await waitFor(() => expect(mockDecide).toHaveBeenCalledWith(['P1', 'P2'], 'same'))
+})

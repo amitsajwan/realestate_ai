@@ -153,21 +153,24 @@ export interface BoardStanding { site: string; searches: number; shows: number; 
 export interface Scoreboard extends BoardWeek { next: BoardRow[]; won: BoardRow[]; history: BoardWeek[]; ahead_rows?: BoardRow[]; behind_rows?: BoardRow[]; by_kind?: Record<string, BoardKind>; leaders?: BoardLeader[]; area_leaders?: Record<string, BoardLeader[]>; us?: BoardStanding | null; area_us?: Record<string, BoardStanding> }
 
 /** One project on several pages (backend seo/splits.py). state: the web proved it (it merges by itself), a number still waits its
- * daily search, or everything was searched and only the owner can say. `searches`: searches that showed these pages together. */
+ * daily search, or everything was searched and only the owner can say. `held`: a rule would merge them but their location
+ * disagrees (`why`), so the pages stay apart until the owner says; `check`: already one page and the location disagrees
+ * (backend areastats.clusters.hold_doubts). `searches`: searches that showed these pages together. */
 export interface SplitProject {
   name: string
   where: string
   ours: boolean
   why: string
   homes: number
-  state: 'proved' | 'waiting' | 'no_proof'
+  state: 'proved' | 'waiting' | 'no_proof' | 'held' | 'check'
+  rule?: string | null
   hint: string | null
   impressions: number
   searches: { phrase: string; impressions: number; position: number | null }[]
   members: { regno: string; name: string; slug: string; impressions: number; in_search: boolean }[]
 }
 export interface SplitDecided { decision: 'same' | 'apart'; name: string; regnos: string[] }
-export interface SplitView { total: number; proved: number; waiting: number; no_proof: number; items: SplitProject[]; decided: SplitDecided[] }
+export interface SplitView { total: number; proved: number; waiting: number; no_proof: number; held?: number; check?: number; items: SplitProject[]; decided: SplitDecided[] }
 /** A search showing several of our pages that needs no decision, and why (seo/splits.explain). */
 export type CompetingKind = 'project_and_list' | 'lists' | 'different'
 export interface CompetingSearch { phrase: string; impressions: number; position: number | null; kind: CompetingKind; pages: { path: string; kind: string; label: string }[] }
