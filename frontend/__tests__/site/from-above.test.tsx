@@ -63,7 +63,7 @@ describe('the site from above', () => {
     expect(screen.queryAllByRole('img')).toHaveLength(0)
     expect(screen.queryByTestId('from-above-video')).toBeNull()
     open()
-    expect(screen.getByTestId('from-above-video')).toBeTruthy()
+    expect(screen.getByTestId('from-above-video').className).toContain('max-w-xs')   // 320 px at most: 60 satellite pixels stretched look less blurred small
   })
 
   it('shows the video in the open under the latest reading while the project is being built, the yearly pictures still folded', () => {
