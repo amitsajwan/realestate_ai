@@ -8,7 +8,15 @@ Two safety rules:
   - No promoter → no merge (Gulmohar Villas: 10 registrations, different promoters or none).
   - Different promoter_key values for the same base_name+pincode → never merged (140 such pairs on production).
 
-A record with `cluster_skip: true` is never merged by the name rule (how a wrong merge is undone).
+A record with `cluster_skip: true` is never merged by the name rule (how a wrong merge is undone), and registrations the owner
+said are apart (`split_apart`, Studio's To do) are never put on one page by any rule but the owner's own "same".
+
+Merges are automatic; the owner is asked only when there is doubt (owner, 2026-12-11: "manual only if we have doubts, location
+mismatch etc."). `doubts` says why: the pins measured on the projects too far apart, or, where not every registration has a
+measured pin, different pincodes or places. A doubtful merge that would change pages waits for the owner (`cluster_doubt` on
+its records, `held`), and the pages stay as they were; one already on one page stays merged and is listed for a check, so no
+address 301s back and forth. Every change of a project's registrations is written to `project_merges` with its rule and
+reasons (docs/plan/project-merging.md).
 Members' pages answer 301 to the primary (pages.project_page serves the primary's page under a member's slug and the
 frontend redirects); the sitemap lists primaries only (docs/plan/rank-loop.md R0).
 
@@ -18,6 +26,8 @@ Confirmed groups in agentprojects.groups override the name rule: a group documen
 Dry-run entry point:
     python -m app.modules.areastats.clusters --report
 """
+from datetime import datetime, timezone
+from itertools import combinations
 from typing import Dict, List, Optional, Tuple
 
 from app.core.areas import BY_KEY
@@ -284,19 +294,111 @@ async def cluster_report(db) -> List[dict]:
 # Assign cluster_id and cluster_primary to store docs
 # ---------------------------------------------------------------------------
 
-async def assign_clusters(store, docs: List[dict]) -> int:
+MERGES = "project_merges"   # append-only: every change of which registrations share a page, its rule and its doubts
+
+
+def rule_of(cid: str) -> str:
+    """Which rule made a group, from its id (compute_clusters and same_project name them)."""
+    if cid.startswith("group:owner:"):
+        return "owner"
+    if cid.startswith("group:"):
+        return "confirmed group"
+    if cid.startswith("web:"):
+        return "web proof"
+    if cid.startswith("same:"):
+        return "same name and place"
+    return "name, promoter and pincode"
+
+
+def doubts(members: List[dict]) -> List[str]:
+    """Why registrations a rule put together may not be one project, plainly; [] when nothing says so. Pins measured on the
+    projects settle where they are: further apart than samegroup.FAR_KM is a doubt, and close pins clear different pincodes
+    (a project can straddle one). Where any registration lacks a measured pin, different pincodes or places are a doubt."""
+    out = []
+    far = max((km for a, b in combinations(members, 2) if (km := samegroup.km_apart(a, b)) is not None), default=None)
+    if far is not None and far > samegroup.FAR_KM:
+        out.append(f"pins {far:.1f} km apart")
+    if not all(samegroup.has_pin(m) for m in members):
+        codes = sorted({str(m.get("pincode") or "").strip() for m in members} - {""})
+        if len(codes) > 1:
+            out.append("different pincodes: " + ", ".join(codes))
+        places = sorted({str(m.get("pune_place") or m.get("locality") or "").strip() for m in members} - {""})
+        if len(places) > 1:
+            out.append("different places: " + ", ".join(places))
+    return out
+
+
+def respect_apart(clusters: Dict[str, List[str]], by_id: Dict[str, dict]) -> Dict[str, List[str]]:
+    """The owner's "apart" beats every rule but the owner's own "same": of registrations sharing one `split_apart` mark, a
+    group keeps the first. Before 2026-12-11 only the web proof read the mark, so "apart" on towers the name rule joined did
+    nothing."""
+    out: Dict[str, List[str]] = {}
+    for cid, members in clusters.items():
+        if cid.startswith("group:owner:"):
+            out[cid] = members
+            continue
+        seen, keep = set(), []
+        for r in members:
+            mark = by_id.get(r, {}).get("split_apart")
+            if mark and mark in seen:
+                continue
+            if mark:
+                seen.add(mark)
+            keep.append(r)
+        if len(keep) >= 2 or (keep and cid.startswith("group:")):   # a rule's group of one is no group
+            out[cid] = keep
+    return out
+
+
+def hold_doubts(clusters: Dict[str, List[str]], by_id: Dict[str, dict]) -> Tuple[Dict[str, List[str]], Dict[str, dict]]:
+    """(the groups to apply, {group id: {with, why, held}} the owner is asked about). A group a rule made, with doubts:
+    - already one page (every member had this one group before): applied, and listed for a check (`held` False);
+    - new, or taking in registrations: held (`held` True); what was already together stays together. The owner's "same" or
+      "apart" in Studio decides it. Groups the owner or an agent confirmed are decisions and are never held."""
+    out: Dict[str, List[str]] = {}
+    asks: Dict[str, dict] = {}
+    kept: Dict[str, List[str]] = {}
+    for cid, members in clusters.items():
+        if len(members) < 2 or cid.startswith("group:"):
+            out[cid] = members
+            continue
+        why = doubts([by_id[m] for m in members])
+        if not why:
+            out[cid] = members
+            continue
+        before = {by_id[m].get("cluster_id") for m in members}
+        if len(before) == 1 and None not in before:
+            out[cid] = members
+            asks[cid] = {"with": sorted(members), "why": why, "held": False, "rule": rule_of(cid)}
+            continue
+        asks[cid] = {"with": sorted(members), "why": why, "held": True, "rule": rule_of(cid)}
+        for m in members:
+            if by_id[m].get("cluster_id"):
+                kept.setdefault(by_id[m]["cluster_id"], []).append(m)
+    # what a held group's registrations already shared stays one page, unless its id now names another group
+    taken = {m for ms in out.values() for m in ms}
+    for old, ms in kept.items():
+        ms = [m for m in ms if m not in taken]
+        if len(ms) >= 2 and old not in out:
+            out[old] = ms
+    return out, asks
+
+
+async def assign_clusters(store, docs: List[dict], now: Optional[datetime] = None) -> int:
     """Compute clusters for all docs and store cluster_id / cluster_primary on each record.
 
     Returns the number of records updated.  Call after assign_all slugs.
     cluster_primary is None for the primary record in a cluster (it IS the primary).
     cluster_id is None for records not in any cluster.
+    `cluster_doubt` is set on the records of a group the owner is asked about (hold_doubts), None on the rest; each change of a
+    group's registrations is logged to MERGES.
     """
+    now = now or datetime.now(timezone.utc)
     conf = await confirmed_groups(store.db)
     conf.update(owner_groups(docs, conf))
     links, web_names = await web_links(store.db, docs)
-    clusters = compute_clusters(docs, conf, links)
-
     by_id = {d.get("regno") or d["_id"]: d for d in docs}
+    clusters, asks = hold_doubts(respect_apart(compute_clusters(docs, conf, links), by_id), by_id)
 
     # Build assignment map: regno → (cluster_id, primary_regno). A group of towers whose completion dates are all still
     # unknown clusters too: nothing is indexable yet, and the page is ready when one of them becomes.
@@ -310,25 +412,59 @@ async def assign_clusters(store, docs: List[dict]) -> int:
             # a group the web proved takes the name two sites give it ("Sonigara The Unicorn"), else the name its towers share
             shared[primary] = (cid.startswith("web:") and next((web_names[m] for m in members if m in web_names), None)) or \
                 group_name([by_id[m].get("name") or "" for m in sorted(members, key=lambda r: r != primary)])
+    doubt_of = {m: {"cluster": cid, **ask} for cid, ask in asks.items() for m in ask["with"]}
+    log = _changes(by_id, clusters, assignment, asks, now)
 
     n = 0
     for doc in docs:
         regno = doc.get("regno") or doc["_id"]
         info = assignment.get(regno)
+        doubt = doubt_of.get(regno)
+        fields: dict = {}
         if info:
             cid, primary = info
             cluster_primary = None if regno == primary else primary
-            # Only update if changed
             name = shared.get(regno) or None
             if doc.get("cluster_id") != cid or doc.get("cluster_primary") != cluster_primary or doc.get("group_name") != name:
-                await store.set_project(regno, cluster_id=cid, cluster_primary=cluster_primary, group_name=name)
-                n += 1
-        else:
-            # Clear stale cluster fields if they exist
-            if doc.get("cluster_id") is not None or doc.get("group_name"):
-                await store.set_project(regno, cluster_id=None, cluster_primary=None, group_name=None)
-                n += 1
+                fields.update(cluster_id=cid, cluster_primary=cluster_primary, group_name=name)
+        elif doc.get("cluster_id") is not None or doc.get("group_name"):
+            fields.update(cluster_id=None, cluster_primary=None, group_name=None)   # clear stale cluster fields
+        if (doc.get("cluster_doubt") or None) != doubt:
+            fields["cluster_doubt"] = doubt
+        if fields:
+            await store.set_project(regno, **fields)
+            n += 1
+    for entry in log:
+        await store.db.get_collection(MERGES).insert_one(entry)
     return n
+
+
+def _changes(by_id: Dict[str, dict], clusters: Dict[str, List[str]], assignment: Dict[str, Tuple[str, str]],
+             asks: Dict[str, dict], now: datetime) -> List[dict]:
+    """The log entries for one run: each group whose registrations changed (merged, split or changed, before and after), and
+    each doubt newly put to the owner (held or check)."""
+    before: Dict[str, set] = {}
+    for regno, d in by_id.items():
+        if d.get("cluster_id"):
+            before.setdefault(d["cluster_id"], set()).add(regno)
+    after = {cid: set(ms) for cid, ms in clusters.items()}
+    out = []
+    for cid in sorted(set(before) | set(after)):
+        b = before.get(cid, set()) if len(before.get(cid, ())) >= 2 else set()
+        a = after.get(cid, set()) if len(after.get(cid, ())) >= 2 else set()
+        if a == b:
+            continue
+        action = "merged" if not b else "split" if not a else "changed"
+        primary = assignment[next(iter(a))][1] if a else None
+        out.append({"at": now, "action": action, "cluster_id": cid, "rule": rule_of(cid), "before": sorted(b), "after": sorted(a),
+                    "primary": primary, "doubts": (asks.get(cid) or {}).get("why") or []})
+    for cid, ask in asks.items():
+        known = [by_id[m].get("cluster_doubt") or {} for m in ask["with"]]
+        if all(k.get("cluster") == cid and k.get("why") == ask["why"] and k.get("held") == ask["held"] for k in known):
+            continue   # already put to the owner
+        out.append({"at": now, "action": "held" if ask["held"] else "check", "cluster_id": cid, "rule": ask["rule"],
+                    "before": [], "after": ask["with"], "primary": None, "doubts": ask["why"]})
+    return out
 
 
 # ---------------------------------------------------------------------------

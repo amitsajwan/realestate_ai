@@ -21,10 +21,14 @@ const STATE: Record<SplitProject['state'], { label: string; tone: PillTone }> = 
   proved: { label: 'Proved, merges by itself', tone: 'ok' },
   waiting: { label: 'Web check running', tone: 'info' },
   no_proof: { label: 'Needs your call', tone: 'action' },
+  held: { label: 'Held: location doubt', tone: 'action' },
+  check: { label: 'Merged, location doubt', tone: 'action' },
 }
+/** A merge the rules made or would make where the location disagrees: always the owner's to decide (owner 2026-12-11). */
+const doubted = (r: SplitProject) => r.state === 'held' || r.state === 'check'
 
 /** Worth a decision today: buyers already see its pages, or it is in our areas. The others wait behind "Show all". */
-const worthDeciding = (r: SplitProject) => r.state !== 'proved' && (r.searches.length > 0 || r.impressions > 0 || r.ours)
+const worthDeciding = (r: SplitProject) => doubted(r) || (r.state !== 'proved' && (r.searches.length > 0 || r.impressions > 0 || r.ours))
 
 function SplitRow({ r, onDone }: { r: SplitProject; onDone: () => void }) {
   const [asking, setAsking] = useState(false)
@@ -47,6 +51,11 @@ function SplitRow({ r, onDone }: { r: SplitProject; onDone: () => void }) {
       {r.searches.map((s) => (
         <p key={s.phrase} className="mt-1 text-sm text-gray-800">Buyers searched &quot;{s.phrase}&quot; and Google showed these pages: {seen(s.impressions)}{place(s.position)}.</p>
       ))}
+      {doubted(r) && (
+        <p className="mt-1 text-sm text-amber-900">
+          {r.state === 'held' ? 'Not merged yet: ' : 'On one page, but '}{r.why}. Open the pages and check they are one site.
+        </p>
+      )}
       {r.hint && <p className="mt-1 text-sm text-amber-900">{r.hint}</p>}
       <ul className="mt-1 space-y-0.5 p-0">
         {r.members.map((m) => (
@@ -63,6 +72,11 @@ function SplitRow({ r, onDone }: { r: SplitProject; onDone: () => void }) {
             <button type="button" className={primary} disabled={busy} onClick={() => act('same')}>{busy ? 'Merging…' : 'Yes, merge'}</button>
             <button type="button" className={btn} disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
           </div>
+        </div>
+      ) : r.state === 'check' ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" className={btn} disabled={busy} onClick={() => act('same')}>Keep merged</button>
+          <button type="button" className={btn} disabled={busy} onClick={() => act('apart')}>Split apart</button>
         </div>
       ) : (
         <div className="mt-2 flex flex-wrap gap-2">
@@ -104,6 +118,11 @@ function SplitSection({ s, onDone }: { s: SplitView; onDone: () => void }) {
           <div><dt className="text-xs text-gray-600">Web check running</dt><dd className="text-lg font-semibold text-gray-900">{s.waiting}</dd></div>
           <div><dt className="text-xs text-gray-600">Needs your call</dt><dd className="text-lg font-semibold text-gray-900">{s.no_proof}</dd></div>
         </dl>
+        {(s.held ?? 0) + (s.check ?? 0) > 0 && (
+          <p className="mt-2 text-sm text-amber-900" data-testid="split-doubts">
+            Location doubts: {s.held ?? 0} held, not merged · {s.check ?? 0} merged to check. Pages merge by themselves unless their location disagrees.
+          </p>
+        )}
         {/* the explanation folds away (2026-12-05): on a phone it filled the first screen above the pages to decide */}
         <details className="mt-2 text-sm text-gray-800">
           <summary className="min-h-[40px] cursor-pointer py-2 font-semibold text-[#0f2340]">Why, and how to decide</summary>
