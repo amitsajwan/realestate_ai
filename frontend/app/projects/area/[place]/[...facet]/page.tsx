@@ -21,6 +21,7 @@ import { cardPossession, getRegisterPlaces, longDay, monthYear, placePath } from
 import { HOW, HOW_PATH } from '@/lib/site/listRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { projectPath } from '@/lib/site/paths'
+import { factAttrs } from '@/lib/site/facts'
 
 // Area list pages (docs/plan/area-intent-pages.md): New launches, Top projects, Ready to move, Possession <year>, by builder, for
 // any Pune place. The backend makes a page live only when people search for it and enough projects match (seo/grow.py); anything
@@ -192,6 +193,8 @@ export default async function FacetPageView({ params }: Props) {
     : [null, null, null]
   // the size list holds only projects with a checked price for that size: the others still being sold follow it, marked as such
   const sizeList = !!p.bhk && p.intent === 'all' && !p.possession && !p.builder
+  // the place page's price table tags the same facts as this plain size list (lib/site/facts), so the audit sets them side by side
+  const sizeFacts = sizeList && !p.budget && p.bhk ? p.bhk : null
   const others = sizeList ? otherProjects(await getFacetQuiet(p.place.slug, ['top']), p) : []
   const cards = top ? p.rows.slice(0, TOP_CARDS) : []
   const rest = top ? p.rows.slice(TOP_CARDS) : p.rows
@@ -252,7 +255,8 @@ export default async function FacetPageView({ params }: Props) {
           <section aria-labelledby="list-title" className="mt-8">
             <h2 id="list-title" className="text-2xl font-bold text-slate-900">{top
               ? `More projects with homes open (${rest.length})`
-              : <>{p.count} project{p.count === 1 ? '' : 's'}{p.count > p.rows.length ? `, first ${p.rows.length}` : ''}</>}</h2>
+              : <span {...(sizeFacts ? factAttrs(p.place.key, `bhk${sizeFacts}.projects`, p.count, p.as_of) : {})}>{p.count} project{p.count === 1 ? '' : 's'}{p.count > p.rows.length ? `, first ${p.rows.length}` : ''}</span>}</h2>
+            {sizeFacts && p.rows[0]?.price_from != null && <span hidden {...factAttrs(p.place.key, `bhk${sizeFacts}.from`, p.rows[0].price_from, p.as_of)} />}
             <ol className="mt-3 grid list-none gap-3 p-0" data-testid="facet-rows">
               {rest.map((r) => <Row key={r.slug} r={r} priceList={!!p.bhk && p.intent === 'all'} ranked={p.intent === 'top'} />)}
             </ol>

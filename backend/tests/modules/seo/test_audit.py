@@ -157,3 +157,31 @@ async def test_one_slow_page_among_many_is_only_a_warning(monkeypatch):
     rep = await audit.audit(SITE, transport=stalling(pages, slow={"/p7"}))
     assert (rep.errors, rep.strained) == ([], 1)
     assert [w for w in rep.warnings if "took" in w] and rep.warnings[0].startswith("`/p7` took")
+
+
+def _tagged(path, facts):
+    tags = "".join(f'<span data-fact="{k}" data-value="{v}" data-asof="{d}">{v}</span>' for k, v, d in facts)
+    return page(path, title=f"Title {path}").replace("<h1>x</h1>", f"<h1>x</h1>{tags}")
+
+
+async def test_a_fact_two_pages_state_with_two_values_on_one_day_is_an_error():
+    # the Wagholi page said 44 with 2 BHK flats and linked to a 2 BHK list of 42 (2026-12-12)
+    pages = {"/pune/wagholi": _tagged("/pune/wagholi", [("wagholi.bhk2.projects", 44, "2026-12-12")]),
+             "/pune/wagholi/2-bhk": _tagged("/pune/wagholi/2-bhk", [("wagholi.bhk2.projects", 42, "2026-12-12")])}
+    rep = await audit.audit(SITE, transport=site(pages))
+    assert rep.errors == ["`wagholi.bhk2.projects` (2026-12-12) has 2 values: 42 on `/pune/wagholi/2-bhk`; 44 on `/pune/wagholi`"]
+
+
+async def test_pages_that_agree_or_were_worked_out_on_different_days_pass():
+    pages = {"/pune/wagholi": _tagged("/pune/wagholi", [("wagholi.bhk2.projects", 42, "2026-12-12"), ("wagholi.bhk2.from", 2340000, "2026-12-12")]),
+             "/pune/wagholi/2-bhk": _tagged("/pune/wagholi/2-bhk", [("wagholi.bhk2.projects", 42, "2026-12-12"), ("wagholi.bhk2.from", 2340000, "2026-12-12")]),
+             "/pune/kharadi": _tagged("/pune/kharadi", [("kharadi.bhk2.projects", 30, "2026-12-11")]),
+             "/pune/kharadi/2-bhk": _tagged("/pune/kharadi/2-bhk", [("kharadi.bhk2.projects", 31, "2026-12-12")])}
+    rep = await audit.audit(SITE, transport=site(pages))
+    assert rep.errors == []
+
+
+def test_the_facts_check_reads_each_place_page_with_its_size_lists_only():
+    urls = [SITE + p for p in ("/pune/wagholi", "/pune/wagholi/2-bhk", "/pune/wagholi/top", "/pune/wagholi/some-project-wagholi",
+                               "/pune/kharadi/3-bhk", "/localities/wagholi")]
+    assert audit.fact_pages(urls) == [SITE + "/pune/wagholi", SITE + "/pune/wagholi/2-bhk"]

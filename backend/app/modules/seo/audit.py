@@ -13,6 +13,10 @@ spread), and reports:
 Then AI_SAMPLE of those pages are read again as the AI search fetchers (AI_AGENTS: ChatGPT's search crawler and live reader,
 Perplexity, Bing for ChatGPT and Copilot): an error when robots.txt blocks one, or a page that answered us 200 does not answer
 it 200 with the same <title> and its <h1> in the HTML (a bot shield, a different page, or text that only appears after JS).
+Then the facts across pages (docs/plan/page-facts.md): pages tag the figures they state (`data-fact`, `data-value`,
+`data-asof`; frontend lib/site/facts.ts). Every place page in the sitemap, up to FACTS_PLACES, is read with its size lists,
+and one fact said with two values on the same day by two pages is an error: the Wagholi page said 44 projects with 2 BHK flats
+and linked to a 2 BHK list of 42 (2026-12-12).
 The report is printed as Markdown and, on GitHub, added to the job summary. Reads only; standard library and httpx only.
 """
 import argparse
@@ -54,6 +58,11 @@ RETRY_S = 30.0       # a page that answered 5xx (or nothing) is read again after
 SLOW_S = 8.0
 STRAINED_MAX = 0.02
 _NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+FACTS_PLACES = 40     # place pages read for the facts check, with their size lists (about 4 reads each)
+PLACE_PATH = re.compile(r"^/pune/[a-z0-9-]+$")
+SIZE_PATH = re.compile(r"^/pune/[a-z0-9-]+/\d-bhk$")
+_TAG = re.compile(r"<[a-zA-Z][^>]*\bdata-fact=\"[^\"]+\"[^>]*>")
+_ATTR = re.compile(r'\b(data-fact|data-value|data-asof)="([^"]*)"')
 
 
 class _Page(HTMLParser):
@@ -316,7 +325,49 @@ async def audit(site: str, max_pages: int = 300, transport: Optional[httpx.Async
                         continue
                 rep.ai_checked += 1
                 rep.errors += ai_mismatch(path, group, read_ok[u], res.status_code, res.text)
+
+        # the facts across pages: a place page and the size lists it links to state the same counts and prices
+        want = fact_pages(urls)
+        more = [u for u in want if u not in read_ok]
+        for u, (res, err, _) in zip(more, await asyncio.gather(*(read(u) for u in more))):
+            if res is not None and res.status_code == 200:
+                read_ok[u] = res.text
+        rep.errors += fact_mismatches({urlparse(u).path: read_ok[u] for u in want if u in read_ok})
     return rep
+
+
+def facts_in(html: str) -> List[Tuple[str, str, str]]:
+    """(fact, value, as of) for every figure the page tags."""
+    out = []
+    for tag in _TAG.findall(html):
+        a = dict(_ATTR.findall(tag))
+        if a.get("data-fact"):
+            out.append((a["data-fact"], a.get("data-value", ""), a.get("data-asof", "")))
+    return out
+
+
+def fact_mismatches(pages: Dict[str, str]) -> List[str]:
+    """One error per fact that two pages state with two values on the same day: {path: html} in, read as of that day."""
+    seen: Dict[Tuple[str, str], Dict[str, List[str]]] = {}
+    for path, html in pages.items():
+        for fact, value, as_of in facts_in(html):
+            seen.setdefault((fact, as_of), {}).setdefault(value, [])
+            if path not in seen[(fact, as_of)][value]:
+                seen[(fact, as_of)][value].append(path)
+    out = []
+    for (fact, as_of), values in sorted(seen.items()):
+        if len(values) > 1:
+            said = "; ".join(f"{v} on {', '.join(f'`{p}`' for p in ps)}" for v, ps in sorted(values.items()))
+            out.append(f"`{fact}` ({as_of}) has {len(values)} values: {said}")
+    return out
+
+
+def fact_pages(urls: List[str], most: int = FACTS_PLACES) -> List[str]:
+    """The place pages of the sitemap (up to `most`, in sitemap order) and each one's size lists."""
+    places = [u for u in urls if PLACE_PATH.match(urlparse(u).path)][:most]
+    keep = {urlparse(u).path for u in places}
+    sizes = [u for u in urls if SIZE_PATH.match(urlparse(u).path) and urlparse(u).path.rsplit("/", 1)[0] in keep]
+    return places + sizes
 
 
 def ai_mismatch(path: str, group: str, ours: str, status: int, theirs: str) -> List[str]:
