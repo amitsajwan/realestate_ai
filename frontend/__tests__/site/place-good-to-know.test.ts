@@ -1,7 +1,7 @@
 // A place's "good and what to check" and a neighbour's price gap, written only from counts the page shows (lib/site/placeFacts,
 // lib/site/register)
 import { PRICE_BASIS_NOTE } from '@shared/site/definitions'
-import { placeFaq, placeGoodToKnow } from '@/lib/site/placeFacts'
+import { placeAnswer, placeFaq, placeGoodToKnow } from '@/lib/site/placeFacts'
 import { lowestPriceInr, priceGap } from '@/lib/site/register'
 import type { RegisterListItem, RegisterPlace } from '@/lib/site/register'
 
@@ -48,6 +48,24 @@ describe('a place: the good and what to check', () => {
     const rows = [row(1, { months_later: 10 }), ...[2, 3, 4, 5].map((i) => row(i))]
     const faq = placeFaq(PLACE, rows, [], NOW, null).find((f) => f.q === 'Do builders in Wagholi keep their possession dates?')
     expect(faq?.a).toContain('1 of the 5 projects being built in Wagholi whose dates we have read have moved their MahaRERA possession date by 3 months or more, usually by 10 months')
+  })
+})
+
+describe('a place names its earliest possession among dates still ahead', () => {
+  // the Wagholi page called Mainland Valencia (filed for Dec 2018) its "earliest filed completion date" (2026-12-12)
+  const rows = [row(1, { name: 'Late One', completion_now: '2018-12-31', stage: 'passed' }),
+    row(2, { name: 'Next One', completion_now: '2027-03-31' }), row(3, { name: 'Later One', completion_now: '2029-06-30' })]
+
+  it('says the next filed date in the answer, not a date that has passed', () => {
+    const a = placeAnswer(PLACE, rows, [], NOW, null)
+    expect(a).toContain('The next filed completion date is Next One (Mar 2027).')
+    expect(a).not.toContain('Late One')
+  })
+
+  it('answers the earliest possession question with dates still ahead only', () => {
+    const faq = placeFaq(PLACE, rows, [], NOW, null).find((f) => f.q === 'Which projects in Wagholi have the earliest possession?')
+    expect(faq?.a).toContain('among dates still ahead: Next One (Mar 2027), Later One (Jun 2029)')
+    expect(faq?.a).not.toContain('Late One')
   })
 })
 

@@ -651,8 +651,10 @@ def _budget_row(row: dict, d: dict, band: str, now: datetime) -> dict:
             "budget_sizes": got}
 
 
-def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[int] = None, sold: int = 0) -> str:
-    """The 40-60 word answer at the top, written by code from the numbers (featured snippets and AI answers quote it)."""
+def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[int] = None, sold: int = 0,
+           today: Optional[str] = None) -> str:
+    """The 40-60 word answer at the top, written by code from the numbers (featured snippets and AI answers quote it). `today`
+    (ISO): an "earliest" date is the earliest still ahead of it; a filed date that has passed is late, not early (2026-12-12)."""
     n = len(rows)
     who = f" by {rows[0]['promoter']}" if f.builder and rows and rows[0].get("promoter") else ""
     year = f" with completion filed for {f.possession}" if f.possession else ""
@@ -672,10 +674,10 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
             return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} being built or recently finished have "
                     f"{f.bhk} BHK flats with a published price. The lowest is {first['name']}: {first['reason']}.{span} Each one's "
                     f"possession date and homes booked are from MahaRERA.")
-        base = answer(Facet(f.place, f.intent, f.possession, f.builder), place, rows, as_of)
+        base = answer(Facet(f.place, f.intent, f.possession, f.builder), place, rows, as_of, today=today)
         return f"{base} All {n} have {f.bhk} BHK flats with a published price.{span}"
     if f.intent == "new-launches":
-        dates = sorted(r["completion_now"] for r in rows if r["completion_now"])
+        dates = sorted(r["completion_now"] for r in rows if r["completion_now"] and r["completion_now"] >= (today or ""))
         soon = f" The earliest filed completion date among them is {_long(dates[0])}." if dates else ""
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} were registered with MahaRERA in the last "
                 f"12 months. The newest is {first['name']} ({_long(first['registered_on'])}).{soon}")
@@ -689,8 +691,10 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
                 f"MahaRERA in the last three years and still have {OPEN_MIN} or more homes not booked, the newest {first['name']} "
                 f"({_long(first['completion_now'])}). Ask the builder for "
                 f"the occupancy certificate (OC) before you book.")
+    ahead = next((r for r in rows if r.get("completion_now") and r["completion_now"] >= (today or "")), None)
+    soon = f" The earliest still ahead is {ahead['name']} ({_long(ahead['completion_now'])})." if ahead else ""
     return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place} being built have completion filed with MahaRERA"
-            f"{' for ' + str(f.possession) if f.possession else ''}. The earliest is {first['name']} ({_long(first['completion_now'])}).")
+            f"{' for ' + str(f.possession) if f.possession else ''}.{soon}")
 
 
 TOP_TEN_MIN = 3   # projects a top list needs before its title counts them ("Top 3 Projects"); fewer reads as no list at all
@@ -780,7 +784,7 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
         "intent": f.intent, "possession": f.possession, "builder": f.builder, "builder_name": builder_name, "bhk": f.bhk,
         "budget": f.budget, "budget_label": BUDGETS[f.budget][0] if f.budget else None,
         "title": title(f, place, len(listed), _month(last_change), builder_name), "h1": h1(f, place, builder_name),
-        "answer": answer(f, place, rows, as_of, len(listed), len(gone)), "rows": rows, "count": len(listed), "changes": changed,
+        "answer": answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat()), "rows": rows, "count": len(listed), "changes": changed,
         "sold_out": [_row(d, why, 0, now, docs) for d, why in gone[:MAX_ROWS]], "sold_out_count": len(gone),
         "picks": picks(listed, prim, now) if f.intent == "top" and not f.bhk else [],
         "month": _month(last_change), "page_updated": max(updated) if updated else None,

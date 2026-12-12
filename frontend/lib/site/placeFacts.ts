@@ -11,9 +11,12 @@ import type { RegisterListItem, RegisterPlace } from './register'
 
 const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`
 
-/** Being built (not sold out) earliest filed completion first, with a date. */
-function soonest(building: RegisterListItem[], n = 3): RegisterListItem[] {
-  return building.filter((r) => r.completion_now).sort((a, b) => (a.completion_now as string).localeCompare(b.completion_now as string)).slice(0, n)
+/** Being built (not sold out) earliest filed completion first, among dates still ahead of `asOf`. A date that has passed is
+ *  late, not early: the Wagholi page named Mainland Valencia (filed for Dec 2018) as its earliest possession (2026-12-12). Projects
+ *  past their date are said once, as such (placeStats, placeGoodToKnow). */
+function soonest(building: RegisterListItem[], asOf: string, n = 3): RegisterListItem[] {
+  return building.filter((r) => r.completion_now && r.stage !== 'passed' && (r.completion_now as string) >= asOf)
+    .sort((a, b) => (a.completion_now as string).localeCompare(b.completion_now as string)).slice(0, n)
 }
 
 function homes(rows: RegisterListItem[]): { total: number; booked: number } | null {
@@ -36,8 +39,8 @@ export function placeAnswer(place: RegisterPlace, building: RegisterListItem[], 
   const parts = [`As of ${longDay(asOf)}, MahaRERA lists ${plural(active, 'housing project')} in ${place.name}, Pune being built or recently finished${soldOut.length ? ` (${soldOut.length} sold out)` : ''}.`]
   const h = homes([...building, ...soldOut])
   if (h && h.total > 0) parts.push(`${h.booked.toLocaleString('en-IN')} of their ${h.total.toLocaleString('en-IN')} homes are booked.`)
-  const first = soonest(building, 1)[0]
-  if (first) parts.push(`The earliest filed completion date is ${displayName(first)} (${monthYear(first.completion_now)}).`)
+  const first = soonest(building, asOf, 1)[0]
+  if (first) parts.push(`The next filed completion date is ${displayName(first)} (${monthYear(first.completion_now)}).`)
   const size = prices?.sizes.find((s) => s.bhk === 2) ?? prices?.sizes[0]
   if (size) parts.push(`${size.bhk} BHK flats start from ${formatPrice(size.low)} (${size.cheapest.name}).`)
   return parts.join(' ')
@@ -113,10 +116,10 @@ export function placeFaq(place: RegisterPlace, building: RegisterListItem[], sol
     out.push({ q: `What is the price of a ${s.bhk} BHK flat in ${place.name}?`,
       a: `Among ${plural(s.projects, 'project')} with a published ${s.bhk} BHK price, starting prices run from ${formatPrice(s.low)}${s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}; the lowest is ${s.cheapest.name}. Prices are from the builder's own site or two property sites that agree. ${PRICE_BASIS_NOTE}` })
   }
-  const soon = soonest(building)
+  const soon = soonest(building, asOf)
   if (soon.length) {
     out.push({ q: `Which projects in ${place.name} have the earliest possession?`,
-      a: `By the completion date the builder filed with MahaRERA: ${soon.map((r) => `${displayName(r)} (${monthYear(r.completion_now)})`).join(', ')}. A filed date can move; each project's page shows whether it has.` })
+      a: `By the completion date the builder filed with MahaRERA, among dates still ahead: ${soon.map((r) => `${displayName(r)} (${monthYear(r.completion_now)})`).join(', ')}. A filed date can move; each project's page shows whether it has.` })
   }
   const m = movedDates([...building, ...soldOut])
   if (m) {
