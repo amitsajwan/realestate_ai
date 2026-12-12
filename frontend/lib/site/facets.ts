@@ -4,6 +4,7 @@
  * GET /api/v1/public/facets/{place}/{rest}      one page, or { redirect_to } for its one URL
  * A list comes back empty on any failure; a page is null on a 404 and throws on an outage (never a cached 404).
  */
+import { PRICE_BASIS_NOTE, PRICE_FRESH_DAYS } from '@shared/site/definitions'
 import { serverApiBase, KEEP_S } from './api'
 import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
@@ -239,15 +240,13 @@ export function facetFaq(p: FacetPage): { q: string; a: string }[] {
   if (p.budget && p.budget_label) {
     out.push({ q: `Which new projects in ${place}, Pune have flats ${p.budget_label}?`, a: `${p.answer} Cheapest first: ${names}.` })
     out.push({ q: `Is the price ${p.budget_label} the full cost?`,
-      a: "Not always. It is the starting price the builder's own site states, two property sites agree on, or a property site's " +
-         'full price sheet gives, read in the last 45 days. Some prices already include GST, stamp duty and registration (the ' +
-         "project's page says all inclusive); for the others they come on top. Parking and club house charges differ: ask the " +
-         'builder for the full cost sheet.' })
+      a: 'It is the starting price the builder\'s own site states, two property sites agree on, or a property site\'s full price ' +
+         `sheet gives, read in the last ${PRICE_FRESH_DAYS} days. ${PRICE_BASIS_NOTE}` })
   } else if (p.bhk) {
     out.push({ q: `Which new projects in ${place}, Pune have ${p.bhk} BHK flats?`, a: `${p.answer} Cheapest first: ${names}.` })
     out.push({ q: `What is the price of a ${p.bhk} BHK flat in ${place}?`,
-      a: `On this list, from the price the builder's own site states or two property sites agree on, read in the last 45 days. ` +
-         'Ask the builder for the full cost sheet: parking, stamp duty, registration and GST are usually extra.' })
+      a: `On this list, from the price the builder's own site states or two property sites agree on, read in the last ${PRICE_FRESH_DAYS} days. ` +
+         PRICE_BASIS_NOTE })
   } else if (p.intent === 'new-launches') {
     out.push({ q: `Which are the new launch projects in ${place}, Pune?`, a: `${p.answer} The newest: ${names}.` })
     out.push({ q: `Are pre-launch offers in ${place} allowed?`,

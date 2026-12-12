@@ -54,7 +54,7 @@ describe('place page answers flats, property and price searches', () => {
     expect(screen.getByRole('link', { name: '4 with 2 BHK flats' })).toHaveAttribute('href', '/projects/area/lohegaon/2-bhk')
     const ld = [...container.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent || '{}'))
     expect(screen.getByTestId('place-answer')).toHaveTextContent(
-      /MahaRERA lists 2 housing projects in Lohegaon, Pune being built or recently finished\. 60 of their 300 homes are booked\. The earliest filed completion date is Sky One \(Jun 2028\)\. 2 BHK flats start from ₹69/)
+      /MahaRERA lists 2 housing projects in Lohegaon, Pune being built or recently finished\. 60 of their 300 homes are booked\. The next filed completion date is Sky One \(Jun 2028\)\. 2 BHK flats start from ₹69/)
     expect(screen.getByText('Updated 20 Oct 2026')).toBeInTheDocument()
     expect(screen.getByText('Which builders have the most projects in Lohegaon?')).toBeInTheDocument()
     const faq = ld.find((x) => x['@type'] === 'FAQPage')

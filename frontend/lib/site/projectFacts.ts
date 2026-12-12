@@ -3,6 +3,7 @@
  * do (./placeFacts): AI answers quote a short paragraph that leads with a date and the numbers buyers ask about (MahaRERA number,
  * possession date and whether it moved, homes booked, the price). Nothing here says a fact the page does not show.
  */
+import { MOVED_MIN_MONTHS } from '@shared/site/definitions'
 import { formatPrice, readableName } from './format'
 import { bhkRange as offerBhks } from './projects'
 import { acrossRegistrations, areaCompareOf, askedPrices, askedSource, completionPassedOf, displayName, extensionSentence, isExtensionOnly,
@@ -87,7 +88,7 @@ export function projectAnswer(f: AnswerFacts): string {
   const b = f.builderRecord
   if (b && b.with_dates > 0) {
     parts.push(`Of ${n(b.with_dates)} ${readableName(b.name)} projects in Pune with both dates on MahaRERA, `
-      + `${b.moved_later ? n(b.moved_later) : 'none'} moved the completion date 3 months or more later.`)
+      + `${b.moved_later ? n(b.moved_later) : 'none'} moved the completion date ${MOVED_MIN_MONTHS} months or more later.`)
   }
   if (f.price) parts.push(f.price.charAt(0).toUpperCase() + f.price.slice(1) + '.')
   if (f.completionPassed) parts.push('The filed completion date has passed: ask for the occupancy certificate (OC).')

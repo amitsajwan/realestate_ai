@@ -25,6 +25,7 @@ from app.core.areas import BY_KEY
 from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
+from app.core import definitions
 from . import alternatives, brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
 from .service import _count, _day
 from .text import ascii_text, builder_slug, listing_portal, promoter_key, words
@@ -237,7 +238,7 @@ def completion_passed(doc: dict, today: Optional[date] = None) -> bool:
     return bool(day) and day < (today or date.today()).isoformat()
 
 
-OLD_AFTER_DAYS = 365   # a project whose filed completion date passed longer ago than this is finished: page kept, not worked on
+OLD_AFTER_DAYS = definitions.OLD_AFTER_DAYS   # a project whose filed completion date passed longer ago than this is finished: page kept, not worked on
 
 
 def is_old(doc: dict, today: Optional[date] = None) -> bool:
@@ -262,7 +263,9 @@ def recency(doc: dict) -> int:
     return date.fromisoformat(max(days)).toordinal() if days else 0
 
 
-NEW_LAUNCH_DAYS = 183   # registered this recently: a new launch
+# registered this recently: a new launch, the same year the New launches lists and cards use (it was 183 days here, so a project
+# registered eight months ago was on Wagholi's New launches list and in its place page's "Early stage" group, 2026-12-12)
+NEW_LAUNCH_DAYS = definitions.LAUNCH_DAYS
 
 
 def stage(doc: dict, today: Optional[date] = None) -> Optional[str]:
@@ -299,7 +302,7 @@ def nearly_sold(doc: dict) -> bool:
     return bool(total) and b is not None and b >= NEARLY_SOLD * total
 
 
-OPEN_MIN = 10   # homes not booked a project needs to be on a buyer's list ("you can still buy"); fewer is sold out or nearly
+OPEN_MIN = definitions.OPEN_MIN   # homes not booked a project needs to be on a buyer's list ("you can still buy"); fewer is sold out or nearly
 
 
 def open_homes(doc: dict) -> Optional[int]:
@@ -838,7 +841,7 @@ def can_host(d: dict) -> bool:
     return _served(d) and indexable(d)
 
 
-MOVED_MIN = 3     # months later (net of blanket extensions) that count as a moved date: smaller shifts are paperwork
+MOVED_MIN = definitions.MOVED_MIN_MONTHS     # months later (net of blanket extensions) that count as a moved date: smaller shifts are paperwork
 RECORD_MIN = 5    # projects with both dates before a builder's record is stated as a record
 
 

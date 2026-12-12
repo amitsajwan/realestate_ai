@@ -1,5 +1,6 @@
 // What a portal's pages answer and ours did not (homebazaar.com read 2026-11-15): budget lists, the nearest hospital or school,
 // the airport and the nearest work hub, and an EMI on the lowest published price
+import { PRICE_BASIS_NOTE } from '@shared/site/definitions'
 import { facetFaq } from '@/lib/site/facets'
 import type { FacetPage } from '@/lib/site/facets'
 import { distanceFaq } from '@/lib/site/register'
@@ -14,8 +15,9 @@ describe('budget list FAQ', () => {
     const qs = facetFaq(p)
     expect(qs[0].q).toBe('Which new projects in Wagholi, Pune have flats under 50 lakh?')
     expect(qs[0].a).toContain('Cheapest first: Gagan Micasaa, Equa.')
-    expect(qs[1].a).toContain('Some prices already include GST, stamp duty and registration')
-    expect(qs[1].a).toContain('for the others they come on top')
+    // every published price is all inclusive (2026-12-11): the FAQ says so, never that the taxes come on top
+    expect(qs[1].a).toContain(PRICE_BASIS_NOTE)
+    expect(qs[1].a).not.toMatch(/come on top|usually extra/)
   })
 })
 

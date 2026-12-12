@@ -33,14 +33,15 @@ from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
 from app.core import paths
+from app.core import definitions
 
 INTENTS = ("new-launches", "top", "ready-to-move", "all")
 LAUNCH_DAYS = hot.LAUNCH_DAYS        # 365: "new launch" = registered with MahaRERA in the last year
-READY_DAYS = 3 * 365                 # filed completion date passed in the last three years
+READY_DAYS = definitions.READY_DAYS                 # filed completion date passed in the last three years
 MIN_PROJECTS = 3                     # fewer is a thin page: noindex, not in the sitemap (decision 4)
 MIN_PRICED = 2                       # projects with a price before a place page shows that size's price range
 MAX_ROWS = 30
-SOON_DAYS = 365                      # filed completion within this: "possession soon"
+SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
 CHANGES_DAYS = 31
 CHANGES_SHOWN = 8
 FIRST_YEAR, LAST_YEAR = 2024, 2035   # possession years a page can be about
@@ -650,9 +651,13 @@ def _budget_row(row: dict, d: dict, band: str, now: datetime) -> dict:
             "budget_sizes": got}
 
 
-def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[int] = None, sold: int = 0) -> str:
-    """The 40-60 word answer at the top, written by code from the numbers (featured snippets and AI answers quote it)."""
-    n = len(rows)
+def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[int] = None, sold: int = 0,
+           today: Optional[str] = None) -> str:
+    """The 40-60 word answer at the top, written by code from the numbers (featured snippets and AI answers quote it). `today`
+    (ISO): an "earliest" date is the earliest still ahead of it; a filed date that has passed is late, not early (2026-12-12)."""
+    # the whole list's count, as the title says it: `rows` holds only the MAX_ROWS a page has room for (Wagholi's 2 BHK list
+    # said "42 Projects" in its title and "30 projects" in its answer, 2026-12-12)
+    n = count if count is not None else len(rows)
     who = f" by {rows[0]['promoter']}" if f.builder and rows and rows[0].get("promoter") else ""
     year = f" with completion filed for {f.possession}" if f.possession else ""
     if not rows:
@@ -663,7 +668,7 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
         span = f" Starting prices run from {inr(min(lows))} to {inr(max(lows))}." if len(lows) > 1 else ""
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''} in {place} being built or recently finished have flats with a "
                 f"published starting price {BUDGETS[f.budget][0]}. The lowest is {first['name']}: {first['reason']}.{span} "
-                f"Some prices already include GST, stamp duty and registration, others add them: each project's page says which.")
+                f"{definitions.PRICE_BASIS_NOTE}")
     if f.bhk:
         lows = [r["price_from"] for r in rows if r.get("price_from")]
         span = f" Prices start from {inr(min(lows))} to {inr(max(lows))} across them." if len(lows) > 1 else ""
@@ -671,15 +676,14 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
             return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} being built or recently finished have "
                     f"{f.bhk} BHK flats with a published price. The lowest is {first['name']}: {first['reason']}.{span} Each one's "
                     f"possession date and homes booked are from MahaRERA.")
-        base = answer(Facet(f.place, f.intent, f.possession, f.builder), place, rows, as_of)
+        base = answer(Facet(f.place, f.intent, f.possession, f.builder), place, rows, as_of, today=today)
         return f"{base} All {n} have {f.bhk} BHK flats with a published price.{span}"
     if f.intent == "new-launches":
-        dates = sorted(r["completion_now"] for r in rows if r["completion_now"])
+        dates = sorted(r["completion_now"] for r in rows if r["completion_now"] and r["completion_now"] >= (today or ""))
         soon = f" The earliest filed completion date among them is {_long(dates[0])}." if dates else ""
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} were registered with MahaRERA in the last "
                 f"12 months. The newest is {first['name']} ({_long(first['registered_on'])}).{soon}")
     if f.intent == "top":
-        n = count if count is not None else n
         gone = f" {sold} more are sold out or nearly (fewer than {OPEN_MIN} homes open)." if sold else ""
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} still have {OPEN_MIN} or more homes open on "
                 f"MahaRERA. {first['name']} sells fastest: {first['reason']}.{gone}")
@@ -688,8 +692,10 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
                 f"MahaRERA in the last three years and still have {OPEN_MIN} or more homes not booked, the newest {first['name']} "
                 f"({_long(first['completion_now'])}). Ask the builder for "
                 f"the occupancy certificate (OC) before you book.")
+    ahead = next((r for r in rows if r.get("completion_now") and r["completion_now"] >= (today or "")), None)
+    soon = f" The earliest still ahead is {ahead['name']} ({_long(ahead['completion_now'])})." if ahead else ""
     return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place} being built have completion filed with MahaRERA"
-            f"{' for ' + str(f.possession) if f.possession else ''}. The earliest is {first['name']} ({_long(first['completion_now'])}).")
+            f"{' for ' + str(f.possession) if f.possession else ''}.{soon}")
 
 
 TOP_TEN_MIN = 3   # projects a top list needs before its title counts them ("Top 3 Projects"); fewer reads as no list at all
@@ -779,7 +785,7 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
         "intent": f.intent, "possession": f.possession, "builder": f.builder, "builder_name": builder_name, "bhk": f.bhk,
         "budget": f.budget, "budget_label": BUDGETS[f.budget][0] if f.budget else None,
         "title": title(f, place, len(listed), _month(last_change), builder_name), "h1": h1(f, place, builder_name),
-        "answer": answer(f, place, rows, as_of, len(listed), len(gone)), "rows": rows, "count": len(listed), "changes": changed,
+        "answer": answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat()), "rows": rows, "count": len(listed), "changes": changed,
         "sold_out": [_row(d, why, 0, now, docs) for d, why in gone[:MAX_ROWS]], "sold_out_count": len(gone),
         "picks": picks(listed, prim, now) if f.intent == "top" and not f.bhk else [],
         "month": _month(last_change), "page_updated": max(updated) if updated else None,
@@ -807,13 +813,17 @@ def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
     [{bhk, low, high, projects}]} (`usual`: the rounded price idea, areastats.priceidea).
     Prices only as areastats.prices publishes them; MIN_PRICED projects or a size is left out (one project is not a price)."""
     # each project's price once: a sheet printing four registrations' numbers is one project (pages.one_price_each)
-    pool = one_price_each([d for d in _primaries(docs) if d.get("pune_place") == place and indexable(d) and not is_old(d, now.date())])
+    prim = _primaries(docs)
+    pool = one_price_each([d for d in prim if d.get("pune_place") == place and indexable(d) and not is_old(d, now.date())])
     sizes = []
     for b in BHKS:
-        # on the all-inclusive footing, so the cheapest is the cheapest to buy (2026-11-30); the table says all inclusive
-        got = sorted(((sp["cmp_inr"], link_name(d), d["page_slug"]) for d in pool if (sp := size_price(d, b, now))), key=lambda x: x[:2])
+        # the size's row counts what its link opens: the "<n> BHK flats in <place>" list's own members, cheapest first on the
+        # all-inclusive footing (2026-11-30). Counted apart, the Wagholi table said 44 with 2 BHK flats and the list it linked
+        # to said 42, because the table kept sold-out projects the list leaves out (2026-12-12)
+        listed = members(Facet(place, "all", bhk=b), prim, now, docs)
+        got = [(sp["cmp_inr"], link_name(d), d["page_slug"]) for d, _ in listed if (sp := size_price(d, b, now))]
         if len(got) >= MIN_PRICED:
-            sizes.append({"bhk": b, "projects": len(got), "low": got[0][0], "high": got[-1][0],
+            sizes.append({"bhk": b, "projects": len(got), "low": got[0][0], "high": max(g[0] for g in got),
                           "cheapest": {"name": got[0][1], "slug": got[0][2]}, "path": Facet(place, "all", bhk=b).path,
                           "key": Facet(place, "all", bhk=b).key})
     # the usual band per size (areastats.priceidea): published prices and the ones a single site gives, rounded, never exact

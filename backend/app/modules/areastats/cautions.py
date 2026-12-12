@@ -7,11 +7,12 @@ its fact is on the record. Up to MAX lines, the most serious first.
 from datetime import date
 from typing import List, Optional
 
+from app.core import definitions
 from . import pages
 from .service import _day
 
 MAX = 4
-MOVED_MONTHS = 3        # a later date by this much or more is worth asking about
+MOVED_MONTHS = definitions.MOVED_MIN_MONTHS        # a later date by this much or more is worth asking about
 YEARS_AWAY = 4          # completion this far off: rent and loan interest together for years
 SLOW_BOOKED_PCT = 25    # under this share booked ...
 SLOW_AFTER_YEARS = 2    # ... this long after registration

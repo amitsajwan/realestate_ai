@@ -35,12 +35,13 @@ from typing import Any, Awaitable, Callable, List, Optional, Tuple
 from PIL import Image
 
 from app.platform import gemini
+from app.core import definitions
 
 log = logging.getLogger(__name__)
 
 AREAS = ("kharadi", "upper_kharadi", "wagholi")
 BOOKED_MAX = 0.6                       # mostly booked: not worth a drawing
-LAUNCH_DAYS = 365
+LAUNCH_DAYS = definitions.LAUNCH_DAYS
 LATER_DAYS = 730                       # possession two years or more away
 MIN_ROOMS = 4
 LEGEND = (0.8, 2.0)                    # printed sq ft over the legend's area (Camelot 2026-10-31: 1.0 to 1.6, its staff room)
