@@ -111,6 +111,24 @@ Rules that follow from it:
     filed Sep 2026, 1 of 25 booked) is listed under a title buyers read as "built". Either read the OC (MahaRERA's status or the
     builder's site) and list only those with one, or title the list for what it holds ("past their possession date").
 
+## 4a. Words a person would not write (BUILT 2026-12-12, second review)
+
+A second outside review the same day, then our own read of 13 live pages, found words no person writes, which no check read:
+"105 projects for in wagholi" in every place page's finder (and "I am looking for in wagholi." in its enquiry); alt text from
+builders' sites that is a code or a file name ("DCYc3jWm", "slide_6.jpg", "DesktopSlider2", "scanner"); "Checked 3/4" badges;
+promoters in capitals beside normal-case ones in the FAQ; and the finder's 105 beside the stage list's 131 with nothing saying why.
+
+- The finder says "105 projects in Wagholi" (`finder.afterNoun`, `lookingFor`), with the area's name from a card when the page has
+  no area choice; the place page says above it how many of those on sale it holds and why (`placeFacts.finderCount`).
+- Alt text: `areastats.text.readable_alt` turns a code, a file name or a widget's name into "", in `pages.shown_pictures` (every page
+  and card) and in the captions written when pictures are read; the page then names the project. The record keeps the site's text.
+- The badge says "3 of 4 checks"; builder names in the FAQ go through `readableName`.
+- The weekly audit warns (`audit.page_words`) on alt text that is a code or a file name and on a sentence with a word left out.
+  Warnings first; they become errors after the first clean run.
+
+Rule 8: **a check reads what a visitor reads.** A finding in a review is looked for in the page's visible text, not in its raw
+HTML: the words of "105 projects for in wagholi" sit in different tags, and a search of the HTML dismissed it on the first review.
+
 ## 5. Not done, and why
 
 - **Titles were not changed.** The title hold runs to 2026-12-15 (`core/seo_hold.py`) and titles change through the doctor, one

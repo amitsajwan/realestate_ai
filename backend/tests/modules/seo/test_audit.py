@@ -185,3 +185,17 @@ def test_the_facts_check_reads_each_place_page_with_its_size_lists_only():
     urls = [SITE + p for p in ("/pune/wagholi", "/pune/wagholi/2-bhk", "/pune/wagholi/top", "/pune/wagholi/some-project-wagholi",
                                "/pune/kharadi/3-bhk", "/localities/wagholi")]
     assert audit.fact_pages(urls) == [SITE + "/pune/wagholi", SITE + "/pune/wagholi/2-bhk"]
+
+
+def test_words_a_person_would_not_write_are_warnings():
+    # live on every place page and several lists, 2026-12-12; a warning first, so a run shows them without failing
+    html = ('<p><span>105</span> <span>projects</span> for in wagholi · Clear</p>'
+            '<img src="a.webp" alt="DCYc3jWm"><img src="b.webp" alt="slide_6.jpg"><img src="c.webp" alt="Clubhouse at Equa">')
+    warns = audit.page_words("/pune/wagholi", html)
+    assert warns[0] == '`/pune/wagholi` has 2 picture(s) whose alt text is a code or a file name, e.g. "DCYc3jWm"'
+    assert warns[1].startswith('`/pune/wagholi` has words left out:') and "projects for in wagholi" in warns[1]
+
+
+def test_plain_words_and_real_alt_text_pass():
+    html = '<p>105 projects in Wagholi, for 2 BHK flats.</p><img src="a.webp" alt="Kanchanpuram"><img src="b.webp" alt="Tower A at night">'
+    assert audit.page_words("/pune/wagholi", html) == []
