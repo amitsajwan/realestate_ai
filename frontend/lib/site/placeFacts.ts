@@ -61,14 +61,17 @@ export function placeStats(building: RegisterListItem[], soldOut: RegisterListIt
   return out
 }
 
-/** Projects whose builder moved the filed possession date by MOVED_MIN_MONTHS months or more (net of MahaRERA's 2026 order for all projects),
- *  out of those whose dates we have read, and the middle move in months. Null with fewer than 5 to count: too few to say a
- *  place's builders do anything. */
-function movedDates(rows: RegisterListItem[]): { moved: number; of: number; usual: number } | null {
-  const known = rows.filter((r) => r.months_later != null)
+/** Projects whose builder moved the filed possession date by MOVED_MIN_MONTHS months or more (net of MahaRERA's 2026 order for
+ *  all projects), out of those still before their filed date whose dates we have read, and the middle move in months: the
+ *  definition the compare pages and the MahaRERA tracker use (backend areastats.pages.date_moves). The place page counted past-due
+ *  projects too, so Wagholi said "38 of 138" here and "25 of 99" on Kharadi vs Wagholi (2026-12-12). Null with fewer than
+ *  MIN_TO_SAY_MOVED to count: too few to say a place's builders do anything. */
+function movedDates(rows: RegisterListItem[], asOf: string): { moved: number; of: number; usual: number } | null {
+  const known = rows.filter((r) => r.months_later != null && r.stage !== 'passed' && !!r.completion_now && r.completion_now >= asOf)
   if (known.length < MIN_TO_SAY_MOVED) return null
   const moves = known.map((r) => r.months_later as number).filter((m) => m >= MOVED_MIN_MONTHS).sort((a, b) => a - b)
-  return { moved: moves.length, of: known.length, usual: moves.length ? moves[Math.floor((moves.length - 1) / 2)] : 0 }
+  const mid = moves.length % 2 ? moves[(moves.length - 1) / 2] : (moves[moves.length / 2 - 1] + moves[moves.length / 2]) / 2
+  return { moved: moves.length, of: known.length, usual: moves.length ? Math.round(mid) : 0 }
 }
 
 /** At most this share of projects moving their date and the place's builders "mostly keep their dates". */
@@ -83,11 +86,11 @@ export function placeGoodToKnow(place: RegisterPlace, building: RegisterListItem
   const good: string[] = []
   const check: string[] = []
   const active = [...building, ...soldOut]
-  const m = movedDates(active)
+  const m = movedDates(active, asOf)
   if (m && m.moved / m.of <= KEPT_SHARE) {
-    good.push(`Builders here mostly keep their dates: ${m.moved} of ${m.of} projects have moved their possession date by ${MOVED_MIN_MONTHS} months or more.`)
+    good.push(`Builders here mostly keep their dates: ${m.moved} of ${m.of} projects still before their filed date have moved their possession date by ${MOVED_MIN_MONTHS} months or more.`)
   } else if (m) {
-    check.push(`${m.moved} of ${m.of} projects have moved their possession date by ${MOVED_MIN_MONTHS} months or more, usually by ${plural(m.usual, 'month')} `
+    check.push(`${m.moved} of ${m.of} projects still before their filed date have moved their possession date by ${MOVED_MIN_MONTHS} months or more, usually by ${plural(m.usual, 'month')} `
       + `(not counting MahaRERA's 2026 extension for all projects). See the date history on a project's page before you book.`)
   }
   const h = homes(active)
@@ -121,10 +124,10 @@ export function placeFaq(place: RegisterPlace, building: RegisterListItem[], sol
     out.push({ q: `Which projects in ${place.name} have the earliest possession?`,
       a: `By the completion date the builder filed with MahaRERA, among dates still ahead: ${soon.map((r) => `${displayName(r)} (${monthYear(r.completion_now)})`).join(', ')}. A filed date can move; each project's page shows whether it has.` })
   }
-  const m = movedDates([...building, ...soldOut])
+  const m = movedDates([...building, ...soldOut], asOf)
   if (m) {
     out.push({ q: `Do builders in ${place.name} keep their possession dates?`,
-      a: `${m.moved} of the ${m.of} projects being built in ${place.name} whose dates we have read have moved their MahaRERA possession date by ${MOVED_MIN_MONTHS} months or more${m.moved ? `, usually by ${plural(m.usual, 'month')}` : ''}, not counting MahaRERA's 2026 extension for all projects. Each project's page shows its own date history.` })
+      a: `${m.moved} of the ${m.of} projects in ${place.name} still before their filed completion date whose dates we have read have moved their MahaRERA possession date by ${MOVED_MIN_MONTHS} months or more${m.moved ? `, usually by ${plural(m.usual, 'month')}` : ''}, not counting MahaRERA's 2026 extension for all projects. Each project's page shows its own date history.` })
   }
   const top = builders([...building, ...soldOut])
   if (top.length) {
