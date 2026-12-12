@@ -4,7 +4,7 @@
  * says a number the page's own lists do not show.
  */
 import { MIN_TO_SAY_MOVED, MOVED_MIN_MONTHS, PRICE_BASIS_NOTE, SOON_DAYS } from '@shared/site/definitions'
-import { formatPrice } from './format'
+import { formatPrice, readableName } from './format'
 import type { PlacePrices } from './facets'
 import { displayName, longDay, monthYear } from './register'
 import type { RegisterListItem, RegisterPlace } from './register'
@@ -27,7 +27,9 @@ function homes(rows: RegisterListItem[]): { total: number; booked: number } | nu
 
 function builders(rows: RegisterListItem[], n = 3): { name: string; count: number }[] {
   const by = new Map<string, number>()
-  for (const r of rows) if (r.promoter) by.set(r.promoter, (by.get(r.promoter) ?? 0) + 1)
+  // MahaRERA files many promoters in capitals: said in normal case, as the lists and cards say them ("ANUMIT BUILDCON PRIVATE
+  // LIMITED (3)" stood beside "Gera Developments" in the FAQ, 2026-12-12)
+  for (const r of rows) if (r.promoter) { const n = readableName(r.promoter); by.set(n, (by.get(n) ?? 0) + 1) }
   return [...by].map(([name, count]) => ({ name, count })).filter((b) => b.count > 1)
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, n)
 }
@@ -106,6 +108,13 @@ export function placeGoodToKnow(place: RegisterPlace, building: RegisterListItem
   if (passed) check.push(`${plural(passed, 'project')} ${passed === 1 ? 'is' : 'are'} past the completion date filed with MahaRERA: ask for the occupancy certificate (OC) before you pay.`)
   if (prices?.sizes.length) check.push(`Starting prices are for the smallest home of each size, all inclusive of GST, stamp duty and registration. Parking and club house charges are extra: ask for the full cost sheet.`)
   return { good, check }
+}
+
+/** What the place page's finder counts beside the projects on sale: it lists pages in search (`indexable`: written up, with a
+ *  fact of their own, areastats.pages.ready_for_search) and agents' listings, so its count is smaller than the stage list's. */
+export function finderCount(inFinder: number, onSale: number): string {
+  return `${plural(inFinder, 'project')} of the ${onSale.toLocaleString('en-IN')} on sale here: those whose pages we have written up, with `
+    + 'prices, pictures or checked facts of their own. Every project on sale is in the list by stage below.'
 }
 
 /** Questions buyers ask about the place, answered only from the page's lists. */

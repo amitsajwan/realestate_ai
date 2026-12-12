@@ -160,3 +160,25 @@ _SIZE_RUN = re.compile(r"\d(?:\.5)?(?:\s*(?:,|/|&|\+|\band\b|\bor\b|\bto\b|-)\s*
 def home_sizes(text: str) -> frozenset:
     """The home sizes a sentence names, as "2", "2.5", "3": empty when it names none. Numbers in words ("two") are not read."""
     return frozenset(n for run in _SIZE_RUN.findall(text or "") for n in re.findall(r"\d(?:\.5)?", run))
+
+
+# picture words a builder's site leaves in alt text that describe nothing: a slider, a scanner graphic, a file's name
+_ALT_JUNK = re.compile(r"(?i)^(image|img|photo|picture|pic|banner|slide|slider|desktop|mobile|thumb|thumbnail|gallery|logo|icon|scanner|"
+                       r"qr|placeholder|default|untitled|hero|bg|background)[\s_-]*\d*$")
+_ALT_FILE = re.compile(r"(?i)\.(jpe?g|png|webp|gif|svg|avif)$|^(img|dsc|pxl|wa)[_-]?\d")
+
+
+def readable_alt(alt: Optional[str]) -> str:
+    """The alt text a builder's site gave a picture if it says something to a person, else "" (the page then names the project).
+    Live pages showed "DCYc3jWm", "slide_6.jpg", "DesktopSlider2" and "scanner" as pictures' descriptions (2026-12-12): a code,
+    a file name and the site's own widget names. A word in capitals and lower case without a space (a project's name, "Kanchanpuram")
+    is kept; a token that mixes cases or digits inside it, or a picture word with a number, is not."""
+    a = " ".join((alt or "").split())
+    if len(a) < 4 or _ALT_FILE.search(a) or _ALT_JUNK.match(a):
+        return ""
+    if " " not in a and not re.fullmatch(r"[A-Z]?[a-z]+", a) and not re.fullmatch(r"[A-Z]+", a):
+        return ""   # one token like "DCYc3jWm", "DesktopSlider2", "site_img-04": no person wrote it
+    for word in re.split(r"[\s_-]+", a):
+        if _ALT_JUNK.match(word) is None:
+            return a
+    return ""   # only picture words ("Banner Slider")

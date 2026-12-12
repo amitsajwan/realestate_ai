@@ -24,7 +24,7 @@ import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog } from '@/lib/site/api'
 import { getFacetQuiet, getFacets, getPlacePrices, placeChips } from '@/lib/site/facets'
 import type { PlacePrices } from '@/lib/site/facets'
-import { placeAnswer, placeFaq, placeGoodToKnow, placeStats, placeUpdated } from '@/lib/site/placeFacts'
+import { finderCount, placeAnswer, placeFaq, placeGoodToKnow, placeStats, placeUpdated } from '@/lib/site/placeFacts'
 import { livePages } from '@/lib/site/filters'
 import { fitDescription, fitTitle, formatPrice } from '@/lib/site/format'
 import { getActive, getAreaMap, getListed } from '@/lib/site/hubs'
@@ -263,6 +263,13 @@ export default async function PlaceProjectsPage({ params }: Props) {
         {finderItems.length > 0 && (
           <section aria-labelledby="find-title" className="mt-10" data-testid="place-finder">
             {/* the finder's choices are links to /projects?area=… (a page made per ask); this page stays one kept copy */}
+            {/* the finder holds the projects whose pages have facts beyond the MahaRERA record (and agents' listings): say how many of
+                those on sale that is, so 105 against 131 is not a contradiction (2026-12-12) */}
+            {finderItems.length < building.length && (
+              <p className="mb-2 text-sm text-slate-600" data-testid="finder-scope">
+                {finderCount(finderItems.length, building.length)}
+              </p>
+            )}
             <HomeFinder id="find" title={`Explore ${place.name} projects`} q={{ area: areaSlug(place.name) }} basePath="/projects" items={finderItems}
               maps={finderMaps} lead={{ agentSlug: process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu', agentName: BRAND_NAME }} origin={cfg.siteUrl} />
           </section>

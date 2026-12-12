@@ -9,7 +9,8 @@ spread), and reports:
            canonical, has no <title>, or has structured data (JSON-LD) that does not parse; robots.txt without the sitemap;
            more than STRAINED_MAX of the pages read slow (over SLOW_S) or answering 5xx at the first read
   warnings (exit 0): a long or duplicate title, a missing or odd-length description, not exactly one <h1>, images without alt,
-           each page read slow
+           each page read slow; words a person would not write (`page_words`): alt text that is a code or a file name
+           ("DCYc3jWm", "slide_6.jpg"), and a sentence with a word left out ("105 projects for in wagholi", 2026-12-12)
 Then AI_SAMPLE of those pages are read again as the AI search fetchers (AI_AGENTS: ChatGPT's search crawler and live reader,
 Perplexity, Bing for ChatGPT and Copilot): an error when robots.txt blocks one, or a page that answered us 200 does not answer
 it 200 with the same <title> and its <h1> in the HTML (a bot shield, a different page, or text that only appears after JS).
@@ -21,6 +22,7 @@ The report is printed as Markdown and, on GitHub, added to the job summary. Read
 """
 import argparse
 import asyncio
+import html as _html
 import json
 import os
 import re
@@ -178,6 +180,33 @@ class Robots:
         return True if best is None else best[1]
 
 
+_IMG_ALT = re.compile(r'<img\b[^>]*\balt="([^"]+)"', re.I)
+_ALT_CODE = re.compile(r"(?i)\.(jpe?g|png|webp|gif|svg|avif)$|^(img|dsc|pxl)[_-]?\d")
+# a word left out between two little words, as a template leaves it ("for in", "of ,", "by ."): a person never writes that
+_GAP = re.compile(r"\b(for|of|by|with|from|to) (in|of|for|by|with|from|to)\b|\b(for|of|by|with|from) [,.·](?=\s)", re.I)
+
+
+def _visible(html: str) -> str:
+    body = re.sub(r"<(script|style|noscript)\b.*?</\1>", " ", html, flags=re.S | re.I)
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", "", body)))
+
+
+def page_words(path: str, html: str) -> List[str]:
+    """Warnings for words a person would not write: alt text that is a code, a file name or a widget's name, and a sentence
+    with a word left out. Reported once per kind per page, with the first example."""
+    out = []
+    bad = [a for a in _IMG_ALT.findall(html)
+           if _ALT_CODE.search(a) or (" " not in a.strip() and re.search(r"[a-z][A-Z]|[A-Za-z]\d|\d[A-Za-z]|_", a))]
+    if bad:
+        out.append(f"`{path}` has {len(bad)} picture(s) whose alt text is a code or a file name, e.g. \"{bad[0][:40]}\"")
+    gap = _GAP.search(_visible(html))
+    if gap:
+        t = _visible(html)
+        out.append(f"`{path}` has words left out: \"…{t[max(0, gap.start() - 30):gap.end() + 20].strip()}…\"")
+    return out
+
+
 def check_page(url: str, status: int, headers: Dict[str, str], html: str, robots: Optional[Robots]) -> Tuple[List[str], List[str], Optional[str]]:
     """(errors, warnings, title) for one sitemap page."""
     errs: List[str] = []
@@ -215,6 +244,7 @@ def check_page(url: str, status: int, headers: Dict[str, str], html: str, robots
         warns.append(f"`{path}` has {p.h1} <h1> headings (one is clearest)")
     if p.img_no_alt:
         warns.append(f"`{path}` has {p.img_no_alt} image(s) without alt text")
+    warns += page_words(path, html)
     return errs, warns, title or None
 
 

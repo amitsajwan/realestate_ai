@@ -279,6 +279,17 @@ export function describe(q: FinderQuery, areaName?: string | null): string {
   return parts.join(', ')
 }
 
+/** describe()'s words after a count or a noun: "for 2 BHK, in Kharadi", or "in Wagholi" when only the area is asked. Every
+ *  place page read "105 projects for in wagholi" (2026-12-12): "for" went before words that start with "in". */
+export function afterNoun(words: string): string {
+  return !words ? '' : words.startsWith('in ') ? words : `for ${words}`
+}
+
+/** What a buyer is looking for, as a message says it: "2 BHK, in Kharadi", or "a home in Wagholi" when only the area is asked. */
+export function lookingFor(words: string): string {
+  return words.startsWith('in ') ? `a home ${words}` : words
+}
+
 /** "2 BHK" from a price row's label ("2 BHK", "2.5 BHK", "All homes", "Plot"). */
 export function bhkOf(label: string | number | null | undefined): number | null {
   if (typeof label === 'number') return label
