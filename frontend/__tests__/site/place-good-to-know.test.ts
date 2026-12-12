@@ -1,5 +1,6 @@
 // A place's "good and what to check" and a neighbour's price gap, written only from counts the page shows (lib/site/placeFacts,
 // lib/site/register)
+import { PRICE_BASIS_NOTE } from '@shared/site/definitions'
 import { placeFaq, placeGoodToKnow } from '@/lib/site/placeFacts'
 import { lowestPriceInr, priceGap } from '@/lib/site/register'
 import type { RegisterListItem, RegisterPlace } from '@/lib/site/register'
@@ -47,6 +48,26 @@ describe('a place: the good and what to check', () => {
     const rows = [row(1, { months_later: 10 }), ...[2, 3, 4, 5].map((i) => row(i))]
     const faq = placeFaq(PLACE, rows, [], NOW, null).find((f) => f.q === 'Do builders in Wagholi keep their possession dates?')
     expect(faq?.a).toContain('1 of the 5 projects being built in Wagholi whose dates we have read have moved their MahaRERA possession date by 3 months or more, usually by 10 months')
+  })
+})
+
+describe('a place says what its prices hold the way its price table does', () => {
+  // the Wagholi page's table said "all inclusive" while its checks and FAQ said the taxes were "usually extra" (2026-12-12)
+  const prices = { place: 'wagholi', as_of: NOW, usual: [], sizes: [{ bhk: 2, projects: 3, low: 2340000, high: 9000000,
+    cheapest: { name: 'Ravinanda Towers', slug: 'ravinanda-towers-wagholi' }, path: '/pune/wagholi/2-bhk', key: 'wagholi|all|bhk=2' }] } as never
+  const rows = [row(1), row(2)]
+
+  it('says all inclusive in what to check, with parking extra', () => {
+    const { check } = placeGoodToKnow(PLACE, rows, [], NOW, prices)
+    const line = check.find((x) => x.startsWith('Starting prices'))
+    expect(line).toContain('all inclusive of GST, stamp duty and registration')
+    expect(check.join(' ')).not.toMatch(/usually (leave out|extra)/)
+  })
+
+  it('answers the price question with the one price note', () => {
+    const faq = placeFaq(PLACE, rows, [], NOW, prices).find((f) => f.q === 'What is the price of a 2 BHK flat in Wagholi?')
+    expect(faq?.a).toContain(PRICE_BASIS_NOTE)
+    expect(faq?.a).not.toMatch(/usually extra/)
   })
 })
 

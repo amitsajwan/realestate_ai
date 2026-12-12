@@ -3,7 +3,7 @@
  * featured snippets quote a short paragraph that leads with numbers and a date, and questions answered on the page. Nothing here
  * says a number the page's own lists do not show.
  */
-import { MIN_TO_SAY_MOVED, MOVED_MIN_MONTHS, SOON_DAYS } from '@shared/site/definitions'
+import { MIN_TO_SAY_MOVED, MOVED_MIN_MONTHS, PRICE_BASIS_NOTE, SOON_DAYS } from '@shared/site/definitions'
 import { formatPrice } from './format'
 import type { PlacePrices } from './facets'
 import { displayName, longDay, monthYear } from './register'
@@ -98,7 +98,7 @@ export function placeGoodToKnow(place: RegisterPlace, building: RegisterListItem
   if (soon.length) good.push(`${plural(soon.length, 'project')} ${soon.length === 1 ? 'has' : 'have'} possession filed within the next 12 months.`)
   const passed = building.filter((r) => r.stage === 'passed').length
   if (passed) check.push(`${plural(passed, 'project')} ${passed === 1 ? 'is' : 'are'} past the completion date filed with MahaRERA: ask for the occupancy certificate (OC) before you pay.`)
-  if (prices?.sizes.length) check.push(`Starting prices are for the smallest home of each size and usually leave out parking, stamp duty, registration and GST: ask for the full cost sheet.`)
+  if (prices?.sizes.length) check.push(`Starting prices are for the smallest home of each size, all inclusive of GST, stamp duty and registration. Parking and club house charges are extra: ask for the full cost sheet.`)
   return { good, check }
 }
 
@@ -111,7 +111,7 @@ export function placeFaq(place: RegisterPlace, building: RegisterListItem[], sol
     a: `${plural(active, 'project')} registered with MahaRERA ${active === 1 ? 'is' : 'are'} being built or recently finished in ${place.name} as of ${longDay(asOf)}, out of ${plural(place.projects, 'project')} MahaRERA has listed there.` })
   for (const s of prices?.sizes ?? []) {
     out.push({ q: `What is the price of a ${s.bhk} BHK flat in ${place.name}?`,
-      a: `Among ${plural(s.projects, 'project')} with a published ${s.bhk} BHK price, starting prices run from ${formatPrice(s.low)}${s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}; the lowest is ${s.cheapest.name}. Prices are from the builder's own site or two property sites that agree; parking, stamp duty, registration and GST are usually extra.` })
+      a: `Among ${plural(s.projects, 'project')} with a published ${s.bhk} BHK price, starting prices run from ${formatPrice(s.low)}${s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}; the lowest is ${s.cheapest.name}. Prices are from the builder's own site or two property sites that agree. ${PRICE_BASIS_NOTE}` })
   }
   const soon = soonest(building)
   if (soon.length) {

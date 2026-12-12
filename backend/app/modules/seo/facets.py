@@ -664,7 +664,7 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
         span = f" Starting prices run from {inr(min(lows))} to {inr(max(lows))}." if len(lows) > 1 else ""
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''} in {place} being built or recently finished have flats with a "
                 f"published starting price {BUDGETS[f.budget][0]}. The lowest is {first['name']}: {first['reason']}.{span} "
-                f"Some prices already include GST, stamp duty and registration, others add them: each project's page says which.")
+                f"{definitions.PRICE_BASIS_NOTE}")
     if f.bhk:
         lows = [r["price_from"] for r in rows if r.get("price_from")]
         span = f" Prices start from {inr(min(lows))} to {inr(max(lows))} across them." if len(lows) > 1 else ""

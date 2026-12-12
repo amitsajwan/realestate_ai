@@ -1,6 +1,7 @@
 """Budget pages from published prices: /projects/area/<place>/under-50-lakh (app/modules/seo/facets.py, phrases.py, grow.py)."""
 from datetime import datetime, timedelta, timezone
 
+from app.core import definitions
 from app.modules.seo import facets, grow, phrases
 from app.modules.seo.facets import Facet
 
@@ -93,3 +94,10 @@ async def test_budget_lists_wait_as_candidates_until_the_hold_ends(monkeypatch):
     await grow.run_once(store, later, force=True)
     assert db.get_collection(grow.PAGES).docs and next(
         p for p in db.get_collection(grow.PAGES).docs if p["_id"] == "wagholi|all|budget=under-50-lakh")["status"] == "live"
+
+
+def test_a_budget_answer_says_its_prices_are_all_inclusive_never_that_taxes_come_on_top():
+    # every published price is all inclusive (prices.public, 2026-12-11); the answer said "others add them" a day later
+    v = facets.facet_view(Facet("wagholi", "all", budget="under-50-lakh"), DOCS, NOW)
+    assert v["answer"].endswith(definitions.PRICE_BASIS_NOTE)
+    assert "others add them" not in v["answer"]
