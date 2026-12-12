@@ -813,13 +813,17 @@ def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
     [{bhk, low, high, projects}]} (`usual`: the rounded price idea, areastats.priceidea).
     Prices only as areastats.prices publishes them; MIN_PRICED projects or a size is left out (one project is not a price)."""
     # each project's price once: a sheet printing four registrations' numbers is one project (pages.one_price_each)
-    pool = one_price_each([d for d in _primaries(docs) if d.get("pune_place") == place and indexable(d) and not is_old(d, now.date())])
+    prim = _primaries(docs)
+    pool = one_price_each([d for d in prim if d.get("pune_place") == place and indexable(d) and not is_old(d, now.date())])
     sizes = []
     for b in BHKS:
-        # on the all-inclusive footing, so the cheapest is the cheapest to buy (2026-11-30); the table says all inclusive
-        got = sorted(((sp["cmp_inr"], link_name(d), d["page_slug"]) for d in pool if (sp := size_price(d, b, now))), key=lambda x: x[:2])
+        # the size's row counts what its link opens: the "<n> BHK flats in <place>" list's own members, cheapest first on the
+        # all-inclusive footing (2026-11-30). Counted apart, the Wagholi table said 44 with 2 BHK flats and the list it linked
+        # to said 42, because the table kept sold-out projects the list leaves out (2026-12-12)
+        listed = members(Facet(place, "all", bhk=b), prim, now, docs)
+        got = [(sp["cmp_inr"], link_name(d), d["page_slug"]) for d, _ in listed if (sp := size_price(d, b, now))]
         if len(got) >= MIN_PRICED:
-            sizes.append({"bhk": b, "projects": len(got), "low": got[0][0], "high": got[-1][0],
+            sizes.append({"bhk": b, "projects": len(got), "low": got[0][0], "high": max(g[0] for g in got),
                           "cheapest": {"name": got[0][1], "slug": got[0][2]}, "path": Facet(place, "all", bhk=b).path,
                           "key": Facet(place, "all", bhk=b).key})
     # the usual band per size (areastats.priceidea): published prices and the ones a single site gives, rounded, never exact

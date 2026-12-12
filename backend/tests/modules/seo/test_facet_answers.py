@@ -42,3 +42,13 @@ def test_a_list_answer_counts_the_whole_list_as_its_title_does_not_the_rows_show
     n = facets.MAX_ROWS + 5
     assert len(v["rows"]) == facets.MAX_ROWS and v["count"] == n
     assert f"{n} Projects" in v["title"] and f"{n} projects" in v["answer"]
+
+
+def test_the_place_price_table_counts_what_its_size_link_opens():
+    # a sold-out project has a 2 BHK price but no place on the 2 BHK list: the table counted it (Wagholi: 44 against 42)
+    sold = {**_doc(9, name="Sold Out"), "units_booked": 100}
+    docs = [_doc(1), _doc(2), _doc(3), sold]
+    table = next(s for s in facets.place_prices("wagholi", docs, NOW)["sizes"] if s["bhk"] == 2)
+    listed = facets.facet_view(Facet("wagholi", "all", bhk=2), docs, NOW)
+    assert table["projects"] == listed["count"] == 3
+    assert table["cheapest"]["name"] == listed["rows"][0]["name"] and table["low"] == listed["rows"][0]["price_from"]
