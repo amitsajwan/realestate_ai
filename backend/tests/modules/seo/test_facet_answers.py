@@ -34,3 +34,11 @@ def test_new_launches_name_the_earliest_completion_still_ahead():
     docs = [_doc(1, completion="2026-06-30", registered="2026-01-10"), _doc(2, completion="2027-09-30", registered="2026-02-10")]
     v = facets.facet_view(Facet("wagholi", "new-launches"), docs, NOW)
     assert "The earliest filed completion date among them is 30 Sep 2027." in v["answer"]
+
+
+def test_a_list_answer_counts_the_whole_list_as_its_title_does_not_the_rows_shown():
+    docs = [_doc(i) for i in range(1, facets.MAX_ROWS + 6)]
+    v = facets.facet_view(Facet("wagholi", "all", bhk=2), docs, NOW)
+    n = facets.MAX_ROWS + 5
+    assert len(v["rows"]) == facets.MAX_ROWS and v["count"] == n
+    assert f"{n} Projects" in v["title"] and f"{n} projects" in v["answer"]

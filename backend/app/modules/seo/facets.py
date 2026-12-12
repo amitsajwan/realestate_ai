@@ -655,7 +655,9 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
            today: Optional[str] = None) -> str:
     """The 40-60 word answer at the top, written by code from the numbers (featured snippets and AI answers quote it). `today`
     (ISO): an "earliest" date is the earliest still ahead of it; a filed date that has passed is late, not early (2026-12-12)."""
-    n = len(rows)
+    # the whole list's count, as the title says it: `rows` holds only the MAX_ROWS a page has room for (Wagholi's 2 BHK list
+    # said "42 Projects" in its title and "30 projects" in its answer, 2026-12-12)
+    n = count if count is not None else len(rows)
     who = f" by {rows[0]['promoter']}" if f.builder and rows and rows[0].get("promoter") else ""
     year = f" with completion filed for {f.possession}" if f.possession else ""
     if not rows:
@@ -682,7 +684,6 @@ def answer(f: Facet, place: str, rows: List[dict], as_of: str, count: Optional[i
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} were registered with MahaRERA in the last "
                 f"12 months. The newest is {first['name']} ({_long(first['registered_on'])}).{soon}")
     if f.intent == "top":
-        n = count if count is not None else n
         gone = f" {sold} more are sold out or nearly (fewer than {OPEN_MIN} homes open)." if sold else ""
         return (f"As of {as_of}, {n} project{'s' if n > 1 else ''}{who} in {place}{year} still have {OPEN_MIN} or more homes open on "
                 f"MahaRERA. {first['name']} sells fastest: {first['reason']}.{gone}")
