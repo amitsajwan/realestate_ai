@@ -76,7 +76,7 @@ FIRST_YEAR = sitepics.FIRST_YEAR
 LOOK_VERSION = fromabove_view.VERSION   # 4: monthly medians, season lines by Gemini (2026-11-20); older looks are made again
 VIDEO_VERSION = 5               # 5: the timeline starts a year before the project registered (2026-11-21); 4: ends on the newest pass
 REDRAWS_PER_DAY = 60            # older videos drawn again from their kept pictures and lines: no request, no Gemini
-NEW_LAUNCH_DAYS = 548
+BASELINE_DAYS = 548             # registered this recently, the satellite story is the site before building (not a page's "new launch")
 GEMINI_RETRY_S = 90             # a busy Gemini (503): wait this long and ask once more before the pass stops
 ACCOUNTS_SWITCHED = "accounts"
 
@@ -483,7 +483,7 @@ def new_launch(d: dict, today: date) -> bool:
         registered = date.fromisoformat(str(d.get("registered_on") or "")[:10])
     except ValueError:
         return False
-    return (today - registered).days <= NEW_LAUNCH_DAYS
+    return (today - registered).days <= BASELINE_DAYS
 
 
 def place_name(d: dict) -> str:
