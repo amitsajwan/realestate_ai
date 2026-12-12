@@ -10,7 +10,7 @@ import { formatArea, formatPrice } from '@/lib/site/format'
 import { monthYear } from '@/lib/site/register'
 import { projectSlugOf } from '@/lib/site/paths'
 import {
-  PAGE, SORTS, asked, bookedShare, byArea, describe, facets, findHomes, shareText, toSearch,
+  afterNoun, areaSlug, lookingFor, PAGE, SORTS, asked, bookedShare, byArea, describe, facets, findHomes, shareText, toSearch,
   type FinderItem, type FinderQuery, type Option,
 } from '@/lib/site/finder'
 
@@ -143,7 +143,9 @@ export default function HomeFinder({ items, q, basePath, title = 'Find your home
   const anchor = '#' + id
   const f = facets(items, q)
   const found = findHomes(items, q)
-  const areaName = f.area.find((a) => a.on)?.label ?? null
+  // a page whose cards are all in one area has no area choice to read the name from: take it from a card, never the address
+  // ("in wagholi", 2026-12-12)
+  const areaName = f.area.find((a) => a.on)?.label ?? (q.area ? items.find((i) => areaSlug(i.area) === q.area)?.area : null) ?? null
   const map = q.area ? maps[q.area] : undefined
   const grouped = !asked(q) && !q.sort && q.view !== 'map' && f.area.length > 1
   const shown = found.slice(0, q.more ?? PAGE)
@@ -179,7 +181,7 @@ export default function HomeFinder({ items, q, basePath, title = 'Find your home
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-slate-800" aria-live="polite" data-testid="finder-summary">
-          <span className="font-bold">{found.length} {found.length === 1 ? 'project' : 'projects'}</span>{words ? <> for {words}</> : null}
+          <span className="font-bold">{found.length} {found.length === 1 ? 'project' : 'projects'}</span>{words ? <> {afterNoun(words)}</> : null}
           {asked(q) && <> · <Link href={basePath + toSearch({}, { compare: q.compare }) + anchor} scroll={false} rel="nofollow" className="font-semibold text-[var(--site-primary,#0f2340)] underline">Clear</Link></>}
         </p>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -214,14 +216,14 @@ export default function HomeFinder({ items, q, basePath, title = 'Find your home
       {found.length === 0 ? (
         <div className="mt-6 grid gap-6 md:grid-cols-2" data-testid="finder-empty">
           <div>
-            <p className="text-lg font-semibold text-slate-900">Nothing for {words || 'this'} right now.</p>
+            <p className="text-lg font-semibold text-slate-900">Nothing {afterNoun(words) || 'for this'} right now.</p>
             <p className="mt-2 text-slate-700">
               Tell {lead.agentName} what you need: new projects and price changes come every week, and you get a WhatsApp when one fits.
               Or <Link href={basePath + toSearch({}, {}) + anchor} scroll={false} className="font-semibold text-[var(--site-primary,#0f2340)] underline">see every project</Link>.
             </p>
           </div>
           <EnquiryForm agentSlug={lead.agentSlug} agentName={lead.agentName} agentPhone={lead.agentPhone ?? undefined} id="finder-ask"
-            topic={`Looking for: ${words}`} waMessage={`Hi ${lead.agentName}, I am looking for ${words}.`}
+            topic={`Looking for: ${lookingFor(words)}`} waMessage={`Hi ${lead.agentName}, I am looking for ${lookingFor(words)}.`}
             title="Get a WhatsApp when one fits" submitLabel="Tell me when one fits" />
         </div>
       ) : q.view === 'map' && map ? (
