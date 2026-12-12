@@ -33,14 +33,15 @@ from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
 from app.core import paths
+from app.core import definitions
 
 INTENTS = ("new-launches", "top", "ready-to-move", "all")
 LAUNCH_DAYS = hot.LAUNCH_DAYS        # 365: "new launch" = registered with MahaRERA in the last year
-READY_DAYS = 3 * 365                 # filed completion date passed in the last three years
+READY_DAYS = definitions.READY_DAYS                 # filed completion date passed in the last three years
 MIN_PROJECTS = 3                     # fewer is a thin page: noindex, not in the sitemap (decision 4)
 MIN_PRICED = 2                       # projects with a price before a place page shows that size's price range
 MAX_ROWS = 30
-SOON_DAYS = 365                      # filed completion within this: "possession soon"
+SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
 CHANGES_DAYS = 31
 CHANGES_SHOWN = 8
 FIRST_YEAR, LAST_YEAR = 2024, 2035   # possession years a page can be about

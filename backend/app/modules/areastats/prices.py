@@ -38,6 +38,7 @@ from app.modules.listings import homes as listing_homes, projectlive
 from app.modules.newsroom.store import Store
 from app.platform.text import money
 
+from app.core import definitions
 from . import pagefacts, pages, priceidea, webfacts, websearch
 
 log = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ MAX_PAGES = 4
 PAGE_CHARS = 4000                     # price lines are short: what one model call reads
 AGREE = 0.15                          # two sites' prices within 15% of each other agree
 PLAUSIBLE = 0.7                       # a size priced under 70% of the page's own overall price is another project's
-KEEP_DAYS = 45
+KEEP_DAYS = definitions.PRICE_FRESH_DAYS
 PRICE_HISTORY = 400                   # dated price readings kept per project (one per size per change)
 MIN_INR, MAX_INR = 1_000_000, 500_000_000   # 10 lakh .. 50 crore: outside is a misread (a booking amount, a per-sq.ft rate)
 # a price is checked against the size its own line states (owner 2026-10-24: "correct prices"): a 750 sq ft 2 BHK read at

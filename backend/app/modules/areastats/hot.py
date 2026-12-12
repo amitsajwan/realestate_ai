@@ -29,12 +29,13 @@ import httpx
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 from app.core import paths
+from app.core import definitions
 
 log = logging.getLogger(__name__)
 
 READ_EVERY = timedelta(hours=24)
 MARK = "hot_projects"          # newsroom_status document: when we last scored
-LAUNCH_DAYS = 365
+LAUNCH_DAYS = definitions.LAUNCH_DAYS
 BOOKING_DAYS = 90
 NEWS_DAYS = 30
 HOT_MIN = 25                   # a score at or above this counts as hot (enrichment first, sooner refresh)

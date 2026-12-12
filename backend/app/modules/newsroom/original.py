@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core import brand, pune_places
 from app.core import paths
+from app.core import definitions
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -26,7 +27,7 @@ MONTHS = ["January", "February", "March", "April", "May", "June", "July", "Augus
 MIN_HOMES = 50          # a launch buyers search for by name (areastats.launches.MIN_HOMES)
 LAUNCH_DAYS = 3         # registered this recently: the register reads 29 of 32 such projects the day they register (2026-11-28)
 DELAY_DAYS = 7          # a filed date moved and seen this recently
-MOVED_MIN = 3           # months later that count as a moved date (areastats.pages.MOVED_MIN): smaller shifts are paperwork
+MOVED_MIN = definitions.MOVED_MIN_MONTHS           # months later that count as a moved date (areastats.pages.MOVED_MIN): smaller shifts are paperwork
 DELAY_MIN_HOMES = 50    # homes in the registration whose date moved: 13 of 29 moves in Nov 2026 were registrations of 6 to 49 homes
 GROUP_MIN = 3           # moves in one place in one week told as one story
 WEEK_ROWS = 15          # places in the weekly table, most homes first

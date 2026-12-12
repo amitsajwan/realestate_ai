@@ -34,6 +34,7 @@ from app.modules.areastats.pages import booked as _booked
 from app.modules.areastats.pages import months_later
 from app.modules.areastats.service import _count, _day as _iso
 
+from app.core import definitions
 from .area_reels import SOURCE, Slide, _day, _n, page_link, save_slides, site_host, wording_problems
 from .delay_reels import covid_months, residential
 from .puzzle_reels import TRUSTED
@@ -49,7 +50,7 @@ SOON_DAYS = 365
 MIN_PROJECTS = 3            # soon: fewer projects than this is not a pattern
 MIN_BASE = 5                # moved: projects with homes booked, at least
 MIN_MOVED = 2               # moved: and at least this many moved
-MIN_MOVED_MONTHS = 6        # a move shorter than this is paperwork, not a story
+MIN_MOVED_MONTHS = definitions.BIG_MOVE_MONTHS        # a move shorter than this is paperwork, not a story
 MIN_OPEN = 100              # open: homes
 MIN_PACE = 20               # pace: homes booked in 90 days
 MIN_RELATE = 4
