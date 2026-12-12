@@ -303,7 +303,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       {photo && (
         <figure className="order-2 relative m-0 aspect-[16/9] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.url} alt={photo.alt} width={photo.width ?? undefined} height={photo.height ?? undefined}
+          <img src={photo.url} alt={photo.alt || shown} width={photo.width ?? undefined} height={photo.height ?? undefined}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
           {logo && (
             <span className="absolute left-3 top-3 flex h-12 max-w-[50%] items-center rounded-xl bg-white px-3 py-1.5 shadow" data-testid="hero-photo-logo">

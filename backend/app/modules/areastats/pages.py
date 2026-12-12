@@ -28,7 +28,7 @@ from app.modules.newsroom.store import Store
 from app.core import definitions
 from . import alternatives, brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
 from .service import _count, _day
-from .text import ascii_text, builder_slug, listing_portal, promoter_key, words
+from .text import ascii_text, builder_slug, listing_portal, promoter_key, readable_alt, words
 
 log = logging.getLogger(__name__)
 
@@ -361,8 +361,9 @@ def shown_pictures(pics: Optional[List[dict]]) -> List[dict]:
     """The pictures of a project profile (areastats.profile) a buyer page may show: the builder's and the brochure's. Never the
     ones copied from other sites' pages ("web": portals and other agents, 2026-10-29), and never AI illustrations ("ai"): pages
     in search lost them on 2026-10-27, and every other page and card on 2026-12-01 (owner: "no AI illustration", after the
-    Kharadi Top list's first card showed one). Both stay on the record, unshown."""
-    return [p for p in pics or [] if p.get("source") not in HIDDEN_SOURCES]
+    Kharadi Top list's first card showed one). Both stay on the record, unshown. Alt text that describes nothing (a code, a file
+    name, a slider's name: text.readable_alt) is shown as "", and the page names the project instead."""
+    return [{**p, "alt": readable_alt(p.get("alt"))} if "alt" in p else p for p in pics or [] if p.get("source") not in HIDDEN_SOURCES]
 
 
 def own_facts(doc: dict) -> bool:

@@ -40,7 +40,7 @@ from PIL import Image
 from app.core.areas import AREAS, BY_KEY
 
 from . import hot, pages, webfacts, websearch
-from .text import home_sizes
+from .text import home_sizes, readable_alt
 
 log = logging.getLogger(__name__)
 
@@ -325,7 +325,7 @@ def picture(body: bytes, kind: str) -> Optional[tuple]:
 
 
 def _caption(c: dict, kind: str, name: str) -> str:
-    alt = c.get("alt") or ""
+    alt = readable_alt(c.get("alt"))   # "DesktopSlider2" or "slide_6.jpg" says nothing: the caption names the project
     if kind == "plan":   # the file's name says which plan more often than the alt text does
         f = urlparse(c["url"]).path.rsplit("/", 1)[-1]
         if re.search(r"master[-_ ]?pa?la?n", f, re.I):
