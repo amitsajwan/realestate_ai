@@ -181,6 +181,10 @@ check (MahaRERA fixtures exist), knowledge refusing to answer beyond its facts, 
   relative path. Each app imports it as `@shared/*`; the site keeps shims at the old `lib/` paths. Anything bigger that one
   app needs from the other is either moved into `shared/` as plain TypeScript or copied with a note to keep them in step
   (Studio's register search and `VerifiedFacts` are such copies).
+- **Page words have one definition across the stack.** What "new launch", "moved its date", "possession soon", "ready to move",
+  "homes open" and "all inclusive" mean is `backend/app/core/definitions.py`, mirrored in `shared/site/definitions.ts`;
+  `backend/tests/test_definitions.py` keeps the two equal. A page reads its threshold there, never a number of its own
+  (docs/plan/page-facts.md).
 - Studio (`studio/lib/app`, `studio/app/studio`) and the public site (`app/agent`, `app/localities`, `app/news`, `app/insights`)
   use the new API only.
 - Code is grouped by feature, matching the backend domains: `features/<domain>/{api, hooks, components}`.
