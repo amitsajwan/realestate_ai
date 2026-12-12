@@ -59,6 +59,16 @@ describe('a place: the good and what to check', () => {
   })
 })
 
+describe('a place says what each of its counts counts', () => {
+  it('sets projects being built beside MahaRERA registrations, never projects out of registrations', () => {
+    // "138 ... out of 345 projects MahaRERA has listed there" while the lists held 281 (2026-12-12)
+    const faq = placeFaq(PLACE, [row(1), row(2)], [row(3)], NOW, null).find((f) => f.q === 'How many new projects are there in Wagholi, Pune?')
+    expect(faq?.a).toContain('3 projects registered with MahaRERA are being built or recently finished in Wagholi')
+    expect(faq?.a).toContain('MahaRERA holds 94 registrations there in all, finished ones included; a project filed in several phases or towers is one page here.')
+    expect(faq?.a).not.toMatch(/out of 94/)
+  })
+})
+
 describe('a place names its earliest possession among dates still ahead', () => {
   // the Wagholi page called Mainland Valencia (filed for Dec 2018) its "earliest filed completion date" (2026-12-12)
   const rows = [row(1, { name: 'Late One', completion_now: '2018-12-31', stage: 'passed' }),

@@ -244,7 +244,8 @@ export default async function PlaceProjectsPage({ params }: Props) {
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-600">
           Every residential project MahaRERA lists in {place.name}, the flats and apartments on sale here and the ones already
           handed over: {building.length + soldOut.length} being built or recently finished
-          {finished.length > 0 ? `, and ${finished.length} older ones` : ''}. Before you buy a property in {place.name}, each page shows the completion date the builder filed with
+          {finished.length > 0 ? `, and ${finished.length} older ones` : ''}, from {place.projects} MahaRERA registrations (a project filed
+          in several phases or towers is one page). Before you buy a property in {place.name}, each page shows the completion date the builder filed with
           MahaRERA, whether it has moved, and how many homes are booked, with the date we read the record.
         </p>
 
@@ -280,7 +281,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
         {building.length > 0 && (
           <details className="mt-10 rounded-xl border border-slate-200 bg-white p-4" data-testid="all-building">
             <summary className="flex min-h-[44px] cursor-pointer items-center text-lg font-semibold text-slate-900">
-              <span id="building-title">Every project being built in {place.name}, by stage ({building.length})</span>
+              <span id="building-title">Every project being built in {place.name}, by stage ({building.length} on sale{soldOut.length ? `, ${soldOut.length} sold out below` : ''})</span>
             </summary>
             {groups.length > 1 && (
               <nav aria-label="Stages" className="mt-3 flex flex-wrap gap-2">

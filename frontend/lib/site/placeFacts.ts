@@ -114,7 +114,10 @@ export function placeFaq(place: RegisterPlace, building: RegisterListItem[], sol
   const out: { q: string; a: string }[] = []
   const active = building.length + soldOut.length
   out.push({ q: `How many new projects are there in ${place.name}, Pune?`,
-    a: `${plural(active, 'project')} registered with MahaRERA ${active === 1 ? 'is' : 'are'} being built or recently finished in ${place.name} as of ${longDay(asOf)}, out of ${plural(place.projects, 'project')} MahaRERA has listed there.` })
+    // place.projects counts MahaRERA registrations, a project's phases and towers each once; the page lists projects (one page
+    // each), so "138 out of 345 projects" left 64 unaccounted for (2026-12-12): say what each number counts
+    a: `${plural(active, 'project')} registered with MahaRERA ${active === 1 ? 'is' : 'are'} being built or recently finished in ${place.name} as of ${longDay(asOf)}. `
+      + `MahaRERA holds ${plural(place.projects, 'registration')} there in all, finished ones included; a project filed in several phases or towers is one page here.` })
   for (const s of prices?.sizes ?? []) {
     out.push({ q: `What is the price of a ${s.bhk} BHK flat in ${place.name}?`,
       a: `Among ${plural(s.projects, 'project')} with a published ${s.bhk} BHK price, starting prices run from ${formatPrice(s.low)}${s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}; the lowest is ${s.cheapest.name}. Prices are from the builder's own site or two property sites that agree. ${PRICE_BASIS_NOTE}` })
