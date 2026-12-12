@@ -263,7 +263,9 @@ def recency(doc: dict) -> int:
     return date.fromisoformat(max(days)).toordinal() if days else 0
 
 
-NEW_LAUNCH_DAYS = 183   # registered this recently: a new launch
+# registered this recently: a new launch, the same year the New launches lists and cards use (it was 183 days here, so a project
+# registered eight months ago was on Wagholi's New launches list and in its place page's "Early stage" group, 2026-12-12)
+NEW_LAUNCH_DAYS = definitions.LAUNCH_DAYS
 
 
 def stage(doc: dict, today: Optional[date] = None) -> Optional[str]:
