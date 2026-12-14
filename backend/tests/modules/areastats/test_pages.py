@@ -68,8 +68,8 @@ async def test_search_sees_only_pages_with_content_beyond_the_register():
     assert not pages.searchable({**written, "profile": {"highlights": [], "photos": [], "plans": []}, "web_facts": {"facts": []}})
     assert not pages.searchable({**written, "prices": {"rows": [{"bhk": 2}]}, "completion_now": None})   # still needs what a listable page needs
     done = {**written, "prices": {"rows": [{"bhk": 2}]}, "completion_now": "2015-01-01"}
-    assert not pages.searchable(done)                                    # finished: out of search (owner 2026-11-01)
-    assert not pages.searchable({**done, "gsc_impressions": 4})          # even one Google already shows
+    assert pages.searchable(done)                                        # finished with content: in search (owner 2026-12-14)
+    assert not pages.searchable({**FULL, "completion_now": "2015-01-01"})   # finished and thin: out, like any thin page
 
 
 def test_a_finished_project_offers_the_projects_still_being_built_soonest_first():

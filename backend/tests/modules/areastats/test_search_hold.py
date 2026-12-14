@@ -33,8 +33,13 @@ def test_a_page_in_search_stays_in_when_it_loses_a_fact():
 
 def test_a_page_held_in_leaves_at_once_when_it_breaks():
     assert not pages.searchable({**THIN, "search_state": IN, "page_text": None}, NOW)       # no text
-    assert not pages.searchable({**THIN, "search_state": IN, "completion_now": "2015-01-01"}, NOW)   # finished
     assert not pages.searchable({**THIN, "search_state": IN, "completion_now": None}, NOW)  # not listable
+
+
+def test_a_page_held_in_stays_in_when_its_project_finishes():
+    # owner 2026-12-14: only thin pages leave search; finishing alone no longer takes a page out
+    assert pages.searchable({**THIN, "search_state": IN, "completion_now": "2015-01-01"}, NOW)
+    assert pages.searchable({**READY, "completion_now": "2015-01-01"}, NOW)
 
 
 def test_a_page_that_left_search_stays_out_when_ready_again():

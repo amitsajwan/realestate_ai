@@ -421,9 +421,9 @@ def waiting(doc: dict) -> bool:
 
 
 def must_leave(doc: dict) -> bool:
-    """What takes a page out of search whatever its hold: finished, not listable, no written text, or offices or shops described
-    as homes."""
-    return is_old(doc) or reads_as_homes(doc) or not indexable(doc) or not doc.get("page_text")
+    """What takes a page out of search whatever its hold: not listable, no written text, or offices or shops described as homes.
+    Finishing is not one of them since 2026-12-14 (`ready_for_search`)."""
+    return reads_as_homes(doc) or not indexable(doc) or not doc.get("page_text")
 
 
 def search_state(doc: dict, now: datetime) -> Optional[dict]:
@@ -458,15 +458,18 @@ def ready_for_search(doc: dict) -> bool:
     Owner 2026-10-31 ("only have online which have proper text"): either one alone was not enough, since 271 of 537 pages in
     search had only a two-line paragraph (median 355 characters) and 26 had no text; a page goes back into search by itself once
     enrichment fills it (`enrich.THIN_RETRY_DAYS`). Pictures copied from other sites never count (663 on 131 pages came from
-    portals and other agents, 2026-10-29). The area lists keep showing every listable project. A finished project (`is_old`)
-    stays out, even one Google already shows (owner 2026-11-01: "for completed projects we dont need to have SEO"; no new-home
-    buyer is looking for it, and enrichment skips it). Offices and shops left on 2026-11-03 (24 of 174 project pages in search in
+    portals and other agents, 2026-10-29). The area lists keep showing every listable project. ~~A finished project (`is_old`)
+    stays out, even one Google already shows (owner 2026-11-01: "for completed projects we dont need to have SEO")~~ until
+    2026-12-14; now a finished project passes the same rule (owner: "for no index ... rule should be only thin pages, if we have
+    content and correct even for completed, why not show them"): people still search a finished project by name (Aeropolis
+    Phase 2, 113 impressions, fell from 10 to 48 when it left). Its page says it is finished and leads to what is still being
+    built nearby; enrichment still skips it, so one with no text or fact of its own stays out as thin. Offices and shops left on 2026-11-03 (24 of 174 project pages in search in
     Kharadi, Upper Kharadi and Wagholi, shown with flat prices) and came back 2026-11-08 (owner: "commercial we can get them on"):
     their pages now say units and show no flat prices, and they pass the same rule, with text that does not call them homes.
     From 2026-11-08 to 11-19 a page outside our areas new to search also had to be fully enriched (model text and 3 of the 4
     kinds of fact); on 11-19 that held back 262 pages with text and a fact of their own while the site had almost no Google
     traffic, so the owner asked for them in ("even 70% enriched"): one rule for all of Pune."""
-    if is_old(doc) or reads_as_homes(doc):
+    if reads_as_homes(doc):
         return False
     return bool(indexable(doc) and doc.get("page_text") and own_facts(doc))
 
