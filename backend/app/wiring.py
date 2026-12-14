@@ -98,6 +98,10 @@ def wire() -> None:
     # area photos: any agent uploads, the operator (concierge owner) publishes, hides and orders them
     from app.modules.areaphotos import router as area_photo_routes
     area_photo_routes.configure(is_operator=is_operator)
+    # Google Maps photos on project pages: the operator turns a project on, from the pins propertyfacts keeps
+    from app.modules.mapphotos import router as map_photo_routes
+    from app.modules.propertyfacts.pin import kept_places
+    map_photo_routes.configure(is_operator=is_operator, find_places=kept_places)
     # the monthly press agent: owner-only Studio screen, and a Studio alert once a month's drafts are ready
     from app.modules import press
     press.configure_router(is_operator=is_operator)

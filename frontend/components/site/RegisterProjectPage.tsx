@@ -21,6 +21,7 @@ import { DateStatusPill } from './CardStatus'
 import { dateStatus } from '@/lib/site/dateStatus'
 import type { FacetLink } from '@/lib/site/facets'
 import ProjectProfile from '@/components/site/ProjectProfile'
+import GoogleMapsPhotos from '@/components/site/GoogleMapsPhotos'
 import { distinctPhotos } from '@/components/site/ProfilePictures'
 import CostBreakdown from '@/components/site/CostBreakdown'
 import PriceBox from '@/components/site/PriceBox'
@@ -1276,6 +1277,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {/* pictures next: what a buyer looks for before reading (owner 2026-10-20) */}
       <div id="project-photos" className="mt-8 scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview /></div>
+      {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
+      <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
 
       {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
       <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}

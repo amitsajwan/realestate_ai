@@ -313,3 +313,17 @@ class Pins:
                "lat": loc["latitude"], "lon": loc["longitude"], "checked": note, "project": project, "locality": locality}
         await self.col.update_one({"_id": key}, {"$set": doc}, upsert=True)
         return _pin(doc), note
+
+
+async def kept_places(db, q: str, limit: int = 30) -> List[dict]:
+    """The pins found for projects, for the owner's Google photos switch (mapphotos, through wiring.py): one by its registration
+    number, or those whose project or Google place name holds `q`. [{regno, place_id, place, address, project}]."""
+    q = (q or "").strip()
+    if not q:
+        return []
+    words = re.escape(q)
+    flt = {"place_id": {"$ne": None},
+           "$or": [{"_id": q.upper()}, {"project": {"$regex": f"(?i){words}"}}, {"name": {"$regex": f"(?i){words}"}}]}
+    docs = await db.get_collection(COLLECTION).find(flt).limit(limit).to_list(limit)
+    return [{"regno": d["_id"], "place_id": d["place_id"], "place": d.get("name") or "", "address": d.get("address") or "",
+             "project": d.get("project") or ""} for d in docs if d.get("place_id")]
