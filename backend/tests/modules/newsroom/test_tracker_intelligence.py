@@ -200,7 +200,16 @@ async def test_a_model_draft_is_kept_part_by_part_only_where_it_passes_the_check
     assert c["queries"] == ["Pune skywalk hadapsar"] and c["match"]["all"] == [r"\bskywalk", r"\bhadapsar"] and c["status"] is None
 
 
-async def test_adding_a_proposed_tracker_in_studio_saves_it_and_attaches_its_reports():
+class FixedNow(datetime):
+    """The add route reads the real clock; the reports are seeded around NOW (from 14 Dec 2026 the 45-day-old one fell outside
+    the route's 60-day look-back and the test failed on the calendar, not on the code)."""
+    @classmethod
+    def now(cls, tz=None):
+        return NOW if tz else NOW.replace(tzinfo=None)
+
+
+async def test_adding_a_proposed_tracker_in_studio_saves_it_and_attaches_its_reports(monkeypatch):
+    monkeypatch.setattr(owner, "datetime", FixedNow)
     store = Store(FakeDb())
     await seed_topic(store)
     await topic_finder.find_due(store, None, NOW)
