@@ -73,6 +73,22 @@ TRIAL_HERE = {
 }
 
 
+
+def error_text(err: dict) -> str:
+    """'131000 Something went wrong: <Meta's details>' from one entry of a status webhook's errors."""
+    head = f"{err.get('code', '')} {err.get('title') or err.get('message') or ''}".strip()
+    details = str((err.get("error_data") or {}).get("details") or "").strip()
+    return f"{head}: {details}"[:500] if details and details != head else head[:500]
+
+
+def pricing_of(st: dict) -> Optional[dict]:
+    """The status webhook's pricing block, kept small: {billable, category, type, model}; None when Meta sent none."""
+    p = st.get("pricing")
+    if not isinstance(p, dict):
+        return None
+    out = {"billable": p.get("billable"), "category": p.get("category"), "type": p.get("type"), "model": p.get("pricing_model")}
+    return {k: v for k, v in out.items() if v is not None} or None
+
 class WhatsAppService(ChatBrain):
     trial_line = TRIAL_HERE
     channel = "whatsapp"
@@ -101,13 +117,22 @@ class WhatsAppService(ChatBrain):
         return True
 
     async def status_update(self, st: dict) -> None:
-        """Delivery receipts for what we sent (sent / delivered / read / failed)."""
+        """Delivery receipts for what we sent (sent / delivered / read / failed). A failure keeps Meta's own explanation
+        (error_data.details) and is logged: on 14 Dec 2026, 17 alerts failed with "131000 Something went wrong" and nothing said why,
+        because only the code and title were kept. The pricing block says whether Meta bills the message and in which category,
+        so paid messages can be counted per template."""
         mid = str(st.get("id") or "")
-        if mid and await self.messages.find_one({"_id": mid, "direction": "out"}):
+        rec = await self.messages.find_one({"_id": mid, "direction": "out"}) if mid else None
+        if rec:
             err = (st.get("errors") or [{}])[0] if st.get("errors") else None
             changes = {"delivery": str(st.get("status") or "")[:20], "delivery_at": self.now()}
             if err:
-                changes["error"] = self._clean(f"{err.get('code', '')} {err.get('title') or err.get('message') or ''}")
+                changes["error"] = self._clean(error_text(err))
+                log.warning("whatsapp: %s to ...%s failed on delivery: %s", rec.get("template") or rec.get("type"),
+                            str(rec.get("wa_id") or "")[-4:], changes["error"])
+            price = pricing_of(st)
+            if price:
+                changes["pricing"] = price
             await self.messages.update_one({"_id": mid}, {"$set": changes})
 
     @staticmethod

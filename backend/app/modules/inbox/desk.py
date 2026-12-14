@@ -6,7 +6,7 @@ Collections (owned here):
                assigned_at, deadlines {remind, owner, reassign}, taken [ladder steps since the last assignment], claimed_at/_by,
                responded_at/_by/_how, closed_at, backlog, visit {at, project, reminded_at}, steps [the timeline: assigned,
                alerted, claimed, contacted, remind, owner, reassign, passed back, outcome ...], history [earlier clocks of the
-               same lead, for the week's numbers]}
+               same lead, for the week's numbers], wa_cards {person: when their last paid WhatsApp card about this lead went}}
   lead_desk    one per agent (_id = agent id): {available, updated_at, last_assigned_at}: the Available / Away switch and the
                round-robin's order.
 
@@ -52,6 +52,7 @@ CLOCK_INTERVAL_S = 60
 LOOK_BACK = timedelta(days=14)        # a lead older than this is not clocked again (the owner's board still lists it)
 MAX_LEADS = 500
 MAX_STEPS = 60
+CARD_EVERY = timedelta(hours=24)   # one paid WhatsApp card per lead per person a day (the reassign loop of 14 Dec 2026)
 MAX_HISTORY = 10
 VISIT_REMIND_HOUR = 10                # IST, the day before a booked visit
 OUTCOMES = {
@@ -242,6 +243,7 @@ class Desk:
                "agent_id": holder, "first_agent": holder, "assigned_at": start["at"], "deadlines": dl, "taken": [],
                "claimed_at": None, "claimed_by": None, "responded_at": None, "responded_by": None, "responded_how": None,
                "closed_at": None, "backlog": backlog, "history": history, "opened_at": now, "visit": (old or {}).get("visit"),
+               "wa_cards": (old or {}).get("wa_cards") or {},
                "steps": [_step("assigned", start["at"], to=holder, why="nobody called" if start["kind"] == "checkin" else None)]
                + ([_step("backlog", now)] if backlog else [])}
         if old:
@@ -353,7 +355,14 @@ class Desk:
         holder = clock.get("agent_id")
         who, about = self._who(lead), self._about(lead)
         before = {b.get("from") for b in lead.get("passed_back") or []} | {holder}
-        if holder and holder != self.owner:
+        # an agent's own lead (from their site or listing, never passed by the owner) cannot come back: take_back refuses it. Until
+        # 14 Dec 2026 the clock moved it to the owner anyway, the next pass saw the lead still with the agent and gave it back "by
+        # hand", and the ladder started again: one hot lead went round every 31 minutes and the owner got ~50 paid cards a day,
+        # until Meta stopped delivering them (131000). Now it stays with its agent and the owner is told once.
+        own_lead = bool(holder) and holder != self.owner and lead.get("passed_by") != self.owner
+        if own_lead:
+            plan = None
+        elif holder and holder != self.owner:
             plan = "back to you" + (" then the next agent covering the area" if self.cfg.round_robin else "")
         elif self.cfg.move_owner_leads:
             plan = "to the next agent covering the area"
@@ -362,12 +371,17 @@ class Desk:
         names = await self._names([holder])
         if not self.cfg.live:
             await self._record(lead, "reassign", now, why=why, would=f"{who} ({about}), untouched for {waited}: "
-                               + (f"move from {names.get(holder, 'the agent')} {plan}" if plan else "stays with you; you are told again"))
+                               + (f"move from {names.get(holder, 'the agent')} {plan}" if plan
+                                  else f"stays with {names.get(holder, 'the agent')} (their own lead); you are told once" if own_lead
+                                  else "stays with you; you are told again"))
             return
-        to = self.owner
+        to = holder or self.owner   # the lead moves only once take_back has really moved it
         try:
-            if holder and holder != self.owner:
+            if own_lead:
+                pass   # stays with its agent, and is not passed on to another
+            elif holder and holder != self.owner:
                 await self.inbox.take_back(self.owner, lead["_id"], "clock", f"Nobody called in {waited} ({why})")
+                to = self.owner
                 if self.cfg.round_robin:
                     nxt = await self._pick_next(lead, before)
                     if nxt:
@@ -388,7 +402,8 @@ class Desk:
             await self._assign(lead["_id"], clock, to, now, f"reassigned: {why}")
         if self.owner:
             moved = (f"moved from {tnames.get(holder, 'the agent')} to {'you' if to == self.owner else tnames.get(to, 'the next agent')}"
-                     if to != holder else "is still yours")
+                     if to != holder else "is still yours" if to == self.owner
+                     else f"is {tnames.get(holder, 'the agent')}'s own, so it stays with them: ask them to call, or call the buyer yourself")
             text = f"Nobody called {who} ({about}) in {waited}: the lead {moved}. Call them now."
             await self.notify(self.db, self.owner, KINDS["reassign"], text, self._ref(lead, now), now)
             if self.cfg.whatsapp:
@@ -408,10 +423,17 @@ class Desk:
             own = await self.c("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"})
             if own and wa.in_window(own, now):
                 return (await wa._send(own, f"{text} Open Studio: https://avasetu.in/studio/act", now))["status"]
+            # the paid card goes once a day per lead per person; the Studio push went either way
+            told = ((await self.c(CLOCKS).find_one({"_id": lead["_id"]}) or {}).get("wa_cards") or {}).get(to_agent)
+            if isinstance(told, datetime) and now - told < CARD_EVERY:
+                return "already_told"
             card = handover.card(lead, await self.inbox.project_of(lead), hide_phone=to_agent != self.owner)
             params = handover.template_params(card)
             params[3] = text[:160].replace("\n", " ")
-            return (await self.inbox._tell_agent(prof, card, now, params=params))["whatsapp_status"]
+            status = (await self.inbox._tell_agent(prof, card, now, params=params))["whatsapp_status"]
+            if status in ("sent", "dry_run"):
+                await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {f"wa_cards.{to_agent}": now}})
+            return status
         except Exception as e:
             log.warning("lead clock WhatsApp to %s failed: %s", to_agent, type(e).__name__)
             return "failed"

@@ -307,3 +307,45 @@ def test_the_buyers_words_are_their_chat_message_not_our_form_label_or_an_unread
     assert deskmod.buyer_words(lead(last_message="WhatsApp: I am keen to know the layout")) == "I am keen to know the layout"
     assert deskmod.buyer_words(lead(last_message="About 7 Avenue (MahaRERA PR1260002500123)")) is None
     assert deskmod.buyer_words(lead(last_message="WhatsApp: [unsupported]")) is None
+
+
+async def test_an_agents_own_lead_stays_with_them_and_the_owner_is_told_once():
+    # 14 Dec 2026: a hot lead from the agent's own page was "reassigned" to the owner every 31 minutes, given back "by hand" a
+    # minute later, and the owner got two paid WhatsApp cards a round (take_back refuses a lead the owner never passed)
+    db, desk, told, clock = await make(lead(agent_id=AGENT))
+    for m in range(0, 121):
+        clock.at = NOW + timedelta(minutes=m)
+        await desk.sync()
+    assert (await db.get_collection("contacts").find_one({"_id": "L1"}))["agent_id"] == AGENT
+    c = await db.get_collection("lead_clocks").find_one({"_id": "L1"})
+    assert [s for s in c["steps"] if s["step"] == "assigned"] == c["steps"][:1] and c["agent_id"] == AGENT
+    reassigned = [r for r in told.rows if r[1] == "lead_reassigned"]
+    assert len(reassigned) == 1 and reassigned[0][0] == OWNER and "House Deal's own" in reassigned[0][2]
+
+
+class FakeWa:
+    class cfg:
+        phone_number_id = "PID"
+
+    def __init__(self):
+        self.cards = []
+
+    def in_window(self, conv, now):
+        return False
+
+    async def send_template(self, conv, name, lang, params, text, now):
+        self.cards.append((conv["wa_id"], name, params[3]))
+        return {"status": "sent"}
+
+
+async def test_the_owner_gets_one_paid_card_a_day_per_lead_however_many_steps_fall_due():
+    db, desk, told, clock = await make(lead())
+    desk.inbox.whatsapp = wa = FakeWa()
+    desk.cfg = ClockConfig(mode="on", whatsapp=True)
+    for m in range(0, 61):
+        clock.at = NOW + timedelta(minutes=m)
+        await desk.sync()
+    assert [k for a, k in told.kinds() if a == OWNER].count("lead_reassigned") == 1   # the Studio pushes all went
+    assert [(to, name) for to, name, _ in wa.cards] == [("919767971656", "lead_passed_v2")]
+    c = await db.get_collection("lead_clocks").find_one({"_id": "L1"})
+    assert c["wa_cards"] == {OWNER: NOW}

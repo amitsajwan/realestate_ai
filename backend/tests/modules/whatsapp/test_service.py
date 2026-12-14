@@ -240,6 +240,23 @@ async def test_live_mode_marks_read_and_sends_through_the_messages_endpoint():
     assert db.get_collection("whatsapp_messages").docs[-1]["delivery"] == "delivered"
 
 
+async def test_a_failed_delivery_keeps_metas_details_and_a_receipt_keeps_its_pricing(caplog):
+    svc, db, rec, _ = make(cfg(dry_run=False))
+    await say(svc, "Hi")
+    out = [m for m in db.get_collection("whatsapp_messages").docs if m["direction"] == "out"][0]
+    await svc.status_update({"id": out["_id"], "status": "sent", "pricing": {
+        "billable": True, "pricing_model": "PMP", "category": "utility", "type": "regular"}})
+    stored = await db.get_collection("whatsapp_messages").find_one({"_id": out["_id"]})
+    assert stored["pricing"] == {"billable": True, "category": "utility", "type": "regular", "model": "PMP"}
+    with caplog.at_level(logging.WARNING):
+        await svc.status_update({"id": out["_id"], "status": "failed", "errors": [{
+            "code": 131000, "title": "Something went wrong", "error_data": {"details": "Message failed to send because of an unknown error."}}]})
+    stored = await db.get_collection("whatsapp_messages").find_one({"_id": out["_id"]})
+    assert stored["delivery"] == "failed"
+    assert stored["error"] == "131000 Something went wrong: Message failed to send because of an unknown error."
+    assert "unknown error" in caplog.text and BUYER not in caplog.text   # logged, with only the last 4 digits
+
+
 async def test_no_reply_outside_the_24_hour_window():
     svc, db, rec, _ = make(cfg(dry_run=False))
     r = await say(svc, "Hi", ts=NOW - timedelta(hours=25))  # a webhook delivered (or retried) more than a day late

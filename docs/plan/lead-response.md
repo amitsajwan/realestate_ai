@@ -36,7 +36,9 @@ default. **TARGET** = not built.
   reassigned, passed back, outcome.
 - A lead first seen already past its reassign time (the backlog on the first run) is marked `backlog`: it is on the overdue list
   and in the morning summary, and never sets off a burst of alerts.
-- Reassign: a lead the owner passed to an agent comes back to the owner (`InboxService.take_back`). Moving it on to the next
+- Reassign: a lead the owner passed to an agent comes back to the owner (`InboxService.take_back`). An agent's own lead (from
+  their site or listing, never passed by the owner) stays with that agent and the owner is told once (14 Dec 2026: such a lead
+  bounced between owner and agent every 31 minutes and sent the owner ~50 paid WhatsApp cards a day). Moving it on to the next
   available agent covering its area (round robin, oldest last assignment first, verified agents with WhatsApp only) is
   `LEAD_CLOCK_ROUND_ROBIN=true`, **OFF**. A lead the owner holds stays with the owner, who is told again;
   `LEAD_CLOCK_MOVE_OWNER_LEADS=true` passes it on instead, **OFF** (the owner decided on 31 Oct 2026 that leads are not passed by
@@ -59,7 +61,8 @@ Read the shadow steps for 3 days (Studio > Act now, each card's timeline) and tu
   escalation = alarm. The unread count is in the tab title, "(3) Studio". Read every 30 s; nothing from 9 pm to 9 am; hot and reply
   sounds can be muted per device on Act now; escalations cannot.
 - WhatsApp from our number to the agent (hot and warm leads) and to the owner (every escalation): free text inside the person's own
-  24 hours, else the approved `lead_passed_v2` card with the alert in its "asked for" line. TARGET: a dedicated utility template
+  24 hours, else the approved `lead_passed_v2` card with the alert in its "asked for" line, at most once a day per lead per
+  person (`lead_clocks.wa_cards`; the Studio push goes every time). TARGET: a dedicated utility template
   "New hot lead: {project}, {area}, wants {need}. Tap to open: {link}" once Meta approves one.
 - No paid calling service: the automatic call (Exotel/Twilio) was dropped from the spec on 6 Dec 2026.
 
