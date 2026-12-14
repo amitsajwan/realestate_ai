@@ -2,7 +2,9 @@
  * What the visitor is looking at, taken from the page path, so the chat assistant greets them for THAT page and asks the question that
  * fits it (backend app/modules/chat/service.py page_for). The kind of page, and its subject as a slug:
  *   /                                              home
- *   /projects/<slug>, /check/<slug>                project     { project }
+ *   /pune/<place>/<project>[/...]                  project     { project }   (since 4 Dec 2026, lib/site/paths.ts)
+ *   /pune/<place>[/<list>][/<n>-bhk]...            list        { locality, list?, bhk? }   (a list segment: paths.LIST_SEGMENT)
+ *   /projects/<slug>, /check/<slug>                project     { project }   (old addresses, 308 to /pune/...)
  *   /projects/area/<place>[/<list>][/<n>-bhk]...   list        { locality, list?, bhk? }   (list: top | new-launches | ready-to-move)
  *   /2-bhk/<area>, /3-bhk/<area>, /price/<b>/<a>   list        { locality, bhk? }
  *   /localities/<slug>[/<community>]               area        { locality }
@@ -15,6 +17,8 @@
  *   anything else                                  other
  * The server checks every slug against our records; this only reads the URL.
  */
+import { LIST_SEGMENT } from './paths'
+
 export type PageKind = 'home' | 'project' | 'list' | 'area' | 'builder' | 'guide' | 'news' | 'listing' | 'agents' | 'other'
 export type ListKind = 'top' | 'new-launches' | 'ready-to-move'
 
@@ -39,6 +43,13 @@ const SLUG = /^[a-z][a-z-]{1,39}$/
 const PROJECT = /^[a-z0-9][a-z0-9-]{1,119}$/
 const LISTS: readonly string[] = ['top', 'new-launches', 'ready-to-move']
 
+/** A place's list pages, under either address: the place, its list, size and the rest of the list's segments. */
+function listOf(place: string, rest: string[]): ChatContext {
+  const list = rest.find((s) => LISTS.includes(s)) as ListKind | undefined
+  const bhk = rest.map(bhkOf).find((n) => n !== undefined)
+  return { page: 'list', locality: place, ...(list ? { list } : {}), ...(bhk ? { bhk } : {}) }
+}
+
 function bhkOf(seg: string | undefined): number | undefined {
   const m = /^([1-4])-bhk$/.exec(seg || '')
   return m ? Number(m[1]) : undefined
@@ -56,12 +67,13 @@ export function chatContextFromPath(pathname: string | null | undefined): ChatCo
     if (b && id && id !== 'projects' && ID.test(id)) return { page: 'listing', site: 'agent', listing_id: id }
     return { page: 'home', site: 'agent' }
   }
-  if (a === 'projects' && b === 'area' && c && SLUG.test(c)) {
-    const rest = parts.slice(3)
-    const list = rest.find((s) => LISTS.includes(s)) as ListKind | undefined
-    const bhk = rest.map(bhkOf).find((n) => n !== undefined)
-    return { page: 'list', locality: c, ...(list ? { list } : {}), ...(bhk ? { bhk } : {}) }
+  // a place and its projects (4 Dec 2026: the chat read every one of these as "other" and greeted a project page as any page)
+  if (a === 'pune' && b && SLUG.test(b)) {
+    if (!c || LIST_SEGMENT.test(c)) return listOf(b, parts.slice(2))
+    if (PROJECT.test(c)) return { page: 'project', project: c }
+    return { page: 'other' }
   }
+  if (a === 'projects' && b === 'area' && c && SLUG.test(c)) return listOf(c, parts.slice(3))
   // a project page (and its MahaRERA check): the chat answers about that project, and does not ask which area
   if ((a === 'projects' || a === 'check') && parts.length === 2 && b !== 'upcoming' && PROJECT.test(b)) return { page: 'project', project: b }
   if ((a === '2-bhk' || a === '3-bhk') && b && SLUG.test(b)) return { page: 'list', locality: b, bhk: Number(a[0]) }

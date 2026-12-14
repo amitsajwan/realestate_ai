@@ -19,6 +19,22 @@ describe('chatContextFromPath', () => {
     expect(chatContextFromPath('/projects/upcoming/esbee-upper-kharadi')).toEqual({ page: 'other' })
     expect(chatContextFromPath('/projects')).toEqual({ page: 'other' })
   })
+  it('reads the project from its address under its place, and from the project\'s own sub-pages', () => {
+    expect(chatContextFromPath('/pune/kharadi/godrej-ivara-kharadi')).toEqual({ page: 'project', project: 'godrej-ivara-kharadi' })
+    expect(chatContextFromPath('/pune/manjari/vtp-dolce-vita-phase-1-manjari/from-space')).toEqual({ page: 'project', project: 'vtp-dolce-vita-phase-1-manjari' })
+    expect(chatContextFromPath('/pune/kalyani-nagar/nandanvan-kalyani-nagar?src=google')).toEqual({ page: 'project', project: 'nandanvan-kalyani-nagar' })
+  })
+  it('reads the place, the list and the size from a place\'s pages under /pune', () => {
+    expect(chatContextFromPath('/pune/wakad')).toEqual({ page: 'list', locality: 'wakad' })
+    expect(chatContextFromPath('/pune/kothrud/top')).toEqual({ page: 'list', locality: 'kothrud', list: 'top' })
+    expect(chatContextFromPath('/pune/wagholi/ready-to-move')).toEqual({ page: 'list', locality: 'wagholi', list: 'ready-to-move' })
+    expect(chatContextFromPath('/pune/ravet/2-bhk')).toEqual({ page: 'list', locality: 'ravet', bhk: 2 })
+    expect(chatContextFromPath('/pune/viman-nagar/new-launches/3-bhk')).toEqual({ page: 'list', locality: 'viman-nagar', list: 'new-launches', bhk: 3 })
+    expect(chatContextFromPath('/pune/wagholi/possession-2027')).toEqual({ page: 'list', locality: 'wagholi' })
+    expect(chatContextFromPath('/pune/kharadi/schools')).toEqual({ page: 'list', locality: 'kharadi' })
+    expect(chatContextFromPath('/pune')).toEqual({ page: 'other' })
+    expect(chatContextFromPath('/pune/KHARADI/x')).toEqual({ page: 'other' })
+  })
   it('reads the area, the list and the size from area list pages', () => {
     expect(chatContextFromPath('/projects/area/kharadi')).toEqual({ page: 'list', locality: 'kharadi' })
     expect(chatContextFromPath('/projects/area/kharadi/top')).toEqual({ page: 'list', locality: 'kharadi', list: 'top' })

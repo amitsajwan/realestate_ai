@@ -422,8 +422,12 @@ class InboxService:
         if rec["status"] not in ("sent", "dry_run"):
             raise InboxError(f"Not sent: {rec.get('error') or rec['status']}", 502)
         msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "text": text, "ts": now, "status": rec["status"]}]
-        await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": {
-            "messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead_id, "template_sent_at": now, "updated_at": now}})
+        changes = {"messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead_id, "template_sent_at": now, "updated_at": now}
+        if project and project.get("slug"):
+            # the reply to this message is about the project it names (7 Dec 2026: a Baner enquiry's "what is the project name?" got
+            # Godrej Upper Kharadi, from a post the same number had tapped weeks before)
+            changes["context"] = project_context(project)
+        await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": changes})
         if lead.get("stage", "new") == "new":
             # who moved it (5 Dec 2026): "auto" for the automatic follow-up, so "Contacted" is never read as a person having called
             await self.c("contacts").update_one({"_id": lead_id, "agent_id": agent_id, "stage": "new"}, {"$set": {
@@ -964,6 +968,14 @@ def _first_name(lead: dict) -> str:
     raw = (lead.get("name") or "").strip()
     name = None if raw.lower() in PLACEHOLDER_NAMES else greeting_name(raw)   # "A" or an emoji is no name: "Namaste Sir ji"
     return name[:40] if name else "Sir"
+
+
+def project_context(project: dict) -> dict:
+    """The WhatsApp chat's subject after our message about a project page (areastats.pages.chat_brief): the same shape the project
+    page's own WhatsApp button gives (whatsapp/brain.page_ask), so the bot answers from that project's page."""
+    slug = project["slug"]
+    return {"kind": "register", "ref": None, "slug": slug, "title": project.get("name") or slug, "locality": project.get("area"),
+            "came_from": f"asked about the project page {project.get('url') or slug} on our website"}
 
 
 def project_params(lead: dict, project: dict) -> List[str]:

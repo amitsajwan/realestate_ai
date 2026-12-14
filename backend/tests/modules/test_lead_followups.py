@@ -134,6 +134,18 @@ async def test_a_project_page_enquiry_gets_the_project_and_what_they_asked_for_n
     assert conv["messages"][-1]["text"] == text
 
 
+async def test_after_the_project_message_the_chat_is_about_that_project_not_a_post_tapped_weeks_before():
+    db = await setup(subhash())
+    await db.get_collection("whatsapp_conversations").insert_one({
+        "_id": "P:919730369091", "wa_id": "919730369091", "phone_number_id": "P", "agent_id": "A", "opted_out": False, "messages": [],
+        "last_inbound_at": NOW - timedelta(days=20), "context": {"kind": "calendar", "ref": "c1", "slug": "upper-kharadi-godrej-en-20261024",
+                                                                  "title": "Godrej Upper Kharadi project", "came_from": "a post"}})
+    assert await followups.auto_followups(db, await project_inbox(db, Templates()), "A", NOW) == 1
+    conv = await db.get_collection("whatsapp_conversations").find_one({"_id": "P:919730369091"})
+    assert conv["context"]["kind"] == "register" and conv["context"]["slug"] == "96-arrcade-kharadi"
+    assert conv["context"]["title"] == "96 Arrcade" and conv["context"]["locality"] == "Kharadi"
+
+
 async def test_until_meta_approves_the_project_template_the_old_one_goes_with_the_area():
     db = await setup(subhash())
     wa = Templates(refuse=("project_enquiry_v2", "project_enquiry_v1", "enquiry_followup_v2"))
