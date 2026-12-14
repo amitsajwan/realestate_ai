@@ -48,3 +48,31 @@ def load() -> ClockConfig:
         round_robin=_on("LEAD_CLOCK_ROUND_ROBIN"),
         whatsapp=(os.environ.get("LEAD_CLOCK_WHATSAPP") or "true").strip().lower() not in ("0", "false", "no", "off"),
     )
+
+
+# ---- area partner invitations (inbox/partners.py) ----------------------------------------------------------------------
+#   PARTNER_OUTREACH         off (default) | on. on: invitations and buyer messages go to the agents in Studio > Agents > Partners,
+#                            from our WhatsApp number (WHATSAPP_DRY_RUN still holds them back outside production). Off still shows
+#                            the owner what would go.
+#   PARTNER_INVITES_PER_DAY  new agents invited a day, default 15 (our number's quality rating is the buyers' too)
+#   PARTNER_TAKEN_AREAS      areas that have their partner agent already, comma separated; default Kharadi (owner, 14 Dec 2026)
+@dataclass(frozen=True)
+class PartnerConfig:
+    mode: str = "off"
+    invites_per_day: int = 15
+    taken: tuple = ("Kharadi",)
+
+    @property
+    def live(self) -> bool:
+        return self.mode == "on"
+
+
+def load_partners() -> PartnerConfig:
+    mode = (os.environ.get("PARTNER_OUTREACH") or "off").strip().lower()
+    try:
+        per_day = max(0, min(100, int(os.environ.get("PARTNER_INVITES_PER_DAY") or 15)))
+    except ValueError:
+        per_day = 15
+    raw = os.environ.get("PARTNER_TAKEN_AREAS")
+    taken = tuple(a.strip() for a in (raw if raw is not None else "Kharadi").split(",") if a.strip())
+    return PartnerConfig(mode="on" if mode in ("on", "true", "1", "yes") else "off", invites_per_day=per_day, taken=taken)

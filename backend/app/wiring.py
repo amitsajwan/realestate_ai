@@ -43,6 +43,8 @@ def wire() -> None:
     whatsapp_adapters.configure(brief_facts=buyer_mind_facts)
     # an agent's Boost / Keep / Remove tap on the post results is answered by the module that asked it
     whatsapp_adapters.configure_buttons(answer=run_news.answered)
+    # an agent we invited to be an area partner is answered by the Inbox, which sent the invitation (inbox/partners.py)
+    whatsapp_adapters.configure_partners(answer=_answer_partner)
     # the quality route: the operator may review any agent's listing cards; calendar and news items are found by their owners
     quality_routes.configure(is_operator=is_operator,
                              resolvers={"calendar": calendar_quality.review_target, "news": news_quality.review_target})
@@ -492,3 +494,8 @@ async def _brief_lead(db, agent_id: str, lead_id: str, since):
     """The buyer mind's background run for one lead (inbox.followups step 5): off|fresh|thought."""
     from app.modules.buyermind import build
     return await build(db).think_if_due(agent_id, lead_id, since)
+
+
+async def _answer_partner(db, wa_id: str, text: str, name: str):
+    from app.modules.inbox import followups, partners
+    return await partners.Partners(db, owner=followups._owner()).answer(wa_id, text, name)

@@ -13,6 +13,8 @@ Rules
   - After a person replies from the Studio inbox (human_until), the bot stays quiet in that chat and the person is told of each message.
   - Another business's auto-reply bot (the same text again and again, or a burst of messages) gets no more replies for a day, so two bots
     never talk to each other (2026-10-18: 84 messages in 6 minutes); the owner is told once.
+  - An agent we invited to be an area partner (inbox/partners.py, through adapters.partner_answer) is answered there: Join,
+    Thinking, Not interested and the rest; never a lead.
   - STOP / UNSUBSCRIBE: opted out, one confirmation, then silence until START.
   - Replies only inside 24 hours of the buyer's last message; otherwise refused and logged. Outside it a person can only start a chat
     from Studio with an approved template (send_template; InboxService.start, 2026-10-21).
@@ -228,6 +230,15 @@ class WhatsAppService(ChatBrain):
             return await self._finish(conv, mid, None, "opted_out", now, text, mtype)
 
         await self._mark_read(pid, mid)
+        # an agent we invited to be an area partner (inbox/partners.py): their taps and words are answered there, never a buyer lead
+        partner = await adapters.partner_answer(self.db, wa_id, text, conv.get("name") or "")
+        if partner is not None:
+            conv["role"] = "agent"
+            if partner.get("name"):
+                conv["name"] = partner["name"][:60]
+            if partner.get("reply") and partner.get("buttons"):
+                conv["_buttons"] = partner["buttons"]
+            return await self._finish(conv, mid, partner.get("reply"), "partner", now, text, mtype)
         if text and TRIAL_RX.match(text) and adapters.trial_claims_on():
             conv["trial_claimed_at"] = now   # an agent, not a buyer: no lead, no buyer notice
             reply, status = await adapters.claim_trial(self.db, "+" + wa_id, lang, now)
