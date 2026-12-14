@@ -27,12 +27,14 @@ MAX_TEXT = 90
 
 # kind -> (the row's main button, what the owner does)
 ACTIONS = {"floor_plans": "Send", "price_sheet": "Send", "brochure": "Send", "visit": "Book", "callback": "Call", "reply": "Reply",
-           "report": "Call"}
+           "report": "Call", "new_lead": "Call"}
 LABELS = {"floor_plans": "Floor plans", "price_sheet": "Price sheet", "brochure": "Brochure", "visit": "Site visit",
-          "callback": "Call back", "reply": "A reply", "report": "Agent hasn't reported"}
+          "callback": "Call back", "reply": "A reply", "report": "Agent hasn't reported", "new_lead": "New enquiry"}
 REPORT_AFTER = timedelta(hours=24)   # a passed lead with no word from the agent this long after the pass comes back to Act now
 REPORT_SINCE = timedelta(days=7)     # passes older than this are not chased (the agent report began 5 Dec 2026)
 _FORM = {"Floor plans": "floor_plans", "A site visit": "visit", "A call back": "callback"}
+NEW_LEAD_FOR = timedelta(days=7)     # a form or website-chat lead nobody reached is on Act now this long (older: the morning lists')
+_ASKED_TO_BE_CALLED = ("form", "chat")
 _SEND = ("floor_plans", "price_sheet", "brochure")
 
 
@@ -137,6 +139,13 @@ def open_request(lead: dict, convs: List[dict], waits: Iterable[dict], done_at: 
     ask = handover.ask_of(lead.get("message"))
     if ask["want"] in _FORM and isinstance(lead.get("created_at"), datetime):
         found.append({"kind": _FORM[ask["want"]], "what": " ".join(x for x in (ask["want"], f"· {ask['topic']}" if ask["topic"] else "") if x)[:MAX_TEXT],
+                      "at": lead["created_at"], "broken": False})
+    elif (now and lead.get("channel") in _ASKED_TO_BE_CALLED and not lead.get("passed_by") and isinstance(lead.get("created_at"), datetime)
+          and now - lead["created_at"] <= NEW_LEAD_FOR):
+        # they left their number on a form or in the website chat: that asks to be called, even with no button pressed (14 Dec 2026:
+        # Shrenik's Viman Nagar enquiry got only our automatic WhatsApp and was on no tab that asked anyone to act). A lead passed to an
+        # agent is theirs to call, and comes back as "report" when they do not say.
+        found.append({"kind": "new_lead", "what": " ".join(x for x in ("Enquiry", f"· {ask['topic']}" if ask["topic"] else "") if x)[:MAX_TEXT],
                       "at": lead["created_at"], "broken": False})
     if lead.get("checkin_answer") == "not_reached" and isinstance(lead.get("checkin_answered_at"), datetime):
         found.append({"kind": "callback", "what": "Told our check-in nobody called", "at": lead["checkin_answered_at"], "broken": True})

@@ -531,3 +531,21 @@ async def test_a_lead_passed_a_day_ago_without_word_from_the_agent_comes_back_to
     r = rows["quiet"]["request"]
     assert (r["kind"], r["label"], r["action"], r["at"]) == ("report", "Agent hasn't reported", "Call", NOW - timedelta(hours=6))
     assert all(rows[i]["request"] is None for i in ("fresh", "told", "logged", "old"))
+
+
+async def test_a_form_lead_nobody_has_reached_is_on_act_now_until_a_call_gets_through():
+    # Shrenik (14 Dec 2026): a Viman Nagar enquiry from the general form got only our automatic WhatsApp and was on no tab that
+    # asked anyone to act
+    general = dict(message="About a home in Pune (from the enquiry page)", calls=[], stage="contacted", ago=timedelta(hours=6),
+                   first_touch={"enquiry_page": "/enquire", "landing": "/pune/viman-nagar"})
+    _, board, _ = await setup(lead("shrenik", **general),
+                              lead("tried", phone="+919876500002", **{**general, "calls": [{"ts": NOW - timedelta(hours=2), "outcome": "no_answer"}]}),
+                              lead("reached", phone="+919876500003", **{**general, "calls": [{"ts": NOW - timedelta(hours=2), "outcome": "answered"}]}),
+                              lead("week_old", phone="+919876500004", **{**general, "ago": timedelta(days=8)}),
+                              lead("passed", phone="+919876500005", passed_by=OWNER, passed_to=HD, passed_at=NOW - timedelta(hours=5),
+                                   **{**general, "agent_id": HD}))
+    rows, _ = await owner_rows(board)
+    r = rows["shrenik"]["request"]
+    assert (r["kind"], r["label"], r["action"], r["at"]) == ("new_lead", "New enquiry", "Call", NOW - timedelta(hours=6))
+    assert rows["shrenik"]["stage"] == "act" and rows["tried"]["stage"] == "act"   # a call nobody picked up is only a try
+    assert all(rows[i]["request"] is None for i in ("reached", "week_old", "passed"))

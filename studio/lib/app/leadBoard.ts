@@ -108,7 +108,7 @@ export interface BoardCard {
 }
 
 export type LeadStage = 'act' | 'contact' | 'agent' | 'open' | 'closed'
-export type RequestKind = 'floor_plans' | 'price_sheet' | 'brochure' | 'visit' | 'callback' | 'reply' | 'report'
+export type RequestKind = 'floor_plans' | 'price_sheet' | 'brochure' | 'visit' | 'callback' | 'reply' | 'report' | 'new_lead'
 
 export interface OwnerRequest {
   kind: RequestKind
