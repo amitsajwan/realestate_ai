@@ -5,7 +5,11 @@
 - "Wrong number" and "not interested": we apologise or thank them, stop (no more messages from the bot or our templates, as with
   STOP) and mark the chat and its lead as not a lead. "I Think This Is A Wrong Number Sorry" had been saved as the buyer's area.
 
-Only short messages count, and never one that also says what home they want ("not interested in Wagholi, show Kharadi")."""
+Only short messages count, and never one that also says what home they want ("not interested in Wagholi, show Kharadi").
+
+- Another business selling to us (14 Dec 2026: "Vera's AI receptionist ... Start the trial at Rs 589 today; AutoPay cancellable
+  anytime", with links, became a lead and got the week's check-in): `promotion` reads a pitch by its selling words, at any length,
+  even when it names BHK and budget (Vera's did, describing its own product)."""
 import re
 from typing import Optional
 
@@ -29,6 +33,20 @@ NOT_INTERESTED = re.compile(r"\bnot\s+interest(?:ed)?\b|\bno\s+interest\b|\b(?:i
                             r"\bdo\s*n[o']?t\s+(?:message|msg|disturb|call|contact|send)\b|\bstop\s+(?:messaging|sending|calling)\b|"
                             r"\balready\s+(?:bought|purchased|booked)\b|\bnot\s+looking\s+(?:for|to)\s+(?:a\s+)?(?:home|flat|house|buy)|"
                             r"नहीं\s+चाहिए|रुचि\s+नहीं|इंटरेस्ट\s+नहीं|नको\s+आहे|इंटरेस्ट\s+नाही", re.I)
+
+# a pitch to a business: each pattern is one kind of selling word; PROMO_MIN of them, or PROMO_WITH_LINK with a link, is a pitch
+PROMO_SIGNS = [re.compile(p, re.I) for p in (
+    r"\b(?:free\s+trial|start\s+(?:the|your|a)\s+(?:free\s+)?trial|trial\s+(?:at|for|@)\s*(?:rs|₹|inr)|trial\s+pack)\b",
+    r"\bauto\s*-?pay\b|\bcancel(?:lable|\s+it)?\s+any\s*time\b|\bno\s+(?:hidden|setup)\s+(?:charges?|fees?|cost)\b|\b(?:per|/|a)\s*month\b|\bsubscri(?:be|ption)\b",
+    r"\b(?:your|ur)\s+(?:business|team|brand|shop|store|company|agency|google\s+(?:profile|business|listing)|free\s+website|website\s+is\s+ready)\b",
+    r"\b(?:ai|virtual|digital)\s+(?:receptionist|assistant|agent|employee)\b|\bchat\s*bot\b|\bwhatsapp\s+(?:automation|marketing|api\s+(?:service|provider))\b",
+    r"\b(?:more|get|generate|quality|genuine|verified)\s+(?:property\s+)?leads\b|\blead\s+generation\b|\bturns?\s+chats?\s+into\s+leads\b",
+    r"\b(?:digital|social\s+media|instagram|facebook)\s+marketing\b|\bseo\s+(?:services?|agency|package)\b|\b(?:nearby|google|meta|facebook)\s+ads\b|\bads?\s+(?:campaign|that\s+bring)\b",
+    r"\b(?:we|i)\s+(?:offer|provide)\s+(?:services?|solutions?|software)\b|\bour\s+(?:services|software|platform|packages?|plans?\s+start)\b|\b(?:book|get)\s+(?:a\s+)?(?:free\s+)?demo\b",
+    r"\b(?:limited|special|festive)\s+(?:time\s+)?offer\b|\b(?:starting|only)\s+(?:at|from|@)\s*(?:rs\.?|₹|inr)\s*\d|\b24\s*x\s*7\b",
+)]
+LINK = re.compile(r"https?://|\bwww\.", re.I)
+PROMO_MIN, PROMO_WITH_LINK = 3, 2
 
 CALL_US = {
     "en": "You can call or WhatsApp the {brand} team on {number}. Our team will also call you on this number.",
@@ -79,6 +97,14 @@ def not_a_lead(text: str, states_requirement: bool = False) -> Optional[str]:
     if NOT_INTERESTED.search(t):
         return "not_interested"
     return None
+
+
+def promotion(text: str) -> bool:
+    """Another business selling to us: PROMO_MIN kinds of selling words, or PROMO_WITH_LINK with a link. A buyer saying what they
+    want ("2 BHK in Wagholi under 60 L, send brochure") has none."""
+    t = text or ""
+    signs = sum(1 for rx in PROMO_SIGNS if rx.search(t))
+    return signs >= PROMO_MIN or (signs >= PROMO_WITH_LINK and bool(LINK.search(t)))
 
 
 def pretty(number: Optional[str]) -> str:

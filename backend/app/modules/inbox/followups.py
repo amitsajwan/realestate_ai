@@ -211,7 +211,7 @@ async def checkins(db, inbox, owner: str, now: datetime) -> int:
         "$or": [{"agent_id": owner}, {"passed_by": owner}], "stage": {"$nin": ["won", "lost"]},
         "created_at": {"$gte": now - CHECKIN_UNTIL, "$lte": now - CHECKIN_AFTER}, "checkin_at": {"$exists": False}}).to_list(MAX_LEADS)
     leads = [c for c in leads if c.get("consent") and not (c["consent"] or {}).get("withdrawn_at")
-             and not (c.get("whatsapp") or {}).get("opted_out") and contactmod.wa_digits(c.get("phone"))]
+             and not (c.get("whatsapp") or {}).get("opted_out") and not c.get("not_a_lead") and contactmod.wa_digits(c.get("phone"))]
     sent = 0
     for c in sorted(leads, key=lambda c: c["created_at"])[:CHECKINS_PER_CYCLE]:
         await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"checkin_at": now}})

@@ -237,7 +237,9 @@ async def test_the_week_check_in_goes_once_to_the_owner_s_week_old_leads_and_tho
                      lead("old", phone="+919000000003", ago=timedelta(days=40)),
                      lead("won", phone="+919000000004", ago=timedelta(days=8), stage="won"),
                      lead("others", phone="+919000000005", ago=timedelta(days=8), agent_id="C"),
-                     lead("withdrew", phone="+919000000006", ago=timedelta(days=8), consent={"given_at": NOW, "withdrawn_at": NOW}))
+                     lead("withdrew", phone="+919000000006", ago=timedelta(days=8), consent={"given_at": NOW, "withdrawn_at": NOW}),
+                     # a sales pitch the bot blocked (14 Dec 2026: Vera's got "Namaste WhatsApp ji ... Did anyone reach you?")
+                     lead("pitch", phone="+919000000007", ago=timedelta(days=8), not_a_lead={"reason": "promotion", "at": NOW}))
     wa = FakeWhatsApp()
     inbox = InboxService(db, wa, now=lambda: NOW)
     assert await followups.checkins(db, inbox, "A", NOW) == 2

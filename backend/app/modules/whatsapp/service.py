@@ -249,6 +249,8 @@ class WhatsAppService(ChatBrain):
             reply = await adapters.button_answer(self.db, asked, self._text_of(msg).strip(), wa_id, now)
             if reply:
                 return await self._finish(conv, mid, reply, "button_answer", now, text, mtype)
+        if text and intents.promotion(text):   # another business selling to us: no reply, never a lead, nothing more from us (intents.py)
+            return await self._block(conv, mid, "promotion", f"sent a sales pitch (\"{text[:80]}\")", now, text, mtype)
         if conv.get("human_until") and conv["human_until"] > now:   # a person on our side answered here (Studio inbox): the bot stays quiet
             to = conv.get("agent_id") or self.cfg.owner_agent_id
             if to:
@@ -261,12 +263,7 @@ class WhatsAppService(ChatBrain):
             return await self._finish(conv, mid, None, "auto_sender", now, text, mtype)
         if self._auto_sender(conv, text, now):
             conv["auto_sender"], conv["auto_until"] = True, now + AUTO_QUIET
-            if self.cfg.owner_agent_id:
-                await adapters.notify(self.db, self.cfg.owner_agent_id, "whatsapp_auto_sender",
-                                      f"{conv.get('name') or mask(wa_id)} looks like an auto-reply bot (\"{(text or '')[:80]}\"): the bot stopped replying in this chat",
-                                      {"conversation_id": cid, "screen": "/studio/inbox"}, now)
-            log.warning("whatsapp: %s looks like an auto-reply bot; quiet from now on", mask(wa_id))
-            return await self._finish(conv, mid, None, "auto_sender", now, text, mtype)
+            return await self._block(conv, mid, "auto_reply_bot", f"looks like an auto-reply bot (\"{(text or '')[:80]}\")", now, text, mtype)
         ending = intents.not_a_lead(text, adapters.states_requirement(text)) if text else None
         if ending:   # "wrong number", "not interested": sorry or thanks, then silence (as STOP), and not a lead (intents.py)
             conv["opted_out"], conv["opted_out_at"] = True, now
@@ -319,6 +316,22 @@ class WhatsAppService(ChatBrain):
         if len(norm(text)) >= AUTO_MIN_CHARS and sum(1 for m in said if norm(m.get("text")) == norm(text)) + 1 >= AUTO_SAME:
             return True
         return sum(1 for m in said if m["ts"] > now - BURST_SPAN) + 1 >= AUTO_BURST
+
+    async def _block(self, conv: dict, mid: str, reason: str, what: str, now: datetime, text: str, mtype: str) -> dict:
+        """Not a buyer (a sales pitch, another business's bot): no reply, and from now on nothing from us either, templates and check-ins
+        included (as STOP), and its lead marked not a lead. The owner is told once, quietly; a person can still answer from Studio, and
+        START undoes it."""
+        first = not conv.get("not_a_lead")
+        conv["opted_out"], conv["opted_out_at"] = True, now
+        conv["not_a_lead"] = {"reason": reason, "at": now}
+        conv["data"]["needs_human"] = False
+        await adapters.mark_not_a_lead(self.db, conv.get("lead_id"), reason, now)
+        if first and self.cfg.owner_agent_id:
+            await adapters.notify(self.db, self.cfg.owner_agent_id, "whatsapp_auto_sender",
+                                  f"{conv.get('name') or mask(conv['wa_id'])} {what}: blocked, and not a lead",
+                                  {"conversation_id": conv["_id"], "screen": "/studio/inbox"}, now)
+        log.warning("whatsapp: %s blocked (%s)", mask(conv["wa_id"]), reason)
+        return await self._finish(conv, mid, None, reason, now, text, mtype)
 
     async def _agent_chat(self, conv: dict, mid: str, agent: dict, text: str, lang: str, now: datetime, mtype: str) -> dict:
         """An agent wrote (an account or a sign-up code on this number): never a buyer lead or the buyer greeting. The owner is told

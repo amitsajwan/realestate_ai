@@ -172,6 +172,11 @@ After a review of every WhatsApp chat from 28 Nov to 5 Dec, a message goes throu
 
 1. STOP / START, then **wrong number** or **not interested** (`whatsapp/intents.py`): an apology or thanks, silence after it as with STOP
    (templates too), and the chat and its lead marked `not_a_lead`. A message that also says what home they want is a requirement instead.
+   **A sales pitch** from another business (`intents.promotion`: three kinds of selling words, or two with a link: "free trial",
+   "AutoPay", "your business", "AI receptionist", "more leads", "digital marketing", ...) and **another business's auto-reply bot**
+   (the same text again and again, or a burst): no reply, the chat silent as after STOP (templates and the week's check-in too), its
+   lead marked `not_a_lead` (`promotion` / `auto_reply_bot`), and the owner told once, quietly. START undoes it (14 Dec 2026: Vera's
+   "AI receptionist" pitch was a lead and got the check-in).
 2. **Our number** ("Contact number?"): the public number (`WHATSAPP_PUBLIC_NUMBER`), and the lead gets a call-them follow-up.
 3. The project page's WhatsApp message (`whatsapp/sales.py`, 14 Dec 2026): the page's name and area fill the chat, and the first reply
    is the project itself (prices by size, the MahaRERA possession date, the brochure or our sheet as a document, the map pin, the
