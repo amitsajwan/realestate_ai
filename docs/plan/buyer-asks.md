@@ -32,13 +32,24 @@ Nothing says "shortly". A buyer who asks for a call or a visit picks a time from
    reader above already understands. The website chat shows the same choices as quick replies.
 3. **An appointment** on the chat and the lead: `{kind: callback | visit, start, end, project, said, status: booked | due | done |
    missed | moved}`. The lead's follow-up is due at `start`, so Act now shows it when it is time, not when it was asked.
-4. **At the time** (a loop in `inbox`, every 5 minutes): 10 minutes before `start`, one WhatsApp to the person who will call (the
-   agent the lead is with, else the owner) with the buyer's name, number and what they asked. Once per appointment, never repeated.
-5. **After the time**: an hour past `end` with no call logged on the lead -> the buyer gets "Sorry, we could not reach you at 4-6 pm.
-   Pick another time" with the list (inside the 24-hour window; outside it, the template `callback_missed_v1`), and the owner one alert.
-6. **A visit** also gets: the project's address and its location pin (WhatsApp location message, from the map pin we keep) on booking;
-   a reminder at 9 am on the day (template `visit_reminder_v1` outside the window); the next day "How was the visit?" with buttons.
-7. **Owed things** get a due time said in the reply ("by 1 pm today", "by 11 am tomorrow" after hours), the same due time on the lead.
+4. **At the time** (`inbox/appointments.py`, in the lead follow-ups loop every 5 minutes; what was done per booking is kept in
+   `lead_appointments`): 10 minutes before a booked call, the person the lead is with (passed_to, else its agent, else the owner)
+   gets a Studio alert that rings (`callback_due`) and one WhatsApp, and the lead is due at the start. Once per booking.
+5. **After the time**: 30 minutes past the end with no call that connected and nothing a person wrote in the chat, the buyer gets
+   "Sorry, we didn't call you ... When should we call you?" (or "We tried calling you ... couldn't get through" when a call was
+   logged that did not connect) with the next two times as buttons; a tap books the new time. The owner and the person get
+   `callback_missed`. Outside the 24-hour window the buyer gets nothing (template pending) and the alert says to call.
+6. **A visit**: the map pin with the booking; on the day (2 hours before, not before 8:30 am) the buyer gets the time, the pin and
+   Confirmed / Change time, and the person gets `visit_today`; 2 hours after the visit (in the evening: the next morning) "How was
+   your visit?" with Liked it / Not for me / Couldn't go. Liked it books the call about price and booking; Couldn't go and Change
+   time offer new days; Not for me asks what did not fit (whatsapp/appointments.py).
+7. **Owed things** get a due time said in the reply ("by 5:30 pm today", "by noon tomorrow" after hours). Each pass, a promised
+   price sheet, plan or brochure the project's page has since got is sent to the buyer by itself (`deliver_owed`); else the person
+   is reminded 30 minutes before the due time (`promise_due`) and the owner told 30 minutes after it (`promise_late`).
+8. **The website chat** (`chat/booking.py`): once a visitor who asked for a visit or a call has left their number, the next two
+   visit days or call windows are offered as quick replies (a call time they already wrote is booked at once); the booked time goes
+   on the lead (`tracking.due.book_time`), where steps 4-6 pick it up (the person is told to call: a website lead has no WhatsApp
+   chat with us).
 
 Templates to submit to Meta (UTILITY): `callback_missed_v1`, `visit_reminder_v1`, `visit_feedback_v1`. Until approved, these steps
 happen only inside the 24-hour window, and the owner's alert still goes.
@@ -50,6 +61,7 @@ happen only inside the 24-hour window, and the owner's alert still goes.
    Kharadi" for a Baner enquiry).
 2. **WhatsApp LIVE (14 Dec)**: the project card as the first reply, size and budget with the fit, the visit offered with day buttons,
    call backs and visits booked as real windows (`callback_at`, `visit_request.start`), the map pin, owed things with a time
-   (whatsapp/sales.py, callback_flow.py, visit_flow.py, materials.owed_by). **TARGET**: the same on the website chat; the reminder
-   to the person who calls at the booked time and the missed-call step (inbox loop).
-3. **TARGET**: visits with location pin, day-of reminder and feedback; owed things with a real due time; the three templates.
+   (whatsapp/sales.py, callback_flow.py, visit_flow.py, materials.owed_by).
+3. **BUILT (14 Dec)**: steps 4-8 above: reminders at the booked time, the missed-call step, the visit day and feedback, owed things
+   sent by themselves or chased, and the website chat booking times. **TARGET**: the three templates (`callback_missed_v1`,
+   `visit_reminder_v1`, `visit_feedback_v1`), so a buyer outside the 24 hours is told too.

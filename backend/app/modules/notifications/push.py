@@ -53,6 +53,15 @@ TITLES = {
     "buyer_waiting_escalated": "A buyer has waited over 2 hours",
     "buyers_waiting_daily": "Buyers waiting for a person",
     "callback_unassigned": "A call back is yours to make",           # inbox.followups.auto_callbacks
+    "whatsapp_visit": "A buyer booked a site visit",                 # whatsapp/service._tasks: booked in the chat
+    "whatsapp_callback": "A buyer booked a call back",
+    "chat_visit": "A buyer booked a site visit",                     # chat/service._booking: the website chat
+    "chat_callback": "A buyer booked a call back",
+    "callback_due": "Call now: a buyer booked this time",            # inbox/appointments.py
+    "callback_missed": "A booked call was missed",
+    "visit_today": "Site visit today",
+    "promise_due": "Send what we promised a buyer",
+    "promise_late": "A promise to a buyer is late",
     "post_boost_request": "An agent asked to boost their posts",   # propertyfacts.run_news.answered
     "post_remove_request": "An agent asked to take posts down",
     "agent_site_enquiry": "Enquiry on an agent's site",
@@ -102,7 +111,7 @@ def open_url(ref: Optional[dict]) -> str:
 
 # the loud ones: they stay on the lock screen until tapped and vibrate longer (studio/public/studio/sw.js)
 URGENT = frozenset({"hot_lead", "lead_remind", "lead_overdue", "lead_reassigned", "buyer_waiting_escalated", "lead_checkin_not_reached",
-                    "callback_unassigned", "system_alert"})
+                    "callback_unassigned", "callback_due", "callback_missed", "promise_late", "system_alert"})
 
 
 def message(kind: str, summary: str, ref: Optional[dict]) -> dict:

@@ -2,6 +2,7 @@
 place outside a person's own edit that moves a lead's due time, so the contacts collection keeps one writer (ARCHITECTURE §4)."""
 import logging
 from datetime import datetime
+from typing import Optional
 
 log = logging.getLogger(__name__)
 
@@ -67,3 +68,24 @@ async def credit_asks(db, lead_id: str, slugs: list) -> int:
     await db.get_collection("contacts").update_one({"_id": lead_id}, {"$set": {"asked_projects": (had + new)[-20:]},
                                                                      "$inc": {"score_base": points}})
     return points
+
+
+async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime, said: str, project: Optional[str], now: datetime,
+                    by: str = "website_chat") -> bool:
+    """A call back ('call') or site visit ('visit') the buyer booked at a time, kept where the reminders read it (inbox/appointments.py):
+    callback_at/callback_end, or visit_request {when, project, start, end}; due at its start. -> False when the lead is gone or closed."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": lead_id})
+    if not doc or doc.get("stage") in ("won", "lost"):
+        return False
+    if kind == "visit":
+        changes = {"visit_request": {"when": said[:120], "project": project, "asked_at": now, "start": start, "end": end}}
+        note = f"Website chat: booked a site visit{' of ' + project if project else ''}, {said}"
+    else:
+        changes = {"callback": True, "callback_time": said[:100], "callback_at": start, "callback_end": end}
+        note = f"Website chat: booked a call back {said}"
+    changes["last_activity_at"] = now
+    if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > start:
+        changes["follow_up_due_at"] = start
+    await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": by}}})
+    return True

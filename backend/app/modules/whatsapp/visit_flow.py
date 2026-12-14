@@ -117,15 +117,8 @@ def _book(conv: dict, w: Optional[W.Window], lang: str, now: datetime, channel: 
 
 
 def slots(now: datetime, n: int = 2) -> List[W.Window]:
-    """The visit times the buttons offer: the first slot of the next days, a weekend day first (most buyers visit on Saturday or
-    Sunday), in time order."""
-    by_day = {}
-    for w in W.offers("visit", now, 12):
-        by_day.setdefault((w.start + W.IST).date(), w)
-    days = sorted(by_day)
-    weekend = [d for d in days if d.weekday() >= 5 and (d - days[0]).days < 7]
-    picked = (weekend + [d for d in days if d not in weekend])[:n]
-    return sorted((by_day[d] for d in picked), key=lambda w: w.start)
+    """The visit times the buttons offer (platform.when.visit_days: a weekend day first)."""
+    return W.visit_days(now, n)
 
 
 def _buttons(conv: dict, lang: str, now: datetime) -> None:

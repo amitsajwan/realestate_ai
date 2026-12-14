@@ -166,7 +166,7 @@ def _promise(conv: dict, what: list, name: str, now: datetime, due: Optional[dat
     if asked and asked[-1].startswith(PAGE_TASK):   # page_ask's own line says the same in fewer words
         asked.pop()
     asked.append(task)
-    conv["promise"] = {"what": task, "at": now, "due_at": due}
+    conv["promise"] = {"what": task, "at": now, "due_at": due, "owed": list(what)}
     conv.setdefault("tasks", []).append({"kind": "send", "text": task, "due_at": due})   # on the lead (service._tasks)
 
 

@@ -9,7 +9,7 @@ from typing import Optional
 from app.core import keywords
 from app.modules.engage.config import quiet_topic
 
-from . import adapters, callback_flow, check_flow, intents, lang as L, materials, sales, visit_flow
+from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, sales, visit_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -254,7 +254,9 @@ class ChatBrain:
             text = PAGE_ASK.sub(" ", text).strip()
         # a day and time for the visit or call we offered (a tapped button comes as its words), then a new ask for either
         now = self.now()
-        booked = visit_flow.turn(conv, text, lang, now, self.channel) if (conv.get("visit") or {}).get("stage") == "when" else None
+        booked = appointments.turn(conv, text, lang, now)   # an answer to our visit reminder or our "how was the visit?"
+        if booked is None and (conv.get("visit") or {}).get("stage") == "when":
+            booked = visit_flow.turn(conv, text, lang, now, self.channel)
         if booked is None:
             booked = callback_flow.turn(conv, text, lang, now)
         if booked is None:

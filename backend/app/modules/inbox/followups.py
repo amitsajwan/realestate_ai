@@ -55,7 +55,7 @@ from app.modules.tracking import contact as contactmod
 from app.modules.tracking.due import followup_due
 from app.platform.heartbeats import heartbeat
 
-from . import handover, promises, waiting
+from . import appointments, handover, promises, waiting
 
 log = logging.getLogger(__name__)
 
@@ -397,6 +397,9 @@ async def cycle(db, now: datetime) -> None:
         w = await waiting.run(db, inbox, owner, now)
         if any(w.values()):
             log.info("lead follow-ups: buyers waiting for a person %s", w)
+        a = await appointments.run(db, inbox, owner, now)
+        if any(a.values()):
+            log.info("lead follow-ups: booked calls, visits and promises %s", a)
     n = await waiting_alerts(db, now)
     if n:
         log.info("lead follow-ups: %d waiting alerts", n)

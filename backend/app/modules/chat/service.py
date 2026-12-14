@@ -16,9 +16,10 @@ from app.modules.notifications.service import notify
 from app.modules.tracking import matching, origin, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
+from app.modules.tracking.due import book_time
 from app.modules.tracking.service import TrackingError
 
-from . import agent as chat_agent, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, visit as visit_pages
+from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, visit as visit_pages
 from .projects import project_cards
 from .visit import place_name
 
@@ -365,7 +366,10 @@ class ChatService:
         wa_number = platform_whatsapp_number()
         had_name = bool(data.get("name"))
         finder = self.finder(homes_agent, homes_slug)
-        if self.agent:
+        booked = booking.turn(data, text, engine._lang(data), now)   # the day or time for the visit or call we offered
+        if booked:
+            t = engine.Turn(booked[0], booked[1])
+        elif self.agent:
             t = await chat_agent.turn(data, text, self.llm, grounding, finder=finder, whatsapp=bool(wa_number), history=s.get("messages") or [])
         else:
             t = await engine.turn(data, text, self.llm, grounding, finder=finder, whatsapp=bool(wa_number))
@@ -403,6 +407,8 @@ class ChatService:
             asked = (data.get("questions") or [text])[-1]
             await self._notify(agent_id, "chat_needs_you", f"{who} asked something in the website chat we could not answer: \"{asked[:120]}\"", ref, now)
 
+        await self._booking(data, t, agent_id, ref, now)
+
         s["messages"] = (s.get("messages", []) + [
             {"role": "user", "text": text, "ts": now}, {"role": "bot", "text": " ".join(x for x in (t.reply, t.follow_up) if x), "ts": now, **({"cards": [c["id"] for c in t.cards]} if t.cards else {})}])[-MAX_MESSAGES_KEPT:]
         s.update(updated_at=now, needs_human=bool(data.get("needs_human")), lead_created=bool(s.get("lead_created") or lead_created))
@@ -414,6 +420,35 @@ class ChatService:
         quick = [q for q in t.quick if q != engine.WHATSAPP_LABEL or wa]
         return {"reply": t.reply, "quick_replies": quick, "lead_created": lead_created, "cards": t.cards, "follow_up": t.follow_up or None,
                 "whatsapp_url": wa, "link": t.link}
+
+    async def _booking(self, data: dict, t: engine.Turn, agent_id: Optional[str], ref: dict, now: datetime) -> None:
+        """A visit or call they asked for, once we have their number: booked at the time they gave, else the next times offered as
+        quick replies (chat/booking.py); a booked time goes on the lead, where the reminders read it (inbox/appointments.py)."""
+        lang = engine._lang(data)
+        kind = booking.wanted(data)
+        if kind:
+            w = booking.from_words(data, kind, now)
+            if w:
+                line, quick = booking.book(data, kind, w, lang, now), []
+            else:
+                line, quick = booking.offer(data, kind, lang, now)
+            t.reply, t.quick = f"{t.reply} {line}".strip(), quick
+        st = data.get("booking") or {}
+        if st.get("stage") != "booked" or st.get("saved") or not data.get("phone") or not agent_id:
+            return
+        lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
+        if not lead_id:
+            return
+        try:
+            await book_time(self.db, lead_id, st["kind"], st["start"], st["end"], st["said"], booking.project_of(data), now)
+        except Exception:
+            log.exception("chat booking not kept on the lead")
+            return
+        st["saved"] = True
+        who = data.get("name") or "A website visitor"
+        what = f"a site visit{' of ' + booking.project_of(data) if booking.project_of(data) else ''}" if st["kind"] == "visit" else "a call back"
+        await self._notify(agent_id, "chat_visit" if st["kind"] == "visit" else "chat_callback",
+                           f"{who} booked {what} in the website chat: {st['said']}.", {**ref, "lead_id": lead_id}, now)
 
     async def _notify(self, agent_id: Optional[str], kind: str, summary: str, ref: dict, now: datetime) -> None:
         if not agent_id:

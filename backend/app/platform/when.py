@@ -293,3 +293,15 @@ def offers(kind: str, now: datetime, n: int = 4) -> List[Window]:
             if len(out) >= n:
                 return out
     return out
+
+
+def visit_days(now: datetime, n: int = 2) -> List[Window]:
+    """The visit times to offer: the first slot of the next days, a weekend day first (most buyers visit on Saturday or Sunday), in
+    time order. Both chats offer these (whatsapp/visit_flow.py, chat/booking.py)."""
+    by_day = {}
+    for w in offers("visit", now, 12):
+        by_day.setdefault((w.start + IST).date(), w)
+    days = sorted(by_day)
+    weekend = [d for d in days if d.weekday() >= 5 and (d - days[0]).days < 7]
+    picked = (weekend + [d for d in days if d not in weekend])[:n]
+    return sorted((by_day[d] for d in picked), key=lambda w: w.start)
