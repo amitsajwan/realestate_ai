@@ -10,6 +10,7 @@
 | P3 ops (`server_load`, `crawler_load`, `restart_service` + `restart_finish`) | BUILT | gcloud from the PC; guards in the tool and on the server (`POST /assistant/ops` refuses a second restart of a service within the hour or a fourth a day) |
 | P5 the assistant's own list (2026-12-05): safe reads of chats, follow-ups, the owner board, one lead, lead stats, agents, the bot; deploys, disk, cleanup, page speed | BUILT | `assistant/reads.py` (names, numbers, emails masked; leads by ref), `server.py`; who did each step is now kept on calls, notes and status changes (`tracking/service.update_stage`, `inbox/service`) |
 | P6 the lead desk (2026-12-06, docs/plan/lead-response.md section 7): `leads_overdue`, `agent_stats`, `whatsapp_status`, `daily_brief`; acts `lead_assign`, `lead_note`, `index_ask_done` (the owner says yes in the chat first); `oom_events`; paging on big answers | BUILT | `assistant/desk.py`, `allowlist.py`, `server.py`. A move to an agent sends them the usual pass card: the one message the assistant can cause. Buyers' numbers stay masked |
+| P7 WhatsApp messages (owner, 2026-12-14: "an MCP tool that can send messages to agents and buyers, our Claude Desktop will do it"): `message_preview` (read) then `message_send` (act, needs the preview's confirm code and the owner's yes in the chat); `partners_list`, `partners_add` (inbox/partners.py). Buyers by ref, `{name}` filled on the server; outside 24 hours only approved templates; STOP, 40 a day, 3 to one person | BUILT | `assistant/messages.py`, `allowlist.py`, `server.py` |
 | P1b phone (remote MCP + OAuth) | TARGET | not started |
 | P4 Studio > Admin > Assistant screen, Health row, morning line | TARGET | the log is readable now at `GET /api/v1/assistant/actions` (owner login) or the `assistant_log` tool |
 
@@ -45,7 +46,7 @@ These come from CLAUDE.md's rules and are enforced on the server, not by the ass
 | Never | Why |
 |---|---|
 | Publish anything: posts, reels, stories, news to social, YouTube | Rule 6: publishing goes through `social.distribution.send`, no AI agent ever publishes |
-| Send anything to a person: WhatsApp, DMs, e-mail, lead follow-ups, agent invites | the same rule, and a wrong message to a buyer cannot be taken back |
+| Send anything to a person, except WhatsApp through `message_preview` + `message_send` (owner, 2026-12-14): a preview shown to the owner, a send of exactly that on their yes, 40 a day. No DMs or e-mail | a wrong message to a buyer cannot be taken back, so the owner sees each one first |
 | Delete anything (projects, posts, leads, reports, users) | not reversible; hiding a tracker report is allowed (it is reversible) |
 | Change settings, keys, controls (`/admin/controls`), the spotlight, money (budgets, Gemini caps) | the owner's decisions |
 | Deploy, roll back, edit `.env`, change the firewall or Caddy | the deploy skill's job, done by a person |

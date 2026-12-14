@@ -369,6 +369,21 @@ class Partners:
             sent += rec["status"] in ("sent", "dry_run")
         return {"sent": sent, "why": None}
 
+    async def next_for(self, pid: str) -> Optional[dict]:
+        """What would go to this one agent now (the owner's assistant sends it by hand, any hour): the same plan and limits as
+        `run`, without the switch or working hours. None when nothing is due for them."""
+        now = self.now()
+        prospects = await self.c(COLLECTION).find({}).to_list(MAX_PROSPECTS)
+        mine = next((p for p in prospects if p["_id"] == pid), None)
+        if mine is None or not await self._still_reachable(mine, now):
+            return None
+        plan = await self.plan(prospects, await self.buyers(), now, ignore_hours=True, invites_ok=await self._quality_ok())
+        return next((s for s in plan if s["id"] == pid), None)
+
+    async def send_planned(self, item: dict) -> Optional[dict]:
+        """Send one planned message (from next_for). None while Meta has not approved its template."""
+        return await self._send(item, self.now())
+
     async def _still_reachable(self, p: dict, now: datetime) -> bool:
         """STOP on our number (the WhatsApp chat's opt-out) ends it here too."""
         conv = await self.c("whatsapp_conversations").find_one({"wa_id": p["_id"], "opted_out": True})

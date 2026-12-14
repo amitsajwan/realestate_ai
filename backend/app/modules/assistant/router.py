@@ -50,7 +50,8 @@ async def whoami(request: Request, user: User = Depends(owner_only)) -> dict:
 
 
 NEVER = ("publish anything (posts, reels, news)",
-         "send anything to a person (a lead moved to an agent with the owner's yes gets them the usual pass card, nothing else)",
+         "send a WhatsApp message nobody previewed: message_preview first, show the owner, message_send only on their yes "
+         "(40 a day, 3 to one person); nothing by e-mail, DM or social",
          "delete anything",
          "change settings, controls, the spotlight or money", "deploy or roll back", "touch login",
          "see buyers' phone numbers or names", "use Google's Indexing API")
