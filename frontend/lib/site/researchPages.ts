@@ -86,13 +86,22 @@ export function commuteHead(place: string, b: CommuteBlock, pinned = false): Res
   const hubs = [...new Set(b.rows.map((r) => shortHub(r.hub)))]
   const to = (k: number) => `Commute from ${place}: drive times to ${andList(hubs.slice(0, k))}`
   const h1 = hubs.length ? to(Math.min(3, hubs.length)) : `Commute from ${place}: drive times`
-  const title = fitTitle([h1, ...(hubs.length > 1 ? [to(2)] : []), ...(hubs.length ? [to(1)] : []), `Commute from ${place}, Pune: drive times at 9 am and 6 pm`, `Commute from ${place}, Pune`], RESEARCH_TITLE_MAX)
+  // searches name one trip ("pimple saudagar to baner distance": page one, never clicked, 2026-12-14), so the title answers the
+  // nearest hub's distance and time first; the list of hubs stays the H1 and the fallbacks
+  const near = [...b.rows].sort((x, y) => x.km - y.km)[0]
+  const trip = near ? `${place} to ${shortHub(near.hub)}` : ''
+  const answers = near ? [`${trip}: ${kmText(near.km)}, ${minutes(near.am)} at 9 am`, `${trip}: ${kmText(near.km)} by road, drive times`,
+    `${trip} distance: ${kmText(near.km)}`] : []
+  const title = fitTitle([...answers, h1, ...(hubs.length > 1 ? [to(2)] : []), ...(hubs.length ? [to(1)] : []), `Commute from ${place}, Pune: drive times at 9 am and 6 pm`, `Commute from ${place}, Pune`], RESEARCH_TITLE_MAX)
   const from = measuredFrom(pinned, place)
   const lines = b.rows.slice(0, 3).map((r) => `${r.hub} is ${kmText(r.km)} by road: ${minutes(r.am)} at 9 am and ${minutes(r.pm)} back at 6 pm`)
   const answer = lines.length
     ? `Driving ${from} on a weekday, ${lines.join('; ')}. Google's typical traffic, measured ${longDay(b.updated)}.`
     : ''
-  const description = fitDescription((has) => `Drive times from ${place}, Pune to ${andList(hubs.slice(0, has(1) ? 4 : 2))} at 9 am and 6 pm on a weekday${has(2) ? ", Google's typical traffic" : ''}. Measured ${longDay(b.updated)}.`)
+  const others = hubs.filter((h) => !near || h !== shortHub(near.hub))
+  const description = near
+    ? fitDescription((has) => `${trip} is ${kmText(near.km)} by road: ${minutes(near.am)} at 9 am, ${minutes(near.pm)} back at 6 pm on a weekday.${others.length && has(2) ? ` Also ${andList(others.slice(0, has(1) ? 3 : 1))}.` : ''} Measured ${longDay(b.updated)}.`)
+    : fitDescription((has) => `Drive times from ${place}, Pune at 9 am and 6 pm on a weekday${has(2) ? ", Google's typical traffic" : ''}. Measured ${longDay(b.updated)}.`)
   return { h1, title, description, answer, crumb: 'Commute' }
 }
 

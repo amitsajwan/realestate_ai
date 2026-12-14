@@ -24,6 +24,6 @@ async def test_the_places_list_sends_the_plain_name_until_the_hold_ends_then_bot
     assert row["title_name"] == "Hinjawadi (Hinjewadi)"
 
 
-def test_the_hold_ends_on_15_december():
-    assert seo_hold.on_hold(datetime(2026, 12, 14, 23, 59, tzinfo=timezone.utc))
-    assert not seo_hold.on_hold(datetime(2026, 12, 15, tzinfo=timezone.utc))
+def test_the_hold_ends_on_14_december():
+    assert seo_hold.on_hold(datetime(2026, 12, 13, 23, 59, tzinfo=timezone.utc))
+    assert not seo_hold.on_hold(datetime(2026, 12, 14, tzinfo=timezone.utc))

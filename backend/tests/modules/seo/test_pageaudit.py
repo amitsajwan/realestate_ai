@@ -48,7 +48,7 @@ def test_a_page_with_clicks_is_kept_steady_and_listed_before_quiet_pages():
 def test_page_one_with_almost_no_clicks_waits_for_the_title_hold():
     counts = {"/projects/area/wagholi": {"impressions": 900, "clicks": 3, "position": 7.0}}
     held = by_path(pageaudit.audit(counts, {}, [], [], NOW))["/projects/area/wagholi"]
-    assert held["bucket"] == "low_ctr" and "title hold ends (15 Dec 2026)" in held["action"]
+    assert held["bucket"] == "low_ctr" and "title hold ends (14 Dec 2026)" in held["action"]
     later = by_path(pageaudit.audit(counts, {}, [], [], AFTER_HOLD))["/projects/area/wagholi"]
     assert later["bucket"] == "low_ctr" and "hold" not in later["action"]
 

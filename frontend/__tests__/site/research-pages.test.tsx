@@ -183,6 +183,16 @@ describe('titles, H1s and answers', () => {
     expect(h.answer).toContain('EON IT Park is 4.2 km by road: 12-18 min at 9 am and 15-25 min back at 6 pm')
   })
 
+  test('commute titles and describes the nearest trip, as people search it ("<place> to <hub> distance")', () => {
+    const h = commuteHead('Kharadi', COMMUTE)
+    expect(h.title).toBe('Kharadi to EON IT Park: 4.2 km, 12-18 min at 9 am')
+    expect(h.description).toMatch(/^Kharadi to EON IT Park is 4\.2 km by road: 12-18 min at 9 am, 15-25 min back at 6 pm on a weekday\. Also /)
+    expect(h.description.length).toBeLessThanOrEqual(160)
+    const long = commuteHead('Pimple Saudagar', { ...COMMUTE, rows: [{ hub: 'Baner-Balewadi offices (Baner IT and business district)', km: 7.4, am: [24, 40], pm: [26, 45] }] })
+    expect(long.title.length).toBeLessThanOrEqual(RESEARCH_TITLE_MAX)
+    expect(long.title).toContain('Pimple Saudagar to Baner-Balewadi offices')
+  })
+
   test('rent names the month and sizes and says it is asked rent', () => {
     const h = rentHead('Kharadi', RENT)
     expect(h.h1).toBe('Rent in Kharadi, Pune (Nov 2026): 1, 2 and 3 BHK asked rent')
