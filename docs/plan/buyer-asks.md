@@ -38,7 +38,7 @@ Nothing says "shortly". A buyer who asks for a call or a visit picks a time from
 5. **After the time**: 30 minutes past the end with no call that connected and nothing a person wrote in the chat, the buyer gets
    "Sorry, we didn't call you ... When should we call you?" (or "We tried calling you ... couldn't get through" when a call was
    logged that did not connect) with the next two times as buttons; a tap books the new time. The owner and the person get
-   `callback_missed`. Outside the 24-hour window the buyer gets nothing (template pending) and the alert says to call.
+   `callback_missed`. Outside the 24-hour window the buyer gets the template `callback_missed_v1` instead.
 6. **A visit**: the map pin with the booking; on the day (2 hours before, not before 8:30 am) the buyer gets the time, the pin and
    Confirmed / Change time, and the person gets `visit_today`; 2 hours after the visit (in the evening: the next morning) "How was
    your visit?" with Liked it / Not for me / Couldn't go. Liked it books the call about price and booking; Couldn't go and Change
@@ -51,8 +51,10 @@ Nothing says "shortly". A buyer who asks for a call or a visit picks a time from
    on the lead (`tracking.due.book_time`), where steps 4-6 pick it up (the person is told to call: a website lead has no WhatsApp
    chat with us).
 
-Templates to submit to Meta (UTILITY): `callback_missed_v1`, `visit_reminder_v1`, `visit_feedback_v1`. Until approved, these steps
-happen only inside the 24-hour window, and the owner's alert still goes.
+Templates (UTILITY, English, submitted to Meta 14 Dec 2026, PENDING at submit): `callback_missed_v1` (id 1030447030139428; buttons
+Call me today / Call me tomorrow), `visit_reminder_v1` (4723632747892674; Confirmed / Change time), `visit_feedback_v1`
+(1145196624963897; Liked it / Not for me / Couldn't go). Bodies in whatsapp/appointments.TPL_BODY, word for word. Outside the 24-hour
+window steps 5 and 6 send these; until one is approved its send fails and the person's alert says to call.
 
 ## Phases
 
@@ -63,5 +65,5 @@ happen only inside the 24-hour window, and the owner's alert still goes.
    call backs and visits booked as real windows (`callback_at`, `visit_request.start`), the map pin, owed things with a time
    (whatsapp/sales.py, callback_flow.py, visit_flow.py, materials.owed_by).
 3. **BUILT (14 Dec)**: steps 4-8 above: reminders at the booked time, the missed-call step, the visit day and feedback, owed things
-   sent by themselves or chased, and the website chat booking times. **TARGET**: the three templates (`callback_missed_v1`,
-   `visit_reminder_v1`, `visit_feedback_v1`), so a buyer outside the 24 hours is told too.
+   sent by themselves or chased, and the website chat booking times; outside the 24 hours the three templates are sent (pending Meta's
+   approval since 14 Dec).

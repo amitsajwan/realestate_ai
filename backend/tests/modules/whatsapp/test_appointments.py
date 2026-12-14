@@ -111,8 +111,8 @@ async def test_a_call_that_connected_closes_the_booking_and_a_call_that_did_not_
     assert bot_texts(db)[-1]["text"].startswith("We tried calling you today between 4 and 6 pm but couldn't get through.")
 
 
-async def test_a_missed_call_outside_the_24_hours_asks_the_person_to_call_and_sends_the_buyer_nothing():
-    svc, db, inbox, _ = await setup()
+async def test_a_missed_call_outside_the_24_hours_goes_as_the_template_and_its_button_books_a_new_time():
+    svc, db, inbox, clock = await setup()
     await book_call(svc)
     lead, _ = await lead_of(db)
     told = Told()
@@ -120,8 +120,26 @@ async def test_a_missed_call_outside_the_24_hours_asks_the_person_to_call_and_se
     await db.get_collection("contacts").update_one({"_id": lead["_id"]}, {"$set": {"callback_at": datetime(2026, 10, 2, 8, 30),
                                                                                   "callback_end": datetime(2026, 10, 2, 9, 30)}})
     await appointments.run(db, inbox, OWNER, when, notify=told)
-    assert "please call" in told.rows[-1][2]
-    assert bot_texts(db)[-1]["status"] == "refused"
+    assert "the buyer was asked for a new time on WhatsApp" in told.rows[-1][2]
+    out = bot_texts(db)[-1]
+    assert out["type"] == "template" and out["template"] == "callback_missed_v1"
+    assert out["text"].startswith("Hi Priya, this is Avasetu. We could not reach you at the time you asked us to call "
+                                  "(today at 2 pm) about Euphoric Blossom, Wagholi.")
+    clock["now"] = when + timedelta(minutes=10)
+    r = await say(svc, "Call me tomorrow", mtype="button", extra={"button": {"text": "Call me tomorrow", "payload": "Call me tomorrow"}})
+    assert r["reply"].startswith("Done. We'll call you tomorrow")
+    lead, _ = await lead_of(db)
+    assert lead["callback_at"] > when
+
+
+async def test_a_buyer_who_said_stop_gets_no_reminder():
+    svc, db, inbox, _ = await setup()
+    await book_call(svc)
+    await db.get_collection("whatsapp_conversations").update_one({"_id": f"{PID}:{BUYER}"}, {"$set": {"opted_out": True}})
+    before = len(bot_texts(db))
+    told = Told()
+    await appointments.run(db, inbox, OWNER, datetime(2026, 10, 1, 13, 1), notify=told)
+    assert len(bot_texts(db)) == before and "so please call them" in told.rows[-1][2]
 
 
 async def test_a_visit_tomorrow_reminds_the_buyer_that_morning_with_the_pin_and_asks_how_it_went_after():

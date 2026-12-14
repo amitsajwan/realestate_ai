@@ -12,8 +12,9 @@ answer is understood:
   visit_feedback  two hours after the visit: "how was it?" with "Liked it" / "Not for me" / "Couldn't go". `turn` reads the answer:
                   liked it books the call that talks price and booking, couldn't go offers new days, not for me asks what missed.
 
-Everything here is free text: it goes only inside WhatsApp's 24 hours (WhatsApp's rule). Outside them the caller tells the person
-to call instead (templates callback_missed_v1 / visit_reminder_v1 / visit_feedback_v1 wait for Meta).
+Inside WhatsApp's 24 hours these go as free text in the buyer's language; outside them as the approved English templates
+callback_missed_v1 / visit_reminder_v1 / visit_feedback_v1 (submitted 14 Dec 2026; until Meta approves one, its send fails and the
+person's alert says to call). The map pin goes only inside the 24 hours.
 """
 import logging
 import re
@@ -123,12 +124,52 @@ def _about(project: Optional[str], lang: str) -> str:
     return L.pick(visit_flow.ABOUT, lang, p=project) if project else ""
 
 
-async def _say(svc, conv: dict, text: str, buttons: list, now: datetime, what: str) -> str:
-    """The message out and kept in the thread like a bot reply. -> its status."""
-    rec = await svc._send(conv, text, now, buttons or None)
-    msg = {"role": "bot", "text": rec["text"], "ts": now, "status": rec["status"], "sent_by": "auto", "about": what}
-    if rec.get("buttons"):
-        msg["buttons"] = rec["buttons"]
+# Outside WhatsApp's 24 hours only an approved template may go (UTILITY, submitted 14 Dec 2026; the bodies must match Meta's copy word
+# for word). Their buttons come back as plain text, which `turn`, callback_flow and visit_flow already read.
+TPL_MISSED = "callback_missed_v1"
+TPL_REMIND = "visit_reminder_v1"
+TPL_FEEDBACK = "visit_feedback_v1"
+TPL_BODY = {
+    TPL_MISSED: ("Hi {}, this is Avasetu. We could not reach you at the time you asked us to call ({}) about {}.\n\n"
+                 "When should we call you? Tap a button, or reply with a day and time.\n\nAvasetu team"),
+    TPL_REMIND: ("Hi {}, a reminder from Avasetu: your site visit to {} is {}.\n\n"
+                 "Reply here if you need the location or want to change the time.\n\nAvasetu team"),
+    TPL_FEEDBACK: ("Hi {}, this is Avasetu. How was your site visit to {}?\n\n"
+                   "Tell us what you thought, and we will help with the next step.\n\nAvasetu team"),
+}
+
+
+def first_name(conv: dict) -> str:
+    words = (conv.get("name") or "").split()
+    return words[0][:30] if words and any(ch.isalpha() for ch in words[0]) else "there"
+
+
+def subject(conv: dict, project: Optional[str] = None) -> str:
+    """What the template says the chat was about: the project, else 'your home search'."""
+    s = conv.get("sales") or {}
+    ctx = conv.get("context") or {}
+    name = project or s.get("name") or (ctx.get("title") if ctx.get("kind") in ("register", "project") else None)
+    area = s.get("area") or ctx.get("locality")
+    if not name:
+        return "your home search"
+    return f"{name}, {area}" if area and area.lower() not in name.lower() else name
+
+
+async def _say(svc, conv: dict, text: str, buttons: list, now: datetime, what: str, template: Optional[tuple] = None) -> str:
+    """The message out and kept in the thread like a bot reply: free text inside the buyer's 24 hours, else `template` (name,
+    params) when there is one. -> its status."""
+    if conv.get("opted_out"):
+        return "opted_out"
+    if template and not svc.in_window(conv, now):
+        name, params = template
+        body = TPL_BODY[name].format(*params)
+        rec = await svc.send_template(conv, name, "en", list(params), body, now)
+        msg = {"role": "bot", "text": body, "ts": now, "status": rec["status"], "sent_by": "auto", "about": what, "template": name}
+    else:
+        rec = await svc._send(conv, text, now, buttons or None)
+        msg = {"role": "bot", "text": rec["text"], "ts": now, "status": rec["status"], "sent_by": "auto", "about": what}
+        if rec.get("buttons"):
+            msg["buttons"] = rec["buttons"]
     conv["messages"] = (conv.get("messages") or []) + [msg]
     conv["updated_at"] = now
     keep = ("messages", "updated_at", "replies", "callback", "visit", "data", "sent_links", "promise", "promise_kept", "materials_sent", "page_sent")
@@ -143,7 +184,8 @@ async def missed_call(svc, conv: dict, start: datetime, end: Optional[datetime],
     slots = W.offers("call", now, callback_flow.OFFERED)
     conv["callback"] = {"stage": "when", "offered": True, "asked_at": now, "missed": {"start": start, "tried": tried}}
     buttons = [W.button(w, now) for w in slots] + [L.pick(callback_flow.ANOTHER_TIME, lang)]
-    return await _say(svc, conv, L.pick(TRIED if tried else MISSED, lang, when=when), buttons, now, "missed_call")
+    return await _say(svc, conv, L.pick(TRIED if tried else MISSED, lang, when=when), buttons, now, "missed_call",
+                      (TPL_MISSED, (first_name(conv), when, subject(conv))))
 
 
 async def visit_reminder(svc, conv: dict, start: datetime, end: Optional[datetime], project: Optional[str], pin: Optional[dict],
@@ -157,7 +199,8 @@ async def visit_reminder(svc, conv: dict, start: datetime, end: Optional[datetim
     st.update(stage="booked", reminded_at=now)
     conv["visit"] = st
     text = L.pick(REMIND, lang, about=_about(project, lang), when=said(start, end, now), pin=pin_line)
-    return await _say(svc, conv, text, [L.pick(CONFIRM, lang), L.pick(CHANGE, lang)], now, "visit_reminder")
+    return await _say(svc, conv, text, [L.pick(CONFIRM, lang), L.pick(CHANGE, lang)], now, "visit_reminder",
+                      (TPL_REMIND, (first_name(conv), subject(conv, project), said(start, end, now))))
 
 
 async def visit_feedback(svc, conv: dict, project: Optional[str], now: datetime) -> str:
@@ -167,7 +210,8 @@ async def visit_feedback(svc, conv: dict, project: Optional[str], now: datetime)
     st.update(stage="feedback", feedback_asked_at=now)
     conv["visit"] = st
     buttons = [L.pick(LIKED, lang), L.pick(NOT_FOR_ME, lang), L.pick(COULDNT_GO, lang)]
-    return await _say(svc, conv, L.pick(FEEDBACK, lang, about=_about(project, lang)), buttons, now, "visit_feedback")
+    return await _say(svc, conv, L.pick(FEEDBACK, lang, about=_about(project, lang)), buttons, now, "visit_feedback",
+                      (TPL_FEEDBACK, (first_name(conv), subject(conv, project))))
 
 
 def turn(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
