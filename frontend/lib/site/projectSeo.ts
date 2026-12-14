@@ -147,8 +147,8 @@ export function registerTitle(p: RegisterProject, price?: QuotedPrice): string {
 }
 
 /** The title hold (backend core/seo_hold.HOLD_UNTIL): the templates below go live on their own the day it ends, so the page
- *  doctor's running test is not disturbed (project-page-leads change 5, 2026-12-05). */
-export const TITLE_HOLD_UNTIL = Date.UTC(2026, 11, 15)
+ *  doctor's running test is not disturbed (project-page-leads change 5, 2026-12-05). Brought forward to 14 Dec with the backend's. */
+export const TITLE_HOLD_UNTIL = Date.UTC(2026, 11, 14)
 /** The templates' limit: Google cut the 65-character titles (Dream Velmore's) on phones. */
 export const TEMPLATE_TITLE_MAX = 60
 export const TEMPLATE_DESCRIPTION_MAX = 155
@@ -221,7 +221,10 @@ export function templateDescription(p: RegisterProject, price?: QuotedPrice): st
   const what = `${q?.bhks || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${roundPrice(q.from)}` : ''}.`
   const possession = late ? `Possession was due ${monthYear(late.due)}.` : when ? `Possession ${when}.` : ''
   const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : 'Get the price sheet and floor plans on WhatsApp.'
+  // "<project> pin code" is searched ("gera planet of joy pin code" on page one, unclicked, 2026-12-14): said first, dropped first
+  const pin = p.pincode ? `Pincode ${p.pincode}.` : ''
   const tries = [
+    ...(pin ? [[what, possession, pin, `MahaRERA ${p.regno}, checked by ${BRAND_NAME}.`, ask], [what, possession, pin, `MahaRERA ${p.regno}.`, ask]] : []),
     [what, possession, `MahaRERA ${p.regno}, checked by ${BRAND_NAME}.`, ask],
     [what, possession, `MahaRERA ${p.regno}.`, ask],
     [what, possession, `MahaRERA ${p.regno}, checked by ${BRAND_NAME}.`],

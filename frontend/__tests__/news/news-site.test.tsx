@@ -9,7 +9,7 @@ import sitemap from '@/lib/site/sitemap'
 import { buildMarketingConfig } from '@/lib/marketing/config'
 import { cleanNewsItem, cleanNewsList, formatNewsDate, isGoogleRedirect } from '@/lib/news/data'
 import { FIXTURE_NEWS } from '@/lib/news/fixtures'
-import { newsJsonLd, newsMetadata } from '@/lib/news/seo'
+import { newsJsonLd, newsMetadata, newsTitle } from '@/lib/news/seo'
 import { NEWS_SITEMAP_FALLBACK, newsSitemapXml, recentNews } from '@/lib/news/sitemap'
 
 // The shell pulls in the chat widget, a font loader and the footer: not what is under test here.
@@ -233,6 +233,16 @@ describe('SEO', () => {
     expect(m.openGraph.images).toEqual([{ url: direct.image_url, width: 1080, height: 1080, alt: direct.headline }])
     expect((newsJsonLd(cfg, direct) as any).image).toEqual([direct.image_url])
     expect((newsJsonLd(cfg, ring) as any).image).toEqual([ring.image_wide_url, ring.image_url])
+  })
+
+  it('titles a long headline at a clause or whole words, never with "…"', () => {
+    expect(newsTitle('Two new Pune Metro Pink Line stations open, 19 of 23 now operational')).toBe('Two new Pune Metro Pink Line stations open, 19 of 23 now operational')
+    expect(newsTitle("Lohegaon's 100-bed hospital is built, but its opening is stuck waiting for permission to be inaugurated"))
+      .toBe("Lohegaon's 100-bed hospital is built, but its opening is stuck waiting")
+    expect(newsTitle('PMC plans the Vishrantwadi Chowk flyover: opening in January 2027, grade separator by March 2027'))
+      .toBe('PMC plans the Vishrantwadi Chowk flyover: opening in January 2027')
+    for (const h of ['a '.repeat(60), 'Word'.repeat(30)]) expect(newsTitle(h).length).toBeLessThanOrEqual(70)
+    expect(newsTitle('x'.repeat(100))).not.toContain('…')
   })
 
   it('falls back to the brand preview image when the item has no card', () => {

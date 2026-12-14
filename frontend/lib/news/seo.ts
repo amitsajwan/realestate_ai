@@ -7,6 +7,23 @@ import { policyJsonLd } from './policies'
 
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…')
 
+/** A news title within NEWS_TITLE_MAX: the headline whole when it fits; else up to its last clause break (", " ": " " – ") that
+ *  still says something (45+ characters); else its whole words without a dangling "for" or "the", never a "…". Titles cut mid-sentence with "…" ("Two new Pune Metro
+ *  Pink Line stations open, 19 of 23 now…") were on page one and rarely clicked (Search Console, 2026-12-14). */
+export const NEWS_TITLE_MAX = 70
+const DANGLING = /\s+(?:a|an|the|of|for|to|in|on|at|by|with|and|but|or|its|their|is|are|was)$/i
+export function newsTitle(headline: string, max: number = NEWS_TITLE_MAX): string {
+  const h = headline.trim()
+  if (h.length <= max) return h
+  const head = h.slice(0, max + 1)
+  const breaks = [...head.matchAll(/(?:,|:|;| –| —| -) /g)].map((m) => m.index!).filter((i) => i >= 45 && i <= max)
+  if (breaks.length) return h.slice(0, breaks[breaks.length - 1]).trim()
+  // whole words up to max: the cut at max+1 keeps a word that ends exactly at max; one long word is cut at max
+  let cut = /\s/.test(h.slice(0, max + 1)) ? h.slice(0, max + 1).replace(/\s+\S*$/, '') : h.slice(0, max)
+  while (DANGLING.test(cut)) cut = cut.replace(DANGLING, '')
+  return cut.replace(/[\s,:;–—-]+$/, '')
+}
+
 /** Page metadata for one news item. The shared preview is our own card, so a link on Facebook or WhatsApp shows us, not Google. */
 export function newsMetadata(cfg: MarketingConfig, item: NewsItem): Metadata {
   const path = newsPath(item.id) // the canonical address: always the current slug, also when an old one was opened
@@ -19,7 +36,7 @@ export function newsMetadata(cfg: MarketingConfig, item: NewsItem): Metadata {
     ? `${item.headline}, ${new Date(day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`
     : item.headline
   const branded = `${headline} | ${cfg.businessName}`
-  const title = branded.length <= 65 ? branded : clip(headline, 65)
+  const title = branded.length <= 65 ? branded : newsTitle(headline)
   const base = pageMetadata(cfg, { title, description, path })
   const images = newsImages(item)
   const url = cfg.siteUrl + path

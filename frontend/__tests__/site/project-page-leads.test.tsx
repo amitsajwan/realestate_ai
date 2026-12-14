@@ -155,7 +155,13 @@ describe('search titles from the templates', () => {
     expect(searchTitle(NIRVANA, undefined, TITLE_HOLD_UNTIL - 1)).not.toContain('possession status')
     expect(searchTitle(NIRVANA, undefined, AFTER)).toBe('Nirvana Lifecity, Lohegaon: possession status & price')
     const d = searchDescription({ ...P, completion_now: '2027-06-30', units_booked: 10 } as RegisterProject, undefined, AFTER)
-    expect(d).toBe('2 BHK in Wakad, Pune from ₹80 L. Possession Jun 2027. MahaRERA P52100012345, checked by Avasetu. Get the price sheet and floor plans on WhatsApp.')
+    // the pincode is searched ("<project> pin code"): said before the MahaRERA number, "checked by" giving way to it
+    expect(d).toBe('2 BHK in Wakad, Pune from ₹80 L. Possession Jun 2027. Pincode 411057. MahaRERA P52100012345. Get the price sheet and floor plans on WhatsApp.')
     expect(d.length).toBeLessThanOrEqual(155)
+  })
+
+  it('leaves the pincode out when there is none, and keeps "checked by"', () => {
+    const d = searchDescription({ ...P, pincode: null, completion_now: '2027-06-30', units_booked: 10 } as unknown as RegisterProject, undefined, AFTER)
+    expect(d).toBe('2 BHK in Wakad, Pune from ₹80 L. Possession Jun 2027. MahaRERA P52100012345, checked by Avasetu. Get the price sheet and floor plans on WhatsApp.')
   })
 })
