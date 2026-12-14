@@ -1135,7 +1135,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const sooner = closed ? [] : soonerNearby(p)
   const others = !seller && (p.same_area.length > 0 || closed) && (p.area || placeName) ? (
             <section id="project-compare" aria-labelledby="same-title" data-testid="compare" className="scroll-mt-32">
-              <h2 id="same-title" className={H2}>{closed ? `Still being built in ${p.area?.name ?? placeName}` : `Other projects in ${p.area?.name ?? placeName}`}</h2>
+              <h2 id="same-title" className={H2}>{closed ? `Other projects still being built in ${p.area?.name ?? placeName}` :`Other projects in ${p.area?.name ?? placeName}`}</h2>
               {closed && (
                 <p className="mt-2 text-slate-800" data-testid="finished-note">
                   {shown} is finished{filed.date || filed.to ? ` (completion filed for ${monthYear(filed.to ?? filed.date)})` : ''}, so we do not take
