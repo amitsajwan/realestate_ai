@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Awaitable, Callable, List, Optional
 
-from app.core import areas, brand
+from app.core import areas, brand, pune_places
 from app.core import paths
 
 from .due import phone_hidden
@@ -63,6 +63,7 @@ class TrackingError(Exception):
 
 
 MAX_PAGES_READ = 10
+AREA_LOOKBACK = timedelta(hours=2)    # a form on a page with no area takes the area of a place or project page read this recently
 
 
 def _pages_read(items) -> List[dict]:
@@ -265,19 +266,33 @@ class TrackingService:
         if "localities" not in sources:
             # an enquiry on a project or area page is about that area (2026-10-30: Subhash asked for a visit at 96 Arrcade, Kharadi,
             # and our follow-up asked him which part of Pune he wanted, because his lead had no area)
-            area = await self._page_area(i.path)
+            area = await self._page_area(i.path) or await self._area_read_before(i)
             if area:
                 fields["localities"], sources["localities"] = [area], "default"
         # a buyer who only enquired about a listing has no requirement worth storing beyond its defaults
         return fields, sources
+
+    async def _area_read_before(self, i: InquiryIn) -> Optional[str]:
+        """For a form on a page with no area of its own (/enquire, the contact page): the area of the last place or project page this
+        browser read in the AREA_LOOKBACK before it (14 Dec 2026: Shrenik read /pune/viman-nagar, tapped through to /enquire a second
+        later, and his lead had no area). None when they read none."""
+        if not i.anon_id:
+            return None
+        since = self.now() - AREA_LOOKBACK
+        views = await self.events.find({"anon_id": i.anon_id, "type": "page_view", "ts": {"$gte": since}}).to_list(200)
+        for ev in sorted(views, key=lambda d: d["ts"], reverse=True):
+            area = await self._page_area(ev.get("path"))
+            if area:
+                return area
+        return None
 
     async def _page_area(self, path: Optional[str]) -> Optional[str]:
         """The area of the page a form was on: a place page or list (/pune/<area>/..., before 2026-12-04 /projects/area/<area>/...)
         by its slug, a project page (either address, core/paths.py) by the project's area."""
         path = (path or "").split("?")[0]
         place = paths.place_of_path(path)
-        if place:
-            area = areas.get(place[0])
+        if place:   # one of our areas, else any Pune place we keep (14 Dec 2026: /pune/viman-nagar is not one of the 8 areas)
+            area = areas.get(place[0]) or pune_places.BY_SLUG.get(place[0])
             return area.name if area else None
         slug = paths.project_slug(path)
         if not slug or _project_area is None:

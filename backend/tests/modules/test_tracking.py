@@ -146,6 +146,25 @@ async def test_stage_update_with_note_and_hottest_first():
     assert [l["id"] for l in await svc.list_leads("A1", stage="site_visit")] == [leads[0]["id"]]
 
 
+async def test_an_enquiry_form_with_no_area_of_its_own_takes_the_area_page_read_just_before_it():
+    # Shrenik (14 Dec 2026) read /pune/viman-nagar, tapped through to /enquire a second later, and his lead had no area
+    svc, db, clock = await make()
+    contacts = db.get_collection("contacts")
+    assert await svc.track_event(ev("page_view", listing=None, path="/pune/kharadi"), BROWSER)
+    clock.advance(minutes=3)
+    assert await svc.track_event(ev("page_view", listing=None, path="/pune/viman-nagar"), BROWSER)
+    clock.advance(seconds=2)
+    assert await svc.track_event(ev("page_view", listing=None, path="/enquire"), BROWSER)
+    clock.advance(seconds=25)
+    await svc.capture_inquiry(inquiry(listing_id=None, message="About a home in Pune (from the enquiry page)", path="/enquire", bhk=2))
+    req = (await contacts.find_one({"phone": "+919876543210"}))["requirement"]
+    assert req["localities"] == ["Viman Nagar"] and req["bhk"] == 2
+    # an area page read hours before is not this enquiry's
+    clock.advance(hours=3)
+    await svc.capture_inquiry(inquiry(listing_id=None, phone="98765 43211", message="Call me", path="/enquire"))
+    assert not ((await contacts.find_one({"phone": "+919876543211"})).get("requirement") or {}).get("localities")
+
+
 async def test_an_enquiry_on_a_project_or_area_page_is_about_that_area(monkeypatch):
     # Subhash (2026-10-30) asked for a visit on the 96 Arrcade, Kharadi page; his lead had no area, so our follow-up asked which part
     # of Pune he wanted
