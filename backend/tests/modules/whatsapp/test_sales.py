@@ -1,0 +1,154 @@
+"""The project conversation on WhatsApp (whatsapp/sales.py, callback_flow.py, visit_flow.py; docs/plan/buyer-asks.md), replaying the
+7-14 Dec 2026 chats, anonymised: the opener got a menu, size and budget were never asked, "Contact after 4 p.m" went to nobody, and
+"Address" got only the area. The clock is Thursday 1 Oct 2026, 3:30 pm in Pune (helpers.NOW, held as UTC)."""
+import json
+from datetime import datetime
+
+import pytest
+
+from app.modules.newsroom.store import Store
+
+from .helpers import BUYER, NOW, PID, GraphRecorder, cfg, make, say
+
+pytestmark = pytest.mark.asyncio
+
+OPENER = "Hi, I am looking at Euphoric Blossom (page euphoric-blossom-wagholi, src google, v 1a2b3c4d5e6f)"
+
+
+def project(**kw):
+    src = [{"site": "a.test", "quote": "price"}]
+    return {"_id": "P52100000002", "regno": "P52100000002", "name": "EUPHORIC BLOSSOM", "promoter": "Euphoric", "locality": "wagholi",
+            "page_slug": "euphoric-blossom-wagholi", "completion_now": "2030-08-30", "units_total": 200, "units_booked": 60,
+            "prices": {"at": NOW, "rows": [{"bhk": "1 BHK", "from_inr": 2_400_000, "to_inr": 3_000_000, "sources": src},
+                                           {"bhk": "2 BHK", "from_inr": 3_800_000, "to_inr": 4_400_000, "sources": src}]},
+            "profile": {"at": NOW, "highlights": [], "photos": [],
+                        "plans": [{"path": "profiles/eb/plan-2bhk.jpg", "source": "builder", "alt": "2 BHK plan"}]},
+            "map_pin": {"status": "auto", "lat": 18.5793, "lon": 73.9855, "place_id": "g1", "name": "Euphoric Blossom"}, **kw}
+
+
+async def setup(doc=None, **kw):
+    svc, db, rec, clock = make(**kw)
+    await Store(db).projects.insert_one(doc or project())
+    return svc, db, rec, clock
+
+
+def out(db, kind):
+    return [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == kind]
+
+
+async def conv_of(db):
+    return await db.get_collection("whatsapp_conversations").find_one({"_id": f"{PID}:{BUYER}"})
+
+
+async def test_the_opener_gets_the_whole_project_then_one_question_with_its_sizes_as_buttons():
+    svc, db, _, _ = await setup()
+    r = await say(svc, OPENER)
+    reply = r["reply"]
+    assert reply.startswith("Euphoric Blossom, Wagholi")
+    assert "• 1 BHK ₹" in reply and "• 2 BHK ₹" in reply and "Prices all-inclusive" in reply
+    assert "Possession date filed with MahaRERA: Aug 2030." in reply
+    assert "Our project sheet with the floor plans is above." in reply and "The location pin is above" in reply
+    assert "/pune/wagholi/euphoric-blossom-wagholi" in reply
+    assert reply.index("Which size are you looking at, and roughly what budget?") > reply.index("Possession")
+    assert "What would you like to know" not in reply and "shortly" not in reply
+    assert r["buttons"] == ["1 BHK", "2 BHK"]
+    assert [m["link"].rsplit("/", 1)[-1] for m in out(db, "document")] == ["euphoric-blossom-wagholi.pdf"]
+    assert out(db, "location")[0]["location"] == {"lat": 18.5793, "lon": 73.9855}
+    conv = await conv_of(db)
+    assert conv["sales"]["stage"] == "need" and not conv["data"]["needs_human"]   # nothing owed: no person needed yet
+
+
+async def test_size_and_budget_in_one_reply_get_the_fit_and_the_visit_offered_on_the_weekend():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    r = await say(svc, "2 BHK, 80 L")
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "within your budget of ₹80 Lakh" in r["reply"]
+    assert "Would you like to see Euphoric Blossom in person?" in r["reply"]
+    assert r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+    data = (await conv_of(db))["data"]
+    assert data["bhk"] == 2 and data["budget_max"] == 8_000_000
+
+
+async def test_a_size_alone_gets_its_price_and_one_budget_question_then_an_honest_above_budget():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    r = await say(svc, "2 bhk")
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and r["reply"].endswith("And roughly what budget are you working with?")
+    r = await say(svc, "20")   # a bare number after the budget question is lakh
+    assert "A 2 BHK at Euphoric Blossom starts at ₹" in r["reply"] and "above your budget of ₹20 Lakh" in r["reply"]
+    assert "Would you like to see Euphoric Blossom in person?" in r["reply"]
+
+
+async def test_a_tapped_visit_day_is_booked_at_that_time_with_the_map_pin():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "Upto 45 lakh 2 bhk")
+    r = await say(svc, "Sat 11 am", mtype="interactive", extra={"interactive": {"type": "button_reply", "button_reply": {"id": "b0", "title": "Sat 11 am"}}})
+    assert "Noted: a site visit to Euphoric Blossom, Sat 3 Oct at 11 am." in r["reply"] and "The location pin is above" in r["reply"]
+    lead = db.get_collection("contacts").docs[0]
+    assert lead["visit_request"]["start"] == datetime(2026, 10, 3, 5, 30) and lead["visit_request"]["project"] == "Euphoric Blossom"
+    assert len(out(db, "location")) == 2   # with the card, and again with the booking
+
+
+async def test_a_question_after_the_offered_visit_is_answered_and_the_visit_is_not_pressed():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK 80 lakh")
+    r = await say(svc, "Is parking included?")
+    assert "Please write the day and time" not in r["reply"]
+    assert (await conv_of(db))["visit"]["stage"] == "waiting"
+
+
+async def test_contact_after_4_pm_is_a_call_back_booked_today_between_4_and_6():
+    """14 Dec: "Contact after 4 p.m" got "I'll get a person from our team to answer this here." """
+    svc, db, _, _ = await setup()
+    r = await say(svc, "Contact after 4 p.m")
+    assert r["reply"].startswith("Done. We'll call you today between 4 and 6 pm on this number.")
+    lead = db.get_collection("contacts").docs[0]
+    assert lead["callback_at"] == datetime(2026, 10, 1, 10, 30) and lead["follow_up_due_at"] == datetime(2026, 10, 1, 10, 30)
+    assert [n for n in db.get_collection("notifications").docs if n["kind"] == "whatsapp_callback"]
+
+
+async def test_call_me_offers_the_next_two_windows_and_a_tap_books_one():
+    svc, db, _, _ = await setup()
+    r = await say(svc, "Please call me")
+    assert "When suits you?" in r["reply"] and r["buttons"] == ["Today 4-6 pm", "Today 6-7:30 pm", "Another time"]
+    r = await say(svc, "Today 6-7:30 pm")
+    assert "We'll call you today between 6 and 7:30 pm" in r["reply"]
+    assert db.get_collection("contacts").docs[0]["callback_at"] == datetime(2026, 10, 1, 12, 30)
+
+
+async def test_a_call_asked_for_at_night_is_moved_to_our_next_morning_and_says_so():
+    svc, db, _, _ = await setup()
+    r = await say(svc, "call me at 10 pm")
+    assert "We call between 10 am and 7:30 pm, so we'll call you tomorrow between 10 am and 12 pm" in r["reply"]
+
+
+async def test_address_gets_the_map_pin_not_only_the_area():
+    """14 Dec: "Address" was told "Vishwanath Apartment C WING is situated in Bavdhan, Pune."."""
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    r = await say(svc, "Address")
+    assert r["reply"].startswith("Euphoric Blossom is in Wagholi, Pune.") and "The location pin is above" in r["reply"]
+    assert len(out(db, "location")) == 2
+
+
+async def test_with_no_checked_position_the_location_is_owed_with_a_time():
+    doc = project()
+    doc.pop("map_pin")
+    svc, db, _, _ = await setup(doc)
+    await say(svc, OPENER)
+    r = await say(svc, "location?")
+    assert "our team will share the location here by 5:30 pm today" in r["reply"] and not out(db, "location")
+
+
+async def test_the_card_and_its_buttons_go_to_whatsapp_as_reply_buttons_and_a_map_pin():
+    rec = GraphRecorder()
+    svc, db, _, _ = await setup(c=cfg(dry_run=False), recorder=rec)
+    await say(svc, OPENER)
+    posted = [json.loads(r.content) for r in rec.requests if r.method == "POST" and json.loads(r.content).get("type")]
+    kinds = [p["type"] for p in posted]
+    assert kinds == ["document", "location", "interactive"]
+    buttons = posted[-1]["interactive"]["action"]["buttons"]
+    assert [b["reply"]["title"] for b in buttons] == ["1 BHK", "2 BHK"]
+    assert posted[1]["location"]["latitude"] == 18.5793

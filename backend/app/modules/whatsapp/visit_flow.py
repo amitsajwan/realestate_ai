@@ -6,10 +6,17 @@ the buy-or-rent questions, and "Visit timing tomorrow morning" got a guide's lin
      and an alert, service._tasks) and confirm that the team will call to fix the slot.
 
 The project is the one this chat is about, when there is one. The state is `conv["visit"]`: {stage: "when" | "booked", project,
-when, asks}. Nothing here promises a slot: a person confirms it."""
+when, start, end, asks, offered}. Nothing here promises a slot: a person confirms it.
+
+14 Dec 2026 (docs/plan/buyer-asks.md): the day and time are read as a real window (platform.when: "tomorrow morning" is tomorrow
+10:30 am-12 pm, inside the hours a visit is possible), the next two days come as buttons with "Another day", and the bot offers a
+visit itself once a buyer has the project's prices and fit (sales.py, `offer`). A visit we offered unasked is never pressed: an
+answer that is no day and no time is answered as anything else."""
 import re
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
+
+from app.platform import when as W
 
 from . import lang as L
 
@@ -17,15 +24,8 @@ from . import lang as L
 VISIT_WORD = re.compile(r"\b(?:site\s*)?visit\b|\bsite\s+(?:dekh\w*|pahay\w*|baghay\w*)|\bdekhne\s+aana\b|विज़िट|विजिट|व्हिजिट|"
                         r"साइट\s+देख|साईट\s+पाह|भेट\s+द्या", re.I)
 NOT_NOW = re.compile(r"^\W*(no|nope|not now|later|cancel|skip|nahi|nako|baad mein|nantar|abhi nahi|नहीं|नको|नंतर)\W*$", re.I)
-_DAYS = (r"today|tonight|tomorrow|tomorow|tommorow|tmrw|tmr|day after tomorrow|this weekend|weekend|next week|"
-         r"mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|"
-         r"aaj|kal|parso|parson|udya|udyaa|ravivar|shanivar|somvar")
-_MONTHS = r"jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec"
-_TIMES = r"morning|afternoon|evening|noon|subah|shaam|sham|dopahar|sakali|sandhyakali"
-WHEN = re.compile(rf"\b(?:{_DAYS})\b|\b\d{{1,2}}(?:st|nd|rd|th)?\s*(?:{_MONTHS})[a-z]*\b|\b(?:{_MONTHS})[a-z]*\s+\d{{1,2}}(?:st|nd|rd|th)?\b|"
-                  rf"\b\d{{1,2}}\s*/\s*\d{{1,2}}\b|\b\d{{1,2}}(?::\d{{2}})?\s*(?:am|pm|a\.m\.|p\.m\.|baje|vajta)\b|\b(?:{_TIMES})\b|"
-                  r"आज|कल|परसों|उद्या|परवा|सुबह|शाम|दोपहर|सकाळी|संध्याकाळी|दुपारी|रविवार|शनिवार|सोमवार|बजे|वाजता", re.I)
 MAX_ASKS = 2
+ANOTHER = re.compile(r"\b(?:another|other|different|some\s+other)\s+(?:day|time)\b|\bdusr[ae]\s+din\b|\bdusra\s+divas\b", re.I)
 
 ASK = {
     "en": "Happy to fix a site visit{about}. Which day and time suit you? For example: Saturday 11 am.",
@@ -41,6 +41,15 @@ ASK_AGAIN = {
     "mr": "कृपया भेटीचा दिवस आणि वेळ लिहा, उदा. उद्या संध्याकाळी 5 वाजता.",
     "mr_latn": "Krupaya visit cha divas ani vel liha, udaharanarth: udya sandhyakali 5 vajta.",
 }
+OFFER = {
+    "en": "Would you like to see {p} in person? Pick a day below, or write the one that suits you.",
+    "hi": "क्या आप {p} खुद देखना चाहेंगे? नीचे से दिन चुनें, या अपना दिन लिखें।",
+    "hinglish": "Kya aap {p} khud dekhna chahenge? Neeche se din chunein, ya apna din likhein.",
+    "mr": "तुम्हाला {p} प्रत्यक्ष बघायला आवडेल का? खालून दिवस निवडा, किंवा तुमचा दिवस लिहा.",
+    "mr_latn": "Tumhala {p} pratyaksha baghayla aavdel ka? Khalun divas nivda, kiva tumcha divas liha.",
+}
+THE_SITE = {"en": "the site", "hi": "साइट", "hinglish": "site", "mr": "साइट", "mr_latn": "site"}
+ANOTHER_DAY = {"en": "Another day", "hi": "दूसरा दिन", "hinglish": "Doosra din", "mr": "दुसरा दिवस", "mr_latn": "Dusra divas"}
 BOOKED = {
     "en": "Noted: a site visit{about}, {when}. Our team will call you on this number to confirm the slot.",
     "hi": "नोट कर लिया: साइट विज़िट{about}, {when}। हमारी टीम स्लॉट पक्का करने के लिए इसी नंबर पर कॉल करेगी।",
@@ -54,6 +63,13 @@ BOOKED_NO_TIME = {
     "hinglish": "Note kar liya: aap site visit{about} karna chahte hain. Hamari team din aur time fix karne ke liye isi number par call karegi.",
     "mr": "नोंद केली: तुम्हाला साइट व्हिजिट{about} करायची आहे. आमची टीम दिवस आणि वेळ ठरवण्यासाठी याच नंबरवर कॉल करेल.",
     "mr_latn": "Nond keli: tumhala site visit{about} karaychi aahe. Aamchi team divas ani vel tharavnyasathi yach number var call karel.",
+}
+BOOKED_DAY = {
+    "en": "Noted: a site visit{about} on {when}. Our team will call you on this number to fix the time.",
+    "hi": "नोट कर लिया: साइट विज़िट{about}, {when}। हमारी टीम समय तय करने के लिए इसी नंबर पर कॉल करेगी।",
+    "hinglish": "Note kar liya: site visit{about}, {when}. Hamari team time fix karne ke liye isi number par call karegi.",
+    "mr": "नोंद केली: साइट व्हिजिट{about}, {when}. आमची टीम वेळ ठरवण्यासाठी याच नंबरवर कॉल करेल.",
+    "mr_latn": "Nond keli: site visit{about}, {when}. Aamchi team vel tharavnyasathi yach number var call karel.",
 }
 DROPPED = {
     "en": "No problem. Write VISIT any time to fix one.",
@@ -70,12 +86,6 @@ def asks_visit(text: str) -> bool:
     return bool(VISIT_WORD.search(text or ""))
 
 
-def when_of(text: str) -> Optional[str]:
-    """The day and time in their own words ('tomorrow morning', 'Saturday 11 am'), or None when the message names neither."""
-    found = [m.group(0).strip() for m in WHEN.finditer(text or "")]
-    return " ".join(dict.fromkeys(found))[:80] or None
-
-
 def project_of(conv: dict) -> Optional[str]:
     """The project or home this chat is about, from where they came (a project page, a listing's code), else None."""
     ctx = conv.get("context") or {}
@@ -88,26 +98,55 @@ def _about(project: Optional[str], lang: str) -> str:
     return L.pick(ABOUT, lang, p=project) if project else ""
 
 
-def _book(conv: dict, when: Optional[str], lang: str, now: datetime, channel: str) -> str:
+def _book(conv: dict, w: Optional[W.Window], lang: str, now: datetime, channel: str) -> str:
     st = conv["visit"]
-    st.update(stage="booked", when=when, booked_at=now)
+    when = (W.label(w, now) if w.exact else W.day_label(w, now)) if w else None
+    st.update(stage="booked", when=when, booked_at=now, start=w.start if w else None, end=w.end if w else None)
     data = conv["data"]
     data["visit_wanted"] = True
     data["needs_human"] = True    # a person fixes the slot
     data.setdefault("questions", []).append(f"Site visit{' of ' + st['project'] if st.get('project') else ''}: {when or 'day and time to fix'}"[:200])
     if channel == "whatsapp":
-        conv.setdefault("tasks", []).append({"kind": "visit", "when": when, "project": st.get("project"), "text": when or ""})
+        conv.setdefault("tasks", []).append({"kind": "visit", "when": when, "project": st.get("project"), "text": when or "",
+                                             **({"start": w.start, "end": w.end} if w else {})})
+        conv["_send_pin"] = True   # brain.py sends the project's map pin with the confirmation, when we have one
     about = _about(st.get("project"), lang)
+    if w and not w.exact:   # a day without a time: the day is kept, a person fixes the hour
+        return L.pick(BOOKED_DAY, lang, about=about, when=when)
     return L.pick(BOOKED, lang, about=about, when=when) if when else L.pick(BOOKED_NO_TIME, lang, about=about)
+
+
+def slots(now: datetime, n: int = 2) -> List[W.Window]:
+    """The visit times the buttons offer: the first slot of the next days, a weekend day first (most buyers visit on Saturday or
+    Sunday), in time order."""
+    by_day = {}
+    for w in W.offers("visit", now, 12):
+        by_day.setdefault((w.start + W.IST).date(), w)
+    days = sorted(by_day)
+    weekend = [d for d in days if d.weekday() >= 5 and (d - days[0]).days < 7]
+    picked = (weekend + [d for d in days if d not in weekend])[:n]
+    return sorted((by_day[d] for d in picked), key=lambda w: w.start)
+
+
+def _buttons(conv: dict, lang: str, now: datetime) -> None:
+    conv["_buttons"] = [W.button(w, now) for w in slots(now)] + [L.pick(ANOTHER_DAY, lang)]
+
+
+def offer(conv: dict, project: Optional[str], lang: str, now: datetime) -> str:
+    """The bot's own 'would you like to see it?', with the next two days as buttons (sales.py). Unasked, so never pressed."""
+    conv["visit"] = {"stage": "when", "project": project, "asks": 0, "offered": True, "offered_at": now}
+    _buttons(conv, lang, now)
+    return L.pick(OFFER, lang, p=project or L.pick(THE_SITE, lang))
 
 
 def start(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsapp") -> str:
     """A visit the turn planner read in words our VISIT_WORD does not know ("can I come and see it on Sunday?"): booked, or asked for its
     day and time."""
     conv["visit"] = st = {"stage": "when", "project": project_of(conv), "asks": 0}
-    when = when_of(text)
-    if when:
-        return _book(conv, when, lang, now, channel)
+    w = W.read(text, now, "visit")
+    if w:
+        return _book(conv, w, lang, now, channel)
+    _buttons(conv, lang, now)
     return L.pick(ASK, lang, about=_about(st.get("project"), lang))
 
 
@@ -116,13 +155,16 @@ def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsa
     st = conv.get("visit") or {}
     t = (text or "").strip()
     if st.get("stage") == "when" and not asks_visit(t):
-        when = when_of(t)
-        if when:
-            return _book(conv, when, lang, now, channel)
         if NOT_NOW.match(t):
             st["stage"] = "dropped"
             return L.pick(DROPPED, lang)
-        if "?" in t or len(t.split()) > 6:   # a question or something else: the visit waits, the message is answered
+        w = W.read(t, now, "visit")
+        if w:
+            return _book(conv, w, lang, now, channel)
+        if ANOTHER.search(t) or t.lower() == L.pick(ANOTHER_DAY, lang).lower():
+            st["offered"] = False   # they want a visit: from here it is asked for like one they asked for
+            return L.pick(ASK_AGAIN, lang)
+        if st.get("offered") or "?" in t or len(t.split()) > 6:   # a question or something else: the visit waits, the message is answered
             st["stage"] = "waiting"
             return None
         st["asks"] = st.get("asks", 0) + 1
@@ -131,8 +173,6 @@ def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsa
         return L.pick(ASK_AGAIN, lang)
     if not asks_visit(t):
         return None
-    conv["visit"] = st = {"stage": "when", "project": project_of(conv), "asks": 0}
-    when = when_of(t)
-    if when:
-        return _book(conv, when, lang, now, channel)
-    return L.pick(ASK, lang, about=_about(st.get("project"), lang))
+    if st.get("stage") == "booked" and not W.read(t, now, "visit"):
+        return None   # "visit" again after booking, with no new time: what they ask is answered, the booking stands
+    return start(conv, t, lang, now, channel)

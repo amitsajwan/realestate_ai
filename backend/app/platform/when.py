@@ -57,6 +57,7 @@ DATE_DM = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s*{_MON}\b", re.I)
 DATE_MD = re.compile(rf"\b{_MON}\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.I)
 DATE_NUM = re.compile(r"\b(\d{1,2})\s*/\s*(\d{1,2})\b")
 NOW_WORD = _word(r"(?:right\s+)?now|asap|abhi|abhi\s+ke\s+abhi|ata|aata|lagech|अभी|आता|लगेच")
+NOT_NOW = re.compile(r"\b(?:not|no|nahi|nahin|nako)\s+(?:right\s+)?(?:now|abhi|ata|aata)\b|\babhi\s+(?:nahi|nahin)\b|अभी\s+नहीं|आता\s+नको", re.I)
 
 _MER = r"(a\.?\s?m\.?|p\.?\s?m\.?|baje|bje|vajta|vajata|o'?\s?clock|बजे|वाजता)"
 _CLOCK = r"(\d{1,2})(?:[:.](\d{2}))?"
@@ -192,6 +193,8 @@ def read(text: str, now: datetime, kind: str = "call") -> Optional[Window]:
     if not t:
         return None
     today = _local(now).date()
+    if NOT_NOW.search(t):   # "not now", "abhi nahi": a no, never a time
+        return None
     if NOW_WORD.search(t) and not (_day(t, today) or _span(t)[0]):
         lo = _local(now)
         if HOURS[kind][0] <= lo.time() <= HOURS[kind][1]:
@@ -242,6 +245,22 @@ def title(w: Window, now: datetime) -> str:
     return f"{_dayname(w, now)} {_range(w)}"[:24]
 
 
+def button(w: Window, now: datetime) -> str:
+    """A window in at most 20 characters (a WhatsApp reply button) that `read` reads back to the same window, for windows inside the
+    coming week: 'Sat 11 am', 'Tomorrow 10 am-12 pm', 'Today 4-6 pm'. An hour-long window is said by its start alone."""
+    day = _dayname(w, now)
+    day = day if day in ("Today", "Tomorrow") else _local(w.start).strftime("%a")
+    a = _local(w.start)
+    span = _clock(a) if w.end - w.start == timedelta(hours=1) else _range(w)
+    return f"{day} {span}"[:20]
+
+
+def day_label(w: Window, now: datetime) -> str:
+    """The window's day alone, as a reply says it: 'today', 'tomorrow', 'Sun 4 Oct'."""
+    day = _dayname(w, now)
+    return day.lower() if day in ("Today", "Tomorrow") else day
+
+
 def label(w: Window, now: datetime) -> str:
     """A window as a reply says it: 'today between 4 and 6 pm', 'tomorrow, 10 am-12 pm'."""
     day = _dayname(w, now)
@@ -249,6 +268,8 @@ def label(w: Window, now: datetime) -> str:
     a, b = _local(w.start), _local(w.end)
     if b - a <= NOW_SPAN + timedelta(minutes=1) and w.start <= now + timedelta(minutes=1):
         return "in the next 30 minutes"
+    if b - a == timedelta(hours=1):   # a visit slot: said by its start
+        return f"{day} at {_clock(a)}"
     if (a.hour < 12) == (b.hour < 12):
         return f"{day} between {_clock(a, False)} and {_clock(b)}"
     return f"{day} between {_clock(a)} and {_clock(b)}"

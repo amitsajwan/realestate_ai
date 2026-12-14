@@ -27,7 +27,7 @@ from typing import Callable, Optional
 from . import adapters, agentreport, alerts, checkin, intents, lang as L
 from .brain import ChatBrain
 from .config import WhatsAppConfig
-from .graph import WhatsAppGraphError
+from .graph import MAX_BUTTON_BODY, WhatsAppGraphError
 
 log = logging.getLogger(__name__)
 
@@ -391,11 +391,16 @@ class WhatsAppService(ChatBrain):
         last = conv.get("last_inbound_at")
         return bool(last) and now - last < WINDOW
 
-    async def _send(self, conv: dict, reply: str, now: datetime) -> dict:
+    async def _send(self, conv: dict, reply: str, now: datetime, buttons: Optional[list] = None) -> dict:
         """Returns the outbound record. Never sends outside the 24-hour window, when opted out (except the STOP confirmation, which the caller
-        decides), over the hourly cap, or in dry run."""
+        decides), over the hourly cap, or in dry run. `buttons` (at most three) go as reply buttons under the text; a text too long to
+        carry them says them as a 'Reply with' line instead."""
+        if buttons and len(reply) > MAX_BUTTON_BODY:
+            reply, buttons = f"{reply}\n{L.options_line(buttons, conv.get('language') or 'en')}", None
         rec = {"direction": "out", "wa_id": conv["wa_id"], "phone_number_id": conv["phone_number_id"], "agent_id": conv.get("agent_id"),
-               "type": "text", "text": reply, "ts": now, "error": None, "dry_run": self.cfg.dry_run}
+               "type": "interactive" if buttons else "text", "text": reply, "ts": now, "error": None, "dry_run": self.cfg.dry_run}
+        if buttons:
+            rec["buttons"] = list(buttons[:3])
         recent = [r for r in conv.get("replies", []) if r > now - timedelta(hours=1)]
         if not self.in_window(conv, now):
             rec.update(status="refused", error="outside the 24-hour customer service window (would need a paid template)")
@@ -409,7 +414,10 @@ class WhatsAppService(ChatBrain):
             rec.update(status="failed", error="WhatsApp is not connected (no access token)")
         else:
             try:
-                rec["_id"] = await self.graph.send_text(conv["phone_number_id"], conv["wa_id"], reply) or None
+                if buttons:
+                    rec["_id"] = await self.graph.send_buttons(conv["phone_number_id"], conv["wa_id"], reply, buttons) or None
+                else:
+                    rec["_id"] = await self.graph.send_text(conv["phone_number_id"], conv["wa_id"], reply) or None
                 rec["status"] = "sent"
             except WhatsAppGraphError as e:
                 rec.update(status="failed", error=self._clean(e))
@@ -473,11 +481,14 @@ class WhatsAppService(ChatBrain):
 
     async def _finish(self, conv: dict, mid: str, reply: Optional[str], outcome: str, now: datetime, text: str, mtype: str) -> dict:
         conv["messages"] = conv.get("messages", []) + [{"role": "user", "text": text or f"[{mtype}]", "ts": now}]
+        buttons = conv.pop("_buttons", None) if reply else None   # what this reply offers to tap (brain, sales.py, the flows)
+        conv.pop("_buttons", None)
         status = None
         if reply:
-            rec = await self._send(conv, reply, now)
+            rec = await self._send(conv, reply, now, buttons)
             status = rec["status"]
-            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status})
+            reply, buttons = rec["text"], rec.get("buttons")
+            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status, **({"buttons": buttons} if buttons else {})})
         conv["messages"] = conv["messages"][-MAX_KEPT:]
         conv["updated_at"] = now
         conv["needs_human"] = bool(conv["data"].get("needs_human"))
@@ -487,7 +498,8 @@ class WhatsAppService(ChatBrain):
             await self.convs.insert_one(conv)
         if mid:
             await self.messages.update_one({"_id": mid}, {"$set": {"status": outcome, "agent_id": conv.get("agent_id"), "processed_at": now}})
-        return {"status": outcome, "reply": reply, "send_status": status, "agent_id": conv.get("agent_id"), "lead_id": conv.get("lead_id")}
+        return {"status": outcome, "reply": reply, "buttons": buttons, "send_status": status, "agent_id": conv.get("agent_id"),
+                "lead_id": conv.get("lead_id")}
 
     # ---- Studio -------------------------------------------------------------------------------------------------------
     async def conversations(self, agent_id: str, limit: int = 30) -> list:

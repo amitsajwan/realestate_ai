@@ -4,7 +4,8 @@
 The project page's WhatsApp opener names the project and page, then asks what the buyer needs (brain.page_ask). `page_ask_reply` reads
 what the server keeps for that page (areastats.materials: its floor plans, an agent's brochure PDF, and its prices) and:
   - sends each floor plan as an image and the brochure as a document, in this chat, then the prices and the page in the reply;
-  - for anything we do not have, keeps the old promise ("our team will send ... shortly") and leaves a follow-up due in 2 hours:
+  - for anything we do not have, says when a person will send it ("by 5:30 pm today", owed_by: 2 hours inside working hours, else
+    noon on the next working day; 14 Dec 2026: "shortly" went out and nothing followed) and leaves a follow-up due then:
     on the chat (`promise`: what, when asked, due_at) and on the lead's call list (a "send" task, service._tasks). The chat stays
     "needs a person" (data.needs_human), and inbox/waiting.py alerts the owner or agent and escalates after 2 hours;
   - when everything was sent, no person is needed for this ask, so the flag page_ask set is taken back.
@@ -15,14 +16,17 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Optional, Tuple
+
+from app.platform import when as W
 
 from . import adapters, lang as L
 from .graph import WhatsAppGraphError
 
 log = logging.getLogger(__name__)
 
-PROMISE_DUE = timedelta(hours=2)   # the same 2 hours after which a waiting buyer is escalated (inbox/waiting.py)
+SENT = ("sent", "dry_run", "already")   # a send's statuses that mean the buyer has it
+PROMISE_DUE = timedelta(hours=2)   # inside working hours, the same 2 hours after which a waiting buyer is escalated (inbox/waiting.py)
 MAX_PER_HOUR = 30                  # service.MAX_REPLIES_PER_HOUR: pictures count as replies
 PAGE_TASK = "Send today's price sheet and floor plans of"   # the line brain.page_ask leaves for the team
 
@@ -61,13 +65,16 @@ PAGE = {
     "mr": "संपूर्ण माहिती आणि फोटो: {page}",
     "mr_latn": "Sampurna mahiti ani photos: {page}",
 }
-STILL = {   # what we do not have: a person sends it, and the chat says so plainly
-    "en": "Our team will send {what} here shortly.",
-    "hi": "{what} हमारी टीम जल्द ही यहीं भेजेगी।",
-    "hinglish": "{what} hamari team jald hi yahin bhejegi.",
-    "mr": "{what} आमची टीम लवकरच इथेच पाठवेल.",
-    "mr_latn": "{what} aamchi team lavkarach ithech pathvel.",
+STILL = {   # what we do not have: a person sends it, by a time the chat says (owed_by)
+    "en": "Our team will send {what} here {by}.",
+    "hi": "{what} हमारी टीम यहीं {by} भेजेगी।",
+    "hinglish": "{what} hamari team yahin {by} bhejegi.",
+    "mr": "{what} आमची टीम इथेच {by} पाठवेल.",
+    "mr_latn": "{what} aamchi team ithech {by} pathvel.",
 }
+BY = {"today": {"en": "by {t} today", "hi": "आज {t} तक", "hinglish": "aaj {t} tak", "mr": "आज {t} पर्यंत", "mr_latn": "aaj {t} paryant"},
+      "tomorrow": {"en": "by {t} tomorrow", "hi": "कल {t} तक", "hinglish": "kal {t} tak", "mr": "उद्या {t} पर्यंत", "mr_latn": "udya {t} paryant"}}
+
 WHAT = {
     "floor plans": {"en": "the floor plans", "hi": "फ्लोर प्लान", "hinglish": "floor plans", "mr": "फ्लोअर प्लॅन", "mr_latn": "floor plans"},
     "price sheet": {"en": "today's price sheet", "hi": "आज की प्राइस शीट", "hinglish": "aaj ki price sheet", "mr": "आजची प्राइस शीट",
@@ -100,9 +107,28 @@ def requested_materials(text: str) -> list[str]:
 
 
 async def send_media(svc, conv: dict, kind: str, link: str, now: datetime, caption: str = "", filename: str = "") -> str:
-    """One image or document to the buyer, recorded like a text reply. -> its status (sent | dry_run | refused | failed)."""
+    """One image or document to the buyer, recorded like a text reply. -> its status (sent | dry_run | already | refused | failed);
+    "already": this chat has it from an earlier message (the project card sends the sheet, then "Broucher" must not send it again)."""
+    if link in (conv.get("sent_links") or []):
+        return "already"
+    rec = {"type": kind, "text": caption, "link": link}
+    status = await _send_out(svc, conv, now, rec, lambda: svc.graph.send_media(conv["phone_number_id"], conv["wa_id"], kind, link, caption, filename))
+    if status in SENT:
+        conv["sent_links"] = (conv.get("sent_links") or [])[-20:] + [link]
+    return status
+
+
+async def send_pin(svc, conv: dict, pin: dict, now: datetime) -> str:
+    """The project's map pin ({lat, lon, name, address}), so the buyer taps it for directions. -> its status, as send_media."""
+    rec = {"type": "location", "text": pin.get("name") or "", "location": {"lat": pin["lat"], "lon": pin["lon"]}}
+    return await _send_out(svc, conv, now, rec, lambda: svc.graph.send_location(conv["phone_number_id"], conv["wa_id"], pin["lat"], pin["lon"],
+                                                                               pin.get("name") or "", pin.get("address") or ""))
+
+
+async def _send_out(svc, conv: dict, now: datetime, rec: dict, send) -> str:
+    """Anything but a text, with a text reply's rules: inside the 24-hour window, under the hourly cap, nothing in dry run."""
     rec = {"direction": "out", "wa_id": conv["wa_id"], "phone_number_id": conv["phone_number_id"], "agent_id": conv.get("agent_id"),
-           "type": kind, "text": caption, "link": link, "ts": now, "error": None, "dry_run": svc.cfg.dry_run, "sent_by": "materials"}
+           "ts": now, "error": None, "dry_run": svc.cfg.dry_run, "sent_by": "materials", **rec}
     recent = [r for r in conv.get("replies", []) if r > now - timedelta(hours=1)]
     if not svc.in_window(conv, now):
         rec.update(status="refused", error="outside the 24-hour customer service window")
@@ -114,11 +140,11 @@ async def send_media(svc, conv: dict, kind: str, link: str, now: datetime, capti
         rec.update(status="failed", error="WhatsApp is not connected (no access token)")
     else:
         try:
-            rec["_id"] = await svc.graph.send_media(conv["phone_number_id"], conv["wa_id"], kind, link, caption, filename) or None
+            rec["_id"] = await send() or None
             rec["status"] = "sent"
         except WhatsAppGraphError as e:
             rec.update(status="failed", error=svc._clean(e))
-            log.warning("whatsapp: %s send failed: %s", kind, rec["error"])
+            log.warning("whatsapp: %s send failed: %s", rec["type"], rec["error"])
     if rec["status"] in ("sent", "dry_run"):
         conv["replies"] = recent + [now]
     rec["_id"] = rec.get("_id") or f"out-{uuid.uuid4().hex}"
@@ -126,17 +152,44 @@ async def send_media(svc, conv: dict, kind: str, link: str, now: datetime, capti
     return rec["status"]
 
 
-def _promise(conv: dict, what: list, name: str, now: datetime) -> None:
-    """A follow-up a person owes this buyer, due in PROMISE_DUE; the chat stays flagged for a person."""
+def _promise(conv: dict, what: list, name: str, now: datetime, due: Optional[datetime] = None) -> None:
+    """A follow-up a person owes this buyer, due at `due` (the time the reply said), else at owed_by's; the chat stays flagged for a
+    person."""
+    due = due or owed_by(now)[0]
     data = conv["data"]
     data["needs_human"] = True
     task = f"Send the {' and '.join(what)} of {name}"[:200]
+    before = conv.get("promise") or {}
+    if before.get("what") == task and before.get("due_at") and before["due_at"] > now:
+        return   # asked again for what we already owe them (the card owed the price sheet, then "Price sheet please"): one task
     asked = data.setdefault("questions", [])
     if asked and asked[-1].startswith(PAGE_TASK):   # page_ask's own line says the same in fewer words
         asked.pop()
     asked.append(task)
-    conv["promise"] = {"what": task, "at": now, "due_at": now + PROMISE_DUE}
-    conv.setdefault("tasks", []).append({"kind": "send", "text": task, "due_at": now + PROMISE_DUE})   # on the lead (service._tasks)
+    conv["promise"] = {"what": task, "at": now, "due_at": due}
+    conv.setdefault("tasks", []).append({"kind": "send", "text": task, "due_at": due})   # on the lead (service._tasks)
+
+
+def owed_by(now: datetime) -> Tuple[datetime, str]:
+    """When we can honestly have something a person sends to the buyer: two hours from now inside working hours, else noon on the
+    next day we work. -> (due, "today" | "tomorrow"). 14 Dec 2026: "Our team will send it here shortly" went out in about 8 chats
+    and nothing followed; a buyer is told a time, and the follow-up is due at it."""
+    lo, hi = W.HOURS["call"]
+    local = now + W.IST
+    due = now + PROMISE_DUE
+    due_local = due + W.IST
+    if lo <= local.time() and due_local.time() <= hi and due_local.date() == local.date():
+        return due, "today"
+    day = local.date() if local.time() < lo else local.date() + timedelta(days=1)
+    return datetime.combine(day, datetime.min.time()) + timedelta(hours=12) - W.IST, "tomorrow" if day != local.date() else "today"
+
+
+def by_when(now: datetime, lang: str) -> Tuple[datetime, str]:
+    """(due, 'by 5:30 pm today' in their language)."""
+    due, which = owed_by(now)
+    t = (due + W.IST)
+    clock = f"{t.hour % 12 or 12}{':%02d' % t.minute if t.minute else ''} {'am' if t.hour < 12 else 'pm'}"
+    return due, L.pick(BY[which], lang, t=clock)
 
 
 def missing_now(m: Optional[dict], wanted: list) -> list:
@@ -169,11 +222,12 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         except Exception:
             log.exception("whatsapp: materials want for %s not passed on", ctx.get("slug"))
     if not m:
-        _promise(conv, wanted, name, now)
+        due, by = by_when(now, lang)
+        _promise(conv, wanted, name, now, due=due)
         if fallback:
             return fallback
         what = AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in wanted)
-        return L.pick(STILL, lang, what=what)
+        return L.pick(STILL, lang, what=what, by=by)
     name = m["name"] or name
     if "price sheet" not in wanted:
         m["prices"] = []
@@ -181,14 +235,14 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
     plans = m["plans"] if "floor plans" in wanted else []
     for i, url in enumerate(plans):
         cap = f"{name}: floor plan {i + 1} of {len(m['plans'])}" if len(m["plans"]) > 1 else f"{name}: floor plan"
-        sent_plans += await send_media(svc, conv, "image", url, now, caption=cap) in ("sent", "dry_run")
+        sent_plans += await send_media(svc, conv, "image", url, now, caption=cap) in SENT
     send_brochure = "brochure" in wanted or ("floor plans" in wanted and not plans)
     sent_brochure = send_brochure and bool(m["brochure"]) and await send_media(svc, conv, "document", m["brochure"], now, caption=f"{name}: brochure",
-                                                                                   filename=f"{name} brochure.pdf") in ("sent", "dry_run")
+                                                                                   filename=f"{name} brochure.pdf") in SENT
     # no builder's brochure: our sheet goes now, and the team still owes the builder's plans or brochure
     sent_sheet = (send_brochure and not sent_brochure and bool(m.get("sheet"))
                   and await send_media(svc, conv, "document", m["sheet"], now, caption=f"{name}: Avasetu project sheet",
-                                       filename=f"{name} project sheet.pdf") in ("sent", "dry_run"))
+                                       filename=f"{name} project sheet.pdf") in SENT)
     out = []
     if m["prices"]:
         out.append(L.pick(PRICES, lang, name=name, said=m["prices_said"] or "checked"))
@@ -207,8 +261,9 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
     if "price sheet" in wanted and not m["prices"]:
         owed.append("price sheet")
     if owed:
-        out.append(L.pick(STILL, lang, what=AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owed)))
-        _promise(conv, owed, name, now)
+        due, by = by_when(now, lang)
+        out.append(L.pick(STILL, lang, what=AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owed), by=by))
+        _promise(conv, owed, name, now, due=due)
     else:
         # all of it went: this ask needs nobody (a flag from an earlier question stays)
         conv["data"]["needs_human"] = was_needed

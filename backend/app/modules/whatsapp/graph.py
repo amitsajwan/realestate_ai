@@ -12,6 +12,8 @@ from .config import WhatsAppConfig
 GRAPH_HOST = "https://graph.facebook.com"
 TIMEOUT_S = 15.0
 MAX_TEXT = 4096  # Cloud API limit for a text body
+MAX_BUTTON = 20          # Cloud API limit for a reply button's title
+MAX_BUTTON_BODY = 1024   # and for the text that carries the buttons
 LOGIN_TEMPLATE = "login_code_v1"  # AUTHENTICATION template on our WABA: Meta fixes its words, the code fills the body and the copy button
 
 
@@ -77,6 +79,26 @@ class WhatsAppGraph:
         if kind == "document" and filename:
             media["filename"] = filename[:100]
         body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": kind, kind: media}
+        res = await self._request("POST", self._url(phone_number_id), json=body)
+        msgs = res.get("messages") or [{}]
+        return (msgs[0] or {}).get("id")
+
+    async def send_buttons(self, phone_number_id: str, to: str, text: str, buttons: list) -> Optional[str]:
+        """A text with up to three reply buttons (inside the 24-hour window). A tap comes back as an interactive message whose
+        title is the button's words, which the chat reads like typed text. Returns the id."""
+        rows = [{"type": "reply", "reply": {"id": f"b{i}", "title": str(b)[:MAX_BUTTON]}} for i, b in enumerate(buttons[:3])]
+        body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": "interactive",
+                "interactive": {"type": "button", "body": {"text": text[:MAX_BUTTON_BODY]}, "action": {"buttons": rows}}}
+        res = await self._request("POST", self._url(phone_number_id), json=body)
+        msgs = res.get("messages") or [{}]
+        return (msgs[0] or {}).get("id")
+
+    async def send_location(self, phone_number_id: str, to: str, lat: float, lon: float, name: str, address: str = "") -> Optional[str]:
+        """A map pin (inside the 24-hour window): the buyer taps it for directions. Returns the id."""
+        loc = {"latitude": lat, "longitude": lon, "name": name[:100]}
+        if address:
+            loc["address"] = address[:200]
+        body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": "location", "location": loc}
         res = await self._request("POST", self._url(phone_number_id), json=body)
         msgs = res.get("messages") or [{}]
         return (msgs[0] or {}).get("id")

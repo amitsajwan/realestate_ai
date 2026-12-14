@@ -13,7 +13,7 @@ from typing import Optional
 from app.core import brand
 from app.modules.areastats import materials as _materials
 from app.modules.chat import carry, engine, phrases
-from app.modules.chat.projects import places_with_pages as _places_with_pages
+from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import requirement as rq
@@ -170,6 +170,12 @@ async def homes_finder(db, agent_id: Optional[str]):
             log.info("homes finder failed: %s", type(e).__name__)
             return []
     return find
+
+
+async def area_project_cards(db, req: dict, now: datetime) -> list:
+    """Up to three project pages in the buyer's area that fit their size and budget (chat.projects.project_cards), for the WhatsApp
+    project chat's 'within your budget nearby' (sales.py)."""
+    return await _project_cards(db, req, now)
 
 
 def card_lines(cards: list) -> str:
@@ -565,11 +571,13 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
     due, when = doc.get("follow_up_due_at"), task.get("due_at") or now
     if not due or due > when:
         changes["follow_up_due_at"] = when
-    if task.get("kind") == "visit":
-        changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now}
+    if task.get("kind") == "visit":   # start/end: the window the buyer picked (platform.when), for the team's day plan
+        changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now,
+                                    "start": task.get("start"), "end": task.get("end")}
     if task.get("kind") == "callback":
         changes["callback"] = True
         changes["callback_time"] = (task.get("when") or "")[:100] or None
+        changes["callback_at"], changes["callback_end"] = task.get("start"), task.get("end")
     await contacts.update_one({"_id": contact_id}, {"$set": changes,
                                                     "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": "whatsapp_bot"}}})
 

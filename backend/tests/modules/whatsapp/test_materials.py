@@ -54,7 +54,7 @@ async def test_plans_and_prices_we_keep_go_in_the_chat_at_once_and_no_person_is_
 async def test_what_we_do_not_have_becomes_a_follow_up_due_in_two_hours():
     svc, db, _, _ = await setup(project(plans=False))
     r = await say(svc, ASK)
-    assert "2 BHK from" in r["reply"] and "Our team will send the floor plans here shortly." in r["reply"]
+    assert "2 BHK from" in r["reply"] and "Our team will send the floor plans here by 5:30 pm today." in r["reply"]
     conv = await conv_of(db)
     assert conv["needs_human"] and conv["promise"]["what"] == "Send the floor plans of Gera Island"
     assert conv["promise"]["due_at"] == NOW + timedelta(hours=2)
@@ -75,7 +75,7 @@ async def test_a_floor_plan_goes_to_whatsapp_as_an_image_by_its_public_address()
     images = [json.loads(q.content) for q in rec.requests if q.method == "POST" and json.loads(q.content).get("type") == "image"]
     assert len(images) == 2 and images[0]["to"] == BUYER
     assert images[0]["image"]["link"].endswith("/uploads/profiles/gera/plan-2bhk.jpg") and "Gera Island" in images[0]["image"]["caption"]
-    assert "Our team will send today's price sheet here shortly." in (await conv_of(db))["messages"][-1]["text"]
+    assert "Our team will send today's price sheet here by 5:30 pm today." in (await conv_of(db))["messages"][-1]["text"]
 
 
 async def test_an_agents_brochure_pdf_goes_as_a_document_and_stands_in_for_the_plans():
@@ -150,7 +150,7 @@ async def test_without_the_builders_plans_no_sheet_goes_and_the_team_owes_the_pl
     svc, db, _, _ = await setup(project(plans=False))
     r = await say(svc, ASK)
     assert not [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]
-    assert "project sheet" not in r["reply"] and "Our team will send the floor plans here shortly." in r["reply"]
+    assert "project sheet" not in r["reply"] and "Our team will send the floor plans here by 5:30 pm today." in r["reply"]
 
 
 async def test_a_brochure_asked_for_with_no_brochure_kept_gets_our_sheet_of_the_builders_plans():
@@ -160,7 +160,7 @@ async def test_a_brochure_asked_for_with_no_brochure_kept_gets_our_sheet_of_the_
     docs = [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]
     assert [m["link"] for m in docs] == [f"{brand.SITE}/api/v1/public/register/sheet/gera-island-kharadi.pdf"]
     assert "our project sheet of Gera Island" in r["reply"] and "not the builder's brochure" in r["reply"]
-    assert "Our team will send the brochure here shortly." in r["reply"]
+    assert "Our team will send the brochure here by 5:30 pm today." in r["reply"]
     assert (await conv_of(db))["materials_sent"][-1]["sheet"] is True
 
 

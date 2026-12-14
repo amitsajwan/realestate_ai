@@ -100,4 +100,14 @@ def test_a_call_block_already_begun_is_offered_from_the_next_half_hour():
 def test_the_label_says_the_window_as_a_reply_would():
     assert when.label(when.read("after 4 pm", NOW), NOW) == "today between 4 and 6 pm"
     assert when.label(when.read("tomorrow 11 am to 1 pm", NOW), NOW) == "tomorrow between 11 am and 1 pm"
-    assert when.label(when.read("Saturday 11 am", NOW), NOW) == "Sat 19 Dec between 11 am and 12 pm"
+    assert when.label(when.read("Saturday 11 am", NOW), NOW) == "Sat 19 Dec at 11 am"
+
+
+def test_every_offered_window_fits_a_whatsapp_button_and_reads_back_from_it():
+    for now in (NOW, ist(14, 14, 40), ist(14, 19, 10), ist(18, 16)):
+        for kind in ("call", "visit"):
+            for w in when.offers(kind, now, 8):
+                b = when.button(w, now)
+                assert len(b) <= 20, b
+                back = when.read(b, now, kind)
+                assert (back.start, back.end) == (w.start, w.end), b

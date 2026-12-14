@@ -9,7 +9,7 @@ from typing import Optional
 from app.core import keywords
 from app.modules.engage.config import quiet_topic
 
-from . import adapters, check_flow, intents, lang as L, materials, visit_flow
+from . import adapters, callback_flow, check_flow, intents, lang as L, materials, sales, visit_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -240,6 +240,11 @@ class ChatBrain:
         asked = page_ask(conv, text, lang, adapters.site_url())   # the project page's WhatsApp button
         if asked is not None:   # what we keep goes now, the rest becomes a follow-up (materials.py)
             await self._from_page(conv)
+            if conv.get("awaiting_project_need"):   # "I am looking at X": the project at once, then what they need (sales.py)
+                card = await sales.open_card(self, conv, lang)
+                if card:
+                    conv.pop("awaiting_project_need", None)
+                    return card
             return await materials.page_ask_reply(self, conv, lang, asked, was_needed)
         if conv.pop("awaiting_project_need", False):
             requested = materials.requested_materials(text)
@@ -247,9 +252,25 @@ class ChatBrain:
                 return await materials.page_ask_reply(self, conv, lang, "", was_needed, requested=requested)
         if PAGE_ASK.search(text):
             text = PAGE_ASK.sub(" ", text).strip()
-        booked = visit_flow.turn(conv, text, lang, self.now(), self.channel)   # VISIT, or the day and time we asked for
+        # a day and time for the visit or call we offered (a tapped button comes as its words), then a new ask for either
+        now = self.now()
+        booked = visit_flow.turn(conv, text, lang, now, self.channel) if (conv.get("visit") or {}).get("stage") == "when" else None
+        if booked is None:
+            booked = callback_flow.turn(conv, text, lang, now)
+        if booked is None:
+            booked = visit_flow.turn(conv, text, lang, now, self.channel)   # VISIT, or the day and time we asked for
         if booked is not None:
-            return booked
+            return await self._with_pin(conv, booked, lang)
+        if (conv.get("sales") or {}).get("slug"):   # plans, brochure or prices asked after the card: sent, or owed with a time
+            requested = materials.requested_materials(text)
+            if requested and not visit_flow.asks_visit(text):
+                return await materials.page_ask_reply(self, conv, lang, "", was_needed, requested=requested)
+        sold = await sales.turn(self, conv, text, lang)   # their size and budget after the project card: the fit, then the visit
+        if sold is not None:
+            return sold
+        where = await sales.where(self, conv, text, lang)   # "Address", "location": the map pin
+        if where is not None:
+            return where
         checked = await check_flow.turn(self.db, conv, text, lang)   # "check my project's status" (docs/plan/project-check.md)
         if checked is not None:
             return checked
@@ -349,6 +370,13 @@ class ChatBrain:
             if not data.get("locality") or data.get("locality_src") in ("page", "history", "listing", "project"):
                 data["locality"], data["locality_src"] = p["area"], "page"
 
+    async def _with_pin(self, conv: dict, reply: str, lang: str) -> str:
+        """A visit just booked goes with the project's map pin, so the buyer has the way there with the time (visit_flow `_send_pin`)."""
+        if not conv.pop("_send_pin", False):
+            return reply
+        line = await sales.send_pin(self, conv, lang)
+        return f"{reply}\n{line}" if line else reply
+
     def _planning(self) -> bool:
         return self.channel == "whatsapp" and bool(getattr(getattr(self, "cfg", None), "turn_planner", False))
 
@@ -356,7 +384,7 @@ class ChatBrain:
         """The turn the model planned, for the plans the rules carry out themselves: a visit booked, our number given, a person
         asked to answer. "answer" lets this turn answer without the next fixed question; "ask" (or no plan) goes on as before."""
         if action == "visit":
-            return visit_flow.start(conv, text, lang, self.now(), self.channel)
+            return await self._with_pin(conv, visit_flow.start(conv, text, lang, self.now(), self.channel), lang)
         if action == "number":
             data = conv["data"]
             data["needs_human"] = True

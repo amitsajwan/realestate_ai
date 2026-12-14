@@ -41,8 +41,8 @@ async def test_a_visit_in_words_the_rules_do_not_know_is_booked_by_the_plan():
     llm = Planner({"who": "buyer", "need": "person", "about": "seeing the flat", "action": "visit"})
     svc, db, _, _ = make(llm=llm)
     r = await say(svc, "Can I come and see the flat on Sunday?")
-    assert "Sunday" in r["reply"] and "call you" in r["reply"]
-    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "Sunday"
+    assert "on Sun 4 Oct" in r["reply"] and "call you" in r["reply"] and "fix the time" in r["reply"]
+    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "Sun 4 Oct"
 
 
 async def test_a_plan_to_hand_off_goes_to_a_person_with_a_follow_up():

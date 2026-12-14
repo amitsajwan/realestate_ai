@@ -173,9 +173,18 @@ After a review of every WhatsApp chat from 28 Nov to 5 Dec, a message goes throu
 1. STOP / START, then **wrong number** or **not interested** (`whatsapp/intents.py`): an apology or thanks, silence after it as with STOP
    (templates too), and the chat and its lead marked `not_a_lead`. A message that also says what home they want is a requirement instead.
 2. **Our number** ("Contact number?"): the public number (`WHATSAPP_PUBLIC_NUMBER`), and the lead gets a call-them follow-up.
-3. The project page's WhatsApp message: the page's name and area fill the chat (a Kamshet page's buyer is never asked to pick Kharadi).
-4. **VISIT**, or any message about visiting (`whatsapp/visit_flow.py`): the day and time are asked (once more if the answer has neither),
-   the lead gets `visit_request` and a follow-up due now, the agent a `whatsapp_visit` alert, and the buyer "our team will call to confirm".
+3. The project page's WhatsApp message (`whatsapp/sales.py`, 14 Dec 2026): the page's name and area fill the chat, and the first reply
+   is the project itself (prices by size, the MahaRERA possession date, the brochure or our sheet as a document, the map pin, the
+   page), then "Which size, and roughly what budget?" with the sizes as reply buttons. Their answer gets the price of that size and
+   whether it fits their budget (with up to two projects nearby that fit when it does not), then the bot offers a visit with the next
+   two days as buttons (a weekend day first). What we do not keep is owed with a time ("by 5:30 pm today"), never "shortly".
+4. **VISIT**, or any message about visiting (`whatsapp/visit_flow.py`): read as a real window (`platform/when.py`), else the next days
+   are offered as buttons; the lead gets `visit_request` with `start`/`end` and a follow-up due now, the agent a `whatsapp_visit`
+   alert, the buyer the time in words, "our team will call to confirm" and the map pin.
+4a. **A call back** ("call me", "Contact after 4 p.m", `whatsapp/callback_flow.py`): booked at once when it names a time (moved into
+   10 am-7:30 pm, and the buyer is told), else the next two windows are offered as buttons; the lead gets `callback_at` and a follow-up
+   due at that time, the agent a `whatsapp_callback` alert.
+4b. **"Address" / "location"**: the project's map pin, from a checked position only; without one, owed with a time.
 5. The **turn planner** (`WHATSAPP_TURN_PLANNER`, default on): the model reads the message with where they came from, what we know and the
    conversation, and picks answer / ask / visit / handoff / number. "answer" answers without the next fixed question; the fixed questions
    (area, size, budget) only fill the gaps. When the model fails, or the flag is `false`, the questions lead as before.

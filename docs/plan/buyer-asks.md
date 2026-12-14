@@ -48,6 +48,8 @@ happen only inside the 24-hour window, and the owner's alert still goes.
 1. **LIVE**: the website chat knows `/pune/<place>`, its lists and its projects again (frontend lib/site/chatContext.ts); the website
    enquiry's WhatsApp message points the chat at that enquiry's project (inbox/service.start: one chat answered "Godrej Upper
    Kharadi" for a Baner enquiry).
-2. **TARGET**: the time reader ("contact after 4 p.m" is a call-back time on both channels), the slot picker, appointments with
-   real times, the reminder at the time and the missed-call step.
+2. **WhatsApp LIVE (14 Dec)**: the project card as the first reply, size and budget with the fit, the visit offered with day buttons,
+   call backs and visits booked as real windows (`callback_at`, `visit_request.start`), the map pin, owed things with a time
+   (whatsapp/sales.py, callback_flow.py, visit_flow.py, materials.owed_by). **TARGET**: the same on the website chat; the reminder
+   to the person who calls at the booked time and the missed-call step (inbox loop).
 3. **TARGET**: visits with location pin, day-of reminder and feedback; owed things with a real due time; the three templates.

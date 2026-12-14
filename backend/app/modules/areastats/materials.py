@@ -8,6 +8,10 @@ review: about 12 buyers were told "Our team will send ... shortly", and 5 check-
              copy of the builder's brochure proved by its MahaRERA number (profile.brochure_file)
   prices     the page's own price lines (prices.for_chat: an agent's sheet first, else the checked rows), with how they were read
   page       the project page's address
+  possession the MahaRERA completion dates the page says, for the whole project when it stands for several registrations
+             (pages.project_scope): {first, last, registrations}, or None
+  pin        where the project is ({lat, lon, name, address}), from a checked position only (areamap.resolve's order: a pin set
+             by hand, the daily round's map pin, the project's own Google place); None when we have no checked position
 None when the slug is not a page. The caller decides what to send; anything missing is a person's job (a follow-up with a due time).
 One project record and its group are read, never the whole register: this runs inside a chat reply.
 """
@@ -16,10 +20,11 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from app.core import brand, paths
+from app.core.areas import BY_KEY
 from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
-from . import enrich, pages, planlibrary, prices as project_prices, projectsheet
+from . import areamap, enrich, pages, planlibrary, prices as project_prices, projectsheet
 from .profile import public as profile_public
 
 log = logging.getLogger(__name__)
@@ -63,8 +68,37 @@ async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = br
     # ours, from what the page says (projectsheet), drawn when the address is fetched; only with the builder's plans in it (owner
     # 2026-12-11: "without floor plans sheet makes no sense")
     sheet_url = f"{site}{projectsheet.ADDRESS.format(slug=doc['page_slug'])}" if plans and not brochure else None
-    return {"name": pages.names(primary)[0], "slug": doc["page_slug"], "page": f"{site}{paths.project_path(doc)}",
-            "plans": plans, "brochure": brochure, "sheet": sheet_url, "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or ""}
+    name = pages.names(primary)[0]
+    return {"name": name, "slug": doc["page_slug"], "page": f"{site}{paths.project_path(doc)}",
+            "plans": plans, "brochure": brochure, "sheet": sheet_url, "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or "",
+            "possession": possession(doc, group), "pin": pin_of(primary, name, doc)}
+
+
+def possession(doc: dict, group: List[dict]) -> Optional[dict]:
+    """{first, last, registrations}: the completion date(s) filed with MahaRERA, the whole project's for a page of several (rule 11)."""
+    scope = pages.project_scope(doc, group) if group else None
+    if scope:
+        return {"first": scope["completion_first"], "last": scope["completion_last"], "registrations": scope["registrations"]} \
+            if scope.get("completion_first") else None
+    day = areamap._day(doc.get("completion_now"))
+    return {"first": day, "last": day, "registrations": 1} if day else None
+
+
+def pin_of(primary: dict, name: str, doc: dict) -> Optional[dict]:
+    """Where the project is, from a checked position only; the area goes with it as the pin's address."""
+    area = (BY_KEY.get(primary.get("locality") or "") or None)
+    address = ", ".join(x for x in ((area.name if area else primary.get("pune_place_name")), "Pune") if x)
+    for d in (primary, doc):
+        hand = next((p for m in areamap.MAPS.values() for p in [areamap.hand_pinned(m, d)] if p), None)
+        if hand is not None:
+            return {"lat": hand.lat, "lon": hand.lon, "name": name, "address": address}
+        mp = d.get("map_pin") or {}
+        if mp.get("status") in ("auto", "approved") and mp.get("lat") is not None and mp.get("lon") is not None:
+            return {"lat": float(mp["lat"]), "lon": float(mp["lon"]), "name": name, "address": address}
+        g = areamap._google(d)
+        if g is not None:
+            return {"lat": g[0], "lon": g[1], "name": name, "address": address}
+    return None
 
 
 def missing(m: Optional[dict]) -> List[str]:

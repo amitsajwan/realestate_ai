@@ -1,4 +1,6 @@
 """WhatsApp replays from the 5 Dec 2026 chat review (anonymised). Each test is one way a real chat went wrong."""
+from datetime import datetime
+
 import pytest
 
 from app.modules.whatsapp.brain import NOT_IN_POST, PERSON_WILL_ANSWER
@@ -45,12 +47,13 @@ async def test_visit_after_a_project_page_asks_the_day_and_time_then_books_it_fo
     assert "Which day and time" in r["reply"] and "Forisaqua" in r["reply"]
     assert "buy or rent" not in r["reply"].lower() and "buy or to rent" not in r["reply"].lower()
     r = await say(svc, "Sunday 11 am")
-    assert "Sunday 11 am" in r["reply"] and "call you" in r["reply"]
+    assert "Sun 4 Oct at 11 am" in r["reply"] and "call you" in r["reply"]
     lead = db.get_collection("contacts").docs[0]
-    assert lead["visit_request"]["when"] == "Sunday 11 am" and lead["visit_request"]["project"] == "Forisaqua"
+    assert lead["visit_request"]["when"] == "Sun 4 Oct at 11 am" and lead["visit_request"]["project"] == "Forisaqua"
+    assert lead["visit_request"]["start"] == datetime(2026, 10, 4, 5, 30)   # 11 am in Pune, as the clock holds it (UTC)
     assert lead["follow_up_due_at"] == svc.now()
     alerts = [n for n in db.get_collection("notifications").docs if n["kind"] == "whatsapp_visit"]
-    assert len(alerts) == 1 and "Forisaqua" in alerts[0]["summary"] and "Sunday 11 am" in alerts[0]["summary"]
+    assert len(alerts) == 1 and "Forisaqua" in alerts[0]["summary"] and "Sun 4 Oct at 11 am" in alerts[0]["summary"]
     conv = await conv_of(db)
     assert conv["data"]["visit_wanted"] is True and conv["visit"]["stage"] == "booked"
 
@@ -60,9 +63,9 @@ async def test_a_visit_question_with_its_time_is_booked_at_once_and_gets_no_guid
     svc, db, _, _ = make()
     db.get_collection("content_calendar").docs.append(dict(GUIDE_PLANS))
     r = await say(svc, "Visit timing tomorrow morning")
-    assert "tomorrow morning" in r["reply"] and "call you" in r["reply"]
+    assert "tomorrow between 10:30 am and 12 pm" in r["reply"] and "call you" in r["reply"]
     assert "guides/" not in r["reply"] and "does not cover" not in r["reply"]
-    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "tomorrow morning"
+    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "tomorrow between 10:30 am and 12 pm"
 
 
 async def test_an_answer_without_a_day_is_asked_once_more_then_left_to_the_team():
@@ -119,28 +122,31 @@ async def test_a_buyer_from_a_project_page_keeps_its_area_and_is_never_offered_e
     assert db.get_collection("contacts").docs[0]["requirement"]["localities"] == ["Kamshet"]
 
 
-async def test_project_page_whatsapp_opener_asks_what_the_buyer_needs_first():
+async def test_project_page_whatsapp_opener_gets_the_project_at_once_then_one_question_not_a_menu():
+    """14 Dec review: the opener got "What would you like to know? Reply with prices, floor plans..." and 5 of 13 buyers left there."""
     svc, db, _, _ = make()
     await with_project(db)
     r = await say(svc, "Hi, I am looking at Forisaqua (page forisaqua-kamshet)")
-    assert "What would you like to know about Forisaqua?" in r["reply"]
-    assert "price sheet" not in r["reply"].lower() and "floor plans" in r["reply"].lower()
+    assert r["reply"].startswith("Forisaqua, Kamshet")
+    assert "What would you like to know" not in r["reply"] and "Reply with prices" not in r["reply"]
+    assert "Possession date filed with MahaRERA: Dec 2028." in r["reply"]
+    # no prices on the page: owed with a time, never "shortly"
+    assert "Our team will send today's price sheet here by 5:30 pm today." in r["reply"] and "shortly" not in r["reply"]
+    assert "Which size are you looking at, and roughly what budget?" in r["reply"]
+    assert r["buttons"] == ["1 BHK", "2 BHK", "3 BHK"]
     conv = await conv_of(db)
-    assert conv["awaiting_project_need"] is True
-    assert conv["context"]["slug"] == "forisaqua-kamshet"
-    assert not conv["data"]["needs_human"] and "tasks" not in conv
+    assert conv["context"]["slug"] == "forisaqua-kamshet" and conv["sales"]["stage"] == "need"
+    assert conv["promise"]["what"] == "Send the price sheet of Forisaqua"
 
 
-async def test_project_page_whatsapp_choice_only_creates_follow_up_for_the_requested_material():
+async def test_asking_again_for_what_the_card_already_owes_is_one_follow_up_not_two():
     svc, db, _, _ = make()
     await with_project(db)
     await say(svc, "Hi, I am looking at Forisaqua (page forisaqua-kamshet)")
     r = await say(svc, "Price sheet please")
-    assert "team will send today's price sheet" in r["reply"]
-    assert "floor plans" not in r["reply"].lower()
+    assert "price sheet here by 5:30 pm today" in r["reply"]
     lead = db.get_collection("contacts").docs[0]
     assert len(lead["notes"]) == 1 and "price sheet" in lead["notes"][0]["text"]
-    assert "floor plans" not in lead["notes"][0]["text"]
 
 
 async def test_the_area_question_offers_the_area_they_came_from_and_its_neighbours():
