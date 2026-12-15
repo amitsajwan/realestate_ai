@@ -152,3 +152,21 @@ describe('LeadDetailView, a lead from the website chat', () => {
     expect(screen.queryByTestId('pages-read')).not.toBeInTheDocument()
   })
 })
+
+describe('who wrote each note', () => {
+  it('names the person who wrote a note, and leaves out a name an older note does not have', async () => {
+    const real = fx.getLead.bind(fx)
+    fx.getLead = async (id: string) => ({
+      ...(await real(id)),
+      notes: [
+        { text: 'Old note', ts: new Date(Date.now() - 86_400_000).toISOString() },
+        { text: 'Wants a Sunday visit', ts: new Date().toISOString(), by_name: 'Priya Shah' },
+      ],
+    })
+    render(<LeadDetailView id="c1" />)
+    const named = (await screen.findByText('Wants a Sunday visit')).parentElement!
+    expect(within(named).getByText(/by Priya Shah$/)).toBeInTheDocument()
+    const old = screen.getByText('Old note').parentElement!
+    expect(old.textContent).not.toMatch(/ by /)
+  })
+})

@@ -123,6 +123,6 @@ async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, user: Use
 async def update_lead(lead_id: str, body: StageUpdate, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.update_stage(roles.desk_id(user), lead_id, body)
+        return await svc.update_stage(roles.desk_id(user), lead_id, body, by=str(user.id))
     except TrackingError as e:
         raise _http(e)

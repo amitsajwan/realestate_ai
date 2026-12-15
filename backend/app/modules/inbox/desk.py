@@ -30,7 +30,7 @@ from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 from urllib.parse import quote
 
 from app.modules.notifications.service import notify as _notify
-from app.modules.onboarding import verification
+from app.modules.onboarding import roles, verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking.due import credit_asks, phone_hidden, unlock_phone
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
@@ -40,7 +40,8 @@ from app.modules.whatsapp import materials
 
 from . import board as boardmod
 from . import clock as ck
-from . import handover
+from . import handover, promises
+from . import waiting as waiting_mod
 from .config import ClockConfig, load
 from .service import InboxError, InboxService, _lead_digits, _money
 
@@ -51,6 +52,8 @@ DESK = "lead_desk"
 CLOCK_INTERVAL_S = 60
 LOOK_BACK = timedelta(days=14)        # a lead older than this is not clocked again (the owner's board still lists it)
 MAX_LEADS = 500
+# a promise older than this is not chased on Act now (the owner's lead board still lists it)
+REQUEST_DAYS = timedelta(days=90)
 MAX_STEPS = 60
 CARD_EVERY = timedelta(hours=24)   # one paid WhatsApp card per lead per person a day (the reassign loop of 14 Dec 2026)
 MAX_HISTORY = 10
@@ -142,6 +145,8 @@ class Desk:
             return {}
         rows = await self.c("agent_public_profiles").find({"agent_id": {"$in": ids}}).to_list(len(ids) + 5)
         out = {str(p["agent_id"]): InboxService._agent_name(p) for p in rows}
+        rest = [i for i in ids if i not in out and i not in self.owners]   # presales and sales without an agent page
+        out.update(await roles.names(self.db, rest) if rest else {})
         for o in self.owners:
             out.setdefault(o, "You")
         return out
@@ -494,9 +499,10 @@ class Desk:
         return {"ok": True, "claimed_at": now, "phone": lead.get("phone")}
 
     async def outcome(self, viewer: str, lead_id: str, outcome: str, note: str = "", visit_at: Optional[datetime] = None,
-                      tracking: Optional[TrackingService] = None) -> dict:
+                      tracking: Optional[TrackingService] = None, person: Optional[str] = None) -> dict:
         """'How did it go?' after a call, in one tap. Logged as the lead's call (tracking), and each sets what comes next:
-        no answer -> try again in 2 working hours, the next day, on day 5, then cold; visit booked -> reminders the day before."""
+        no answer -> try again in 2 working hours, the next day, on day 5, then cold; visit booked -> reminders the day before.
+        `person`: who is signed in, when they work another account's leads (presales on the house's); the call is theirs."""
         if outcome not in OUTCOMES:
             raise InboxError("Pick what happened", 422)
         lead = await self._lead_for(viewer, lead_id)
@@ -529,7 +535,7 @@ class Desk:
             u = StageUpdate(call="no_answer", note=words + (" (3 tries: cold, parked for 30 days)" if cold else f" (try again {_ist(again)})"),
                             follow_up_at=again or now + timedelta(days=30))
         try:
-            await tracking.update_stage(holder, lead["_id"], u)
+            await tracking.update_stage(holder, lead["_id"], u, by=person or viewer)
         except TrackingError as e:
             raise InboxError(str(e), e.status_code)
         sets: dict = {}
@@ -537,7 +543,7 @@ class Desk:
             sets["visit"] = {"at": visit_at, "project": (project or {}).get("name"), "reminded_at": None, "booked_at": now, "by": viewer}
         if cold:
             sets["heat"] = "cold"
-        upd: dict = {"$push": {"steps": _step("outcome", now, by=viewer, outcome=outcome)}}
+        upd: dict = {"$push": {"steps": _step("outcome", now, by=person or viewer, outcome=outcome)}}
         if sets:
             upd["$set"] = sets
         if await self.c(CLOCKS).find_one({"_id": lead["_id"]}):
@@ -676,31 +682,77 @@ class Desk:
         }
 
     async def queue(self, viewer: str) -> dict:
-        """Act now: the viewer's leads with a clock running, the least time left first, then follow-ups due today; the owner sees
-        every lead's."""
+        """Act now, the viewer's one list of what they owe (docs/plan/studio-crm.md step 5); the owner sees every lead's. Each lead is
+        in one place only, the first that fits:
+          items       a response clock running: nobody has reached them yet, least time left first
+          waiting     something they asked of us that nobody has done (promises.open_request: floor plans, a visit to book, a call
+                      back, a chat waiting for a person, an agent who has not reported), promises broken first, then oldest
+          follow_ups  a follow-up date up to tonight, however late (before 15 Dec 2026 one older than LOOK_BACK fell off every list)
+        The owner also gets `owes`: per person holding leads, how many of each are late."""
         now = self.now()
         owner = self.is_owner(viewer)
         q: dict = {"responded_at": None, "closed_at": None}
-        if not owner:
-            q["agent_id"] = viewer
+        mine: dict = {} if owner else {"agent_id": viewer}
+        q.update(mine)
         clocks = {d["_id"]: d for d in await self.c(CLOCKS).find(q).to_list(MAX_LEADS)}
         end_of_day = (now + ck.IST).replace(hour=23, minute=59) - ck.IST
-        due_q: dict = {"stage": {"$nin": ["won", "lost"]}, "follow_up_due_at": {"$lte": end_of_day, "$gte": now - LOOK_BACK}}
-        if not owner:
-            due_q["agent_id"] = viewer
-        due = [l for l in await self.c("contacts").find(due_q).to_list(200) if l["_id"] not in clocks]
+        shut = {"$nin": ["won", "lost"]}
+        due = [l for l in await self.c("contacts").find({**mine, "stage": shut, "follow_up_due_at": {"$lte": end_of_day}})
+               .sort("follow_up_due_at", 1).to_list(MAX_LEADS) if l["_id"] not in clocks]
         leads = {l["_id"]: l for l in await self.c("contacts").find({"_id": {"$in": list(clocks)}}).to_list(MAX_LEADS)}
         leads = {k: v for k, v in leads.items() if v.get("stage") not in ("won", "lost")}
-        all_leads = list(leads.values()) + due
-        convs = await contactmod.conversations_by_lead(self.db, all_leads) if all_leads else {}
-        names = await self._names([viewer] + [l.get("agent_id") for l in all_leads] + [c.get("claimed_by") for c in clocks.values()])
+        recent = [l for l in await self.c("contacts").find({**mine, "stage": shut, "created_at": {"$gte": now - REQUEST_DAYS}})
+                  .sort("created_at", -1).to_list(MAX_LEADS) if l["_id"] not in clocks and not l.get("not_a_lead")]
+        if owner and recent:   # what the owner took off the board is not a buyer to serve
+            off = {d["_id"] for d in await self.c("lead_board_off").find({"_id": {"$in": [l["_id"] for l in recent]}}).to_list(MAX_LEADS)}
+            recent = [l for l in recent if l["_id"] not in off]
+        everyone = {l["_id"]: l for l in [*leads.values(), *due, *recent]}
+        convs = await contactmod.conversations_by_lead(self.db, list(everyone.values())) if everyone else {}
+        waits: Dict[str, List[dict]] = {}
+        for w in await self.c(waiting_mod.COLLECTION).find({"lead_id": {"$in": [l["_id"] for l in recent]}, "resolved_at": None}).to_list(MAX_LEADS):
+            waits.setdefault(w["lead_id"], []).append(w)
+        done = await self._done_at([l["_id"] for l in recent])
+        asked = {}
+        for l in recent:
+            req = promises.open_request(l, convs.get(l["_id"], []), waits.get(l["_id"], []), done.get(l["_id"]), now)
+            if req:
+                asked[l["_id"]] = req
+        due = [l for l in due if l["_id"] not in asked]
+        names = await self._names([viewer] + [l.get("agent_id") for l in everyone.values()] + [c.get("claimed_by") for c in clocks.values()])
         rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer) for lid, l in leads.items()]
         rows.sort(key=lambda r: (ck.HEATS.index(r["heat"]) if r["minutes_left"] is not None and r["minutes_left"] < 0 else 3,
                                  r["minutes_left"] if r["minutes_left"] is not None else 10 ** 6))
+        waiting = []
+        for lid, req in asked.items():
+            row = await self._row(everyone[lid], None, convs.get(lid, []), names, now, viewer)
+            if req["kind"] == "report" and not owner:   # the agent's own list asks them, not about them
+                req = {**req, "label": "Report back", "what": "Passed to you: tell us whether you reached the buyer"}
+            row["request"] = {**req, "waited": promises.waited(req["at"], now), "late": now - req["at"] > promises.LATE}
+            waiting.append(row)
+        waiting.sort(key=lambda r: (not r["request"]["broken"], r["request"]["at"]))
         follow = [await self._row(l, None, convs.get(l["_id"], []), names, now, viewer) for l in due]
+        for r in follow:
+            r["late"] = bool(r["follow_up_due_at"] and r["follow_up_due_at"] < now)
         follow.sort(key=lambda r: r["follow_up_due_at"] or now)
-        return {"items": rows, "follow_ups": follow, "available": await self.available(viewer), "owner": owner, "mode": self.cfg.mode,
-                "in_hours": ck.in_hours(now)}
+        out = {"items": rows, "waiting": waiting, "follow_ups": follow, "available": await self.available(viewer), "owner": owner,
+               "mode": self.cfg.mode, "in_hours": ck.in_hours(now)}
+        if owner:
+            out["owes"] = owes(rows, waiting, follow, {**names, **{o: "You" for o in self.owners}})
+        return out
+
+    async def request_done(self, viewer: str, lead_id: str, note: str, person: Optional[str] = None) -> dict:
+        """What the buyer waited for is done (sent, called, booked) and Act now's "Mark done" says how: the lead's holder or the
+        owner. The mark is the board's (board.mark_done); the person's words go on the lead as its note, so the lead's page says it
+        too."""
+        note = " ".join((note or "").split())[:300]
+        if not note:
+            raise InboxError("Write a short note saying what was done", 422)
+        lead = await self._lead_for(viewer, lead_id)
+        now = self.now()
+        await boardmod.mark_done(self.db, lead["_id"], person or viewer, note, now)
+        await TrackingService(self.db, now=self.now).update_stage(lead["agent_id"], lead["_id"], StageUpdate(note=f"Done: {note}"),
+                                                                  by=person or viewer)
+        return {"ok": True, "at": now}
 
     async def overdue(self) -> List[dict]:
         """Every lead past its owner-alert time with nobody's contact, most overdue first: {lead_id, heat, minutes, backlog, agent_id}."""
@@ -778,6 +830,28 @@ class Desk:
         except Exception as e:
             log.warning("owner WhatsApp summary failed: %s", type(e).__name__)
             return "failed"
+
+
+def owes(items: List[dict], waiting: List[dict], follow: List[dict], names: Dict[str, str]) -> List[dict]:
+    """The owner's "who owes what": per person holding leads, the first calls past their time, the promises waiting past
+    promises.LATE and the follow-ups past their date. Only people who owe something, the most first."""
+    per: Dict[str, dict] = {}
+
+    def add(row: dict, key: str) -> None:
+        who = row.get("holder_id") or ""
+        r = per.setdefault(who, {"agent_id": who, "name": names.get(who, "An agent"), "first_calls": 0, "waiting": 0, "follow_ups": 0})
+        r[key] += 1
+    for r in items:
+        if r["overdue"]:
+            add(r, "first_calls")
+    for r in waiting:
+        if r["request"]["late"]:
+            add(r, "waiting")
+    for r in follow:
+        if r.get("late"):
+            add(r, "follow_ups")
+    rows = [{**r, "total": r["first_calls"] + r["waiting"] + r["follow_ups"]} for r in per.values()]
+    return sorted(rows, key=lambda r: (-r["total"], r["name"]))
 
 
 def health_row(late: List[dict], untouched: int, mode: str) -> dict:

@@ -294,6 +294,7 @@ async def remove_call(ref: str, body: RemoveCallIn, user: User = Depends(lead_ma
 #   POST /lead-desk/{lead_id}/outcome     how the call went: {outcome, note, visit_at}
 #   POST /lead-desk/{lead_id}/pass        an agent hands a lead back: {note}
 #   POST /lead-desk/{lead_id}/send-materials   floor plans and brochure into the buyer's open WhatsApp chat
+#   POST /lead-desk/{lead_id}/done        what the buyer waited for is done: {note} (the holder or the owner)
 #   POST /lead-desk/{lead_id}/take-over   (owner) the lead comes back to the owner
 #   POST /lead-desk/reassign              (owner) {lead_ids, to}: to an agent, or "" for the owner
 #   GET  /lead-desk/availability, PUT /lead-desk/availability {available}
@@ -365,7 +366,7 @@ async def desk_claim(lead_id: str, user: User = Depends(current_active_user), d:
 
 @desk_router.post("/{lead_id}/outcome")
 async def desk_outcome(lead_id: str, body: OutcomeBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.outcome(_me(user), lead_id, body.outcome, body.note, _naive_utc(body.visit_at)))
+    return await _run(d.outcome(_me(user), lead_id, body.outcome, body.note, _naive_utc(body.visit_at), person=str(user.id)))
 
 
 @desk_router.post("/{lead_id}/pass")
@@ -377,6 +378,11 @@ async def desk_pass(lead_id: str, body: Optional[NoteBody] = None, user: User = 
 @desk_router.post("/{lead_id}/send-materials")
 async def desk_send_materials(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
     return await _run(d.send_materials(_me(user), lead_id))
+
+
+@desk_router.post("/{lead_id}/done")
+async def desk_request_done(lead_id: str, body: NoteBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.request_done(_me(user), lead_id, body.note, person=str(user.id)))
 
 
 @desk_router.post("/{lead_id}/take-over")

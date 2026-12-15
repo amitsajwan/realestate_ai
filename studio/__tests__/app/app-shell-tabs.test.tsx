@@ -20,7 +20,7 @@ jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: (...a: unknow
 jest.mock('@/lib/app/newsroom', () => ({ newsroomApi: { getStatus: (...a: unknown[]) => mockStatus(...a) } }))
 jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [] }, isExpired: () => false }))
 const mockQueue = jest.fn()
-jest.mock('@/lib/app/leadDesk', () => ({ deskApi: { queue: () => mockQueue() } }))
+jest.mock('@/lib/app/leadDesk', () => ({ ...jest.requireActual('@/lib/app/leadDesk'), deskApi: { queue: () => mockQueue() } }))
 jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: async () => ({ items: [], unread: 0 }) }))
 
 const planned = (slug: string, channel = 'instagram') => ({ id: `${slug}-${channel}`, slug, channel, status: 'planned' })

@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { api, isFixtureMode } from '@/lib/app/client'
 import { contentApi } from '@/lib/app/content'
 import { inboxApi, isExpired } from '@/lib/app/inbox'
-import { deskApi } from '@/lib/app/leadDesk'
+import { deskApi, owedCount } from '@/lib/app/leadDesk'
 import { mutedSounds, pickSound, play, POLL_MS, titleWith, unlockOnFirstTap } from '@/lib/app/alertSound'
 import { getNotifications } from '@/lib/app/whatsapp'
 import { newsroomApi } from '@/lib/app/newsroom'
@@ -100,7 +100,7 @@ export function useNavBadges(enabled: boolean, owner = true): Badges {
     let alive = true
     const put = (href: string, n: number | undefined) => { if (alive) setBadges((b) => ({ ...b, [href]: n })) }
     const load = () => {
-      deskApi.queue().then((q) => put(ACT_TAB.href, q?.items?.length ?? 0), () => put(ACT_TAB.href, undefined))
+      deskApi.queue().then((q) => put(ACT_TAB.href, owedCount(q)), () => put(ACT_TAB.href, undefined))
       inboxApi.threads().then((ts) => put(INBOX_TAB.href, ts.filter((t) => t.needs_you && !isExpired(t)).length), () => put(INBOX_TAB.href, undefined))
       Promise.resolve().then(() => api.listLeads())
         .then((ls) => put(LEADS_TAB.href, ls.filter((l) => l.contact?.state === 'not_contacted' || l.contact?.state === 'waiting_you').length), () => put(LEADS_TAB.href, undefined))

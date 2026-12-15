@@ -28,6 +28,6 @@ exists on that number. The change is stamped `studio_role_by` / `studio_role_at`
 
 ## Not done yet
 
-- What presales do on a lead is recorded under the house account, not under the presales person's name (who passed which lead
-  is not told apart from the owner).
+- Who passed which lead is still recorded as the house (a pass's `by`). Notes, calls, stage changes, Act now's call outcomes and
+  Mark done record the person since 15 Dec 2026 (docs/plan/studio-crm.md step 6).
 - The owner's Claude Desktop assistant (`modules/assistant`) still only answers the owner's device key.

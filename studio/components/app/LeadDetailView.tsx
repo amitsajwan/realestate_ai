@@ -346,7 +346,7 @@ export function LeadDetailView({ id }: { id: string }) {
             {[...lead.notes].reverse().map((n, i) => (
               <li key={i} className="rounded-xl bg-white p-3 text-sm">
                 <p>{n.text}</p>
-                <p className="text-xs text-gray-500">{timeAgo(n.ts)}</p>
+                <p className="text-xs text-gray-500">{[timeAgo(n.ts), n.by_name ? `by ${n.by_name}` : ''].filter(Boolean).join(' · ')}</p>
               </li>
             ))}
           </ul>

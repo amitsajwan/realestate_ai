@@ -5,7 +5,8 @@ import { Btn, ErrorBox, PageTitle, Spinner, inputCls } from '@/components/app/ui
 import { errorMessage } from '@/lib/app/client'
 import { inboxApi, type PassAgent } from '@/lib/app/inbox'
 import { mutedSounds, setMuted, type Sound } from '@/lib/app/alertSound'
-import { deskApi, leftText, leftTone, OUTCOMES, QUICK_REPLIES, withText, type DeskOverview, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
+import { NoteConfirm } from '@/components/app/NoteConfirm'
+import { deskApi, leftText, owedCount, leftTone, OUTCOMES, QUICK_REPLIES, withText, type DeskOverview, type DeskOwe, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
 
 /**
  * Act now (spec, 6 Dec 2026): from an alert to the first call in under 30 seconds, one hand on a phone. The leads with a clock
@@ -13,6 +14,9 @@ import { deskApi, leftText, leftTone, OUTCOMES, QUICK_REPLIES, withText, type De
  * opens the dialler; back in Studio, "How did it go?" asks for one tap, and the answer sets the next step (no answer: try again in
  * 2 hours, the next day, day 5, then cold). Pass hands a lead back at once. The owner also sees the overdue strip, each agent's
  * response time, Take over and Reassign (backend inbox/desk.py).
+ * Since 15 Dec 2026 it is each person's one list of what they owe (docs/plan/studio-crm.md step 5): below the first calls, what
+ * buyers wait on us for (floor plans, a visit to book, a call back) with Mark done, then every follow-up due, late ones marked; the
+ * owner also sees who owes what.
  */
 const LIVE_MS = 30_000
 const HEAT_CHIP: Record<Heat, string> = { hot: 'bg-red-600 text-white', warm: 'bg-amber-400 text-[#0f2340]', cold: 'bg-sky-100 text-sky-900' }
@@ -111,6 +115,7 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
+  const [doneOpen, setDoneOpen] = useState(false)
   const [to, setTo] = useState('')
   const act = async (name: string, fn: () => Promise<unknown>, msg?: string) => {
     setBusy(name)
@@ -143,7 +148,14 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <Link href={`/studio/leads/${encodeURIComponent(row.lead_id)}`} className="mt-1 block truncate text-base font-bold text-gray-900 underline decoration-gray-300 underline-offset-4">
             {row.name || 'A buyer'}{row.project ? ` · ${row.project}` : ''}
           </Link>
-          {row.why && <p className="text-sm font-semibold text-gray-800" data-testid="act-why">{row.why}</p>}
+          {row.request ? (
+            <p className={`text-sm font-semibold ${row.request.late ? 'text-red-700' : 'text-gray-800'}`} data-testid="act-request">
+              {row.request.broken ? 'Promise broken · ' : ''}Waiting for: {row.request.what || row.request.label} · {row.request.waited}
+            </p>
+          ) : row.why && <p className="text-sm font-semibold text-gray-800" data-testid="act-why">{row.why}</p>}
+          {row.late && row.follow_up_due_at && (
+            <p className="text-sm font-semibold text-amber-700" data-testid="act-late">Follow-up was due {new Date(row.follow_up_due_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
+          )}
           <p className="text-sm text-gray-700">{[row.area, row.wants, row.budget].filter(Boolean).join(' · ')}</p>
           <p className="text-xs text-gray-500">From {row.source}{owner && row.holder ? ` · with ${row.holder}` : ''}</p>
         </div>
@@ -184,6 +196,14 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           </Btn>
         )}
       </div>
+      {row.request && (doneOpen ? (
+        <NoteConfirm title={`${row.request.label}: what did you do?`} placeholder='e.g. "Sent the floor plans on WhatsApp"' saveLabel="Mark done"
+          busy={busy === 'done'}
+          onCancel={() => { setDoneOpen(false); setError(null) }}
+          onSave={(text) => act('done', () => deskApi.done(row.lead_id, text), 'Marked done. It is on the lead as a note.')} />
+      ) : (
+        <Btn variant="secondary" disabled={!!busy} onClick={() => setDoneOpen(true)}>Mark done</Btn>
+      ))}
       <button type="button" className="min-h-[44px] text-sm font-semibold text-blue-700 underline" onClick={() => setMore((m) => !m)}>
         {more ? 'Less' : 'Quick replies, log a call, pass'}
       </button>
@@ -222,6 +242,34 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
       )}
       {error && <ErrorBox message={error} />}
     </li>
+  )
+}
+
+/** The owner's "who owes what": per person holding leads, the late first calls, promises and follow-ups (backend desk.owes). */
+export function OwesTable({ owes }: { owes?: DeskOwe[] }) {
+  if (!owes) return null
+  return (
+    <section className="rounded-2xl bg-white p-4" aria-label="Who owes what">
+      <h2 className="text-base font-bold text-gray-900">Who owes what</h2>
+      {owes.length === 0 ? (
+        <p className="mt-1 text-sm text-gray-600">Nobody is late on anything.</p>
+      ) : (
+        <table className="mt-2 w-full text-sm">
+          <thead><tr className="text-left text-gray-500"><th className="py-1">Who</th><th>First calls</th><th>Promises</th><th>Follow-ups</th></tr></thead>
+          <tbody>
+            {owes.map((o) => (
+              <tr key={o.agent_id} className="border-t border-gray-100">
+                <td className="py-2 font-semibold text-gray-900">{o.name}</td>
+                <td className={o.first_calls ? 'font-semibold text-red-700' : 'text-gray-500'}>{o.first_calls}</td>
+                <td className={o.waiting ? 'font-semibold text-red-700' : 'text-gray-500'}>{o.waiting}</td>
+                <td className={o.follow_ups ? 'font-semibold text-amber-700' : 'text-gray-500'}>{o.follow_ups}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="mt-2 text-xs text-gray-500">Late only: first calls past their time, promises waiting over 12 hours, follow-ups past their date.</p>
+    </section>
   )
 }
 
@@ -309,7 +357,9 @@ export function ActNow() {
       {!q.in_hours && <p className="text-sm text-gray-600">Outside working hours (9 am to 9 pm): the clocks are paused until 9 am.</p>}
       {note && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-900">{note}</p>}
       {q.items.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-gray-600">Nobody is waiting for a first call. New leads show here with a countdown.</p>
+        <p className="rounded-2xl bg-white p-6 text-center text-gray-600">
+          {owedCount(q) === 0 ? 'Nothing waits on you. New leads show here with a countdown.' : 'Nobody is waiting for a first call. New leads show here with a countdown.'}
+        </p>
       ) : (
         <ul className="space-y-3">
           {q.items.map((r) => (
@@ -334,12 +384,20 @@ export function ActNow() {
           }}>Move {selected.length}</Btn>
         </div>
       )}
+      {(q.waiting?.length ?? 0) > 0 && (
+        <section className="space-y-2" aria-label="Waiting on us">
+          <h2 className="text-base font-bold text-gray-900">Waiting on us ({q.waiting!.length})</h2>
+          <p className="text-sm text-gray-600">What buyers asked for that nobody has done yet, broken promises first, then the longest wait.</p>
+          <ul className="space-y-3">{q.waiting!.map((r) => <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} />)}</ul>
+        </section>
+      )}
       {q.follow_ups.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-base font-bold text-gray-900">Call again today</h2>
+        <section className="space-y-2" aria-label="Follow-ups">
+          <h2 className="text-base font-bold text-gray-900">Follow-ups due ({q.follow_ups.length}{q.follow_ups.some((r) => r.late) ? `, ${q.follow_ups.filter((r) => r.late).length} late` : ''})</h2>
           <ul className="space-y-3">{q.follow_ups.map((r) => <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} />)}</ul>
         </section>
       )}
+      {q.owner && <OwesTable owes={q.owes} />}
       {q.owner && <AgentTimes view={view} />}
       <SoundSettings />
       {asking && <OutcomeSheet row={asking} onCancel={() => setAsking(null)} onDone={(m) => { setAsking(null); changed(m) }} />}

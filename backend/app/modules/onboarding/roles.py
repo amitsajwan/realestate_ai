@@ -99,6 +99,26 @@ def _row(doc: dict, owners: Iterable[str]) -> dict:
             "active": doc.get("is_active", True) is not False, "role_set_at": doc.get("studio_role_at")}
 
 
+async def names(db, user_ids: Iterable[str]) -> Dict[str, str]:
+    """{user id: the person's name} for Studio accounts, so what a presales or sales person did on a lead can say who did it
+    (docs/plan/studio-crm.md step 6); they may have no agent page to take a name from. An account with no name is named by the
+    last 4 digits of its number; an id that is no account is left out."""
+    want = {str(i) for i in user_ids if i}
+    if not want:
+        return {}
+    ids: list = []
+    for i in want:
+        try:
+            ids.append(ObjectId(i))
+        except Exception:
+            ids.append(i)
+    out = {}
+    for d in await db.get_collection("users").find({"_id": {"$in": ids}}).to_list(len(ids) + 5):
+        row = _row(d, ())
+        out[row["user_id"]] = row["name"] or (f"…{row['phone'][-4:]}" if row["phone"] else "A team member")
+    return out
+
+
 async def team(db) -> List[dict]:
     """The owner and everyone who was given a role other than agent; agents are the many, listed on Agents."""
     owners = tuple(_hooks["owner_ids"]())

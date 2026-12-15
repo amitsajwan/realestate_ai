@@ -7,6 +7,7 @@ from typing import Awaitable, Callable, List, Optional
 
 from app.core import areas, brand, pune_places
 from app.core import paths
+from app.modules.onboarding import roles
 
 from .due import phone_hidden
 from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
@@ -465,7 +466,7 @@ class TrackingService:
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)
         return {
-            **view, "notes": contact.get("notes", []),
+            **view, "notes": await self._named_notes(contact.get("notes", [])),
             "consent": contact.get("consent"),
             # the card the agent got when this buyer was passed to them (inbox/handover.py): everything known at the time
             "handover": {"text": h["text"], "at": h.get("at")} if (h := contact.get("handover") or {}).get("text") else None,
@@ -482,7 +483,24 @@ class TrackingService:
             "follow_up": self._follow_up(contact),
         }
 
-    async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate) -> dict:
+    async def _named_notes(self, notes: list) -> list:
+        """Each note with `by_name`: who wrote it, by their agent page's name or their account's (presales and sales may have no
+        page); None for notes from before 5 Dec 2026, which did not keep who."""
+        ids = {n.get("by") for n in notes if n.get("by")}
+        names: dict = {}
+        if ids:
+            names = {str(p["agent_id"]): ((p.get("branding_data") or {}).get("business_name") or p.get("agent_name") or p.get("slug") or "").strip()
+                     for p in await self.profiles.find({"agent_id": {"$in": list(ids)}}).to_list(len(ids) + 5)}
+            names = {k: v for k, v in names.items() if v}
+            rest = [i for i in ids if i not in names]
+            if rest:
+                names.update(await roles.names(self.db, rest))
+        return [{**n, "by_name": names.get(n.get("by"))} for n in notes]
+
+    async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate, by: Optional[str] = None) -> dict:
+        """`agent_id` is the account the lead is on (presales work the house's, roles.desk_id); `by` the person signed in, recorded
+        on the note, the call and the stage change (docs/plan/studio-crm.md step 6). Without it, the account."""
+        by = by or agent_id
         contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
         if not contact:
             raise TrackingError("Lead not found", 404)
@@ -528,11 +546,11 @@ class TrackingService:
         # asks for one); Won and Lost without one get it from their outcome.
         note = (u.note or "").strip() or (_outcome_note(u.stage, u.outcome) if u.stage in ("won", "lost") else "")
         if note:
-            push["notes"] = {"text": note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": agent_id}
+            push["notes"] = {"text": note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": by}
         if u.call:
-            push["calls"] = {"outcome": u.call, "ts": now, "by": agent_id, "note": note or None}
+            push["calls"] = {"outcome": u.call, "ts": now, "by": by, "note": note or None}
         if changes.get("stage") and changes["stage"] != contact["stage"]:
-            push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": agent_id,
+            push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": by,
                                      "why": "call logged" if u.call and not u.stage else None, "note": note or None}
         if push:
             upd["$push"] = push

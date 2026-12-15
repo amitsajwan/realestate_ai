@@ -41,11 +41,22 @@ order in which it grows into the one place an agent or the house keeps **every**
    `deal_value_inr` alone; 0 takes it off). Column counts and worth come from `GET /inbox/pipeline` (`tracking/pipeline.py`) over
    every lead of the account, because the card list stops at 200: open stages add up only typed values and say how many had one
    (nothing is guessed from a budget), Won adds deal prices, and Won and Lost cover the last 30 days.
-5. **One task list per person.** Follow-ups, booked call-backs and visits, and promises to send are three lists today
-   (`follow_up_due_at`, `lead_appointments`, `lead_board_done`). One "My tasks" with done and snooze, each kept by its owner
-   module and read through its query functions.
-6. **Who did what.** Notes, calls and stage changes record the signed-in person, not the account they act on, so presales and
-   sales work is told apart (studio-roles "Not done yet"). Step 1 already stores the person on what it writes.
+5. **One task list per person.** DONE 2026-12-15. Act now (`/studio/act`, `inbox/desk.py` `queue`) was already each person's
+   first calls and today's follow-ups; it is now everything they owe, each lead in one place only:
+   - **Waiting on us**: what a buyer asked for that nobody has done (`promises.open_request`, the rules the owner's lead board
+     used alone until now: floor plans or a brochure to send, a visit to book, a call back, a WhatsApp chat waiting for a person,
+     an agent who has not reported), broken promises first, then the longest wait, with how long. On 15 Dec 2026 60 of 61 were
+     late and only the lead board showed them. **Mark done** asks what was done and is open to the lead's holder as well as the
+     owner (`POST /lead-desk/{id}/done`); the mark stays the board's (`board.mark_done`, the one writer of `lead_board_done`) and
+     the words go on the lead as a note.
+   - **Follow-ups due**: every follow-up date up to tonight, however late, late ones marked. Before, one more than 14 days late
+     fell off every list.
+   - The tab's count is all three (`owedCount`). The owner also gets **Who owes what** (`desk.owes`): per person holding leads,
+     the first calls past their time, promises waiting over 12 hours and follow-ups past their date.
+6. **Who did what.** DONE 2026-12-15. A note, a call and a stage change record the person signed in (`update_stage(..., by=)`),
+   not the account they work on, so presales and sales are told apart on the house's leads; Act now's call outcome and Mark done
+   too. Names come from the agent page, else the account (`onboarding.roles.names`), on the lead's notes (`by_name`), the
+   board's history and Act now's timeline.
 7. **Deal steps for new projects.** After Won: EOI or token, booking, agreement, registration, each with a date and amount, and
    the commission expected and received.
 8. **Reports.** Funnel per source and per person (lead to contacted to visit to won), time to first contact, lost reasons,

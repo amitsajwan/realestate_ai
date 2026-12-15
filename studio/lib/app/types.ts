@@ -566,6 +566,8 @@ export interface LeadNote {
   text: string
   ts: string
   stage?: Stage
+  /** Who wrote it: their agent page's or their account's name (presales, sales); null on notes from before 5 Dec 2026. */
+  by_name?: string | null
 }
 
 /** Where a buyer added by hand came from (backend tracking/schemas.HandSource). */
