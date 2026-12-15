@@ -220,9 +220,10 @@ export function createApiClient(opts: ClientOptions): AppApi {
       return res.files
     },
 
-    listLeads: async (stage?: Stage) => (await request<{ leads: Lead[] }>(`/inbox/leads${qs({ stage, limit: 200 })}`)).leads,
+    listLeads: async (stage?: Stage, opts?: { passed?: boolean }) =>
+      (await request<{ leads: Lead[] }>(`/inbox/leads${qs({ stage, limit: 200, passed: opts?.passed ? 'true' : undefined })}`)).leads,
     getLead: (id) => request<LeadDetail>(`/inbox/leads/${id}`),
-    getPipeline: () => request<PipelineTotals>('/inbox/pipeline'),
+    getPipeline: (opts?: { passed?: boolean }) => request<PipelineTotals>(`/inbox/pipeline${qs({ passed: opts?.passed ? 'true' : undefined })}`),
     addLead: (lead) => request<{ id: string; created: boolean }>('/inbox/leads', { method: 'POST', json: lead }),
     importLeads: (body) => request<ImportResult>('/inbox/leads/import', { method: 'POST', json: body }),
     editLead: (id, edit) => request<LeadEditResult>(`/inbox/leads/${id}/details`, { method: 'PATCH', json: edit }),

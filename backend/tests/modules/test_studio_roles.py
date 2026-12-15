@@ -142,8 +142,9 @@ class SeenLeads:
     def __init__(self):
         self.seen = []
 
-    async def list_leads(self, agent_id, stage, limit):
+    async def list_leads(self, agent_id, stage, limit, passed=False):
         self.seen.append(agent_id)
+        self.passed = passed
         return []
 
 
@@ -175,6 +176,13 @@ def test_sales_and_agents_read_their_own_leads_and_cannot_assign():
         assert c.get("/conversations/agents").status_code == 403
         assert c.post("/conversations/lead/L1/pass", json={"agent_id": "agent1"}).status_code == 403
         assert leads.seen == [str(user.id)] and inbox.seen == [str(user.id)]
+
+
+def test_only_a_lead_manager_sees_the_buyers_the_house_passed_on():
+    for user, sees in ((PRESALES, True), (OWNER, True), (SALES, False), (AGENT, False)):
+        c, _, leads = _lead_client(user)
+        assert c.get("/inbox/leads?passed=true").status_code == 200
+        assert leads.passed is sees
 
 
 def test_presales_and_sales_never_open_the_owners_seo_screens_and_a_second_admin_does():

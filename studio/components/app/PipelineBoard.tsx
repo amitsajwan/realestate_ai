@@ -2,13 +2,15 @@
 import Link from 'next/link'
 import React, { useState } from 'react'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
+import { PassBox } from '@/components/app/PassBox'
+import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { BottomSheet, DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
 import { Btn, ErrorBox, Field, inputCls, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
-import { isConversationOnly } from '@/lib/app/leads'
+import { arrivalLine, channelLabel, isConversationOnly, originKey, sourceLabel } from '@/lib/app/leads'
 import { dealListings, reasonLabel } from '@/lib/app/outcomes'
-import { BOARD_STAGES, cardValue, columnsOf, moveStep, totalLine } from '@/lib/app/pipeline'
+import { BOARD_STAGES, aboutOf, byHolder, cardValue, columnsOf, holdersOf, moveStep, totalLine, wantsLine, type HolderFilter } from '@/lib/app/pipeline'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
 
@@ -31,6 +33,7 @@ type Step =
   | { kind: 'note'; lead: Lead; to: Stage }
   | { kind: 'won' | 'lost'; lead: Lead }
   | { kind: 'value'; lead: Lead }
+  | { kind: 'assign'; lead: Lead }
   | { kind: 'sold'; listingId: string; status: 'sold' | 'rented' }
 
 /**
@@ -39,10 +42,14 @@ type Step =
  * each card has Move. A move asks what the lead page asks: a note, or the Won / Lost sheet. Nothing changes before Save.
  */
 export function PipelineBoard({ now = new Date() }: { now?: Date }) {
+  // admin and presales see every buyer of the house, the ones they gave out too, with who holds each (owner, 15 Dec 2026)
+  const desk = useManagesLeads()
   const { data, error, loading, reload } = useAsync(async () => {
-    const [leads, totals, listings] = await Promise.all([api.listLeads(), api.getPipeline(), api.listListings().catch(() => [] as Listing[])])
+    const [leads, totals, listings] = await Promise.all([api.listLeads(undefined, { passed: desk }), api.getPipeline({ passed: desk }),
+      api.listListings().catch(() => [] as Listing[])])
     return { leads: leads.filter((l) => !isConversationOnly(l)), totals, listings }
-  }, [])
+  }, [desk])
+  const [pick, setWho] = useState<HolderFilter>('all')
   const [step, setStep] = useState<Step | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -51,7 +58,12 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   if (loading && !data) return <Spinner />
   if (error || !data) return <ErrorBox message={error ?? 'Could not load the pipeline.'} onRetry={reload} />
 
-  const cols = columnsOf(data.leads, now)
+  const holders = holdersOf(data.leads)
+  // a person who no longer holds anyone (the last buyer moved on) falls back to everyone
+  const who = pick === 'all' || pick === 'unassigned' || holders.some((h) => h.id === pick) ? pick : 'all'
+  const shown = byHolder(data.leads, who)
+  const filtered = who !== 'all'
+  const cols = columnsOf(shown, now)
   const rows = Object.fromEntries(data.totals.stages.map((r) => [r.stage, r]))
   const titles = Object.fromEntries(data.listings.map((l) => [l.id, l.title])) as Record<string, string>
 
@@ -96,6 +108,17 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
     <div className="space-y-3">
       <PageTitle>Pipeline</PageTitle>
       <LeadsViewSwitch on="pipeline" />
+      {desk && (
+        <div role="group" aria-label="Who has them" className="-mx-4 gap-2 overflow-x-auto px-4 [display:flex] lg:mx-0 lg:flex-wrap lg:px-0">
+          {[{ id: 'all', name: 'Everyone', count: data.leads.length },
+            { id: 'unassigned', name: 'Not given yet', count: data.leads.filter((l) => !l.holder).length }, ...holders].map((h) => (
+            <button key={h.id} type="button" aria-pressed={who === h.id} onClick={() => setWho(h.id)}
+              className={`min-h-[40px] flex-none rounded-full border px-3 text-sm ${who === h.id ? 'border-[#0f2340] bg-[#0f2340] font-semibold text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
+              {h.name} {h.count}
+            </button>
+          ))}
+        </div>
+      )}
       <p data-testid="pipeline-summary" className="text-sm text-gray-700">
         <b>{data.totals.open.count}</b> open {data.totals.open.count === 1 ? 'buyer' : 'buyers'}
         {data.totals.open.valued > 0 && <> · <b>{formatPrice(data.totals.open.value_inr)}</b> expected from {data.totals.open.valued}</>}
@@ -104,7 +127,8 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
       <div role="list" aria-label="Pipeline" className="-mx-4 snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 [display:flex] lg:mx-0 lg:px-0">
         {BOARD_STAGES.map((s) => {
           const cards = cols[s]
-          const total = rows[s]?.count ?? cards.length
+          // a filter shows its own cards; the server's totals are for everyone
+          const total = filtered ? cards.length : rows[s]?.count ?? cards.length
           return (
             <section key={s} role="listitem" aria-label={label(s)} data-stage={s}
               onDragOver={(e) => { if (dragging) e.preventDefault() }}
@@ -119,11 +143,12 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
                 <h2 className="flex items-baseline justify-between font-semibold text-gray-900">
                   <span>{label(s)}</span><span className="text-sm text-gray-600">{total}</span>
                 </h2>
-                <p className="min-h-[1rem] text-xs text-gray-600">{totalLine(rows[s])}</p>
+                <p className="min-h-[1rem] text-xs text-gray-600">{filtered ? '' : totalLine(rows[s])}</p>
               </header>
               {cards.map((l) => (
-                <Card key={l.id} lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined}
+                <Card key={l.id} lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined} desk={desk} now={now}
                   onMove={() => startMove(l)} onValue={() => { setErr(null); setStep({ kind: 'value', lead: l }) }}
+                  onAssign={() => { setErr(null); setStep({ kind: 'assign', lead: l }) }}
                   onDragStart={(e) => { e.dataTransfer?.setData('text/plain', l.id); setDragging(l.id) }}
                   onDragEnd={() => setDragging(null)} />
               ))}
@@ -164,6 +189,12 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
         <LostReasonSheet busy={busy} error={err} onDismiss={close}
           onPick={(o) => save(step.lead, { stage: 'lost', ...(o ? { outcome: o } : {}) })} />
       )}
+      {step?.kind === 'assign' && (
+        <BottomSheet title={`Assign ${step.lead.name || 'this buyer'}`} onDismiss={close}>
+          <PassBox leadId={step.lead.id} startOpen onPassed={() => reload()} />
+          <Btn variant="secondary" onClick={close}>Done</Btn>
+        </BottomSheet>
+      )}
       {step?.kind === 'value' && (
         <ValueSheet lead={step.lead} busy={busy} error={err} onDismiss={close} onSave={(v) => save(step.lead, { deal_value_inr: v })} />
       )}
@@ -175,31 +206,49 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   )
 }
 
-function Card({ lead, title, onMove, onValue, onDragStart, onDragEnd }: {
-  lead: Lead; title?: string; onMove: () => void; onValue: () => void
+function Card({ lead, title, desk, now, onMove, onValue, onAssign, onDragStart, onDragEnd }: {
+  lead: Lead; title?: string; desk: boolean; now: Date; onMove: () => void; onValue: () => void; onAssign: () => void
   onDragStart: (e: React.DragEvent) => void; onDragEnd: () => void
 }) {
   const value = cardValue(lead)
   const open = lead.stage !== 'won' && lead.stage !== 'lost'
+  // a buyer given to an agent or sales is theirs to move; the desk sees it and who has it
+  const theirs = !!lead.holder
+  const about = aboutOf(lead, title)
+  const wants = wantsLine(lead)
+  const from = originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel)
   return (
-    <article draggable onDragStart={onDragStart} onDragEnd={onDragEnd} aria-label={lead.name || 'Buyer'}
-      className="space-y-1 rounded-xl bg-white p-3 shadow-sm lg:cursor-grab">
+    <article draggable={!theirs} onDragStart={theirs ? undefined : onDragStart} onDragEnd={onDragEnd} aria-label={lead.name || 'Buyer'}
+      className={`space-y-1 rounded-xl bg-white p-3 shadow-sm ${theirs ? '' : 'lg:cursor-grab'}`}>
       <div className="flex items-start justify-between gap-2">
         <Link href={`/studio/leads/${lead.id}`} className="font-semibold text-gray-900">{lead.name || 'Buyer'}</Link>
         {open && <TempChip temperature={lead.temperature} />}
       </div>
-      {(lead.requirement_line || title) && <p className="text-xs text-gray-600">{lead.requirement_line || title}</p>}
+      {about && <p className="text-sm text-gray-900" data-testid="card-about">{about}</p>}
+      {wants && <p className="text-xs text-gray-700" data-testid="card-wants">{wants}</p>}
+      <p className="text-xs text-gray-500">{[from, arrivalLine(lead, now).split(' · ')[0]].filter(Boolean).join(' · ')}</p>
       {lead.stage === 'lost' && lead.outcome?.lost_reason && <p className="text-xs text-gray-600">{reasonLabel(lead.outcome.lost_reason)}</p>}
-      <div className="flex items-center justify-between gap-2 pt-1">
-        {open ? (
-          <button type="button" onClick={onValue} className="min-h-[36px] text-sm font-semibold text-blue-700">
-            {value ? formatPrice(value) : '+ Value'}
+      {desk && (theirs
+        ? <p className="text-xs font-semibold text-sky-800" data-testid="card-holder">With {lead.holder!.name}</p>
+        : open && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-amber-800" data-testid="card-holder">Not given yet</span>
+            <button type="button" onClick={onAssign} className="min-h-[36px] text-sm font-semibold text-blue-700">Assign</button>
+          </div>
+        ))}
+      {!theirs && (
+        <div className="flex items-center justify-between gap-2 pt-1">
+          {open ? (
+            <button type="button" onClick={onValue} className="min-h-[36px] text-sm font-semibold text-blue-700">
+              {value ? formatPrice(value) : '+ Value'}
+            </button>
+          ) : <span className="text-sm font-semibold text-gray-800">{value ? formatPrice(value) : ''}</span>}
+          <button type="button" onClick={onMove} className="min-h-[36px] rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-800">
+            Move
           </button>
-        ) : <span className="text-sm font-semibold text-gray-800">{value ? formatPrice(value) : ''}</span>}
-        <button type="button" onClick={onMove} className="min-h-[36px] rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-800">
-          Move
-        </button>
-      </div>
+        </div>
+      )}
+      {theirs && value ? <p className="text-sm font-semibold text-gray-800">{formatPrice(value)}</p> : null}
     </article>
   )
 }

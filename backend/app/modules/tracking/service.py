@@ -480,21 +480,36 @@ class TrackingService:
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
             "contact": contact,
             "project": project,
+            # where they want to buy: the first area they named, else the area of the project they asked about
+            "area": next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area"),
+            "holder": None,
         }
 
-    async def list_leads(self, agent_id: str, stage: Optional[str] = None, limit: int = 50) -> list:
-        flt = {"agent_id": agent_id}
+    @staticmethod
+    def _whose(agent_id: str, passed: bool) -> dict:
+        """The account's leads, and with `passed` also those it passed on (the house's desk sees every buyer it gave out, with who
+        holds them: docs/plan/studio-crm.md, the pipeline's holder)."""
+        return {"$or": [{"agent_id": agent_id}, {"passed_by": agent_id}]} if passed else {"agent_id": agent_id}
+
+    async def list_leads(self, agent_id: str, stage: Optional[str] = None, limit: int = 50, passed: bool = False) -> list:
+        flt = self._whose(agent_id, passed)
         if stage:
             flt["stage"] = stage
         docs = await self.contacts.find(flt).sort("last_activity_at", -1).limit(min(limit, 200)).to_list(200)
         convs = await contactmod.conversations_by_lead(self.db, docs)
         links = await self._links(docs)
-        views = [self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id) for d in docs]  # most-recent first
+        holders = await self._people(d["agent_id"] for d in docs if d["agent_id"] != agent_id)
+        views = []
+        for d in docs:   # most-recent first
+            v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id)
+            if d["agent_id"] != agent_id:   # passed on: theirs to work, shown so the desk sees who has it
+                v["holder"] = {"id": d["agent_id"], "name": holders.get(d["agent_id"]) or "an agent"}
+            views.append(v)
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
 
-    async def pipeline(self, agent_id: str) -> dict:
-        """Per stage, how many buyers and the deals' worth, over every lead of the account (pipeline.py)."""
-        docs = await self.contacts.find({"agent_id": agent_id}, pipeline.FIELDS).to_list(None)
+    async def pipeline(self, agent_id: str, passed: bool = False) -> dict:
+        """Per stage, how many buyers and the deals' worth, over every lead of the account (and those it passed on: pipeline.py)."""
+        docs = await self.contacts.find(self._whose(agent_id, passed), pipeline.FIELDS).to_list(None)
         return pipeline.summary(docs, self.now())
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
@@ -597,10 +612,9 @@ class TrackingService:
             "follow_up": self._follow_up(contact),
         }
 
-    async def _named_notes(self, notes: list) -> list:
-        """Each note with `by_name`: who wrote it, by their agent page's name or their account's (presales and sales may have no
-        page); None for notes from before 5 Dec 2026, which did not keep who."""
-        ids = {n.get("by") for n in notes if n.get("by")}
+    async def _people(self, ids) -> dict:
+        """{id: name} by their agent page's name or their account's (presales and sales may have no page)."""
+        ids = {i for i in ids if i}
         names: dict = {}
         if ids:
             names = {str(p["agent_id"]): ((p.get("branding_data") or {}).get("business_name") or p.get("agent_name") or p.get("slug") or "").strip()
@@ -609,6 +623,11 @@ class TrackingService:
             rest = [i for i in ids if i not in names]
             if rest:
                 names.update(await roles.names(self.db, rest))
+        return names
+
+    async def _named_notes(self, notes: list) -> list:
+        """Each note with `by_name`: who wrote it; None for notes from before 5 Dec 2026, which did not keep who."""
+        names = await self._people(n.get("by") for n in notes)
         return [{**n, "by_name": names.get(n.get("by"))} for n in notes]
 
     async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate, by: Optional[str] = None) -> dict:

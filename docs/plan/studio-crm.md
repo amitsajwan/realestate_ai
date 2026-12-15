@@ -55,6 +55,13 @@ order in which it grows into the one place an agent or the house keeps **every**
    `deal_value_inr` alone; 0 takes it off). Column counts and worth come from `GET /inbox/pipeline` (`tracking/pipeline.py`) over
    every lead of the account, because the card list stops at 200: open stages add up only typed values and say how many had one
    (nothing is guessed from a budget), Won adds deal prices, and Won and Lost cover the last 30 days.
+   Each card says what the buyer asked about (`aboutOf`: the project, else the listing, else their own words, else "Added by
+   hand"), where (`area` from the lead: the first area they named, else the project's, `areastats.leadlinks.page_links`), what
+   else they want, and where and when they came in (owner, 15 Dec 2026: "from pipeline I don't know what the lead was"). Admin
+   and presales (`roles.manages_leads`) also see the buyers the house passed on (`?passed=true` on `/inbox/leads` and
+   `/inbox/pipeline`, each with `holder`): such a card says "With <name>" and is the holder's to move, a card nobody has says
+   "Not given yet" with Assign (the lead page's `PassBox`), and a row of chips filters the board to everyone, not given yet, or
+   one person.
 5. **One task list per person.** DONE 2026-12-15. Act now (`/studio/act`, `inbox/desk.py` `queue`) was already each person's
    first calls and today's follow-ups; it is now everything they owe, each lead in one place only:
    - **Waiting on us**: what a buyer asked for that nobody has done (`promises.open_request`, the rules the owner's lead board

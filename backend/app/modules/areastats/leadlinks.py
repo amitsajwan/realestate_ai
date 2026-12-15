@@ -13,13 +13,14 @@ from datetime import datetime
 from typing import Dict, Iterable, List, Optional
 
 from app.core import brand, paths
+from app.core.areas import BY_KEY
 from app.modules.listings import homes as listing_homes, projectlive
 from app.modules.newsroom.store import Store
 
 from . import pages, priceidea, prices
 
 FIELDS = {"regno": 1, "cluster_id": 1, "name": 1, "promoter": 1, "group_name": 1, "marketed_name_override": 1, "page_slug": 1, "old_slugs": 1, "pune_place": 1,
-          "locality": 1, "prices": 1}
+          "pune_place_name": 1, "locality": 1, "prices": 1}
 
 
 def sheet_range(listing: Optional[dict]) -> Optional[dict]:
@@ -74,7 +75,9 @@ async def page_links(db, slugs: Iterable[Optional[str]], now: Optional[datetime]
     live = await projectlive.live_for_projects(db, [r for rs in regnos_of.values() for r in rs])
     for doc in docs:
         sheet = projectlive.best([x for r in regnos_of[doc["_id"]] for x in live.get(r, [])])
-        link = {"name": pages.names(doc)[0], "url": brand.site() + paths.project_path(doc), "price": price_range(doc, now, sheet)}
+        area = BY_KEY.get(doc.get("locality") or "")
+        link = {"name": pages.names(doc)[0], "url": brand.site() + paths.project_path(doc), "price": price_range(doc, now, sheet),
+                "area": area.name if area else (doc.get("pune_place_name") or None)}
         for s in [doc.get("page_slug"), *(doc.get("old_slugs") or [])]:
             if s in want:
                 out.setdefault(s, link)

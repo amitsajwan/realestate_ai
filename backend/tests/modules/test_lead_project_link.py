@@ -47,6 +47,7 @@ async def test_page_links_reads_names_and_addresses_in_one_go_even_for_a_renamed
     assert set(out) == {"meridian-bay", "meridian-business-bay-kharadi"}
     assert out["meridian-bay"]["url"].startswith("https://avasetu.in/") and out["meridian-bay"]["url"].endswith("/meridian-business-bay-kharadi")
     assert out["meridian-bay"]["name"].lower().startswith("meridian business bay")
+    assert out["meridian-bay"]["area"] == "Kharadi"   # the pipeline card says where the project is
 
 
 NOW = datetime(2026, 12, 5, 6, 0)

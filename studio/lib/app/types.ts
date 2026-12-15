@@ -356,6 +356,10 @@ export interface Lead {
   contact?: ContactStatus | null
   /** The project page the lead is about: name, full address and its price range. Null when no project page is known. */
   project?: ProjectLink | null
+  /** Where they want to buy: the first area they named, else the area of the project they asked about. */
+  area?: string | null
+  /** Who works the lead now, when it is not this account: a buyer the desk passed to an agent or sales (listLeads with passed). */
+  holder?: { id: string; name: string } | null
   created_at: string
   last_activity_at: string
 }
@@ -749,10 +753,11 @@ export interface AppApi {
   searchProjects(q: string): Promise<ProjectHit[]>
   suggestAbout(req: AboutSuggestRequest): Promise<AboutSuggestion>
   uploadImages(files: File[]): Promise<UploadedFile[]>
-  listLeads(stage?: Stage): Promise<Lead[]>
+  /** `passed`: also the buyers this desk gave to agents and sales, each with `holder` (admin and presales; ignored for others). */
+  listLeads(stage?: Stage, opts?: { passed?: boolean }): Promise<Lead[]>
   getLead(id: string): Promise<LeadDetail>
   /** The pipeline board's totals per stage, over every lead (the cards come from listLeads, which stops at 200). */
-  getPipeline(): Promise<PipelineTotals>
+  getPipeline(opts?: { passed?: boolean }): Promise<PipelineTotals>
   /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
   addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
   importLeads(req: ImportRequest): Promise<ImportResult>
