@@ -51,6 +51,10 @@ export function channelLabel(channel?: LeadChannel | null): string {
   return channel ? CHANNELS[channel] ?? channel : ''
 }
 
+/** A chat that never gave a number or what they want: it stays in the Inbox, not on Leads or the pipeline board. */
+export const isConversationOnly = (l: Pick<Lead, 'phone' | 'phone_locked' | 'requirement_line' | 'stage'>) =>
+  !l.phone && !l.phone_locked && !l.requirement_line && (l.stage ?? 'new') === 'new'
+
 /** Where they came from, one key per lead: the source (tag or referring site), 'direct' when tracked but no referrer, else 'unknown'. */
 export function originKey(lead: Pick<Lead, 'source' | 'first_touch'>): string {
   const s = lead.source && lead.source !== 'chat' ? lead.source.toLowerCase() : ''

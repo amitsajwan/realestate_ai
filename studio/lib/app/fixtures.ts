@@ -11,6 +11,7 @@ import { computeFreshness } from './freshness'
 import { actionsFor, performanceFor } from './fixtures-marketing'
 import { nextOutcome, resultsFor } from './fixtures-outcomes'
 import { outcomePatchError } from './outcomes'
+import { pipelineTotals } from './pipeline'
 import type {
   AIDraft,
   AIDraftRequest,
@@ -556,6 +557,9 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       if (!l) throw fixtureError(404, 'Lead not found')
       return enrich(l, load().listings)
     },
+    async getPipeline() {
+      return pipelineTotals(load().leads, new Date())
+    },
     async addLead(n) {
       const st = load()
       const phone = `+91${n.phone.replace(/\D/g, '').slice(-10)}`
@@ -604,6 +608,7 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         if (patch.call === 'answered' && !patch.follow_up_at && l.follow_up?.overdue) l.follow_up = { due_at: ahead(48), overdue: false }
       }
       if (patch.follow_up_at) l.follow_up = { due_at: patch.follow_up_at, overdue: false }
+      if (patch.deal_value_inr !== undefined) l.deal_value_inr = patch.deal_value_inr || null
       l.last_activity_at = now
       if (patch.note) l.notes = [...l.notes, { text: patch.note, ts: now, stage: l.stage }]
       save()

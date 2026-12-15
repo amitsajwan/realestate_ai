@@ -117,6 +117,8 @@ class StageUpdate(BaseModel):
     note: Optional[str] = Field(None, max_length=500)
     follow_up_at: Optional[datetime] = None
     call: Optional[Literal["answered", "no_answer"]] = None   # a person logged a call on the lead
+    # what the deal is expected to be worth, typed by the agent on the pipeline board; 0 takes it off (pipeline.py)
+    deal_value_inr: Optional[int] = Field(None, ge=0, le=10_000_000_000)
 
     @field_validator("follow_up_at")
     @classmethod
@@ -147,8 +149,8 @@ class StageUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _something(self):
-        if self.stage is None and not self.note and self.follow_up_at is None and self.call is None:
-            raise ValueError("Provide stage, note, follow_up_at or call")
+        if self.stage is None and not self.note and self.follow_up_at is None and self.call is None and self.deal_value_inr is None:
+            raise ValueError("Provide stage, note, follow_up_at, call or deal_value_inr")
         return self
 
 

@@ -63,6 +63,12 @@ async def add_lead(body: HandLeadIn, user: User = Depends(current_active_user), 
     return await svc.add_by_hand(roles.desk_id(user), str(user.id), body)
 
 
+@inbox_router.get("/pipeline")
+async def pipeline_totals(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads)."""
+    return await svc.pipeline(roles.desk_id(user))
+
+
 @inbox_router.get("/leads/{lead_id}")
 async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):

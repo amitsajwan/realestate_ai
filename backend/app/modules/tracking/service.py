@@ -9,7 +9,7 @@ from app.core import areas, brand, pune_places
 from app.core import paths
 
 from .due import phone_hidden
-from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
+from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, InquiryIn, PingIn, StageUpdate
 
@@ -366,6 +366,7 @@ class TrackingService:
             "first_touch": c.get("first_touch"), "channel": origin.channel_of(c),
             "requirement_line": reqmod.requirement_line(reqmod.public(c.get("requirement"))),
             "outcome": outcomes.public(c.get("outcome")),
+            "deal_value_inr": c.get("deal_value_inr"),
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
             "contact": contact,
             "project": project,
@@ -380,6 +381,11 @@ class TrackingService:
         links = await self._links(docs)
         views = [self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id) for d in docs]  # most-recent first
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
+
+    async def pipeline(self, agent_id: str) -> dict:
+        """Per stage, how many buyers and the deals' worth, over every lead of the account (pipeline.py)."""
+        docs = await self.contacts.find({"agent_id": agent_id}, pipeline.FIELDS).to_list(None)
+        return pipeline.summary(docs, self.now())
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
         """Where people came from in the last `days`: per source, the visitors, website chats and leads. A record from before
@@ -513,6 +519,8 @@ class TrackingService:
                 changes["follow_up_due_at"] = now + timedelta(days=FOLLOW_UP_DAYS)
         if u.follow_up_at is not None:
             changes["follow_up_due_at"] = u.follow_up_at
+        if u.deal_value_inr is not None:
+            changes["deal_value_inr"] = u.deal_value_inr or None
         upd = {"$set": changes}
         push = {}
         # who logged it: the signed-in Studio account (5 Dec 2026: a call note stored only its outcome and time, so nobody could

@@ -33,8 +33,14 @@ order in which it grows into the one place an agent or the house keeps **every**
    asked once for the batch.
 3. **Edit a buyer.** Name, a second number, requirement fields by hand (stated beats inferred already), and merging two leads
    that are the same person.
-4. **Pipeline board.** The stages as columns on a computer (a list per stage on a phone), the deal's expected value on
-   Negotiating, totals per column; moving a card still asks for the note `StageUpdate` asks for.
+4. **Pipeline board.** DONE 2026-12-15. Leads has a List / Pipeline switch; `/studio/pipeline`
+   (`studio/components/app/PipelineBoard.tsx`, rules in `studio/lib/app/pipeline.ts`) shows a column per stage. On a computer the
+   columns sit side by side and a card is dragged to another; on a phone they scroll sideways and each card has Move. A move asks
+   what the lead page asks: a note, and on Negotiating the expected value too; Won and Lost open their sheets (and Won offers to
+   mark the listing sold). A card's `+ Value` sets the lead's `deal_value_inr` (`PATCH /inbox/leads/{id}` with
+   `deal_value_inr` alone; 0 takes it off). Column counts and worth come from `GET /inbox/pipeline` (`tracking/pipeline.py`) over
+   every lead of the account, because the card list stops at 200: open stages add up only typed values and say how many had one
+   (nothing is guessed from a budget), Won adds deal prices, and Won and Lost cover the last 30 days.
 5. **One task list per person.** Follow-ups, booked call-backs and visits, and promises to send are three lists today
    (`follow_up_due_at`, `lead_appointments`, `lead_board_done`). One "My tasks" with done and snooze, each kept by its owner
    module and read through its query functions.

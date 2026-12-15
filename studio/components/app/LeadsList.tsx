@@ -6,13 +6,14 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import React, { Suspense, useState } from 'react'
 import { StatusPill, TabBar, useUrlTab } from '@/components/app/list'
 import { AddBuyerSheet } from '@/components/app/AddBuyerSheet'
+import { LeadsViewSwitch } from '@/components/app/PipelineBoard'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { PassedPanel } from '@/components/app/PassedPanel'
 import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { displayPhone } from '@/lib/app/format'
-import { arrivalLine, buildWhatsappUrl, channelLabel, CONTACT_TONE, contactLine, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
+import { arrivalLine, buildWhatsappUrl, channelLabel, CONTACT_TONE, contactLine, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, TodayFollowUp } from '@/lib/app/types'
@@ -45,7 +46,6 @@ function plainMessage(m: string): string {
  * Someone who only commented or said hello in a DM, with no phone and nothing they want yet, is a conversation, not a lead:
  * they live in the Inbox (2026-10-18) and join this list once they leave a number or a requirement.
  */
-const isConversationOnly = (l: Lead) => !l.phone && !l.phone_locked && !l.requirement_line && (l.stage ?? 'new') === 'new'
 
 function setHotInUrl(on: boolean) {
   if (typeof window === 'undefined') return
@@ -173,6 +173,7 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
         <Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-800">Lead board</Link>
         <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-full bg-[#0f2340] px-3 py-2 text-sm font-semibold text-white">+ Add buyer</button>
       </div>}>{t('leads')}</PageTitle>
+      <LeadsViewSwitch on="list" />
       {adding && <AddBuyerSheet onDismiss={() => setAdding(false)} onSaved={onAdded} />}
       {added && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{added}</p>}
       {data && (

@@ -350,6 +350,8 @@ export interface Lead {
   requirement_line?: string | null
   /** Set when the lead is won or lost; null otherwise. Absent on older backends. */
   outcome?: LeadOutcome | null
+  /** What the deal is expected to be worth, typed by the agent on the pipeline board. Null or absent when nobody typed one. */
+  deal_value_inr?: number | null
   /** Has anyone reached them, and who is waiting for whom; worked out by the server. Absent on older backends. */
   contact?: ContactStatus | null
   /** The project page the lead is about: name, full address and its price range. Null when no project page is known. */
@@ -414,6 +416,24 @@ export interface LeadPatch {
   call?: 'answered' | 'no_answer'
   /** Only together with stage won or lost. */
   outcome?: OutcomeInput
+  /** Expected deal value in rupees; 0 takes it off. Valid alone (no note needed). */
+  deal_value_inr?: number
+}
+
+/** One column's total on the pipeline board (GET /inbox/pipeline, backend tracking/pipeline.py), over every lead of the account. */
+export interface PipelineStage {
+  stage: Stage
+  count: number
+  /** Open stages: the typed expected values; won: deal prices; lost: always 0. Won and lost count the last `closed_days` only. */
+  value_inr: number
+  /** How many of `count` had a value */
+  valued: number
+}
+export interface PipelineTotals {
+  stages: PipelineStage[]
+  open: { count: number; value_inr: number; valued: number }
+  closed_days: number
+  top_lost_reason: LostReason | null
 }
 
 export interface FollowupDraft {
@@ -688,6 +708,8 @@ export interface AppApi {
   uploadImages(files: File[]): Promise<UploadedFile[]>
   listLeads(stage?: Stage): Promise<Lead[]>
   getLead(id: string): Promise<LeadDetail>
+  /** The pipeline board's totals per stage, over every lead (the cards come from listLeads, which stops at 200). */
+  getPipeline(): Promise<PipelineTotals>
   /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
   addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
   /** Legacy form `updateLead(id, stage, note?)` still works; the patch form also carries follow_up_at and, with won/lost, `outcome`. */

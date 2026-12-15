@@ -2,6 +2,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { outcomePatchError } from './outcomes'
 import type {
+  PipelineTotals,
   AskAiAnswer,
   MahareraMismatch,
   AskAiPrompt,
@@ -219,6 +220,7 @@ export function createApiClient(opts: ClientOptions): AppApi {
 
     listLeads: async (stage?: Stage) => (await request<{ leads: Lead[] }>(`/inbox/leads${qs({ stage, limit: 200 })}`)).leads,
     getLead: (id) => request<LeadDetail>(`/inbox/leads/${id}`),
+    getPipeline: () => request<PipelineTotals>('/inbox/pipeline'),
     addLead: (lead) => request<{ id: string; created: boolean }>('/inbox/leads', { method: 'POST', json: lead }),
     updateLead: (id, stageOrPatch, note) => {
       const patch: LeadPatch = typeof stageOrPatch === 'string' ? (note ? { stage: stageOrPatch, note } : { stage: stageOrPatch }) : stageOrPatch

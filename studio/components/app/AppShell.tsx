@@ -269,7 +269,7 @@ function OwnerOnlyNote({ staff }: { staff: boolean }) {
 
 /** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
  *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
-const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads']
+const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline']
 // dashboards: two or three columns of cards on a computer, not a table's width
 const MEDIUM_PATHS = ['/studio', '/studio/admin', '/studio/results']
 
@@ -303,7 +303,9 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])
-  const active = (href: string) => (href === '/studio' ? path === '/studio' : path === href || path.startsWith(href + '/'))
+  // the pipeline board is another view of Leads, so the Leads tab stays lit on it
+  const here = path === '/studio/pipeline' || path.startsWith('/studio/pipeline/') ? '/studio/leads' : path
+  const active = (href: string) => (href === '/studio' ? here === '/studio' : here === href || here.startsWith(href + '/'))
   const { bar, more } = tabsFor(role)
   const moreActive = more.some((x) => active(x.href))
   const moreBadge = more.reduce((n, x) => n + (badges[x.href] ?? 0), 0)
