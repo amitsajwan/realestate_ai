@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from app.modules.neighbourhood import views
-from app.modules.neighbourhood.store import Store
+from app.modules.neighbourhood.store import CITY, Store
 from tests.modules.neighbourhood.helpers import NOW, db_with, project
 
 COMMUTE = {"rows": [{"hub": "EON IT Park, Kharadi", "hub_slug": "eon-it-park-kharadi", "km": 3.2, "am": [8, 12], "pm": [9, 14]},
@@ -81,6 +81,17 @@ async def test_the_sitemap_lists_only_the_place_sub_pages_that_are_page_ready():
     db = await _kharadi()
     await Store(db).put("commute", "wagholi", {"rows": COMMUTE["rows"][:2]}, SRC, NOW)   # two hubs: not a page yet
     assert await views.ready_pages(db, NOW) == [{"place": "kharadi", "kind": "commute", "updated": "2026-11-20"}]
+
+
+@pytest.mark.asyncio
+async def test_schools_read_once_for_the_city_reach_each_places_sitemap_row_and_chat_passage():
+    db = await _kharadi()
+    near = [{"name": f"School {i}", "board": "CBSE", "lat": 18.551, "lon": 73.941} for i in range(8)]
+    await Store(db).put("schools", CITY, {"schools": near}, SRC, NOW)
+    assert (await views.area_view(db, "kharadi", NOW))["pages"]["schools"] is True
+    rows = await views.ready_pages(db, NOW)
+    assert {(r["place"], r["kind"]) for r in rows} == {("kharadi", "commute"), ("kharadi", "schools")}
+    assert {p["id"] for p in await views.knowledge_passages(db)} == {"research:kharadi:commute", "research:kharadi:schools"}
 
 
 @pytest.mark.asyncio

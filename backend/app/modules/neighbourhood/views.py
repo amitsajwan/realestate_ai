@@ -21,7 +21,7 @@ from . import hubs as hub_list
 from . import places
 from .geo import place_name
 from .researchers import REGISTRY, ViewContext
-from .store import Store
+from .store import CITY, Store
 
 # a page of its own needs this block (the place page shows whatever it has)
 PAGE_BLOCKS = {"schools": "schools", "commute": "commute", "rent": "rent"}
@@ -47,6 +47,20 @@ def _blocks(stored: Dict[str, dict], view: ViewContext) -> Dict[str, Any]:
             out[r.kind] = {**block, "page_ready": bool(block.get("page_ready")), "sources": doc.get("sources") or [],
                            "updated": _day(doc.get("computed_at"))}
     return out
+
+
+async def _stored_by_place(db, kinds: List[str]) -> Dict[str, Dict[str, dict]]:
+    """{place: {kind: document}} for the lists that cover every place, read as Store.for_place reads one: research done once for
+    all of Pune (schools) counts for each place with a page, and a place's own result wins over the city's."""
+    by_place: Dict[str, Dict[str, dict]] = {}
+    async for d in Store(db).research.find({"kind": {"$in": kinds}}):
+        if d.get("data") is not None:
+            by_place.setdefault(d["place"], {})[d["kind"]] = d
+    city = by_place.pop(CITY, {})
+    if city:
+        for place in {*by_place, *await places.all_places(db)}:
+            by_place[place] = {**city, **by_place.get(place, {})}
+    return by_place
 
 
 _changes: Optional[Changes] = None
@@ -143,11 +157,7 @@ async def ready_pages(db, now: Optional[datetime] = None) -> List[dict]:
     hit = _pages_cache.get(id(db))
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
-    kinds = list(PAGE_BLOCKS.values())
-    by_place: Dict[str, Dict[str, dict]] = {}
-    async for d in Store(db).research.find({"kind": {"$in": kinds}}):
-        if d.get("data") is not None:
-            by_place.setdefault(d["place"], {})[d["kind"]] = d
+    by_place = await _stored_by_place(db, list(PAGE_BLOCKS.values()))
     rows: List[dict] = []
     for place, stored in sorted(by_place.items()):
         centre = await places.centre(db, place)
@@ -202,11 +212,7 @@ PASSAGE_KINDS = {"commute": "drive times to work", "schools": "schools", "rent":
 
 async def knowledge_passages(db) -> List[dict]:
     """[{id, title, text, url, area}] for every place with research: one short passage per kind of fact."""
-    store = Store(db)
-    by_place: Dict[str, Dict[str, dict]] = {}
-    async for d in store.research.find({"kind": {"$in": list(PASSAGE_KINDS)}}):
-        if d.get("data") is not None:
-            by_place.setdefault(d["place"], {})[d["kind"]] = d
+    by_place = await _stored_by_place(db, list(PASSAGE_KINDS))
     out: List[dict] = []
     for place, stored in sorted(by_place.items()):
         centre = await places.centre(db, place)
