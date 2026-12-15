@@ -10,7 +10,7 @@ from app.modules.onboarding import roles
 
 from .live import build_lead_visits, build_live
 from .origin import client_ip
-from .schemas import DraftIn, EventIn, InquiryIn, PingIn, StageUpdate
+from .schemas import DraftIn, EventIn, HandLeadIn, InquiryIn, PingIn, StageUpdate
 from .service import TrackingError, TrackingService
 
 public_router = APIRouter()  # mounted at /t   (no auth: visitors are anonymous)
@@ -55,6 +55,12 @@ async def submit_inquiry(body: InquiryIn, request: Request, user_agent: Optional
 async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200),
                      user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
     return {"leads": await svc.list_leads(roles.desk_id(user), stage, limit)}
+
+
+@inbox_router.post("/leads")
+async def add_lead(body: HandLeadIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Studio's Add buyer: a walk-in, a call or a referral. 200 with created false when the number is already a lead here."""
+    return await svc.add_by_hand(roles.desk_id(user), str(user.id), body)
 
 
 @inbox_router.get("/leads/{lead_id}")

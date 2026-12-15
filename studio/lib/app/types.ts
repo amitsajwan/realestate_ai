@@ -529,7 +529,7 @@ export interface LeadEvent {
   ts: string
 }
 
-export type LeadChannel = 'form' | 'chat' | 'whatsapp' | 'dm' | 'comment' | 'post_link'
+export type LeadChannel = 'form' | 'chat' | 'whatsapp' | 'dm' | 'comment' | 'post_link' | 'studio'
 
 export interface FirstTouch {
   /** First page of the visit that led to the enquiry */
@@ -546,6 +546,24 @@ export interface LeadNote {
   text: string
   ts: string
   stage?: Stage
+}
+
+/** Where a buyer added by hand came from (backend tracking/schemas.HandSource). */
+export type HandSource = 'walk_in' | 'phone_call' | 'referral' | 'old_client' | 'site_board' | 'other'
+
+/** Body of POST /inbox/leads: a buyer the agent met outside the website. `consent` must be true (the buyer agreed to be contacted). */
+export interface NewLead {
+  name: string
+  phone: string
+  source: HandSource
+  note?: string
+  consent: boolean
+  bhk?: number
+  budget_min_inr?: number
+  budget_max_inr?: number
+  timeline?: Timeline
+  financing?: Financing
+  locality?: string
 }
 
 export interface LeadDetail extends Lead {
@@ -670,6 +688,8 @@ export interface AppApi {
   uploadImages(files: File[]): Promise<UploadedFile[]>
   listLeads(stage?: Stage): Promise<Lead[]>
   getLead(id: string): Promise<LeadDetail>
+  /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
+  addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
   /** Legacy form `updateLead(id, stage, note?)` still works; the patch form also carries follow_up_at and, with won/lost, `outcome`. */
   updateLead(id: string, stageOrPatch: Stage | LeadPatch, note?: string): Promise<LeadDetail>
   getToday(): Promise<BusinessToday>

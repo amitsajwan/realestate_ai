@@ -152,5 +152,44 @@ class StageUpdate(BaseModel):
         return self
 
 
+# Where a buyer an agent adds by hand came from (the website, chats and Meta bring their own source).
+HandSource = Literal["walk_in", "phone_call", "referral", "old_client", "site_board", "other"]
+
+
+class HandLeadIn(BaseModel):
+    """A buyer the agent met outside the website: a walk-in at the office or site, a call to their own phone, a referral. Studio's
+    Add buyer form (docs/plan/studio-crm.md step 1). The agent confirms the buyer agreed to be contacted (DPDP), as the website
+    form asks the buyer."""
+    name: str = Field(..., max_length=100)
+    phone: str
+    source: HandSource = "walk_in"
+    note: Optional[str] = Field(None, max_length=500)
+    consent: bool = False
+    bhk: Optional[float] = Field(None, ge=0.5, le=10)
+    budget_min_inr: Optional[int] = Field(None, ge=0)
+    budget_max_inr: Optional[int] = Field(None, ge=0)
+    timeline: Optional[Timeline] = None
+    financing: Optional[Financing] = None
+    locality: Optional[str] = Field(None, max_length=60)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        return normalize_indian_mobile(v)
+
+    @model_validator(mode="after")
+    def _checks(self):
+        self.name = self.name.strip()
+        if len(self.name) < 2:
+            raise ValueError("name must have at least 2 characters")
+        if not self.consent:
+            raise ValueError("Tick that the buyer agreed to be contacted")
+        lo, hi = self.budget_min_inr, self.budget_max_inr
+        if lo is not None and hi is not None and lo > hi:
+            raise ValueError("budget_min_inr must be <= budget_max_inr")
+        self.locality = (self.locality or "").strip() or None
+        return self
+
+
 class DraftIn(BaseModel):
     language: Literal["en", "hi", "mr"] = "en"

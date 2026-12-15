@@ -219,6 +219,7 @@ export function createApiClient(opts: ClientOptions): AppApi {
 
     listLeads: async (stage?: Stage) => (await request<{ leads: Lead[] }>(`/inbox/leads${qs({ stage, limit: 200 })}`)).leads,
     getLead: (id) => request<LeadDetail>(`/inbox/leads/${id}`),
+    addLead: (lead) => request<{ id: string; created: boolean }>('/inbox/leads', { method: 'POST', json: lead }),
     updateLead: (id, stageOrPatch, note) => {
       const patch: LeadPatch = typeof stageOrPatch === 'string' ? (note ? { stage: stageOrPatch, note } : { stage: stageOrPatch }) : stageOrPatch
       // Same rules as the API's 422s (docs/contracts/outcomes.md): fail fast instead of sending a request that is refused.

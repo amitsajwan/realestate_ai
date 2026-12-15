@@ -2,9 +2,10 @@
 import Link from 'next/link'
 import { ProjectLine } from '@/components/app/ProjectLine'
 import { bhkOfLine } from '@/lib/app/projectLink'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import React, { Suspense, useState } from 'react'
 import { StatusPill, TabBar, useUrlTab } from '@/components/app/list'
+import { AddBuyerSheet } from '@/components/app/AddBuyerSheet'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { PassedPanel } from '@/components/app/PassedPanel'
 import { useManagesLeads } from '@/components/app/agents/useIsOwner'
@@ -156,10 +157,24 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
       : k === 'today' ? (data?.followUps ?? []).map((f) => leads.find((l) => l.id === f.id)).filter((l): l is Lead => !!l)
         : leads.filter((l) => l.stage === k)
   const shown = inTab(tab)
+  const router = useRouter()
+  const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState<string | null>(null)
+  const onAdded = (id: string, created: boolean) => {
+    setAdding(false)
+    setAdded(created ? 'Buyer added.' : 'This number was already a lead: your note is on it.')
+    reload()
+    router.push(`/studio/leads/${id}`)
+  }
 
   return (
     <div className="space-y-3">
-      <PageTitle action={<Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-800">Lead board</Link>}>{t('leads')}</PageTitle>
+      <PageTitle action={<div className="gap-2 [display:flex]">
+        <Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-800">Lead board</Link>
+        <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-full bg-[#0f2340] px-3 py-2 text-sm font-semibold text-white">+ Add buyer</button>
+      </div>}>{t('leads')}</PageTitle>
+      {adding && <AddBuyerSheet onDismiss={() => setAdding(false)} onSaved={onAdded} />}
+      {added && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{added}</p>}
       {data && (
         <TabBar label="Leads" value={tab} onChange={setTab} tabs={[
           { key: 'needs', label: 'Needs you', count: inTab('needs').length, tone: 'urgent' },

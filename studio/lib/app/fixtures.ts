@@ -556,6 +556,31 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       if (!l) throw fixtureError(404, 'Lead not found')
       return enrich(l, load().listings)
     },
+    async addLead(n) {
+      const st = load()
+      const phone = `+91${n.phone.replace(/\D/g, '').slice(-10)}`
+      if (!n.consent) throw fixtureError(422, 'Tick that the buyer agreed to be contacted')
+      const now = new Date().toISOString()
+      const same = st.leads.find((l) => l.phone === phone)
+      if (same) {
+        if (n.note) same.notes = [...same.notes, { text: n.note, ts: now, stage: same.stage }]
+        same.last_activity_at = now
+        save()
+        return { id: same.id, created: false }
+      }
+      const id = nextId('c')
+      const stated = n.bhk || n.budget_min_inr || n.budget_max_inr || n.timeline || n.financing || n.locality
+      st.leads.push({
+        id, name: n.name.trim(), phone, stage: 'new', source: n.source, channel: 'studio', message: null, score: 25, temperature: 'warm',
+        first_listing_id: null, outcome: null, created_at: now, last_activity_at: now, timeline: [],
+        notes: n.note ? [{ text: n.note, ts: now, stage: 'new' }] : [],
+        requirement: stated ? req({ bhk: n.bhk ?? null, budget_min_inr: n.budget_min_inr ?? null, budget_max_inr: n.budget_max_inr ?? null,
+          timeline: n.timeline ?? null, financing: n.financing ?? null, localities: n.locality ? [n.locality] : [] }) : null,
+        follow_up: { due_at: null, overdue: false },
+      })
+      save()
+      return { id, created: true }
+    },
     async updateLead(id, stageOrPatch, note) {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')

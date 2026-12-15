@@ -11,7 +11,7 @@ from app.core import paths
 from .due import phone_hidden
 from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
-from .schemas import DraftIn, EventIn, InquiryIn, PingIn, StageUpdate
+from .schemas import DraftIn, EventIn, HandLeadIn, InquiryIn, PingIn, StageUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -235,6 +235,41 @@ class TrackingService:
             except Exception:
                 logger.exception("materials ask for %s not passed on", m.group(1))
         return {"received": True, "new_lead": created}
+
+    async def add_by_hand(self, agent_id: str, by: str, h: HandLeadIn) -> dict:
+        """A buyer the agent met outside the website (Studio's Add buyer). The same number already on this account is not added
+        twice: the agent is sent to that lead instead, with the note kept on it. `by` is the signed-in person (presales add to the
+        house account, roles.desk_id)."""
+        now = self.now()
+        fields, sources = {}, {}
+        for k in ("bhk", "timeline", "financing"):
+            if getattr(h, k) is not None:
+                fields[k], sources[k] = getattr(h, k), "stated"
+        if h.budget_min_inr is not None or h.budget_max_inr is not None:
+            fields["budget_min_inr"], fields["budget_max_inr"], sources["budget"] = h.budget_min_inr, h.budget_max_inr, "stated"
+        if h.locality:
+            fields["localities"], sources["localities"] = [h.locality], "stated"
+        note = (h.note or "").strip()
+        existing = await self.contacts.find_one({"agent_id": agent_id, "phone": h.phone})
+        if existing:
+            upd: dict = {"$set": {"last_activity_at": now}}
+            if fields:
+                upd["$set"]["requirement"] = reqmod.merge(existing.get("requirement"), fields, sources)
+            if note:
+                upd["$push"] = {"notes": {"text": note, "ts": now, "stage": existing["stage"], "by": by}}
+            await self.contacts.update_one({"_id": existing["_id"]}, upd)
+            return {"id": existing["_id"], "created": False}
+        contact_id = uuid.uuid4().hex
+        await self.contacts.insert_one({
+            "_id": contact_id, "agent_id": agent_id, "name": h.name, "phone": h.phone, "message": None,
+            "anon_ids": [], "stage": "new", "source": h.source, "channel": "studio", "added_by": by,
+            "consent": {"given_at": now, "purpose": "enquiry follow-up", "recorded_by": by},
+            # a buyer met in person is as warm as one who sent an enquiry
+            "score_base": scoring.event_points("inquiry"), "created_at": now, "last_activity_at": now,
+            "notes": [{"text": note, "ts": now, "stage": "new", "by": by}] if note else [],
+            "requirement": reqmod.merge(None, fields, sources) if fields else None,
+        })
+        return {"id": contact_id, "created": True}
 
     async def _own_listing(self, agent_id: str, listing_id: Optional[str]) -> Optional[dict]:
         if not listing_id:

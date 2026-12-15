@@ -1,0 +1,54 @@
+# Studio as a CRM
+
+STARTED 2026-12-15. Studio already does most of what a real estate CRM does for buyers who came through us. This plan is the
+order in which it grows into the one place an agent or the house keeps **every** buyer and every deal, wherever they came from.
+
+## What is already there
+
+| CRM piece | Where it lives |
+|---|---|
+| Contact and lead record, one per number per account | `contacts` (tracking), `tracking/service.py` |
+| Stages: New, Contacted, Site visit, Negotiating, Won, Lost; won/lost outcome with price and lost reason | `tracking/schemas.Stage`, `tracking/outcomes.py` |
+| Requirement (BHK, budget, area, timeline, financing), stated or read from messages | `tracking/requirement.py` |
+| Score and temperature from site activity | `tracking/scoring.py` |
+| Who is waiting for whom; logged calls with a note; follow-up dates | `tracking/contact.py`, `StageUpdate` |
+| Response clock and timeline; booked call-backs and site visits with reminders | `inbox/desk.py`, `inbox/appointments.py` |
+| WhatsApp, Messenger, Instagram and website chat on the lead | inbox, whatsapp, chat |
+| Passing leads to agents; area/project routes; lead board | `inbox/handover.py`, `inbox/board.py` |
+| Roles: admin, presales, sales, agent | `docs/plan/studio-roles.md` |
+| Listing matches and a follow-up draft | `tracking/matching.py`, `tracking/followup.py` |
+| Results: deals, performance, where leads came from | `/studio/results`, `tracking/performance.py`, `/inbox/origins` |
+
+## What is missing, in order
+
+1. **Add a buyer by hand.** DONE 2026-12-15. Until now every lead came from the website, a chat or Meta, so walk-ins, calls to
+   the agent's own phone and referrals lived in the agent's head or notebook. Leads > `+ Add buyer`
+   (`studio/components/app/AddBuyerSheet.tsx`) posts to `POST /inbox/leads` (`TrackingService.add_by_hand`): name, mobile, how
+   they met (walk-in, phone call, referral, past client, site board, other), and optionally BHK, budget, area, timeline and a
+   note. The agent ticks that the buyer agreed to be contacted; it is stored as the lead's consent with who recorded it. A number
+   already on the account is not added twice: the note goes on that lead and Studio opens it. Stored with `channel: "studio"`,
+   `source` = how they met, `added_by` = the signed-in person (a presales person adds to the house account).
+2. **Bring in an agent's existing buyers.** A pasted list or a CSV (name, mobile, area, budget, note), checked row by row like
+   area partners are (`inbox/partners.py`), duplicates against the account's numbers shown before anything is saved, consent
+   asked once for the batch.
+3. **Edit a buyer.** Name, a second number, requirement fields by hand (stated beats inferred already), and merging two leads
+   that are the same person.
+4. **Pipeline board.** The stages as columns on a computer (a list per stage on a phone), the deal's expected value on
+   Negotiating, totals per column; moving a card still asks for the note `StageUpdate` asks for.
+5. **One task list per person.** Follow-ups, booked call-backs and visits, and promises to send are three lists today
+   (`follow_up_due_at`, `lead_appointments`, `lead_board_done`). One "My tasks" with done and snooze, each kept by its owner
+   module and read through its query functions.
+6. **Who did what.** Notes, calls and stage changes record the signed-in person, not the account they act on, so presales and
+   sales work is told apart (studio-roles "Not done yet"). Step 1 already stores the person on what it writes.
+7. **Deal steps for new projects.** After Won: EOI or token, booking, agreement, registration, each with a date and amount, and
+   the commission expected and received.
+8. **Reports.** Funnel per source and per person (lead to contacted to visit to won), time to first contact, lost reasons,
+   pipeline value. The numbers come from `contacts` and `lead_clocks`; nothing new is collected for them.
+9. **Groups and messages to them.** Tags and saved filters ("2 BHK Baner under 90 L, warm"), and a WhatsApp template to a group
+   only through `social.distribution.send` with its daily caps; nothing is sent by an AI.
+
+## Rules this keeps
+
+- `contacts` has one writer, the tracking module (ARCHITECTURE §4); other modules read it through its query functions.
+- A buyer is contacted only with consent: the website asks the buyer, Add buyer asks the agent to confirm it.
+- Leads stay per account: every read and write is filtered by `agent_id` (`roles.desk_id` for presales and admins).

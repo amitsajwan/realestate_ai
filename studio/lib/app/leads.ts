@@ -26,6 +26,8 @@ const SOURCES: Record<string, string> = {
   // paid clicks (backend tracking/origin.PAID_NAMES): an ad's click id or utm_medium=cpc
   google_ads: 'Google Ads', meta_ads: 'Facebook / Instagram ads', bing_ads: 'Microsoft Ads', paid_ads: 'A paid ad',
   qr: 'QR code', answer: 'Reddit or Quora answer', bio: 'Your Instagram or WhatsApp bio',
+  // added by hand in Studio (backend tracking/schemas.HandSource)
+  walk_in: 'Walk-in', phone_call: 'Phone call', referral: 'Referral', old_client: 'Past client', site_board: 'Site board or banner', other: 'Other',
 }
 
 const TAG_PREFIX: Record<string, string> = { fb: 'Facebook', ig: 'Instagram', wa: 'WhatsApp', yt: 'YouTube' }
@@ -41,7 +43,7 @@ export function sourceLabel(source?: string | null): string {
 }
 
 const CHANNELS: Record<LeadChannel, string> = {
-  form: 'Enquiry form', chat: 'Website chat', whatsapp: 'WhatsApp message', dm: 'Direct message', comment: 'Comment on a post', post_link: 'Post link',
+  form: 'Enquiry form', chat: 'Website chat', whatsapp: 'WhatsApp message', dm: 'Direct message', comment: 'Comment on a post', post_link: 'Post link', studio: 'Added by hand',
 }
 
 /** How they reached us: "Enquiry form", "Website chat", ... */
