@@ -46,6 +46,15 @@ PROMO_SIGNS = [re.compile(p, re.I) for p in (
     r"\b(?:limited|special|festive)\s+(?:time\s+)?offer\b|\b(?:starting|only)\s+(?:at|from|@)\s*(?:rs\.?|₹|inr)\s*\d|\b24\s*x\s*7\b",
 )]
 LINK = re.compile(r"https?://|\bwww\.", re.I)
+
+# A bare yes (15 Dec 2026: "Yes please" to "Would you like to see it in person?", then "Alright" to "a person will answer here", each
+# handed to a person again): a yes answers the offer it follows, and a yes or a thank-you while a person is to answer needs no reply.
+YES = re.compile(r"^\W*(?:(?:oh\s+)?(?:yes|yess+|yeah|yep|yup|ya|yaa|sure|ok|okay|okk+|ok\s+ok|alright|all\s+right|fine|haan?|haa|ho|hoy|"
+                 r"ji(?:\s+haan?)?|han\s+ji|definitely|of\s+course|why\s+not|please\s+do|go\s+ahead|done|interested)"
+                 r"(?:\s+(?:please|pls|plz|sure|ji|sir|madam|mam|ma'am))*"
+                 r"|हाँ|हां|हो|होय|ठीक\s+है|ठीक\s+आहे|चालेल)\W*$", re.I)
+THANKS = re.compile(r"^\W*(?:(?:ok(?:ay)?|alright|fine)\W*)?(?:thanks?|thank\s*(?:you|u)|thx|tnx|ty|dhanyavaa?d|shukriya|great|good|cool|"
+                    r"noted|got\s+it|nice|👍|🙏|👌)(?:\s+(?:a\s+lot|so\s+much|sir|ji|madam))*\W*$|^\W*[👍🙏👌]+\W*$|धन्यवाद", re.I)
 PROMO_MIN, PROMO_WITH_LINK = 3, 2
 
 CALL_US = {
@@ -80,6 +89,17 @@ THANKS_NOT_INTERESTED = {
 
 def _short(text: str) -> bool:
     return 0 < len((text or "").split()) <= MAX_WORDS
+
+
+def says_yes(text: str) -> bool:
+    """"Yes please", "ok", "sure", "haan ji": a yes with nothing else in it."""
+    return bool(YES.match((text or "").strip()))
+
+
+def acknowledges(text: str) -> bool:
+    """A yes, an ok or a thank-you with nothing else in it: no question and no new ask."""
+    t = (text or "").strip()
+    return bool(t) and (says_yes(t) or bool(THANKS.match(t)))
 
 
 def asks_our_number(text: str) -> bool:

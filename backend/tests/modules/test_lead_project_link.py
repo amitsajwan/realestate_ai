@@ -72,3 +72,22 @@ def test_with_no_checked_price_the_lead_shows_the_rounded_band_the_page_shows():
     all_in = 6_340_000 + 760_800 + 30_000                        # the reading all inclusive, as the page's band
     assert r["low"] <= all_in <= r["high"] and r["low"] % 500_000 == 0 and r["high"] % 500_000 == 0
     assert leadlinks.price_range({}, NOW) is None
+
+
+async def test_the_lead_shows_the_agents_price_sheet_first_as_the_page_and_the_bot_do(monkeypatch):
+    """15 Dec 2026: the lead's header said "Expected ₹1.02 Cr (2 BHK)" from the sites while the bot told the buyer the page's
+    "2 BHK from ₹97 Lakh", from House Deal's listing of the project."""
+    monkeypatch.setenv("PUBLIC_SITE_URL", "https://avasetu.in")
+    db = FakeDb()
+    src = [{"site": "b.test", "quote": "2 BHK Rs 1.02 Cr"}]
+    await db.get_collection("projects").insert_one({"_id": "P2", "regno": "P2", "name": "MY HOME", "locality": "upper_kharadi",
+                                                    "page_slug": "my-home-upper-kharadi",
+                                                    "prices": priced([{"bhk": "2 BHK", "from_inr": 10_200_000, "sources": src}])})
+    await db.get_collection("listings").insert_one({"_id": "L1", "rera_no": "P2", "status": "live", "transaction": "sale",
+                                                    "configurations": [{"bhk": 2, "price_inr": 9_700_000}, {"bhk": 2, "price_inr": 9_900_000},
+                                                                       {"bhk": 3, "price_inr": 9_799_000}]})
+    price = (await leadlinks.page_links(db, ["my-home-upper-kharadi"], NOW))["my-home-upper-kharadi"]["price"]
+    assert price["kind"] == "checked" and price["rows"][0] == {"bhk": "2 BHK", "low": 9_700_000, "high": 9_900_000}
+    await db.get_collection("listings").update_one({"_id": "L1"}, {"$set": {"status": "sold"}})
+    price = (await leadlinks.page_links(db, ["my-home-upper-kharadi"], NOW))["my-home-upper-kharadi"]["price"]
+    assert price["low"] > 9_900_000   # no live sheet: the sites' price, as before
