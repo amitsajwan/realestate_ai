@@ -9,6 +9,7 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.platform.meta_graph.config import load as load_social
+from app.modules.onboarding import roles
 
 from .config import load
 from . import liveness
@@ -20,7 +21,7 @@ router = APIRouter()
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
     """The calendar posts in the Page's name: only superusers or ids in CALENDAR_OWNER_IDS may use it."""
-    if getattr(user, "is_superuser", False) or str(user.id) in load().owner_ids:
+    if roles.is_admin(user) or str(user.id) in load().owner_ids:
         return user
     raise HTTPException(403, f"Only the {brand.NAME} owner can use the calendar")
 

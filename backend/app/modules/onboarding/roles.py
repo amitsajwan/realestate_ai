@@ -1,0 +1,134 @@
+"""Studio roles: who signs in to Studio and what each one may do (docs/plan/studio-roles.md).
+
+  admin     the owner and anyone the owner makes admin: everything, the team included
+  presales  works every lead of the house: sees them all, answers buyers, assigns leads to agents and sales. No SEO, site,
+            content, newsroom, press, money or settings
+  sales     an in-house closer: the leads given to them, like an agent, without the listing and marketing screens
+  agent     a partner agent (the default): their own leads and listings
+
+The role is `users.studio_role`; a user without one is admin when they are a superuser or one of the owner ids, else agent, so
+nothing changes for an account until the owner gives it a role. The owner ids and the house account (the account that holds the
+leads nobody was given yet) come from above through `configure`, called by wiring.py.
+
+Presales and an admin who is not the owner work on the house account: `desk_id` is the account a lead screen reads and writes,
+so they see the owner's leads and act on them, while their own login and role decide what they may open.
+"""
+import logging
+from datetime import datetime
+from typing import Any, Callable, Dict, Iterable, List, Optional
+
+from bson import ObjectId
+
+from app.platform.text import normalize_indian_mobile
+
+log = logging.getLogger(__name__)
+
+ADMIN, PRESALES, SALES, AGENT = "admin", "presales", "sales", "agent"
+ROLES = (ADMIN, PRESALES, SALES, AGENT)
+
+# what each role may open in Studio; the screens read this from /team/me, the server checks the same rules on its routes
+CAN: Dict[str, Dict[str, bool]] = {
+    ADMIN: {"all_leads": True, "assign_leads": True, "listings": True, "marketing": True, "owner_screens": True, "team": True},
+    PRESALES: {"all_leads": True, "assign_leads": True, "listings": False, "marketing": False, "owner_screens": False, "team": False},
+    SALES: {"all_leads": False, "assign_leads": False, "listings": False, "marketing": False, "owner_screens": False, "team": False},
+    AGENT: {"all_leads": False, "assign_leads": False, "listings": True, "marketing": True, "owner_screens": False, "team": False},
+}
+
+_hooks: Dict[str, Callable[[], Any]] = {"owner_ids": lambda: (), "house_id": lambda: ""}
+
+
+def configure(owner_ids: Optional[Callable[[], Iterable[str]]] = None, house_id: Optional[Callable[[], str]] = None) -> None:
+    if owner_ids is not None:
+        _hooks["owner_ids"] = owner_ids
+    if house_id is not None:
+        _hooks["house_id"] = house_id
+
+
+def _uid(user: Any) -> str:
+    return str(getattr(user, "id", "") or "")
+
+
+def is_owner_account(user: Any) -> bool:
+    """The owner's own login: a superuser or one of the owner ids. Its role can't be changed from Studio."""
+    return bool(getattr(user, "is_superuser", False)) or _uid(user) in tuple(_hooks["owner_ids"]())
+
+
+def role_of(user: Any) -> str:
+    given = getattr(user, "studio_role", None)
+    if given in ROLES:
+        return ADMIN if is_owner_account(user) else given
+    return ADMIN if is_owner_account(user) else AGENT
+
+
+def is_admin(user: Any) -> bool:
+    return role_of(user) == ADMIN
+
+
+def manages_leads(user: Any) -> bool:
+    """Admin and presales: every lead of the house, and passing them on."""
+    return CAN[role_of(user)]["assign_leads"]
+
+
+def desk_id(user: Any) -> str:
+    """The account whose leads this user works on: the house's for presales and an admin who is not the owner, else their own.
+    The owner's login keeps its own id, so the owner's screens read what they always read."""
+    if is_owner_account(user) or not manages_leads(user):
+        return _uid(user)
+    return str(_hooks["house_id"]() or "") or _uid(user)
+
+
+def me(user: Any) -> dict:
+    role = role_of(user)
+    return {"role": role, "can": dict(CAN[role]), "owner": is_owner_account(user)}
+
+
+# ---- the team: users.studio_role, written only here (identity owns `users`) ---------------------------------------------------
+
+class RoleError(Exception):
+    def __init__(self, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _row(doc: dict, owners: Iterable[str]) -> dict:
+    uid = str(doc["_id"])
+    owner = bool(doc.get("is_superuser")) or uid in tuple(owners)
+    name = " ".join(x for x in (doc.get("first_name"), doc.get("last_name")) if x) or doc.get("company") or ""
+    return {"user_id": uid, "phone": doc.get("phone") or "", "name": name.strip(), "owner": owner,
+            "role": ADMIN if owner else (doc.get("studio_role") if doc.get("studio_role") in ROLES else AGENT),
+            "active": doc.get("is_active", True) is not False, "role_set_at": doc.get("studio_role_at")}
+
+
+async def team(db) -> List[dict]:
+    """The owner and everyone who was given a role other than agent; agents are the many, listed on Agents."""
+    owners = tuple(_hooks["owner_ids"]())
+    ids = []
+    for o in owners:
+        try:
+            ids.append(ObjectId(o))
+        except Exception:
+            ids.append(o)
+    flt = {"$or": [{"studio_role": {"$in": [ADMIN, PRESALES, SALES]}}, {"is_superuser": True}, {"_id": {"$in": ids}}]}
+    rows = [_row(d, owners) for d in await db.get_collection("users").find(flt).to_list(500)]
+    order = {ADMIN: 0, PRESALES: 1, SALES: 2, AGENT: 3}
+    return sorted(rows, key=lambda r: (order[r["role"]], r["name"].lower(), r["phone"]))
+
+
+async def set_role(db, phone: str, role: str, by: str, now: datetime) -> dict:
+    """Give the Studio account on this mobile number a role. They must have signed in to Studio once (an account exists)."""
+    if role not in ROLES:
+        raise RoleError(f"Role must be one of {', '.join(ROLES)}")
+    try:
+        number = normalize_indian_mobile(phone)
+    except ValueError as e:
+        raise RoleError(str(e))
+    users = db.get_collection("users")
+    doc = await users.find_one({"phone": number})
+    if not doc:
+        raise RoleError(f"No Studio account on {number} yet. Ask them to sign in at /join once, then give the role.", 404)
+    owners = tuple(_hooks["owner_ids"]())
+    if bool(doc.get("is_superuser")) or str(doc["_id"]) in owners:
+        raise RoleError("The owner's account is always admin", 409)
+    await users.update_one({"_id": doc["_id"]}, {"$set": {"studio_role": role, "studio_role_by": by, "studio_role_at": now}})
+    log.info("studio role of %s set to %s by %s", doc["_id"], role, by)
+    return _row({**doc, "studio_role": role, "studio_role_at": now}, owners)

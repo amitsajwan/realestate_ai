@@ -12,6 +12,7 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.platform.text import PHONE
+from app.modules.onboarding import roles
 
 from . import codec, preview, public, topic_finder, trackers
 from .config import load
@@ -59,7 +60,7 @@ class NewTrackerBody(BaseModel):
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
     """Approving posts the Page's name: only superusers or ids in NEWSROOM_OWNER_IDS may review."""
-    if getattr(user, "is_superuser", False) or str(user.id) in load().owner_ids:
+    if roles.is_admin(user) or str(user.id) in load().owner_ids:
         return user
     raise HTTPException(403, f"Only the {brand.NAME} owner can use the newsroom")
 

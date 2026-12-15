@@ -26,6 +26,7 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.platform import media
+from app.modules.onboarding import roles
 
 from .service import AreaPhotos, PhotoRefused, view
 
@@ -43,7 +44,7 @@ def configure(is_operator: Callable[[User], bool]) -> None:
 
 
 def is_admin(user: User) -> bool:
-    return bool(getattr(user, "is_superuser", False)) or bool(_hooks["is_operator"](user))
+    return roles.is_admin(user) or bool(_hooks["is_operator"](user))
 
 
 async def admin_only(user: User = Depends(current_active_user)) -> User:

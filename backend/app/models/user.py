@@ -50,6 +50,9 @@ class User(Document):
     preferences: Optional[List[str]] = []
     profile_photo: Optional[str] = None
     
+    # Studio role (app.modules.onboarding.roles): admin | presales | sales | agent; None = admin for the owner, agent otherwise
+    studio_role: Optional[str] = None
+
     # Onboarding fields
     onboarding_completed: bool = False
     onboarding_step: int = 0

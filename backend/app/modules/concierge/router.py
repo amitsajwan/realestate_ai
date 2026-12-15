@@ -18,6 +18,7 @@ from app.models.user import User
 from app.modules.listings.schemas import ListingCreate, ListingUpdate
 from app.modules.listings.service import ListingError, ListingService
 from app.platform.text import normalize_indian_mobile
+from app.modules.onboarding import roles
 
 from . import config
 from .service import ConciergeError, ConciergeService
@@ -46,7 +47,7 @@ limiter = Limiter()
 
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
-    if getattr(user, "is_superuser", False) or str(user.id) in config.owner_ids():
+    if roles.is_admin(user) or str(user.id) in config.owner_ids():
         return user
     raise HTTPException(403, f"Only the {brand.NAME} owner can use the concierge")
 

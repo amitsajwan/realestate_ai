@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
+from app.modules.onboarding import roles
 
 from . import targets
 from .vision_review import review, summary
@@ -49,7 +50,7 @@ def configure(is_operator: Callable[[User], bool], resolvers: Dict[str, Resolver
 
 
 def _operator(user: User) -> bool:
-    return bool(getattr(user, "is_superuser", False)) or _hooks["is_operator"](user)
+    return roles.is_admin(user) or _hooks["is_operator"](user)
 
 
 async def resolve(body: ReviewIn, user: User, db) -> tuple:

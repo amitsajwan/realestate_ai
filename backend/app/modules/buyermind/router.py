@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
+from app.modules.onboarding import roles
 from app.modules.inbox.service import InboxError
 
 from .service import BuyerMind, TooSoon, build
@@ -21,13 +22,13 @@ def get_mind() -> BuyerMind:
 
 @router.get("/leads/{lead_id}")
 async def brief(lead_id: str, user: User = Depends(current_active_user), mind: BuyerMind = Depends(get_mind)) -> dict:
-    return await mind.view(str(user.id), lead_id)
+    return await mind.view(roles.desk_id(user), lead_id)
 
 
 @router.post("/leads/{lead_id}/think")
 async def think(lead_id: str, user: User = Depends(current_active_user), mind: BuyerMind = Depends(get_mind)) -> dict:
     try:
-        return await mind.think_by_hand(str(user.id), lead_id)
+        return await mind.think_by_hand(roles.desk_id(user), lead_id)
     except InboxError as e:   # not this agent's lead
         raise HTTPException(status_code=e.status_code, detail=str(e))
     except TooSoon as e:

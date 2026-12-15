@@ -11,7 +11,8 @@ import { getNotifications } from '@/lib/app/whatsapp'
 import { newsroomApi } from '@/lib/app/newsroom'
 import { t, type StringKey } from '@shared/strings'
 import { ownerOnlyPath } from '@/lib/app/owner'
-import { useOwnerState } from './agents/useIsOwner'
+import { useRole } from './agents/useIsOwner'
+import { agentBusinessPath, isStaff, type Role } from '@/lib/app/team'
 import { Spinner } from './ui'
 
 interface Tab { href: string; label: StringKey; icon: string }
@@ -38,6 +39,8 @@ const RADAR_TAB: Tab = { href: '/studio/radar', label: 'radar', icon: 'M12 12m-9
 const AREA_PHOTOS_TAB: Tab = { href: '/studio/area-photos', label: 'areaPhotos', icon: 'M3 7h4l2-3h6l2 3h4v13H3zM12 17a4 4 0 100-8 4 4 0 000 8z' }
 /** Owner: what he edits on the public site (hot banner, map pins, pictures from above, area photos), out of Admin 2026-11-19. */
 const SITE_TAB: Tab = { href: '/studio/site', label: 'site', icon: 'M3 12a9 9 0 1018 0 9 9 0 10-18 0M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18' }
+/** Admin: who is admin, pre-sales and sales (lib/app/team.ts). */
+const TEAM_TAB: Tab = { href: '/studio/team', label: 'team', icon: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75' }
 const PROFILE_TAB: Tab = { href: '/studio/profile', label: 'profile', icon: 'M20 21a8 8 0 00-16 0M12 13a4 4 0 100-8 4 4 0 000 8z' }
 const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01M19 12h.01' }
 
@@ -55,7 +58,20 @@ const AGENT_MORE: Tab[] = [LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TA
  */
 // 6 Dec 2026: Act now took Content's place on the bar (Content is first under More, its count on More's badge)
 const OWNER_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const OWNER_MORE: Tab[] = [CONTENT_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, PRESS_TAB, PROFILE_TAB]
+const OWNER_MORE: Tab[] = [CONTENT_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
+/**
+ * Pre-sales and sales (15 Dec 2026): the house's own staff work leads only, so they get the lead places and nothing of the
+ * owner's site, SEO or content, nor an agent's listings and marketing. Pre-sales see every lead and assign them; sales the ones
+ * given to them.
+ */
+const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
+const STAFF_MORE: Tab[] = [LEAD_BOARD_TAB, PROFILE_TAB]
+
+export function tabsFor(role: Role | null): { bar: Tab[]; more: Tab[] } {
+  if (role === 'admin') return { bar: OWNER_BAR, more: OWNER_MORE }
+  if (isStaff(role)) return { bar: STAFF_BAR, more: STAFF_MORE }
+  return { bar: AGENT_BAR, more: AGENT_MORE }
+}
 
 export function FixtureBanner() {
   const [on, setOn] = useState(false)
@@ -237,12 +253,15 @@ function MoreSheet({ items, active, badges, onClose }: { items: Tab[]; active: (
   )
 }
 
-/** An agent on an owner's screen: what it is and the way back, instead of the server's refusal. */
-function OwnerOnlyNote() {
+/** Someone on a screen their role does not open: what it is and the way back, instead of the server's refusal. Pre-sales and sales
+ *  are told their role works leads; an agent that the screen runs the whole site. */
+function OwnerOnlyNote({ staff }: { staff: boolean }) {
   return (
     <div className="space-y-3 rounded-2xl bg-white p-5 text-center" data-testid="owner-only">
-      <h1 className="text-lg font-bold text-gray-900">This screen is for the owner</h1>
-      <p className="text-sm text-gray-600">It runs the whole site, so only the owner's account opens it. Everything for your own leads and listings is on your Home.</p>
+      <h1 className="text-lg font-bold text-gray-900">{staff ? 'This screen is not part of your role' : 'This screen is for the owner'}</h1>
+      <p className="text-sm text-gray-600">{staff
+        ? 'Your role works the leads: Act now, Inbox, Leads and the Lead board. The owner can change your role in Team.'
+        : "It runs the whole site, so only the owner's account opens it. Everything for your own leads and listings is on your Home."}</p>
       <Link href="/studio" className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#0f2340] px-5 font-semibold text-white">Back to Home</Link>
     </div>
   )
@@ -274,17 +293,18 @@ export function pageWidth(path: string): string {
  */
 export function AppShell({ children, hideTabs = false }: { children: React.ReactNode; hideTabs?: boolean }) {
   const path = usePathname() || ''
-  const who = useOwnerState()
+  const role = useRole()
+  const who = role === null ? null : role === 'admin' ? 'owner' : 'agent'
   const owner = who === 'owner'
-  const gated = ownerOnlyPath(path)
+  // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales
+  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path))
   const badges = useNavBadges(!hideTabs, owner)
   useAlertSounds(who !== null)
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])
   const active = (href: string) => (href === '/studio' ? path === '/studio' : path === href || path.startsWith(href + '/'))
-  const bar = owner ? OWNER_BAR : AGENT_BAR
-  const more = owner ? OWNER_MORE : AGENT_MORE
+  const { bar, more } = tabsFor(role)
   const moreActive = more.some((x) => active(x.href))
   const moreBadge = more.reduce((n, x) => n + (badges[x.href] ?? 0), 0)
   return (
@@ -293,7 +313,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
       {/* pb-28 leaves room for the tab bar; without tabs a sticky action bar must sit at the very bottom */}
       {!hideTabs && <Sidebar items={[...bar, ...more]} active={active} badges={badges} />}
       <div className={`flex min-h-0 flex-1 flex-col ${hideTabs ? '' : 'lg:pl-60'}`}>
-      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${pageWidth(path)} ${hideTabs ? 'pb-0' : 'pb-28 lg:pb-10'}`}>{gated && who === 'agent' ? <OwnerOnlyNote /> : gated && who === null ? <Spinner /> : children}</main>
+      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${pageWidth(path)} ${hideTabs ? 'pb-0' : 'pb-28 lg:pb-10'}`}>{gated && who === 'agent' ? <OwnerOnlyNote staff={isStaff(role)} /> : gated && who === null ? <Spinner /> : children}</main>
       </div>
       {!hideTabs && (
         <nav

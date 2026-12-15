@@ -112,6 +112,12 @@ def wire() -> None:
     # a signed-out agent gets a login code on WhatsApp (identity sits below conversations)
     from app.modules.onboarding import router as onboarding_routes
     onboarding_routes.configure(send_code=_send_login_code)
+    # Studio roles: who the owner is, and the house account presales works the leads of (the lead desk's owner)
+    from app.modules.concierge import config as concierge_config
+    from app.modules.inbox.followups import _owner as followups_owner
+    from app.modules.onboarding import roles as studio_roles
+    studio_roles.configure(owner_ids=concierge_config.owner_ids,
+                           house_id=lambda: followups_owner() or next(iter(sorted(concierge_config.owner_ids())), ""))
 
     # the MahaRERA register keeps every agent's builder project fresh, wherever it is (areastats.watch); add other sources here
     from app.modules.areastats import watch as register_watch

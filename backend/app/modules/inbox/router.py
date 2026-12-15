@@ -40,7 +40,7 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.modules.concierge import config as concierge_config
-from app.modules.concierge.router import owner_only
+from app.modules.onboarding import roles
 from app.modules.whatsapp.router import build_service
 
 from . import waiting
@@ -88,8 +88,19 @@ class RouteIn(BaseModel):
 
 
 def _is_owner(user: User) -> bool:
-    from app.modules.concierge import config
-    return bool(getattr(user, "is_superuser", False)) or str(user.id) in config.owner_ids()
+    """Admin or presales (onboarding.roles): every lead of the house, and passing them on."""
+    return roles.manages_leads(user)
+
+
+async def lead_manager(user: User = Depends(current_active_user)) -> User:
+    if roles.manages_leads(user):
+        return user
+    raise HTTPException(403, "Only the owner and presales manage and assign leads")
+
+
+def _me(user: User) -> str:
+    """The account the lead screens read and write: presales work the house's leads (roles.desk_id)."""
+    return roles.desk_id(user)
 
 
 def get_inbox() -> InboxService:
@@ -110,129 +121,129 @@ async def _run(coro):
 
 @router.get("")
 async def threads(user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.threads(str(user.id))}
+    return {"items": await svc.threads(_me(user))}
 
 
 @router.get("/agents")
-async def agents(user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.agents(str(user.id))}
+async def agents(user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.agents(_me(user))}
 
 
 @router.get("/waiting")
 async def waiting_list(user: User = Depends(current_active_user)) -> dict:
     """Buyers waiting for a person, longest first (inbox/waiting.py): the owner sees everyone's, an agent their own."""
-    return {"items": await waiting.open_waits(get_database(), None if _is_owner(user) else str(user.id))}
+    return {"items": await waiting.open_waits(get_database(), None if _is_owner(user) else _me(user))}
 
 
 @router.get("/passed")
-async def passed(user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.passed(str(user.id))}
+async def passed(user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.passed(_me(user))}
 
 
 @router.get("/routes")
-async def routes(user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.routes(str(user.id))}
+async def routes(user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.routes(_me(user))}
 
 
 @router.post("/routes")
-async def add_route(body: RouteIn, user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.add_route(str(user.id), body.agent_id, body.kind, body.label))
+async def add_route(body: RouteIn, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.add_route(_me(user), body.agent_id, body.kind, body.label))
 
 
 @router.delete("/routes/{rid}")
-async def remove_route(rid: str, user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await svc.remove_route(str(user.id), rid)
+async def remove_route(rid: str, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await svc.remove_route(_me(user), rid)
 
 
 @router.get("/{tid}")
 async def thread(tid: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    doc = await _run(svc.thread(str(user.id), tid))
+    doc = await _run(svc.thread(_me(user), tid))
     return {**doc, "can_pass": _is_owner(user) and doc["role"] != "agent" and doc["passed"] != "out" and not tid.startswith("cm-")}
 
 
 @router.post("/{tid}/done")
 async def done(tid: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.done(str(user.id), tid))
+    return await _run(svc.done(_me(user), tid))
 
 
 @router.post("/{tid}/pass")
-async def pass_to(tid: str, body: PassIn, user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.pass_to(str(user.id), tid, body.agent_id, always=body.always))
+async def pass_to(tid: str, body: PassIn, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.pass_to(_me(user), tid, body.agent_id, always=body.always))
 
 
 @router.get("/lead/{lead_id}/handover")
-async def handover(lead_id: str, user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.handover_for(str(user.id), lead_id))
+async def handover(lead_id: str, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.handover_for(_me(user), lead_id))
 
 
 @router.post("/lead/{lead_id}/pass")
-async def pass_lead(lead_id: str, body: PassIn, user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.pass_lead(str(user.id), lead_id, body.agent_id, always=body.always))
+async def pass_lead(lead_id: str, body: PassIn, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.pass_lead(_me(user), lead_id, body.agent_id, always=body.always))
 
 
 @router.post("/{tid}/ask-post")
-async def ask_post(tid: str, user: User = Depends(owner_only), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.ask_about_post(str(user.id), tid))
+async def ask_post(tid: str, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.ask_about_post(_me(user), tid))
 
 
 @router.post("/{tid}/reply")
 async def reply(tid: str, body: ReplyIn, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.reply(str(user.id), tid, body.text, "person"))
+    return await _run(svc.reply(_me(user), tid, body.text, "person"))
 
 
 @router.get("/lead/{lead_id}")
 async def for_lead(lead_id: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await _run(svc.for_lead(str(user.id), lead_id))}
+    return {"items": await _run(svc.for_lead(_me(user), lead_id))}
 
 
 @router.post("/lead/{lead_id}/whatsapp")
 async def start(lead_id: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.start(str(user.id), lead_id, "person"))
+    return await _run(svc.start(_me(user), lead_id, "person"))
 
 
 @board_router.get("")
 async def board(as_agent: bool = False, user: User = Depends(current_active_user), b: LeadBoard = Depends(get_board)) -> dict:
-    return await b.cards(PREVIEW if as_agent else str(user.id))
+    return await b.cards(PREVIEW if as_agent else _me(user))
 
 
 @board_router.get("/agents")
-async def board_agents(user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return {"items": await _run(b.agents(str(user.id)))}
+async def board_agents(user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return {"items": await _run(b.agents(_me(user)))}
 
 
 @board_router.post("/{ref}/ask")
 async def ask(ref: str, body: AskIn, user: User = Depends(current_active_user), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.ask(str(user.id), ref, body.note))
+    return await _run(b.ask(_me(user), ref, body.note))
 
 
 @board_router.delete("/{ref}/ask")
 async def withdraw(ref: str, user: User = Depends(current_active_user), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.withdraw(str(user.id), ref))
+    return await _run(b.withdraw(_me(user), ref))
 
 
 @board_router.post("/{ref}/give")
-async def give(ref: str, body: GiveIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.give(str(user.id), ref, body.agent_id))
+async def give(ref: str, body: GiveIn, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.give(_me(user), ref, body.agent_id))
 
 
 @board_router.post("/{ref}/decline")
-async def decline(ref: str, body: GiveIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.decline(str(user.id), ref, body.agent_id))
+async def decline(ref: str, body: GiveIn, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.decline(_me(user), ref, body.agent_id))
 
 
 @board_router.post("/{ref}/remove")
-async def remove(ref: str, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.remove(str(user.id), ref))
+async def remove(ref: str, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.remove(_me(user), ref))
 
 
 @board_router.post("/{ref}/done")
-async def mark_done(ref: str, body: Optional[DoneIn] = None, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.done(str(user.id), ref, (body or DoneIn()).note))
+async def mark_done(ref: str, body: Optional[DoneIn] = None, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.done(_me(user), ref, (body or DoneIn()).note))
 
 
 @board_router.post("/{ref}/remove-call")
-async def remove_call(ref: str, body: RemoveCallIn, user: User = Depends(owner_only), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.remove_call(str(user.id), ref, body.at, body.note))
+async def remove_call(ref: str, body: RemoveCallIn, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.remove_call(_me(user), ref, body.at, body.note))
 
 
 # ---- the lead desk, mounted at /lead-desk (desk.py: the response clock and what agents do with it) --------------------------------
@@ -279,16 +290,16 @@ def _naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 @desk_router.get("/queue")
 async def desk_queue(user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await d.queue(str(user.id))
+    return await d.queue(_me(user))
 
 
 @desk_router.get("/overview")
-async def desk_overview(days: int = 7, user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.overview(str(user.id), max(1, min(days, 90))))
+async def desk_overview(days: int = 7, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.overview(_me(user), max(1, min(days, 90))))
 
 
 @desk_router.get("/brief")
-async def desk_brief(user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
+async def desk_brief(user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
     return await d.brief()
 
 
@@ -303,31 +314,31 @@ async def desk_set_availability(body: AvailableBody, user: User = Depends(curren
 
 
 @desk_router.post("/reassign")
-async def desk_reassign(body: ReassignBody, user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.reassign(str(user.id), body.lead_ids, body.to))
+async def desk_reassign(body: ReassignBody, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.reassign(_me(user), body.lead_ids, body.to))
 
 
 @desk_router.post("/{lead_id}/claim")
 async def desk_claim(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.claim(str(user.id), lead_id))
+    return await _run(d.claim(_me(user), lead_id))
 
 
 @desk_router.post("/{lead_id}/outcome")
 async def desk_outcome(lead_id: str, body: OutcomeBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.outcome(str(user.id), lead_id, body.outcome, body.note, _naive_utc(body.visit_at)))
+    return await _run(d.outcome(_me(user), lead_id, body.outcome, body.note, _naive_utc(body.visit_at)))
 
 
 @desk_router.post("/{lead_id}/pass")
 async def desk_pass(lead_id: str, body: Optional[NoteBody] = None, user: User = Depends(current_active_user),
                     d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.hand_back(str(user.id), lead_id, (body or NoteBody()).note))
+    return await _run(d.hand_back(_me(user), lead_id, (body or NoteBody()).note))
 
 
 @desk_router.post("/{lead_id}/send-materials")
 async def desk_send_materials(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.send_materials(str(user.id), lead_id))
+    return await _run(d.send_materials(_me(user), lead_id))
 
 
 @desk_router.post("/{lead_id}/take-over")
-async def desk_take_over(lead_id: str, user: User = Depends(owner_only), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.take_over(str(user.id), lead_id))
+async def desk_take_over(lead_id: str, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
+    return await _run(d.take_over(_me(user), lead_id))

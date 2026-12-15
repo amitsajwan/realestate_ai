@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
+from app.modules.onboarding import roles
 
 from . import service
 from .store import Store
@@ -39,7 +40,7 @@ def configure(is_operator: Callable[[User], bool]) -> None:
 
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
-    if getattr(user, "is_superuser", False) or _is_operator(user):
+    if roles.is_admin(user) or _is_operator(user):
         return user
     raise HTTPException(403, "Only the owner can open Press")
 

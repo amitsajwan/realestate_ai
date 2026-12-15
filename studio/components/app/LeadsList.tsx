@@ -7,7 +7,7 @@ import React, { Suspense, useState } from 'react'
 import { StatusPill, TabBar, useUrlTab } from '@/components/app/list'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { PassedPanel } from '@/components/app/PassedPanel'
-import { useIsOwner } from '@/components/app/agents/useIsOwner'
+import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { displayPhone } from '@/lib/app/format'
@@ -101,7 +101,7 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
 function LeadsListInner({ selected }: { selected?: string | null }) {
   const params = useSearchParams()
   const legacy = LEGACY[params?.get('filter') ?? '']
-  const owner = useIsOwner()
+  const owner = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
   const [hot, setHotState] = useState<boolean>(params?.get('hot') === '1' || !!legacy?.hot)
   const setHot = (on: boolean) => {
     setHotState(on)

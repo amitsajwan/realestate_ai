@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import React from 'react'
 import { brandingApi, type BrandingDoc } from '@/lib/app/branding'
-import { useIsOwner } from './agents/useIsOwner'
+import { useRole } from './agents/useIsOwner'
 
 /** True while the agent owes his MahaRERA agent number and the server has set a date for it. */
 export function reraDue(doc: BrandingDoc | null | undefined): boolean {
@@ -14,7 +14,7 @@ export function reraDue(doc: BrandingDoc | null | undefined): boolean {
  * (My brand, #brand-rera). Past the date it says the account may be paused. Not shown to the owner.
  */
 export function ReraReminder({ brand }: { brand?: BrandingDoc | null }) {
-  const owner = useIsOwner()
+  const role = useRole()
   const [loaded, setDoc] = React.useState<BrandingDoc | null>(null)
   React.useEffect(() => {
     if (brand !== undefined) return  // the home screen already has it
@@ -25,7 +25,7 @@ export function ReraReminder({ brand }: { brand?: BrandingDoc | null }) {
     }
   }, [brand])
   const doc = brand !== undefined ? brand : loaded
-  if (owner || !reraDue(doc)) return null
+  if (role !== 'agent' || !reraDue(doc)) return null   // an agent's own MahaRERA number: not the owner's, nor the staff's
   const d = doc as BrandingDoc & { rera_due_at: string }
   const due = new Date(d.rera_due_at)
   const late = due.getTime() < Date.now()

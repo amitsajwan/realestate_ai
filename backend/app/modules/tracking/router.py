@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
+from app.modules.onboarding import roles
 
 from .live import build_lead_visits, build_live
 from .origin import client_ip
@@ -53,14 +54,14 @@ async def submit_inquiry(body: InquiryIn, request: Request, user_agent: Optional
 @inbox_router.get("/leads")
 async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200),
                      user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return {"leads": await svc.list_leads(str(user.id), stage, limit)}
+    return {"leads": await svc.list_leads(roles.desk_id(user), stage, limit)}
 
 
 @inbox_router.get("/leads/{lead_id}")
 async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
-        detail = await svc.lead_detail(str(user.id), lead_id)
+        detail = await svc.lead_detail(roles.desk_id(user), lead_id)
         detail["visits"] = await build_lead_visits(svc, lead_id)
         return detail
     except TrackingError as e:
@@ -70,29 +71,29 @@ async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
 @inbox_router.get("/origins")
 async def lead_origins(days: int = Query(7, ge=1, le=90), user: User = Depends(current_active_user),
                        svc: TrackingService = Depends(get_service)):
-    return await svc.origins(str(user.id), days)
+    return await svc.origins(roles.desk_id(user), days)
 
 
 @inbox_router.get("/today")
 async def business_today(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return await svc.today(str(user.id))
+    return await svc.today(roles.desk_id(user))
 
 
 @inbox_router.get("/live")
 async def live_now(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return await build_live(svc, str(user.id))
+    return await build_live(svc, roles.desk_id(user))
 
 
 @inbox_router.get("/performance")
 async def performance(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return await svc.performance(str(user.id))
+    return await svc.performance(roles.desk_id(user))
 
 
 @inbox_router.get("/listings/{listing_id}/activity")
 async def listing_activity(listing_id: str, limit: int = Query(50, ge=1, le=100),
                            user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.listing_activity(str(user.id), listing_id, limit)
+        return await svc.listing_activity(roles.desk_id(user), listing_id, limit)
     except TrackingError as e:
         raise _http(e)
 
@@ -101,7 +102,7 @@ async def listing_activity(listing_id: str, limit: int = Query(50, ge=1, le=100)
 async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, user: User = Depends(current_active_user),
                          svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.followup_draft(str(user.id), lead_id, body)
+        return await svc.followup_draft(roles.desk_id(user), lead_id, body)
     except TrackingError as e:
         raise _http(e)
 
@@ -110,6 +111,6 @@ async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, user: Use
 async def update_lead(lead_id: str, body: StageUpdate, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.update_stage(str(user.id), lead_id, body)
+        return await svc.update_stage(roles.desk_id(user), lead_id, body)
     except TrackingError as e:
         raise _http(e)

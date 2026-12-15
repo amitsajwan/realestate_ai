@@ -297,6 +297,7 @@ async def public_upcoming(slug: str, response: Response, db=Depends(get_db)) -> 
 
 # ---- the area from above (pictures.py), the owner's first-pair review and the public then-and-now pair ---------------------
 from app.core.areas import get as areas_get  # noqa: E402
+from app.modules.onboarding import roles  # noqa: E402
 
 from . import pictures  # noqa: E402
 
@@ -308,7 +309,7 @@ def configure(is_operator: Callable[[User], bool]) -> None:
 
 
 def is_admin(user: User) -> bool:
-    return bool(getattr(user, "is_superuser", False)) or bool(_hooks["is_operator"](user))
+    return roles.is_admin(user) or bool(_hooks["is_operator"](user))
 
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:

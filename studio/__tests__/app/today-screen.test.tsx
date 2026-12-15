@@ -31,7 +31,7 @@ jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: () => getUpco
 jest.mock('@/lib/app/branding', () => ({ brandingApi: { load: () => loadBrand() }, assetUrl: (u: string) => u }))
 let mockSite: string | null = 'https://example.test/agent/amit'
 jest.mock('@/lib/app/session', () => ({ getSiteUrl: () => mockSite }))
-jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => mockOwner }))
+jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => mockOwner, useRole: () => (mockOwner ? 'admin' : 'agent') }))
 jest.mock('@/components/app/AppShell', () => ({ countWaitingPosts: (x: unknown[]) => x.length }))
 
 const brand = (over: Record<string, unknown> = {}) => ({

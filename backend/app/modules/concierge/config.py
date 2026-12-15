@@ -2,6 +2,8 @@
 import os
 from typing import Tuple
 
+from app.modules.onboarding import roles
+
 
 def _env(name: str) -> str:
     return (os.environ.get(name) or "").strip()
@@ -12,8 +14,8 @@ def owner_ids() -> Tuple[str, ...]:
 
 
 def is_operator(user) -> bool:
-    """The platform owner, who runs the concierge for agents (CONCIERGE_OWNER_IDS)."""
-    return str(user.id) in owner_ids()
+    """The platform owner, who runs the concierge for agents (CONCIERGE_OWNER_IDS), or someone the owner made admin in Studio."""
+    return str(user.id) in owner_ids() or roles.is_admin(user)
 
 
 def owner_agent_ids() -> Tuple[str, ...]:

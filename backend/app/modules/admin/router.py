@@ -37,7 +37,7 @@ async def alive() -> JSONResponse:
 
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
-    if getattr(user, "is_superuser", False) or str(user.id) in concierge_config.owner_ids():
+    if roles.is_admin(user) or str(user.id) in concierge_config.owner_ids():
         return user
     raise HTTPException(403, f"Only the {brand.NAME} owner can open Admin")
 
@@ -206,6 +206,7 @@ async def decide_floor_plan(body: FloorPlanDecisionIn, user: User = Depends(owne
 from datetime import date as _date  # noqa: E402
 
 from app.modules.areastats import sitevisits  # noqa: E402
+from app.modules.onboarding import roles  # noqa: E402
 
 
 class SiteVisitIn(BaseModel):

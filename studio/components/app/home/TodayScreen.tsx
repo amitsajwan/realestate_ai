@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
 import React from 'react'
-import { useIsOwner } from '@/components/app/agents/useIsOwner'
+import { useRole } from '@/components/app/agents/useIsOwner'
+import { isStaff } from '@/lib/app/team'
 import { countWaitingPosts } from '@/components/app/AppShell'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { PhoneAppCard } from '@/components/app/PhoneApp'
@@ -287,7 +288,10 @@ function CaughtUp({ hasListings }: { hasListings: boolean }) {
  * the setup steps while any is open; Studio on your phone (install, lead alerts) while either is to do; this week's numbers. Every list opens its screen already filtered.
  */
 export function TodayScreen() {
-  const owner = useIsOwner()
+  const role = useRole()
+  const owner = role === 'admin'
+  // presales and sales have no listings or website of their own: their home is who to call and what is waiting
+  const staff = isStaff(role)
   const [shared, setShared] = React.useState(false)
   React.useEffect(() => setShared(siteShared()), [])
   const [siteUrl, setSiteUrl] = React.useState<string | null>(null)
@@ -321,7 +325,7 @@ export function TodayScreen() {
     <div className="space-y-4">
       <Header brand={brand} />
       <ReraReminder brand={brand} />
-      <QuickActions siteUrl={siteUrl} onShared={onShared} />
+      {!staff && <QuickActions siteUrl={siteUrl} onShared={onShared} />}
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
       {called && <CallLog c={called} onDone={(logged) => { setCalled(null); if (logged) void reload() }} />}
       {/* a phone: one column in this order; a computer: who to call and the to-do on the left, the rest beside them (2026-12-05) */}
@@ -332,7 +336,7 @@ export function TodayScreen() {
         </div>
         <div className="space-y-4">
           {/* after the people waiting: a new agent has nobody to call yet, so for them it is at the top anyway */}
-          {brand && <SetupCard steps={steps} />}
+          {brand && !staff && <SetupCard steps={steps} />}
           <PhoneAppCard place="home" />
           {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} />}
           <WeeklyCard report={data.week} />

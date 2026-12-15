@@ -131,7 +131,7 @@ owner_router = APIRouter()
 
 
 async def owner_only(user: User = Depends(current_active_user)) -> User:
-    if getattr(user, "is_superuser", False) or str(user.id) in newsroom_config().owner_ids:
+    if roles.is_admin(user) or str(user.id) in newsroom_config().owner_ids:
         return user
     raise HTTPException(403, f"Only the {brand.NAME} owner can use this")
 
@@ -231,6 +231,7 @@ async def index_state(paths: str = "", user: User = Depends(owner_only), db=Depe
 
 # ---- the names buyers use for pages that carry MahaRERA placeholder names (Studio -> SEO -> Names; areastats/names.py) ------------
 from app.modules.areastats import names as project_names  # noqa: E402
+from app.modules.onboarding import roles  # noqa: E402
 
 
 class NameIn(BaseModel):

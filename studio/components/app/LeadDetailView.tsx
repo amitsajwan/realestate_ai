@@ -7,7 +7,7 @@ import { LeadConversations } from '@/components/app/LeadConversations'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { Trail } from '@/components/app/LiveNow'
 import { PassBox } from '@/components/app/PassBox'
-import { useIsOwner } from '@/components/app/agents/useIsOwner'
+import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { AiSummaryCard, DraftPanel, FollowUpDue, MatchesList, RequirementChips } from '@/components/app/LeadPanels'
 import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeSummary } from '@/components/app/OutcomeSheets'
 import { ProjectLine } from '@/components/app/ProjectLine'
@@ -104,7 +104,7 @@ export function LeadDetailView({ id }: { id: string }) {
   // a call or a status waiting for its note: nothing changes on one tap (5 Dec 2026)
   const [pending, setPending] = useState<{ call: 'answered' | 'no_answer' } | { stage: Stage } | null>(null)
   const router = useRouter()
-  const owner = useIsOwner()
+  const owner = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
 
   if (loading && !data) return <Spinner />
   if (error || !data) return <ErrorBox message={error ?? t('notFound')} />

@@ -4,6 +4,7 @@ import { AppShell, countWaitingPosts } from '@/components/app/AppShell'
 
 let mockOwner = true
 let mockUnknown = false
+let mockRole: string | null = null   // set to see the shell as pre-sales or sales
 let mockPath = '/studio/admin'
 const mockUpcoming = jest.fn()
 const mockStatus = jest.fn()
@@ -13,6 +14,7 @@ jest.mock('@/lib/app/client', () => ({ isFixtureMode: () => false, api: { listLe
 jest.mock('@/components/app/agents/useIsOwner', () => ({
   useIsOwner: () => mockOwner,
   useOwnerState: () => (mockUnknown ? null : mockOwner ? 'owner' : 'agent'),
+  useRole: () => (mockUnknown ? null : mockRole ?? (mockOwner ? 'admin' : 'agent')),
 }))
 jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: (...a: unknown[]) => mockUpcoming(...a) } }))
 jest.mock('@/lib/app/newsroom', () => ({ newsroomApi: { getStatus: (...a: unknown[]) => mockStatus(...a) } }))
@@ -32,6 +34,7 @@ const newsroomLink = () => side().getByRole('link', { name: /Newsroom/ })
 beforeEach(() => {
   mockOwner = true
   mockUnknown = false
+  mockRole = null
   mockPath = '/studio/admin'
   mockUpcoming.mockReset().mockResolvedValue([])
   mockLeads.mockReset().mockResolvedValue([])
@@ -63,7 +66,7 @@ describe('AppShell tabs', () => {
     fireEvent.click(more)
     const sheet = screen.getByRole('dialog', { name: 'More' })
     const rows = within(sheet).getAllByRole('link')
-    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/content', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/press', '/studio/profile'])
+    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/content', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/team', '/studio/press', '/studio/profile'])
     expect(rows[9]).toHaveAttribute('aria-current', 'page')
     expect(rows[0].className).toContain('min-h-[56px]')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
@@ -191,5 +194,49 @@ describe('owner-only screens', () => {
     render(<AppShell><p>owner screen</p></AppShell>)
     expect(screen.queryByTestId('owner-only')).toBeNull()
     expect(screen.queryByText('owner screen')).toBeNull()
+  })
+})
+
+describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
+  it('get the lead places only: Home, Act now, Inbox, Leads, and the Lead board and My brand under More', async () => {
+    for (const role of ['presales', 'sales']) {
+      mockRole = role
+      mockOwner = false
+      mockPath = '/studio/leads'
+      const { unmount } = render(<AppShell><p>x</p></AppShell>)
+      expect(nav().getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads'])
+      fireEvent.click(nav().getByRole('button', { name: 'More' }))
+      const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
+      expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/lead-board', '/studio/profile'])
+      expect(side().queryByRole('link', { name: /SEO/ })).toBeNull()
+      expect(side().queryByRole('link', { name: /Content/ })).toBeNull()
+      unmount()
+    }
+    expect(mockUpcoming).not.toHaveBeenCalled()   // content and newsroom counts are the admin's
+  })
+
+  it("are told a screen is not part of their role: the owner's screens and an agent's listings and marketing", () => {
+    mockRole = 'presales'
+    mockOwner = false
+    for (const path of ['/studio/seo', '/studio/site', '/studio/team', '/studio/listings', '/studio/listings/new', '/studio/content', '/studio/results']) {
+      mockPath = path
+      const { unmount } = render(<AppShell><p>screen</p></AppShell>)
+      expect(screen.getByTestId('owner-only')).toHaveTextContent('This screen is not part of your role')
+      expect(screen.queryByText('screen')).toBeNull()
+      unmount()
+    }
+    for (const path of ['/studio/leads', '/studio/inbox', '/studio/act', '/studio/lead-board']) {
+      mockPath = path
+      const { unmount } = render(<AppShell><p>lead screen</p></AppShell>)
+      expect(screen.getByText('lead screen')).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('an agent still opens their listings', () => {
+    mockOwner = false
+    mockPath = '/studio/listings'
+    render(<AppShell><p>listings</p></AppShell>)
+    expect(screen.getByText('listings')).toBeInTheDocument()
   })
 })
