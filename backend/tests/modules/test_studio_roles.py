@@ -184,3 +184,13 @@ def test_presales_and_sales_never_open_the_owners_seo_screens_and_a_second_admin
             run(gate(user))
         assert getattr(e.value, "status_code", None) == 403
     assert run(gate(SECOND_ADMIN)) is SECOND_ADMIN
+
+
+def test_area_partner_invites_stay_the_admins_and_are_shut_to_presales():
+    app = FastAPI()
+    app.include_router(inbox_routes.board_router, prefix="/lead-board")
+    app.dependency_overrides[current_active_user] = lambda: PRESALES
+    app.dependency_overrides[inbox_routes.get_partners] = lambda: None
+    c = TestClient(app)
+    assert c.get("/lead-board/partners").status_code == 403
+    assert c.post("/lead-board/partners", json={"rows": "A, 9876543210, Wagholi"}).status_code in (403, 422)

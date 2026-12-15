@@ -44,6 +44,7 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.modules.concierge import config as concierge_config
+from app.modules.concierge.router import owner_only   # admin only (partner invites); lead routes use lead_manager
 from app.modules.onboarding import roles
 from app.modules.whatsapp.router import build_service
 
