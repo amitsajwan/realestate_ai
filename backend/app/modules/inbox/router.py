@@ -29,6 +29,10 @@ Lead board, mounted at /lead-board (board.py): the owner's open leads without na
   POST   /lead-board/{ref}/done       (owner) what the buyer waited for is done: off Act now until they ask again (promises.py): {note}
   POST   /lead-board/{ref}/remove-call (owner) take out a call logged by mistake: {at, note}; a lead it made Contacted goes back
   GET    /lead-board/agents           (owner) the agents to send the board to from the owner's own WhatsApp
+  GET    /lead-board/partners         (owner) area partner invitations (partners.py): the agents asked, the areas with their buyers,
+                                       and what would go out now
+  POST   /lead-board/partners         (owner) add agents: {rows}, one "Name, mobile, area; area" a line
+  POST   /lead-board/partners/{id}/status  (owner) {status: partner | do_not_contact | new}
 """
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
@@ -46,6 +50,7 @@ from app.modules.whatsapp.router import build_service
 from . import waiting
 from .board import PREVIEW, LeadBoard
 from .desk import Desk
+from .partners import Partners
 from .followups import _owner as followups_owner
 from .service import InboxError, InboxService
 
@@ -209,6 +214,40 @@ async def board(as_agent: bool = False, user: User = Depends(current_active_user
 @board_router.get("/agents")
 async def board_agents(user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
     return {"items": await _run(b.agents(_me(user)))}
+
+
+class PartnerRowsIn(BaseModel):
+    rows: str = Field(..., min_length=1, max_length=20000)
+
+
+class PartnerStatusIn(BaseModel):
+    status: Literal["new", "partner", "do_not_contact"]
+
+
+def get_partners() -> Partners:
+    owners = concierge_config.owner_ids()
+    owner = followups_owner() or (sorted(owners)[0] if owners else "")
+    inbox = get_inbox()
+    return Partners(get_database(), inbox, LeadBoard(get_database(), inbox, owners or (owner,)), owner)
+
+
+@board_router.get("/partners")
+async def partners_overview(user: User = Depends(owner_only), p: Partners = Depends(get_partners)) -> dict:
+    return await p.overview()
+
+
+@board_router.post("/partners")
+async def partners_add(body: PartnerRowsIn, user: User = Depends(owner_only), p: Partners = Depends(get_partners)) -> dict:
+    return await p.add(body.rows, str(user.id))
+
+
+@board_router.post("/partners/{pid}/status")
+async def partners_status(pid: str, body: PartnerStatusIn, user: User = Depends(owner_only), p: Partners = Depends(get_partners)) -> dict:
+    try:
+        doc = await p.set_status(pid, body.status, str(user.id))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return Partners._view(doc)
 
 
 @board_router.post("/{ref}/ask")

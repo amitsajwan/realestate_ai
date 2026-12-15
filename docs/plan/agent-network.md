@@ -133,6 +133,39 @@ Build 1–4 together (one screen, one release); then 5; then 6 once the template
 - Turn deploys back on only when the owner says (`gh variable set AUTO_DEPLOY --body true`), then check the release
   (deploy skill).
 
+## Area partner invitations (owner, 14 Dec 2026; BUILT, sending OFF)
+
+The owner's turn: agents don't come to join, so the buyers go to them first. "Instead of agents actually joining, let's start
+sending them join messages every time we get leads", from the last 2 weeks' leads on. Decided in the same conversation:
+
+- The message invites them to be our **one partner agent for an area**. It never says free (a fee may come later), and it
+  names no price.
+- The buyers are the proof, and a buyer is never named: the message has the area's buyer count, the area page
+  (`avasetu.in/pune/<area>`) and one buyer as a sample line: where they found us (Google, ChatGPT, Instagram), the page they
+  landed on, what they read, size, budget, when. Only what we recorded; a lead with no number, or who read our pages for agents,
+  is never a sample.
+- Everything goes from the Avasetu WhatsApp number, as two MARKETING templates with three buttons each: **Join as partner /
+  Thinking about it / Not interested**. The invitation goes once; after it, one message per new buyer in their area, at most one
+  a day.
+- Kharadi has its partner already (`PARTNER_TAKEN_AREAS`, default Kharadi); an agent marked Partner in Studio takes their areas
+  off too.
+
+What runs (`backend/app/modules/inbox/partners.py`, collection `partner_prospects`, written only there):
+- Studio > Agents > **Partners**: paste agents ("Name, mobile, area; area" a line), see the buyers per area, what would go out
+  next, and who needs a call (tapped Join, sent their MahaRERA number, or asked for a call). Make partner / Do not contact.
+- The lead follow-ups loop sends, every half hour in working hours (10 am to 7 pm IST), when `PARTNER_OUTREACH=on`.
+- Taps are answered on WhatsApp (through `whatsapp.adapters.partner_answer`, wired in `app/wiring.py`): Join asks for their
+  MahaRERA agent number, and the number goes to the owner as an alert to check and call. Thinking offers How does it work? /
+  What does it cost? ("nothing while we start; any fee agreed with you first") / Call me. Not interested ends it for good. A
+  prospect's chat is an agent chat, never a buyer lead.
+- Protecting the number buyers use: Not interested and STOP end it; three messages without a tap end it; at most
+  `PARTNER_INVITES_PER_DAY` (15) new agents a day; no new invitations while Meta rates the number below green.
+
+Before it sends: the two templates (`partner_invite_v1`, `partner_buyer_v1`) are submitted with `backend/scripts/partner_templates.py
+<waba_id>` and approved by Meta; agents are added in Studio; then `PARTNER_OUTREACH=on` in the VM's `.env`. Until approval, sends
+fail with 132001 and nothing is marked sent. Not built: the month-end "still open" note to silent agents, and handing buyers to
+a partner by itself (a partner still gets buyers through the ordinary pass).
+
 ## AI in the network (proposed 2026-11-27, not decided)
 
 What already runs, and where it shows up:

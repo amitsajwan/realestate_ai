@@ -53,6 +53,12 @@ export interface InboxMessage {
   status: string | null
   error: string | null
   cards?: InboxCard[]
+  /** The reply buttons this WhatsApp message carried (the day or time choices, the sizes), as the buyer saw them. */
+  buttons?: string[]
+  /** What a message that is not plain text was: a map pin, a document, an image or a video. */
+  kind?: 'location' | 'document' | 'image' | 'video'
+  /** A map pin's place on Google Maps. */
+  map?: string
 }
 
 export interface InboxThreadFull extends InboxThread {

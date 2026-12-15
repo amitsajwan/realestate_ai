@@ -64,6 +64,26 @@ async def button_answer(db, asked: dict, choice: str, wa_id: str, now: datetime)
         return None
 
 
+_partner_answer = None   # app.wiring: inbox.partners, the answer of an agent we invited to be an area partner (a domain above this one)
+
+
+def configure_partners(answer=None) -> None:
+    global _partner_answer
+    _partner_answer = answer
+
+
+async def partner_answer(db, wa_id: str, text: str, name: str) -> Optional[dict]:
+    """{reply, buttons, name} when this number is an agent we invited to be an area partner (inbox/partners.py), else None. Any
+    failure is None, and the message goes on as any other."""
+    if _partner_answer is None:
+        return None
+    try:
+        return await _partner_answer(db, wa_id, text, name)
+    except Exception:
+        log.exception("partner answer failed for ...%s", str(wa_id)[-4:])
+        return None
+
+
 async def brief_facts(db, lead_id: Optional[str]) -> list:
     """What the buyer mind checked for this lead and the chat may tell them (docs/plan/buyer-mind.md step 4); [] when there is none
     or on any failure: a reply never waits on it."""

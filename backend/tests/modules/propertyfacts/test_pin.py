@@ -151,3 +151,30 @@ async def test_a_not_found_kept_under_the_older_rules_is_asked_once_more():
     pins = pin.Pins(db, "key", transport=transport)
     p, _ = await pins.find("P1", "SAVANNA HILLS", "Hadapsar", "411028", HADAPSAR, NOW)
     assert p is not None and p.name == "Savannah Hills" and asked == ["SAVANNA HILLS, Hadapsar, Pune"]
+
+
+@pytest.mark.asyncio
+async def test_kept_places_finds_found_pins_by_number_or_name_and_never_a_not_found():
+    from app.modules.propertyfacts.pin import kept_places
+    db = FakeDb()
+    col = db.get_collection("project_pins")
+    await col.insert_one({"_id": "P52100055555", "place_id": "ChIJa", "name": "Ganga Avanta", "address": "Kharadi",
+                          "project": "GANGA AVANTA A2"})
+    await col.insert_one({"_id": "P52100066666", "place_id": None, "project": "GANGA ALTUS", "checked": "not found"})
+    assert [p["regno"] for p in await kept_places(db, "ganga")] == ["P52100055555"]
+    assert (await kept_places(db, "p52100055555"))[0] == {"regno": "P52100055555", "place_id": "ChIJa", "place": "Ganga Avanta",
+                                                          "address": "Kharadi", "project": "GANGA AVANTA A2"}
+    assert await kept_places(db, "") == [] and await kept_places(db, "a(b") == []
+
+
+
+@pytest.mark.asyncio
+async def test_place_of_gives_the_pages_own_pin_before_a_towers():
+    from app.modules.propertyfacts.pin import place_of
+    db = FakeDb()
+    col = db.get_collection("project_pins")
+    await col.insert_one({"_id": "P1", "place_id": None, "checked": "not found"})
+    await col.insert_one({"_id": "P2", "place_id": "ChIJtwo", "name": "Two"})
+    await col.insert_one({"_id": "P3", "place_id": "ChIJthree", "name": "Three"})
+    assert (await place_of(db, ["P1", "P3", "P2"]))["place_id"] == "ChIJthree"
+    assert await place_of(db, ["P1"]) is None and await place_of(db, []) is None

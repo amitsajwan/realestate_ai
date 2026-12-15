@@ -7,6 +7,8 @@
      The key is kept only in that config, on this PC.
   2. With -SetOnVm, puts the key's SHA-256 hash in the VM's deploy/gcp/.env (ASSISTANT_KEYS, replacing this device's old
      entry) and swaps the backend so it reads it. Without -SetOnVm it prints the line to add by hand.
+  3. Keeps its own copy of the repo at %USERPROFILE%\.avasetu\studio-mcp (only tools/studio-mcp), which follows main: Claude
+     Desktop starts launch.py, which fetches main and then runs server.py, so restarting Claude Desktop is the update.
   Restart Claude Desktop afterwards (quit it from the tray, then open it).
 
   Revoke a device: remove its entry from ASSISTANT_KEYS in the VM's .env and swap the backend (or run this again: a new key
@@ -26,7 +28,20 @@ param(
   [string]$Instance = "pune-property"
 )
 $ErrorActionPreference = "Stop"
-$server = (Resolve-Path (Join-Path $PSScriptRoot "server.py")).Path
+# The assistant runs from its own copy of the repo that follows main (launch.py updates it at each start), never from a working
+# checkout whose branch changes with the work going on in it. A sparse clone: only tools/studio-mcp is checked out.
+$copy = Join-Path $env:USERPROFILE ".avasetu\studio-mcp"
+$origin = (git -C $PSScriptRoot remote get-url origin).Trim()
+if (-not (Test-Path (Join-Path $copy ".git"))) {
+  New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
+  git clone --quiet --filter=blob:none --no-checkout $origin $copy
+  git -C $copy sparse-checkout set tools/studio-mcp
+}
+git -C $copy fetch --quiet origin main
+git -C $copy checkout --quiet --force --detach origin/main
+New-Item -ItemType File -Force (Join-Path $copy ".avasetu-assistant-copy") | Out-Null
+$server = (Resolve-Path (Join-Path $copy "tools\studio-mcp\launch.py")).Path
+Write-Host "Assistant copy (follows main): $copy" -ForegroundColor Green
 
 # a real Python 3.10+ (not a project's venv, which may be deleted)
 $python = $null

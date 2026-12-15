@@ -14,9 +14,12 @@ import { AddAgentSheet } from './AddAgentSheet'
 import { CodeSheet, InviteRow } from './InviteRequests'
 import { ProgressRing } from './ProgressRing'
 import { ReraChecks } from './ReraChecks'
+import { Partners } from './Partners'
+import { NEEDS_YOU, partnersApi } from '@/lib/app/partners'
+import type { PartnersOverview } from '@/lib/app/partners'
 import { BRAND_NAME } from '@shared/brand'
 
-const TABS = ['setup', 'active', 'all', 'signedup', 'asked', 'rera']
+const TABS = ['setup', 'active', 'all', 'partners', 'signedup', 'asked', 'rera']
 const settingUp = (a: AgentSummary) => a.progress.done < a.progress.total
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
@@ -71,6 +74,7 @@ export function AgentsScreen() {
   const requests = useAsync<InviteRequest[]>(() => adminApi.inviteRequests().catch(() => []), [])
   const signups = useAsync<TrialSignup[]>(() => adminApi.trialSignups().catch(() => []), [])
   const checks = useAsync<AgentCheck[]>(() => adminApi.agentChecks().catch(() => []), [])
+  const partners = useAsync<PartnersOverview | null>(() => partnersApi.get().catch(() => null), [])
   const [adding, setAdding] = useState(false)
   const [invited, setInvited] = useState<InvitedRequest | null>(null)
 
@@ -107,12 +111,16 @@ export function AgentsScreen() {
         { key: 'setup', label: 'Setting up', count: setup.length },
         { key: 'active', label: 'Active', count: active.length },
         { key: 'all', label: 'All', count: agents.length },
+        { key: 'partners', label: 'Partners', count: (partners.data?.prospects ?? []).filter((p) => NEEDS_YOU.includes(p.status)).length, tone: 'urgent' },
         { key: 'signedup', label: 'Signed up', count: (signups.data ?? []).length },
         { key: 'asked', label: 'Asked to join', count: asked.length, tone: 'urgent' },
         { key: 'rera', label: 'MahaRERA check', count: (checks.data ?? []).filter((c) => c.status === 'pending' && c.rera_agent_no).length, tone: 'urgent' },
       ]} />
       {error && <ErrorBox message={error} onRetry={reload} />}
-      {tab === 'rera' ? (
+      {tab === 'partners' ? (
+        partners.loading && !partners.data ? <Spinner /> : partners.data ? <Partners data={partners.data} onChange={partners.reload} />
+          : <ErrorBox message="Could not load the partner list" onRetry={partners.reload} />
+      ) : tab === 'rera' ? (
         checks.loading && !checks.data ? <Spinner /> : <ReraChecks items={checks.data ?? []} onChange={checks.reload} />
       ) : tab === 'signedup' ? (
         <>

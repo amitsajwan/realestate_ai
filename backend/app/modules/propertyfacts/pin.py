@@ -313,3 +313,30 @@ class Pins:
                "lat": loc["latitude"], "lon": loc["longitude"], "checked": note, "project": project, "locality": locality}
         await self.col.update_one({"_id": key}, {"$set": doc}, upsert=True)
         return _pin(doc), note
+
+
+async def kept_places(db, q: str, limit: int = 30) -> List[dict]:
+    """The pins found for projects, for the owner's Google photos switch (mapphotos, through wiring.py): one by its registration
+    number, or those whose project or Google place name holds `q`. [{regno, place_id, place, address, project}]."""
+    q = (q or "").strip()
+    if not q:
+        return []
+    words = re.escape(q)
+    flt = {"place_id": {"$ne": None},
+           "$or": [{"_id": q.upper()}, {"project": {"$regex": f"(?i){words}"}}, {"name": {"$regex": f"(?i){words}"}}]}
+    docs = await db.get_collection(COLLECTION).find(flt).limit(limit).to_list(limit)
+    return [{"regno": d["_id"], "place_id": d["place_id"], "place": d.get("name") or "", "address": d.get("address") or "",
+             "project": d.get("project") or ""} for d in docs if d.get("place_id")]
+
+
+async def place_of(db, regnos: Sequence[str]) -> Optional[dict]:
+    """The found pin of a project page, among its registrations in their order (the page's own first, then its towers'), as one
+    `kept_places` item; None when none has one. For the Google photos on the page (mapphotos, through wiring.py)."""
+    ids = [r for r in regnos if isinstance(r, str) and r]
+    if not ids:
+        return None
+    found = await db.get_collection(COLLECTION).find({"_id": {"$in": ids}, "place_id": {"$ne": None}}).to_list(len(ids))
+    docs = {d["_id"]: d for d in found}
+    d = next((docs[r] for r in ids if r in docs and docs[r].get("place_id")), None)
+    return None if d is None else {"regno": d["_id"], "place_id": d["place_id"], "place": d.get("name") or "",
+                                   "address": d.get("address") or "", "project": d.get("project") or ""}

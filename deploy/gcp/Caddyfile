@@ -1,6 +1,6 @@
 (site) {
 	encode gzip
-	@api path /api/* /docs /openapi.json /uploads/*
+	@api path /api/* /docs /openapi.json /uploads/* /mcp /oauth/* /.well-known/oauth-*
 	# a deploy recreates the containers (~10-60 s): hold a visitor's request and retry until the container answers again,
 	# instead of an instant 502 on every page
 	handle @api {

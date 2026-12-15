@@ -1,8 +1,9 @@
 """Every route the assistant's key may call, one line each, reviewed like code (docs/plan/studio-assistant.md section 3).
 
-A route not on this list answers 403 to the key whatever its scope. Nothing here publishes, sends a message to a person,
-deletes, changes a setting or money, or deploys (section 1 of the plan): approving a story, adding a tracker, the controls, the
-spotlight and every send stay the owner's. Paths are after /api/v1.
+A route not on this list answers 403 to the key whatever its scope. Nothing here publishes, deletes, changes a setting or money,
+or deploys (section 1 of the plan): approving a story, adding a tracker, the controls and the spotlight stay the owner's.
+WhatsApp messages to a person go only through /assistant/messages (owner, 14 Dec 2026): a preview first, then a send of exactly
+what was previewed, at most 40 a day (messages.py). Paths are after /api/v1.
 """
 import re
 from dataclasses import dataclass
@@ -77,6 +78,12 @@ RULES: Tuple[Rule, ...] = (
     Rule("POST", f"/assistant/leads/{SEG}/assign", "lead_assign", "act"),
     Rule("POST", f"/assistant/leads/{SEG}/note", "lead_note", "act"),
     Rule("POST", "/assistant/index-ask-done", "index_ask_done", "act"),
+    # WhatsApp to buyers, agents and partner prospects (owner, 14 Dec 2026; messages.py): preview changes nothing; send needs the
+    # preview's confirm code. The partner list and adding agents to it (inbox/partners.py); agents' numbers, never buyers'.
+    Rule("POST", "/assistant/messages/preview", "message_preview", "read"),
+    Rule("POST", "/assistant/messages/send", "message_send", "act"),
+    Rule("GET", "/lead-board/partners", "partners_list", "read"),
+    Rule("POST", "/lead-board/partners", "partners_add", "act"),
     Rule("GET", "/assistant/whoami", "whoami", "read"),
     Rule("GET", "/assistant/actions", "assistant_log", "read"),
     Rule("GET", "/assistant/ops", "ops_history", "read"),

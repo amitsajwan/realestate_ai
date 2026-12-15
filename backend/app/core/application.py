@@ -17,7 +17,7 @@ from app.core.error_handlers import register_error_handlers
 from app.core.logging_config import setup_logging, get_logger
 from app.core.security import SecurityMiddleware, get_security_headers
 from app.api.v1.endpoints.health import router as health_router
-from app.modules.assistant import AssistantGate
+from app.modules.assistant import AssistantGate, remote_router as assistant_remote_router
 import asyncio
 import logging
 import json
@@ -162,6 +162,9 @@ def create_application() -> FastAPI:
     
     # Add health check endpoints
     app.include_router(health_router, prefix="/api/v1", tags=["health"])
+
+    # the assistant as a remote MCP server for Claude on the web and the phone, at the site's root (/mcp, /oauth, /.well-known)
+    app.include_router(assistant_remote_router, tags=["assistant-remote"])
 
     # outermost: the owner's assistant's key is checked, logged and turned into a short owner token before anything else
     # (app/modules/assistant/gate.py); a request without the key passes untouched

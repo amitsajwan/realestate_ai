@@ -152,3 +152,56 @@ async def test_the_card_and_its_buttons_go_to_whatsapp_as_reply_buttons_and_a_ma
     buttons = posted[-1]["interactive"]["action"]["buttons"]
     assert [b["reply"]["title"] for b in buttons] == ["1 BHK", "2 BHK"]
     assert posted[1]["location"]["latitude"] == 18.5793
+
+
+# ---- 15 Dec 2026 (a ChatGPT buyer at My Home Upper Kharadi, passed to House Deal), anonymised -----------------------------------
+# "I want to talk with broker" after the visit offer got "I'll get a person from our team to answer this here.", and "Yes please"
+# and "Alright" after it got the same line twice more, each a new hand-off with a note on the lead.
+
+def handoffs(db):
+    return [n for lead in db.get_collection("contacts").docs for n in lead.get("notes") or [] if "could not answer" in n["text"]]
+
+
+async def test_talk_with_broker_is_a_call_with_its_times_not_a_question_handed_on():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK 80 lakh")   # the fit, then the visit offered
+    r = await say(svc, "I want to talk with broker")
+    assert "When suits you?" in r["reply"] and r["buttons"] == ["Today 4-6 pm", "Today 6-7:30 pm", "Another time"]
+    assert "get a person" not in r["reply"]
+
+
+async def test_a_bare_yes_to_the_call_times_shows_them_once_more_then_gets_no_reply():
+    svc, db, _, _ = await setup()
+    await say(svc, "Please call me")
+    r = await say(svc, "Yes please")
+    assert r["reply"].startswith("Please pick a time below") and r["buttons"][-1] == "Another time"
+    r = await say(svc, "Alright")
+    assert not r["reply"]
+    r = await say(svc, "Today 6-7:30 pm")   # the buttons still book
+    assert "We'll call you today between 6 and 7:30 pm" in r["reply"]
+    assert not handoffs(db)
+
+
+async def test_yes_please_to_the_visit_offer_asks_its_day_with_the_day_buttons():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK 80 lakh")
+    r = await say(svc, "Yes please")
+    assert "Which day and time suit you?" in r["reply"] and r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+    r = await say(svc, "Alright")
+    assert not r["reply"]
+    r = await say(svc, "Sun 11 am")
+    assert "Noted: a site visit to Euphoric Blossom, Sun 4 Oct at 11 am." in r["reply"]
+    assert not handoffs(db)
+
+
+async def test_the_next_projects_card_asks_only_the_size_when_the_budget_is_known():
+    svc, db, _, _ = await setup()
+    await Store(db).projects.insert_one(project(_id="P52100000003", regno="P52100000003", name="OTHER HOMES", page_slug="other-homes-wagholi",
+                                                map_pin=None))
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 1.1 cr")
+    r = await say(svc, "Hi, I am looking at Other Homes (page other-homes-wagholi, src direct, v 5d55828b3e08)")
+    assert "Which size are you looking at? Your budget of ₹1.1 Cr is noted." in r["reply"]
+    assert "roughly what budget" not in r["reply"]

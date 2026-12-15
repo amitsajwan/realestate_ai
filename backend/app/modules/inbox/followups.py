@@ -36,6 +36,8 @@ Every INTERVAL_S:
   5b. Buyers waiting for a person (always on; inbox/waiting.py, 5 Dec 2026 review): a WhatsApp chat handed to a person, or with
      a message nobody answered, alerts its agent in Studio and on WhatsApp within minutes, escalates to the owner after 2 hours
      (the lead becomes due now) and is on the owner's morning list until a person writes in it.
+  5c. Area partner invitations (PARTNER_OUTREACH=on; inbox/partners.py, owner 14 Dec 2026): agents in Studio > Agents >
+     Partners hear about the buyers in their area from our number, with Join / Thinking / Not interested buttons.
   6. Buyer mind (BUYER_MIND=true; docs/plan/buyer-mind.md). A lead that came in, or whose buyer wrote, since the mind last
      thought about it gets a fresh Lead Brief for its agent, also when only the bot has answered them (owner, 2026-11-27: the bot
      answers every WhatsApp lead, and 4 of the first 5 got no brief because they read as in touch): `think`, passed in by app.wiring (the buyer mind sits above the
@@ -50,12 +52,14 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, Optional
 
 from app.core.database import get_database
+from app.modules.concierge import config as concierge_config
 from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking.due import followup_due
 from app.platform.heartbeats import heartbeat
 
-from . import appointments, handover, promises, waiting
+from . import appointments, handover, partners, promises, waiting
+from .board import LeadBoard
 
 log = logging.getLogger(__name__)
 
@@ -400,6 +404,13 @@ async def cycle(db, now: datetime) -> None:
         a = await appointments.run(db, inbox, owner, now)
         if any(a.values()):
             log.info("lead follow-ups: booked calls, visits and promises %s", a)
+        try:
+            board = LeadBoard(db, inbox, concierge_config.owner_ids() or (owner,), now=lambda: now)
+            p = await partners.Partners(db, inbox, board, owner, now=lambda: now).run()
+            if p["sent"]:
+                log.info("lead follow-ups: %d partner invitations and buyer messages to agents", p["sent"])
+        except Exception:
+            log.exception("lead follow-ups: partner invitations failed")
     n = await waiting_alerts(db, now)
     if n:
         log.info("lead follow-ups: %d waiting alerts", n)

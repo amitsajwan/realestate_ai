@@ -350,3 +350,32 @@ async def test_the_agent_sees_the_number_only_after_claiming_the_lead():
     assert out["phone"] == "+918975300001"
     assert (await tracking.lead_detail(HD, "saket"))["phone"] == "+918975300001"
     assert (await tracking.lead_detail(OWNER, "saket"))["phone"] == "+918975300001"   # the owner always sees it
+
+
+# 15 Dec 2026, a card to House Deal: They wrote: ", area Upper Kharadi." / "I want to talk with broker" / "Yes please" / "Alright"
+def test_the_website_chats_summary_is_not_their_words():
+    assert handover.ask_of("Chat enquiry (not stated), area Upper Kharadi.") == {"want": None, "topic": None, "said": None}
+    assert handover.ask_of("About MY HOME (MahaRERA P1): Chat enquiry (buy), area Upper Kharadi.")["said"] is None
+    assert handover.ask_of("About MY HOME (MahaRERA P1): , is parking free?")["said"] == "is parking free?"
+
+
+def test_they_wrote_leaves_out_the_page_opener_and_bare_yeses():
+    thread = [{"from": "them", "text": "Hi, I am looking at My Home (page my-home-upper-kharadi, src chatgpt, v c0df0f418f40)"},
+              {"from": "them", "text": "2 BHK"}, {"from": "them", "text": "I want to talk with broker"},
+              {"from": "them", "text": "Yes please"}, {"from": "them", "text": "Alright"}]
+    c = handover.card({"name": "A", "message": "Chat enquiry (not stated), area Upper Kharadi."}, chats=[{"thread": thread}])
+    assert handover.template_params(c)[6] == '"2 BHK" / "I want to talk with broker"'
+
+
+async def test_a_whatsapp_thread_shows_the_buttons_and_the_map_pin_the_buyer_saw():
+    db = await setup(form_lead())
+    m = db.get_collection("whatsapp_messages")
+    await m.insert_one({"_id": "w2", "direction": "out", "wa_id": "918975300001", "phone_number_id": "P", "type": "location",
+                        "text": "Mansha Phase-II", "location": {"lat": 18.58, "lon": 73.98}, "ts": NOW, "status": "sent", "sent_by": "materials"})
+    await m.insert_one({"_id": "w3", "direction": "out", "wa_id": "918975300001", "phone_number_id": "P", "type": "interactive",
+                        "text": "Pick a day below.", "buttons": ["Sat 11 am", "Sun 11 am", "Another day"], "ts": NOW, "status": "sent"})
+    t = await InboxService(db, FakeWhatsApp(), now=lambda: NOW).thread(OWNER, _enc("wa", "P:918975300001"))
+    pin, offer = t["thread"][-2], t["thread"][-1]
+    assert pin["kind"] == "location" and pin["map"] == "https://www.google.com/maps?q=18.58,73.98"
+    assert offer["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"] and "kind" not in offer
+    assert "buttons" not in t["thread"][0]

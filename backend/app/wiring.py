@@ -43,6 +43,8 @@ def wire() -> None:
     whatsapp_adapters.configure(brief_facts=buyer_mind_facts)
     # an agent's Boost / Keep / Remove tap on the post results is answered by the module that asked it
     whatsapp_adapters.configure_buttons(answer=run_news.answered)
+    # an agent we invited to be an area partner is answered by the Inbox, which sent the invitation (inbox/partners.py)
+    whatsapp_adapters.configure_partners(answer=_answer_partner)
     # the quality route: the operator may review any agent's listing cards; calendar and news items are found by their owners
     quality_routes.configure(is_operator=is_operator,
                              resolvers={"calendar": calendar_quality.review_target, "news": news_quality.review_target})
@@ -96,6 +98,10 @@ def wire() -> None:
     # area photos: any agent uploads, the operator (concierge owner) publishes, hides and orders them
     from app.modules.areaphotos import router as area_photo_routes
     area_photo_routes.configure(is_operator=is_operator)
+    # Google Maps photos on project pages: every project with a pin propertyfacts found, unless the operator turns it off
+    from app.modules.mapphotos import router as map_photo_routes
+    from app.modules.propertyfacts.pin import kept_places, place_of as pin_place_of
+    map_photo_routes.configure(is_operator=is_operator, find_places=kept_places, place_of=pin_place_of)
     # the monthly press agent: owner-only Studio screen, and a Studio alert once a month's drafts are ready
     from app.modules import press
     press.configure_router(is_operator=is_operator)
@@ -498,3 +504,8 @@ async def _brief_lead(db, agent_id: str, lead_id: str, since):
     """The buyer mind's background run for one lead (inbox.followups step 5): off|fresh|thought."""
     from app.modules.buyermind import build
     return await build(db).think_if_due(agent_id, lead_id, since)
+
+
+async def _answer_partner(db, wa_id: str, text: str, name: str):
+    from app.modules.inbox import followups, partners
+    return await partners.Partners(db, owner=followups._owner()).answer(wa_id, text, name)
