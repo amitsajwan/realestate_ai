@@ -78,6 +78,13 @@ ASK_NEED = {
     "mr": "तुम्ही कोणता साइज बघत आहात, आणि तुमचे बजेट साधारण किती आहे?",
     "mr_latn": "Tumhi konta size baghat aahat, ani tumcha budget sadharan kiti aahe?",
 }
+ASK_SIZE = {   # the budget is known from earlier in the chat (15 Dec 2026: "1.10 cr" was asked for again on the next project's card)
+    "en": "Which size are you looking at? Your budget of {b} is noted.",
+    "hi": "आप कौन सा साइज़ देख रहे हैं? आपका {b} का बजट नोट है।",
+    "hinglish": "Aap kaunsa size dekh rahe hain? Aapka {b} ka budget note hai.",
+    "mr": "तुम्ही कोणता साइज बघत आहात? तुमचे {b} चे बजेट नोंदवले आहे.",
+    "mr_latn": "Tumhi konta size baghat aahat? Tumcha {b} cha budget nondavla aahe.",
+}
 ASK_BUDGET = {
     "en": "And roughly what budget are you working with?",
     "hi": "और आपका बजट लगभग कितना है?",
@@ -242,7 +249,8 @@ async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
         conv["page_sent"] = True
     conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "card": True, "at": now}]
     out.append("")
-    out.append(L.pick(ASK_NEED, lang))
+    top = conv["data"].get("budget_max")
+    out.append(L.pick(ASK_SIZE, lang, b=money(top)) if top else L.pick(ASK_NEED, lang))
     labelled = [s["label"] for s in sizes if s.get("bhk")]
     conv["_buttons"] = list(dict.fromkeys(labelled))[:MAX_SIZE_BUTTONS] or ["1 BHK", "2 BHK", "3 BHK"]
     return "\n".join(out)

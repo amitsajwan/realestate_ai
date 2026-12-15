@@ -75,3 +75,27 @@ def test_the_planner_is_on_by_default_and_can_be_turned_off(monkeypatch):
     assert load().turn_planner is True
     monkeypatch.setenv("WHATSAPP_TURN_PLANNER", "false")
     assert load().turn_planner is False
+
+
+async def test_a_yes_or_ok_while_a_person_is_to_answer_is_not_handed_on_again():
+    """15 Dec 2026: "Yes please" and "Alright" after "I'll get a person from our team to answer this here." were each handed on again:
+    the same line three times, three notes and three alerts for one ask."""
+    llm = Planner({"who": "buyer", "need": "person", "about": "negotiation", "action": "handoff"})
+    svc, db, _, _ = make(llm=llm)
+    r = await say(svc, "Can you get me a discount from the builder?")
+    assert "get a person" in r["reply"]
+    for said in ("Yes please", "Alright", "Thanks"):
+        r = await say(svc, said)
+        assert not r["reply"]
+    notes = [n["text"] for n in db.get_collection("contacts").docs[0].get("notes") or [] if "could not answer" in n["text"]]
+    assert len(notes) == 1
+    conv = await conv_of(db)
+    assert conv["data"]["questions"] == ["Can you get me a discount from the builder?"]
+
+
+async def test_a_new_question_while_a_person_is_to_answer_is_still_handed_on():
+    llm = Planner({"who": "buyer", "need": "person", "about": "negotiation", "action": "handoff"})
+    svc, db, _, _ = make(llm=llm)
+    await say(svc, "Can you get me a discount from the builder?")
+    r = await say(svc, "And can the builder waive the floor rise charges?")
+    assert "get a person" in r["reply"]

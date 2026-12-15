@@ -199,6 +199,18 @@ def card_facts(facts) -> list:
     return out[:CARD_MAX_FACTS] if any("₹" in f for f in out) else []
 
 
+def person_awaited(conv: dict) -> bool:
+    """True when our last word in this chat was that a person will answer, and no person has written since (15 Dec 2026: "Yes please"
+    and "Alright" after "I'll get a person from our team to answer this here." were each handed on again, with a note and an alert)."""
+    told = tuple(v for d in (PERSON_WILL_ANSWER, NOT_IN_POST) for v in d.values())
+    for m in reversed(conv.get("messages") or []):
+        if m.get("role") == "agent" and m.get("sent_by") not in ("auto", "materials"):
+            return False
+        if m.get("role") == "bot" and (m.get("text") or "").strip():
+            return (m.get("text") or "").startswith(told)
+    return False
+
+
 def _once(text: str) -> str:
     """'…aapka budget kya hai? Aapka budget kya hai?' -> said once."""
     seen, lines = set(), []
@@ -304,6 +316,8 @@ class ChatBrain:
                 text = rest.strip(" -:,") if CODE_FILLER.sub(" ", rest).strip() else SHARED_ASK
             elif not CODE_FILLER.sub(" ", rest).strip():
                 text = SHARED_ASK
+        if intents.acknowledges(text) and person_awaited(conv):
+            return ""   # "Yes please", "Alright" while a person is to answer: no second hand-off, no new task, no reply
         u = await self._understand(conv, text)
         who, need = (u or {}).get("who"), (u or {}).get("need")
         action = (u or {}).get("action") if self._planning() else None

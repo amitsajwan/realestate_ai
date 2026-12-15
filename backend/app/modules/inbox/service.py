@@ -49,6 +49,8 @@ def configure(ask_post) -> None:
 HUMAN_HOLD = timedelta(hours=12)
 MAX_THREADS = 100
 MAX_MESSAGES = 200
+SHOWN_KINDS = ("location", "document", "image", "video")   # a message that is not plain text: Studio says what it was
+MAP_URL = "https://www.google.com/maps?q={lat},{lon}"
 MAX_REPLY = 1000
 MAX_COMMENTS = 300
 COMMENT_CHANNEL = {"facebook": "facebook_comment", "instagram": "instagram_comment"}
@@ -319,9 +321,15 @@ class InboxService:
                              window=self._window(doc), opted_out=bool(doc.get("opted_out")), viewer=agent_id)
             rows = await self.c("whatsapp_messages").find({"wa_id": doc["wa_id"], "phone_number_id": doc["phone_number_id"]}).to_list(MAX_MESSAGES * 2)
             rows.sort(key=lambda m: m.get("ts") or m.get("received_at") or datetime.min)
+            # the buttons a reply carried and what a pin or file was, so Studio shows what the buyer saw (15 Dec 2026: the day
+            # buttons under "Pick a day below" and the map pin showed as text alone, or as the project's bare name)
             msgs = [{"from": _who(m.get("direction", ""), m.get("sent_by")), "text": m.get("text") or f"[{m.get('type') or 'message'}]",
                      "at": _iso(m.get("ts")), "status": m.get("status") if m.get("direction") == "out" else None,
-                     "error": m.get("error") if m.get("direction") == "out" and m.get("status") in ("failed", "refused") else None}
+                     "error": m.get("error") if m.get("direction") == "out" and m.get("status") in ("failed", "refused") else None,
+                     **({"buttons": [str(b) for b in m["buttons"]]} if m.get("buttons") else {}),
+                     **({"kind": m["type"]} if m.get("type") in SHOWN_KINDS else {}),
+                     **({"map": MAP_URL.format(**m["location"])} if m.get("type") == "location" and isinstance(m.get("location"), dict)
+                        and {"lat", "lon"} <= set(m["location"]) else {})}
                     for m in rows][-MAX_MESSAGES:]
         else:
             channel = (doc.get("platform") or "messenger") if kind == "dm" else "website"

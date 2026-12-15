@@ -11,14 +11,17 @@ when, start, end, asks, offered}. Nothing here promises a slot: a person confirm
 14 Dec 2026 (docs/plan/buyer-asks.md): the day and time are read as a real window (platform.when: "tomorrow morning" is tomorrow
 10:30 am-12 pm, inside the hours a visit is possible), the next two days come as buttons with "Another day", and the bot offers a
 visit itself once a buyer has the project's prices and fit (sales.py, `offer`). A visit we offered unasked is never pressed: an
-answer that is no day and no time is answered as anything else."""
+answer that is no day and no time is answered as anything else.
+
+15 Dec 2026: "Yes please" to our "Would you like to see it in person?" was handed to a person as a question nobody could answer. A
+bare yes to the offer is a yes to the visit: the day buttons come once more with the question, and a second bare yes gets no reply."""
 import re
 from datetime import datetime
 from typing import List, Optional
 
 from app.platform import when as W
 
-from . import lang as L
+from . import intents, lang as L
 
 # "VISIT", "site visit", "book a visit", "visit timing tomorrow morning", "can I visit on Sunday?", "site dekhna hai", विज़िट, भेट द्यायची
 VISIT_WORD = re.compile(r"\b(?:site\s*)?visit\b|\bsite\s+(?:dekh\w*|pahay\w*|baghay\w*)|\bdekhne\s+aana\b|विज़िट|विजिट|व्हिजिट|"
@@ -157,6 +160,12 @@ def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsa
         if ANOTHER.search(t) or t.lower() == L.pick(ANOTHER_DAY, lang).lower():
             st["offered"] = False   # they want a visit: from here it is asked for like one they asked for
             return L.pick(ASK_AGAIN, lang)
+        if (st.get("offered") and intents.says_yes(t)) or (st.get("nudged") and intents.acknowledges(t)):
+            if st.get("nudged"):
+                return ""   # the day buttons are on the message before: nothing new to say
+            st["offered"], st["nudged"] = False, True   # a yes to our offer: they want a visit
+            _buttons(conv, lang, now)
+            return L.pick(ASK, lang, about=_about(st.get("project"), lang))
         if st.get("offered") or "?" in t or len(t.split()) > 6:   # a question or something else: the visit waits, the message is answered
             st["stage"] = "waiting"
             return None

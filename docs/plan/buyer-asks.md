@@ -67,3 +67,9 @@ window steps 5 and 6 send these; until one is approved its send fails and the pe
 3. **BUILT (14 Dec)**: steps 4-8 above: reminders at the booked time, the missed-call step, the visit day and feedback, owed things
    sent by themselves or chased, and the website chat booking times; outside the 24 hours the three templates are sent (pending Meta's
    approval since 14 Dec).
+4. **BUILT (15 Dec)**, from a ChatGPT buyer's chat passed to House Deal: "talk with broker / an agent / someone" books a call (call
+   times as buttons), a bare yes to our visit or call offer brings its buttons back once, and a yes, ok or thanks while a person is to
+   answer gets no reply and no second hand-off (whatsapp/intents.says_yes, brain.person_awaited). A project card asks only the size
+   when the budget is known. Studio shows a reply's buttons and a map pin as a pin (inbox thread `buttons`, `kind`, `map`); the
+   agent's card leaves out the website chat's summary, the page opener and bare yeses from "They wrote"; a lead's expected price
+   reads an agent's price sheet first, as the page and the bot do (areastats.leadlinks).

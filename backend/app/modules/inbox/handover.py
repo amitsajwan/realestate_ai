@@ -45,6 +45,20 @@ PRIVATE_LINE = "This buyer's details are for you only. Please do not share or fo
 # pages an agent reads, not a buyer: a lead who opened them may be an agent trying us out
 AGENT_PAGES = ("/agents", "/for-agents", "/trial", "/join", "/studio", "/pilot")
 SKIP_PAGES = ("/agent/", "/enquire", "/r/", "/i/", "/go/")   # say nothing about what a buyer wants
+# Not their own words (15 Dec 2026, a card to House Deal said They wrote: ", area Upper Kharadi." / "Yes please" / "Alright"): the
+# website chat's summary of a lead ("Chat enquiry (buy), area Upper Kharadi."), the text a project page's WhatsApp button fills in
+# ("Hi, I am looking at X (page x, src chatgpt, v ...)"), and a bare yes, ok or thanks, which says nothing without our question.
+CHAT_SUMMARY = re.compile(r"^\s*Chat enquiry\b")
+PAGE_OPENER = re.compile(r"\(page\s+[\w-]+,\s*src\b", re.I)
+BARE_REPLY = re.compile(r"^\W*(?:yes|yeah|yep|ya|sure|ok|okay|alright|all\s+right|fine|haan?|ji|ho|done|thanks?|thank\s*(?:you|u)|thx|"
+                        r"great|good|cool|noted|got\s+it|please|pls|hi+|hello|hey|namaste)(?:\s+(?:please|pls|ji|sir|thanks?|thank\s+you|"
+                        r"ok|okay|so\s+much))*\W*$|^\W*$", re.I)
+
+
+def own_words(text: str) -> bool:
+    """Whether a message the buyer sent says something in their own words an agent should read."""
+    t = (text or "").strip()
+    return bool(t) and not PAGE_OPENER.search(t) and not BARE_REPLY.match(t) and not CHAT_SUMMARY.match(t)
 
 
 def _ist(dt: Optional[datetime]) -> str:
@@ -80,7 +94,12 @@ def ask_of(message: Optional[str]) -> dict:
         topic, said = topic + ")", said.lstrip(": ")
     else:
         topic, _, said = text.partition(": ")
-    return {"want": want, "topic": topic.strip() or None, "said": said.strip() or None}
+    if CHAT_SUMMARY.match(topic) or CHAT_SUMMARY.match(text):   # the website chat's own summary: "Chat enquiry (buy), area X." is neither a topic nor their words
+        topic, said = "", ""
+    said = said.strip().lstrip(",;:. ").strip()
+    if CHAT_SUMMARY.match(said):
+        said = ""
+    return {"want": want, "topic": topic.strip() or None, "said": said or None}
 
 
 def source_text(lead: dict) -> str:
@@ -148,7 +167,7 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     money = FINANCING_LABEL.get(req.get("financing") or data.get("financing") or "")
     areas = ", ".join(req.get("localities") or []) or (str(data["locality"]).replace("_", " ").title() if data.get("locality") else "")
     said = [ask["said"]] if ask["said"] else []
-    said += [m["text"] for c in chats for m in c.get("thread") or [] if m.get("from") == "them" and m.get("text")][-3:]
+    said += [m["text"] for c in chats for m in c.get("thread") or [] if m.get("from") == "them" and own_words(m.get("text"))][-3:]
     wants = ask["want"] or ("Price sheet and floor plans" if paths.project_slug(page or "") else None)
     links = page_links(page, pages, site)
     lines = [
