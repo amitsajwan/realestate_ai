@@ -3,6 +3,7 @@ import { API_BASE_URL } from '@shared/config/api'
 import { outcomePatchError } from './outcomes'
 import type {
   PipelineTotals,
+  ImportResult,
   AskAiAnswer,
   MahareraMismatch,
   AskAiPrompt,
@@ -222,6 +223,7 @@ export function createApiClient(opts: ClientOptions): AppApi {
     getLead: (id) => request<LeadDetail>(`/inbox/leads/${id}`),
     getPipeline: () => request<PipelineTotals>('/inbox/pipeline'),
     addLead: (lead) => request<{ id: string; created: boolean }>('/inbox/leads', { method: 'POST', json: lead }),
+    importLeads: (body) => request<ImportResult>('/inbox/leads/import', { method: 'POST', json: body }),
     updateLead: (id, stageOrPatch, note) => {
       const patch: LeadPatch = typeof stageOrPatch === 'string' ? (note ? { stage: stageOrPatch, note } : { stage: stageOrPatch }) : stageOrPatch
       // Same rules as the API's 422s (docs/contracts/outcomes.md): fail fast instead of sending a request that is refused.

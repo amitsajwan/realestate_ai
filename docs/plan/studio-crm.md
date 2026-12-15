@@ -28,9 +28,15 @@ order in which it grows into the one place an agent or the house keeps **every**
    note. The agent ticks that the buyer agreed to be contacted; it is stored as the lead's consent with who recorded it. A number
    already on the account is not added twice: the note goes on that lead and Studio opens it. Stored with `channel: "studio"`,
    `source` = how they met, `added_by` = the signed-in person (a presales person adds to the house account).
-2. **Bring in an agent's existing buyers.** A pasted list or a CSV (name, mobile, area, budget, note), checked row by row like
-   area partners are (`inbox/partners.py`), duplicates against the account's numbers shown before anything is saved, consent
-   asked once for the batch.
+2. **Bring in an agent's existing buyers.** DONE 2026-12-15. `/studio/import` (linked from the Add buyer sheet): paste a list, a
+   copy from a sheet, or pick a CSV. Studio finds the columns (`lib/app/importBuyers.ts`: by a header like Name, Mobile, Area,
+   Budget, BHK, Notes, else by the shape of each line); `POST /inbox/leads/import` (`tracking/importing.py`) checks every row with
+   `save` false and says what happens to it (added, already a lead here, repeated in the list, or no name / not an Indian mobile),
+   then with `save` true and the consent tick adds the new ones. Up to 500 at a time, one source and one stage (talked to them:
+   Contacted; not yet: New) for the batch. A number already on the account is left as it is. Imported buyers carry
+   `imported_at`: they start no first-call clock (`inbox/clock.start_of`) and are not leads that came in (`leadcount.is_lead`,
+   the weekly report, Today's new enquiries, a listing's daily enquiries), so an import of 300 old clients reads as nothing new
+   anywhere but Leads and the pipeline.
 3. **Edit a buyer.** Name, a second number, requirement fields by hand (stated beats inferred already), and merging two leads
    that are the same person.
 4. **Pipeline board.** DONE 2026-12-15. Leads has a List / Pipeline switch; `/studio/pipeline`

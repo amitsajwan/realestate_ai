@@ -61,7 +61,7 @@ def _daily(now, events: list, enquiries: list) -> list:
         if e["type"] == "listing_view" and ist_date(e["ts"]) in days:
             days[ist_date(e["ts"])]["views"] += 1
     for c in enquiries:
-        if ist_date(c["created_at"]) in days:
+        if ist_date(c["created_at"]) in days and not c.get("imported_at"):  # an import is no enquiry (tracking.importing)
             days[ist_date(c["created_at"])]["enquiries"] += 1
     return [{"date": d.isoformat(), **v} for d, v in days.items()]
 

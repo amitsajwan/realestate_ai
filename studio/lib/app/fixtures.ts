@@ -585,6 +585,47 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       save()
       return { id, created: true }
     },
+    async importLeads(r) {
+      const st = load()
+      if (r.save && !r.consent) throw fixtureError(422, 'Tick that these buyers agreed to hear from you')
+      const seen = new Map<string, number>()
+      const now = new Date().toISOString()
+      const rows = r.rows.map((x, i) => {
+        const name = x.name.trim().replace(/\s+/g, ' ')
+        const d = x.phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
+        const phone = /^[6-9]\d{9}$/.test(d) ? `+91${d}` : null
+        const line = i + 1
+        if (name.length < 2) return { line, name, phone: x.phone, status: 'invalid' as const, reason: 'No name' }
+        if (!phone) return { line, name, phone: x.phone, status: 'invalid' as const, reason: x.phone.trim() ? 'Not a 10-digit Indian mobile' : 'No number' }
+        const same = st.leads.find((l) => l.phone === phone)
+        if (same) return { line, name, phone, status: 'exists' as const, reason: 'Already in your leads', lead_id: same.id, lead_name: same.name }
+        if (seen.has(phone)) return { line, name, phone, status: 'repeat' as const, reason: `Same number as row ${seen.get(phone)}` }
+        seen.set(phone, line)
+        return { line, name, phone, status: 'add' as const }
+      })
+      const counts = { add: 0, exists: 0, repeat: 0, invalid: 0 }
+      rows.forEach((x) => { counts[x.status] += 1 })
+      let added = 0
+      if (r.save) {
+        rows.forEach((x, i) => {
+          if (x.status !== 'add') return
+          const src = r.rows[i]
+          const id = nextId('c')
+          Object.assign(x, { lead_id: id })
+          st.leads.push({
+            id, name: x.name, phone: x.phone, stage: r.stage, source: r.source, channel: 'studio', message: null, score: 25, temperature: 'warm',
+            first_listing_id: null, outcome: null, created_at: now, last_activity_at: now, timeline: [],
+            notes: src.note ? [{ text: src.note, ts: now, stage: r.stage }] : [],
+            requirement: src.bhk || src.budget_max_inr || src.locality ? req({ bhk: src.bhk ?? null, budget_min_inr: null,
+              budget_max_inr: src.budget_max_inr ?? null, timeline: null, financing: null, localities: src.locality ? [src.locality] : [] }) : null,
+            follow_up: { due_at: null, overdue: false },
+          })
+          added += 1
+        })
+        save()
+      }
+      return { rows, counts, saved: r.save, added }
+    },
     async updateLead(id, stageOrPatch, note) {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')

@@ -10,9 +10,9 @@ from app.core import paths
 from app.modules.onboarding import roles
 
 from .due import phone_hidden
-from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
+from . import contact as contactmod, device, importing, leadcount, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
-from .schemas import DraftIn, EventIn, HandLeadIn, InquiryIn, PingIn, StageUpdate
+from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, PingIn, StageUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +271,45 @@ class TrackingService:
             "requirement": reqmod.merge(None, fields, sources) if fields else None,
         })
         return {"id": contact_id, "created": True}
+
+    async def import_buyers(self, agent_id: str, by: str, body: ImportIn) -> dict:
+        """Studio's Import buyers (tracking.importing): the preview of every row, and with `save` the rows marked add written as
+        leads. A number already on this account is left as it is."""
+        phones = [p for p in (importing.phone_of(r.phone) for r in body.rows) if p]
+        existing = {d["phone"]: d for d in await self.contacts.find(
+            {"agent_id": agent_id, "phone": {"$in": phones}}, {"phone": 1, "name": 1}).to_list(None)} if phones else {}
+        results = importing.check(body.rows, existing)
+        added = 0
+        if body.save:
+            now = self.now()
+            docs = []
+            for r, res in zip(body.rows, results):
+                if res["status"] != "add":
+                    continue
+                fields, sources = {}, {}
+                if r.bhk is not None:
+                    fields["bhk"], sources["bhk"] = r.bhk, "stated"
+                if r.budget_max_inr:
+                    fields["budget_min_inr"], fields["budget_max_inr"], sources["budget"] = None, r.budget_max_inr, "stated"
+                locality = (r.locality or "").strip()
+                if locality:
+                    fields["localities"], sources["localities"] = [locality], "stated"
+                note = (r.note or "").strip()
+                contact_id = uuid.uuid4().hex
+                res["lead_id"] = contact_id
+                docs.append({
+                    "_id": contact_id, "agent_id": agent_id, "name": res["name"], "phone": res["phone"], "message": None,
+                    "anon_ids": [], "stage": body.stage, "source": body.source, "channel": "studio", "added_by": by,
+                    "imported_at": now,
+                    "consent": {"given_at": now, "purpose": "existing client list", "recorded_by": by},
+                    "score_base": scoring.event_points("inquiry"), "created_at": now, "last_activity_at": now,
+                    "notes": [{"text": note, "ts": now, "stage": body.stage, "by": by}] if note else [],
+                    "requirement": reqmod.merge(None, fields, sources) if fields else None,
+                })
+            for d in docs:
+                await self.contacts.insert_one(d)
+            added = len(docs)
+        return {"rows": results, "counts": importing.counts(results), "saved": body.save, "added": added}
 
     async def _own_listing(self, agent_id: str, listing_id: Optional[str]) -> Optional[dict]:
         if not listing_id:

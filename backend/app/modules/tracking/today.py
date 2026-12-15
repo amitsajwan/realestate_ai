@@ -62,7 +62,7 @@ async def build_today(svc, agent_id: str) -> dict:
                            "overdue": overdue, "reason": reason})
 
     counts = {
-        "new_enquiries_24h": sum(1 for c, _, _ in rows if c["created_at"] >= now - timedelta(hours=24)),
+        "new_enquiries_24h": sum(1 for c, _, _ in rows if c["created_at"] >= now - timedelta(hours=24) and not c.get("imported_at")),
         "hot": len(hot_rows),
         "site_visits": sum(1 for c, _, _ in rows if c["stage"] == "site_visit"),
         "follow_ups_due": len(due_rows),

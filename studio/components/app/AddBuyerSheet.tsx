@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import React, { useState } from 'react'
 import { BottomSheet } from '@/components/app/OutcomeSheets'
 import { Btn, ErrorBox, Field, inputCls } from '@/components/app/ui'
@@ -44,7 +45,7 @@ export function newLeadFrom(f: { name: string; phone: string; source: HandSource
   return { lead }
 }
 
-function Choice<K extends string | number>({ label, options, value, onChange }: {
+export function Choice<K extends string | number>({ label, options, value, onChange }: {
   label: string; options: Array<{ key: K; label: string }>; value: K | null; onChange: (k: K | null) => void
 }) {
   return (
@@ -91,6 +92,9 @@ export function AddBuyerSheet({ onDismiss, onSaved }: { onDismiss: () => void; o
 
   return (
     <BottomSheet title="Add buyer" onDismiss={onDismiss}>
+      <p className="text-sm text-gray-700">
+        Have a list of buyers already? <Link href="/studio/import" className="font-semibold text-[#0f2340] underline">Import them all at once</Link>
+      </p>
       <Field label="Name" htmlFor="ab-name">
         <input id="ab-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
       </Field>

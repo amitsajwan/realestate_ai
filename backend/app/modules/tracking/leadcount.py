@@ -4,7 +4,9 @@ leads in "by source" and 18 new on the lead board).
 A contact is a lead when
   - it has a number or says what home it wants (a comment or hello with nothing more is a conversation: requirement.is_conversation_only),
   - it is not one of us trying the forms ("test" in the name; a lead a person passed to an agent was looked at, so it stays), and
-  - its number is not ours or an agent's (Studio sign-ins, agent pages and office numbers, our WhatsApp line, the owner's mobile).
+  - its number is not ours or an agent's (Studio sign-ins, agent pages and office numbers, our WhatsApp line, the owner's mobile), and
+  - it came in, not from an agent's import of the buyers they already had (tracking.importing: an import of 300 old clients is not
+    300 new leads in any report).
 Reports differ only in whose leads they count (every agent, one agent, the owner's board), never in what a lead is, and a lead's
 channel is where it came from: `channel_of` reads the WhatsApp leads, which carry `source` "whatsapp" and no `channel`.
 """
@@ -24,7 +26,7 @@ TEST = re.compile(r"\btest", re.I)
 
 def is_lead(c: dict, known: Iterable[str] = ()) -> bool:
     """The one definition (module doc). `known`: our and agents' numbers as 12-digit 91... strings (known_numbers)."""
-    return (isinstance(c.get("created_at"), datetime) and not is_conversation_only(c)
+    return (isinstance(c.get("created_at"), datetime) and not c.get("imported_at") and not is_conversation_only(c)
             and (bool(c.get("passed_by")) or not TEST.search(c.get("name") or "")) and wa_digits(c.get("phone")) not in set(known))
 
 

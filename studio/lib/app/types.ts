@@ -588,6 +588,31 @@ export interface NewLead {
   locality?: string
 }
 
+/** One buyer from an imported list (Import buyers). */
+export interface ImportRow {
+  name: string
+  phone: string
+  note?: string
+  locality?: string
+  bhk?: number
+  budget_max_inr?: number
+}
+export type ImportStatus = 'add' | 'exists' | 'repeat' | 'invalid'
+export interface ImportCounts { add: number; exists: number; repeat: number; invalid: number }
+export interface ImportResult {
+  rows: Array<{ line: number; name: string; phone: string; status: ImportStatus; reason?: string; lead_id?: string; lead_name?: string }>
+  counts: ImportCounts
+  saved: boolean
+  added: number
+}
+export interface ImportRequest {
+  rows: ImportRow[]
+  source: HandSource
+  stage: 'new' | 'contacted'
+  consent: boolean
+  save: boolean
+}
+
 export interface LeadDetail extends Lead {
   requirement?: Requirement | null
   ai_summary?: string
@@ -714,6 +739,7 @@ export interface AppApi {
   getPipeline(): Promise<PipelineTotals>
   /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
   addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
+  importLeads(req: ImportRequest): Promise<ImportResult>
   /** Legacy form `updateLead(id, stage, note?)` still works; the patch form also carries follow_up_at and, with won/lost, `outcome`. */
   updateLead(id: string, stageOrPatch: Stage | LeadPatch, note?: string): Promise<LeadDetail>
   getToday(): Promise<BusinessToday>

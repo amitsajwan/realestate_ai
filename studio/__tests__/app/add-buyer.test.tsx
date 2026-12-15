@@ -93,3 +93,8 @@ describe('labels', () => {
     expect(cameFromLine({ source: 'walk_in', first_touch: null, channel: 'studio' })).toContain('Walk-in')
   })
 })
+
+it('points an agent with a whole list to Import buyers', () => {
+  render(<AddBuyerSheet onDismiss={jest.fn()} onSaved={jest.fn()} />)
+  expect(screen.getByRole('link', { name: 'Import them all at once' })).toHaveAttribute('href', '/studio/import')
+})
