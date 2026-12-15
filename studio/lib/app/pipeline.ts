@@ -67,3 +67,41 @@ export function pipelineTotals(leads: Array<Lead | LeadDetail>, now: Date): Pipe
     top_lost_reason: top ? top[0] : null,
   }
 }
+
+/** What the buyer asked about, for a pipeline card: the project page, else the listing they enquired on, else their own words
+ *  (shortened), else how they reached us. The team reads a card without opening the lead (owner, 15 Dec 2026). */
+export function aboutOf(l: Pick<Lead, 'project' | 'message' | 'channel'>, listingTitle?: string): string {
+  if (l.project?.name) return l.project.name
+  if (listingTitle) return listingTitle
+  const said = (l.message ?? '').replace(/^(instagram|facebook|messenger|whatsapp|website chat)( comment| dm| message)?:\s*/i, '')
+    .replace(/^[“"]|[”"]$/g, '').trim()
+  if (said) return `“${said.length > 70 ? `${said.slice(0, 68).trimEnd()}…` : said}”`
+  return l.channel === 'studio' ? 'Added by hand' : ''
+}
+
+/** The area line under it: the area, and the rest of the requirement line without repeating the area. */
+export function wantsLine(l: Pick<Lead, 'area' | 'requirement_line'>): string {
+  const rest = (l.requirement_line ?? '').split(' · ').filter((p) => p && p !== l.area)
+  return [l.area ? `📍 ${l.area}` : '', ...rest].filter(Boolean).join(' · ')
+}
+
+export type HolderFilter = 'all' | 'unassigned' | string
+
+/** The desk's filter: everyone, the buyers nobody was given yet, or one person's. */
+export function byHolder(leads: Lead[], f: HolderFilter): Lead[] {
+  if (f === 'all') return leads
+  if (f === 'unassigned') return leads.filter((l) => !l.holder)
+  return leads.filter((l) => l.holder?.id === f)
+}
+
+/** The people holding buyers, most buyers first: [{id, name, count}]. */
+export function holdersOf(leads: Lead[]): Array<{ id: string; name: string; count: number }> {
+  const m = new Map<string, { id: string; name: string; count: number }>()
+  for (const l of leads) {
+    if (!l.holder) continue
+    const h = m.get(l.holder.id) ?? { ...l.holder, count: 0 }
+    h.count += 1
+    m.set(l.holder.id, h)
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}

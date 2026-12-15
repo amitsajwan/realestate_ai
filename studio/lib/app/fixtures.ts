@@ -548,7 +548,7 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         .filter((l) => !stage || l.stage === stage)
         .map((l) => {
           const { notes, timeline, requirement, follow_up, ...lead } = l
-          return { ...lead, requirement_line: requirementLine(requirement) }
+          return { ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null }
         })
       return leads.sort((a, b) => b.score - a.score)
     },

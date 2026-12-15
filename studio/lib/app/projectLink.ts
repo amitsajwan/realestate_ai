@@ -15,6 +15,8 @@ export interface ProjectLink {
   name: string | null
   url: string
   price?: ProjectPrice | null
+  /** The area the project is in, e.g. "Kharadi". */
+  area?: string | null
 }
 
 function range(low: number, high: number): string {

@@ -52,9 +52,10 @@ async def submit_inquiry(body: InquiryIn, request: Request, user_agent: Optional
 
 
 @inbox_router.get("/leads")
-async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200),
+async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200), passed: bool = False,
                      user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return {"leads": await svc.list_leads(roles.desk_id(user), stage, limit)}
+    """`passed`: also the buyers this desk gave to agents and sales, each with its `holder` (admin and presales only)."""
+    return {"leads": await svc.list_leads(roles.desk_id(user), stage, limit, passed=passed and roles.manages_leads(user))}
 
 
 @inbox_router.post("/leads")
@@ -70,9 +71,9 @@ async def import_leads(body: ImportIn, user: User = Depends(current_active_user)
 
 
 @inbox_router.get("/pipeline")
-async def pipeline_totals(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads)."""
-    return await svc.pipeline(roles.desk_id(user))
+async def pipeline_totals(passed: bool = False, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads); `passed` as there."""
+    return await svc.pipeline(roles.desk_id(user), passed=passed and roles.manages_leads(user))
 
 
 @inbox_router.get("/leads/{lead_id}")

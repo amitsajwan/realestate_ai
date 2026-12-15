@@ -46,8 +46,9 @@ export function PassedNote({ r }: { r: PassResult }) {
  * Owner only: pass this buyer to an agent, from the lead page (leadId) or a chat (threadId; a chat with a lead passes the whole
  * lead). The owner sees the card the agent will get first, and can make the pass a rule for the lead's area or project.
  */
-export function PassBox({ leadId, threadId, onPassed }: { leadId?: string | null; threadId?: string; onPassed?: (r: PassResult) => void }) {
-  const [open, setOpen] = React.useState(false)
+export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { leadId?: string | null; threadId?: string; onPassed?: (r: PassResult) => void
+  startOpen?: boolean }) {
+  const [open, setOpen] = React.useState(startOpen)
   const [agents, setAgents] = React.useState<PassAgent[] | null>(null)
   const [info, setInfo] = React.useState<Handover | null>(null)
   const [pick, setPick] = React.useState('')
