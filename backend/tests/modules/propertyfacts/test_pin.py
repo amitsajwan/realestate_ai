@@ -165,3 +165,16 @@ async def test_kept_places_finds_found_pins_by_number_or_name_and_never_a_not_fo
     assert (await kept_places(db, "p52100055555"))[0] == {"regno": "P52100055555", "place_id": "ChIJa", "place": "Ganga Avanta",
                                                           "address": "Kharadi", "project": "GANGA AVANTA A2"}
     assert await kept_places(db, "") == [] and await kept_places(db, "a(b") == []
+
+
+
+@pytest.mark.asyncio
+async def test_place_of_gives_the_pages_own_pin_before_a_towers():
+    from app.modules.propertyfacts.pin import place_of
+    db = FakeDb()
+    col = db.get_collection("project_pins")
+    await col.insert_one({"_id": "P1", "place_id": None, "checked": "not found"})
+    await col.insert_one({"_id": "P2", "place_id": "ChIJtwo", "name": "Two"})
+    await col.insert_one({"_id": "P3", "place_id": "ChIJthree", "name": "Three"})
+    assert (await place_of(db, ["P1", "P3", "P2"]))["place_id"] == "ChIJthree"
+    assert await place_of(db, ["P1"]) is None and await place_of(db, []) is None

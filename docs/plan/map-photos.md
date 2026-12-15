@@ -5,7 +5,7 @@ Studio > Site > Google photos (`studio/components/app/admin/MapPhotosReview.tsx`
 
 ## What it does
 
-A project page whose project the owner turned on shows a box "Photos from Google Maps" under our own pictures, with a button.
+A project page whose project has a found Google Maps pin shows a box "Photos from Google Maps" under our own pictures, with a button.
 Only a tap asks Google: 3 photos a tap, "More photos" for the next 3. Each photo names its authors (linked), links to the photo
 on Google Maps and says "Google Maps"; the box is dashed and apart from our own photos, as Google's terms want.
 
@@ -36,8 +36,15 @@ on Google Maps and says "Google Maps"; the box is dashed and apart from our own 
 Owner upkeep: set a daily request quota on the Places API in the Google Cloud console (APIs & Services > Places API (New) >
 Quotas) as the last net under the code's caps.
 
-## Turning a project on
+## Which projects show them
 
-Studio > Site > Google photos: find the project (name or MahaRERA number; only projects with a found pin in `project_pins`),
-"Look at the photos", then "Show on the page". A place Google types as a real estate agency or corporate office is refused
-(its photos are of the sales office). Everything is off until the owner turns it on.
+On by itself (owner 2026-12-15, "switch on where we have a correct pin"): every project with a pin propertyfacts found under its
+strict name, pincode and distance rules (`project_pins` with a place id; a tower page uses its own pin, else its towers'). No pin,
+no box.
+
+- The first tap on a project asks Google once what the place is (`types`, one Place Details Essentials call). A real estate
+  agency or corporate office turns itself off (`map_photo_switches`, `by: "auto"`, with the reason); anything else stays on. A
+  pin that later moves to another place is checked again.
+- The owner's own decision always wins: Studio > Site > Google photos, find the project (name or MahaRERA number), "Look at
+  the photos", then "Turn off" (or "Show anyway" for a place Google called an office). It then stays as the owner said.
+- More projects on does not raise the bill past the caps: the site-wide 230 photos a day holds whatever the number of pages.

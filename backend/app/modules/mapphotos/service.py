@@ -12,8 +12,11 @@ the button, robots are refused, and four caps hold the bill: BATCH photos a tap,
 IP_PHOTOS an hour from one address, and DAY_PHOTOS a day for the whole site (kept in `map_photo_days`, so a restart does not
 reset it). The Google Cloud console's own daily quota is the last net under all of them.
 
-The owner turns a project on in Studio after looking at its photos (`preview`); every project is off until then. A place Google
-types as a sales or corporate office is refused: its photos are of the office, not the building."""
+Which projects show them (owner 2026-12-15: "switch on where we have a correct pin"): every project with a pin propertyfacts found
+under its strict rules (`project_pins`, through the `place_of` callback wiring.py passes in), unless the owner turned it off in
+Studio. The first tap on a project asks Google once what the place is (`types`) and keeps the answer as an automatic switch
+(`by: "auto"`): a place typed as a sales or corporate office is turned off, since its photos are of the office, not the
+building. A pin that moves to another place is asked again. The owner's own on or off always wins."""
 import logging
 import re
 import time
@@ -51,6 +54,13 @@ REGNO = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
 
 # find_places(db, q, limit) -> [{regno, place_id, place, address, project}]: the project pins propertyfacts keeps (wiring.py)
 FindPlaces = Callable[[Any, str, int], Awaitable[List[dict]]]
+# place_of(db, regnos) -> the first found pin among a page's registrations, as one find_places item, or None
+PlaceOf = Callable[[Any, Sequence[str]], Awaitable[Optional[dict]]]
+AUTO = "auto"
+
+
+async def _no_place(db, regnos: Sequence[str]) -> Optional[dict]:
+    return None
 
 
 class MapPhotoError(Exception):
@@ -103,7 +113,8 @@ class MapPhotos:
 
     def __init__(self, db, key: Optional[str], now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  sessions: Counter = SESSIONS, addresses: Counter = ADDRESSES, timeout: float = 8.0,
-                 transport: Optional[httpx.AsyncBaseTransport] = None):
+                 transport: Optional[httpx.AsyncBaseTransport] = None, place_of: PlaceOf = _no_place):
+        self.db, self.place_of = db, place_of
         self.switches = db.get_collection(SWITCHES)
         self.days = db.get_collection(DAYS)
         self.key, self.now, self.timeout, self.transport = (key or "").strip(), now, timeout, transport
@@ -167,19 +178,46 @@ class MapPhotos:
         return out, len(listed)
 
     # ---- the page -----------------------------------------------------------------------------------------------------------
-    async def switch_for(self, regnos: Sequence[str]) -> Optional[dict]:
+    async def _office(self, place_id: str) -> Optional[List[str]]:
+        """The office types Google gives the place ([] when none), or None when Google did not answer."""
+        got = await self._get(DETAILS.format(id=place_id), TYPE_FIELDS)
+        return None if got is None else sorted(OFFICE_TYPES & set(got.get("types") or []))
+
+    async def decide(self, regnos: Sequence[str], ask: bool) -> Optional[dict]:
+        """The place a page's photos come from ({place_id, place}), or None when it shows none. The owner's switch wins; else the
+        found pin, with its automatic office check. `ask`: may call Google for that check (a tap); without it (the page asking
+        whether to offer the button) a pin not checked yet counts as on, and the tap checks it."""
         ids = [r for r in regnos if isinstance(r, str) and REGNO.match(r)][:20]
         if not ids or not self.key:
             return None
-        return await self.switches.find_one({"_id": {"$in": ids}, "on": True})
+        sws = await self.switches.find({"_id": {"$in": ids}}).to_list(len(ids))
+        owner = [d for d in sws if d.get("by") != AUTO]
+        if owner:
+            on = [d for d in owner if d.get("on") and d.get("place_id")]
+            return on[0] if on and not any(not d.get("on") for d in owner) else None
+        pin = await self.place_of(self.db, ids)
+        if not pin or not pin.get("place_id"):
+            return None
+        auto = next((d for d in sws if d["_id"] == pin["regno"] and d.get("place_id") == pin["place_id"]), None)
+        if auto is not None:
+            return auto if auto.get("on") else None
+        if not ask:
+            return pin
+        office = await self._office(pin["place_id"])
+        if office is None:
+            return None                       # asked again on the next tap
+        doc = {"on": not office, "by": AUTO, "place_id": pin["place_id"], "place": pin.get("place") or "",
+               "address": pin.get("address") or "", "project": pin.get("project") or "", "at": self.now(),
+               "why": f"Google lists the place as a {office[0].replace('_', ' ')}" if office else ""}
+        await self.switches.update_one({"_id": pin["regno"]}, {"$set": doc}, upsert=True)
+        return doc if doc["on"] else None
 
     async def shown(self, regnos: Sequence[str], user_agent: Optional[str]) -> dict:
-        """Whether the page offers the button: the project is on, the visitor is not a robot, and today's photos are not spent.
-        No call to Google."""
+        """Whether the page offers the button: the project shows photos, the visitor is not a robot, and today's photos are not
+        spent. No call to Google."""
         if is_robot(user_agent):
             return {"on": False}
-        sw = await self.switch_for(regnos)
-        return {"on": bool(sw) and await self.today() < DAY_PHOTOS}
+        return {"on": bool(await self.decide(regnos, ask=False)) and await self.today() < DAY_PHOTOS}
 
     async def photos(self, regnos: Sequence[str], session: str, ip: str, user_agent: Optional[str], start: int = 0) -> dict:
         """The next photos for a visitor's tap: BATCH at most, inside the session, address and day caps. `left` is what the
@@ -187,12 +225,12 @@ class MapPhotos:
         none = {"photos": [], "next": None, "left": 0}
         if is_robot(user_agent) or not SESSION_ID.match(session or ""):
             return none
-        sw = await self.switch_for(regnos)
-        if not sw:
-            return none
         left = SESSION_PHOTOS - self.sessions.used(session)
         n = min(BATCH, left, IP_PHOTOS - self.addresses.used(ip or "?"), DAY_PHOTOS - await self.today())
         if n <= 0 or start < 0 or start > 20:
+            return {**none, "left": max(left, 0)}
+        sw = await self.decide(regnos, ask=True)
+        if not sw:
             return {**none, "left": max(left, 0)}
         got, total = await self._fetch(sw["place_id"], start, n)
         self.sessions.add(session, len(got))
@@ -211,13 +249,17 @@ class MapPhotos:
         got, _ = await self._fetch(place_id, 0, min(n, DAY_PHOTOS - await self.today()))
         return got
 
-    async def set(self, regno: str, on: bool, place: Optional[dict], by: str) -> dict:
-        """Turn a project's Google photos on or off. On needs its kept pin, and a place Google does not type as an office."""
+    async def set(self, regno: str, on: bool, place: Optional[dict], by: str, force: bool = False) -> dict:
+        """The owner turns a project's Google photos on or off; it then stays as they said. On needs its kept pin, and a place
+        Google does not type as an office unless `force` (the owner looked at the photos and wants them anyway)."""
         if not REGNO.match(regno or ""):
             raise MapPhotoError("Not a registration number")
         now = self.now()
         if not on:
-            await self.switches.update_one({"_id": regno}, {"$set": {"on": False, "at": now, "by": by}})
+            await self.switches.update_one({"_id": regno}, {"$set": {"on": False, "at": now, "by": by, "why": "",
+                                                                     **({k: place.get(k) or "" for k in ("place", "address", "project")} if place else {}),
+                                                                     **({"place_id": place["place_id"]} if place and place.get("place_id") else {})}},
+                                           upsert=True)
             return await self.switches.find_one({"_id": regno}) or {"_id": regno, "on": False}
         if not place or not place.get("place_id"):
             raise MapPhotoError("This project has no Google Maps pin to show photos from", 404)
@@ -227,22 +269,27 @@ class MapPhotos:
         if got is None:
             raise MapPhotoError("Google Maps did not answer; try again", 502)
         office = sorted(OFFICE_TYPES & set(got.get("types") or []))
-        if office:
+        if office and not force:
             raise MapPhotoError(f"Google lists this place as a {office[0].replace('_', ' ')}: its photos would be of the office, "
                                 "not the building", 409)
         doc = {"on": True, "place_id": place["place_id"], "place": place.get("place") or "", "address": place.get("address") or "",
-               "project": place.get("project") or "", "at": now, "by": by}
+               "project": place.get("project") or "", "at": now, "by": by, "why": ""}
         await self.switches.update_one({"_id": regno}, {"$set": doc}, upsert=True)
         return {"_id": regno, **doc}
 
-    async def turned_on(self) -> List[dict]:
-        return await self.switches.find({"on": True}).sort("at", -1).to_list(500)
+    async def decided(self) -> List[dict]:
+        """Every switch kept: the owner's, and the automatic ones the first taps made, the latest first."""
+        return await self.switches.find({}).sort("at", -1).to_list(500)
+
+    async def status_of(self, regnos: Sequence[str]) -> Dict[str, dict]:
+        return {d["_id"]: d for d in await self.switches.find({"_id": {"$in": list(regnos)}}).to_list(len(regnos) or 1)}
 
 
 def view(doc: dict) -> dict:
     """A switch as Studio shows it."""
     at = doc.get("at")
-    return {"regno": doc["_id"], "on": bool(doc.get("on")), "place": doc.get("place") or "", "address": doc.get("address") or "",
+    return {"regno": doc["_id"], "on": bool(doc.get("on")), "auto": doc.get("by", AUTO) == AUTO, "why": doc.get("why") or "",
+            "place": doc.get("place") or "", "address": doc.get("address") or "",
             "project": doc.get("project") or "", "place_id": doc.get("place_id") or None,
             "maps_url": f"https://www.google.com/maps/place/?q=place_id:{doc['place_id']}" if doc.get("place_id") else None,
             "at": at.isoformat() if isinstance(at, datetime) else None}

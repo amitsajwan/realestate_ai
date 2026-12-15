@@ -1,23 +1,27 @@
-/** Typed client and fixtures for Studio > Site > Google photos (backend /map-photos, app/modules/mapphotos): the owner turns a
- *  project's "Photos from Google Maps" on after looking at them. Nothing of a photo is kept; only the place id. */
+/** Typed client and fixtures for Studio > Site > Google photos (backend /map-photos, app/modules/mapphotos). Every project with
+ *  a found Google Maps pin shows "Photos from Google Maps" by itself (owner 2026-12-15); the owner turns one off here, or shows a
+ *  place Google calls an office anyway. Nothing of a photo is kept; only the place id. */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
 import { getToken } from './session'
 
-/** A project with a Google Maps pin: turned on, or found by a search. */
+/** A project with a Google Maps pin: decided already, or found by a search. `auto`: nobody decided by hand (on by itself, or
+ *  off because Google calls the place an office, said in `why`). */
 export interface MapPhotoPlace {
   regno: string
   place: string
   address: string
   project: string
   place_id: string | null
-  on?: boolean
+  on: boolean
+  auto: boolean
+  why: string
   maps_url?: string | null
 }
 
 export interface MapPhotoList {
-  on: MapPhotoPlace[]
+  decided: MapPhotoPlace[]
   found: MapPhotoPlace[]
   today: number
   day_cap: number
@@ -36,7 +40,7 @@ export interface MapPhoto {
 export interface MapPhotosApi {
   list(q: string): Promise<MapPhotoList>
   preview(regno: string): Promise<MapPhoto[]>
-  set(regno: string, on: boolean): Promise<MapPhotoPlace>
+  set(regno: string, on: boolean, force?: boolean): Promise<MapPhotoPlace>
 }
 
 export function createMapPhotosApi(opts: { getToken: () => string | null; baseUrl?: string; fetchImpl?: typeof fetch }): MapPhotosApi {
@@ -72,26 +76,27 @@ export function createMapPhotosApi(opts: { getToken: () => string | null; baseUr
   return {
     list: (q) => request<MapPhotoList>(`?q=${encodeURIComponent(q)}`),
     preview: async (regno) => (await request<{ photos: MapPhoto[] }>(`${one(regno)}/preview`)).photos ?? [],
-    set: (regno, on) => request<MapPhotoPlace>(one(regno), { method: 'PUT', json: { on } }),
+    set: (regno, on, force = false) => request<MapPhotoPlace>(one(regno), { method: 'PUT', json: { on, force } }),
   }
 }
 
 function createFixtureMapPhotosApi(): MapPhotosApi {
   const places: MapPhotoPlace[] = [
-    { regno: 'P52100055555', place: 'Ganga Avanta', address: 'Kharadi, Pune 411014', project: 'GANGA AVANTA A2', place_id: 'ChIJfixture' },
+    { regno: 'P52100055555', place: 'Ganga Avanta', address: 'Kharadi, Pune 411014', project: 'GANGA AVANTA A2', place_id: 'ChIJfixture',
+      on: true, auto: true, why: '' },
   ]
-  const on = new Set<string>()
+  const decided = new Map<string, boolean>()
+  const now = (p: MapPhotoPlace): MapPhotoPlace => (decided.has(p.regno) ? { ...p, on: decided.get(p.regno)!, auto: false } : p)
   return {
     list: async (q) => ({
-      on: places.filter((p) => on.has(p.regno)).map((p) => ({ ...p, on: true })),
-      found: q ? places.filter((p) => !on.has(p.regno) && (p.project + p.place).toLowerCase().includes(q.toLowerCase())) : [],
+      decided: places.filter((p) => decided.has(p.regno)).map(now),
+      found: q ? places.filter((p) => (p.project + p.place).toLowerCase().includes(q.toLowerCase())).map(now) : [],
       today: 0, day_cap: 230, session_cap: 10,
     }),
     preview: async () => [],
     set: async (regno, v) => {
-      if (v) on.add(regno)
-      else on.delete(regno)
-      return { ...(places.find((p) => p.regno === regno) ?? places[0]), on: v }
+      decided.set(regno, v)
+      return now(places.find((p) => p.regno === regno) ?? places[0])
     },
   }
 }

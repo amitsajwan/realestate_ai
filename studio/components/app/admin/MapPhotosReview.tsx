@@ -5,9 +5,10 @@ import { errorMessage } from '@/lib/app/client'
 import { useAsync } from '@/lib/app/useAsync'
 import { Btn, ErrorBox, inputCls, Spinner } from '../ui'
 
-/** Studio > Site > Google photos (backend mapphotos): a project's page offers "Photos from Google Maps" only once the owner
- *  turns it on here. Look at the photos first: Google's are visitors' uploads, often blurred or of the sales office. Each visitor
- *  sees at most `session_cap` photos, the site at most `day_cap` a day (the free allowance), and robots none. */
+/** Studio > Site > Google photos (backend mapphotos): every project with a found Google Maps pin offers "Photos from Google
+ *  Maps" by itself (owner 2026-12-15), except a place Google calls a sales office. Here the owner looks at a project's photos and
+ *  turns it off (Google's are visitors' uploads, often blurred), or shows an "office" anyway. Each visitor sees at most
+ *  `session_cap` photos, the site at most `day_cap` a day (the free allowance), and robots none. */
 export function MapPhotosReview() {
   const [q, setQ] = useState('')
   const [asked, setAsked] = useState('')
@@ -29,15 +30,18 @@ export function MapPhotosReview() {
     }
   }
   const look = (regno: string) => run(regno, async () => setShown({ regno, photos: await mapPhotosApi.preview(regno) }))
-  const turn = (regno: string, on: boolean) => run(regno, async () => {
-    await mapPhotosApi.set(regno, on)
+  const turn = (regno: string, on: boolean, force = false) => run(regno, async () => {
+    await mapPhotosApi.set(regno, on, force)
     reload()
   })
+  const state = (p: MapPhotoPlace) => p.on ? (p.auto ? 'On by itself' : 'On (you turned it on)')
+    : p.why ? `Off by itself: ${p.why}` : 'Off (you turned it off)'
 
   const row = (p: MapPhotoPlace) => (
     <li key={p.regno} className="rounded-xl border border-gray-200 bg-white p-3" data-testid="map-photo-place">
       <p className="font-semibold text-gray-900">{p.project || p.place}</p>
       <p className="text-xs text-gray-500">{p.regno} · Google&apos;s place: {p.place}{p.address ? `, ${p.address}` : ''}</p>
+      <p className={`mt-1 text-sm font-semibold ${p.on ? 'text-green-800' : 'text-gray-600'}`} data-testid="map-photo-state">{state(p)}</p>
       {p.place_id && (
         <a href={p.maps_url ?? `https://www.google.com/maps/place/?q=place_id:${p.place_id}`} target="_blank" rel="noopener noreferrer"
           className="inline-flex min-h-[44px] items-center text-sm font-semibold text-blue-700 underline underline-offset-2">See it on Google Maps</a>
@@ -46,7 +50,7 @@ export function MapPhotosReview() {
         <Btn variant="secondary" onClick={() => look(p.regno)} disabled={busy === p.regno} data-testid="map-photo-look">Look at the photos</Btn>
         {p.on
           ? <Btn variant="secondary" onClick={() => turn(p.regno, false)} disabled={busy === p.regno} data-testid="map-photo-off">Turn off</Btn>
-          : <Btn onClick={() => turn(p.regno, true)} disabled={busy === p.regno} data-testid="map-photo-on">Show on the page</Btn>}
+          : <Btn onClick={() => turn(p.regno, true, !!p.why)} disabled={busy === p.regno} data-testid="map-photo-on">{p.why ? 'Show anyway' : 'Show on the page'}</Btn>}
       </div>
       {shown?.regno === p.regno && (
         shown.photos.length ? (
@@ -68,7 +72,8 @@ export function MapPhotosReview() {
     <div className="space-y-3" data-testid="map-photos">
       <p className="text-sm text-gray-600">
         Photos visitors uploaded to Google Maps, shown on a project&apos;s page below our own, with Google&apos;s credits, only when a
-        visitor taps for them. Look at them before turning a project on: they are often blurred, or of the sales office.
+        visitor taps for them. Every project with a found pin shows them by itself, except a place Google calls a sales office.
+        Find a project to look at its photos, and turn it off if they are poor.
       </p>
       {list && (
         <p className="text-xs text-gray-500" data-testid="map-photos-today">
@@ -91,9 +96,10 @@ export function MapPhotosReview() {
             </section>
           )}
           <section>
-            <h2 className="text-sm font-bold text-[#102340]">On the site</h2>
-            {list?.on.length ? <ul className="mt-2 space-y-2">{list.on.map(row)}</ul>
-              : <p className="mt-2 text-sm text-gray-600">No project shows Google photos yet.</p>}
+            <h2 className="text-sm font-bold text-[#102340]">Decided so far</h2>
+            <p className="text-xs text-gray-500">Your own on or off, and the office checks visitors&apos; first taps made.</p>
+            {list?.decided.length ? <ul className="mt-2 space-y-2">{list.decided.map(row)}</ul>
+              : <p className="mt-2 text-sm text-gray-600">Nothing decided yet: every project with a pin shows its photos.</p>}
           </section>
         </>
       )}

@@ -327,3 +327,16 @@ async def kept_places(db, q: str, limit: int = 30) -> List[dict]:
     docs = await db.get_collection(COLLECTION).find(flt).limit(limit).to_list(limit)
     return [{"regno": d["_id"], "place_id": d["place_id"], "place": d.get("name") or "", "address": d.get("address") or "",
              "project": d.get("project") or ""} for d in docs if d.get("place_id")]
+
+
+async def place_of(db, regnos: Sequence[str]) -> Optional[dict]:
+    """The found pin of a project page, among its registrations in their order (the page's own first, then its towers'), as one
+    `kept_places` item; None when none has one. For the Google photos on the page (mapphotos, through wiring.py)."""
+    ids = [r for r in regnos if isinstance(r, str) and r]
+    if not ids:
+        return None
+    found = await db.get_collection(COLLECTION).find({"_id": {"$in": ids}, "place_id": {"$ne": None}}).to_list(len(ids))
+    docs = {d["_id"]: d for d in found}
+    d = next((docs[r] for r in ids if r in docs and docs[r].get("place_id")), None)
+    return None if d is None else {"regno": d["_id"], "place_id": d["place_id"], "place": d.get("name") or "",
+                                   "address": d.get("address") or "", "project": d.get("project") or ""}

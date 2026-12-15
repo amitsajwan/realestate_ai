@@ -1,5 +1,6 @@
 """Google Maps photos on project pages (mapphotos): read from Google only on a person's tap, never kept, credited, and capped per
-tap, per visit (10), per address and per day; robots and offices get none."""
+tap, per visit (10), per address and per day; robots and offices get none. Every project with a found pin shows them unless the
+owner turned it off (owner 2026-12-15)."""
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -41,9 +42,17 @@ def google(photos=8, types=("premise",), asked=None):
     return httpx.MockTransport(handler)
 
 
-def svc(db=None, transport=None, key="KEY", sessions=None, addresses=None) -> MapPhotos:
+def pins(*found):
+    """A stand-in for propertyfacts' kept pins: place_of(db, regnos) gives the first registration that has one."""
+    async def place_of(db, regnos):
+        return next(({**PLACE, **f} for r in regnos for f in found if f["regno"] == r), None)
+    return place_of
+
+
+def svc(db=None, transport=None, key="KEY", sessions=None, addresses=None, place_of=None) -> MapPhotos:
     return MapPhotos(db or FakeDb(), key, now=lambda: NOW, sessions=sessions or Counter(3600.0),
-                     addresses=addresses or Counter(3600.0), transport=transport or google())
+                     addresses=addresses or Counter(3600.0), transport=transport or google(),
+                     **({"place_of": place_of} if place_of else {}))
 
 
 async def turned_on(s: MapPhotos, regno=PLACE["regno"]) -> None:
@@ -102,15 +111,60 @@ async def test_robots_get_no_photos_and_google_is_not_asked():
 
 
 @pytest.mark.asyncio
-async def test_a_project_the_owner_has_not_turned_on_shows_nothing():
+async def test_a_project_without_a_found_pin_shows_nothing():
     asked = []
-    s = svc(transport=google(asked=asked))
+    s = svc(transport=google(asked=asked), place_of=pins())
     assert (await s.shown([PLACE["regno"]], CHROME)) == {"on": False}
     assert (await s.photos([PLACE["regno"]], SESSION, "1.2.3.4", CHROME))["photos"] == []
-    await turned_on(s)
-    await s.set(PLACE["regno"], False, None, "owner")
-    assert (await s.shown([PLACE["regno"]], CHROME)) == {"on": False}
-    assert [r for r in asked if r.url.path.endswith("/media")] == []
+    assert asked == []
+
+
+@pytest.mark.asyncio
+async def test_a_project_with_a_found_pin_shows_photos_by_itself_after_one_office_check():
+    asked, db = [], FakeDb()
+    s = svc(db, transport=google(asked=asked), place_of=pins({"regno": "P52100055555"}))
+    # the page asks whether to offer the button: on, and Google is not asked
+    assert (await s.shown(["P52100099999", "P52100055555"], CHROME)) == {"on": True}
+    assert asked == []
+    got = await s.photos(["P52100099999", "P52100055555"], SESSION, "1.2.3.4", CHROME)
+    assert len(got["photos"]) == 3
+    assert [r.headers.get("X-Goog-FieldMask") for r in asked if not r.url.path.endswith("/media")] == ["types", "photos"]
+    kept = await db.get_collection(ms.SWITCHES).find_one({"_id": "P52100055555"})
+    assert (kept["on"], kept["by"], kept["place_id"]) == (True, "auto", "ChIJplace")
+    # the next tap does not ask what the place is again
+    asked.clear()
+    await s.photos(["P52100055555"], SESSION, "1.2.3.4", CHROME, 3)
+    assert "types" not in [r.headers.get("X-Goog-FieldMask") for r in asked]
+
+
+@pytest.mark.asyncio
+async def test_a_pin_on_a_sales_office_turns_itself_off_on_the_first_tap():
+    db = FakeDb()
+    s = svc(db, transport=google(types=("real_estate_agency",)), place_of=pins({"regno": "P52100055555"}))
+    assert (await s.shown(["P52100055555"], CHROME)) == {"on": True}
+    assert (await s.photos(["P52100055555"], SESSION, "1.2.3.4", CHROME))["photos"] == []
+    assert (await s.shown(["P52100055555"], CHROME)) == {"on": False}
+    kept = await db.get_collection(ms.SWITCHES).find_one({"_id": "P52100055555"})
+    assert kept["on"] is False and kept["why"] == "Google lists the place as a real estate agency"
+
+
+@pytest.mark.asyncio
+async def test_a_pin_moved_to_another_place_is_checked_again():
+    db = FakeDb()
+    office = svc(db, transport=google(types=("corporate_office",)), place_of=pins({"regno": "P52100055555"}))
+    await office.photos(["P52100055555"], SESSION, "1.2.3.4", CHROME)
+    moved = svc(db, place_of=pins({"regno": "P52100055555", "place_id": "ChIJsite"}))
+    assert len((await moved.photos(["P52100055555"], "visit-other123", "5.6.7.8", CHROME))["photos"]) == 3
+
+
+@pytest.mark.asyncio
+async def test_the_owners_off_wins_over_a_found_pin():
+    asked = []
+    s = svc(transport=google(asked=asked), place_of=pins({"regno": "P52100055555"}))
+    await s.set("P52100055555", False, PLACE, "owner")
+    assert (await s.shown(["P52100055555"], CHROME)) == {"on": False}
+    assert (await s.photos(["P52100055555"], SESSION, "1.2.3.4", CHROME))["photos"] == []
+    assert asked == []
 
 
 @pytest.mark.asyncio
@@ -153,6 +207,9 @@ async def test_a_sales_office_cannot_be_turned_on():
         await turned_on(s)
     assert e.value.status_code == 409 and "real estate agency" in str(e.value)
     assert (await s.shown([PLACE["regno"]], CHROME)) == {"on": False}
+    # the owner looked and wants them anyway
+    await s.set(PLACE["regno"], True, PLACE, "owner", force=True)
+    assert (await s.shown([PLACE["regno"]], CHROME)) == {"on": True}
 
 
 @pytest.mark.asyncio
@@ -178,15 +235,18 @@ def _client(user, monkeypatch, db):
     return TestClient(app)
 
 
-def test_only_the_owner_turns_a_project_on_and_the_page_then_offers_the_button(monkeypatch):
+def test_only_the_owner_switches_a_project_and_a_found_pin_lists_as_on_by_itself(monkeypatch):
     db = FakeDb()
     agent = _client(SimpleNamespace(id="agent1", is_superuser=False), monkeypatch, db)
     assert agent.put(f"/map-photos/{PLACE['regno']}", json={"on": True}).status_code == 403
     owner = _client(SimpleNamespace(id="OWNER", is_superuser=True), monkeypatch, db)
-    assert owner.get("/map-photos?q=ganga").json()["found"][0]["regno"] == PLACE["regno"]
+    found = owner.get("/map-photos?q=ganga").json()["found"][0]
+    assert (found["regno"], found["on"], found["auto"]) == (PLACE["regno"], True, True)
+    assert owner.put(f"/map-photos/{PLACE['regno']}", json={"on": False}).json() | {"at": None} == {
+        **owner.get("/map-photos?q=ganga").json()["found"][0], "at": None}
     assert owner.put(f"/map-photos/{PLACE['regno']}", json={"on": True}).json()["on"] is True
     listed = owner.get("/map-photos?q=ganga").json()
-    assert [d["regno"] for d in listed["on"]] == [PLACE["regno"]] and listed["found"] == []
+    assert [(d["regno"], d["on"], d["auto"]) for d in listed["decided"]] == [(PLACE["regno"], True, False)]
     shown = owner.get(f"/public/map-photos/shown?regno={PLACE['regno']}", headers={"user-agent": CHROME})
     assert shown.json() == {"on": True} and shown.headers["cache-control"] == "no-store"
     got = owner.get(f"/public/map-photos?regno={PLACE['regno']}&session={SESSION}", headers={"user-agent": CHROME})
