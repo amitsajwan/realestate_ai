@@ -1,0 +1,83 @@
+"""Two leads that are the same person, made one (docs/plan/studio-crm.md step 3): a buyer who enquired from the website and later
+called from another number, or one an agent added by hand who had already written on WhatsApp.
+
+The lead the agent keeps takes the other's history: its notes, calls and stage changes in time order, its website visits (events),
+its chats (wiring relinks the conversations, which other modules own), what it said it wants, its second number, and the earlier
+of the two "came in" dates. The other lead is removed. A pointer is left in `lead_merges` (_id = the removed lead's id) so a link
+or an alert that still names it opens the kept one (TrackingService.lead_detail).
+"""
+from datetime import datetime
+from typing import Optional
+
+from . import requirement as reqmod
+
+LISTS = ("notes", "calls", "stage_changes")        # a person's record on the lead, kept in time order
+SETS = ("anon_ids", "asked_projects", "interest_codes")   # ids the lead is found by
+COPY_WHEN_MISSING = ("first_touch", "utm", "whatsapp", "dm", "consent", "visit_request", "callback_time", "project_slug",
+                     "follow_up_due_at", "deal_value_inr", "message")
+OPEN_ORDER = ("new", "contacted", "site_visit", "negotiating")
+MERGES = "lead_merges"
+
+
+def _ts(x: dict) -> datetime:
+    t = x.get("ts")
+    return t if isinstance(t, datetime) else datetime.min
+
+
+def _earlier(a: Optional[datetime], b: Optional[datetime]) -> Optional[datetime]:
+    if isinstance(a, datetime) and isinstance(b, datetime):
+        return min(a, b)
+    return a if isinstance(a, datetime) else b
+
+
+def stage_of(keep: dict, other: dict) -> str:
+    """The kept lead's stage, unless both are open and the other is further on (a buyer at site visit on one number is not new on
+    the other)."""
+    k, o = keep.get("stage") or "new", other.get("stage") or "new"
+    if k in OPEN_ORDER and o in OPEN_ORDER and OPEN_ORDER.index(o) > OPEN_ORDER.index(k):
+        return o
+    return k
+
+
+def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
+    """The fields to $set on the kept lead."""
+    out: dict = {}
+    for k in LISTS:
+        rows = list(keep.get(k) or []) + list(other.get(k) or [])
+        if rows:
+            out[k] = sorted(rows, key=_ts)
+    for k in SETS:
+        vals = list(dict.fromkeys(list(keep.get(k) or []) + list(other.get(k) or [])))
+        if vals:
+            out[k] = vals
+    for k in COPY_WHEN_MISSING:
+        if keep.get(k) in (None, "", {}, []) and other.get(k) not in (None, "", {}, []):
+            out[k] = other[k]
+    if isinstance(keep.get("follow_up_due_at"), datetime) and isinstance(other.get("follow_up_due_at"), datetime):
+        out["follow_up_due_at"] = min(keep["follow_up_due_at"], other["follow_up_due_at"])
+    phones = [p for p in [*(keep.get("other_phones") or []), other.get("phone"), *(other.get("other_phones") or [])]
+              if p and p != keep.get("phone")]
+    if phones:
+        out["other_phones"] = list(dict.fromkeys(phones))[:5]
+    if not (keep.get("name") or "").strip() and other.get("name"):
+        out["name"] = other["name"]
+    if other.get("requirement"):
+        req = other["requirement"]
+        fields = {k: req.get(k) for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing") if req.get(k) is not None}
+        if req.get("localities"):
+            fields["localities"] = req["localities"]
+        sources = dict(req.get("field_sources") or {})
+        if fields:
+            out["requirement"] = reqmod.merge(keep.get("requirement"), fields, sources)
+    out["score_base"] = max(keep.get("score_base") or 0, other.get("score_base") or 0)
+    came = _earlier(keep.get("created_at"), other.get("created_at"))
+    if came:
+        out["created_at"] = came
+    out["stage"] = stage_of(keep, other)
+    out["last_activity_at"] = now
+    who = other.get("name") or "another lead"
+    out.setdefault("notes", list(keep.get("notes") or []))
+    out["notes"] = out["notes"] + [{"text": f"Merged with {who} ({other.get('phone') or 'no number'}): same buyer.", "ts": now,
+                                    "stage": out["stage"], "by": by}]
+    out["merged_from"] = list(keep.get("merged_from") or []) + [other["_id"], *(other.get("merged_from") or [])]
+    return out

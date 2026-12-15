@@ -626,6 +626,42 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       }
       return { rows, counts, saved: r.save, added }
     },
+    async editLead(id, e) {
+      const st = load()
+      const l = st.leads.find((x) => x.id === id)
+      if (!l) throw fixtureError(404, 'Lead not found')
+      const norm = (p: string) => `+91${p.replace(/\D/g, '').slice(-10)}`
+      if (e.phone !== undefined && norm(e.phone) !== l.phone) {
+        const same = st.leads.find((x) => x.id !== id && x.phone === norm(e.phone!))
+        if (same) return { saved: false, same_number: { id: same.id, name: same.name } }
+        l.other_phones = [l.phone, ...(l.other_phones ?? [])].slice(0, 5)
+        l.phone = norm(e.phone)
+      }
+      if (e.name !== undefined) l.name = e.name.trim()
+      if (e.other_phones !== undefined) l.other_phones = e.other_phones.map(norm).filter((p) => p !== l.phone)
+      const keys = ['bhk', 'budget_min_inr', 'budget_max_inr', 'timeline', 'localities'] as const
+      if (keys.some((k) => k in e)) {
+        const r = l.requirement ?? req({ bhk: null, budget_min_inr: null, budget_max_inr: null, timeline: null, financing: null, localities: [] })
+        l.requirement = { ...r, ...Object.fromEntries(keys.filter((k) => k in e).map((k) => [k, k === 'localities' ? (e[k] ?? []) : (e[k] ?? null)])), source: 'stated' }
+      }
+      save()
+      return { saved: true, same_number: null }
+    },
+    async mergeLeads(keepId, otherId) {
+      const st = load()
+      const keep = st.leads.find((x) => x.id === keepId)
+      const other = st.leads.find((x) => x.id === otherId)
+      if (!keep || !other) throw fixtureError(404, 'Lead not found')
+      if (keepId === otherId) throw fixtureError(422, 'Pick a different lead to merge')
+      const now = new Date().toISOString()
+      keep.notes = [...keep.notes, ...other.notes].sort((a, b) => a.ts.localeCompare(b.ts))
+        .concat([{ text: `Merged with ${other.name} (${other.phone}): same buyer.`, ts: now, stage: keep.stage }])
+      keep.other_phones = Array.from(new Set([...(keep.other_phones ?? []), other.phone])).filter((p) => p !== keep.phone)
+      if (other.created_at < keep.created_at) keep.created_at = other.created_at
+      st.leads = st.leads.filter((x) => x.id !== otherId)
+      save()
+      return { id: keepId, merged: otherId }
+    },
     async updateLead(id, stageOrPatch, note) {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')

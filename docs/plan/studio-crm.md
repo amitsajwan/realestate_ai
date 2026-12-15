@@ -37,8 +37,16 @@ order in which it grows into the one place an agent or the house keeps **every**
    `imported_at`: they start no first-call clock (`inbox/clock.start_of`) and are not leads that came in (`leadcount.is_lead`,
    the weekly report, Today's new enquiries, a listing's daily enquiries), so an import of 300 old clients reads as nothing new
    anywhere but Leads and the pipeline.
-3. **Edit a buyer.** Name, a second number, requirement fields by hand (stated beats inferred already), and merging two leads
-   that are the same person.
+3. **Edit a buyer, and merge two leads that are the same buyer.** DONE 2026-12-15. The lead page has Edit (`EditBuyerSheet`):
+   name, main number, other numbers, BHK, budget, areas, timeline. Only what changed is sent (`PATCH /inbox/leads/{id}/details`,
+   `tracking.service.edit_lead`); what the agent types is stated. A new main number keeps the old one as an other number; a number
+   that is already another lead on the account changes nothing and the sheet offers to merge the two. "Same buyer as another
+   lead?" searches the account's leads. Merging (`POST /inbox/leads/{id}/merge`, `tracking/merging.py`) keeps the open lead and
+   gives it the other's notes, calls and stage changes in time order, its website visits, its chats (wiring relinks
+   `whatsapp_conversations`, `dm_conversations` and `chat_sessions`), its requirement, its number, the earlier "came in" date and
+   the further open stage. The other lead is removed and `lead_merges` keeps where it went, so an old link or alert opens the kept
+   one. Not carried over: the removed lead's response clock (it closes), its buyer-mind brief and board marks (by lead id), and its
+   booked call back or visit when the kept lead has one of its own.
 4. **Pipeline board.** DONE 2026-12-15. Leads has a List / Pipeline switch; `/studio/pipeline`
    (`studio/components/app/PipelineBoard.tsx`, rules in `studio/lib/app/pipeline.ts`) shows a column per stage. On a computer the
    columns sit side by side and a card is dragged to another; on a phone they scroll sideways and each card has Move. A move asks

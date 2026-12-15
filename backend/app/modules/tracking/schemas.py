@@ -193,6 +193,48 @@ class HandLeadIn(BaseModel):
         return self
 
 
+class LeadEdit(BaseModel):
+    """Studio's Edit buyer: what the agent corrects or learns. Only the fields sent change; a requirement field sent as null is
+    cleared. What the agent types is stated, so it beats anything read from a message (requirement.merge)."""
+    name: Optional[str] = Field(None, max_length=100)
+    phone: Optional[str] = None
+    other_phones: Optional[list[str]] = Field(None, max_length=5)
+    bhk: Optional[float] = Field(None, ge=0.5, le=10)
+    budget_min_inr: Optional[int] = Field(None, ge=0)
+    budget_max_inr: Optional[int] = Field(None, ge=0)
+    timeline: Optional[Timeline] = None
+    financing: Optional[Financing] = None
+    localities: Optional[list[str]] = Field(None, max_length=5)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return normalize_indian_mobile(v) if v is not None else v
+
+    @field_validator("other_phones")
+    @classmethod
+    def _phones(cls, v):
+        return list(dict.fromkeys(normalize_indian_mobile(p) for p in v if (p or "").strip())) if v is not None else v
+
+    @model_validator(mode="after")
+    def _checks(self):
+        if self.name is not None:
+            self.name = " ".join(self.name.split())
+            if len(self.name) < 2:
+                raise ValueError("name must have at least 2 characters")
+        if self.localities is not None:
+            self.localities = [x.strip()[:60] for x in self.localities if x and x.strip()]
+        lo, hi = self.budget_min_inr, self.budget_max_inr
+        if lo is not None and hi is not None and lo > hi:
+            raise ValueError("budget_min_inr must be <= budget_max_inr")
+        return self
+
+
+class MergeIn(BaseModel):
+    """The lead to fold into the one in the path (tracking.merging)."""
+    other_id: str = Field(..., min_length=1, max_length=64)
+
+
 class ImportRow(BaseModel):
     """One buyer from the list an agent pastes or uploads (Studio's Import buyers). Kept loose: a bad number or a missing name is
     reported on its row in the preview, not refused for the whole list."""

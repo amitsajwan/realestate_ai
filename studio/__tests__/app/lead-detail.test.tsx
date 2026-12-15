@@ -170,3 +170,12 @@ describe('who wrote each note', () => {
     expect(old.textContent).not.toMatch(/ by /)
   })
 })
+
+it('shows the buyer’s other numbers and an Edit button', async () => {
+  await fx.editLead('c1', { other_phones: ['9822099887'] })
+  render(<LeadDetailView id="c1" />)
+  expect(await screen.findByTestId('other-phones')).toHaveTextContent('Also: +91 98220 99887')
+  expect(within(screen.getByTestId('other-phones')).getByRole('link')).toHaveAttribute('href', 'tel:+919822099887')
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByRole('dialog', { name: 'Edit buyer' })).toBeInTheDocument()
+})

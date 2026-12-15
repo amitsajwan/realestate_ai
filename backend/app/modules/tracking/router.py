@@ -10,7 +10,7 @@ from app.modules.onboarding import roles
 
 from .live import build_lead_visits, build_live
 from .origin import client_ip
-from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, PingIn, StageUpdate
+from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
 from .service import TrackingError, TrackingService
 
 public_router = APIRouter()  # mounted at /t   (no auth: visitors are anonymous)
@@ -80,7 +80,7 @@ async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
         detail = await svc.lead_detail(roles.desk_id(user), lead_id)
-        detail["visits"] = await build_lead_visits(svc, lead_id)
+        detail["visits"] = await build_lead_visits(svc, detail["id"])   # a merged-away id opens the lead it became
         return detail
     except TrackingError as e:
         raise _http(e)
@@ -121,6 +121,24 @@ async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, user: Use
                          svc: TrackingService = Depends(get_service)):
     try:
         return await svc.followup_draft(roles.desk_id(user), lead_id, body)
+    except TrackingError as e:
+        raise _http(e)
+
+
+@inbox_router.patch("/leads/{lead_id}/details")
+async def edit_lead(lead_id: str, body: LeadEdit, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Studio's Edit buyer: name, numbers and what they want. `same_number` names the lead that already has a new number."""
+    try:
+        return await svc.edit_lead(roles.desk_id(user), lead_id, body, str(user.id))
+    except TrackingError as e:
+        raise _http(e)
+
+
+@inbox_router.post("/leads/{lead_id}/merge")
+async def merge_leads(lead_id: str, body: MergeIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Two leads that are the same buyer: `other_id` folds into this one and is removed (tracking.merging)."""
+    try:
+        return await svc.merge_leads(roles.desk_id(user), lead_id, body, str(user.id))
     except TrackingError as e:
         raise _http(e)
 

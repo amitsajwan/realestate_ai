@@ -88,3 +88,8 @@ def apply(d: dict, c: Optional[dict]) -> None:
     d["carried_read"], d["carried_questions"] = c.get("read") or [], c.get("questions") or []
     if d.get("plan") and d["plan"]["label"] not in d["carried_read"]:
         d["carried_read"] = d["carried_read"] + [d["plan"]["label"]]
+
+
+async def relink_lead(db, old_id: str, new_id: str) -> None:
+    """Two leads were merged (tracking.merging): website chats that named the removed one name the kept one."""
+    await db.get_collection("chat_sessions").update_many({"lead_id": old_id}, {"$set": {"lead_id": new_id}})

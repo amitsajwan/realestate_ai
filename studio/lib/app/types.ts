@@ -588,6 +588,20 @@ export interface NewLead {
   locality?: string
 }
 
+/** Edit buyer: only the fields sent change; a requirement field sent as null is cleared. */
+export interface LeadEdit {
+  name?: string
+  phone?: string
+  other_phones?: string[]
+  bhk?: number | null
+  budget_min_inr?: number | null
+  budget_max_inr?: number | null
+  timeline?: Timeline | null
+  localities?: string[]
+}
+/** `same_number`: the new main number is already this lead's, so nothing was saved. */
+export interface LeadEditResult { saved: boolean; same_number: { id: string; name: string } | null }
+
 /** One buyer from an imported list (Import buyers). */
 export interface ImportRow {
   name: string
@@ -625,6 +639,8 @@ export interface LeadDetail extends Lead {
   pages_read?: { label: string; path: string | null }[]
   /** The card the agent got when this buyer was passed to them: every fact known then. */
   handover?: { text: string; at: string | null } | null
+  /** The buyer's other numbers (an old one after a change, or the number of a lead merged into this one). */
+  other_phones?: string[]
   /** Set when the owner opens a lead he passed: the agent's name. The page is then read only. */
   passed_to?: string | null
   timeline: LeadEvent[]
@@ -740,6 +756,9 @@ export interface AppApi {
   /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
   addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
   importLeads(req: ImportRequest): Promise<ImportResult>
+  editLead(id: string, edit: LeadEdit): Promise<LeadEditResult>
+  /** `otherId` folds into `keepId` and is removed. */
+  mergeLeads(keepId: string, otherId: string): Promise<{ id: string; merged: string }>
   /** Legacy form `updateLead(id, stage, note?)` still works; the patch form also carries follow_up_at and, with won/lost, `outcome`. */
   updateLead(id: string, stageOrPatch: Stage | LeadPatch, note?: string): Promise<LeadDetail>
   getToday(): Promise<BusinessToday>
