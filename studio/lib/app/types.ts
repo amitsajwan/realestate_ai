@@ -350,6 +350,8 @@ export interface Lead {
   requirement_line?: string | null
   /** Set when the lead is won or lost; null otherwise. Absent on older backends. */
   outcome?: LeadOutcome | null
+  /** What the deal is expected to be worth, typed by the agent on the pipeline board. Null or absent when nobody typed one. */
+  deal_value_inr?: number | null
   /** Has anyone reached them, and who is waiting for whom; worked out by the server. Absent on older backends. */
   contact?: ContactStatus | null
   /** The project page the lead is about: name, full address and its price range. Null when no project page is known. */
@@ -414,6 +416,24 @@ export interface LeadPatch {
   call?: 'answered' | 'no_answer'
   /** Only together with stage won or lost. */
   outcome?: OutcomeInput
+  /** Expected deal value in rupees; 0 takes it off. Valid alone (no note needed). */
+  deal_value_inr?: number
+}
+
+/** One column's total on the pipeline board (GET /inbox/pipeline, backend tracking/pipeline.py), over every lead of the account. */
+export interface PipelineStage {
+  stage: Stage
+  count: number
+  /** Open stages: the typed expected values; won: deal prices; lost: always 0. Won and lost count the last `closed_days` only. */
+  value_inr: number
+  /** How many of `count` had a value */
+  valued: number
+}
+export interface PipelineTotals {
+  stages: PipelineStage[]
+  open: { count: number; value_inr: number; valued: number }
+  closed_days: number
+  top_lost_reason: LostReason | null
 }
 
 export interface FollowupDraft {
@@ -529,7 +549,7 @@ export interface LeadEvent {
   ts: string
 }
 
-export type LeadChannel = 'form' | 'chat' | 'whatsapp' | 'dm' | 'comment' | 'post_link'
+export type LeadChannel = 'form' | 'chat' | 'whatsapp' | 'dm' | 'comment' | 'post_link' | 'studio'
 
 export interface FirstTouch {
   /** First page of the visit that led to the enquiry */
@@ -546,6 +566,65 @@ export interface LeadNote {
   text: string
   ts: string
   stage?: Stage
+  /** Who wrote it: their agent page's or their account's name (presales, sales); null on notes from before 5 Dec 2026. */
+  by_name?: string | null
+}
+
+/** Where a buyer added by hand came from (backend tracking/schemas.HandSource). */
+export type HandSource = 'walk_in' | 'phone_call' | 'referral' | 'old_client' | 'site_board' | 'other'
+
+/** Body of POST /inbox/leads: a buyer the agent met outside the website. `consent` must be true (the buyer agreed to be contacted). */
+export interface NewLead {
+  name: string
+  phone: string
+  source: HandSource
+  note?: string
+  consent: boolean
+  bhk?: number
+  budget_min_inr?: number
+  budget_max_inr?: number
+  timeline?: Timeline
+  financing?: Financing
+  locality?: string
+}
+
+/** Edit buyer: only the fields sent change; a requirement field sent as null is cleared. */
+export interface LeadEdit {
+  name?: string
+  phone?: string
+  other_phones?: string[]
+  bhk?: number | null
+  budget_min_inr?: number | null
+  budget_max_inr?: number | null
+  timeline?: Timeline | null
+  localities?: string[]
+}
+/** `same_number`: the new main number is already this lead's, so nothing was saved. */
+export interface LeadEditResult { saved: boolean; same_number: { id: string; name: string } | null }
+
+/** One buyer from an imported list (Import buyers). */
+export interface ImportRow {
+  name: string
+  phone: string
+  note?: string
+  locality?: string
+  bhk?: number
+  budget_max_inr?: number
+}
+export type ImportStatus = 'add' | 'exists' | 'repeat' | 'invalid'
+export interface ImportCounts { add: number; exists: number; repeat: number; invalid: number }
+export interface ImportResult {
+  rows: Array<{ line: number; name: string; phone: string; status: ImportStatus; reason?: string; lead_id?: string; lead_name?: string }>
+  counts: ImportCounts
+  saved: boolean
+  added: number
+}
+export interface ImportRequest {
+  rows: ImportRow[]
+  source: HandSource
+  stage: 'new' | 'contacted'
+  consent: boolean
+  save: boolean
 }
 
 export interface LeadDetail extends Lead {
@@ -560,6 +639,8 @@ export interface LeadDetail extends Lead {
   pages_read?: { label: string; path: string | null }[]
   /** The card the agent got when this buyer was passed to them: every fact known then. */
   handover?: { text: string; at: string | null } | null
+  /** The buyer's other numbers (an old one after a change, or the number of a lead merged into this one). */
+  other_phones?: string[]
   /** Set when the owner opens a lead he passed: the agent's name. The page is then read only. */
   passed_to?: string | null
   timeline: LeadEvent[]
@@ -670,6 +751,14 @@ export interface AppApi {
   uploadImages(files: File[]): Promise<UploadedFile[]>
   listLeads(stage?: Stage): Promise<Lead[]>
   getLead(id: string): Promise<LeadDetail>
+  /** The pipeline board's totals per stage, over every lead (the cards come from listLeads, which stops at 200). */
+  getPipeline(): Promise<PipelineTotals>
+  /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
+  addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
+  importLeads(req: ImportRequest): Promise<ImportResult>
+  editLead(id: string, edit: LeadEdit): Promise<LeadEditResult>
+  /** `otherId` folds into `keepId` and is removed. */
+  mergeLeads(keepId: string, otherId: string): Promise<{ id: string; merged: string }>
   /** Legacy form `updateLead(id, stage, note?)` still works; the patch form also carries follow_up_at and, with won/lost, `outcome`. */
   updateLead(id: string, stageOrPatch: Stage | LeadPatch, note?: string): Promise<LeadDetail>
   getToday(): Promise<BusinessToday>

@@ -7,11 +7,12 @@ from typing import Awaitable, Callable, List, Optional
 
 from app.core import areas, brand, pune_places
 from app.core import paths
+from app.modules.onboarding import roles
 
 from .due import phone_hidden
-from . import contact as contactmod, device, leadcount, limits, matching, origin, outcomes, requirement as reqmod, scoring, summary, visitor
+from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
-from .schemas import DraftIn, EventIn, InquiryIn, PingIn, StageUpdate
+from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,9 @@ _project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None
 # (db, a project page slug or MahaRERA number, now) -> None: a buyer asked for its floor plans or brochure, so the project is read
 # again and its builder's brochure looked for (areastats.materials.want); set by app/wiring.py (project pages sit above tracking)
 _on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None
+# (db, the removed lead's id, the kept lead's id) -> None: two leads were merged, so the chats that named the removed one now name
+# the kept one (tracking.merging); set by app/wiring.py (the conversations sit above tracking)
+_on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None
 # "Floor plans of Estrella (MahaRERA PR1260002601100)": the plans form's message (frontend FloorPlansLock)
 MATERIALS_ASK = re.compile(r"\b(?:floor\s*plans?|brochure)\b", re.I)
 REGNO_IN = re.compile(r"MahaRERA ([A-Z]{1,2}\d{10,14})")
@@ -33,8 +37,10 @@ REGNO_IN = re.compile(r"MahaRERA ([A-Z]{1,2}\d{10,14})")
 def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[str]]]] = None,
               on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None,
               project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None,
-              on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None) -> None:
-    global _project_area, _on_new_lead, _project_links, _on_materials_asked
+              on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None,
+              on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None) -> None:
+    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged
+    _on_merged = on_merged
     _project_area = project_area
     _on_new_lead = on_new_lead
     _project_links = project_links
@@ -236,6 +242,145 @@ class TrackingService:
                 logger.exception("materials ask for %s not passed on", m.group(1))
         return {"received": True, "new_lead": created}
 
+    async def add_by_hand(self, agent_id: str, by: str, h: HandLeadIn) -> dict:
+        """A buyer the agent met outside the website (Studio's Add buyer). The same number already on this account is not added
+        twice: the agent is sent to that lead instead, with the note kept on it. `by` is the signed-in person (presales add to the
+        house account, roles.desk_id)."""
+        now = self.now()
+        fields, sources = {}, {}
+        for k in ("bhk", "timeline", "financing"):
+            if getattr(h, k) is not None:
+                fields[k], sources[k] = getattr(h, k), "stated"
+        if h.budget_min_inr is not None or h.budget_max_inr is not None:
+            fields["budget_min_inr"], fields["budget_max_inr"], sources["budget"] = h.budget_min_inr, h.budget_max_inr, "stated"
+        if h.locality:
+            fields["localities"], sources["localities"] = [h.locality], "stated"
+        note = (h.note or "").strip()
+        existing = await self.contacts.find_one({"agent_id": agent_id, "phone": h.phone})
+        if existing:
+            upd: dict = {"$set": {"last_activity_at": now}}
+            if fields:
+                upd["$set"]["requirement"] = reqmod.merge(existing.get("requirement"), fields, sources)
+            if note:
+                upd["$push"] = {"notes": {"text": note, "ts": now, "stage": existing["stage"], "by": by}}
+            await self.contacts.update_one({"_id": existing["_id"]}, upd)
+            return {"id": existing["_id"], "created": False}
+        contact_id = uuid.uuid4().hex
+        await self.contacts.insert_one({
+            "_id": contact_id, "agent_id": agent_id, "name": h.name, "phone": h.phone, "message": None,
+            "anon_ids": [], "stage": "new", "source": h.source, "channel": "studio", "added_by": by,
+            "consent": {"given_at": now, "purpose": "enquiry follow-up", "recorded_by": by},
+            # a buyer met in person is as warm as one who sent an enquiry
+            "score_base": scoring.event_points("inquiry"), "created_at": now, "last_activity_at": now,
+            "notes": [{"text": note, "ts": now, "stage": "new", "by": by}] if note else [],
+            "requirement": reqmod.merge(None, fields, sources) if fields else None,
+        })
+        return {"id": contact_id, "created": True}
+
+    async def import_buyers(self, agent_id: str, by: str, body: ImportIn) -> dict:
+        """Studio's Import buyers (tracking.importing): the preview of every row, and with `save` the rows marked add written as
+        leads. A number already on this account is left as it is."""
+        phones = [p for p in (importing.phone_of(r.phone) for r in body.rows) if p]
+        existing = {d["phone"]: d for d in await self.contacts.find(
+            {"agent_id": agent_id, "phone": {"$in": phones}}, {"phone": 1, "name": 1}).to_list(None)} if phones else {}
+        results = importing.check(body.rows, existing)
+        added = 0
+        if body.save:
+            now = self.now()
+            docs = []
+            for r, res in zip(body.rows, results):
+                if res["status"] != "add":
+                    continue
+                fields, sources = {}, {}
+                if r.bhk is not None:
+                    fields["bhk"], sources["bhk"] = r.bhk, "stated"
+                if r.budget_max_inr:
+                    fields["budget_min_inr"], fields["budget_max_inr"], sources["budget"] = None, r.budget_max_inr, "stated"
+                locality = (r.locality or "").strip()
+                if locality:
+                    fields["localities"], sources["localities"] = [locality], "stated"
+                note = (r.note or "").strip()
+                contact_id = uuid.uuid4().hex
+                res["lead_id"] = contact_id
+                docs.append({
+                    "_id": contact_id, "agent_id": agent_id, "name": res["name"], "phone": res["phone"], "message": None,
+                    "anon_ids": [], "stage": body.stage, "source": body.source, "channel": "studio", "added_by": by,
+                    "imported_at": now,
+                    "consent": {"given_at": now, "purpose": "existing client list", "recorded_by": by},
+                    "score_base": scoring.event_points("inquiry"), "created_at": now, "last_activity_at": now,
+                    "notes": [{"text": note, "ts": now, "stage": body.stage, "by": by}] if note else [],
+                    "requirement": reqmod.merge(None, fields, sources) if fields else None,
+                })
+            for d in docs:
+                await self.contacts.insert_one(d)
+            added = len(docs)
+        return {"rows": results, "counts": importing.counts(results), "saved": body.save, "added": added}
+
+    async def edit_lead(self, agent_id: str, contact_id: str, e: LeadEdit, by: str) -> dict:
+        """Studio's Edit buyer. A new main number that is already another lead on this account changes nothing: the answer names
+        that lead (`same_number`) so the agent can merge the two instead."""
+        contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
+        if not contact:
+            raise TrackingError("Lead not found", 404)
+        sent = e.model_fields_set
+        changes: dict = {}
+        if e.name is not None and e.name != contact.get("name"):
+            changes["name"] = e.name
+        if e.phone is not None and e.phone != contact.get("phone"):
+            same = await self.contacts.find_one({"agent_id": agent_id, "phone": e.phone, "_id": {"$ne": contact_id}})
+            if same:
+                return {"saved": False, "same_number": {"id": same["_id"], "name": same.get("name") or ""}}
+            changes["phone"] = e.phone
+            # the old number is still theirs until the agent takes it off
+            olds = [contact["phone"]] if contact.get("phone") else []
+            changes["other_phones"] = list(dict.fromkeys([*olds, *(contact.get("other_phones") or [])]))[:5]
+        if "other_phones" in sent:
+            main = changes.get("phone") or contact.get("phone")
+            changes["other_phones"] = [p for p in (e.other_phones or []) if p != main][:5]
+        req_keys = [k for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing", "localities") if k in sent]
+        if req_keys:
+            req = dict(contact.get("requirement") or {})
+            srcs = dict(req.get("field_sources") or {})
+            for k in req_keys:
+                v = getattr(e, k)
+                req[k] = (v or []) if k == "localities" else v
+                name = "budget" if k.startswith("budget") else k
+                if v not in (None, []):
+                    srcs[name] = "stated"
+                elif not (name == "budget" and (req.get("budget_min_inr") or req.get("budget_max_inr"))):
+                    srcs.pop(name, None)   # cleared (a budget keeps its source while either end is still set)
+            req["field_sources"] = srcs
+            changes["requirement"] = req
+        if not changes:
+            return {"saved": True, "same_number": None}
+        changes["last_activity_at"] = self.now()
+        changes["edited"] = {"at": changes["last_activity_at"], "by": by}
+        await self.contacts.update_one({"_id": contact_id}, {"$set": changes})
+        return {"saved": True, "same_number": None}
+
+    async def merge_leads(self, agent_id: str, keep_id: str, m: MergeIn, by: str) -> dict:
+        """Two leads on this account that are the same buyer become the one in the path (tracking.merging)."""
+        if keep_id == m.other_id:
+            raise TrackingError("Pick a different lead to merge", 422)
+        keep = await self.contacts.find_one({"_id": keep_id, "agent_id": agent_id})
+        other = await self.contacts.find_one({"_id": m.other_id, "agent_id": agent_id})
+        if not keep or not other:
+            raise TrackingError("Lead not found", 404)
+        now = self.now()
+        await self.contacts.update_one({"_id": keep_id}, {"$set": merging.combine(keep, other, now, by)})
+        await self.events.update_many({"contact_id": other["_id"]}, {"$set": {"contact_id": keep_id}})
+        merges = self.db.get_collection(merging.MERGES)
+        await merges.update_many({"into": other["_id"]}, {"$set": {"into": keep_id}})
+        await merges.replace_one({"_id": other["_id"]}, {"_id": other["_id"], "into": keep_id, "agent_id": agent_id, "at": now, "by": by,
+                                                        "name": other.get("name"), "phone": other.get("phone")}, upsert=True)
+        await self.contacts.delete_one({"_id": other["_id"]})
+        if _on_merged is not None:
+            try:
+                await _on_merged(self.db, other["_id"], keep_id)
+            except Exception:
+                logger.exception("relinking chats of merged lead %s failed", other["_id"])
+        return {"id": keep_id, "merged": other["_id"]}
+
     async def _own_listing(self, agent_id: str, listing_id: Optional[str]) -> Optional[dict]:
         if not listing_id:
             return None
@@ -331,6 +476,7 @@ class TrackingService:
             "first_touch": c.get("first_touch"), "channel": origin.channel_of(c),
             "requirement_line": reqmod.requirement_line(reqmod.public(c.get("requirement"))),
             "outcome": outcomes.public(c.get("outcome")),
+            "deal_value_inr": c.get("deal_value_inr"),
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
             "contact": contact,
             "project": project,
@@ -345,6 +491,11 @@ class TrackingService:
         links = await self._links(docs)
         views = [self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id) for d in docs]  # most-recent first
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
+
+    async def pipeline(self, agent_id: str) -> dict:
+        """Per stage, how many buyers and the deals' worth, over every lead of the account (pipeline.py)."""
+        docs = await self.contacts.find({"agent_id": agent_id}, pipeline.FIELDS).to_list(None)
+        return pipeline.summary(docs, self.now())
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
         """Where people came from in the last `days`: per source, the visitors, website chats and leads. A record from before
@@ -414,6 +565,10 @@ class TrackingService:
         if passed_away:
             contact = await self.contacts.find_one({"_id": contact_id})
         if not contact:
+            # a lead merged into another: its old links and alerts open the one it became (tracking.merging)
+            gone = await self.db.get_collection(merging.MERGES).find_one({"_id": contact_id, "agent_id": agent_id})
+            if gone and gone.get("into") != contact_id:
+                return await self.lead_detail(agent_id, gone["into"])
             raise TrackingError("Lead not found", 404)
         events = await self.events.find({"contact_id": contact_id}).sort("ts", 1).to_list(500)
         listings = await self._agent_listings(agent_id)
@@ -424,8 +579,9 @@ class TrackingService:
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)
         return {
-            **view, "notes": contact.get("notes", []),
+            **view, "notes": await self._named_notes(contact.get("notes", [])),
             "consent": contact.get("consent"),
+            "other_phones": [] if view["phone_locked"] else list(contact.get("other_phones") or []),
             # the card the agent got when this buyer was passed to them (inbox/handover.py): everything known at the time
             "handover": {"text": h["text"], "at": h.get("at")} if (h := contact.get("handover") or {}).get("text") else None,
             "passed_to": await self._agent_name(contact["agent_id"]) if passed_away else None,
@@ -441,7 +597,24 @@ class TrackingService:
             "follow_up": self._follow_up(contact),
         }
 
-    async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate) -> dict:
+    async def _named_notes(self, notes: list) -> list:
+        """Each note with `by_name`: who wrote it, by their agent page's name or their account's (presales and sales may have no
+        page); None for notes from before 5 Dec 2026, which did not keep who."""
+        ids = {n.get("by") for n in notes if n.get("by")}
+        names: dict = {}
+        if ids:
+            names = {str(p["agent_id"]): ((p.get("branding_data") or {}).get("business_name") or p.get("agent_name") or p.get("slug") or "").strip()
+                     for p in await self.profiles.find({"agent_id": {"$in": list(ids)}}).to_list(len(ids) + 5)}
+            names = {k: v for k, v in names.items() if v}
+            rest = [i for i in ids if i not in names]
+            if rest:
+                names.update(await roles.names(self.db, rest))
+        return [{**n, "by_name": names.get(n.get("by"))} for n in notes]
+
+    async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate, by: Optional[str] = None) -> dict:
+        """`agent_id` is the account the lead is on (presales work the house's, roles.desk_id); `by` the person signed in, recorded
+        on the note, the call and the stage change (docs/plan/studio-crm.md step 6). Without it, the account."""
+        by = by or agent_id
         contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
         if not contact:
             raise TrackingError("Lead not found", 404)
@@ -478,6 +651,8 @@ class TrackingService:
                 changes["follow_up_due_at"] = now + timedelta(days=FOLLOW_UP_DAYS)
         if u.follow_up_at is not None:
             changes["follow_up_due_at"] = u.follow_up_at
+        if u.deal_value_inr is not None:
+            changes["deal_value_inr"] = u.deal_value_inr or None
         upd = {"$set": changes}
         push = {}
         # who logged it: the signed-in Studio account (5 Dec 2026: a call note stored only its outcome and time, so nobody could
@@ -485,11 +660,11 @@ class TrackingService:
         # asks for one); Won and Lost without one get it from their outcome.
         note = (u.note or "").strip() or (_outcome_note(u.stage, u.outcome) if u.stage in ("won", "lost") else "")
         if note:
-            push["notes"] = {"text": note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": agent_id}
+            push["notes"] = {"text": note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": by}
         if u.call:
-            push["calls"] = {"outcome": u.call, "ts": now, "by": agent_id, "note": note or None}
+            push["calls"] = {"outcome": u.call, "ts": now, "by": by, "note": note or None}
         if changes.get("stage") and changes["stage"] != contact["stage"]:
-            push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": agent_id,
+            push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": by,
                                      "why": "call logged" if u.call and not u.stage else None, "note": note or None}
         if push:
             upd["$push"] = push

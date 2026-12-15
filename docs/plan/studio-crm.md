@@ -1,0 +1,85 @@
+# Studio as a CRM
+
+STARTED 2026-12-15. Studio already does most of what a real estate CRM does for buyers who came through us. This plan is the
+order in which it grows into the one place an agent or the house keeps **every** buyer and every deal, wherever they came from.
+
+## What is already there
+
+| CRM piece | Where it lives |
+|---|---|
+| Contact and lead record, one per number per account | `contacts` (tracking), `tracking/service.py` |
+| Stages: New, Contacted, Site visit, Negotiating, Won, Lost; won/lost outcome with price and lost reason | `tracking/schemas.Stage`, `tracking/outcomes.py` |
+| Requirement (BHK, budget, area, timeline, financing), stated or read from messages | `tracking/requirement.py` |
+| Score and temperature from site activity | `tracking/scoring.py` |
+| Who is waiting for whom; logged calls with a note; follow-up dates | `tracking/contact.py`, `StageUpdate` |
+| Response clock and timeline; booked call-backs and site visits with reminders | `inbox/desk.py`, `inbox/appointments.py` |
+| WhatsApp, Messenger, Instagram and website chat on the lead | inbox, whatsapp, chat |
+| Passing leads to agents; area/project routes; lead board | `inbox/handover.py`, `inbox/board.py` |
+| Roles: admin, presales, sales, agent | `docs/plan/studio-roles.md` |
+| Listing matches and a follow-up draft | `tracking/matching.py`, `tracking/followup.py` |
+| Results: deals, performance, where leads came from | `/studio/results`, `tracking/performance.py`, `/inbox/origins` |
+
+## What is missing, in order
+
+1. **Add a buyer by hand.** DONE 2026-12-15. Until now every lead came from the website, a chat or Meta, so walk-ins, calls to
+   the agent's own phone and referrals lived in the agent's head or notebook. Leads > `+ Add buyer`
+   (`studio/components/app/AddBuyerSheet.tsx`) posts to `POST /inbox/leads` (`TrackingService.add_by_hand`): name, mobile, how
+   they met (walk-in, phone call, referral, past client, site board, other), and optionally BHK, budget, area, timeline and a
+   note. The agent ticks that the buyer agreed to be contacted; it is stored as the lead's consent with who recorded it. A number
+   already on the account is not added twice: the note goes on that lead and Studio opens it. Stored with `channel: "studio"`,
+   `source` = how they met, `added_by` = the signed-in person (a presales person adds to the house account).
+2. **Bring in an agent's existing buyers.** DONE 2026-12-15. `/studio/import` (linked from the Add buyer sheet): paste a list, a
+   copy from a sheet, or pick a CSV. Studio finds the columns (`lib/app/importBuyers.ts`: by a header like Name, Mobile, Area,
+   Budget, BHK, Notes, else by the shape of each line); `POST /inbox/leads/import` (`tracking/importing.py`) checks every row with
+   `save` false and says what happens to it (added, already a lead here, repeated in the list, or no name / not an Indian mobile),
+   then with `save` true and the consent tick adds the new ones. Up to 500 at a time, one source and one stage (talked to them:
+   Contacted; not yet: New) for the batch. A number already on the account is left as it is. Imported buyers carry
+   `imported_at`: they start no first-call clock (`inbox/clock.start_of`) and are not leads that came in (`leadcount.is_lead`,
+   the weekly report, Today's new enquiries, a listing's daily enquiries), so an import of 300 old clients reads as nothing new
+   anywhere but Leads and the pipeline.
+3. **Edit a buyer, and merge two leads that are the same buyer.** DONE 2026-12-15. The lead page has Edit (`EditBuyerSheet`):
+   name, main number, other numbers, BHK, budget, areas, timeline. Only what changed is sent (`PATCH /inbox/leads/{id}/details`,
+   `tracking.service.edit_lead`); what the agent types is stated. A new main number keeps the old one as an other number; a number
+   that is already another lead on the account changes nothing and the sheet offers to merge the two. "Same buyer as another
+   lead?" searches the account's leads. Merging (`POST /inbox/leads/{id}/merge`, `tracking/merging.py`) keeps the open lead and
+   gives it the other's notes, calls and stage changes in time order, its website visits, its chats (wiring relinks
+   `whatsapp_conversations`, `dm_conversations` and `chat_sessions`), its requirement, its number, the earlier "came in" date and
+   the further open stage. The other lead is removed and `lead_merges` keeps where it went, so an old link or alert opens the kept
+   one. Not carried over: the removed lead's response clock (it closes), its buyer-mind brief and board marks (by lead id), and its
+   booked call back or visit when the kept lead has one of its own.
+4. **Pipeline board.** DONE 2026-12-15. Leads has a List / Pipeline switch; `/studio/pipeline`
+   (`studio/components/app/PipelineBoard.tsx`, rules in `studio/lib/app/pipeline.ts`) shows a column per stage. On a computer the
+   columns sit side by side and a card is dragged to another; on a phone they scroll sideways and each card has Move. A move asks
+   what the lead page asks: a note, and on Negotiating the expected value too; Won and Lost open their sheets (and Won offers to
+   mark the listing sold). A card's `+ Value` sets the lead's `deal_value_inr` (`PATCH /inbox/leads/{id}` with
+   `deal_value_inr` alone; 0 takes it off). Column counts and worth come from `GET /inbox/pipeline` (`tracking/pipeline.py`) over
+   every lead of the account, because the card list stops at 200: open stages add up only typed values and say how many had one
+   (nothing is guessed from a budget), Won adds deal prices, and Won and Lost cover the last 30 days.
+5. **One task list per person.** DONE 2026-12-15. Act now (`/studio/act`, `inbox/desk.py` `queue`) was already each person's
+   first calls and today's follow-ups; it is now everything they owe, each lead in one place only:
+   - **Waiting on us**: what a buyer asked for that nobody has done (`promises.open_request`, the rules the owner's lead board
+     used alone until now: floor plans or a brochure to send, a visit to book, a call back, a WhatsApp chat waiting for a person,
+     an agent who has not reported), broken promises first, then the longest wait, with how long. On 15 Dec 2026 60 of 61 were
+     late and only the lead board showed them. **Mark done** asks what was done and is open to the lead's holder as well as the
+     owner (`POST /lead-desk/{id}/done`); the mark stays the board's (`board.mark_done`, the one writer of `lead_board_done`) and
+     the words go on the lead as a note.
+   - **Follow-ups due**: every follow-up date up to tonight, however late, late ones marked. Before, one more than 14 days late
+     fell off every list.
+   - The tab's count is all three (`owedCount`). The owner also gets **Who owes what** (`desk.owes`): per person holding leads,
+     the first calls past their time, promises waiting over 12 hours and follow-ups past their date.
+6. **Who did what.** DONE 2026-12-15. A note, a call and a stage change record the person signed in (`update_stage(..., by=)`),
+   not the account they work on, so presales and sales are told apart on the house's leads; Act now's call outcome and Mark done
+   too. Names come from the agent page, else the account (`onboarding.roles.names`), on the lead's notes (`by_name`), the
+   board's history and Act now's timeline.
+7. **Deal steps for new projects.** After Won: EOI or token, booking, agreement, registration, each with a date and amount, and
+   the commission expected and received.
+8. **Reports.** Funnel per source and per person (lead to contacted to visit to won), time to first contact, lost reasons,
+   pipeline value. The numbers come from `contacts` and `lead_clocks`; nothing new is collected for them.
+9. **Groups and messages to them.** Tags and saved filters ("2 BHK Baner under 90 L, warm"), and a WhatsApp template to a group
+   only through `social.distribution.send` with its daily caps; nothing is sent by an AI.
+
+## Rules this keeps
+
+- `contacts` has one writer, the tracking module (ARCHITECTURE §4); other modules read it through its query functions.
+- A buyer is contacted only with consent: the website asks the buyer, Add buyer asks the agent to confirm it.
+- Leads stay per account: every read and write is filtered by `agent_id` (`roles.desk_id` for presales and admins).

@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { api, isFixtureMode } from '@/lib/app/client'
 import { contentApi } from '@/lib/app/content'
 import { inboxApi, isExpired } from '@/lib/app/inbox'
-import { deskApi } from '@/lib/app/leadDesk'
+import { deskApi, owedCount } from '@/lib/app/leadDesk'
 import { mutedSounds, pickSound, play, POLL_MS, titleWith, unlockOnFirstTap } from '@/lib/app/alertSound'
 import { getNotifications } from '@/lib/app/whatsapp'
 import { newsroomApi } from '@/lib/app/newsroom'
@@ -100,7 +100,7 @@ export function useNavBadges(enabled: boolean, owner = true): Badges {
     let alive = true
     const put = (href: string, n: number | undefined) => { if (alive) setBadges((b) => ({ ...b, [href]: n })) }
     const load = () => {
-      deskApi.queue().then((q) => put(ACT_TAB.href, q?.items?.length ?? 0), () => put(ACT_TAB.href, undefined))
+      deskApi.queue().then((q) => put(ACT_TAB.href, owedCount(q)), () => put(ACT_TAB.href, undefined))
       inboxApi.threads().then((ts) => put(INBOX_TAB.href, ts.filter((t) => t.needs_you && !isExpired(t)).length), () => put(INBOX_TAB.href, undefined))
       Promise.resolve().then(() => api.listLeads())
         .then((ls) => put(LEADS_TAB.href, ls.filter((l) => l.contact?.state === 'not_contacted' || l.contact?.state === 'waiting_you').length), () => put(LEADS_TAB.href, undefined))
@@ -269,7 +269,7 @@ function OwnerOnlyNote({ staff }: { staff: boolean }) {
 
 /** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
  *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
-const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads']
+const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline']
 // dashboards: two or three columns of cards on a computer, not a table's width
 const MEDIUM_PATHS = ['/studio', '/studio/admin', '/studio/results']
 
@@ -303,7 +303,9 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])
-  const active = (href: string) => (href === '/studio' ? path === '/studio' : path === href || path.startsWith(href + '/'))
+  // the pipeline board and Import buyers belong to Leads, so the Leads tab stays lit on them
+  const here = ['/studio/pipeline', '/studio/import'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
+  const active = (href: string) => (href === '/studio' ? here === '/studio' : here === href || here.startsWith(href + '/'))
   const { bar, more } = tabsFor(role)
   const moreActive = more.some((x) => active(x.href))
   const moreBadge = more.reduce((n, x) => n + (badges[x.href] ?? 0), 0)

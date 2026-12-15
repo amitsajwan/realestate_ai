@@ -47,7 +47,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 from app.modules.areastats import leadlinks, pages as project_pages
 from app.modules.chat import places as chat_places
 from app.modules.listings.freshness import freshness_of
-from app.modules.onboarding import verification
+from app.modules.onboarding import roles, verification
 from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import leadcount, live, scoring
@@ -293,6 +293,16 @@ def _on_board(lead: dict) -> bool:
             and (bool(contactmod.wa_digits(lead.get("phone"))) or _wants_something(lead)))
 
 
+async def mark_done(db, lead_id: str, by: str, note: str, now: datetime) -> None:
+    """The one writer of `lead_board_done`: what the buyer waited for was done (sent, called, booked), by whom and how. The board's
+    "Mark done" and Act now's (inbox/desk.py, for the lead's holder too) both come here."""
+    col = db.get_collection(DONE)
+    if await col.find_one({"_id": lead_id}):
+        await col.update_one({"_id": lead_id}, {"$set": {"at": now, "by": by, "note": note}})
+    else:
+        await col.insert_one({"_id": lead_id, "at": now, "by": by, "note": note})
+
+
 class LeadBoard:
     def __init__(self, db, inbox: InboxService, owners: Iterable[str], now: Optional[Callable[[], datetime]] = None):
         self.db, self.inbox, self.owners = db, inbox, [o for o in owners if o]
@@ -498,10 +508,7 @@ class LeadBoard:
             raise InboxError("Write a short note saying what was done", 422)
         lead = await self._find(ref)
         now = self.now()
-        if await self.c(DONE).find_one({"_id": lead["_id"]}):
-            await self.c(DONE).update_one({"_id": lead["_id"]}, {"$set": {"at": now, "by": owner_id, "note": note}})
-        else:
-            await self.c(DONE).insert_one({"_id": lead["_id"], "at": now, "by": owner_id, "note": note})
+        await mark_done(self.db, lead["_id"], owner_id, note, now)
         return {"ok": True, "at": now}
 
     async def remove_call(self, owner_id: str, ref: str, at: datetime, note: str) -> dict:
@@ -567,8 +574,12 @@ class LeadBoard:
         return declared, [r for r in rows if freshness_of(r, now)[1] is not None and freshness_of(r, now)[0] == "fresh"]
 
     async def _names(self, agent_ids) -> Dict[str, str]:
-        rows = await self.c("agent_public_profiles").find({"agent_id": {"$in": list(agent_ids)}}).to_list(500)
-        return {str(p["agent_id"]): self.inbox._agent_name(p) for p in rows}
+        """Agents by their page's name; anyone else on the team (presales, sales without a page) by their account's name."""
+        ids = list(agent_ids)
+        rows = await self.c("agent_public_profiles").find({"agent_id": {"$in": ids}}).to_list(500)
+        out = {str(p["agent_id"]): self.inbox._agent_name(p) for p in rows}
+        rest = [i for i in ids if i and str(i) not in out]
+        return {**(await roles.names(self.db, rest) if rest else {}), **out}
 
     async def ask(self, agent_id: str, ref: str, note: Optional[str] = None) -> dict:
         """A verified agent asks for a lead, free (asking again changes their note). The owner gets a Studio alert."""

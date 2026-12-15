@@ -11,6 +11,7 @@ import { computeFreshness } from './freshness'
 import { actionsFor, performanceFor } from './fixtures-marketing'
 import { nextOutcome, resultsFor } from './fixtures-outcomes'
 import { outcomePatchError } from './outcomes'
+import { pipelineTotals } from './pipeline'
 import type {
   AIDraft,
   AIDraftRequest,
@@ -556,6 +557,111 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       if (!l) throw fixtureError(404, 'Lead not found')
       return enrich(l, load().listings)
     },
+    async getPipeline() {
+      return pipelineTotals(load().leads, new Date())
+    },
+    async addLead(n) {
+      const st = load()
+      const phone = `+91${n.phone.replace(/\D/g, '').slice(-10)}`
+      if (!n.consent) throw fixtureError(422, 'Tick that the buyer agreed to be contacted')
+      const now = new Date().toISOString()
+      const same = st.leads.find((l) => l.phone === phone)
+      if (same) {
+        if (n.note) same.notes = [...same.notes, { text: n.note, ts: now, stage: same.stage }]
+        same.last_activity_at = now
+        save()
+        return { id: same.id, created: false }
+      }
+      const id = nextId('c')
+      const stated = n.bhk || n.budget_min_inr || n.budget_max_inr || n.timeline || n.financing || n.locality
+      st.leads.push({
+        id, name: n.name.trim(), phone, stage: 'new', source: n.source, channel: 'studio', message: null, score: 25, temperature: 'warm',
+        first_listing_id: null, outcome: null, created_at: now, last_activity_at: now, timeline: [],
+        notes: n.note ? [{ text: n.note, ts: now, stage: 'new' }] : [],
+        requirement: stated ? req({ bhk: n.bhk ?? null, budget_min_inr: n.budget_min_inr ?? null, budget_max_inr: n.budget_max_inr ?? null,
+          timeline: n.timeline ?? null, financing: n.financing ?? null, localities: n.locality ? [n.locality] : [] }) : null,
+        follow_up: { due_at: null, overdue: false },
+      })
+      save()
+      return { id, created: true }
+    },
+    async importLeads(r) {
+      const st = load()
+      if (r.save && !r.consent) throw fixtureError(422, 'Tick that these buyers agreed to hear from you')
+      const seen = new Map<string, number>()
+      const now = new Date().toISOString()
+      const rows = r.rows.map((x, i) => {
+        const name = x.name.trim().replace(/\s+/g, ' ')
+        const d = x.phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
+        const phone = /^[6-9]\d{9}$/.test(d) ? `+91${d}` : null
+        const line = i + 1
+        if (name.length < 2) return { line, name, phone: x.phone, status: 'invalid' as const, reason: 'No name' }
+        if (!phone) return { line, name, phone: x.phone, status: 'invalid' as const, reason: x.phone.trim() ? 'Not a 10-digit Indian mobile' : 'No number' }
+        const same = st.leads.find((l) => l.phone === phone)
+        if (same) return { line, name, phone, status: 'exists' as const, reason: 'Already in your leads', lead_id: same.id, lead_name: same.name }
+        if (seen.has(phone)) return { line, name, phone, status: 'repeat' as const, reason: `Same number as row ${seen.get(phone)}` }
+        seen.set(phone, line)
+        return { line, name, phone, status: 'add' as const }
+      })
+      const counts = { add: 0, exists: 0, repeat: 0, invalid: 0 }
+      rows.forEach((x) => { counts[x.status] += 1 })
+      let added = 0
+      if (r.save) {
+        rows.forEach((x, i) => {
+          if (x.status !== 'add') return
+          const src = r.rows[i]
+          const id = nextId('c')
+          Object.assign(x, { lead_id: id })
+          st.leads.push({
+            id, name: x.name, phone: x.phone, stage: r.stage, source: r.source, channel: 'studio', message: null, score: 25, temperature: 'warm',
+            first_listing_id: null, outcome: null, created_at: now, last_activity_at: now, timeline: [],
+            notes: src.note ? [{ text: src.note, ts: now, stage: r.stage }] : [],
+            requirement: src.bhk || src.budget_max_inr || src.locality ? req({ bhk: src.bhk ?? null, budget_min_inr: null,
+              budget_max_inr: src.budget_max_inr ?? null, timeline: null, financing: null, localities: src.locality ? [src.locality] : [] }) : null,
+            follow_up: { due_at: null, overdue: false },
+          })
+          added += 1
+        })
+        save()
+      }
+      return { rows, counts, saved: r.save, added }
+    },
+    async editLead(id, e) {
+      const st = load()
+      const l = st.leads.find((x) => x.id === id)
+      if (!l) throw fixtureError(404, 'Lead not found')
+      const norm = (p: string) => `+91${p.replace(/\D/g, '').slice(-10)}`
+      if (e.phone !== undefined && norm(e.phone) !== l.phone) {
+        const same = st.leads.find((x) => x.id !== id && x.phone === norm(e.phone!))
+        if (same) return { saved: false, same_number: { id: same.id, name: same.name } }
+        l.other_phones = [l.phone, ...(l.other_phones ?? [])].slice(0, 5)
+        l.phone = norm(e.phone)
+      }
+      if (e.name !== undefined) l.name = e.name.trim()
+      if (e.other_phones !== undefined) l.other_phones = e.other_phones.map(norm).filter((p) => p !== l.phone)
+      const keys = ['bhk', 'budget_min_inr', 'budget_max_inr', 'timeline', 'localities'] as const
+      if (keys.some((k) => k in e)) {
+        const r = l.requirement ?? req({ bhk: null, budget_min_inr: null, budget_max_inr: null, timeline: null, financing: null, localities: [] })
+        l.requirement = { ...r, ...Object.fromEntries(keys.filter((k) => k in e).map((k) => [k, k === 'localities' ? (e[k] ?? []) : (e[k] ?? null)])), source: 'stated' }
+      }
+      save()
+      return { saved: true, same_number: null }
+    },
+    async mergeLeads(keepId, otherId) {
+      const st = load()
+      const keep = st.leads.find((x) => x.id === keepId)
+      const other = st.leads.find((x) => x.id === otherId)
+      if (!keep || !other) throw fixtureError(404, 'Lead not found')
+      if (keepId === otherId) throw fixtureError(422, 'Pick a different lead to merge')
+      const now = new Date().toISOString()
+      keep.notes = [...keep.notes, ...other.notes].sort((a, b) => a.ts.localeCompare(b.ts))
+        .concat([{ text: `Merged with ${other.name} (${other.phone}): same buyer.`, ts: now, stage: keep.stage }])
+      keep.other_phones = Array.from(new Set([...(keep.other_phones ?? []), other.phone])).filter((p) => p !== keep.phone)
+      if (other.created_at < keep.created_at) keep.created_at = other.created_at
+      st.leads = st.leads.filter((x) => x.id !== otherId)
+      save()
+      return { id: keepId, merged: otherId }
+    },
     async updateLead(id, stageOrPatch, note) {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')
@@ -579,6 +685,7 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         if (patch.call === 'answered' && !patch.follow_up_at && l.follow_up?.overdue) l.follow_up = { due_at: ahead(48), overdue: false }
       }
       if (patch.follow_up_at) l.follow_up = { due_at: patch.follow_up_at, overdue: false }
+      if (patch.deal_value_inr !== undefined) l.deal_value_inr = patch.deal_value_inr || null
       l.last_activity_at = now
       if (patch.note) l.notes = [...l.notes, { text: patch.note, ts: now, stage: l.stage }]
       save()

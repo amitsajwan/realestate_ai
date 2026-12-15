@@ -117,6 +117,8 @@ class StageUpdate(BaseModel):
     note: Optional[str] = Field(None, max_length=500)
     follow_up_at: Optional[datetime] = None
     call: Optional[Literal["answered", "no_answer"]] = None   # a person logged a call on the lead
+    # what the deal is expected to be worth, typed by the agent on the pipeline board; 0 takes it off (pipeline.py)
+    deal_value_inr: Optional[int] = Field(None, ge=0, le=10_000_000_000)
 
     @field_validator("follow_up_at")
     @classmethod
@@ -147,8 +149,119 @@ class StageUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _something(self):
-        if self.stage is None and not self.note and self.follow_up_at is None and self.call is None:
-            raise ValueError("Provide stage, note, follow_up_at or call")
+        if self.stage is None and not self.note and self.follow_up_at is None and self.call is None and self.deal_value_inr is None:
+            raise ValueError("Provide stage, note, follow_up_at, call or deal_value_inr")
+        return self
+
+
+# Where a buyer an agent adds by hand came from (the website, chats and Meta bring their own source).
+HandSource = Literal["walk_in", "phone_call", "referral", "old_client", "site_board", "other"]
+
+
+class HandLeadIn(BaseModel):
+    """A buyer the agent met outside the website: a walk-in at the office or site, a call to their own phone, a referral. Studio's
+    Add buyer form (docs/plan/studio-crm.md step 1). The agent confirms the buyer agreed to be contacted (DPDP), as the website
+    form asks the buyer."""
+    name: str = Field(..., max_length=100)
+    phone: str
+    source: HandSource = "walk_in"
+    note: Optional[str] = Field(None, max_length=500)
+    consent: bool = False
+    bhk: Optional[float] = Field(None, ge=0.5, le=10)
+    budget_min_inr: Optional[int] = Field(None, ge=0)
+    budget_max_inr: Optional[int] = Field(None, ge=0)
+    timeline: Optional[Timeline] = None
+    financing: Optional[Financing] = None
+    locality: Optional[str] = Field(None, max_length=60)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        return normalize_indian_mobile(v)
+
+    @model_validator(mode="after")
+    def _checks(self):
+        self.name = self.name.strip()
+        if len(self.name) < 2:
+            raise ValueError("name must have at least 2 characters")
+        if not self.consent:
+            raise ValueError("Tick that the buyer agreed to be contacted")
+        lo, hi = self.budget_min_inr, self.budget_max_inr
+        if lo is not None and hi is not None and lo > hi:
+            raise ValueError("budget_min_inr must be <= budget_max_inr")
+        self.locality = (self.locality or "").strip() or None
+        return self
+
+
+class LeadEdit(BaseModel):
+    """Studio's Edit buyer: what the agent corrects or learns. Only the fields sent change; a requirement field sent as null is
+    cleared. What the agent types is stated, so it beats anything read from a message (requirement.merge)."""
+    name: Optional[str] = Field(None, max_length=100)
+    phone: Optional[str] = None
+    other_phones: Optional[list[str]] = Field(None, max_length=5)
+    bhk: Optional[float] = Field(None, ge=0.5, le=10)
+    budget_min_inr: Optional[int] = Field(None, ge=0)
+    budget_max_inr: Optional[int] = Field(None, ge=0)
+    timeline: Optional[Timeline] = None
+    financing: Optional[Financing] = None
+    localities: Optional[list[str]] = Field(None, max_length=5)
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return normalize_indian_mobile(v) if v is not None else v
+
+    @field_validator("other_phones")
+    @classmethod
+    def _phones(cls, v):
+        return list(dict.fromkeys(normalize_indian_mobile(p) for p in v if (p or "").strip())) if v is not None else v
+
+    @model_validator(mode="after")
+    def _checks(self):
+        if self.name is not None:
+            self.name = " ".join(self.name.split())
+            if len(self.name) < 2:
+                raise ValueError("name must have at least 2 characters")
+        if self.localities is not None:
+            self.localities = [x.strip()[:60] for x in self.localities if x and x.strip()]
+        lo, hi = self.budget_min_inr, self.budget_max_inr
+        if lo is not None and hi is not None and lo > hi:
+            raise ValueError("budget_min_inr must be <= budget_max_inr")
+        return self
+
+
+class MergeIn(BaseModel):
+    """The lead to fold into the one in the path (tracking.merging)."""
+    other_id: str = Field(..., min_length=1, max_length=64)
+
+
+class ImportRow(BaseModel):
+    """One buyer from the list an agent pastes or uploads (Studio's Import buyers). Kept loose: a bad number or a missing name is
+    reported on its row in the preview, not refused for the whole list."""
+    name: str = Field("", max_length=200)
+    phone: str = Field("", max_length=40)
+    note: Optional[str] = Field(None, max_length=500)
+    locality: Optional[str] = Field(None, max_length=60)
+    bhk: Optional[float] = Field(None, ge=0.5, le=10)
+    budget_max_inr: Optional[int] = Field(None, ge=0)
+
+
+IMPORT_MAX = 500
+
+
+class ImportIn(BaseModel):
+    """An agent's existing buyers, all from one source and at one stage. `save` false is the preview: nothing is written. The agent
+    confirms once that every buyer on the list agreed to hear from them (DPDP), as Add buyer asks for one."""
+    rows: list[ImportRow] = Field(..., min_length=1, max_length=IMPORT_MAX)
+    source: HandSource = "old_client"
+    stage: Literal["new", "contacted"] = "contacted"
+    consent: bool = False
+    save: bool = False
+
+    @model_validator(mode="after")
+    def _consent(self):
+        if self.save and not self.consent:
+            raise ValueError("Tick that these buyers agreed to hear from you")
         return self
 
 

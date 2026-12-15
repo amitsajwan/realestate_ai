@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 import { BuyerBrief } from '@/components/app/BuyerBrief'
+import { EditBuyerSheet } from '@/components/app/EditBuyerSheet'
 import { LeadConversations } from '@/components/app/LeadConversations'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { Trail } from '@/components/app/LiveNow'
@@ -99,6 +100,8 @@ export function LeadDetailView({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [showDraft, setShowDraft] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [suggest, setSuggest] = useState<NonNullable<LeadDetail['suggest_listing_status']> | null>(null)
   // a call or a status waiting for its note: nothing changes on one tap (5 Dec 2026)
@@ -222,8 +225,17 @@ export function LeadDetailView({ id }: { id: string }) {
         <Link href="/studio/leads" className="flex min-h-[44px] min-w-[44px] items-center text-xl" aria-label={t('back')}>←</Link>
         <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
         <TempChip temperature={lead.temperature} score={lead.score} />
+        <button type="button" onClick={() => { setSaved(null); setEditing(true) }}
+          className="min-h-[44px] rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-800">Edit</button>
       </div>
       <p className="text-gray-600">{displayPhone(lead.phone)}</p>
+      {!!lead.other_phones?.length && (
+        <p className="text-sm text-gray-600" data-testid="other-phones">
+          Also: {lead.other_phones.map((p, i) => <React.Fragment key={p}>{i > 0 && ', '}<a className="underline" href={`tel:${p}`}>{displayPhone(p)}</a></React.Fragment>)}
+        </p>
+      )}
+      {saved && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{saved}</p>}
+      {editing && <EditBuyerSheet lead={lead} onDismiss={() => setEditing(false)} onSaved={(msg) => { setEditing(false); setSaved(msg); reload() }} />}
       {lead.callback_time && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Requested call time: {lead.callback_time}</p>}
       {contact && <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${CONTACT_TONE[contact.tone]}`}>{contact.text}</p>}
       {cameFromLine(lead) && <p className="break-words text-sm text-gray-600"><PageLinks text={cameFromLine(lead)} /></p>}
@@ -346,7 +358,7 @@ export function LeadDetailView({ id }: { id: string }) {
             {[...lead.notes].reverse().map((n, i) => (
               <li key={i} className="rounded-xl bg-white p-3 text-sm">
                 <p>{n.text}</p>
-                <p className="text-xs text-gray-500">{timeAgo(n.ts)}</p>
+                <p className="text-xs text-gray-500">{[timeAgo(n.ts), n.by_name ? `by ${n.by_name}` : ''].filter(Boolean).join(' · ')}</p>
               </li>
             ))}
           </ul>

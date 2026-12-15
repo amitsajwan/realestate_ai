@@ -201,7 +201,8 @@ def start_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> Optional[
     if lead.get("stage") in ("won", "lost") or lead.get("not_a_lead"):
         return None
     starts = []
-    if isinstance(lead.get("created_at"), datetime):
+    # an imported buyer is the agent's already: nobody owes them a first call (tracking.importing)
+    if isinstance(lead.get("created_at"), datetime) and not lead.get("imported_at"):
         starts.append({"kind": "lead", "at": lead["created_at"], "heat": heat_of(lead, now, convs)})
     if lead.get("checkin_answer") == "not_reached" and isinstance(lead.get("checkin_answered_at"), datetime):
         starts.append({"kind": "checkin", "at": lead["checkin_answered_at"], "heat": "hot"})

@@ -48,11 +48,45 @@ export interface DeskRow {
   tel: string | null
   has_project: boolean
   steps: DeskStep[]
+  /** On `waiting` rows: what the buyer asked of us that nobody has done (backend inbox/promises.open_request). */
+  request?: DeskRequest
+  /** On `follow_ups` rows: its date has passed. */
+  late?: boolean
+}
+
+export interface DeskRequest {
+  /** floor_plans | price_sheet | brochure | visit | callback | reply | report | new_lead */
+  kind: string
+  label: string
+  what: string
+  at: string
+  /** The main thing to do: Send, Book, Call or Reply */
+  action: string
+  /** They told our check-in nobody called: a promise we did not keep */
+  broken: boolean
+  /** "3 d 4 h" */
+  waited: string
+  /** waited more than 12 hours */
+  late: boolean
+}
+
+/** The owner's "who owes what": per person holding leads, how many of each are late. */
+export interface DeskOwe {
+  agent_id: string
+  name: string
+  first_calls: number
+  waiting: number
+  follow_ups: number
+  total: number
 }
 
 export interface DeskQueue {
   items: DeskRow[]
+  /** Leads waiting on us for something we said or they asked; absent on older backends. */
+  waiting?: DeskRow[]
   follow_ups: DeskRow[]
+  /** Owner only. */
+  owes?: DeskOwe[]
   available: boolean
   owner: boolean
   /** off | shadow (the clock only writes down what it would do) | on */
@@ -84,7 +118,7 @@ export interface DeskOverview {
   mode: 'off' | 'shadow' | 'on'
 }
 
-const EMPTY: DeskQueue = { items: [], follow_ups: [], available: true, owner: false, mode: 'shadow', in_hours: true }
+const EMPTY: DeskQueue = { items: [], waiting: [], follow_ups: [], available: true, owner: false, mode: 'shadow', in_hours: true }
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   if (isFixtureMode()) {
@@ -125,9 +159,16 @@ export const deskApi = {
     call<{ ok: boolean; next: string | null; cold: boolean }>(`/${id(leadId)}/outcome`, { method: 'POST', json: { outcome, note, visit_at: visitAt ?? null } }),
   pass: (leadId: string, note = '') => call<{ ok: boolean; to: string }>(`/${id(leadId)}/pass`, { method: 'POST', json: { note } }),
   sendMaterials: (leadId: string) => call<{ ok: boolean; sent: number; failed: number }>(`/${id(leadId)}/send-materials`, { method: 'POST' }),
+  /** What the buyer waited for is done, and how (the lead's holder or the owner). */
+  done: (leadId: string, note: string) => call<{ ok: boolean }>(`/${id(leadId)}/done`, { method: 'POST', json: { note } }),
   takeOver: (leadId: string) => call<{ ok: boolean }>(`/${id(leadId)}/take-over`, { method: 'POST' }),
   reassign: (leadIds: string[], to: string) => call<{ moved: string[]; failed: { lead_id: string; why: string }[] }>('/reassign', { method: 'POST', json: { lead_ids: leadIds, to } }),
   setAvailable: (available: boolean) => call<{ available: boolean }>('/availability', { method: 'PUT', json: { available } }),
+}
+
+/** Everything on Act now that needs the person: first calls, what buyers wait for, follow-ups due (the tab's count). */
+export function owedCount(q: Pick<DeskQueue, 'items' | 'waiting' | 'follow_ups'> | null | undefined): number {
+  return (q?.items?.length ?? 0) + (q?.waiting?.length ?? 0) + (q?.follow_ups?.length ?? 0)
 }
 
 export const OUTCOMES: { key: Outcome; label: string }[] = [

@@ -1076,3 +1076,9 @@ async def prefill_from_title(data: dict, title: str) -> None:
         data.setdefault("bhk_src", "listing")
     if "for sale" in (title or "").lower() and not data.get("tx"):
         data["tx"] = "buy"
+
+
+async def relink_lead(db, old_id: str, new_id: str) -> None:
+    """Two leads were merged (tracking.merging): the WhatsApp and DM chats that named the removed one name the kept one."""
+    for name in ("whatsapp_conversations", "dm_conversations"):
+        await db.get_collection(name).update_many({"lead_id": old_id}, {"$set": {"lead_id": new_id}})

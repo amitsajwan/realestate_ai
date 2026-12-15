@@ -152,3 +152,30 @@ describe('LeadDetailView, a lead from the website chat', () => {
     expect(screen.queryByTestId('pages-read')).not.toBeInTheDocument()
   })
 })
+
+describe('who wrote each note', () => {
+  it('names the person who wrote a note, and leaves out a name an older note does not have', async () => {
+    const real = fx.getLead.bind(fx)
+    fx.getLead = async (id: string) => ({
+      ...(await real(id)),
+      notes: [
+        { text: 'Old note', ts: new Date(Date.now() - 86_400_000).toISOString() },
+        { text: 'Wants a Sunday visit', ts: new Date().toISOString(), by_name: 'Priya Shah' },
+      ],
+    })
+    render(<LeadDetailView id="c1" />)
+    const named = (await screen.findByText('Wants a Sunday visit')).parentElement!
+    expect(within(named).getByText(/by Priya Shah$/)).toBeInTheDocument()
+    const old = screen.getByText('Old note').parentElement!
+    expect(old.textContent).not.toMatch(/ by /)
+  })
+})
+
+it('shows the buyer’s other numbers and an Edit button', async () => {
+  await fx.editLead('c1', { other_phones: ['9822099887'] })
+  render(<LeadDetailView id="c1" />)
+  expect(await screen.findByTestId('other-phones')).toHaveTextContent('Also: +91 98220 99887')
+  expect(within(screen.getByTestId('other-phones')).getByRole('link')).toHaveAttribute('href', 'tel:+919822099887')
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByRole('dialog', { name: 'Edit buyer' })).toBeInTheDocument()
+})

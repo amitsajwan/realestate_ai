@@ -184,3 +184,60 @@ async def test_an_enquiry_on_a_project_or_area_page_is_about_that_area(monkeypat
     # a place they name themselves wins over the page's
     await svc.capture_inquiry(inquiry(listing_id=None, phone="98765 43212", message="2bhk in Baner", path="/projects/96-arrcade-kharadi"))
     assert (await contacts.find_one({"phone": "+919876543212"}))["requirement"]["localities"] == ["Baner"]
+
+
+def hand(**kw):
+    from app.modules.tracking.schemas import HandLeadIn
+    base = dict(name="Sunita Kulkarni", phone="98220 11223", source="walk_in", consent=True)
+    base.update(kw)
+    return HandLeadIn(**base)
+
+
+def test_a_buyer_added_by_hand_needs_their_consent_and_a_name():
+    with pytest.raises(ValueError):
+        hand(consent=False)
+    with pytest.raises(ValueError):
+        hand(name=" A ")
+    with pytest.raises(ValueError):
+        hand(budget_min_inr=9_000_000, budget_max_inr=8_000_000)
+    assert hand(phone="+91 98220-11223").phone == hand().phone
+
+
+async def test_a_walk_in_added_by_hand_is_a_new_lead_with_what_they_said():
+    svc, db, clock = await make()
+    out = await svc.add_by_hand("A1", "U7", hand(note="Met at Baner site office", bhk=2, budget_min_inr=8_000_000,
+                                                 budget_max_inr=9_500_000, timeline="1_3_months", locality="Baner"))
+    assert out["created"] is True
+    doc = await db.get_collection("contacts").find_one({"_id": out["id"]})
+    assert doc["stage"] == "new" and doc["source"] == "walk_in" and doc["channel"] == "studio" and doc["added_by"] == "U7"
+    assert doc["consent"]["recorded_by"] == "U7" and doc["consent"]["given_at"] == clock.t
+    assert doc["notes"] == [{"text": "Met at Baner site office", "ts": clock.t, "stage": "new", "by": "U7"}]
+    req = doc["requirement"]
+    assert (req["bhk"], req["budget_max_inr"], req["timeline"], req["localities"]) == (2, 9_500_000, "1_3_months", ["Baner"])
+    assert req["field_sources"]["budget"] == "stated"
+    leads = await svc.list_leads("A1")
+    assert [l["id"] for l in leads] == [out["id"]] and leads[0]["phone"] == doc["phone"]
+    detail = await svc.lead_detail("A1", out["id"])
+    assert detail["stage"] == "new"
+    assert await svc.list_leads("A2") == []
+
+
+async def test_a_number_already_on_the_account_is_not_added_twice_and_keeps_the_note():
+    svc, db, clock = await make()
+    await svc.capture_inquiry(inquiry(phone="98220 11223"))
+    first = (await svc.list_leads("A1"))[0]
+    clock.advance(hours=3)
+    out = await svc.add_by_hand("A1", "U7", hand(note="Called my phone, wants a Sunday visit", locality="Wakad"))
+    assert out == {"id": first["id"], "created": False}
+    assert await db.get_collection("contacts").count_documents({}) == 1
+    doc = await db.get_collection("contacts").find_one({"_id": first["id"]})
+    assert doc["notes"][-1]["text"] == "Called my phone, wants a Sunday visit" and doc["source"] == "whatsapp"
+    assert "Wakad" in doc["requirement"]["localities"] and doc["last_activity_at"] == clock.t
+
+
+async def test_another_agents_buyer_with_the_same_number_stays_theirs():
+    svc, db, _ = await make()
+    await svc.capture_inquiry(inquiry(agent_slug="priya", phone="98220 11223"))
+    out = await svc.add_by_hand("A1", "U7", hand())
+    assert out["created"] is True
+    assert await db.get_collection("contacts").count_documents({}) == 2

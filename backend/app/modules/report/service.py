@@ -31,7 +31,8 @@ class ReportService:
         events = [e for e in await self.events.find({"agent_id": agent_id}).sort("ts", -1).limit(20000).to_list(20000) if e.get("ts") and e["ts"] >= since]
         # comment-only / hello-only people are Inbox conversations, not enquiries (same rule as Studio's Leads list)
         contacts = [c for c in await self.contacts.find({"agent_id": agent_id}).to_list(5000) if not is_conversation_only(c)]
-        new = [c for c in contacts if c.get("created_at") and c["created_at"] >= since]
+        # buyers an agent imported were theirs already (tracking.importing): not enquiries that came in
+        new = [c for c in contacts if c.get("created_at") and c["created_at"] >= since and not c.get("imported_at")]
         profile = await self.profiles.find_one({"agent_id": agent_id}) or {}
         comments = [c for c in await self.comments.find({"agent_id": agent_id}).to_list(1000) if c.get("processed_at") and c["processed_at"] >= since]
         chats = [c for c in await self.chats.find({"agent_slug": profile.get("slug")}).to_list(1000)
@@ -73,7 +74,8 @@ class ReportService:
         stale = [l for l in live if freshness_of(l, now)[0] in ("confirm", "hidden")]
         if stale:
             todo.append({"kind": "freshness", "text": f"Confirm availability on {len(stale)} listing{'s' if len(stale) > 1 else ''} so buyers keep seeing {'them' if len(stale) > 1 else 'it'}.", "count": len(stale)})
-        waiting = [c for c in contacts if c.get("stage") == "new" and c.get("created_at") and c["created_at"] <= now - timedelta(hours=24)]
+        waiting = [c for c in contacts if c.get("stage") == "new" and c.get("created_at") and c["created_at"] <= now - timedelta(hours=24)
+                   and not c.get("imported_at")]
         if waiting:
             todo.append({"kind": "followup", "text": f"{len(waiting)} enquir{'ies have' if len(waiting) > 1 else 'y has'} not been contacted for over a day. Reply while they are still interested.", "count": len(waiting)})
         human = [c for c in comments if c.get("needs_human")] + [c for c in chats if c.get("needs_human") and not c.get("lead_created")]

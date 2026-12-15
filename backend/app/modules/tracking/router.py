@@ -10,7 +10,7 @@ from app.modules.onboarding import roles
 
 from .live import build_lead_visits, build_live
 from .origin import client_ip
-from .schemas import DraftIn, EventIn, InquiryIn, PingIn, StageUpdate
+from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
 from .service import TrackingError, TrackingService
 
 public_router = APIRouter()  # mounted at /t   (no auth: visitors are anonymous)
@@ -57,12 +57,30 @@ async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200)
     return {"leads": await svc.list_leads(roles.desk_id(user), stage, limit)}
 
 
+@inbox_router.post("/leads")
+async def add_lead(body: HandLeadIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Studio's Add buyer: a walk-in, a call or a referral. 200 with created false when the number is already a lead here."""
+    return await svc.add_by_hand(roles.desk_id(user), str(user.id), body)
+
+
+@inbox_router.post("/leads/import")
+async def import_leads(body: ImportIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Studio's Import buyers: `save` false previews every row, `save` true adds the new ones (tracking.importing)."""
+    return await svc.import_buyers(roles.desk_id(user), str(user.id), body)
+
+
+@inbox_router.get("/pipeline")
+async def pipeline_totals(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads)."""
+    return await svc.pipeline(roles.desk_id(user))
+
+
 @inbox_router.get("/leads/{lead_id}")
 async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
         detail = await svc.lead_detail(roles.desk_id(user), lead_id)
-        detail["visits"] = await build_lead_visits(svc, lead_id)
+        detail["visits"] = await build_lead_visits(svc, detail["id"])   # a merged-away id opens the lead it became
         return detail
     except TrackingError as e:
         raise _http(e)
@@ -107,10 +125,28 @@ async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, user: Use
         raise _http(e)
 
 
+@inbox_router.patch("/leads/{lead_id}/details")
+async def edit_lead(lead_id: str, body: LeadEdit, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Studio's Edit buyer: name, numbers and what they want. `same_number` names the lead that already has a new number."""
+    try:
+        return await svc.edit_lead(roles.desk_id(user), lead_id, body, str(user.id))
+    except TrackingError as e:
+        raise _http(e)
+
+
+@inbox_router.post("/leads/{lead_id}/merge")
+async def merge_leads(lead_id: str, body: MergeIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+    """Two leads that are the same buyer: `other_id` folds into this one and is removed (tracking.merging)."""
+    try:
+        return await svc.merge_leads(roles.desk_id(user), lead_id, body, str(user.id))
+    except TrackingError as e:
+        raise _http(e)
+
+
 @inbox_router.patch("/leads/{lead_id}")
 async def update_lead(lead_id: str, body: StageUpdate, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.update_stage(roles.desk_id(user), lead_id, body)
+        return await svc.update_stage(roles.desk_id(user), lead_id, body, by=str(user.id))
     except TrackingError as e:
         raise _http(e)
