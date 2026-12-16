@@ -15,7 +15,7 @@ not shown (owner, 2026-12-16). Complainants' names are never read into a sheet.
 """
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from app.core import definitions
@@ -193,9 +193,21 @@ def _wanted(d: dict) -> bool:
     return bool(register.maharera_id(d.get("source_url", ""))) and (_day(d.get("completion_now")) or "") >= AI_FROM
 
 
-def _stale(d: dict, sheet: Optional[dict]) -> bool:
-    """No sheet yet, or MahaRERA has issued a certificate (a correction, an extension) since the sheet was read."""
+REREAD_AFTER = timedelta(days=90)   # a read sheet comes back on the list after 3 months (owner, 2026-12-16)
+
+
+def _old(sheet: dict, now: datetime) -> bool:
+    at = sheet.get("captured_at")
+    if not isinstance(at, datetime):
+        return False
+    return now - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) >= REREAD_AFTER
+
+
+def _stale(d: dict, sheet: Optional[dict], now: Optional[datetime] = None) -> bool:
+    """No sheet yet, read 3 months ago or more, or MahaRERA has issued a certificate (a correction, an extension) since."""
     if not sheet:
+        return True
+    if now is not None and _old(sheet, now):
         return True
     cert, had = d.get("maharera_certificate_at"), sheet.get("certificate_at")
     return bool(cert) and (not had or str(cert) > str(had))
@@ -233,14 +245,21 @@ def _place(d: dict) -> tuple:
     return ((field, d[field]) if field else None), name
 
 
-async def worklist(db, limit: int = 10) -> dict:
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Optional[datetime] = None) -> dict:
     """What to read next and why (owner, 2026-12-16: "MCP should be able to tell which projects we should work on next").
 
     The TOP hot registrations with possession from AI_FROM, a project's registrations together (whole-project land needs every
     one of them, an older phase included). Order: a sheet MahaRERA has re-certified since we read it; then the projects whose read
     gives the most pages their open-space stars per read: an area at TARGET already (the page gets its own stars at once), an area
     short by one (TARGET pages at once), and so on; then the rest by hot score. Each item says why, and `areas` says where each
-    area stands."""
+    area stands. `place` ("kharadi") keeps one area, every hot project there (not only the TOP): a batch of 30 tabs at a time,
+    and the next call gives the next ones. A sheet read 3 months ago comes back (REREAD_AFTER)."""
+    now = now or datetime.now(timezone.utc)
+    want = _norm(place) if place else ""
     fields = {"_id": 1, "regno": 1, "name": 1, "source_url": 1, "hot_score": 1, "completion_now": 1, "cluster_id": 1,
               "cluster_primary": 1, "units_total": 1, "maharera_certificate_at": 1, "pune_place": 1, "pune_place_name": 1,
               "locality": 1, "market_name": 1, "marketed_name_override": 1}
@@ -265,10 +284,20 @@ async def worklist(db, limit: int = 10) -> dict:
         if not regs or not any(_wanted(r) for r in regs):
             continue
         primary = next((r for r in regs if not r.get("cluster_primary")), regs[0])
-        units.append({"key": key, "regs": regs, "hot": d.get("hot_score") or 0, "primary": primary})
+        if want:
+            pk, pn = _place(primary)
+            names_of = {_norm(pn or ""), _norm(pk[1] if pk else "")}
+            exact = want in names_of
+            if not exact and not any(want in n for n in names_of if n):
+                continue
+        else:
+            exact = True
+        units.append({"key": key, "regs": regs, "hot": d.get("hot_score") or 0, "primary": primary, "exact": exact})
         count += len(regs)
-        if count >= TOP:
+        if count >= TOP and not want:
             break
+    if want and any(u["exact"] for u in units):   # "kharadi" is Kharadi, not Upper Kharadi too, when Kharadi exists
+        units = [u for u in units if u["exact"]]
     # every sheet we hold, and which areas' projects are fully read (a project counts when all its registrations are)
     held = {d["_id"]: d async for d in db.get_collection(SHEETS).find({}, {"_id": 1, "certificate_at": 1, "captured_at": 1})}
     read_by_area: Dict[tuple, set] = {}
@@ -290,7 +319,7 @@ async def worklist(db, limit: int = 10) -> dict:
         u["place"], u["place_name"] = _place(u["primary"])
         if u["place"]:
             names.setdefault(u["place"], u["place_name"])
-        u["due"] = [r for r in u["regs"] if _stale(r, held.get(r["_id"]))]
+        u["due"] = [r for r in u["regs"] if _stale(r, held.get(r["_id"]), now)]
         if u["due"] and u["place"] and u["key"] not in read_by_area.get(u["place"], set()):
             open_by_area[u["place"]] = open_by_area.get(u["place"], 0) + 1
 
@@ -305,6 +334,8 @@ async def worklist(db, limit: int = 10) -> dict:
     def why(u: dict) -> str:
         if all(r["_id"] in held for r in u["due"]):
             r = u["due"][0]
+            if _old(held[r["_id"]], now):
+                return f"Read on {_day(held[r['_id']].get('captured_at'))}, 3 months ago or more: read it again to keep it current."
             return (f"MahaRERA issued a new certificate on {_day(r.get('maharera_certificate_at'))}, after our sheet: read it again "
                     "so the page keeps MahaRERA's current figures.")
         place, name = u["place"], u["place_name"] or "its area"

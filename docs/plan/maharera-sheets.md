@@ -40,6 +40,7 @@ neither (owner told 2026-12-16). The figures rarely change after registration, s
    ...; areas the list cannot bring to 9 last, by hot score. Each item carries `why` in words; `areas` lists each area's
    projects read, those left in the list and whether its stars are on. `GET .../maharera-sheets/{regno}` (`maharera_sheet_get`)
    shows a sheet and what its page now says (land, roads, how it compares).
+   **Batches by area** (owner, 2026-12-16: "captcha is time consuming"): say an area ("kharadi") and the assistant asks `maharera_sheet_next {place, limit 30}`, opens all 30 pages as tabs, the person types the 30 captchas in a row, then it saves every tab. `place` takes every hot project in that area, not only the top 300; the next "kharadi" gives the next ones. A sheet read 3 months ago comes back on the list (`REREAD_AFTER`). The assistant still never reads or solves a captcha.
 2. **Capture (a person and Claude in Chrome).** The owner says "do the next 20". Claude opens each MahaRERA page in the owner's
    Chrome; **the person types the captcha** (Claude never reads or solves it); Claude takes the page's text and calls
    `maharera_sheet_save {regno, text}`. About 15 seconds a project: 300 in about an hour, over a few sittings.

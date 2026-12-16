@@ -596,7 +596,9 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "maharera_sheet_next", "description": "What to read next and why: each item's registration, project, area, MahaRERA "
      "page url and `why` (which area it brings to stars, or a new certificate); `areas` = how far each area is from stars. Tell "
      "the owner the why. Open each url in the browser; the person types the captcha (never read, solve or type it yourself).",
-     "schema": S({"limit": INT}), "run": lambda a: get("/newsroom/insights/maharera-sheets", limit=a.get("limit") or 10)},
+     " For a batch: place = the area (kharadi), limit 30; open every url as its own tab, let the person type all the captchas, "
+     "then save each tab.", "schema": S({"limit": INT, "place": STR}),
+     "run": lambda a: get("/newsroom/insights/maharera-sheets", limit=a.get("limit") or 10, place=a.get("place"))},
     {"name": "maharera_sheet_save", "description": "After the person passed a MahaRERA page's captcha and its land details show: "
      "send the page's whole text. Code reads land, open space, built-up area and roads and returns the figures; a refusal says why.",
      "schema": S({"regno": STR, "text": STR}, ["regno", "text"]),

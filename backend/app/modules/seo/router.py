@@ -279,9 +279,11 @@ class SheetIn(BaseModel):
 
 
 @owner_router.get("/insights/maharera-sheets")
-async def maharera_sheets_next(limit: int = 10, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
-    """The top registrations still to read (or read before MahaRERA's newest certificate), hottest first, with their pages."""
-    return await landsheet.worklist(db, limit)
+async def maharera_sheets_next(limit: int = 10, place: Optional[str] = None, user: User = Depends(owner_only),
+                               db=Depends(get_db)) -> dict:
+    """The registrations still to read (none yet, 3 months old, or read before MahaRERA's newest certificate), with their pages;
+    `place` keeps one area (a batch of 30 tabs: "kharadi"), and the next call gives the next ones."""
+    return await landsheet.worklist(db, limit, place)
 
 
 @owner_router.post("/insights/maharera-sheets")
