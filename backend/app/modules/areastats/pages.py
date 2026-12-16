@@ -1639,7 +1639,9 @@ def _kept_share(rec: dict) -> Optional[int]:
     return round(100 * (rec["with_dates"] - rec["moved_later"]) / rec["with_dates"])
 
 
-def _months_text(m: int) -> str:
+def _months_text(m: int, extension: int = 0) -> str:
+    if m == 0 and extension:
+        return f"builder has not moved it (MahaRERA added {extension} months)"
     return "not moved" if m == 0 else f"moved {m} month{'s' if m != 1 else ''} later"
 
 
@@ -1679,10 +1681,13 @@ def compare_stars(doc: dict, scope: Optional[dict], docs: List[dict], ix: Option
     med = middle("date_kept")
     # registered under a year ago: how far its date moved is still a fact, only too early to set beside the others
     young = [x for m in members(doc, docs, ix) if (x := months_later(m)) is not None] if why == "too_new" else []
+    date_regs = members(doc, docs, ix)
+    ext = max((extension_months(m) for m in date_regs if extension_only(m)), default=0)
+    young_ext = max((extension_months(m) for m in date_regs if extension_only(m)), default=0) if young else 0
     rows.append(stars.row("date_kept", v, values("date_kept", others),
-                          (_months_text(v).capitalize() + " since registration") if v is not None else None, why,
+                          (_months_text(v, ext).capitalize() + ("" if v == 0 and ext else " since registration")) if v is not None else None, why,
                           f"The middle {place} project: {_months_text(round(med))}" if med is not None else None,
-                          figure_text=(_months_text(max(young)).capitalize() + " since registration") if young else None))
+                          figure_text=(_months_text(max(young), young_ext).capitalize() + ("" if max(young) == 0 and young_ext else " since registration")) if young else None))
     v, why = mine["selling_pace"]
     med = middle("selling_pace")
     p = mine["pace"] or {}

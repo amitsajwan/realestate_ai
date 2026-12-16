@@ -422,7 +422,8 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     const ext = "The completion date filed with MahaRERA is 28 Feb 2031; MahaRERA's August 2026 order added 4 months to it (the builder has not moved it)."
     expect(screen.getByTestId('project-answer')).toHaveTextContent(ext)
     expect(screen.getByTestId('project-answer')).toHaveTextContent('MahaRERA shows 27 of 249 homes booked.')
-    expect(screen.getByTestId('possession')).toHaveTextContent(ext)
+    expect(screen.getByTestId('possession')).toHaveTextContent('Builder has not moved it (MahaRERA added 4 months)')
+    expect(screen.getByTestId('chip-possession')).toHaveTextContent('Builder has not moved it (MahaRERA added 4 months)')
     expect(within(screen.getByTestId('possession')).getByRole('heading', { level: 3 })).toHaveTextContent(/^Possession date$/)
     // what the reader sees (the structured data is the SEO work's, and keeps the old summary as its description for now)
     const seen = container.cloneNode(true) as HTMLElement

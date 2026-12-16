@@ -496,3 +496,5 @@ def test_each_point_says_which_facts_it_used():
            "page_sections": [{"heading": "Room", "text": "About 217 homes per acre.", "facts": ["homes_per_acre", "web_land_acres"]},
                              {"heading": "Dates", "text": "Filed for Dec 2032."}]}
     assert [p["facts"] for p in pages.view(doc, [])["points"]] == [["homes_per_acre", "web_land_acres"], []]
+def test_months_text_names_maharera_blanket_extension():
+    assert pages._months_text(0, 4) == "builder has not moved it (MahaRERA added 4 months)"

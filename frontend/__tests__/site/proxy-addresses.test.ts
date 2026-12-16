@@ -49,6 +49,15 @@ describe('old addresses move to /pune', () => {
     global.fetch = jest.fn(async () => { throw new Error('down') }) as unknown as typeof fetch
     expect(await go('https://avasetu.in/projects/tranquil-wagholi')).toEqual(['next'])
   })
+
+  it('uses the register page canonical when an old slug is missing from the address index', async () => {
+    global.fetch = jest.fn(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/register/addresses')) return { ok: true, json: async () => ({ addresses: {} }) } as Response
+      return { ok: true, json: async () => ({ path: '/pune/kharadi/lodha-camelot-kharadi' }) } as Response
+    }) as unknown as typeof fetch
+    expect(await go('https://avasetu.in/projects/lodha-camelot?src=old')).toEqual(['redirect', '/pune/kharadi/lodha-camelot-kharadi?src=old', 308])
+  })
 })
 
 describe('new addresses are served by the page code', () => {

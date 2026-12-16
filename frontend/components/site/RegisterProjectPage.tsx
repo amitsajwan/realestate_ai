@@ -38,7 +38,7 @@ import { forPin, fromRecord } from '@/lib/site/fromAbove'
 import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
-import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
+import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, headingName,
   bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
   complaintsOf, compareStarsOf, landOf, pointsOf, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
@@ -277,7 +277,8 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
     : null
   if (possession.date || possession.from) {
     stats.push({ id: 'chip-possession', label: 'Possession', value: due ? due.value : possessionLabel(p),
-      sub: due ? due.sub : possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}`
+      sub: own?.extension_only ? `Builder has not moved it (MahaRERA added ${own.details?.extension_months ?? 4} months)`
+        : due ? due.sub : possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}`
         : ownDates && dateStatus(ownDates) ? <DateStatusPill d={ownDates} note={false} className="mt-1" /> : 'completion filed with MahaRERA' })
   }
   const homes = homesOf(p)
@@ -940,7 +941,7 @@ function Possession({ p, shown }: { p: RegisterProject; shown: string }) {
       {span.from && whole && <p className="mt-1 text-slate-800">The completion dates filed with MahaRERA for its {whole.registrations} registrations; each is in the table of towers and phases below.</p>}
       <p className="mt-1 text-slate-800">
         {whole ? <>For {p.regno}: {longDay(main.completion_now)}. </> : null}
-        {change.kind === 'extension' ? <>{extensionSentence(main.completion_now, change.months)} At registration: {longDay(change.from)}.</>
+        {change.kind === 'extension' ? <>Completion date filed with MahaRERA. At registration: {longDay(change.from)}. Builder has not moved it (MahaRERA added {change.months ?? 'an unspecified number of'} months).</>
           : change.kind === 'moved' ? <>Completion date filed with MahaRERA. At registration: {longDay(change.from)}.
             {movedMonths ? ` Moved ${months(movedMonths)} later` : ' Moved later'}
             {change.extension ? `, ${change.extension} of them by MahaRERA's August 2026 order for most projects.` : '.'}</>

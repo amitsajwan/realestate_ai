@@ -67,6 +67,11 @@ describe('register project title', () => {
     expect(registerTitle({ ...EDEN, units_booked: 0 }, offerPrice(offer))).toBe('Park Eden Kharadi: 3 & 4 BHK from ₹1.85 Cr, possession Feb 2031')
   })
 
+  it('formats the title price from the same rupee amount shown in the body', () => {
+    expect(registerTitle({ ...EDEN, units_booked: 0 }, { from: '₹1.3 Cr', bhks: '4 BHK', inr: 12_500_000 }))
+      .toBe('Park Eden Kharadi, Pune: 4 BHK from ₹1.25 Cr, possession Feb 2031')
+  })
+
   it('drops whole parts for a long name and keeps the price longest', () => {
     const long = { ...EDEN, marketed_name: 'Park Eden Grand Residences Signature' }
     expect(registerTitle(long)).toBe('Park Eden Grand Residences Signature Kharadi, Pune: from ₹1.99 Cr')

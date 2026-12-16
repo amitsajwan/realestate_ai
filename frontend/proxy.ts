@@ -113,10 +113,22 @@ export async function route(request: NextRequest): Promise<NextResponse> {
 
   const oldProject = /^\/projects\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*)$/.exec(path)
   if (oldProject && !NOT_PROJECTS.has(oldProject[1])) {
-    const known = (await addresses())?.get(oldProject[1])
-    if (known) return NextResponse.redirect(to(known + oldProject[2]), 308)
+    const known = (await addresses())?.get(oldProject[1]) ?? await canonicalProjectPath(oldProject[1])
+    if (known && known !== `/projects/${oldProject[1]}`) return NextResponse.redirect(to(known + oldProject[2]), 308)
   }
   return NextResponse.next()
+}
+
+/** An old slug may still resolve to a register page while missing from the address index. Use that page's canonical path. */
+async function canonicalProjectPath(slug: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${apiBase()}/api/v1/public/register/projects/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(3000) })
+    if (!res.ok) return null
+    const body = await res.json() as { path?: unknown }
+    return typeof body.path === 'string' && body.path.startsWith('/') && !body.path.startsWith('//') ? body.path : null
+  } catch {
+    return null
+  }
 }
 
 // slug -> address, from the backend (GET /public/register/addresses), kept ADDRESSES_MS. A failed read keeps the last good map (or

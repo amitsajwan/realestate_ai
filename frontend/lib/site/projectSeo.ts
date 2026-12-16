@@ -8,7 +8,7 @@
  */
 import { BRAND_NAME } from '@/lib/brand'
 import { breadcrumbJsonLd } from '@/lib/marketing/seo'
-import { clipWords, fitDescription, readableName } from './format'
+import { clipWords, fitDescription, formatPrice, readableName } from './format'
 import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, possessionStatus, soldOutOf, unitWord, wholeProject } from './register'
 import type { Faq, Offer, RegisterProject } from './register'
 import { projectParent, projectPath } from '@/lib/site/paths'
@@ -17,7 +17,7 @@ import { projectParent, projectPath } from '@/lib/site/paths'
 export const PROJECT_TITLE_MAX = 65
 
 /** The price a page quotes: the agent's live sheet (offerPrice) when there is one, else the asked prices we publish. */
-export type QuotedPrice = { from: string; bhks: string } | null | undefined
+export type QuotedPrice = { from: string; bhks: string; inr?: number } | null | undefined
 
 /** "3 & 4 BHK" from the asked price rows; rows that are not a BHK size ("All homes", "Shop") say nothing about sizes. */
 export function priceRowBhks(p: Pick<RegisterProject, 'prices'>): string {
@@ -33,7 +33,7 @@ export function priceRowBhks(p: Pick<RegisterProject, 'prices'>): string {
 
 /** The page's price in words: the offer as given, else the lowest asked price with the BHK sizes that have a row of their own. */
 function quoted(p: RegisterProject, price: QuotedPrice): { from: string; bhks: string } | null {
-  if (price) return { from: price.from, bhks: price.bhks }
+  if (price) return { from: price.inr ? formatPrice(price.inr) : price.from, bhks: price.bhks }
   const asked = askedPrices(p)
   return asked ? { from: asked.from, bhks: priceRowBhks(p) } : null
 }
