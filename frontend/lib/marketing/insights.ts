@@ -209,7 +209,7 @@ export const INSIGHTS: Insight[] = [
     slug: 'kharadi-upper-kharadi-wagholi',
     title: 'Kharadi, Upper Kharadi or Wagholi? How to choose in 10 minutes',
     summary: 'Three neighbourhoods on one corridor, very different daily lives. A quick way to decide where to spend your weekends viewing flats.',
-    updated: '2026-09-30',
+    updated: '2026-12-16',
     sections: [
       {
         heading: 'The one-line version',
