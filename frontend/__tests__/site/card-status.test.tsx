@@ -85,7 +85,7 @@ describe('the cards say one status and one bookings line', () => {
   it('the rail card: the same status and bookings even with a price', () => {
     render(<RailCard r={row({ price_from: 9_200_000 })} />)
     expect(screen.getByTestId('date-status')).toHaveTextContent('Moved from Dec 2028')
-    expect(screen.getByTestId('booked-line')).toHaveTextContent('140 of 360 open · 61% booked')
+    expect(screen.getByTestId('card-facts-grid')).toHaveTextContent('61%140 of 360 open')   // the shared card's booked fact (cardParts)
   })
 
   it('a several-registration card shows no one-part pill', () => {

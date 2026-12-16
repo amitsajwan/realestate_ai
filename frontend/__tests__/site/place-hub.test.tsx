@@ -121,7 +121,7 @@ describe('the Upper Kharadi hub', () => {
     expect(rows[0]).toHaveTextContent('NEW ONE')
     expect(within(table).getByRole('link', { name: 'RIVER TWO' })).toHaveAttribute('href', '/pune/upper-kharadi/river-two')
     expect(table).toHaveTextContent('P2 and 2 more')
-    expect(table).toHaveTextContent('280 of 300')
+    expect(table).toHaveTextContent('20 of 300 open')   // 280 of 300 booked
     expect(table).toHaveTextContent('MahaRERA P2 and 2 more')
     // the order a buyer reads: the list comes before the area's own sections
     expect(table.compareDocumentPosition(container.querySelector('#living')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
