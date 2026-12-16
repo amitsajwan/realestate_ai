@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import AreaMap, { showsMap } from '@/components/site/AreaMap'
-import CheckBadge from '@/components/site/CheckBadge'
+import RegisterCard from '@/components/site/RegisterCard'
 import FacetChips from '@/components/site/FacetChips'
 import PlacePriceTable from '@/components/site/PlacePriceTable'
 import PlaceRate, { perSqft, rateSentence } from '@/components/site/PlaceRate'
@@ -30,12 +30,12 @@ import { getAreaPairs, pairsWith } from '@/lib/site/compare'
 import { getFacetQuiet, getFacets, getPlacePrices, statedRate, type FacetLink, type PlacePrices } from '@/lib/site/facets'
 import { fitDescription, fitTitle, formatPrice, readableName, shortCompanyName } from '@/lib/site/format'
 import { getAreaMap, getBuilders, getListed, type BuilderCard } from '@/lib/site/hubs'
-import { chatWhatsAppUrl, pageWhatsApp } from '@/lib/site/links'
+import { chatWhatsAppUrl } from '@/lib/site/links'
 import { placeFaq, placeStats, placeUpdated } from '@/lib/site/placeFacts'
 import { FOLDED_SECTIONS } from '@/lib/site/placeHub'
 import { projectPath, projectPathFor } from '@/lib/site/paths'
 import { getPlaceResearch } from '@/lib/site/research'
-import { cardPossession, displayName, longDay, placePath, sizePriceLine } from '@/lib/site/register'
+import { cardPossession, displayName, longDay, placePath } from '@/lib/site/register'
 import type { RegisterListItem, RegisterPlace } from '@/lib/site/register'
 import { MOVED_MIN_MONTHS } from '@shared/site/definitions'
 
@@ -159,58 +159,13 @@ export function hubFaq(topic: Topic | null, ours: { q: string; a: string }[]): {
 }
 
 /** "PR1260...", or "PR1260... and 2 more" for a page that stands for several registrations. */
-function regnoText(r: RegisterListItem): string {
-  return r.registrations && r.registrations > 1 ? `${r.regno} and ${r.registrations - 1} more` : r.regno
-}
-
-function bookedText(r: RegisterListItem): string {
-  if (!r.units_total) return 'Not filed'
-  if (r.units_booked == null) return `${r.units_total} homes, bookings not reported`
-  return `${r.units_booked} of ${r.units_total}`
-}
-
-/** The project list: a table on a laptop, one card per project on a phone (the same rows, laid out by CSS, said once). */
-function ProjectTable({ rows, wa }: { rows: RegisterListItem[]; wa: string | null }) {
-  const cell = 'block px-0 py-0.5 sm:table-cell sm:px-3 sm:py-2'
-  const tag = 'mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:hidden'
+/** The project list: one card per project (components/site/RegisterCard), three across on a laptop, one on a phone. */
+function ProjectCards({ rows, wa, place }: { rows: RegisterListItem[]; wa: string | null; place: string }) {
   return (
-    <div className="mt-4 sm:overflow-x-auto sm:rounded-xl sm:border sm:border-slate-200 sm:bg-white">
-      <table className="w-full text-left text-sm" data-testid="hub-projects">
-        <caption className="sr-only">Every project on sale, with its starting price, filed possession date, MahaRERA number and homes booked</caption>
-        <thead className="hidden bg-slate-50 text-xs text-slate-600 sm:table-header-group">
-          <tr>
-            <th scope="col" className="px-3 py-2 font-semibold">Project</th>
-            <th scope="col" className="px-3 py-2 font-semibold">Homes and starting price</th>
-            <th scope="col" className="px-3 py-2 font-semibold">Possession (filed)</th>
-            <th scope="col" className="px-3 py-2 font-semibold">MahaRERA</th>
-            <th scope="col" className="px-3 py-2 font-semibold">Homes booked</th>
-            {wa && <th scope="col" className="px-3 py-2 font-semibold"><span className="sr-only">Ask</span></th>}
-          </tr>
-        </thead>
-        <tbody className="block space-y-3 sm:table-row-group sm:space-y-0">
-          {rows.map((r) => {
-            const ask = pageWhatsApp(wa, displayName(r), r.slug)
-            const sizes = sizePriceLine(r.homes)
-            return (
-              <tr key={r.slug} className="block rounded-xl border border-slate-200 bg-white p-4 align-top sm:table-row sm:rounded-none sm:border-0 sm:border-t sm:p-0">
-                <th scope="row" className={`${cell} font-semibold text-slate-900`}>
-                  <Link href={projectPath(r)} className="text-[#0f2340] underline underline-offset-2">{displayName(r)}</Link>
-                  {' '}<CheckBadge checked={r.checked} total={r.checks_total} compact />
-                  {r.promoter && <span className="block text-xs font-normal text-slate-600">by {readableName(r.promoter)}</span>}
-                </th>
-                <td className={`${cell} text-slate-800`}><span className={tag}>Price</span>{sizes || (r.price_from ? `from ${formatPrice(r.price_from)}` : 'Not published')}</td>
-                <td className={`${cell} text-slate-800`}><span className={tag}>Possession</span>{cardPossession(r) || 'Not read yet'}</td>
-                <td className={`${cell} text-slate-800`}><span className={tag}>MahaRERA</span>{regnoText(r)}</td>
-                <td className={`${cell} text-slate-800`}><span className={tag}>Booked</span>{bookedText(r)}</td>
-                {wa && <td className={`${cell} pt-2 sm:pt-2`}>
-                  {ask && <a href={ask} target="_blank" rel="noopener" className="inline-flex min-h-[44px] items-center rounded-full bg-[#25D366] px-4 text-sm font-bold text-white no-underline">WhatsApp</a>}
-                </td>}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ul className="mt-4 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6" data-testid="hub-projects"
+      aria-label="Every project on sale, with its starting price, filed possession date, homes booked and MahaRERA number">
+      {rows.map((r) => <li key={r.slug} className="flex"><RegisterCard r={r} wa={wa} place={place} /></li>)}
+    </ul>
   )
 }
 
@@ -365,7 +320,7 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
             booked. Starting prices are all inclusive, from the builder&apos;s own site or two property sites that agree.
           </p>
           {building.length > 0
-            ? <ProjectTable rows={building} wa={wa} />
+            ? <ProjectCards rows={building} wa={wa} place={place.name} />
             : <p className="mt-3 rounded-xl bg-white p-4 text-slate-700">No project is on sale in our register here just now.</p>}
           {soldOut.length > 0 && (
             <details className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
