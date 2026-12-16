@@ -329,7 +329,9 @@ async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Option
         need = max(0, TARGET - have)
         reachable = u["place"] and have + open_by_area.get(u["place"], 0) >= TARGET
         gain = 1.0 if need == 0 else (TARGET / need if reachable else 0.0)
-        return (0 if again else 1, -gain, -u["hot"])
+        # stars come per project, a captcha per registration: an area still short of TARGET takes one-sheet projects first
+        cost = len(u["due"]) if need else 0
+        return (0 if again else 1, -gain, cost, -u["hot"])
 
     def why(u: dict) -> str:
         if all(r["_id"] in held for r in u["due"]):

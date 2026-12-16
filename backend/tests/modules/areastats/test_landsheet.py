@@ -112,7 +112,7 @@ def test_worklist_is_hottest_first_and_leaves_out_2026_projects():
 def test_a_hot_projects_registrations_come_together():
     db = seed(proj("P1", hot=90, mid=1, cluster_id="c1"), proj("P1B", hot=0, mid=11, cluster_id="c1", cluster_primary="P1"),
               proj("P2", hot=50, mid=2))
-    assert [r["regno"] for r in run(landsheet.worklist(db))["next"]] == ["P1", "P1B", "P2"]
+    assert [r["regno"] for r in run(landsheet.worklist(db))["next"]] == ["P2", "P1", "P1B"]   # together; one-sheet projects first
 
 
 def test_a_read_registration_returns_only_after_a_newer_certificate():
