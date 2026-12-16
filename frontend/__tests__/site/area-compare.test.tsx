@@ -1,8 +1,8 @@
 import React from 'react'
 import { render, screen, within } from '@testing-library/react'
-import AreaCompareView, { PairLinks, compareLead, compareQuestions } from '@/components/localities/AreaCompare'
+import AreaCompareView, { HubLinks, PairLinks, compareLead, compareQuestions } from '@/components/localities/AreaCompare'
 import { getLocality } from '@/lib/marketing/localities'
-import { cleanAreaCompare, cleanPairs, pairsWith, type AreaCompare } from '@/lib/site/compare'
+import { cleanAreaCompare, cleanPairs, hubsNear, pairsWith, type AreaCompare } from '@/lib/site/compare'
 
 const maps = (lat: number, lon: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
 const area = (key: string, name: string, slug: string) => ({ key, name, slug, tier: 'it' })
@@ -99,6 +99,17 @@ describe('two areas side by side', () => {
       ['Kharadi vs Wagholi', '/localities/compare/kharadi-vs-wagholi'],
       ['Kharadi vs Lohegaon', '/localities/compare/kharadi-vs-lohegaon'],
     ])
+  })
+
+  it("names the hub next to an area, and nothing where no neighbour is a hub or the area is the hub itself", () => {
+    const UPPER = area('upper_kharadi', 'Upper Kharadi', 'upper-kharadi')
+    const pairs = cleanPairs([{ slug: 'kharadi-vs-wagholi', a: KHARADI, b: WAGHOLI, apart_km: 5 },
+      { slug: 'kharadi-vs-upper-kharadi', a: KHARADI, b: UPPER, apart_km: 2.5 }])
+    expect(hubsNear(pairs, 'wagholi')).toEqual([])
+    expect(hubsNear(pairs, 'upper-kharadi')).toEqual([])
+    const { container } = render(<HubLinks hubs={hubsNear(pairs, 'kharadi')} name="Kharadi" />)
+    expect(container.textContent).toBe('Next to Kharadi: Upper Kharadi projects, prices and area guide')
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/pune/upper-kharadi')
   })
 
   it('shows no links when there are no pairs', () => {

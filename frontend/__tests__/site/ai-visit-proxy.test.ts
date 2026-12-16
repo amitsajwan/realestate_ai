@@ -52,8 +52,9 @@ describe('which requests the AI visit log sees', () => {
 describe('robots wait while the machine is busy', () => {
   const OAI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot'
 
-  it('turns AI crawlers and other robots away only above the load mark', () => {
-    for (const ua of [OAI, 'Mozilla/5.0 (compatible; GPTBot/1.2)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'Mozilla/5.0 (compatible; AhrefsBot/7.0)',
+  it('turns training crawlers, SEO tools and other robots away only above the load mark', () => {
+    for (const ua of ['Mozilla/5.0 (compatible; GPTBot/1.2)', 'Mozilla/5.0 (compatible; ClaudeBot/1.0)', 'Mozilla/5.0 (compatible; AhrefsBot/7.0)',
+      'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot/0.1)',
       'meta-externalagent/1.1', 'python-requests/2.31']) {
       expect(shedRobot(ua, 2.4)).toBe(true)
       expect(shedRobot(ua, 1.2)).toBe(false)
@@ -66,6 +67,14 @@ describe('robots wait while the machine is busy', () => {
       'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)', 'facebookexternalhit/1.1', 'WhatsApp/2.23.20.0', 'avasetu-rebuild',
       'Mozilla/5.0 (compatible; AvasetuSeoAudit-Google)']) {
       expect(shedRobot(ua, 5)).toBe(false)
+    }
+  })
+
+  it('never turns away the readers behind AI answers, or Bing: ChatGPT sends more leads than Google', () => {
+    for (const ua of [OAI, 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot',
+      'Mozilla/5.0 (compatible; PerplexityBot/1.0)', 'Mozilla/5.0 (compatible; Perplexity-User/1.0)', 'Mozilla/5.0 (compatible; Claude-User/1.0)',
+      'Mozilla/5.0 (compatible; Claude-SearchBot/1.0)', 'MistralAI-User/1.0', 'DuckAssistBot/1.0', 'Mozilla/5.0 (compatible; bingbot/2.0)']) {
+      expect([ua, shedRobot(ua, 5)]).toEqual([ua, false])
     }
   })
 

@@ -257,6 +257,11 @@ export const INSIGHTS: Insight[] = [
           'Choose Upper Kharadi if you want newer towers and open space without going as far as Wagholi.',
           'Choose Wagholi if you want more space for your budget and can live with the commute and the wait for the metro.',
         ],
+        links: [
+          { label: 'Upper Kharadi: projects, prices and area guide', href: '/pune/upper-kharadi' },
+          { label: 'Projects in Kharadi', href: '/pune/kharadi' },
+          { label: 'Projects in Wagholi', href: '/pune/wagholi' },
+        ],
       },
     ],
     sources: [

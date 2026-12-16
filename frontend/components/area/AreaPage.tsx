@@ -19,7 +19,7 @@ import AreaRecords from '@/components/localities/AreaRecords'
 import AreaGrowth from '@/components/localities/AreaGrowth'
 import AreaFromSpace from '@/components/localities/AreaFromSpace'
 import AreaLandmarks, { areaQuestions, getAreaLandmarks } from '@/components/localities/AreaLandmarks'
-import { PairLinks } from '@/components/localities/AreaCompare'
+import { HubLinks, PairLinks } from '@/components/localities/AreaCompare'
 import { getAreaPhotos } from '@/components/localities/areaPhotoData'
 import { readAreaPictures } from '@/components/localities/areaPictures'
 import { getAreaNews, getAreaPosts } from '@/components/localities/areaFeed'
@@ -38,7 +38,7 @@ import { KEEP_S } from '@/lib/site/api'
 import { getCatalog, getLocalityListings } from '@/lib/site/api'
 import { getAreaFromSpace } from '@/lib/site/areaFromSpace'
 import { areaGuidePath } from '@/lib/site/areaGuide'
-import { getAreaPairs, pairsWith } from '@/lib/site/compare'
+import { getAreaPairs, hubsNear, pairsWith } from '@/lib/site/compare'
 import { getFacets, placeChips } from '@/lib/site/facets'
 import { livePages } from '@/lib/site/filters'
 import { getActive, getAreaMap, getListed, type ListedProject } from '@/lib/site/hubs'
@@ -330,6 +330,7 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
             )}
             {/* the neighbouring areas side by side (lib/site/compare.ts): only areas near this one, nearest first */}
             <PairLinks pairs={pairsWith(pairs, l.slug)} title={`Compare ${l.name} with nearby areas`} />
+            <HubLinks hubs={hubsNear(pairs, l.slug)} name={l.name} />
             {/* Same tier only, never "nearby" or a distance: the IT corridor spans both ends of the city. */}
             <section className="mt-9" aria-labelledby="other-areas-title">
               <h2 id="other-areas-title" className={h2}>{l.fallback ? 'Pune area guides we cover' : `Other ${TIER_WORD[l.tier]} areas we cover`}</h2>

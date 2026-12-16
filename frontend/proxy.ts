@@ -36,14 +36,21 @@ export function shouldLog(ua: string, referer: string, host: string | null, utmS
  *  re-reading the site rendered every one of ~2,300 project pages cold: the CPU sat at 100% for hours). A robot then gets a 429
  *  with Retry-After, which crawlers read as "slow down", and comes back; the backend's page_rebuild loop warms the pages meanwhile
  *  at its own slow pace (same load mark, seo/rebuild.py LOAD_MAX). People are never turned away, nor are Google's crawlers
- *  (Search ranks by them and they read ~1 page a minute) or link previews (a person sharing a link). */
+ *  (Search ranks by them and they read ~1 page a minute) or link previews (a person sharing a link), nor, from 2026-12-16, the
+ *  readers behind AI answers and Bing (ANSWER_UA). SEO tools, training crawlers, scripts and the rest still wait. */
 export const SHED_LOAD = 1.5
 export const SHED_RETRY_S = 300
 const NEVER_SHED_UA = /googlebot|google-inspectiontool|storebot-google|facebookexternalhit|whatsapp|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|avasetu/i
 
+/** Read a page because a person asked an assistant about it (ChatGPT-User), or build the search index those answers come from
+ *  (OAI-SearchBot, Bingbot). ChatGPT sent 9 of the 25 leads in the week to 2026-12-16, more than Google, and a 429 here is an answer
+ *  without us. They read little (about 600 of the day's 10,000 robot reads); Applebot reads more than twice that, so it still waits.
+ *  The names are the "answer" and "search" ones of the backend's visit log (backend app/modules/seo/aivisits.py AGENTS). */
+const ANSWER_UA = /chatgpt-user|oai-searchbot|perplexity-user|perplexitybot|claude-user|claude-searchbot|mistralai-user|duckassistbot|bingbot/i
+
 export function shedRobot(ua: string, load: number, path = ''): boolean {
   // robots.txt is always answered: it is how a robot learns the rules (and the deploy's readiness check reads it)
-  if (path === '/robots.txt' || load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua)) return false
+  if (path === '/robots.txt' || load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua) || ANSWER_UA.test(ua)) return false
   return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua)
 }
 

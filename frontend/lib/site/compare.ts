@@ -6,6 +6,7 @@
  */
 import { dontCacheThisRender } from './noCacheOnError'
 import { fixturesForced, serverApiBase, KEEP_S } from '@/lib/site/api'
+import { isPlaceHub } from '@/lib/site/placeHub'
 
 export interface PairArea { key: string; name: string; slug: string }
 export interface AreaPair { slug: string; a: PairArea; b: PairArea; apart_km: number; page_updated?: string | null }
@@ -161,6 +162,12 @@ export async function getAreaPairs(): Promise<AreaPair[]> {
 /** The pairs an area's guide links to: those with this area, nearest first. */
 export function pairsWith(pairs: AreaPair[], slug: string): AreaPair[] {
   return pairs.filter((p) => p.a.slug === slug || p.b.slug === slug).sort((x, y) => x.apart_km - y.apart_km)
+}
+
+/** The place hubs (lib/site/placeHub.ts) next to an area, nearest first. A hub is the one page we want found for its place's name,
+ *  so its neighbours' pages link it by that name. */
+export function hubsNear(pairs: AreaPair[], slug: string): PairArea[] {
+  return pairsWith(pairs, slug).map((p) => (p.a.slug === slug ? p.b : p.a)).filter((x) => isPlaceHub(x.slug))
 }
 
 export const comparePath = (slug: string) => `/localities/compare/${slug}`
