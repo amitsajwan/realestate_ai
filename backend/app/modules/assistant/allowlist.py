@@ -34,6 +34,15 @@ RULES: Tuple[Rule, ...] = (
     Rule("GET", "/admin/overview", "health", "read", keep=("generated_at", "counts", "health")),   # not agents or invite requests
     Rule("GET", "/admin/site-visits", "site_visits", "read"),   # the team's notes from project visits
     Rule("GET", "/inbox/origins", "leads_by_source", "read"),   # visitors, chats and leads counted by where they came from
+    Rule("GET", "/assistant/visits", "site_traffic", "read"),   # who is on the site now, today's visits step by step; no names
+    Rule("GET", "/inbox/today", "business_today", "read", keep=("counts", "results", "headline")),   # not the buyers' lists
+    Rule("GET", "/interest/report", "post_link_results", "read"),   # each post or listing link: clicks, interest, leads (counts)
+    Rule("GET", "/calendar/upcoming", "posts_upcoming", "read"),   # what the calendar will post next
+    Rule("GET", "/calendar/recent", "posts_recent", "read"),       # what was posted (with its link), failed (why) or removed
+    Rule("GET", "/calendar/status", "posts_status", "read"),       # the posting loop: on, dry run, last run, last error, next due
+    Rule("GET", "/newsroom/status", "newsroom_status", "read"),    # the newsroom loop: on, counts, last run, last error
+    Rule("GET", "/newsroom/insights/answers", "questions_to_answer", "read"),   # this week's buyer questions with drafts
+    Rule("GET", "/newsroom/insights/found", "found_on_google", "read"),   # MahaRERA numbers seen on Google the register lacks
     Rule("GET", "/lead-board", "leads_board", "read", query=(("as_agent", "true"),)),
     Rule("GET", "/newsroom/robots", "crawlers_today", "read"),
     # Google search

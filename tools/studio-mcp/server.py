@@ -687,7 +687,27 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "leads_board", "description": "The agents' lead board as an agent sees it: anonymised cards. For the owner's "
      "view (every lead, what they wait for) use lead_board_owner.", "schema": S(),
      "run": lambda a: get("/lead-board", as_agent="true")},
-    {"name": "site_visits", "description": "The team's saved notes from project site visits.", "schema": S(),
+    {"name": "site_traffic", "description": "Website traffic now: who is on avasetu.in right now and today's visits step by "
+     "step (came from, searches, pages with reading time, taps, where they left). A lead is 'Lead <ref>', never a name.",
+     "schema": S(), "run": lambda a: get("/assistant/visits")},
+    {"name": "post_link_results", "description": "Each tracked post or listing link: clicks, interest taps and leads (counts).",
+     "schema": S(), "run": lambda a: get("/interest/report")},
+    {"name": "posts_upcoming", "description": "What the content calendar posts next.", "schema": S({"limit": INT}),
+     "run": lambda a: get("/calendar/upcoming", limit=a.get("limit") or 30)},
+    {"name": "posts_recent", "description": "What was posted (with its link), failed (why) or removed lately.",
+     "schema": S({"hours": INT}), "run": lambda a: get("/calendar/recent", hours=a.get("hours") or 72)},
+    {"name": "posts_status", "description": "The posting loop: on, dry run or live, last run, last error, next due.",
+     "schema": S(), "run": lambda a: get("/calendar/status")},
+    {"name": "newsroom_status", "description": "The newsroom loop: on, counts, last run, last error.", "schema": S(),
+     "run": lambda a: get("/newsroom/status")},
+    {"name": "questions_to_answer", "description": "This week's buyer questions about our projects, with page answers and "
+     "drafts (posted by hand).", "schema": S(), "run": lambda a: get("/newsroom/insights/answers")},
+    {"name": "found_on_google", "description": "MahaRERA numbers seen on Google that the register lacks.", "schema": S(),
+     "run": lambda a: get("/newsroom/insights/found")},
+    {"name": "business_today", "description": "Today's lead numbers: hot buyers, follow-ups due, not yet contacted, last 30 "
+     "days' deals won/lost (no names).", "schema": S(), "run": lambda a: get("/inbox/today")},
+    {"name": "site_visits", "description": "The team's saved notes from in-person project site visits (not website traffic: "
+     "use site_traffic or leads_by_source).", "schema": S(),
      "run": lambda a: get("/admin/site-visits")},
     {"name": "assistant_log", "description": "This assistant's own log: acts, refusals, reads per hour.",
      "schema": S({"acts_only": BOOL, "limit": INT}),

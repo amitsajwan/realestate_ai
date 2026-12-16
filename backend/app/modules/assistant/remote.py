@@ -71,6 +71,25 @@ Tools with {id} parts in their path take them in `path_args`, in order. Other ar
 (POST)."""
 
 DESCRIBE = {
+    "post_link_results": "Each tracked post or listing link (Instagram, Facebook, WhatsApp...): clicks, interest taps and leads, "
+                         "counts only. Use it for 'which posts brought leads'.",
+    "posts_upcoming": "What the content calendar will post next (query limit, default 30).",
+    "posts_recent": "What the calendar finished lately: posted with its Instagram/Facebook link, failed with the reason, "
+                    "removed (query hours, default 72). Give the owner the links.",
+    "posts_status": "The posting loop: switched on, dry run or live, last run, last error, next post due.",
+    "newsroom_status": "The newsroom loop: switched on, item counts, last run, last error.",
+    "questions_to_answer": "This week's questions buyers ask about our areas' projects, each with the answer our page holds "
+                           "and a draft reply; the owner posts by hand.",
+    "found_on_google": "MahaRERA numbers seen in Google results that our register lacks, and what the lookup did.",
+    "site_traffic": "Website traffic now: who is on avasetu.in right now (page, pages read, minutes, where they came from, "
+                    "device, area) and today's visits step by step (came from, Google searches behind the first page, each page "
+                    "with its reading time, taps on WhatsApp/Call/chat, where they left). A lead is 'Lead <ref>', never a name.",
+    "leads_by_source": "Website visitors, chats and leads counted by where they came from (Google, Instagram, a post link, "
+                       "direct...) for the last N days (query days, default 7). Use it for 'how many visitors this week'.",
+    "business_today": "Today's lead numbers: hot buyers, follow-ups due, not yet contacted, and the last 30 days' deals "
+                      "won/lost (no names).",
+    "site_visits": "The team's saved notes from in-person visits to project sites. NOT website traffic: for that use "
+                   "site_traffic or leads_by_source.",
     "message_preview": "Work out a WhatsApp message without sending: body {to_kind: buyer (to = lead ref) | agent (to = agent_id) "
                        "| partner (to = WhatsApp digits), text}. Returns who, whether their 24 hours are open, the exact message and "
                        "a confirm code. Show the owner first.",

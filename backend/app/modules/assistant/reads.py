@@ -7,6 +7,7 @@ their words with names and numbers masked (`scrub`), leads are named by the boar
   GET /assistant/followups       what buyers wait on us for, longest first (inbox/promises.py)
   GET /assistant/board           the owner's lead board rows, without the history
   GET /assistant/leads/{ref}     one lead: its row and what happened, who did each step, words masked
+  GET /assistant/visits          who is on the site now and today's visits step by step, a lead named by its ref, never its name
   GET /assistant/lead-stats      leads per day by where they came from, with the one lead definition (tracking/leadcount.py)
   GET /assistant/agents          agents with their MahaRERA number, check status and listings
   GET /assistant/rera-check      a MahaRERA agent number's shape, whose it is here, and the register's search link
@@ -25,7 +26,10 @@ from app.modules.inbox import handover
 from app.modules.inbox.board import LeadBoard, ref_of
 from app.modules.inbox.router import get_board
 from app.modules.onboarding import verification
+from app.modules.onboarding import roles
 from app.modules.tracking import leadcount
+from app.modules.tracking.live import build_live
+from app.modules.tracking.service import TrackingService
 from app.modules.whatsapp import brain as wa_brain
 from app.modules.whatsapp import checkin as wa_checkin
 
@@ -317,3 +321,25 @@ async def rera_check_route(number: str = "", name: str = "", user: User = Depend
 async def bot_quality_route(days: int = 14, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
     now = _now()
     return await bot_quality(db, _since(days, now), now)
+
+
+def _unnamed(who: dict) -> dict:
+    """A visitor as the assistant sees it: a lead is "Lead <ref>" (the board's hash), never the buyer's name or record id."""
+    if who.get("kind") != "lead":
+        return who
+    ref = ref_of(who["lead_id"])
+    return {"kind": "lead", "label": f"Lead {ref}", "ref": ref}
+
+
+def visits_view(live: dict) -> dict:
+    """Studio's Results > Right now and today's visits (tracking.live) with every visitor's name taken out."""
+    now, today = live.get("now") or {}, live.get("today") or {}
+    return {"as_of": live.get("as_of"),
+            "now": {**now, "visitors": [{**v, "who": _unnamed(v["who"])} for v in now.get("visitors") or []]},
+            "today": {**today, "stories": [{**s, "who": _unnamed(s["who"])} for s in today.get("stories") or []]},
+            "masked": "a lead is named by its ref; open it with lead_detail"}
+
+
+@router.get("/visits")
+async def visits_route(user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    return visits_view(await build_live(TrackingService(db), roles.desk_id(user)))

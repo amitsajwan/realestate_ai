@@ -94,3 +94,35 @@ def test_every_new_read_is_on_the_allowlist_as_a_read():
     acts = {r.action: r.tier for r in allowlist.RULES}
     for name in ("conversations", "followups_due", "lead_board_owner", "lead_detail", "lead_stats", "agents", "agent_rera_check", "bot_quality"):
         assert acts[name] == "read", name
+
+
+def test_visits_name_a_lead_by_its_ref_and_never_by_name_or_record_id():
+    live = {"as_of": "now",
+            "now": {"count": 2, "visitors": [
+                {"who": {"kind": "lead", "label": "Priya Sharma", "lead_id": "c1"}, "page": "/pune/wagholi/x"},
+                {"who": {"kind": "visitor", "label": "Visitor 2"}, "page": "/"}]},
+            "today": {"visits": 5, "stories": [{"who": {"kind": "lead", "label": "Priya Sharma", "lead_id": "c1"}, "landing": "/"}]}}
+    out = reads.visits_view(live)
+    text = str(out)
+    assert "Priya" not in text and "'c1'" not in text
+    ref = reads.ref_of("c1")
+    assert out["now"]["visitors"][0]["who"] == {"kind": "lead", "label": f"Lead {ref}", "ref": ref}
+    assert out["now"]["visitors"][1]["who"]["label"] == "Visitor 2"
+    assert out["today"]["stories"][0]["who"]["ref"] == ref and out["today"]["visits"] == 5
+
+
+def test_traffic_reads_are_on_the_allowlist_and_today_is_cut_to_its_counts():
+    traffic = allowlist.find("GET", "/assistant/visits")
+    today = allowlist.find("GET", "/inbox/today")
+    assert traffic.action == "site_traffic" and traffic.tier == "read"
+    assert today.tier == "read" and set(today.keep) == {"counts", "results", "headline"}
+
+
+def test_the_results_posting_and_newsroom_screens_are_readable_but_not_changeable():
+    for path, action in [("/interest/report", "post_link_results"), ("/calendar/recent", "posts_recent"),
+                         ("/calendar/upcoming", "posts_upcoming"), ("/calendar/status", "posts_status"),
+                         ("/newsroom/status", "newsroom_status"), ("/newsroom/insights/answers", "questions_to_answer"),
+                         ("/newsroom/insights/found", "found_on_google")]:
+        rule = allowlist.find("GET", path)
+        assert rule.action == action and rule.tier == "read"
+    assert allowlist.find("POST", "/calendar/items/abc/approve") is None
