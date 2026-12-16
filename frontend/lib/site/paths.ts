@@ -11,6 +11,8 @@
  * proxy.ts moves on.
  */
 
+import { foldedInto } from './placeHub'
+
 export const PUNE_ROOT = '/pune'
 export const OLD_PLACE_ROOT = '/projects/area'
 
@@ -21,10 +23,13 @@ export const LIST_SEGMENT = new RegExp(`^(?:new-launches|top|ready-to-move|all|[
 /** Pages under /projects that are not a project. */
 export const NOT_PROJECTS = new Set(['area', 'upcoming', 'from-space', 'details-coming'])
 
-/** An address in its current form: a place page's old address (`/projects/area/<place>/...`) as `/pune/<place>/...`, anything else
- *  as it is. For addresses the backend sends before it sends the new form, so a page never names a 308 as its canonical. */
-export const siteAddress = (path: string): string =>
-  path.startsWith(OLD_PLACE_ROOT + '/') ? PUNE_ROOT + path.slice(OLD_PLACE_ROOT.length) : path
+/** An address in its current form: a place page's old address (`/projects/area/<place>/...`) as `/pune/<place>/...`, a page folded
+ *  into a place hub (lib/site/placeHub.ts) as the hub's section, anything else as it is. For addresses the backend sends before it
+ *  sends the new form, so a page never names a redirect as its canonical or links through one. */
+export const siteAddress = (path: string): string => {
+  const now = path.startsWith(OLD_PLACE_ROOT + '/') ? PUNE_ROOT + path.slice(OLD_PLACE_ROOT.length) : path
+  return foldedInto(now) ?? now
+}
 
 /** A place key ("upper_kharadi") or slug as written in an address ("upper-kharadi"). */
 export const placeSlug = (key: string): string => key.trim().toLowerCase().replace(/_/g, '-')

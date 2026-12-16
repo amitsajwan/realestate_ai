@@ -6,6 +6,9 @@
  * site's own links name the same page as the canonical. That was not enough either (Google kept the locality page as its own
  * canonical), so from 2026-11-23 /localities/<slug> redirects to the guide, which is the whole area page (components/area/AreaPage).
  *
+ * From 2026-12-16 Upper Kharadi's /pune/upper-kharadi is a place hub (lib/site/placeHub.ts) and /localities/upper-kharadi goes
+ * there instead; the guide stays live beside the hub until its text moves in (the hub merge plan's stage 2).
+ *
  * Kept here rather than read from the topics API because the links sit in pages that render without it; an area joins this
  * list when its topic page goes live.
  */

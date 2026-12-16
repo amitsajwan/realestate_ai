@@ -2,6 +2,7 @@ import { loadavg } from 'os'
 import { NextResponse } from 'next/server'
 import type { NextFetchEvent, NextRequest } from 'next/server'
 import { LIST_SEGMENT, NOT_PROJECTS, OLD_PLACE_ROOT, PUNE_ROOT, placePath } from '@/lib/site/paths'
+import { foldedInto } from '@/lib/site/placeHub'
 
 /**
  * AI search visit log (backend app/modules/seo/aivisits.py, docs/plan/seo-system.md "AI search"): a page request that may be an AI
@@ -82,7 +83,14 @@ export async function route(request: NextRequest): Promise<NextResponse> {
   const path = url.pathname.replace(/\/+$/, '') || '/'
   const to = (p: string) => new URL(p + url.search, url.origin)   // the query goes along (src=whatsapp, utm_source)
 
+  // a page folded into its place hub (lib/site/placeHub.ts) goes straight to the hub's section, from its old /projects/area/
+  // address too, never through a second redirect; the query goes before the section's #
   const oldPlace = /^\/projects\/area\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*)$/.exec(path)
+  const folded = foldedInto(oldPlace ? placePath(oldPlace[1]) + oldPlace[2] : path)
+  if (folded) {
+    const [page, section] = folded.split('#')
+    return NextResponse.redirect(new URL(page + url.search + (section ? '#' + section : ''), url.origin), 308)
+  }
   if (oldPlace) return NextResponse.redirect(to(placePath(oldPlace[1]) + oldPlace[2]), 308)
 
   const pune = /^\/pune\/([a-z0-9-]+)(?:\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*))?$/.exec(path)

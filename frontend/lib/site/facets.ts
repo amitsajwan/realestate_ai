@@ -9,7 +9,8 @@ import { serverApiBase, KEEP_S } from './api'
 import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
-import { placePath, siteAddress } from './paths'
+import { OLD_PLACE_ROOT, PUNE_ROOT, placePath, siteAddress } from './paths'
+import { foldedInto } from './placeHub'
 import { extensionMonths, monthsLater } from './check'
 import { monthYear } from './register'
 
@@ -128,7 +129,7 @@ async function getOnce<T>(path: string): Promise<Got<T>> {
   }
 }
 
-export interface SizePrice { bhk: number; projects: number; low: number; high: number; cheapest: { name: string; slug: string }; path: string | null }
+export interface SizePrice { bhk: number; projects: number; low: number; high: number; cheapest: { name: string; slug: string; path?: string | null }; path: string | null }
 /** usual: the rounded band per size (backend areastats/priceidea.py), published and single-site prices together */
 export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[]; usual?: PriceBand[] }
 
@@ -140,9 +141,17 @@ export async function getPlacePrices(placeSlug: string): Promise<PlacePrices | n
     ? { ...r.data, sizes: r.data.sizes.map((x) => (x?.path ? { ...x, path: siteAddress(x.path) } : x)) } : null
 }
 
+// the address before siteAddress folds it (it then names the hub's section, which foldedInto no longer recognises)
+const isFolded = (path: string): boolean =>
+  !!foldedInto(path.startsWith(OLD_PLACE_ROOT + '/') ? PUNE_ROOT + path.slice(OLD_PLACE_ROOT.length) : path)
+
+/** The live lists. A list folded into its place hub (lib/site/placeHub.ts) comes back out of search (`indexable: false`): it is
+ *  a section of the hub now, so it leaves the sitemap, the chips and every row of lists. */
 export async function getFacets(): Promise<FacetLink[]> {
   const r = await get<FacetLink[]>('/api/v1/public/facets')
-  return r.ok && Array.isArray(r.data) ? r.data.map((f) => (f?.path ? { ...f, path: siteAddress(f.path) } : f)) : []
+  return r.ok && Array.isArray(r.data)
+    ? r.data.map((f) => (f?.path ? { ...f, ...(isFolded(f.path) ? { indexable: false } : {}), path: siteAddress(f.path) } : f))
+    : []
 }
 
 export async function getFacet(place: string, segments: string[]): Promise<FacetPage | { redirect_to: string } | null> {

@@ -10,6 +10,7 @@ import { LOCALITIES, getLocality, localityNameFromSlug } from '@/lib/marketing/l
 import { pageMetadata } from '@/lib/marketing/seo'
 import { getCatalog, getLocalityListings } from '@/lib/site/api'
 import { AREA_GUIDES, areaGuidePath } from '@/lib/site/areaGuide'
+import { foldedInto } from '@/lib/site/placeHub'
 import { getRegisterPlaces, placePath } from '@/lib/site/register'
 
 type Props = { params: Promise<{ slug: string }> }
@@ -64,6 +65,9 @@ export default async function LocalityPage({ params }: Props) {
   // an area with its own written guide has one page, the guide, which carries everything this page had (2026-11-23). Naming it
   // canonical was not enough: Google kept this page as its own canonical beside the guide (Search Console, last crawl 2026-11-20),
   // since the two pages said different things. A permanent redirect is an instruction, not a hint.
+  // a place hub (lib/site/placeHub.ts) took this page in: it goes to the hub (proxy.ts answers first; this is the same rule)
+  const hub = foldedInto(`/localities/${slug}`)
+  if (hub) permanentRedirect(hub)
   if (AREA_GUIDES.has(slug)) permanentRedirect(areaGuidePath(slug))
   const l = pageLocality(slug)
   if (l.fallback) {

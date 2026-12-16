@@ -193,8 +193,9 @@ describe('area page as the hub', () => {
     expect(String(m.alternates?.canonical)).toMatch(/\/localities\/keshav-nagar$/)
   })
 
-  it('sends an area with its own guide to the guide for good, so search keeps one page per area', async () => {
-    // naming the guide canonical was not enough: Google kept /localities/upper-kharadi as its own canonical (2026-11-23)
-    await expect(LocalityPage({ params: Promise.resolve({ slug: 'upper-kharadi' }) })).rejects.toThrow('REDIRECT /guides/upper-kharadi')
+  it('sends an area with a place hub to the hub for good, so search keeps one page per area', async () => {
+    // naming the guide canonical was not enough: Google kept /localities/upper-kharadi as its own canonical (2026-11-23); from
+    // 2026-12-16 Upper Kharadi's hub (/pune/upper-kharadi, lib/site/placeHub.ts) took this page in, and the guide stays beside it
+    await expect(LocalityPage({ params: Promise.resolve({ slug: 'upper-kharadi' }) })).rejects.toThrow('REDIRECT /pune/upper-kharadi')
   })
 })
