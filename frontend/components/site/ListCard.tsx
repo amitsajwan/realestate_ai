@@ -9,6 +9,7 @@ import { BookedLine, DateStatusPill } from './CardStatus'
 import { dateStatus, type DateStatusInput } from '@/lib/site/dateStatus'
 import OpenChatButton from './OpenChatButton'
 import CardPicture from './CardPicture'
+import { builderShort, CARD_SHELL, CardFacts, PriceBlock, RegLine, SizeTags, sizeTags, VIEW_BUTTON } from './cardParts'
 import PickButtons from './PickButtons'
 import { projectPath } from '@/lib/site/paths'
 
@@ -107,32 +108,35 @@ export function RankedCard({ r }: { r: FacetRow }) {
   )
 }
 
-/** A small card for a row of cards (ProjectRail) and the home page: the same slots as the ranked card in the same order (audit
- *  2026-12-11): name, price or "Ask the price", possession and its one status, how it sells. Picture and name both link. */
+/** A small card for a row of cards (ProjectRail), an area list and the home page, in the look every project card shares
+ *  (components/site/cardParts.tsx, owner's redesign 2026-12-16): its picture slot (slideshow, rank, stage), name, builder,
+ *  "From ₹X" with what it holds, size tags, possession and its one status, homes booked, the MahaRERA number. The picture
+ *  links itself (its slideshow's arrows are buttons, which may not sit inside a link), so the name and the button link here. */
 export function RailCard({ r, rank }: { r: FacetRow; rank?: number }) {
-  const price = cardPrice(r)
   const name = readableName(r.name)
+  const href = projectPath(r)
+  const sizes = sizeTags((r.budget_sizes?.length ? r.budget_sizes : r.sizes ?? []).map((x) => ({ bhk: x.bhk, price: x.from_inr })))
+  // a size list's own price first: the cheapest of any size put a 1 BHK price on the 2 BHK row (96 Arrcade, 2026-10-26)
+  const from = r.price_from ?? sizes[0]?.price ?? r.price?.from_inr ?? null
+  const builder = builderShort(builderLine(r).name)
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white hover:border-[#0f2340]" data-testid="rail-card">
-      {/* the picture links itself: its slideshow's arrows are buttons, which may not sit inside a link */}
+    <div className={CARD_SHELL} data-testid="rail-card">
       <ListPicture r={r} rank={rank} />
-      <Link href={projectPath(r)} className="block no-underline">
-        <span className="block px-3 pt-3">
-          {/* underlined with an arrow: the card reads as a link at a glance on a phone (owner 2026-10-26) */}
-          <span className="block font-bold leading-snug text-[#0f2340] underline decoration-[#f0b440] decoration-2 underline-offset-4">{name}<span aria-hidden className="ml-1">→</span></span>
-          {price && <>{' '}<span className="mt-1 block text-sm font-semibold text-slate-900">{price}</span></>}
-        </span>
-      </Link>
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-1">
-        {r.completion_now && <p className="text-xs text-slate-700">Possession <span className="font-mono tabular-nums text-slate-900">{cardPossession(r)}</span></p>}
-        <DateStatusPill d={rowDates(r)} note={false} />
-        <BookedLine r={r} short />
-        {!price && (
-          <div className="mt-auto pt-1">
-            <OpenChatButton message={`What is the price of ${name}?`} context={{ page: 'project', project: r.slug }} label="Ask the price"
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#0f2340] text-sm font-semibold text-[#0f2340]" />
-          </div>
-        )}
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="m-0 text-[17px] font-semibold leading-snug text-[#0f2340]"><Link href={href} className="text-inherit no-underline hover:underline">{name}</Link></h3>
+        {builder && <p className="mt-0.5 text-[13px] text-slate-600">{builder}</p>}
+        {/* a price as the list read it says what it holds; a size's starting price alone does not */}
+        <PriceBlock from={from} allIn={r.price_from != null ? r.price_all_in : null} />
+        <SizeTags sizes={sizes} />
+        {/* the whole project's dates and counts when the card stands for several registrations (CLAUDE.md rule 11) */}
+        <CardFacts possession={r.completion_now ? cardPossession(r) : null} date={rowDates(r)} booked={r} />
+        <RegLine regno={r.regno} registrations={r.registrations} />
+        <div className="mt-auto flex gap-2 pt-3.5">
+          {from
+            ? <Link href={href} className={VIEW_BUTTON}>View project</Link>
+            : <OpenChatButton message={`What is the price of ${name}?`} context={{ page: 'project', project: r.slug }} label="Ask the price"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border-[1.5px] border-[#0f2340] text-sm font-semibold text-[#0f2340]" />}
+        </div>
       </div>
     </div>
   )
