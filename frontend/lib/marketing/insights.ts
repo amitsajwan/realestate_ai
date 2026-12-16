@@ -209,7 +209,7 @@ export const INSIGHTS: Insight[] = [
     slug: 'kharadi-upper-kharadi-wagholi',
     title: 'Kharadi, Upper Kharadi or Wagholi? How to choose in 10 minutes',
     summary: 'Three neighbourhoods on one corridor, very different daily lives. A quick way to decide where to spend your weekends viewing flats.',
-    updated: '2026-09-30',
+    updated: '2026-12-16',
     sections: [
       {
         heading: 'The one-line version',
@@ -256,6 +256,11 @@ export const INSIGHTS: Insight[] = [
           'Choose Kharadi if a short commute matters most and your budget is comfortable.',
           'Choose Upper Kharadi if you want newer towers and open space without going as far as Wagholi.',
           'Choose Wagholi if you want more space for your budget and can live with the commute and the wait for the metro.',
+        ],
+        links: [
+          { label: 'Upper Kharadi: projects, prices and area guide', href: '/pune/upper-kharadi' },
+          { label: 'Projects in Kharadi', href: '/pune/kharadi' },
+          { label: 'Projects in Wagholi', href: '/pune/wagholi' },
         ],
       },
     ],

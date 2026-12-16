@@ -1,7 +1,8 @@
 import React from 'react'
 import Link from 'next/link'
 import type { Locality } from '@/lib/marketing/localities'
-import { comparePath, type AreaCompare, type AreaPair, type CompareSide } from '@/lib/site/compare'
+import { comparePath, type AreaCompare, type AreaPair, type CompareSide, type PairArea } from '@/lib/site/compare'
+import { placePath } from '@/lib/site/paths'
 import { longDate } from './areaStats'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 
@@ -78,6 +79,20 @@ export function PairLinks({ pairs, title }: { pairs: AreaPair[]; title: string }
         ))}
       </ul>
     </section>
+  )
+}
+
+/** "Next to Kharadi: Upper Kharadi": the hub page of a neighbouring place (lib/site/compare.ts hubsNear); nothing without one. */
+export function HubLinks({ hubs, name }: { hubs: PairArea[]; name: string }) {
+  if (!hubs.length) return null
+  return (
+    <p className="mt-9 text-slate-800" data-testid="near-hubs">Next to {name}:{' '}
+      {hubs.map((h, i) => (
+        <React.Fragment key={h.slug}>{i > 0 && ', '}
+          <Link href={placePath(h.slug)} className="font-semibold text-[#0f2340] underline underline-offset-2">{h.name} projects, prices and area guide</Link>
+        </React.Fragment>
+      ))}
+    </p>
   )
 }
 

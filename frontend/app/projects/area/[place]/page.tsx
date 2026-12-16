@@ -37,6 +37,8 @@ import { getPlaceResearch } from '@/lib/site/research'
 import { projectPath } from '@/lib/site/paths'
 import PlaceHub, { hubMetadata } from '@/components/area/PlaceHub'
 import { isPlaceHub } from '@/lib/site/placeHub'
+import { HubLinks } from '@/components/localities/AreaCompare'
+import { getAreaPairs, hubsNear } from '@/lib/site/compare'
 
 export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
@@ -141,8 +143,8 @@ export default async function PlaceProjectsPage({ params }: Props) {
   if (isPlaceHub(place.slug)) return PlaceHub({ place, projects })
   const cfg = getMarketingConfig()
   const comingSoon = await comingSoonFor(place.slug)
-  const [active, facets, catalog, prices, map, listed, research] = await Promise.all([getActive({ place: place.key }), getFacets(), getCatalog().catch(() => []),
-    getPlacePrices(place.slug), getAreaMap(place.key), getListed(), getPlaceResearch(place.slug, true).catch(() => null)])
+  const [active, facets, catalog, prices, map, listed, research, pairs] = await Promise.all([getActive({ place: place.key }), getFacets(), getCatalog().catch(() => []),
+    getPlacePrices(place.slug), getAreaMap(place.key), getListed(), getPlaceResearch(place.slug, true).catch(() => null), getAreaPairs().catch(() => [])])
   const chips = placeChips(place, facets, livePages(catalog), getLocality(place.slug) ? areaGuidePath(place.slug) : null)
   const launches = facets.some((f) => f.place === place.key && f.intent === 'new-launches' && !f.possession && !f.builder && f.indexable)
   // rows of cards into the place's own lists (top, new launches, ready to move): only lists that are live in search
@@ -249,6 +251,8 @@ export default async function PlaceProjectsPage({ params }: Props) {
         {showsMap(map)
           ? <AreaMap data={map} listed={listed} className="mt-10" />
           : <ActiveProjects title={`Most active projects in ${place.name}`} items={active} className="mt-10" />}
+
+        <HubLinks hubs={hubsNear(pairs, place.slug)} name={place.name} />
 
         {building.length > 0 && (
           <details className="mt-10 rounded-xl border border-slate-200 bg-white p-4" data-testid="all-building">
