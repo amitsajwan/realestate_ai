@@ -57,8 +57,16 @@ const FACETS = [
   // folded into the hub: getFacets marks it out of search (tested below with the real getFacets)
   facet('/pune/upper-kharadi#new-launches', 'new-launches', { indexable: false, count: 3 }),
 ]
+const used = (slug: string, name: string, per: number) => ({ name, slug, read_at: '2026-12-10', per_sqft: per, before_taxes: Math.round(per / 1.13),
+  sizes: [{ bhk: '2 BHK', sqft: 760, from_inr: per * 760, per_sqft: per, before_taxes: Math.round(per / 1.13) }] })
+const RATE = { per_sqft: 11_914, before_taxes: 10_610, q1: 11_500, q3: 12_400, low: 11_000, high: 16_000, projects: 6, priced: 8,
+  other_kind: 1, no_size: 1, min_projects: 5, unusual: ['river-two'], read_from: '2026-11-20', read_to: '2026-12-12',
+  sizes: [{ bhk: '2 BHK', projects: 5, per_sqft: 11_800, low: 11_000, high: 12_500, before_taxes: 10_500 }],
+  used: [used('sky-one', 'Sky One', 11_000), used('a', 'A', 11_500), used('b', 'B', 11_829), used('c', 'C', 12_000), used('d', 'D', 12_400), used('river-two', 'River Two', 16_000)] }
+const mockRate = { now: RATE as unknown }
 const PRICES = { place: 'upper-kharadi', as_of: '2026-12-10', sizes: [
-  { bhk: 2, projects: 4, low: 8_500_000, high: 9_900_000, cheapest: { name: 'Sky One', slug: 'sky-one' }, path: '/pune/upper-kharadi/2-bhk' }] }
+  { bhk: 2, projects: 4, low: 8_500_000, high: 9_900_000, cheapest: { name: 'Sky One', slug: 'sky-one' }, path: '/pune/upper-kharadi/2-bhk' }],
+  get rate() { return mockRate.now } }
 jest.mock('@/lib/site/facets', () => ({
   ...jest.requireActual('@/lib/site/facets'),
   getFacets: async () => FACETS,
@@ -167,7 +175,7 @@ describe('the Upper Kharadi hub', () => {
     expect(container.textContent).not.toContain('Old Table Tower')
     expect(within(living).queryByRole('heading', { name: 'What does it cost?' })).toBeNull()
     const rates = screen.getByTestId('hub-guide-rates')
-    expect(within(rates).getByRole('heading', { level: 3, name: 'Price per sq ft: what portals say' })).toBeInTheDocument()
+    expect(within(rates).getByRole('heading', { level: 3, name: 'What portals say per sq ft' })).toBeInTheDocument()
     expect(rates).toHaveTextContent('about ₹10,350 per sq ft')
     expect(rates).toHaveTextContent('Portals disagree.')
     expect(within(living).getByRole('heading', { name: 'Who it suits, and who should look elsewhere' })).toBeInTheDocument()
@@ -177,6 +185,41 @@ describe('the Upper Kharadi hub', () => {
     expect(asked[0]).toBe('What is the difference between Kharadi and Upper Kharadi?')
     expect(new Set(asked).size).toBe(asked.length)
     expect(within(screen.getByTestId('hub-sources')).getByRole('link', { name: 'Square Yards' })).toHaveAttribute('href', 'https://example.com/sy')
+  })
+
+  it('states the carpet-area rate per sq ft with its working, each project linked, and answers it in the FAQ', async () => {
+    const { container } = render(await PlaceProjectsPage({ params }))
+    expect(screen.getByTestId('hub-facts')).toHaveTextContent('Per sq ft, carpet, all in₹11,914')
+    const rate = screen.getByTestId('place-rate')
+    expect(rate).toHaveTextContent('₹11,914 per sq ft, carpet area, all inclusive (median of 6 projects)')
+    expect(screen.getByTestId('place-rate-sentence')).toHaveTextContent(
+      'New flats in Upper Kharadi cost a median ₹11,914 per sq ft of carpet area all inclusive (about ₹10,610 before GST, stamp duty and registration), worked out from the published prices of 6 projects being sold, each counted once. Half of them are between ₹11,500 and ₹12,400.')
+    expect(within(within(rate).getAllByRole('table')[0]).getByRole('row', { name: /2 BHK/ })).toHaveTextContent('2 BHK₹11,800₹10,500₹11,000 to ₹12,5005')
+    const working = screen.getByTestId('place-rate-working')
+    expect(working).toHaveTextContent('Of 8 projects with a published price, 2 gave no carpet area (1 another kind of area, 1 no size) and are not counted.')
+    const rows = within(screen.getByTestId('place-rate-projects')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(6)
+    expect(within(rows[0]).getByRole('link', { name: 'Sky One' })).toHaveAttribute('href', '/pune/upper-kharadi/sky-one')
+    expect(rows[0]).toHaveTextContent('2 BHK 760 sq ft: ₹83.6 L (₹11,000/sq ft)')
+    expect(rows[5]).toHaveTextContent('far from the rest')
+    expect(within(rows[2]).queryByRole('link')).toBeNull()      // not on the list (no page here): named, not linked
+    // its place among the rates: our figure first, the portals' asking rates after it
+    expect(rate.compareDocumentPosition(screen.getByTestId('hub-guide-rates')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const ld = [...container.querySelectorAll('script[type="application/ld+json"]')].map((x) => JSON.parse(x.textContent || '{}'))
+    const faq = ld.find((x) => x['@type'] === 'FAQPage').mainEntity
+    expect(faq.find((q: { name: string }) => q.name === 'What is the price per sq ft in Upper Kharadi?').acceptedAnswer.text).toMatch(/^New flats in Upper Kharadi cost a median ₹11,914/)
+  })
+
+  it('says no rate when too few projects give a carpet area, and keeps "2 BHK from" in the facts', async () => {
+    mockRate.now = { ...RATE, per_sqft: null, projects: 3 }
+    try {
+      render(await PlaceProjectsPage({ params }))
+      expect(screen.queryByTestId('place-rate')).toBeNull()
+      expect(screen.getByTestId('hub-facts')).not.toHaveTextContent('Per sq ft')
+      expect(screen.getByTestId('hub-facts')).toHaveTextContent('2 BHK from')
+    } finally {
+      mockRate.now = RATE
+    }
   })
 
   it('names each builder\'s date record here, linking its page when it has one', async () => {

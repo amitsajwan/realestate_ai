@@ -131,7 +131,24 @@ async function getOnce<T>(path: string): Promise<Got<T>> {
 
 export interface SizePrice { bhk: number; projects: number; low: number; high: number; cheapest: { name: string; slug: string; path?: string | null }; path: string | null }
 /** usual: the rounded band per size (backend areastats/priceidea.py), published and single-site prices together */
-export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[]; usual?: PriceBand[] }
+/** One project's carpet-area rate and the sizes it is worked from (backend areastats.pagefacts.place_rate). */
+export interface RateProject { name: string; slug: string | null; read_at: string | null; per_sqft: number; before_taxes: number
+  sizes: { bhk: string; sqft: number; from_inr: number; per_sqft: number; before_taxes: number }[] }
+/** A place's ₹ per sq ft of carpet area, all inclusive and before taxes, with its working: `per_sqft` is null under
+ *  `min_projects` projects with a carpet-area price; `priced` counts projects with any price, `other_kind` those priced only on
+ *  saleable or unstated area, `no_size` those with no size; `unusual` names projects past Tukey's fences. */
+export interface PlaceRate {
+  per_sqft: number | null; before_taxes: number | null; q1: number | null; q3: number | null; low: number | null; high: number | null
+  before_q1?: number | null; before_q3?: number | null
+  projects: number; priced: number; other_kind: number; no_size: number; min_projects: number
+  sizes: { bhk: string; projects: number; per_sqft: number; low: number; high: number; before_taxes: number }[]
+  used: RateProject[]; unusual: string[]; read_from: string | null; read_to: string | null
+}
+export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[]; usual?: PriceBand[]; rate?: PlaceRate | null }
+
+/** The rate when there is one to state (enough projects, a number above zero), else null. */
+export const statedRate = (p: PlacePrices | null | undefined): (PlaceRate & { per_sqft: number }) | null =>
+  p?.rate && typeof p.rate.per_sqft === 'number' && p.rate.per_sqft > 0 ? (p.rate as PlaceRate & { per_sqft: number }) : null
 
 /** Flat prices by home size for a place page (published prices only); null on any failure: the page shows no prices then. */
 export async function getPlacePrices(placeSlug: string): Promise<PlacePrices | null> {

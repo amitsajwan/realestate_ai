@@ -6,6 +6,7 @@ import AreaMap, { showsMap } from '@/components/site/AreaMap'
 import CheckBadge from '@/components/site/CheckBadge'
 import FacetChips from '@/components/site/FacetChips'
 import PlacePriceTable from '@/components/site/PlacePriceTable'
+import PlaceRate, { perSqft, rateSentence } from '@/components/site/PlaceRate'
 import { CommuteTable } from '@/components/site/research/ResearchBlocks'
 import AreaLatest from '@/components/localities/AreaLatest'
 import { PairLinks } from '@/components/localities/AreaCompare'
@@ -26,7 +27,7 @@ import PostsGrid from '@/components/site/PostsGrid'
 import { areaPhotoOgImage, getAreaPhotos } from '@/components/localities/areaPhotoData'
 import { areaOgImage, readAreaPictures } from '@/components/localities/areaPictures'
 import { getAreaPairs, pairsWith } from '@/lib/site/compare'
-import { getFacetQuiet, getFacets, getPlacePrices, type FacetLink, type PlacePrices } from '@/lib/site/facets'
+import { getFacetQuiet, getFacets, getPlacePrices, statedRate, type FacetLink, type PlacePrices } from '@/lib/site/facets'
 import { fitDescription, fitTitle, formatPrice, readableName, shortCompanyName } from '@/lib/site/format'
 import { getAreaMap, getBuilders, getListed, type BuilderCard } from '@/lib/site/hubs'
 import { chatWhatsAppUrl, pageWhatsApp } from '@/lib/site/links'
@@ -94,7 +95,10 @@ export function hubFacts(building: RegisterListItem[], soldOut: RegisterListItem
   if (building.length) out.push({ value: building.length.toLocaleString('en-IN'), label: building.length === 1 ? 'Project on sale' : 'Projects on sale' })
   const from = building.map((r) => r.price_from).filter((x): x is number => !!x && x > 0).sort((a, b) => a - b)
   if (from.length >= 2) out.push({ value: `${formatPrice(from[0])} to ${formatPrice(from[from.length - 1])}`, label: 'Starting prices' })
-  for (const s of placeStats(building, soldOut, prices)) {
+  // the place's carpet-area rate, where enough projects give one, in the place of "2 BHK from" (the starting prices say that)
+  const rate = statedRate(prices)
+  if (rate) out.push({ value: perSqft(rate.per_sqft), label: 'Per sq ft, carpet, all in' })
+  else for (const s of placeStats(building, soldOut, prices)) {
     if (/BHK from/.test(s.label)) out.push(s)
   }
   const passed = building.filter((r) => r.stage === 'passed').length
@@ -255,7 +259,7 @@ export function guideRates(topic: Topic | null): Topic['sections'][number] | nul
   const sec = topic?.sections.find((x) => x.id === GUIDE_RATES)
   if (!sec) return null
   const tables = (sec.tables ?? []).filter((tb) => !(tb.rows.length > 0 && tb.rows.every((r) => r.href)))
-  return { ...sec, heading: { ...sec.heading, en: 'Price per sq ft: what portals say' }, tables }
+  return { ...sec, heading: { ...sec.heading, en: 'What portals say per sq ft' }, tables }
 }
 
 export default async function PlaceHub({ place, projects }: { place: RegisterPlace; projects: RegisterListItem[] }) {
@@ -280,7 +284,9 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
   const topic: Topic | null = topicRead?.ok ? topicRead.topic : null
   const lang = topic?.lang ?? 'en'
   // the guide's questions first, then the ones our lists answer, each asked once
-  const faq = hubFaq(topic, placeFaq(place, building, soldOut, asOf, prices))
+  const stated = statedRate(prices)
+  const rateQ = stated ? [{ q: `What is the price per sq ft in ${place.name}?`, a: rateSentence(place.name, stated) }] : []
+  const faq = hubFaq(topic, [...rateQ, ...placeFaq(place, building, soldOut, asOf, prices)])
   const changed = [updated, topic?.checked_on].filter((d): d is string => !!d).sort().pop() ?? null
   const wa = chatWhatsAppUrl()
   const showPrices = !!prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0)
@@ -430,6 +436,8 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
             // the cheapest project's own address, so its link does not go through /projects/<slug>'s redirect
             prices={{ ...prices, sizes: prices.sizes.map((x) => ({ ...x, cheapest: { ...x.cheapest, path: bySlug.has(x.cheapest.slug) ? projectPath(bySlug.get(x.cheapest.slug)!) : null } })) }} />
         )}
+
+        {prices && <PlaceRate place={place} prices={prices} hrefOf={(slug) => (bySlug.has(slug) ? projectPath(bySlug.get(slug)!) : null)} />}
 
         {rates && <div lang={lang} className="max-w-full" data-testid="hub-guide-rates">
           <TopicSection sec={rates} lang={lang} heading={showPrices ? 'h3' : 'h2'} />

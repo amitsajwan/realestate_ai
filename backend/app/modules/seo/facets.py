@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app.core import pune_places
 from app.core.areas import AREAS
-from app.modules.areastats import brands, hot, priceidea, prices
+from app.modules.areastats import brands, hot, pagefacts, priceidea, prices
 from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps,
@@ -828,8 +828,10 @@ def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
                           "key": Facet(place, "all", bhk=b).key})
     # the usual band per size (areastats.priceidea): published prices and the ones a single site gives, rounded, never exact
     usual = priceidea.area_bands(prices.starts(d.get("prices"), now, on_all_in=True) for d in pool)   # all inclusive, as the project pages
+    # the place's ₹ per sq ft of carpet area, with its working (areastats.pagefacts.place_rate), from the same projects
+    rate = pagefacts.place_rate((link_name(d), d.get("page_slug"), prices.public(d.get("prices"), now)) for d in pool)
     return {"place": place, "as_of": now.date().isoformat(), "sizes": sizes,
-            "usual": [{k: u[k] for k in ("bhk", "low", "high", "projects")} for u in usual]}
+            "usual": [{k: u[k] for k in ("bhk", "low", "high", "projects")} for u in usual], "rate": rate}
 
 
 async def prices_view(db, place: str, now: Optional[datetime] = None) -> dict:
