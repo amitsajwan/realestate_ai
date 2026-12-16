@@ -9,7 +9,8 @@ import { serverApiBase, KEEP_S } from './api'
 import { readableName } from './format'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { BuilderLogo, PriceBand } from './register'
-import { placePath, siteAddress } from './paths'
+import { OLD_PLACE_ROOT, PUNE_ROOT, placePath, siteAddress } from './paths'
+import { foldedInto } from './placeHub'
 import { extensionMonths, monthsLater } from './check'
 import { monthYear } from './register'
 
@@ -128,9 +129,26 @@ async function getOnce<T>(path: string): Promise<Got<T>> {
   }
 }
 
-export interface SizePrice { bhk: number; projects: number; low: number; high: number; cheapest: { name: string; slug: string }; path: string | null }
+export interface SizePrice { bhk: number; projects: number; low: number; high: number; cheapest: { name: string; slug: string; path?: string | null }; path: string | null }
 /** usual: the rounded band per size (backend areastats/priceidea.py), published and single-site prices together */
-export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[]; usual?: PriceBand[] }
+/** One project's carpet-area rate and the sizes it is worked from (backend areastats.pagefacts.place_rate). */
+export interface RateProject { name: string; slug: string | null; read_at: string | null; per_sqft: number; before_taxes: number
+  sizes: { bhk: string; sqft: number; from_inr: number; per_sqft: number; before_taxes: number }[] }
+/** A place's ₹ per sq ft of carpet area, all inclusive and before taxes, with its working: `per_sqft` is null under
+ *  `min_projects` projects with a carpet-area price; `priced` counts projects with any price, `other_kind` those priced only on
+ *  saleable or unstated area, `no_size` those with no size; `unusual` names projects past Tukey's fences. */
+export interface PlaceRate {
+  per_sqft: number | null; before_taxes: number | null; q1: number | null; q3: number | null; low: number | null; high: number | null
+  before_q1?: number | null; before_q3?: number | null
+  projects: number; priced: number; other_kind: number; no_size: number; min_projects: number
+  sizes: { bhk: string; projects: number; per_sqft: number; low: number; high: number; before_taxes: number }[]
+  used: RateProject[]; unusual: string[]; read_from: string | null; read_to: string | null
+}
+export interface PlacePrices { place: string; as_of: string; sizes: SizePrice[]; usual?: PriceBand[]; rate?: PlaceRate | null }
+
+/** The rate when there is one to state (enough projects, a number above zero), else null. */
+export const statedRate = (p: PlacePrices | null | undefined): (PlaceRate & { per_sqft: number }) | null =>
+  p?.rate && typeof p.rate.per_sqft === 'number' && p.rate.per_sqft > 0 ? (p.rate as PlaceRate & { per_sqft: number }) : null
 
 /** Flat prices by home size for a place page (published prices only); null on any failure: the page shows no prices then. */
 export async function getPlacePrices(placeSlug: string): Promise<PlacePrices | null> {
@@ -140,9 +158,17 @@ export async function getPlacePrices(placeSlug: string): Promise<PlacePrices | n
     ? { ...r.data, sizes: r.data.sizes.map((x) => (x?.path ? { ...x, path: siteAddress(x.path) } : x)) } : null
 }
 
+// the address before siteAddress folds it (it then names the hub's section, which foldedInto no longer recognises)
+const isFolded = (path: string): boolean =>
+  !!foldedInto(path.startsWith(OLD_PLACE_ROOT + '/') ? PUNE_ROOT + path.slice(OLD_PLACE_ROOT.length) : path)
+
+/** The live lists. A list folded into its place hub (lib/site/placeHub.ts) comes back out of search (`indexable: false`): it is
+ *  a section of the hub now, so it leaves the sitemap, the chips and every row of lists. */
 export async function getFacets(): Promise<FacetLink[]> {
   const r = await get<FacetLink[]>('/api/v1/public/facets')
-  return r.ok && Array.isArray(r.data) ? r.data.map((f) => (f?.path ? { ...f, path: siteAddress(f.path) } : f)) : []
+  return r.ok && Array.isArray(r.data)
+    ? r.data.map((f) => (f?.path ? { ...f, ...(isFolded(f.path) ? { indexable: false } : {}), path: siteAddress(f.path) } : f))
+    : []
 }
 
 export async function getFacet(place: string, segments: string[]): Promise<FacetPage | { redirect_to: string } | null> {

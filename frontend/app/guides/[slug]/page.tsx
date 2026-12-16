@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import PostsGrid from '@/components/site/PostsGrid'
 import { getMarketingConfig } from '@/lib/marketing/config'
@@ -13,6 +13,7 @@ import { areaPhotoOgImage, getAreaPhotos } from '@/components/localities/areaPho
 import { areaOgImage, readAreaPictures } from '@/components/localities/areaPictures'
 import { getLocality } from '@/lib/marketing/localities'
 import { AREA_GUIDES } from '@/lib/site/areaGuide'
+import { foldedInto } from '@/lib/site/placeHub'
 
 export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
@@ -56,6 +57,9 @@ export default async function TopicPage({ params }: Props) {
     )
   }
   const t = res.topic
+  // a guide folded into its place hub (lib/site/placeHub.ts) is a section of the hub (proxy.ts answers first; the same rule)
+  const hub = foldedInto(topicPath(t.slug))
+  if (hub) permanentRedirect(hub)
   // a guide about one of our areas is that area's one page: the area page, with the guide's text as its Guide section
   const area = areaOf(t.slug)
   if (area) return AreaPage({ l: { ...area, fallback: false }, topic: t, path: topicPath(t.slug) })

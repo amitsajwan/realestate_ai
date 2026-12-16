@@ -83,6 +83,30 @@ export function TopicStatus({ t, lang, className = '' }: { t: Topic; lang: Topic
 
 /** The story: status line, key dates, the written sections, and results when the topic has them. An area's page shows the status
  *  line at its top instead (`status={false}`). */
+/** One section of a guide: its heading, text, tables, points and chat button (a place hub shows some of them in its own sections). */
+export function TopicSection({ sec, lang, heading = 'h2' }: { sec: Topic['sections'][number]; lang: Topic['lang']; heading?: 'h2' | 'h3' }) {
+  const s = (x: Text | undefined) => say(x, lang)
+  const H = heading
+  return (
+    <section className="mt-8">
+      <H className="text-xl font-bold text-[#0f2340]">{s(sec.heading)}</H>
+      {sec.text && <p className="mt-3 text-slate-800">{s(sec.text)}</p>}
+      {sec.table && <FactTable table={sec.table} lang={lang} />}
+      {sec.tables?.map((tb, i) => <div key={i} className="mt-5"><FactTable table={tb} lang={lang} /></div>)}
+      <ul className="mt-3 list-disc space-y-2 pl-5 text-slate-800">
+        {sayList(sec.items, lang).map((x, i) => <li key={i}><Item text={x} /></li>)}
+      </ul>
+      {sec.cta && (
+        <div className="mt-5 flex flex-col gap-3 rounded-xl border border-[#0f2340]/20 bg-[#0f2340] p-4 text-white sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-semibold">{s(sec.cta.text)}</p>
+          <OpenChatButton message={s(sec.cta.message)} label={s(sec.cta.button)}
+            className="min-h-[44px] shrink-0 rounded-lg bg-[#f0b440] px-4 font-bold text-slate-900" />
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function TopicStory({ t, lang, status = true }: { t: Topic; lang: Topic['lang']; status?: boolean }) {
   const s = (x: Text | undefined) => say(x, lang)
   return (
@@ -102,24 +126,7 @@ export function TopicStory({ t, lang, status = true }: { t: Topic; lang: Topic['
         ))}
       </dl>}
 
-      {t.sections.map((sec) => (
-        <section key={sec.id} className="mt-8">
-          <h2 className="text-xl font-bold text-[#0f2340]">{s(sec.heading)}</h2>
-          {sec.text && <p className="mt-3 text-slate-800">{s(sec.text)}</p>}
-          {sec.table && <FactTable table={sec.table} lang={lang} />}
-          {sec.tables?.map((tb, i) => <div key={i} className="mt-5"><FactTable table={tb} lang={lang} /></div>)}
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-slate-800">
-            {sayList(sec.items, lang).map((x, i) => <li key={i}><Item text={x} /></li>)}
-          </ul>
-          {sec.cta && (
-            <div className="mt-5 flex flex-col gap-3 rounded-xl border border-[#0f2340]/20 bg-[#0f2340] p-4 text-white sm:flex-row sm:items-center sm:justify-between">
-              <p className="font-semibold">{s(sec.cta.text)}</p>
-              <OpenChatButton message={s(sec.cta.message)} label={s(sec.cta.button)}
-                className="min-h-[44px] shrink-0 rounded-lg bg-[#f0b440] px-4 font-bold text-slate-900" />
-            </div>
-          )}
-        </section>
-      ))}
+      {t.sections.map((sec) => <TopicSection key={sec.id} sec={sec} lang={lang} />)}
 
       {t.results && (
         <section className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-4">

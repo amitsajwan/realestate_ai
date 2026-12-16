@@ -30,12 +30,13 @@ import { fitDescription, fitTitle, formatPrice } from '@/lib/site/format'
 import { getActive, getAreaMap, getListed } from '@/lib/site/hubs'
 import { displayName, getRegisterPlacesOrThrow, longDay, getRegisterProjects, placePath, projectSummary, sizePriceLine, STAGE_LABEL, STAGE_NOTE, STAGES } from '@/lib/site/register'
 import type { RegisterListItem, RegisterPlace } from '@/lib/site/register'
-import { UsualBands } from '@/components/site/PriceIdea'
+import PlacePriceTable from '@/components/site/PlacePriceTable'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import LivingHere from '@/components/site/research/LivingHere'
 import { getPlaceResearch } from '@/lib/site/research'
 import { projectPath } from '@/lib/site/paths'
-import { factAttrs } from '@/lib/site/facts'
+import PlaceHub, { hubMetadata } from '@/components/area/PlaceHub'
+import { isPlaceHub } from '@/lib/site/placeHub'
 
 export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 
@@ -61,6 +62,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const got = await load(slug)
   if (!got) return { title: 'Projects in Pune' }
   const { place } = got
+  if (isPlaceHub(place.slug)) return hubMetadata(place, got.projects)
   // once the place has its own New launches page, that page answers "new projects in <place>" and this one is the full list
   // (docs/plan/area-intent-pages.md section 5): two of our pages never aim at the same search
   const launches = (await getFacets()).some((f) => f.place === place.key && f.intent === 'new-launches' && !f.possession && !f.builder && f.indexable)
@@ -95,46 +97,6 @@ function placeDescription(place: RegisterPlace, launches: boolean, names: string
     const from = sizes.slice(0, has(4) ? 2 : 1).join(', ')
     return `${place.projects} ${kind} projects and flats in ${place.name}, Pune${incl}${from ? `; ${from}` : ''}: MahaRERA possession date, whether it moved, homes booked${has(1) ? ', what to check before you buy property' : ''}.`
   })
-}
-
-/** "Flat prices in <place>": per home size, the range of starting prices among projects being sold, with a link to its list,
- *  then our rounded usual band per size (more sizes: single-site prices count there). */
-function Prices({ place, prices }: { place: RegisterPlace; prices: PlacePrices }) {
-  return (
-    <section aria-labelledby="prices-title" className="mt-10" data-testid="place-prices">
-      <h2 id="prices-title" className="text-2xl font-bold text-slate-900">Flat prices in {place.name}</h2>
-      <p className="mt-2 max-w-3xl text-slate-700">
-        Starting prices of new flats in {place.name} by size, all inclusive, from the builder&apos;s own site, two property sites that
-        agree or a site&apos;s price sheet, read in the last 45 days. Where a site quotes a price before taxes, GST, stamp duty and
-        registration are added, so every project compares the same way. Parking and club house charges are extra.
-      </p>
-      {prices.sizes.length > 0 && <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[480px] border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-300 text-slate-600">
-              <th scope="col" className="py-2 pr-4 font-semibold">Size</th>
-              <th scope="col" className="py-2 pr-4 font-semibold">Starting price, all in</th>
-              <th scope="col" className="py-2 pr-4 font-semibold">Lowest at</th>
-              <th scope="col" className="py-2 font-semibold">Projects</th>
-            </tr>
-          </thead>
-          <tbody>
-            {prices.sizes.map((s) => (
-              <tr key={s.bhk} className="border-b border-slate-200">
-                <th scope="row" className="py-2 pr-4 font-semibold text-slate-900">{s.bhk} BHK</th>
-                <td className="py-2 pr-4 text-slate-800"><span {...factAttrs(place.key, `bhk${s.bhk}.from`, s.low, prices.as_of)}>{formatPrice(s.low)}</span>{s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}</td>
-                <td className="py-2 pr-4"><Link href={projectPath(s.cheapest)} className="text-[#0f2340] underline underline-offset-2">{s.cheapest.name}</Link></td>
-                <td className="py-2" {...factAttrs(place.key, `bhk${s.bhk}.projects`, s.projects, prices.as_of)}>{s.path
-                  ? <Link href={s.path} className="text-[#0f2340] underline underline-offset-2">{s.projects} with {s.bhk} BHK flats</Link>
-                  : <>{s.projects} with {s.bhk} BHK flats</>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>}
-      {(prices.usual ?? []).length > 0 && <div className="mt-4"><UsualBands place={place.name} rows={prices.usual ?? []} testId="place-usual" /></div>}
-    </section>
-  )
 }
 
 /** "<place>: the good and what to check": both sides from the place's own MahaRERA counts (lib/site/placeFacts placeGoodToKnow). */
@@ -175,6 +137,8 @@ export default async function PlaceProjectsPage({ params }: Props) {
   const got = await load(slug)
   if (!got) notFound()
   const { place, projects } = got
+  // a place hub (lib/site/placeHub.ts) is its own layout: the list first, then the sections of the pages folded into it
+  if (isPlaceHub(place.slug)) return PlaceHub({ place, projects })
   const cfg = getMarketingConfig()
   const comingSoon = await comingSoonFor(place.slug)
   const [active, facets, catalog, prices, map, listed, research] = await Promise.all([getActive({ place: place.key }), getFacets(), getCatalog().catch(() => []),
@@ -275,7 +239,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
           </section>
         )}
 
-        {prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0) && <Prices place={place} prices={prices} />}
+        {prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0) && <PlacePriceTable place={place} prices={prices} />}
 
         {/* the place's research pages (schools, commute, rent), its work hubs and what is changing (docs/plan/pune-intelligence.md C) */}
         <LivingHere research={research?.ok ? research.data : null} placeName={place.name} />

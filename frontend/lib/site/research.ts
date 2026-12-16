@@ -14,6 +14,7 @@
 import { dontCacheThisRender } from './noCacheOnError'
 import { KEEP_S, serverApiBase } from './api'
 import { placePath } from './paths'
+import { foldedInto } from './placeHub'
 
 export interface Source {
   name: string
@@ -282,11 +283,13 @@ export async function getResearchPages(): Promise<ResearchPageRow[]> {
   const res = await getJson('/pages')
   const body = res && res.status < 400 ? res.body : null
   const list = Array.isArray(body) ? body : (body as { pages?: unknown } | null)?.pages
+  // a sub-page folded into its place hub (lib/site/placeHub.ts) is a section of the hub now: out of the sitemap and llms.txt
   return Array.isArray(list)
-    ? (list as ResearchPageRow[]).filter((r) => r && SLUG.test(r.place) && RESEARCH_KINDS.includes(r.kind))
+    ? (list as ResearchPageRow[]).filter((r) => r && SLUG.test(r.place) && RESEARCH_KINDS.includes(r.kind) && !foldedInto(placePath(r.place, r.kind)))
     : []
 }
 
-export const researchPath = (place: string, kind: ResearchKind) => placePath(place, kind)
+/** A place's research page, or the hub section it was folded into (lib/site/placeHub.ts), so a link never goes through a redirect. */
+export const researchPath = (place: string, kind: ResearchKind) => foldedInto(placePath(place, kind)) ?? placePath(place, kind)
 export const hubPath = (slug: string) => `/work-hubs/${slug}`
 export const HUBS_PATH = '/work-hubs'

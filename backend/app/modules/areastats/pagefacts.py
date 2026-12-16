@@ -7,12 +7,16 @@ when the facts are not there, and the page then shows nothing.
 """
 import math
 from datetime import date, datetime, timedelta, timezone
-from statistics import median
-from typing import Any, Iterable, List, Optional
+from statistics import median, quantiles
+from typing import Any, Dict, Iterable, List, Optional
 
 from app.core.work_hubs import HUBS
 
 AREA_RATE_MIN = 3        # other projects with a priced size before an area's rate is stated
+PLACE_RATE_MIN = 5       # projects with a carpet-area price before a place page states the place's rate (a median of 5 still
+                         # moves little when one project is misread; 3 is enough beside a project, not as the place's own figure)
+SIZE_RATE_MIN = 3        # projects with a carpet-area price of one size before that size's rate is stated
+RATE_FENCE = 1.5         # Tukey's fences: a rate this many interquartile ranges outside the middle half is named, not hidden
 SALES_WINDOW_DAYS = 90   # the oldest booking reading this far before the latest is the start
 SALES_MIN_DAYS = 14      # two readings closer than this say too little about pace
 COMMUTE_KM = 25          # hubs farther than this are not anyone's daily commute
@@ -49,6 +53,111 @@ def add_taxes(base: int, sqft: Optional[int] = None, plot: bool = False) -> int:
     else:
         gst = GST_BUILDING
     return int(round(base * (1 + gst + STAMP_DUTY) + min(REGISTRATION * base, REGISTRATION_CAP)))
+
+
+def before_taxes(inr: int, sqft: Optional[int] = None) -> int:
+    """`add_taxes` worked backwards: the price before GST, stamp duty and registration of an all-inclusive one. Each branch of
+    add_taxes (GST 1% or 5%; registration 1% or the ₹30,000 cap) is solved for the base, and the one whose base falls in that
+    branch is the answer, so before_taxes(add_taxes(p)) == p to the rupee's rounding."""
+    for gst in (GST_AFFORDABLE, GST_BUILDING):
+        affordable = gst == GST_AFFORDABLE
+        for capped in (False, True):
+            base = (inr - REGISTRATION_CAP) / (1 + gst + STAMP_DUTY) if capped else inr / (1 + gst + STAMP_DUTY + REGISTRATION)
+            if capped != (REGISTRATION * base > REGISTRATION_CAP):
+                continue
+            if affordable != (base <= AFFORDABLE_MAX_INR and bool(sqft) and 0 < (sqft or 0) <= AFFORDABLE_MAX_SQFT):
+                continue
+            return int(round(base))
+    return int(round(inr / ALL_IN_RATE))
+
+
+NOT_HOMES = ("All homes", "Plot")
+
+
+def carpet_sizes(shown: Optional[dict]) -> List[dict]:
+    """A project's published sizes whose price comes with its carpet area (prices.public rows): [{bhk, sqft, from_inr,
+    per_sqft, before_taxes}], all inclusive, and before taxes for set-beside portals' asking rates. A size priced on saleable
+    or built-up area, or without its kind, is left out: saleable runs 30-40% over carpet, so mixing them says nothing."""
+    out = []
+    for r in (shown or {}).get("rows") or []:
+        if r.get("bhk") in NOT_HOMES or r.get("area_kind") != "carpet area" or not r.get("sqft") or not r.get("from_inr"):
+            continue
+        sqft, inr = int(r["sqft"]), int(r["from_inr"])
+        out.append({"bhk": r["bhk"], "sqft": sqft, "from_inr": inr, "per_sqft": int(round(inr / sqft)),
+                    "before_taxes": int(round(before_taxes(inr, sqft) / sqft))})
+    return out
+
+
+def _spread(values: List[float]) -> dict:
+    """{median, q1, q3, low, high}: the middle half by quartiles (inclusive method: a quartile lies between two of the values,
+    never outside them), and the lowest and highest."""
+    v = sorted(values)
+    q1, _, q3 = quantiles(v, n=4, method="inclusive") if len(v) > 1 else (v[0], v[0], v[0])
+    return {"median": int(round(median(v))), "q1": int(round(q1)), "q3": int(round(q3)), "low": int(round(v[0])), "high": int(round(v[-1]))}
+
+
+def place_rate(projects: Iterable[tuple]) -> dict:
+    """A place's ₹ per sq ft of carpet area, from (name, slug, prices.public) of each project being sold, each project once.
+
+    1. Each project's rate is the median of its sizes' rates (starting price over the carpet area that price is for), so a
+       project with four sizes counts as much as one with one.
+    2. The place's rate is the median of the projects' rates; the middle half (first to third quartile) is the spread a buyer
+       should expect, and a project outside Tukey's fences (RATE_FENCE interquartile ranges past the middle half) is named
+       as unusual. Nothing is dropped: the median does not need it, and a hidden project would be a hidden fact.
+    3. The same by size, where SIZE_RATE_MIN projects price that size on carpet area.
+    4. Everything is also worked out before taxes (`before_taxes`), the footing portals and builders quote per sq ft on.
+
+    `per_sqft` is None under PLACE_RATE_MIN projects; the coverage (how many priced projects gave a carpet area, how many only a
+    saleable or unstated one) and each project's own figures are returned either way, so the page can show its working."""
+    used: List[dict] = []
+    priced = other_kind = no_size = 0
+    for name, slug, shown in projects:
+        rows = [r for r in (shown or {}).get("rows") or [] if r.get("bhk") not in NOT_HOMES]
+        if not rows:
+            continue
+        priced += 1
+        sizes = carpet_sizes(shown)
+        if not sizes:
+            if any(r.get("sqft") for r in rows):
+                other_kind += 1
+            else:
+                no_size += 1
+            continue
+        used.append({"name": name, "slug": slug, "read_at": (shown or {}).get("read_at"), "sizes": sizes,
+                     "per_sqft": int(round(median(x["per_sqft"] for x in sizes))),
+                     "before_taxes": int(round(median(x["before_taxes"] for x in sizes)))})
+    used.sort(key=lambda u: u["per_sqft"])
+    out: Dict[str, Any] = {"per_sqft": None, "before_taxes": None, "q1": None, "q3": None, "low": None, "high": None,
+                           "projects": len(used), "priced": priced, "other_kind": other_kind, "no_size": no_size,
+                           "min_projects": PLACE_RATE_MIN, "sizes": [], "used": used, "unusual": [],
+                           "read_from": min((u["read_at"] for u in used if u["read_at"]), default=None),
+                           "read_to": max((u["read_at"] for u in used if u["read_at"]), default=None)}
+    if len(used) < PLACE_RATE_MIN:
+        return out
+    a = _spread([u["per_sqft"] for u in used])
+    b = _spread([u["before_taxes"] for u in used])
+    iqr = a["q3"] - a["q1"]
+    out.update({"per_sqft": a["median"], "q1": a["q1"], "q3": a["q3"], "low": a["low"], "high": a["high"],
+                "before_taxes": b["median"], "before_q1": b["q1"], "before_q3": b["q3"],
+                "unusual": [u["slug"] for u in used if u["per_sqft"] < a["q1"] - RATE_FENCE * iqr or u["per_sqft"] > a["q3"] + RATE_FENCE * iqr]})
+    by: Dict[str, List[dict]] = {}
+    for u in used:
+        for bhk in {x["bhk"] for x in u["sizes"]}:
+            mine = [x for x in u["sizes"] if x["bhk"] == bhk]
+            by.setdefault(bhk, []).append({"per_sqft": median(x["per_sqft"] for x in mine), "before_taxes": median(x["before_taxes"] for x in mine)})
+    for bhk in sorted(by, key=_bhk_order):
+        if len(by[bhk]) >= SIZE_RATE_MIN:
+            s1 = _spread([x["per_sqft"] for x in by[bhk]])
+            out["sizes"].append({"bhk": bhk, "projects": len(by[bhk]), "per_sqft": s1["median"], "low": s1["low"], "high": s1["high"],
+                                 "before_taxes": _spread([x["before_taxes"] for x in by[bhk]])["median"]})
+    return out
+
+
+def _bhk_order(bhk: str) -> float:
+    try:
+        return float(bhk.split()[0])
+    except (ValueError, IndexError):
+        return 99.0
 
 
 def all_in(inr: int, included: bool, sqft: Optional[int] = None) -> int:
