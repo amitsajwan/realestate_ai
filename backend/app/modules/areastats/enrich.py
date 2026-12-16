@@ -74,7 +74,7 @@ from app.modules.newsroom.store import Store
 from app.platform import trace
 from app.core import paths
 
-from . import brands, budget, entry, hot, identity, launches, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
+from . import brands, budget, entry, hot, identity, launches, landview, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
 from .websearch import mentions as websearch_mentions
 from .service import _day
 
@@ -998,7 +998,7 @@ def points_of(out: Any, sheet: List[dict], doc: dict, web: Optional[dict], outsi
 
 
 async def write_points(llm, doc: dict, sheet: List[dict], web: Optional[dict] = None, others: Optional[List[dict]] = None,
-                       outside: Optional[List[Tuple[str, str]]] = None) -> tuple:
+                       outside: Optional[List[Tuple[str, str]]] = None, verified_land_acres: Optional[float] = None) -> tuple:
     """({text, sections, summary} or None, why it was refused): the last step of a round. The points are kept in `page_sections` as
     {heading, text, facts}, so the page check, chat's knowledge and search read them as they read the sections before."""
     if llm is None:
@@ -1031,7 +1031,9 @@ async def write_points(llm, doc: dict, sheet: List[dict], web: Optional[dict] = 
             problems = [p for p in problems if "is on other pages" not in p] + ([] if len(points) >= MIN_POINTS else [f"only {len(points)} points kept"])
         if not problems:
             summary = " ".join(str(out.get("search_summary") or "").split())
-            good = 40 <= len(summary) <= MAX_SUMMARY and websearch_mentions(pages.names(doc)[0], summary) and not AI_WORDS.search(summary)
+            acre_claims = re.findall(r"\b(\d[\d,]*(?:\.\d+)?)\s*[- ]?acres?\b", summary, re.I)
+            acres_ok = all(verified_land_acres is not None and round(float(x.replace(',', '')), len(x.partition('.')[2])) == round(verified_land_acres, len(x.partition('.')[2])) for x in acre_claims)
+            good = 40 <= len(summary) <= MAX_SUMMARY and websearch_mentions(pages.names(doc)[0], summary) and not AI_WORDS.search(summary) and acres_ok
             return {"text": body, "sections": points, "summary": summary if good else None}, []
         log.info("enrich: points for %s refused: %s", doc.get("_id"), "; ".join(problems))
         if hasattr(llm, "forget"):
@@ -1446,7 +1448,12 @@ async def _round(store: Store, doc: dict, llm, now: datetime, reread: bool = Tru
                 await store.set_project(doc["_id"], page_facts_key=own_key)
         else:
             await store.set_project(doc["_id"], fact_sheet={"at": now, "facts": sheet})
-            draft, refused = await write_points(ask, latest, sheet, web_now, area_docs, outside)
+            all_docs = await store.shared_projects()
+            land_sheets = await landview.all_sheets(store.db)
+            land_regs = pages.members(latest, all_docs)
+            land = landview.project_land(land_regs, land_sheets, latest.get("regno") or latest.get("_id"))
+            verified_acres = land.get("land_acres") if land and landview.whole(land) else None
+            draft, refused = await write_points(ask, latest, sheet, web_now, area_docs, outside, verified_acres)
         if keep:
             steps["text"] = kept_steps.get("text") or {}
         elif _deferred(ask) > before:

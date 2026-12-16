@@ -12,6 +12,11 @@ from app.modules.newsroom.store import Store
 from ..fakes import FakeDb
 
 READ = datetime(2026, 10, 3, 9, 0, tzinfo=timezone.utc)
+
+
+def test_plotted_project_type_is_not_homes_and_names_plots():
+    plotted = {"project_type": "Plotted Development", "units_total": 12}
+    assert not pages.homes(plotted) and pages.unit_words(plotted) == "plots"
 FULL = {"promoter": "Rohan Builders", "completion_now": "2029-10-30", "completion_at_registration": "2028-12-31", "units_total": 416,
         "units_booked": 244, "details_checked_at": READ, "details_ok": True, "last_modified": "2026-09-28",
         "source_url": "https://maharerait.maharashtra.gov.in/public/project/view/80076"}

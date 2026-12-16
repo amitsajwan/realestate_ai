@@ -131,6 +131,8 @@ export interface RegisterProject {
   area_compare?: AreaCompare | null
   /** false for offices or shops only (backend pages.homes): the page says units, not homes, and shows no flat prices */
   homes?: boolean | null
+  /** MahaRERA's project type or land sheet identifies a plotted layout. */
+  plotted?: boolean
   /** homes booked between two MahaRERA reads 30-90 days apart; null without two reads or when none were booked */
   sales?: { booked: number; days: number; since: string } | null
   /** straight-line km from the checked map position to the work hubs people commute to, nearest first */
@@ -166,7 +168,7 @@ export interface MahaReraLand {
   land_sqm: number; land_acres: number; layout_sqm: number | null
   open_space_sqm: number | null; open_space_pct: number | null
   open_space_per_home_sqm: number | null; open_space_per_home_sqft: number | null
-  homes: number | null; homes_per_acre: number | null
+  homes: number | null; homes_per_acre: number | null; plotted?: boolean
   built_up_sqm: number | null; built_over_land: number | null
   authority: string | null; towers: number | null; floors_max: number | null
   read_on: string
@@ -1228,6 +1230,7 @@ export async function searchRegister(q: string, limit = 20, signal?: AbortSignal
 
 /** "homes", or "units" for a registration of offices or shops only (backend pages.homes): Aastha Business Bay read "14 of 28
  *  homes booked" with no home in it (2026-11-03). */
-export function unitWord(p: Pick<RegisterProject, 'homes'>): 'homes' | 'units' {
+export function unitWord(p: Pick<RegisterProject, 'homes' | 'plotted'>): 'homes' | 'units' | 'plots' {
+  if (p.plotted) return 'plots'
   return p.homes === false ? 'units' : 'homes'
 }

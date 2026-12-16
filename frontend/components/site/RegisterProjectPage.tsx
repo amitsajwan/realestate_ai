@@ -258,7 +258,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   similar?: boolean }) {
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
-  const asked = price ?? askedPrices(p)
+  const asked = p.plotted ? null : price ?? askedPrices(p)
   if (asked?.bhks) stats.push({ id: 'chip-bhk', label: 'Homes', value: asked.bhks })
   if (asked) stats.push({ id: 'chip-price', label: asked?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
@@ -1237,7 +1237,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // places of worship never go in the list (owner 2026-11-28: no religion on our pages); the backend drops them too
   const nearby = withoutPlacesOfWorship((facts as unknown as { nearby?: Near[] } | null)?.nearby ?? [])
   // the agent's live price sheet is the page's one price: the hero quotes it and the portals' prices are not shown beside it
-  const price = offerPrice(offer)
+  const price = p.plotted && !seller ? null : offerPrice(offer)
   // the lowest price the page quotes: the hero's example EMI and the neighbours' "starts ₹20 L lower" are both from it
   const myLow = lowestPriceInr(p, price)
   // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
@@ -1254,7 +1254,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // the FAQ's nearest school is the board school the schools table on the page lists first, so the two never disagree
   const boardSchool = around?.project?.blocks.schools?.schools?.[0]
   const faqNearby = boardSchool ? [...nearby.filter((n) => n.label !== 'School'), { label: 'School', name: boardSchool.name, km: boardSchool.km }] : nearby
-  const faq = projectFaq(p, faqNearby, offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
+  const faq = projectFaq(p, faqNearby, !p.plotted && offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read
   const answer = filed.date || filed.from || homesOf(p).total ? registerAnswer(p, price) : null
   const updated = projectUpdated(p)
@@ -1441,12 +1441,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
-          {!closed && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} /></div>}
+          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} /></div>}
           {/* the site from above comes right after the prices: Google's sharp view, the latest reading, the Sentinel video in the
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
-          {!sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
+          {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
           {!closed && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} lead={{ agentSlug: leadSlug, agentName: leadName,
             topic: enquiryTopic, waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`,
             sheet: `/api/v1/public/register/sheet/${encodeURIComponent(p.slug)}.pdf` }} /></div>}

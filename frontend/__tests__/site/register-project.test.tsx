@@ -331,6 +331,18 @@ describe('a shorter page', () => {
   })
 })
 
+describe('a plotted register project', () => {
+  it('says plots and hides home price and size cards', () => {
+    render(<RegisterProjectPage p={{ ...P, plotted: true, homes: false,
+      prices: { read_at: '2026-12-01', rows: [{ bhk: '4 BHK', from_inr: 12_900_000, to_inr: null, official: true, sources: [] }] },
+      home_sizes: [{ bhk: '4 BHK', low: 1200, high: 1200, kind: 'carpet area' }] } as RegisterProject} siteUrl="https://avasetu.in" facts={null} />)
+    expect(screen.queryByTestId('prices-section')).toBeNull()
+    expect(screen.queryByText(/4 BHK size/)).toBeNull()
+    expect(screen.queryByTestId('chip-price')).toBeNull()
+    expect(screen.queryByTestId('chip-bhk')).toBeNull()
+  })
+})
+
 describe('the project page leads its text with a dated answer', () => {
   it('opens the page with the answer and our last change, and says the same day in WebPage dateModified', () => {
     const { container } = render(<RegisterProjectPage p={{ ...P, page_updated: '2026-10-21' }} siteUrl="https://avasetu.in" facts={null} />)

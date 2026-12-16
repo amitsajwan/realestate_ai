@@ -821,6 +821,16 @@ async def test_points_are_kept_as_sections_with_the_facts_they_used():
     assert draft["text"].startswith("Very few homes sold: Only 1 of 24") and draft["summary"].startswith("Rose Court")
 
 
+async def test_search_summary_drops_acres_that_do_not_match_maharera():
+    class Model:
+        async def json(self, system, user):
+            return {"points": [_point("Very few homes sold", "Only 1 of 24 homes are booked.", "booked"),
+                               _point("A small building", "One block of 4 floors.", "buildings")],
+                    "search_summary": "Rose Court, Kharadi: 60 acres, one block of 4 floors and 1 of 24 homes booked so far"}
+    draft, why = await enrich.write_points(Model(), ROSE, SHEET, verified_land_acres=26.46)
+    assert why == [] and draft["summary"] is None
+
+
 async def test_one_point_is_too_few_and_goes_back_once():
     class Model:
         calls = 0

@@ -315,7 +315,8 @@ def homes(doc: dict) -> bool:
     """Homes, not offices or shops: MahaRERA's project type is "Commercial", or the registration is a PC number or its buildings
     hold no homes (clusters.commercial). The type alone missed AP4 Tech Park ("Others", 0 homes, 104 offices) and some
     registrations carry no type at all (2026-11-03)."""
-    return "commercial" not in str(doc.get("project_type") or "").lower() and not clusters.commercial(doc)
+    kind = str(doc.get("project_type") or "").lower()
+    return "plotted" not in kind and "commercial" not in kind and not clusters.commercial(doc)
 
 
 def mixed_units(doc: dict) -> Optional[Tuple[int, int]]:
@@ -342,6 +343,8 @@ def home_count(doc: dict) -> Optional[int]:
 def unit_words(doc: dict) -> str:
     """What MahaRERA's count of this registration is of: "homes", "units (homes, shops and offices)" or, for offices and shops
     alone, "units"."""
+    if "plotted" in str(doc.get("project_type") or "").lower():
+        return "plots"
     if not homes(doc):
         return "units"
     return "units (homes, shops and offices)" if mixed_units(doc) else "homes"
@@ -1862,6 +1865,16 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     if land is not None and landview.whole(land):
         land["area"] = area_land(doc, docs, ix, sheets, today)
     out["maharera_land"] = land
+    plotted = bool(land and land.get("plotted")) or "plotted" in str(doc.get("project_type") or "").lower()
+    out["plotted"] = plotted
+    if plotted:
+        out["homes"] = False
+        out["prices"] = out["price_idea"] = out["area_rate"] = None
+        out["home_sizes"] = []
+        out["search_description"] = None
+        out["paragraph"] = f"{names(doc)[0]} is a plotted layout registered with MahaRERA."
+        out["sections"] = out["points"] = []
+        out["web_facts"] = None if not web else {**web, "facts": [f for f in web.get("facts") or [] if f.get("key") != "land_acres"]}
     out["roads"] = landview.roads(regs, sheets, out["regno"])
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
     if definitions.COMPLAINTS_SHOWN:   # read and kept; the key is absent while the switch is off

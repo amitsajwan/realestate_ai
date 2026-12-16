@@ -159,6 +159,11 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     total_homes = sum(homes) if all(homes) else None
     built = [s.get("sanctioned_sqm") for _, s in read]
     built_up = sum(built) if all(built) else None
+    plotted = any("plotted" in str(r.get("project_type") or "").lower() for r, _ in read) or (
+        built_up in (None, 0) and total_homes is not None and land > 0 and total_homes / (land / SQM_PER_ACRE) < 20
+    )
+    if plotted:
+        total_homes = None
     blds = [s.get("buildings") or {} for _, s in read]
     towers = sum(b.get("towers") or 0 for b in blds) or None
     floors = max((b.get("floors_max") or 0 for b in blds), default=0) or None
@@ -172,7 +177,7 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             "land_sqm": round(land, 2), "land_acres": f["land_acres"], "layout_sqm": round(layout, 2) if layout else None,
             "open_space_sqm": round(open_space, 2) if open_space is not None else None, "open_space_pct": f["open_space_pct"],
             "open_space_per_home_sqm": f["open_space_per_home_sqm"], "open_space_per_home_sqft": f["open_space_per_home_sqft"],
-            "homes": total_homes, "homes_per_acre": f["homes_per_acre"],
+            "homes": total_homes, "homes_per_acre": None if plotted else f["homes_per_acre"], "plotted": plotted,
             "built_up_sqm": round(built_up, 2) if built_up else None, "built_over_land": f["built_over_land"],
             "authority": authority, "towers": towers, "floors_max": floors,
             "read_on": _read_on(s for _, s in read),

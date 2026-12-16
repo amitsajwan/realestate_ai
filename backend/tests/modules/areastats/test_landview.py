@@ -41,6 +41,17 @@ def test_mixed_use_land_figures_use_the_residential_count():
     assert land["open_space_per_home_sqm"] == 2.5
 
 
+def test_plotted_layout_does_not_report_home_density():
+    r = {**reg("PLOT", 40), "project_type": "Plotted Development"}
+    land = landview.project_land([r], {"PLOT": sheet(land=107000, open_space=20000, homes=40, built=0)}, "PLOT")
+    assert land["plotted"] and land["homes"] is None and land["homes_per_acre"] is None
+
+
+def test_low_density_sheet_without_built_area_is_plotted():
+    land = landview.project_land([reg("PLOT", 40)], {"PLOT": sheet(land=107000, open_space=20000, homes=40, built=0)}, "PLOT")
+    assert land["plotted"] and land["homes"] is None
+
+
 def test_the_whole_projects_land_only_when_every_registration_was_read():
     regs = [reg("A"), reg("B")]
     land = landview.project_land(regs, {"A": sheet(), "B": sheet(land=20000.0, open_space=2000.0)}, "A")

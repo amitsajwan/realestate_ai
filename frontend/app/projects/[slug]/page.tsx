@@ -93,7 +93,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const photo = r.profile?.photos?.find((x) => (x.source ?? 'builder') === 'builder' && x.url.startsWith('/') && x.width && x.height)
   // an agent's live price sheet is the page's price, so the search result quotes it too (the same fetch as the page's)
   const facts = await getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null)
-  const price = offerPrice((facts as unknown as { offer?: Offer } | null)?.offer)
+  const price = r.plotted ? null : offerPrice((facts as unknown as { offer?: Offer } | null)?.offer)
   const meta = pageMetadata(getMarketingConfig(), {
     title: searchTitle(r, price),
     description: searchDescription(r, price),
