@@ -47,10 +47,12 @@ LABELS: Dict[str, str] = {
     "open_space_sqm": r"Aggregate\s+area\s*\(\s*in\s+sq\.?\s*mts\.?\s*\)\s*of\s+recreational\s+open\s+space\s+as\s+per\s+Layout\s*/\s*DP\s+Remarks",
 }
 REGNO = re.compile(r"Registration\s+Number\s*:?\s*([A-Z]{1,3}\d{8,14})")
-AUTHORITY = re.compile(r"Full\s+Name\s+of\s+the\s+Planning\s+Authority\s*\n\s*(?:\n\s*)*([^\n]{3,120})")
+AUTHORITY = re.compile(r"Full\s+Name\s+of\s+(?:the\s+)?Planning\s+Authority[ \t]*:?[ \t]*(?:\r?\n[ \t]*\r?\n?[ \t]*)?([^\r\n]{3,120})", re.I)
+VILLAGE = re.compile(r"\bVillage\b[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?([^\r\n]{2,100})", re.I)
 BOUNDARY = re.compile(r"Boundaries\s+(East|West|South|North)\s*:?\s*\n?\s*([^\n]*)", re.I)
-ROAD = re.compile(r"(\d+(?:\.\d+)?)\s*(?:m|mt|mtr|mtrs|meter|meters|metre|metres)\.?\s*(?:wide\s*)?(?:d\.?\s*p\.?\s*)?road", re.I)
-SECTION_BUILDINGS = re.compile(r"Building\s+Details\s*\n(.*?)(?:\n\s*Summary\s+of\s+Apartments|\Z)", re.S | re.I)
+ROAD = re.compile(r"\broad\b|\brd\.?\b", re.I)
+ROAD_WIDTH = re.compile(r"(\d+(?:\.\d+)?)\s*[- ]*\s*(m(?:eters?|etres?)?|metres?|mts?|mtrs?|mt|feet|foot|ft)\b", re.I)
+SECTION_BUILDINGS = re.compile(r"\bBuilding\s+Details\b\s*(.*?)(?=\bSummary\s+of\s+Apartments(?:/Units?)?\b|\Z)", re.S | re.I)
 # a building row without tabs: "1 Tower A NA 43 38 298 43" (index, name, wing, floors, lived-in floors, homes, CC floors)
 ROW_SPACED = re.compile(r"^\d+\s+(.+?)\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$")
 
@@ -75,10 +77,20 @@ def _label_value(text: str, label: str) -> Optional[float]:
 def _roads(text: str) -> List[dict]:
     out = []
     for side, line in BOUNDARY.findall(text):
-        for w in ROAD.findall(line):
-            width = float(w)
-            if MIN_ROAD_M <= width <= MAX_ROAD_M:
-                out.append({"side": side.title(), "width_m": width})
+        if not ROAD.search(line):
+            continue
+        matches = list(ROAD_WIDTH.finditer(line))
+        width = None
+        if matches:
+            match = matches[-1]
+            width = float(match.group(1))
+            if match.group(2).lower() in {"ft", "foot", "feet"}:
+                width *= 0.3048
+            if not MIN_ROAD_M <= width <= MAX_ROAD_M:
+                width = None
+            elif width is not None:
+                width = round(width, 2)
+        out.append({"side": side.title(), "width_m": width})
     return out
 
 
@@ -124,6 +136,9 @@ def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
     if found.group(1).upper() != want:
         raise SheetError(f"This page is {found.group(1)}, not {want}")
     fields: dict = {k: _label_value(text, label) for k, label in LABELS.items()}
+    for key in ("permissible_sqm", "sanctioned_sqm"):
+        if not fields[key]:
+            fields[key] = None
     problems: List[str] = []
     land, layout, open_space = fields.get("land_sqm"), fields.get("layout_sqm"), fields.get("open_space_sqm")
     if not land:
@@ -131,11 +146,17 @@ def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
     if layout and land > layout * 1.01:
         problems.append(f"land {land:g} m2 is more than the layout's {layout:g} m2")
         fields["layout_sqm"] = None
-    if open_space is not None and open_space >= land:
-        problems.append(f"open space {open_space:g} m2 is not smaller than the land {land:g} m2")
-        fields["open_space_sqm"] = None
+    open_phase = open_space
+    if open_space is not None and layout and layout > land:
+        open_phase = round(open_space * land / layout, 2)
+    if open_phase is not None and open_phase >= land:
+        problems.append(f"open space {open_phase:g} m2 is not smaller than the land {land:g} m2")
+        open_phase = None
+    fields["open_space_phase_sqm"] = open_phase
     a = AUTHORITY.search(text)
     fields["authority"] = " ".join(a.group(1).split()) if a else None
+    village = VILLAGE.search(text)
+    fields["village"] = village.group(1).strip() if village else None
     fields["roads"] = _roads(text)
     b = _buildings(text)
     if b and units_total and abs(b["homes"] - units_total) > HOMES_TOLERANCE * units_total:
@@ -144,6 +165,13 @@ def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
     fields["buildings"] = b
     fields["problems"] = problems
     return fields
+
+
+def _kept_text(text: str) -> str:
+    """Keep the page for parser regression work, with complainants' personal names removed."""
+    text = (text or "")[:MAX_TEXT].replace("\r\n", "\n")
+    return re.sub(r"Complaint\s+Details\b.*?(?=Appeal\s+Details\b|\Z)",
+                  "Complaint Details\n[complaint details redacted]\n", text, flags=re.S | re.I)
 
 
 async def save(db, regno: str, text: str, by: str, now: datetime) -> dict:
@@ -156,16 +184,18 @@ async def save(db, regno: str, text: str, by: str, now: datetime) -> dict:
     fields = parse(text, regno, doc.get("units_total"))
     mid = register.maharera_id(doc.get("source_url", ""))
     old = await db.get_collection(SHEETS).find_one({"_id": regno})
-    sheet = {"_id": regno, **fields, "maharera_id": mid, "url": doc.get("source_url"), "captured_at": now, "captured_by": by,
+    sheet = {"_id": regno, **fields, "text": _kept_text(text), "maharera_id": mid, "url": doc.get("source_url"), "captured_at": now, "captured_by": by,
              "first_captured_at": (old or {}).get("first_captured_at") or now,
              "certificate_at": doc.get("maharera_certificate_at")}
     await db.get_collection(SHEETS).replace_one({"_id": regno}, sheet, upsert=True)
+    if fields.get("village"):
+        await Store(db).set_project(regno, village=fields["village"])
     if landview.shown(old) != landview.shown(sheet):
         # what the page shows changed (or the first sheet): its date moves, so the page is remade and sent (pages.page_updated)
         await Store(db).set_project(regno, land_sheet_at=now)
     landview.forget()   # the page shows the sheet at once, not after the minute the sheets are kept
     log.info("maharera sheet %s saved by %s (%d problems)", regno, by, len(fields["problems"]))
-    return {**{k: v for k, v in sheet.items() if k != "_id"}, "regno": regno, "figures": figures(sheet)}
+    return {**{k: v for k, v in sheet.items() if k not in {"_id", "text"}}, "regno": regno, "figures": figures(sheet)}
 
 
 async def stamp_existing(db) -> int:
@@ -223,7 +253,7 @@ async def preview(db, regno: str) -> dict:
     sheet = await db.get_collection(SHEETS).find_one({"_id": regno})
     out: dict = {"regno": regno, "name": doc.get("name"), "sheet": None, "page": None}
     if sheet:
-        out["sheet"] = {**{k: v for k, v in sheet.items() if k != "_id"}, "figures": figures(sheet)}
+        out["sheet"] = {**{k: v for k, v in sheet.items() if k not in {"_id", "text"}}, "figures": figures(sheet)}
     primary = await db.get_collection(PROJECTS).find_one({"_id": doc["cluster_primary"]}, {"page_slug": 1}) \
         if doc.get("cluster_primary") else doc
     slug = (primary or {}).get("page_slug")

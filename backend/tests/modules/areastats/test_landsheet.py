@@ -42,8 +42,8 @@ def test_ivara_page_gives_its_land_open_space_and_roads():
 
 def test_ivara_figures_are_open_space_per_home_and_homes_per_acre():
     f = landsheet.figures(landsheet.parse(IVARA, REGNO))
-    assert f["open_space_pct"] == 10.2
-    assert f["open_space_per_home_sqm"] == 1.9 and f["open_space_per_home_sqft"] == 21
+    assert f["open_space_pct"] == 10.0
+    assert f["open_space_per_home_sqm"] == 1.9 and f["open_space_per_home_sqft"] == 20
     assert f["homes_per_acre"] == 217
     assert f["land_acres"] == 12.88 and f["built_over_land"] == 6.19
 
@@ -51,6 +51,41 @@ def test_ivara_figures_are_open_space_per_home_and_homes_per_acre():
 def test_the_page_read_without_tabs_gives_the_same_buildings():
     s = landsheet.parse(IVARA.replace("\t", " "), REGNO)
     assert s["buildings"] == {"towers": 11, "homes": 2792, "floors_max": 38}
+
+
+def test_browser_text_keeps_authority_buildings_and_village_when_labels_share_lines():
+    text = IVARA.replace("Full Name of the Planning Authority\n\nPune Metropolitan Region Development Authority",
+                         "Full Name of Planning Authority Pune Metropolitan Region Development Authority")
+    text = text.replace("Building Details\n#\t", "Building Details #\t")
+    s = landsheet.parse(text, REGNO)
+    assert s["authority"] == "Pune Metropolitan Region Development Authority"
+    assert s["buildings"] == {"towers": 11, "homes": 2792, "floors_max": 38}
+    assert s["village"] == "WAGHOLI"
+
+
+def test_layout_open_space_is_scaled_to_this_registration_and_raw_value_is_kept():
+    text = IVARA.replace("53171", "50000").replace("52104.74", "10000").replace("5322.46", "5000")
+    s = landsheet.parse(text, REGNO)
+    assert s["open_space_sqm"] == 5000
+    assert s["open_space_phase_sqm"] == 1000
+    assert landsheet.figures(s)["open_space_per_home_sqm"] == 0.4
+
+
+def test_road_reader_handles_abbreviations_feet_intervening_words_and_unknown_width():
+    text = IVARA.replace("15.00 M wide road, CG-10", "12-Meter-Wide DP Road")
+    text = text.replace("6.00 M wide road , Gat No 1276/1", "6.90 M WIDE INTERNAL ROAD")
+    text = text.replace("Gat no 1276/9, Gat no 1276/4, Gat no 1276/7, CG-17", "30 ft RD")
+    text = text.replace("Gat no 1276/38(P)", "road")
+    assert landsheet.parse(text, REGNO)["roads"] == [
+        {"side": "East", "width_m": 12.0}, {"side": "West", "width_m": 6.9},
+        {"side": "South", "width_m": 9.14}, {"side": "North", "width_m": None},
+    ]
+
+
+def test_zero_built_up_values_are_unknown():
+    text = IVARA.replace("322509.97", "0")
+    s = landsheet.parse(text, REGNO)
+    assert s["permissible_sqm"] is None and s["sanctioned_sqm"] is None
 
 
 def test_another_registrations_page_is_refused():
@@ -66,7 +101,7 @@ def test_the_page_before_the_captcha_is_refused():
 
 def test_an_open_space_as_big_as_the_land_is_left_out():
     s = landsheet.parse(IVARA.replace("5322.46", "60000"), REGNO)
-    assert s["open_space_sqm"] is None and "open space" in s["problems"][0]
+    assert s["open_space_sqm"] == 60000 and s["open_space_phase_sqm"] is None and "open space" in s["problems"][0]
 
 
 def test_an_empty_field_never_takes_the_next_fields_number():
@@ -81,9 +116,12 @@ def test_buildings_far_from_the_registers_homes_are_doubted():
 
 def test_complainants_names_never_reach_the_sheet():
     db = seed(proj(REGNO))
-    out = run(landsheet.save(db, REGNO, IVARA, "assistant", NOW))
+    out = run(landsheet.save(db, REGNO, IVARA + "x" * landsheet.MAX_TEXT, "assistant", NOW))
     stored = run(db.get_collection("maharera_sheets").find_one({"_id": REGNO}))
     assert "Buyer One" not in repr(stored) and "Buyer One" not in repr(out)
+    assert len(stored["text"]) <= landsheet.MAX_TEXT and "Village\nWAGHOLI" in stored["text"]
+    assert run(db.get_collection("projects").find_one({"_id": REGNO}))["village"] == "WAGHOLI"
+    assert "text" not in out
     assert out["figures"]["homes_per_acre"] == 217 and stored["captured_by"] == "assistant"
 
 

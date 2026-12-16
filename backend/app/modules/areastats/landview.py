@@ -25,7 +25,7 @@ SQM_PER_ACRE = 4046.8564224
 SQFT_PER_SQM = 10.7639
 SHARED_SECONDS = 60
 # what a page shows of a sheet: a change to any of them is a change a reader sees (landsheet.save stamps the record)
-SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "authority", "roads", "buildings")
+SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings")
 _KEEP = SHOWN + ("captured_at", "url")
 _SIDES = ("East", "West", "South", "North")
 
@@ -36,7 +36,7 @@ _VERSION = [0]
 def figures(sheet: dict, homes: Optional[int] = None) -> dict:
     """What the sheet says a buyer can compare: open space as a share of the land and per home, homes per acre, and built-up
     area over the land. `homes` defaults to the sheet's own sanctioned homes."""
-    land, open_space = sheet.get("land_sqm"), sheet.get("open_space_sqm")
+    land, open_space = sheet.get("land_sqm"), _open_space(sheet)
     homes = homes or (sheet.get("buildings") or {}).get("homes")
     out: dict = {"land_acres": round(land / SQM_PER_ACRE, 2) if land else None, "open_space_pct": None,
                  "open_space_per_home_sqm": None, "open_space_per_home_sqft": None, "homes_per_acre": None, "built_over_land": None}
@@ -52,6 +52,16 @@ def figures(sheet: dict, homes: Optional[int] = None) -> dict:
     return out
 
 
+def _open_space(sheet: dict) -> Optional[float]:
+    """The part of layout open space assigned to this registration, or the filed figure when it is the whole layout."""
+    if "open_space_phase_sqm" in sheet:
+        return sheet["open_space_phase_sqm"]
+    raw, layout, land = sheet.get("open_space_sqm"), sheet.get("layout_sqm"), sheet.get("land_sqm")
+    if raw is not None and layout and land and layout > land:
+        raw = round(raw * land / layout, 2)
+    return raw
+
+
 def shown(sheet: Optional[dict]) -> Optional[dict]:
     """The fields of a sheet a page shows; None for no sheet. landsheet.save compares the old and new to decide whether the
     page changed (a re-capture with the same figures leaves its date alone)."""
@@ -64,7 +74,7 @@ async def all_sheets(db) -> Dict[str, dict]:
     hit = _CACHE.get(key)
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
-    sheets = {d["_id"]: {k: d.get(k) for k in _KEEP} async for d in db.get_collection(SHEETS).find({})}
+    sheets = {d["_id"]: {k: d[k] for k in _KEEP if k in d} async for d in db.get_collection(SHEETS).find({})}
     _CACHE[key] = (time.monotonic() + SHARED_SECONDS, sheets, db)
     _VERSION[0] += 1
     return sheets
@@ -127,7 +137,14 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     for r, s in read:
         k = (s.get("layout_sqm"), s.get("open_space_sqm")) if s.get("layout_sqm") else ("own", _regno(r))
         layouts.setdefault(k, s)
-    opens = [s.get("open_space_sqm") for s in layouts.values()]
+    opens, seen_layouts = [], set()
+    for r, s in read:
+        layout, phase_land = s.get("layout_sqm"), s.get("land_sqm")
+        shared_layout = bool(layout and phase_land and layout <= phase_land)
+        key = (layout, s.get("open_space_sqm")) if shared_layout else ("registration", _regno(r))
+        if key not in seen_layouts:
+            opens.append(_open_space(s))
+            seen_layouts.add(key)
     open_space = sum(opens) if opens and all(o is not None for o in opens) else None
     lays = [s.get("layout_sqm") for s in layouts.values()]
     layout = sum(lays) if lays and all(lays) else None
@@ -138,7 +155,8 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     blds = [s.get("buildings") or {} for _, s in read]
     towers = sum(b.get("towers") or 0 for b in blds) or None
     floors = max((b.get("floors_max") or 0 for b in blds), default=0) or None
-    f = figures({"land_sqm": land, "open_space_sqm": open_space, "sanctioned_sqm": built_up}, total_homes)
+    f = figures({"land_sqm": land, "open_space_sqm": open_space, "open_space_phase_sqm": open_space,
+                 "sanctioned_sqm": built_up}, total_homes)
     main = read[0]
     authority = next((s.get("authority") for r, s in read if _regno(r) == main_regno and s.get("authority")), None) \
         or next((s.get("authority") for _, s in read if s.get("authority")), None)

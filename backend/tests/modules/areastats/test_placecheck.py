@@ -162,6 +162,13 @@ def test_a_project_named_after_a_place_does_not_vote_for_it():
     assert placecheck.readings(doc, said) == {"wagholi": ["app.trythat.ai"]}
 
 
+def test_maharera_village_is_a_place_source_but_cannot_move_a_project_by_itself():
+    doc = {"name": "Sample Homes", "village": "Kesnand", "pune_place": "kharadi"}
+    votes = placecheck.readings(doc, [])
+    assert votes == {"wagholi": ["maharera.gov.in"]}
+    assert placecheck.disputed(doc, votes) is None
+
+
 async def test_google_is_not_asked_again_for_a_month_about_a_project_it_does_not_know():
     store = await seeded(arrcade(**WAGHOLI_SIDE), SOLD_AS_KHARADI, places=[])
     await placecheck.refresh(store, NOW)

@@ -26,8 +26,8 @@ def sheet(land=10000.0, open_space=1000.0, layout=None, homes=100, roads=(), bui
 def test_ivara_has_1_9_m2_of_open_space_a_home_and_217_homes_an_acre():
     land = landview.project_land([reg(REGNO, 2792)], {REGNO: IVARA}, REGNO)
     assert (land["scope"], land["regno"], land["registrations"], land["with_sheet"]) == ("registration", REGNO, 1, 1)
-    assert land["open_space_per_home_sqm"] == 1.9 and land["open_space_per_home_sqft"] == 21 and land["homes_per_acre"] == 217
-    assert land["land_acres"] == 12.88 and land["open_space_pct"] == 10.2 and land["built_over_land"] == 6.19
+    assert land["open_space_per_home_sqm"] == 1.9 and land["open_space_per_home_sqft"] == 20 and land["homes_per_acre"] == 217
+    assert land["land_acres"] == 12.88 and land["open_space_pct"] == 10.0 and land["built_over_land"] == 6.19
     assert (land["homes"], land["towers"], land["floors_max"], land["read_on"]) == (2792, 11, 38, "2026-12-16")
     assert landview.whole(land)   # one registration: its figures are the page's
 
@@ -45,10 +45,10 @@ def test_one_registration_of_three_read_is_said_for_that_registration():
     assert not landview.whole(land)
 
 
-def test_phases_of_one_layout_count_its_open_space_once():
+def test_phases_of_one_layout_get_their_share_of_open_space():
     one_layout = {"A": sheet(land=10000.0, open_space=5000.0, layout=50000.0), "B": sheet(land=15000.0, open_space=5000.0, layout=50000.0)}
     land = landview.project_land([reg("A"), reg("B")], one_layout, "A")
-    assert land["open_space_sqm"] == 5000.0 and land["layout_sqm"] == 50000.0 and land["land_sqm"] == 25000.0
+    assert land["open_space_sqm"] == 2500.0 and land["layout_sqm"] == 50000.0 and land["land_sqm"] == 25000.0
 
 
 def test_no_sheet_no_land():

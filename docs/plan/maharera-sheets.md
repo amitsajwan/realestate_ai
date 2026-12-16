@@ -47,12 +47,17 @@ neither (owner told 2026-12-16). The figures rarely change after registration, s
 3. **Parse and check (code, no model; rule 7).** `areastats.landsheet.parse`: the page must carry the registration number asked
    for, else nothing is saved ("not this project's page, or the captcha was not passed"). Each figure is read by its label.
    Checks: land > 0, open space and layout no smaller than sense allows (open space < land, land <= layout + 1%), the homes
-   within 10% of the register's `units_total`; a figure that fails is left out and the reason kept in `problems`.
-   Complainants' names on the page are never read into the sheet.
-4. **Store.** `maharera_sheets` (areastats is the only writer), `_id` = registration number. Not on the `projects` record:
-   every project page loads all ~13k register records (docs reference: register load cost), and this is read by one page at a
-   time. No raw page text is kept; only the fields above, `captured_at`, `captured_by`, `url`, `certificate_at` (the record's
-   latest certificate date when captured) and `problems`.
+   within 10% of the register's `units_total`; a figure that fails is left out and the reason kept in `problems`. When the
+   layout covers more land than this registration, the saved `open_space_sqm` remains the layout figure and
+   `open_space_phase_sqm` is its share for this registration. The page and comparisons use the phase share. Zero built-up
+   figures mean unknown. The village is kept as a location source, but cannot move a page by itself; Kesnand counts as Wagholi.
+   Complainants' names on the page are never kept.
+4. **Store.** `maharera_sheets` (areastats is the only writer), `_id` = registration number. Land data and page text stay in
+   this collection: every project page loads all ~13k register records (docs reference: register load cost), and reads sheets
+   separately. The parsed village is also copied to the register record so `placecheck` can use it without a per-registration
+   sheet join. The bounded page text is kept for parser regression tests with complaint details redacted; other stored fields
+   include `captured_at`, `captured_by`, `url`, `certificate_at` (the record's latest certificate date when captured) and
+   `problems`.
 5. **Figures (code).** `landsheet.figures`: open space % of the registration's land, open space per home (m² and sq ft), homes
    per acre, built-up over land. Definitions in `app/core/definitions.py` (and `shared/` once the site says them).
 6. **Project scope (rule 11).** A page for several registrations adds land and homes over the registrations that have a sheet,

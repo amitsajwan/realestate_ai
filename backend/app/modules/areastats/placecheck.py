@@ -143,6 +143,9 @@ def readings(doc: dict, results: List[dict]) -> Dict[str, List[str]]:
         p = place_named(text.replace(own, " "))
         if p is not None:
             seen.setdefault(PART_OF.get(p.key, p.key), set()).add(site)
+    village = place_named(str(doc.get("village") or ""))
+    if village is not None:
+        seen.setdefault(PART_OF.get(village.key, village.key), set()).add("maharera.gov.in")
     return {k: sorted(v) for k, v in seen.items()}
 
 
