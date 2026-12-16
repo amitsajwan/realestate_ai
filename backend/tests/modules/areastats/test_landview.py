@@ -32,6 +32,15 @@ def test_ivara_has_1_9_m2_of_open_space_a_home_and_217_homes_an_acre():
     assert landview.whole(land)   # one registration: its figures are the page's
 
 
+def test_mixed_use_land_figures_use_the_residential_count():
+    r = {**reg("MIXED", 607), "building_totals": {"units_residential": 403, "units_other": 204}}
+    s = sheet(land=10000, open_space=1000, homes=None)
+    s["buildings"] = None
+    land = landview.project_land([r], {"MIXED": s}, "MIXED")
+    assert land["homes"] == 403 and land["homes_per_acre"] == 163
+    assert land["open_space_per_home_sqm"] == 2.5
+
+
 def test_the_whole_projects_land_only_when_every_registration_was_read():
     regs = [reg("A"), reg("B")]
     land = landview.project_land(regs, {"A": sheet(), "B": sheet(land=20000.0, open_space=2000.0)}, "A")

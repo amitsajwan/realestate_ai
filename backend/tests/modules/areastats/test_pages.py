@@ -1,5 +1,5 @@
 """Our own page for every register project: stable slugs, facts-only paragraph, noindex until the details are in, the lookup."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -274,6 +274,18 @@ def test_a_project_with_no_homes_is_offices_whatever_its_type_says():
     assert not pages.homes({**FULL, "regno": "PC1260002602605"})                              # Ganga Altus Building G
     assert pages.homes({**FULL, "project_type": "Mixed", "building_totals": {"units_residential": 60, "units_other": 16}})
     assert pages.homes({**FULL, "project_type": "Residential / Group Housing"})
+
+
+def test_mixed_use_counts_as_homes_only_at_its_residential_count():
+    mixed = {**FULL, "_id": "MIXED", "registered_on": "2025-01-01", "units_total": 607, "units_booked": 209,
+             "building_totals": {"units_residential": 403, "units_other": 204}}
+    assert pages.home_count(mixed) == 403 and pages.booked_homes(mixed) == 209
+    assert pages.open_homes(mixed) == 194 and not pages.nearly_sold(mixed) and not pages.sold_out(mixed)
+    assert pages.pace([mixed], date(2026, 12, 16))["of"] == 403
+    assert "209 of 607 units (403 homes, 204 shops or offices) were booked" in pages.paragraph(mixed)
+    public = pages.view(mixed, [])
+    assert (public["units_total"], public["units_booked"]) == (403, 209)
+    assert pages.card_counts(mixed, None) == {"units_total": 403, "units_booked": 209}
 
 
 def test_offices_and_shops_go_into_search_by_the_same_rule_as_homes():

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from app.modules.areastats import hot
-from app.modules.areastats.pages import _long, booked, completion_passed, months_later, names, track_record
+from app.modules.areastats.pages import _long, booked_homes, completion_passed, home_count, mixed_units, months_later, names, track_record
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.websearch import mentions
 
@@ -66,9 +66,9 @@ def answer(topic: str, doc: dict, docs: List[dict], shown: str) -> Optional[tupl
         return (f"{shown} is registered with MahaRERA as {regno}. Check the registration on the MahaRERA website before you book.",
                 "MahaRERA")
     if topic == "booked":
-        total, sold = _count(doc.get("units_total")), booked(doc)
+        total, sold = home_count(doc), booked_homes(doc)
         if total and sold is not None and sold <= total:
-            b = hot.bookings(doc, datetime.now(timezone.utc))
+            b = None if mixed_units(doc) else hot.bookings(doc, datetime.now(timezone.utc))
             lately = f" {b['evidence'][0].upper() + b['evidence'][1:]}." if b else ""
             return (f"MahaRERA shows {sold} of {total} homes booked.{lately} Ask the builder which homes are still available.", "MahaRERA")
         return None

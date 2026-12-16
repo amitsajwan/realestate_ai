@@ -289,7 +289,7 @@ def stage(doc: dict, today: Optional[date] = None) -> Optional[str]:
 
 def sold_out(doc: dict) -> bool:
     """Every home booked, as MahaRERA shows it."""
-    total, b = _count(doc.get("units_total")), booked(doc)
+    total, b = home_count(doc), booked_homes(doc)
     return bool(total) and b is not None and b >= total
 
 
@@ -298,7 +298,7 @@ NEARLY_SOLD = 0.9   # this share of homes booked: few left to sell, so its page 
 
 def nearly_sold(doc: dict) -> bool:
     """At least NEARLY_SOLD of the homes booked, as MahaRERA shows them."""
-    total, b = _count(doc.get("units_total")), booked(doc)
+    total, b = home_count(doc), booked_homes(doc)
     return bool(total) and b is not None and b >= NEARLY_SOLD * total
 
 
@@ -307,7 +307,7 @@ OPEN_MIN = definitions.OPEN_MIN   # homes not booked a project needs to be on a 
 
 def open_homes(doc: dict) -> Optional[int]:
     """Homes not booked as MahaRERA shows them; None when the count is unknown."""
-    total, b = _count(doc.get("units_total")), booked(doc)
+    total, b = home_count(doc), booked_homes(doc)
     return max(0, total - b) if total and b is not None else None
 
 
@@ -327,6 +327,18 @@ def mixed_units(doc: dict) -> Optional[Tuple[int, int]]:
     return (res, other) if res and other else None
 
 
+def home_count(doc: dict) -> Optional[int]:
+    """The residential count when MahaRERA separates it from shops and offices, else the record's unit count."""
+    totals = doc.get("building_totals") or {}
+    residential = _count(totals.get("units_residential"))
+    if residential is not None:
+        return residential
+    other = _count(totals.get("units_other"))
+    if other:
+        return None
+    return _count(doc.get("units_total"))
+
+
 def unit_words(doc: dict) -> str:
     """What MahaRERA's count of this registration is of: "homes", "units (homes, shops and offices)" or, for offices and shops
     alone, "units"."""
@@ -342,10 +354,16 @@ def buyable(doc: dict, today: Optional[date] = None) -> bool:
 
 
 def booked(doc: dict) -> Optional[int]:
-    """Homes booked as MahaRERA shows them; None when unknown. A 0 after the filed completion date means the builder has not
-    reported bookings (a finished project with nothing sold is not what that 0 says), so it counts as unknown."""
+    """MahaRERA's booked count; mixed-use records include both homes and non-residential units. A 0 after the filed completion
+    date means the builder has not reported bookings (a finished project with nothing sold is not what that 0 says)."""
     b = _count(doc.get("units_booked"))
     return None if b == 0 and completion_passed(doc) else b
+
+
+def booked_homes(doc: dict) -> Optional[int]:
+    """The booked count only when it fits the page's residential count; mixed-use records report combined bookings."""
+    total, sold = home_count(doc), booked(doc)
+    return sold if total and sold is not None and sold <= total else None
 
 
 def indexable(doc: dict) -> bool:
@@ -972,7 +990,7 @@ def area_compare(doc: dict, others: List[dict], place: Optional[str], today: Opt
     building = [d for d in others if homes(d) and _day(d.get("completion_now")) and not completion_passed(d, t)]
 
     def pct(d: dict) -> Optional[float]:
-        total, b = _count(d.get("units_total")), booked(d)
+        total, b = home_count(d), booked_homes(d)
         return 100 * b / total if total and b is not None and b <= total else None
 
     booked_part = None
@@ -1150,7 +1168,7 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "area": {"key": area.key, "slug": area.slug, "name": area.name} if area else None,
         "pune_place": {"key": doc["pune_place"], "name": doc.get("pune_place_name")} if doc.get("pune_place") else None,
         "completion_now": _day(doc.get("completion_now")), "completion_at_registration": _day(doc.get("completion_at_registration")),
-        "units_total": _count(doc.get("units_total")), "units_booked": booked(doc), "completion_passed": completion_passed(doc),
+        "units_total": home_count(doc), "units_booked": booked_homes(doc), "completion_passed": completion_passed(doc),
         # MahaRERA's status when it is a warning (deregistered / in abeyance): the page leads with it; None when Active
         "maharera_status": status_flag(doc),
         "stage": stage(doc), "sold_out": sold_out(doc), "extension_only": extension_only(doc),
@@ -1361,8 +1379,8 @@ def towers(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> Lis
         return []
     mine.sort(key=lambda d: (d["_id"] != doc["_id"], _day(d.get("completion_now")) or "9999", d.get("name", "")))
     return [{"regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "completion_now": _day(d.get("completion_now")),
-             "completion_at_registration": _day(d.get("completion_at_registration")), "units_total": _count(d.get("units_total")),
-             "units_booked": booked(d), "booked_dated": pagefacts.booked_dated(d), "registered_on": _day(d.get("registered_on")),
+             "completion_at_registration": _day(d.get("completion_at_registration")), "units_total": home_count(d),
+             "units_booked": booked_homes(d), "booked_dated": pagefacts.booked_dated(d), "registered_on": _day(d.get("registered_on")),
              "maharera_url": d.get("source_url") or None}
             for d in mine]
 
@@ -1411,7 +1429,7 @@ def card_counts(row_doc: dict, scope: Optional[dict]) -> dict:
     the latest as `possession_to` (a card reads "possession from"), sold out only when every part is, and no stage: the parts
     are at different stages. Spread it after the record's own fields so it wins."""
     if not scope:
-        return {"units_total": _count(row_doc.get("units_total")), "units_booked": booked(row_doc)}
+        return {"units_total": home_count(row_doc), "units_booked": booked_homes(row_doc)}
     whole_booked = scope["units_booked"] is not None
     out = {"units_total": scope["booked_of"] if whole_booked else scope["units_total"],
            "units_booked": scope["units_booked"] if whole_booked else None, "registrations": scope["registrations"],
@@ -1542,7 +1560,7 @@ def pace(regs: List[dict], today: date) -> Optional[dict]:
     num = den = of = 0
     oldest: Optional[int] = None
     for m in regs:
-        total, b, reg = _count(m.get("units_total")), booked(m), _day(m.get("registered_on"))
+        total, b, reg = home_count(m), booked_homes(m), _day(m.get("registered_on"))
         if not total or b is None or b > total or not reg:
             continue
         months = _months_since(reg, today)
@@ -2057,7 +2075,7 @@ async def _search_rows(db) -> List[dict]:
                              "promoter": d.get("promoter") or None,
                              "area": d.get("locality") if d.get("locality") in BY_KEY else None,
                              "place_name": d.get("pune_place_name"), "completion_now": _day(d.get("completion_now")),
-                             "units_total": _count(d.get("units_total")), "units_booked": booked(d),
+                             "units_total": home_count(d), "units_booked": booked_homes(d),
                              "checked": checked_count(d), "checks_total": len(CHECK_LABELS), "active": not is_old(d),
                              "months_later": months_later(d)},
                      "regno": _norm(regno).replace(" ", ""),

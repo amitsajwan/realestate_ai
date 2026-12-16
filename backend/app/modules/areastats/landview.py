@@ -97,6 +97,13 @@ def _regno(d: dict) -> str:
 
 
 def _homes(sheet: dict, reg: dict) -> Optional[int]:
+    totals = reg.get("building_totals") or {}
+    residential = totals.get("units_residential")
+    other = totals.get("units_other")
+    if isinstance(residential, (int, float)) and residential >= 0:
+        return int(residential) or None
+    if isinstance(other, (int, float)) and other > 0:
+        return None
     h = (sheet.get("buildings") or {}).get("homes")
     if h:
         return int(h)

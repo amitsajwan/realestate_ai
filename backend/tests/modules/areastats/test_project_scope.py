@@ -47,6 +47,18 @@ def test_the_whole_project_is_summed_over_the_registrations_that_report_it():
     assert (s["completion_first"], s["completion_last"], s["completion_passed"]) == ("2030-08-31", "2033-01-31", False)
 
 
+def test_mixed_use_project_scope_sums_residential_units_as_homes():
+    a = {**BASE, "_id": "A", "regno": "A", "name": "Ravinanda Towers", "page_slug": "ravinanda-towers",
+         "units_total": 607, "units_booked": 209, "building_totals": {"units_residential": 403, "units_other": 204},
+         "completion_now": "2030-01-01", "completion_at_registration": "2030-01-01"}
+    b = {**BASE, "_id": "B", "regno": "B", "name": "Ravinanda Towers Phase 2", "page_slug": "ravinanda-towers-phase-2",
+         "units_total": 200, "units_booked": 50, "building_totals": {"units_residential": 150, "units_other": 50},
+         "completion_now": "2031-01-01", "completion_at_registration": "2031-01-01", "cluster_primary": "A"}
+    scope = pages.project_scope(a, [a, b])
+    assert (scope["units_total"], scope["units_booked"], scope["booked_of"]) == (553, 259, 553)
+    assert "259 of 553 homes were booked" in pages.paragraph(a, scope)
+
+
 def test_only_a_page_that_hosts_its_registrations_has_a_project_scope():
     docs = vanaya()
     assert pages.project_scope(docs[1], docs) is None                    # a tower: its address answers 301 to the project's page
