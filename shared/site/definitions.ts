@@ -27,3 +27,13 @@ export const OPEN_MIN = 10
 export const PRICE_FRESH_DAYS = 45
 /** Every published price is all inclusive: the one sentence that says what a price holds, wherever a page talks about it. */
 export const PRICE_BASIS_NOTE = 'Prices are all inclusive: GST, stamp duty and registration are added where a site quotes a price before taxes. Parking and club house charges are extra: ask the builder for the full cost sheet.'
+
+// --- comparing projects ("How it compares")
+/** other projects in the area with a figure before a project is set beside them; fewer gives the figure alone, never 0 stars */
+export const COMPARE_MIN = 8
+/** selling pace counts a project at least this many months old */
+export const PACE_MIN_MONTHS = 6
+
+// --- MahaRERA records shown
+/** complaints are read and kept, shown nowhere until the owner says so */
+export const COMPLAINTS_SHOWN = false

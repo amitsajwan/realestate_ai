@@ -589,6 +589,18 @@ TOOLS: List[Dict[str, Any]] = [
      "schema": S({"path": STR}, ["path"]), "run": lambda a: post("/newsroom/insights/rankings/revert", {"path": a["path"]})},
     {"name": "refresh_project", "description": "Re-read a project (MahaRERA, web facts) and rewrite its page soon.",
      "schema": S({"regno": STR}, ["regno"]), "run": lambda a: post(f"/newsroom/insights/hot/{urllib.parse.quote(a['regno'])}/refresh")},
+    {"name": "maharera_sheet_get", "description": "One registration's MahaRERA land sheet and what its project page now says from "
+     "it: land, open space, roads and the How it compares rows. Use after a save to show the owner the result.",
+     "schema": S({"regno": STR}, ["regno"]),
+     "run": lambda a: get(f"/newsroom/insights/maharera-sheets/{urllib.parse.quote(a['regno'])}")},
+    {"name": "maharera_sheet_next", "description": "What to read next and why: each item's registration, project, area, MahaRERA "
+     "page url and `why` (which area it brings to stars, or a new certificate); `areas` = how far each area is from stars. Tell "
+     "the owner the why. Open each url in the browser; the person types the captcha (never read, solve or type it yourself).",
+     "schema": S({"limit": INT}), "run": lambda a: get("/newsroom/insights/maharera-sheets", limit=a.get("limit") or 10)},
+    {"name": "maharera_sheet_save", "description": "After the person passed a MahaRERA page's captcha and its land details show: "
+     "send the page's whole text. Code reads land, open space, built-up area and roads and returns the figures; a refusal says why.",
+     "schema": S({"regno": STR, "text": STR}, ["regno", "text"]),
+     "run": lambda a: post("/newsroom/insights/maharera-sheets", {"regno": a["regno"], "text": a["text"]})},
     {"name": "page_status", "description": "An area list page: hold (noindex now), never (do not make it again) or live.",
      "schema": S({"key": STR, "status": {"type": "string", "enum": ["live", "held", "never"]}}, ["key", "status"]),
      "run": lambda a: post("/newsroom/insights/pages/status", {"key": a["key"], "status": a["status"]})},

@@ -7,6 +7,7 @@ import { breadcrumbJsonLd, jsonLdString, organizationJsonLd, pageMetadata } from
 import { brandProfiles } from '@/lib/marketing/social'
 import { BRAND_NAME, BRAND_NAME_DEVANAGARI } from '@/lib/brand'
 import { HOW } from '@/lib/site/listRules'
+import { COMPARE_HOW, COMPARE_MEASURES } from '@/lib/site/compareRules'
 import { siteTeam, teamForOrganization } from '@/lib/site/team'
 import { POLICY_LINKS } from '@/lib/news/policies'
 
@@ -87,6 +88,20 @@ export default function AboutPage() {
               <div key={l.name}>
                 <dt className="font-semibold text-slate-900"><Link href={l.example} className={a}>{l.name}</Link></dt>
                 <dd className="mt-1 leading-relaxed text-slate-800">{l.how}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* the rule behind "How it compares" on project pages, said once here; each page links to it (lib/site/compareRules) */}
+        <section aria-labelledby="how-we-compare" className="mt-10" data-testid="about-compare">
+          <h2 id="how-we-compare" className={`${h2} scroll-mt-24`}>How a project compares with its place</h2>
+          <p className={p}>{COMPARE_HOW}</p>
+          <dl className="mt-4 space-y-4">
+            {COMPARE_MEASURES.map((m) => (
+              <div key={m.name}>
+                <dt className="font-semibold text-slate-900">{m.name}</dt>
+                <dd className="mt-1 leading-relaxed text-slate-800">{m.how}</dd>
               </div>
             ))}
           </dl>

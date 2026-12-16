@@ -1,0 +1,49 @@
+{
+ "message": null,
+ "status": "1",
+ "responseObject": [
+  {
+   "complaintId": 54066,
+   "complaintTypeId": null,
+   "complaintTypeName": "Regular",
+   "complaintRegistrationNo": "CC12603684",
+   "complaintRegistrationDate": "2026-06-14 19:47:32",
+   "profileNameComplainant": "Buyer One",
+   "mobileNumberComplainant": null,
+   "emailIdComplainant": null,
+   "profileNameRespondent": "Manjari Housing Projects LLP",
+   "mobileNumberRespondent": null,
+   "emailIdRespondent": null,
+   "complaintStatus": "Order Approved"
+  },
+  {
+   "complaintId": 56514,
+   "complaintTypeId": null,
+   "complaintTypeName": "Regular",
+   "complaintRegistrationNo": "CC12604093",
+   "complaintRegistrationDate": "2026-06-30 23:52:13",
+   "profileNameComplainant": "Buyer Two",
+   "mobileNumberComplainant": null,
+   "emailIdComplainant": null,
+   "profileNameRespondent": "Manjari Housing Projects LLP",
+   "mobileNumberRespondent": null,
+   "emailIdRespondent": null,
+   "complaintStatus": "Bench Assigned"
+  },
+  {
+   "complaintId": 62482,
+   "complaintTypeId": null,
+   "complaintTypeName": "Regular",
+   "complaintRegistrationNo": "CC12606547",
+   "complaintRegistrationDate": "2026-10-07 13:57:40",
+   "profileNameComplainant": "Buyer Three",
+   "mobileNumberComplainant": null,
+   "emailIdComplainant": null,
+   "profileNameRespondent": "Manjari Housing Projects LLP",
+   "mobileNumberRespondent": null,
+   "emailIdRespondent": null,
+   "complaintStatus": "Roznama Approved"
+  }
+ ],
+ "errorObject": null
+}

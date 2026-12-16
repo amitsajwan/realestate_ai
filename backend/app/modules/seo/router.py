@@ -231,6 +231,7 @@ async def index_state(paths: str = "", user: User = Depends(owner_only), db=Depe
 
 # ---- the names buyers use for pages that carry MahaRERA placeholder names (Studio -> SEO -> Names; areastats/names.py) ------------
 from app.modules.areastats import names as project_names  # noqa: E402
+from app.modules.areastats import landsheet  # noqa: E402
 from app.modules.onboarding import roles  # noqa: E402
 
 
@@ -268,3 +269,36 @@ async def names_skip(body: NameIn, user: User = Depends(owner_only), db=Depends(
 @owner_router.post("/insights/names/undo")
 async def names_undo(body: NameIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
     return await _names_do(project_names.undo_name, db, body.regno, str(user.id), datetime.now(timezone.utc))
+
+
+# ---- MahaRERA land sheets (docs/plan/maharera-sheets.md): a person passes the captcha in their browser, the assistant sends the
+# page's text, code reads the figures. Nothing here reads MahaRERA itself.
+class SheetIn(BaseModel):
+    regno: str
+    text: str = Field(..., max_length=landsheet.MAX_TEXT)
+
+
+@owner_router.get("/insights/maharera-sheets")
+async def maharera_sheets_next(limit: int = 10, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """The top registrations still to read (or read before MahaRERA's newest certificate), hottest first, with their pages."""
+    return await landsheet.worklist(db, limit)
+
+
+@owner_router.post("/insights/maharera-sheets")
+async def maharera_sheets_save(body: SheetIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """One registration's page text after the captcha: its land, open space, built-up area and roads, and what they come to."""
+    try:
+        return await landsheet.save(db, body.regno, body.text, str(user.id), datetime.now(timezone.utc))
+    except landsheet.SheetError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such registration in the register")
+
+
+@owner_router.get("/insights/maharera-sheets/{regno}")
+async def maharera_sheet_get(regno: str, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """One registration's sheet and what its page says from it (land, roads, how it compares)."""
+    try:
+        return await landsheet.preview(db, regno)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such registration in the register")

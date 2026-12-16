@@ -32,3 +32,13 @@ PRICE_FRESH_DAYS = 45      # a published price older than this is not shown
 # before taxes, 2026-12-11). The one sentence that says so, wherever a page talks about what a price holds.
 PRICE_BASIS_NOTE = ("Prices are all inclusive: GST, stamp duty and registration are added where a site quotes a price before "
                     "taxes. Parking and club house charges are extra: ask the builder for the full cost sheet.")
+
+# --- comparing projects ("How it compares", areastats.stars) --------------------------------------------------------------
+
+COMPARE_MIN = 8            # other projects in the area with a figure before a project is set beside them: with 5 the middle swung
+                           # with one project (Upper Kharadi has few); fewer gives the figure alone, never 0 stars
+PACE_MIN_MONTHS = 6        # selling pace counts a project at least this old: a launch's first weeks would read as a race
+
+# --- MahaRERA records shown --------------------------------------------------------------------------------------------------
+
+COMPLAINTS_SHOWN = False   # complaints are read and kept, shown nowhere until the owner says so (2026-12-16: "keep the data")

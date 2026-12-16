@@ -96,3 +96,21 @@ def test_a_cleanup_under_75_percent_without_the_owner_asking_is_refused_before_a
     assert "refused" in server.safe_cleanup({"reason": "disk report shows images"})
     assert len(ran) == 1   # only the disk was read
     assert "refused" in server.safe_cleanup({"reason": "short"})
+
+
+def test_the_maharera_sheet_tools_list_the_work_and_send_the_page_text(monkeypatch):
+    calls = []
+    monkeypatch.setattr(server, "get", lambda path, **p: calls.append(("GET", path, p)) or {"next": []})
+    monkeypatch.setattr(server, "post", lambda path, body=None: calls.append(("POST", path, body)) or {})
+    server.BY_NAME["maharera_sheet_next"]["run"]({"limit": 20})
+    server.BY_NAME["maharera_sheet_save"]["run"]({"regno": "PR1260002502426", "text": "Registration Number : PR1260002502426"})
+    assert calls == [("GET", "/newsroom/insights/maharera-sheets", {"limit": 20}),
+                     ("POST", "/newsroom/insights/maharera-sheets",
+                      {"regno": "PR1260002502426", "text": "Registration Number : PR1260002502426"})]
+
+
+def test_the_sheet_preview_tool_asks_for_one_registration(monkeypatch):
+    calls = []
+    monkeypatch.setattr(server, "get", lambda path, **p: calls.append(path) or {})
+    server.BY_NAME["maharera_sheet_get"]["run"]({"regno": "PR1260002502426"})
+    assert calls == ["/newsroom/insights/maharera-sheets/PR1260002502426"]

@@ -1,0 +1,341 @@
+"""MahaRERA land sheets: a registration's land, recreational open space, built-up area and boundary roads, read from its
+MahaRERA page by a person (docs/plan/maharera-sheets.md).
+
+The land section of MahaRERA's public page loads only after a captcha that the page checks in the browser before signing in
+with a shared account. We neither solve the captcha by code nor use that sign-in from here (owner, 2026-12-16). A person opens
+the page in their own browser and types the captcha; the assistant (Claude in Chrome) then sends the page's text, and this
+module reads the figures out of it by their labels. No model reads the page: every figure is a number printed under its label.
+
+The figures barely change after registration, so one read per registration is enough; a newer MahaRERA certificate on the
+register record (`maharera_certificate_at`, kept by refresh.details) puts it back on the worklist.
+
+Owns the collection `maharera_sheets` (one document per registration, _id = the registration number; only this module writes
+it). Complaints are on the same page but are not read here: they come from MahaRERA's open complaint service, and are kept but
+not shown (owner, 2026-12-16). Complainants' names are never read into a sheet.
+"""
+import logging
+import re
+from datetime import datetime
+from typing import Dict, List, Optional
+
+from app.core import definitions
+from app.modules.newsroom import register
+from app.modules.newsroom.store import Store
+
+from . import landview
+from .enrich import AI_FROM
+from .landview import SHEETS, SQFT_PER_SQM, SQM_PER_ACRE, figures  # noqa: F401  (moved to landview; kept here for callers)
+from .pages import area_of, project_page as page_view
+from .service import _day
+
+log = logging.getLogger(__name__)
+
+PROJECTS = "projects"
+TOP = 300                    # the registrations we sell most: the worklist's size (owner, 2026-12-16)
+HOMES_TOLERANCE = 0.10       # the page's homes may differ this much from the register's count before we doubt the page
+MIN_ROAD_M, MAX_ROAD_M = 3.0, 100.0
+MAX_TEXT = 200_000
+
+_NUM = r"([\d,]+(?:\.\d+)?)"
+# label -> field. The value is the first number after the label with nothing but spaces, a colon or line breaks between, so an
+# empty field never takes the next field's number.
+LABELS: Dict[str, str] = {
+    "layout_sqm": r"Total\s+Land\s+Area\s+of\s+Approved\s+Layout\s*\(\s*Sq\.?\s*Mts\.?\s*\)",
+    "land_sqm": r"Land\s+Area\s+for\s+Project\s+Applied\s+for\s+this\s+Registration\s*\(\s*Sq\.?\s*Mts\.?\s*\)",
+    "permissible_sqm": r"Permissible\s+Built[\s-]*up\s+Area",
+    "sanctioned_sqm": r"Sanctioned\s+Built[\s-]*up\s+Area\s+of\s+the\s+Project\s+applied\s+for\s+Registration",
+    "open_space_sqm": r"Aggregate\s+area\s*\(\s*in\s+sq\.?\s*mts\.?\s*\)\s*of\s+recreational\s+open\s+space\s+as\s+per\s+Layout\s*/\s*DP\s+Remarks",
+}
+REGNO = re.compile(r"Registration\s+Number\s*:?\s*([A-Z]{1,3}\d{8,14})")
+AUTHORITY = re.compile(r"Full\s+Name\s+of\s+the\s+Planning\s+Authority\s*\n\s*(?:\n\s*)*([^\n]{3,120})")
+BOUNDARY = re.compile(r"Boundaries\s+(East|West|South|North)\s*:?\s*\n?\s*([^\n]*)", re.I)
+ROAD = re.compile(r"(\d+(?:\.\d+)?)\s*(?:m|mt|mtr|mtrs|meter|meters|metre|metres)\.?\s*(?:wide\s*)?(?:d\.?\s*p\.?\s*)?road", re.I)
+SECTION_BUILDINGS = re.compile(r"Building\s+Details\s*\n(.*?)(?:\n\s*Summary\s+of\s+Apartments|\Z)", re.S | re.I)
+# a building row without tabs: "1 Tower A NA 43 38 298 43" (index, name, wing, floors, lived-in floors, homes, CC floors)
+ROW_SPACED = re.compile(r"^\d+\s+(.+?)\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$")
+
+
+class SheetError(ValueError):
+    """The text cannot be saved as this registration's sheet; the message says why, for the person at the browser."""
+
+
+def _num(s: str) -> Optional[float]:
+    try:
+        v = float(s.replace(",", ""))
+    except ValueError:
+        return None
+    return v if v >= 0 else None
+
+
+def _label_value(text: str, label: str) -> Optional[float]:
+    m = re.search(label + r"[ \t]*:?[ \t]*\n?[ \t]*" + _NUM + r"(?![\d/])", text, re.I)
+    return _num(m.group(1)) if m else None
+
+
+def _roads(text: str) -> List[dict]:
+    out = []
+    for side, line in BOUNDARY.findall(text):
+        for w in ROAD.findall(line):
+            width = float(w)
+            if MIN_ROAD_M <= width <= MAX_ROAD_M:
+                out.append({"side": side.title(), "width_m": width})
+    return out
+
+
+def _buildings(text: str) -> Optional[dict]:
+    """Towers, sanctioned homes and the most lived-in floors, from the Building Details table (tabs kept or not)."""
+    m = SECTION_BUILDINGS.search(text)
+    if not m:
+        return None
+    rows, total = [], None
+    for line in m.group(1).splitlines():
+        line = line.rstrip()
+        if not line.strip():
+            continue
+        if line.lstrip().lower().startswith("total"):
+            nums = [int(x) for x in re.findall(r"\d+", line)]
+            total = nums[-1] if nums else None
+            continue
+        if not line[:1].isdigit():
+            continue
+        if "\t" in line:
+            cells = [c.strip() for c in line.split("\t")]
+            if len(cells) >= 6 and all(c.isdigit() for c in cells[3:6]):
+                rows.append((int(cells[4]), int(cells[5])))
+            continue
+        r = ROW_SPACED.match(line.strip())
+        if r:
+            rows.append((int(r.group(4)), int(r.group(5))))
+    if not rows:
+        return None
+    homes = sum(h for _, h in rows)
+    return {"towers": len(rows), "homes": total if total and abs(total - homes) <= 1 else homes,
+            "floors_max": max(f for f, _ in rows)}
+
+
+def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
+    """The sheet's fields from a MahaRERA page's text. Raises SheetError when the text is not this registration's page after the
+    captcha. A figure that fails its check is left out and the reason kept in `problems`."""
+    text = (text or "")[:MAX_TEXT].replace("\r\n", "\n").replace("\xa0", " ")
+    want = (regno or "").strip().upper()
+    found = REGNO.search(text)
+    if not found:
+        raise SheetError("No registration number on the page: open the project's MahaRERA page and pass the captcha first")
+    if found.group(1).upper() != want:
+        raise SheetError(f"This page is {found.group(1)}, not {want}")
+    fields: dict = {k: _label_value(text, label) for k, label in LABELS.items()}
+    problems: List[str] = []
+    land, layout, open_space = fields.get("land_sqm"), fields.get("layout_sqm"), fields.get("open_space_sqm")
+    if not land:
+        raise SheetError("The land figures are not on the page: the captcha may not have been passed, or the page had not loaded")
+    if layout and land > layout * 1.01:
+        problems.append(f"land {land:g} m2 is more than the layout's {layout:g} m2")
+        fields["layout_sqm"] = None
+    if open_space is not None and open_space >= land:
+        problems.append(f"open space {open_space:g} m2 is not smaller than the land {land:g} m2")
+        fields["open_space_sqm"] = None
+    a = AUTHORITY.search(text)
+    fields["authority"] = " ".join(a.group(1).split()) if a else None
+    fields["roads"] = _roads(text)
+    b = _buildings(text)
+    if b and units_total and abs(b["homes"] - units_total) > HOMES_TOLERANCE * units_total:
+        problems.append(f"the page's {b['homes']} homes differ from the register's {units_total}")
+        b = None
+    fields["buildings"] = b
+    fields["problems"] = problems
+    return fields
+
+
+async def save(db, regno: str, text: str, by: str, now: datetime) -> dict:
+    """Read the page text and keep the sheet (one per registration). Raises SheetError (the text is not this page) and KeyError
+    (no such registration in the register)."""
+    regno = (regno or "").strip().upper()
+    doc = await db.get_collection(PROJECTS).find_one({"_id": regno})
+    if doc is None:
+        raise KeyError(regno)
+    fields = parse(text, regno, doc.get("units_total"))
+    mid = register.maharera_id(doc.get("source_url", ""))
+    old = await db.get_collection(SHEETS).find_one({"_id": regno})
+    sheet = {"_id": regno, **fields, "maharera_id": mid, "url": doc.get("source_url"), "captured_at": now, "captured_by": by,
+             "first_captured_at": (old or {}).get("first_captured_at") or now,
+             "certificate_at": doc.get("maharera_certificate_at")}
+    await db.get_collection(SHEETS).replace_one({"_id": regno}, sheet, upsert=True)
+    if landview.shown(old) != landview.shown(sheet):
+        # what the page shows changed (or the first sheet): its date moves, so the page is remade and sent (pages.page_updated)
+        await Store(db).set_project(regno, land_sheet_at=now)
+    landview.forget()   # the page shows the sheet at once, not after the minute the sheets are kept
+    log.info("maharera sheet %s saved by %s (%d problems)", regno, by, len(fields["problems"]))
+    return {**{k: v for k, v in sheet.items() if k != "_id"}, "regno": regno, "figures": figures(sheet)}
+
+
+async def stamp_existing(db) -> int:
+    """One-off for the sheets saved before `land_sheet_at` existed: their record takes the capture time, so the pages they reach
+    are remade once. Returns how many records it set."""
+    n = 0
+    async for sheet in db.get_collection(SHEETS).find({}):
+        doc = await db.get_collection(PROJECTS).find_one({"_id": sheet["_id"]})
+        if doc is not None and not doc.get("land_sheet_at") and isinstance(sheet.get("captured_at"), datetime):
+            await Store(db).set_project(sheet["_id"], land_sheet_at=sheet["captured_at"])
+            n += 1
+    landview.forget()
+    return n
+
+
+async def sheets_for(db, regnos: List[str]) -> Dict[str, dict]:
+    """{registration number: sheet} for the registrations that have one."""
+    if not regnos:
+        return {}
+    return {d["_id"]: d async for d in db.get_collection(SHEETS).find({"_id": {"$in": list(regnos)}})}
+
+
+def _wanted(d: dict) -> bool:
+    """A registration worth a person's minute: MahaRERA page known, possession filed for AI_FROM or later."""
+    return bool(register.maharera_id(d.get("source_url", ""))) and (_day(d.get("completion_now")) or "") >= AI_FROM
+
+
+def _stale(d: dict, sheet: Optional[dict]) -> bool:
+    """No sheet yet, or MahaRERA has issued a certificate (a correction, an extension) since the sheet was read."""
+    if not sheet:
+        return True
+    cert, had = d.get("maharera_certificate_at"), sheet.get("certificate_at")
+    return bool(cert) and (not had or str(cert) > str(had))
+
+
+async def preview(db, regno: str) -> dict:
+    """One registration's sheet and what its project page says from it: the land block, the roads and "How it compares", as
+    pages.project_page sends them, so the person capturing can see the result at once. KeyError: no such registration."""
+    regno = (regno or "").strip().upper()
+    doc = await db.get_collection(PROJECTS).find_one({"_id": regno}, {"page_slug": 1, "cluster_primary": 1, "name": 1})
+    if doc is None:
+        raise KeyError(regno)
+    sheet = await db.get_collection(SHEETS).find_one({"_id": regno})
+    out: dict = {"regno": regno, "name": doc.get("name"), "sheet": None, "page": None}
+    if sheet:
+        out["sheet"] = {**{k: v for k, v in sheet.items() if k != "_id"}, "figures": figures(sheet)}
+    primary = await db.get_collection(PROJECTS).find_one({"_id": doc["cluster_primary"]}, {"page_slug": 1}) \
+        if doc.get("cluster_primary") else doc
+    slug = (primary or {}).get("page_slug")
+    view = await page_view(db, slug) if slug else None
+    if view:
+        out["page"] = {"path": view.get("path"), "maharera_land": view.get("maharera_land"), "roads": view.get("roads"),
+                       "compare_stars": view.get("compare_stars")}
+    return out
+
+
+TARGET = definitions.COMPARE_MIN + 1   # projects read in an area before every one of them has COMPARE_MIN others to compare with
+HOW = ("Open each url in the browser. The person types the captcha; never read or solve it. Then send the page's text with "
+       "maharera_sheet_save {regno, text}, and say what came back.")
+
+
+def _place(d: dict) -> tuple:
+    """(key, name) of the area a project is compared within, as the page's stars do (pages.area_of)."""
+    field, name = area_of(d)
+    return ((field, d[field]) if field else None), name
+
+
+async def worklist(db, limit: int = 10) -> dict:
+    """What to read next and why (owner, 2026-12-16: "MCP should be able to tell which projects we should work on next").
+
+    The TOP hot registrations with possession from AI_FROM, a project's registrations together (whole-project land needs every
+    one of them, an older phase included). Order: a sheet MahaRERA has re-certified since we read it; then the projects whose read
+    gives the most pages their open-space stars per read: an area at TARGET already (the page gets its own stars at once), an area
+    short by one (TARGET pages at once), and so on; then the rest by hot score. Each item says why, and `areas` says where each
+    area stands."""
+    fields = {"_id": 1, "regno": 1, "name": 1, "source_url": 1, "hot_score": 1, "completion_now": 1, "cluster_id": 1,
+              "cluster_primary": 1, "units_total": 1, "maharera_certificate_at": 1, "pune_place": 1, "pune_place_name": 1,
+              "locality": 1, "market_name": 1, "marketed_name_override": 1}
+    col = db.get_collection(PROJECTS)
+    hot = [d async for d in col.find({"hot_score": {"$gt": 0}}, fields)]
+    hot.sort(key=lambda d: -(d.get("hot_score") or 0))
+    by_cluster: Dict[str, List[dict]] = {}
+    clusters = [d["cluster_id"] for d in hot if d.get("cluster_id")]
+    if clusters:
+        async for d in col.find({"cluster_id": {"$in": clusters}}, fields):
+            by_cluster.setdefault(d["cluster_id"], []).append(d)
+    # projects (a cluster, or one registration), hottest first, while the list has room
+    units: List[dict] = []
+    seen, count = set(), 0
+    for d in hot:
+        key = d.get("cluster_id") or d["_id"]
+        if key in seen:
+            continue
+        seen.add(key)
+        regs = sorted(by_cluster.get(d["cluster_id"], [d]) if d.get("cluster_id") else [d], key=lambda x: x["_id"])
+        regs = [r for r in regs if register.maharera_id(r.get("source_url", ""))]
+        if not regs or not any(_wanted(r) for r in regs):
+            continue
+        primary = next((r for r in regs if not r.get("cluster_primary")), regs[0])
+        units.append({"key": key, "regs": regs, "hot": d.get("hot_score") or 0, "primary": primary})
+        count += len(regs)
+        if count >= TOP:
+            break
+    # every sheet we hold, and which areas' projects are fully read (a project counts when all its registrations are)
+    held = {d["_id"]: d async for d in db.get_collection(SHEETS).find({}, {"_id": 1, "certificate_at": 1, "captured_at": 1})}
+    read_by_area: Dict[tuple, set] = {}
+    names: Dict[tuple, str] = {}
+    if held:
+        recs = [d async for d in col.find({"_id": {"$in": list(held)}}, fields)]
+        groups: Dict[str, List[dict]] = {}
+        for r in recs:
+            groups.setdefault(r.get("cluster_id") or r["_id"], []).append(r)
+        for key, rs in groups.items():
+            members = by_cluster.get(key) or rs
+            if all(m["_id"] in held for m in members if register.maharera_id(m.get("source_url", ""))):
+                place, name = _place(next((m for m in members if not m.get("cluster_primary")), members[0]))
+                if place:
+                    read_by_area.setdefault(place, set()).add(key)
+                    names[place] = name
+    open_by_area: Dict[tuple, int] = {}
+    for u in units:
+        u["place"], u["place_name"] = _place(u["primary"])
+        if u["place"]:
+            names.setdefault(u["place"], u["place_name"])
+        u["due"] = [r for r in u["regs"] if _stale(r, held.get(r["_id"]))]
+        if u["due"] and u["place"] and u["key"] not in read_by_area.get(u["place"], set()):
+            open_by_area[u["place"]] = open_by_area.get(u["place"], 0) + 1
+
+    def worth(u: dict) -> tuple:
+        again = all(r["_id"] in held for r in u["due"])     # only re-certified sheets left to read
+        have = len(read_by_area.get(u["place"], ())) if u["place"] else 0
+        need = max(0, TARGET - have)
+        reachable = u["place"] and have + open_by_area.get(u["place"], 0) >= TARGET
+        gain = 1.0 if need == 0 else (TARGET / need if reachable else 0.0)
+        return (0 if again else 1, -gain, -u["hot"])
+
+    def why(u: dict) -> str:
+        if all(r["_id"] in held for r in u["due"]):
+            r = u["due"][0]
+            return (f"MahaRERA issued a new certificate on {_day(r.get('maharera_certificate_at'))}, after our sheet: read it again "
+                    "so the page keeps MahaRERA's current figures.")
+        place, name = u["place"], u["place_name"] or "its area"
+        have = len(read_by_area.get(place, ())) if place else 0
+        left = open_by_area.get(place, 0) if place else 0
+        parts = f" ({len(u['regs'])} registrations: all must be read for whole-project figures)" if len(u["regs"]) > 1 else ""
+        if have >= TARGET:
+            return f"{name} has {have} projects read: this page gets its open-space and room stars as soon as it is read{parts}."
+        if have + left >= TARGET:
+            more = TARGET - have
+            return (f"{name}: {have} of {TARGET} projects read; {more} more turn on open-space and room stars for every read "
+                    f"{name} page{parts}.")
+        return (f"{name}: only {have + left} of our top projects there, short of {TARGET} for stars; read for the page's own land "
+                f"and open space (hot score {u['hot']}){parts}.")
+
+    todo = sorted((u for u in units if u["due"]), key=worth)
+    limit = max(1, min(int(limit or 10), 50))
+    nxt: List[dict] = []
+    for u in todo:
+        reason = why(u)
+        for r in u["due"]:
+            nxt.append({"regno": r["_id"], "project": u["primary"].get("marketed_name_override") or u["primary"].get("market_name")
+                        or u["primary"].get("name"), "name": r.get("name"), "place": u["place_name"], "hot_score": u["hot"],
+                        "url": r.get("source_url"), "again": r["_id"] in held, "why": reason})
+        if len(nxt) >= limit:
+            break
+    total = sum(len(u["regs"]) for u in units)
+    remaining = sum(len(u["due"]) for u in units)
+    areas = sorted(({"place": names.get(k) or k[1], "projects_read": len(read_by_area.get(k, ())), "target": TARGET,
+                     "left_in_list": open_by_area.get(k, 0), "stars_on": len(read_by_area.get(k, ())) >= TARGET}
+                    for k in set(read_by_area) | set(open_by_area)),
+                   key=lambda a: (a["stars_on"], -(a["projects_read"] + a["left_in_list"] >= TARGET),
+                                  TARGET - a["projects_read"]))
+    return {"top": total, "done": total - remaining, "remaining": remaining, "next": nxt, "areas": areas, "how": HOW}

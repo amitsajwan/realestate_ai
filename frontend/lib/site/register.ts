@@ -9,6 +9,7 @@ import type { WebFacts } from './webfacts'
 import type { ProjectProfile } from './profile'
 import { formatPrice, readableName } from './format'
 import { placePath as punePlacePath, siteAddress } from './paths'
+import { COMPLAINTS_SHOWN } from '@shared/site/definitions'
 
 /** A nearly sold-out project's block of similar projects nearby with homes left: its own area first, then the places next to it
  *  (`near`). `booked_pct` is the whole project's share booked. */
@@ -110,7 +111,7 @@ export interface RegisterProject {
   /** the page writer's sections under the paragraph (backend areastats/enrich.py SECTIONS), checked with it */
   sections?: { heading: string; text: string }[]
   /** what stands out, the model's points from the stored fact sheet (backend areastats/enrich.py write_points) */
-  points?: { label: string; text: string }[]
+  points?: { label: string; text: string; facts?: string[] }[]
   /** the facts taken together, from MahaRERA's data (backend areastats/enrich.py buyer_read) */
   read?: { text: string; on?: string | null } | null
   /** each kind of home's size, as sites state it, with its kind of area (backend areastats/enrich.py home_sizes) */
@@ -143,7 +144,71 @@ export interface RegisterProject {
   booked_dated?: BookedDated | null
   /** every change of the filed completion date we saw, oldest first; `blanket`: MahaRERA's 2026 extension, not the builder
    *  (backend pages.completion_moves) */
-  completion_moves?: { seen_on: string | null; from: string; to: string; blanket: boolean }[] | null
+  completion_moves?: { seen_on: string | null; from: string; to: string; blanket: boolean
+    /** 'maharera': an extension MahaRERA itself lists for the project (its extensions record, dated `on`); 'read': a change we saw */
+    source?: 'read' | 'maharera'; on?: string | null }[] | null
+  /** the land, open space and built-up area the builder filed on MahaRERA's land sheet (backend areastats/landview.py); read
+   *  through landOf. Its `scope` says whether the figures are the whole project's or one registration's. */
+  maharera_land?: MahaReraLand | null
+  /** the roads on the plot's boundaries, from the same sheets; read through roadsOf */
+  roads?: PlotRoads | null
+  /** the project beside the other projects in its place on five MahaRERA measures (backend areastats/stars.py); read through
+   *  compareStarsOf. Null for offices, finished projects and pages with no area. */
+  compare_stars?: CompareStars | null
+  /** buyers' complaints on MahaRERA, counts only and never names; the key is absent while COMPLAINTS_SHOWN is off */
+  complaints?: ProjectComplaints | null
+}
+
+/** The land sheet's figures as a page states them (docs/plan/maharera-sheets.md). `scope` 'project': every registration of the
+ *  project has a sheet and these are the whole project's; 'registration': only `regno`'s, one of `registrations`. */
+export interface MahaReraLand {
+  scope: 'project' | 'registration'; regno: string | null; registrations: number; with_sheet: number
+  land_sqm: number; land_acres: number; layout_sqm: number | null
+  open_space_sqm: number | null; open_space_pct: number | null
+  open_space_per_home_sqm: number | null; open_space_per_home_sqft: number | null
+  homes: number | null; homes_per_acre: number | null
+  built_up_sqm: number | null; built_over_land: number | null
+  authority: string | null; towers: number | null; floors_max: number | null
+  read_on: string
+  maharera_url: string | null
+  /** the middle of the place's projects with a land sheet, once there are COMPARE_MIN of them */
+  area: { place: string; projects: number; open_space_per_home_sqm: number | null; homes_per_acre: number | null } | null
+}
+
+/** The roads at the plot's boundaries as filed with MahaRERA, widest first. */
+export interface PlotRoads {
+  scope: 'project' | 'registration'; regno: string | null; read_on: string
+  rows: { side: 'East' | 'West' | 'South' | 'North'; width_m: number }[]
+}
+
+export type StarKey = 'open_space' | 'room' | 'date_kept' | 'selling_pace' | 'builder_record'
+
+/** One measure of "How it compares": the project's place among the other projects in its place (`peers`, itself left out) by a
+ *  fixed rule. `stars` is null with a `reason` when there is too little to compare, never 0. */
+export interface CompareStar {
+  key: StarKey; label: string
+  stars: 1 | 2 | 3 | 4 | 5 | null
+  value: number | null; value_text: string | null
+  rule: 'open_space_per_home' | 'homes_per_acre' | 'months_moved' | 'booked_share_per_year' | 'builder_kept_share'
+  better: 'higher' | 'lower'
+  peers: number
+  /** peers strictly worse on the measure, and peers tied with it */
+  better_than: number
+  same_as: number
+  area_median_text: string | null
+  reason: null | 'few_projects' | 'no_figure' | 'too_new' | 'not_every_registration_read' | 'builder_few_projects'
+}
+
+export interface CompareStars {
+  place: string; field: 'pune_place' | 'locality'; area_key: string
+  scope: 'project' | 'registration'; regno: string | null; min_peers: number; read_on: string
+  /** always five rows, in StarKey order */
+  rows: CompareStar[]
+}
+
+export interface ProjectComplaints {
+  scope: 'project' | 'registration'; count: number; decided: number; heard: number; other: number; read_on: string
+  booked: number | null
 }
 
 /** One registration of a project that MahaRERA holds tower by tower or phase by phase. */
@@ -351,6 +416,119 @@ export function areaCompareOf(p: RegisterProject): AreaCompare | null {
   return wholeProject(p) ? null : p.area_compare ?? null
 }
 
+// ---- MahaRERA land sheets and "How it compares" (docs/plan/maharera-sheets.md). Each block carries its own scope, so these
+// accessors only hand it over; what a page says from a 'registration' block names that registration.
+
+const SQFT_PER_SQM = 10.7639
+const num = (x: number) => x.toLocaleString('en-IN')
+const sqft = (sqm: number) => num(Math.round(sqm * SQFT_PER_SQM))
+
+/** The land sheet's figures, or null without a sheet. */
+export function landOf(p: Pick<RegisterProject, 'maharera_land'>): MahaReraLand | null {
+  const l = p.maharera_land
+  return l && l.land_sqm > 0 ? l : null
+}
+
+/** The roads at the plot with a width, widest first; null with none. */
+export function roadsOf(p: Pick<RegisterProject, 'roads'>): PlotRoads | null {
+  const r = p.roads
+  const rows = (r?.rows ?? []).filter((x) => x && x.side && x.width_m > 0).sort((a, b) => b.width_m - a.width_m)
+  return r && rows.length ? { ...r, rows } : null
+}
+
+/** "15 m road on the east, 6 m road on the west": the sides with a road, widest first. */
+export function roadsText(r: PlotRoads): string {
+  return r.rows.map((x) => `${Number.isInteger(x.width_m) ? x.width_m : x.width_m.toFixed(1)} m road on the ${x.side.toLowerCase()}`).join(', ')
+}
+
+/** "How it compares", only when at least one row has stars: with none the page keeps "Beside other <place> projects". */
+export function compareStarsOf(p: Pick<RegisterProject, 'compare_stars'>): CompareStars | null {
+  const c = p.compare_stars
+  return c && (c.rows ?? []).some((r) => r.stars != null) ? c : null
+}
+
+/** Buyers' complaints on MahaRERA, only while the switch is on (COMPLAINTS_SHOWN): stored but not said until the owner decides. */
+export function complaintsOf(p: Pick<RegisterProject, 'complaints'>): ProjectComplaints | null {
+  return COMPLAINTS_SHOWN && p.complaints ? p.complaints : null
+}
+
+/** What a row with no stars says instead; null where the row is left out (no figure to show). */
+export function starPill(r: CompareStar): string | null {
+  if (r.stars != null) return null
+  if (r.reason === 'too_new') return 'Registered under a year ago'
+  if (r.reason === 'builder_few_projects') return "Too few of the builder's projects to compare"
+  if (r.reason === 'few_projects') return 'Not enough projects to compare yet'
+  return null
+}
+
+/** The sentence beside a row's stars: the text carries what the meter shows (k peers worse, t tied, of N). Plain words only. */
+export function starSentence(r: CompareStar, place: string): string | null {
+  if (r.stars == null || !r.peers) return null
+  const N = num(r.peers), k = r.better_than, t = r.same_as
+  const others = r.key === 'builder_record' ? `builders with projects in ${place}`
+    : r.key === 'open_space' ? `other ${place} projects with a MahaRERA land sheet`
+    : r.key === 'room' ? `other ${place} projects with a land sheet`
+    : r.key === 'date_kept' ? `other ${place} projects being built` : `other ${place} projects`
+  const of = (x: number) => `${num(x)} of ${N} ${others}`
+  const same = t > 0 ? `the same as ${num(t)}` : ''
+  if (r.key === 'date_kept' && r.value === 0) return `Not moved since registration, like ${of(t)}.`
+  if (k === 0) {
+    if (t > 0) return `The same as ${of(t)}.`
+    const lowest: Record<StarKey, string> = { open_space: 'Less than', room: 'More homes an acre than', date_kept: 'Moved more than',
+      selling_pace: 'Slower than', builder_record: 'Less than' }
+    return `${lowest[r.key]} the ${N} ${r.key === 'builder_record' ? `other ${others}` : others}.`
+  }
+  const lead: Record<StarKey, string> = { open_space: 'More than', room: 'Fewer homes an acre than', date_kept: 'Moved less than',
+    selling_pace: 'Faster than', builder_record: 'More than' }
+  return `${lead[r.key]} ${of(k)}${same ? `, and ${same}` : ''}.`
+}
+
+/** The point "What stands out" gets from the land sheet; null without one. Its label has no number (the text says them). */
+export function landPoint(p: Pick<RegisterProject, 'maharera_land'>): { label: string; text: string } | null {
+  const l = landOf(p)
+  if (!l || !l.homes_per_acre) return null
+  const prefix = l.scope === 'registration' && l.regno ? `For registration ${l.regno}: ` : ''
+  const on = l.homes ? `, ${num(l.homes)} homes on ${num(l.land_acres)} acres` : ''
+  const a = l.area
+  const med = a && a.open_space_per_home_sqm != null && a.homes_per_acre != null
+    ? `, against ${num(a.open_space_per_home_sqm)} m² and ${num(a.homes_per_acre)} for the middle ${a.place} project` : ''
+  const text = l.open_space_per_home_sqm != null
+    ? `${num(l.open_space_per_home_sqm)} m² (${num(l.open_space_per_home_sqft ?? Math.round(l.open_space_per_home_sqm * SQFT_PER_SQM))} sq ft) of recreational open space a home and ${num(l.homes_per_acre)} homes an acre${on}${med}.`
+    : `${num(l.homes_per_acre)} homes an acre${on}.`
+  return { label: 'Land, as filed on MahaRERA', text: prefix + text }
+}
+
+// the model's points about land or open space, which the land sheet's own point says from MahaRERA (one figure per page)
+const LAND_FACTS = new Set(['homes_per_acre', 'land_acres', 'open_space_pct'])
+const LAND_WORDS = /\bhomes (?:per|an|a) acre\b|\bopen space\b|\bacres? of land\b/i
+
+/** The points "What stands out" shows: the model's, then the land sheet's point in place of any model point on land or open
+ *  space. */
+export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'>): { label: string; text: string; land?: boolean }[] {
+  const land = landPoint(p)
+  const model = (p.points ?? []).filter((x) => x.label && x.text)
+    .filter((x) => !land || !((x.facts ?? []).some((f) => LAND_FACTS.has(f)) || LAND_WORDS.test(`${x.label} ${x.text}`)))
+    .map(({ label, text }) => ({ label, text }))
+  return land ? [...model, { ...land, land: true }] : model
+}
+
+/** The FAQ answer on open space, from the land sheet; null without open space. */
+function landFaq(p: RegisterProject, shown: string): (Faq & { topic: string }) | null {
+  const l = landOf(p)
+  if (!l || l.open_space_sqm == null) return null
+  const whole = wholeProject(p)
+  const forWhat = l.scope === 'project' && whole ? `its ${whole.registrations} registrations` : (l.regno ?? p.regno)
+  const share = [l.open_space_pct != null ? `${num(l.open_space_pct)}% of ${num(l.land_acres)} acres of land` : null,
+    l.open_space_per_home_sqm != null ? `${num(l.open_space_per_home_sqm)} m² (${num(l.open_space_per_home_sqft ?? Math.round(l.open_space_per_home_sqm * SQFT_PER_SQM))} sq ft) a home${l.homes ? ` for its ${num(l.homes)} homes` : ''}` : null]
+    .filter(Boolean).join(', or ')
+  const a = l.area
+  const med = a && a.open_space_per_home_sqm != null
+    ? ` The middle ${a.place} project with a land sheet has ${num(a.open_space_per_home_sqm)} m² a home (${num(a.projects)} projects).` : ''
+  return { topic: 'land', q: `How much open space does ${shown} have?`,
+    a: `${shown}'s layout has ${num(l.open_space_sqm)} m² (${sqft(l.open_space_sqm)} sq ft) of recreational open space, as filed with `
+      + `MahaRERA for ${forWhat}${share ? `: ${share}` : ''}.${med} Read by Avasetu from MahaRERA on ${longDay(l.read_on)}.` }
+}
+
 /** "across all 7 registrations" or "across 6 of its 7 registrations": which part of the project a summed count covers. */
 export function acrossRegistrations(counted: number, of: number): string {
   return counted === of ? `across all ${of} of its MahaRERA registrations` : `across ${counted} of its ${of} MahaRERA registrations`
@@ -433,6 +611,9 @@ function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: stri
     out.push({ topic: 'builder', q: `Who is the builder of ${shown}?`,
       a: `The promoter registered with MahaRERA is ${readableName(p.promoter)}.` + (b && b.count > 1 ? ` Our register has ${b.count} Pune projects by ${readableName(b.name)}${b.record_ok ? `; ${b.moved_later} of ${b.with_dates} with both dates moved their completion date 3 months or more later` : ''}.` : '') })
   }
+  // before 'location', so the slice below keeps it on a page with many answers
+  const land = landFaq(p, shown)
+  if (land) out.push(land)
   out.push({ topic: 'location', q: `Where is ${shown}?`, a: `${shown} is in ${where}${p.pincode ? ` (pincode ${p.pincode})` : ''}.` })
   const late = possessionStatus(p)
   if (late) {

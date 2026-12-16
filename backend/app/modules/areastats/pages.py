@@ -26,7 +26,7 @@ from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
 from app.core import definitions
-from . import alternatives, brands, clusters, esripast_view, fromabove_view, pagefacts, plans3d, priceidea, sitevisits
+from . import alternatives, brands, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, sitevisits, stars
 from .service import _count, _day
 from .text import ascii_text, builder_slug, listing_portal, promoter_key, readable_alt, words
 
@@ -523,13 +523,15 @@ def page_updated(doc: dict) -> Optional[str]:
     past = doc.get("esri_past") or {}
     if len(past.get("shown") or []) >= 2:   # a new sharp picture of the site went on the page (areastats.esripast)
         stamps.append(past.get("changed_at"))
+    # its MahaRERA land sheet's shown figures changed (landsheet.save); a tower's carries to its project's page (cluster_stamps)
+    stamps.append(doc.get("land_sheet_at"))
     return _latest(stamps)
 
 
 # Dates and read stamps a page carries that move with every read although nothing a reader sees changed: left out of
 # shown_key, or every round would look like a change (the lesson of 2026-11-05, page_updated).
 _RESTLESS = frozenset({"page_updated", "enriched_at", "details_read_at", "read_at", "at", "checked_at", "fetched_at",
-                       "searched_at", "seen_at", "last_checked"})
+                       "searched_at", "seen_at", "last_checked", "read_on"})
 
 
 def _settled(v: Any) -> Any:
@@ -549,7 +551,17 @@ async def shown_key(db, slug: Optional[str], now: datetime) -> Optional[str]:
     page = await project_page(db, slug, now)
     if page is None:
         return None
-    return hashlib.sha1(json.dumps(_settled(page), sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    return hashlib.sha1(json.dumps(_settled(_own(page)), sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _own(page: dict) -> dict:
+    """The page without what moves when OTHER projects change: its place among the area's projects (compare_stars) and the
+    area's middle land figures. A new sheet next door is no change of this page's own; only its own sheet moves its date
+    (land_sheet_at)."""
+    out = {k: v for k, v in page.items() if k != "compare_stars"}
+    if isinstance(out.get("maharera_land"), dict):
+        out["maharera_land"] = {k: v for k, v in out["maharera_land"].items() if k != "area"}
+    return out
 
 
 def last_checked(doc: dict) -> Optional[str]:
@@ -812,22 +824,39 @@ def _months_apart(a: str, b: str) -> Optional[int]:
 
 
 def completion_moves(doc: dict) -> List[dict]:
-    """[{seen_on, from, to, blanket}]: every change of the filed completion date we saw (`completion_history`, areastats.refresh),
-    oldest first. `blanket`: the change is MahaRERA's 2026 extension (EXTENSION_MONTHS later, on a project registered before the
-    order, from a date the order covers), so the page does not say the builder moved it. MahaRERA keeps only today's date."""
+    """[{seen_on, from, to, blanket, source, on}]: every change of the filed completion date, oldest first. MahaRERA keeps only
+    today's date on the record, so the history is what we saw change (`completion_history`, areastats.refresh; source 'read')
+    and, from its open extensions answer, the moves made before we read the record (`maharera_extensions`; source 'maharera',
+    `on` its date when MahaRERA gives one). A move in both is said once, as read. `blanket`: the change is MahaRERA's 2026
+    extension (EXTENSION_MONTHS later, on a project registered before the order, from a date the order covers, or filed under
+    the order), so the page does not say the builder moved it."""
     reg = _day(doc.get("registered_on"))
-    out, blanket_seen = [], False
+    blanket_seen = [False]
+
+    def blanket(a: str, b: str, filed: bool = False) -> bool:
+        hit = not blanket_seen[0] and (filed or (bool(reg) and reg < EXTENSION_REGISTERED_BEFORE and a >= EXTENSION_DATES_FROM
+                                                 and _months_apart(a, b) == EXTENSION_MONTHS))
+        blanket_seen[0] = blanket_seen[0] or hit
+        return hit
+
+    read = []
     for h in sorted((h for h in doc.get("completion_history") or [] if isinstance(h, dict)),
                     key=lambda h: str(h.get("seen_at") or "")):
         a, b = _day(h.get("from")), _day(h.get("to"))
-        if not a or not b or a == b:
-            continue
-        blanket = (not blanket_seen and bool(reg) and reg < EXTENSION_REGISTERED_BEFORE and a >= EXTENSION_DATES_FROM
-                   and _months_apart(a, b) == EXTENSION_MONTHS)
-        blanket_seen = blanket_seen or blanket
-        seen = h.get("seen_at")
-        out.append({"seen_on": seen.date().isoformat() if isinstance(seen, datetime) else _day(seen), "from": a, "to": b,
-                    "blanket": blanket})
+        if a and b and a != b:
+            read.append((a, b, h.get("seen_at")))
+    seen = {(a, b) for a, b, _ in read}
+    filed = sorted(((a, b, x) for x in doc.get("maharera_extensions") or [] if isinstance(x, dict)
+                    and (a := _day(x.get("from"))) and (b := _day(x.get("to"))) and a != b and (a, b) not in seen),
+                   key=lambda t: (t[0], t[1]))
+    out = []
+    for a, b, x in filed:   # before anything we read: MahaRERA's own history starts at registration, ours in October 2026
+        # never "seen_on": we did not see it change, and the newsroom's date stories say when we saw one
+        out.append({"seen_on": None, "from": a, "to": b, "blanket": blanket(a, b, x.get("kind") == "blanket"),
+                    "source": "maharera", "on": _day(x.get("on"))})
+    for a, b, at in read:
+        out.append({"seen_on": at.date().isoformat() if isinstance(at, datetime) else _day(at), "from": a, "to": b,
+                    "blanket": blanket(a, b), "source": "read", "on": None})
     return out
 
 
@@ -924,8 +953,7 @@ def date_moves(docs: List[dict], today: date) -> dict:
                          "to": _day(d.get("completion_now"))} for m, d in moves[:DATE_MOVES_SHOWN]]}
 
 
-COMPARE_MIN = 8          # other projects being built in the area before a comparison with them is stated: with 5 the middle
-                         # swung with one project (Upper Kharadi has few)
+COMPARE_MIN = definitions.COMPARE_MIN   # other projects in the area before a comparison with them is stated
 COMPARE_AGE_DAYS = 365   # homes booked is set against projects registered within this of this one: a launch against a project
                          # selling for three years would only say how old each is
 
@@ -1021,10 +1049,7 @@ def track_record(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) 
     if not key:
         return None
     from . import brands
-    hosted = ix.hosted if ix else {d["_id"] for d in docs if can_host(d)}
-    candidates = ix.by_builder.get(key, []) if ix else [d for d in docs if builder_key(d) == key]
-    mine = [d for d in candidates if not (d.get("cluster_primary") in hosted and d.get("cluster_primary") != d["_id"])]
-    mine.sort(key=lambda d: (_day(d.get("completion_now")) or "9999", d.get("name", "")))
+    mine = builder_projects(key, docs, ix)
     b = brands.BY_SLUG.get(key)
     return {"name": b.name if b else doc.get("promoter"), "slug": key, "count": len(mine), **delivery(mine),
             # read once per builder (areastats.logos) and stored on all its records: the first record that has it
@@ -1032,6 +1057,16 @@ def track_record(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) 
             "projects": [{"name": d.get("name", ""), "regno": d.get("regno") or d["_id"], "slug": d["page_slug"] if _served(d) else None,
                           "completion_now": _day(d.get("completion_now")), "months_later": months_later(d),
                           "this": d["_id"] == doc["_id"]} for d in mine[:30]]}
+
+
+def builder_projects(key: str, docs: List[dict], ix: Optional["LoadIndex"] = None) -> List[dict]:
+    """A builder's records (brand's, else promoter's), towers and phases counted once (a member of a group whose primary hosts
+    the page is left out), soonest filed date first: what track_record and the builder's row of "How it compares" count."""
+    hosted = ix.hosted if ix else {d["_id"] for d in docs if can_host(d)}
+    candidates = ix.by_builder.get(key, []) if ix else [d for d in docs if builder_key(d) == key]
+    mine = [d for d in candidates if not (d.get("cluster_primary") in hosted and d.get("cluster_primary") != d["_id"])]
+    mine.sort(key=lambda d: (_day(d.get("completion_now")) or "9999", d.get("name", "")))
+    return mine
 
 
 def details(doc: dict) -> dict:
@@ -1154,7 +1189,9 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         # the facts taken together (enrich.buyer_read): shown with its date and that it comes from MahaRERA's data
         "read": {k: (doc.get("page_read") or {}).get(k) for k in ("text", "on")} if (doc.get("page_read") or {}).get("text") else None,
         # the points at the top of the page from the writer's version 6 on (enrich.write_points): {heading, text, facts}
-        "points": [{"label": x.get("heading"), "text": x.get("text")} for x in doc.get("page_sections") or []]
+        # `facts`: the fact sheet keys the point used, so the site can tell a land point from the code's own (landPoint)
+        "points": [{"label": x.get("heading"), "text": x.get("text"), "facts": list(x.get("facts") or [])}
+                   for x in doc.get("page_sections") or []]
                   if doc.get("page_text") and int(doc.get("page_text_version") or 1) >= 6 else [],
         "same_promoter": same_promoter(doc, docs, ix) if docs is not None else [],
         "enriched_at": doc["enriched_at"].date().isoformat() if isinstance(doc.get("enriched_at"), datetime) else None,
@@ -1475,6 +1512,205 @@ def _area_of(doc: dict) -> tuple:
     return None, None
 
 
+area_of = _area_of   # the area a page is compared within: its rate, its stars, and the land-sheet worklist's areas
+
+
+# ---- how it compares (docs/plan/maharera-sheets.md; areastats.stars places, this works the measures out) ------------------
+def builder_kept(key: str, docs: List[dict], ix: Optional["LoadIndex"] = None) -> dict:
+    """The builder's date record (`delivery`) over its projects, once per shared load."""
+    return per_load(docs, ("delivery", key), lambda: delivery(builder_projects(key, docs, ix)))
+
+
+def members(d: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> List[dict]:
+    """The records a page stands for: its project's registrations when it hosts several (project_scope), else itself."""
+    if project_scope(d, docs, ix) is None:
+        return [d]
+    cid = d["cluster_id"]
+    return list(ix.by_cluster.get(cid, [d])) if ix else [x for x in docs if x.get("cluster_id") == cid]
+
+
+def _months_since(day: str, today: date) -> int:
+    r = date.fromisoformat(day)
+    return (today.year - r.year) * 12 + today.month - r.month - (1 if today.day < r.day else 0)
+
+
+def pace(regs: List[dict], today: date) -> Optional[dict]:
+    """Selling pace: the share of homes booked a year since registration, {per_year, booked, of, months}. Over the registrations
+    that report homes and bookings and their registration date, weighted by homes and age (a part of 100 homes counts for less
+    than one of 1,000); each counted as at least PACE_MIN_MONTHS old, so a launch's first weeks do not read as a race. None
+    without such a registration."""
+    num = den = of = 0
+    oldest: Optional[int] = None
+    for m in regs:
+        total, b, reg = _count(m.get("units_total")), booked(m), _day(m.get("registered_on"))
+        if not total or b is None or b > total or not reg:
+            continue
+        months = _months_since(reg, today)
+        num, of = num + b, of + total
+        den += total * max(months, definitions.PACE_MIN_MONTHS) / 12
+        oldest = months if oldest is None else max(oldest, months)
+    if not den:
+        return None
+    return {"per_year": num / den, "booked": num, "of": of, "months": max(oldest or 0, 0)}
+
+
+def date_kept(regs: List[dict], today: date) -> Tuple[Optional[int], Optional[str]]:
+    """(months, None): the most any registration moved its filed date later since registration, net of MahaRERA's 2026 blanket
+    extension (months_later), over the registrations with both dates registered at least LAUNCH_DAYS ago; (None, reason)
+    otherwise: 'too_new' when only a newer one has the dates, else 'no_figure'. A date a few months old has had no time to move."""
+    cut = (today - timedelta(days=definitions.LAUNCH_DAYS)).isoformat()
+    moved: List[int] = []
+    young = False
+    for m in regs:
+        reg = _day(m.get("registered_on"))
+        if not (_day(m.get("completion_now")) and _day(m.get("completion_at_registration")) and reg):
+            continue
+        if reg > cut:
+            young = True
+            continue
+        x = months_later(m)
+        if x is not None:
+            moved.append(x)
+    if moved:
+        return max(moved), None
+    return None, "too_new" if young else "no_figure"
+
+
+def project_measures(d: dict, docs: List[dict], ix: Optional["LoadIndex"], sheets: Dict[str, dict], today: date) -> dict:
+    """What "How it compares" sets beside the area for one page: {key: (value, reason)} for the four project rows (values
+    rounded as the page says them, so a tie on the page is a tie in the order), its whole land figures and its builder."""
+    regs = members(d, docs, ix)
+    land = landview.project_land(regs, sheets, d.get("regno") or d["_id"])
+    if land is None:
+        space = room = (None, "no_figure")
+    elif not landview.whole(land):
+        space = room = (None, "not_every_registration_read")
+    else:
+        space = (land["open_space_per_home_sqm"], None if land["open_space_per_home_sqm"] is not None else "no_figure")
+        room = (land["homes_per_acre"], None if land["homes_per_acre"] is not None else "no_figure")
+    p = pace(regs, today)
+    return {"open_space": space, "room": room, "date_kept": date_kept(regs, today),
+            "selling_pace": (round(100 * p["per_year"]), None) if p else (None, "no_figure"), "pace": p,
+            "land": land if landview.whole(land) else None, "builder": builder_key(d), "cluster": d.get("cluster_id")}
+
+
+def compare_pool(area_docs: List[dict], docs: List[dict], ix: Optional["LoadIndex"], today: date) -> List[dict]:
+    """The area's projects "How it compares" sets a page beside: each project once (a group's primary or a record alone), homes,
+    with a page, not finished (project_old: a finished project is neither rated nor compared with)."""
+    return [d for d in area_docs if not d.get("cluster_primary") and homes(d) and in_register(d)
+            and not project_old(d, project_scope(d, docs, ix), today)]
+
+
+def area_measures(field: str, value: Any, docs: List[dict], ix: Optional["LoadIndex"], sheets: Dict[str, dict],
+                  today: date) -> Dict[str, dict]:
+    """{record id: project_measures} over the area's compare_pool, once per shared load, day and sheet read: every page of the
+    area asks for the same, and working it out per page view would scan the area each time."""
+    def build() -> Dict[str, dict]:
+        area_docs = ix.by_area.get((field, value), []) if ix else [d for d in docs if d.get(field) == value]
+        return {d["_id"]: project_measures(d, docs, ix, sheets, today) for d in compare_pool(area_docs, docs, ix, today)}
+    return per_load(docs, ("measures", field, value, today, landview.version()), build)
+
+
+def _kept_share(rec: dict) -> Optional[int]:
+    """The share (percent) of a builder's projects with both dates that kept their filed date; None without a record."""
+    if not rec.get("record_ok") or not rec.get("with_dates"):
+        return None
+    return round(100 * (rec["with_dates"] - rec["moved_later"]) / rec["with_dates"])
+
+
+def _months_text(m: int) -> str:
+    return "not moved" if m == 0 else f"moved {m} month{'s' if m != 1 else ''} later"
+
+
+def compare_stars(doc: dict, scope: Optional[dict], docs: List[dict], ix: Optional["LoadIndex"], sheets: Dict[str, dict],
+                  today: date) -> Optional[dict]:
+    """"How it compares with other {place} projects" (CompareStars): the page beside the other projects in its area on open
+    space a home, homes an acre, its filed date kept, selling pace and its builder's record. None for offices or shops and for a
+    finished project; a row has no stars with fewer than COMPARE_MIN peers that have the figure (areastats.stars)."""
+    if not homes(doc) or project_old(doc, scope, today):
+        return None
+    field, place = _area_of(doc)
+    if not field:
+        return None
+    measures = area_measures(field, doc[field], docs, ix, sheets, today)
+    mine = measures.get(doc["_id"]) or project_measures(doc, docs, ix, sheets, today)
+    others = [m for k, m in measures.items() if k != doc["_id"] and not (doc.get("cluster_id") and m["cluster"] == doc["cluster_id"])]
+    every = [mine, *others]
+
+    def values(key: str, among: List[dict]) -> List[Any]:
+        return [m[key][0] for m in among if m[key][0] is not None]
+
+    def middle(key: str) -> Optional[float]:
+        xs = values(key, every)
+        return median(xs) if xs else None
+
+    rows = []
+    v, why = mine["open_space"]
+    sqft = (mine["land"] or {}).get("open_space_per_home_sqft")
+    med = middle("open_space")
+    rows.append(stars.row("open_space", v, values("open_space", others), f"{v:g} m² ({sqft} sq ft) a home" if v is not None else None,
+                          why, f"The middle {place} project: {med:.1f} m² a home" if med is not None else None))
+    v, why = mine["room"]
+    med = middle("room")
+    rows.append(stars.row("room", v, values("room", others), f"{v} homes an acre" if v is not None else None, why,
+                          f"The middle {place} project: {round(med)} homes an acre" if med is not None else None))
+    v, why = mine["date_kept"]
+    med = middle("date_kept")
+    # registered under a year ago: how far its date moved is still a fact, only too early to set beside the others
+    young = [x for m in members(doc, docs, ix) if (x := months_later(m)) is not None] if why == "too_new" else []
+    rows.append(stars.row("date_kept", v, values("date_kept", others),
+                          (_months_text(v).capitalize() + " since registration") if v is not None else None, why,
+                          f"The middle {place} project: {_months_text(round(med))}" if med is not None else None,
+                          figure_text=(_months_text(max(young)).capitalize() + " since registration") if young else None))
+    v, why = mine["selling_pace"]
+    med = middle("selling_pace")
+    p = mine["pace"] or {}
+    rows.append(stars.row("selling_pace", v, values("selling_pace", others),
+                          f"{v}% of its homes booked a year ({p.get('booked')} of {p.get('of')} so far)" if v is not None else None,
+                          why, f"The middle {place} project: {round(med)}% a year" if med is not None else None))
+    key = mine["builder"]
+    rec = builder_kept(key, docs, ix) if key else {}
+    v = _kept_share(rec) if key else None
+    theirs = [s for k in sorted({m["builder"] for m in others if m["builder"]} - {key})
+              if (s := _kept_share(builder_kept(k, docs, ix))) is not None]
+    med = median(theirs + ([v] if v is not None else [])) if theirs or v is not None else None
+    kept = rec.get("with_dates", 0) - rec.get("moved_later", 0) if rec else 0
+    rows.append(stars.row("builder_record", v, theirs,
+                          f"{kept} of {rec.get('with_dates')} of its Pune projects kept their date" if v is not None else None,
+                          "builder_few_projects" if key else "no_figure",
+                          f"The middle builder in {place}: {round(med)}% kept their date" if med is not None else None,
+                          figure_text=(f"{kept} of {rec['with_dates']} of its Pune projects kept their date"
+                                       if rec.get("with_dates") else None)))
+    return stars.block(place, field, doc[field], scope, doc.get("regno") or doc["_id"], today.isoformat(), rows)
+
+
+def area_land(doc: dict, docs: List[dict], ix: Optional["LoadIndex"], sheets: Dict[str, dict], today: date) -> Optional[dict]:
+    """The area's middle project with a land sheet (MahaReraLand.area), once COMPARE_MIN projects there have the figure."""
+    field, place = _area_of(doc)
+    if not field or not homes(doc):
+        return None
+    lands = [m["land"] for m in area_measures(field, doc[field], docs, ix, sheets, today).values() if m["land"]]
+    out = landview.area_land(lands)
+    return {"place": place, **out} if out else None
+
+
+def complaints_view(regs: List[dict], main_regno: Optional[str] = None) -> Optional[dict]:
+    """MahaRERA complaints as a page would say them (ProjectComplaints): the whole project's when every registration was read,
+    else the page's own registration's. Shown only while definitions.COMPLAINTS_SHOWN is on (off: owner 2026-12-16). Never names."""
+    read = [r for r in regs if isinstance(r.get("maharera_complaints"), dict)]
+    if not read:
+        return None
+    whole = len(regs) > 1 and len(read) == len(regs)
+    if not whole:
+        read = sorted(read, key=lambda r: (r.get("regno") or r["_id"]) != main_regno)[:1]
+    c = [r["maharera_complaints"] for r in read]
+    bk = [booked(r) for r in read]
+    days = [x.date().isoformat() for r in read if isinstance(x := r.get("complaints_read_at"), datetime)]
+    return {"scope": "project" if whole else "registration", **{k: sum(int(x.get(k) or 0) for x in c) for k in
+                                                                ("count", "decided", "heard", "other")},
+            "read_on": max(days) if days else None, "booked": sum(bk) if all(b is not None for b in bk) else None}
+
+
 async def chat_brief(db, slug: str) -> Optional[dict]:
     """A project page as the website chat sees it: the name shown on the page, its area, the MahaRERA number and the page's own
     paragraph. One record is read, never the whole register (a chat message must stay cheap). None when the slug is not a page."""
@@ -1599,8 +1835,28 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     # homes booked lately: summed over the registrations for a project in several (each keeps its own dated readings)
     out["sales"] = pagefacts.sales_of([d for d in ix.by_cluster.get(doc["cluster_id"], [])]) if scope else pagefacts.sales(doc)
     out["commute"] = pagefacts.commute(out["map"])
+    # MahaRERA's land sheets (landsheet, read by a person past the captcha): the land block, the roads at the plot, and the page
+    # beside its area (How it compares). Read whole once a minute (landview.all_sheets), never per page.
+    today = (now or datetime.now(timezone.utc)).date()
+    sheets = await landview.all_sheets(db)
+    regs = members(doc, docs, ix)
+    land = landview.project_land(regs, sheets, out["regno"])
+    if land is not None and landview.whole(land):
+        land["area"] = area_land(doc, docs, ix, sheets, today)
+    out["maharera_land"] = land
+    out["roads"] = landview.roads(regs, sheets, out["regno"])
+    out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
+    if definitions.COMPLAINTS_SHOWN:   # read and kept; the key is absent while the switch is off
+        out["complaints"] = complaints_view(regs, out["regno"])
+    web = out["web_facts"]
+    if land is not None and web:
+        # MahaRERA's filed land wins over a site's (webfacts promises it): one figure per page
+        drop = {"land_acres"} | ({"open_space_pct"} if land["open_space_pct"] is not None else set())
+        facts = [f for f in web.get("facts") or [] if f.get("key") not in drop]
+        out["web_facts"] = {**web, "facts": facts} if facts else None
     from .cautions import cautions   # 'Check before you book' (docs/plan/project-pages.md)
-    out["cautions"] = cautions(doc, out["towers"], out["web_facts"])
+    # the sites' land still serves the density line when MahaRERA's covers only one registration of several
+    out["cautions"] = cautions(doc, out["towers"], web, land=land)
     try:   # the neighbourhood guide nearest the project (rank-loop R5): a link both ways
         from .hubs import near_guide
         out["near_guide"] = await near_guide(db, doc)

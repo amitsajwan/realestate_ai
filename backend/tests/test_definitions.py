@@ -13,7 +13,7 @@ def _ts_values() -> dict:
     out = {}
     for name, raw in LINE.findall(TS.read_text(encoding="utf-8")):
         raw = raw.strip()
-        out[name] = raw[1:-1] if raw[:1] in "'\"" else int(raw)
+        out[name] = raw[1:-1] if raw[:1] in "'\"" else {"true": True, "false": False}[raw] if raw in ("true", "false") else int(raw)
     return out
 
 
@@ -28,3 +28,8 @@ def test_every_definition_is_in_both_copies():
 def test_the_site_and_the_backend_hold_the_same_values():
     ts, py = _ts_values(), _py_values()
     assert {k: ts[k] for k in py} == py
+
+
+def test_a_switch_is_read_as_true_or_false_not_a_number():
+    ts = _ts_values()
+    assert ts["COMPLAINTS_SHOWN"] is definitions.COMPLAINTS_SHOWN is False

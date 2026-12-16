@@ -1,0 +1,196 @@
+"""MahaRERA land sheets as a project page shows them: the figures, the whole project's or one registration's, the roads at the plot
+and the area's middle project (docs/plan/maharera-sheets.md, section 3).
+
+Apart from landsheet (which reads and stores the sheets) because landsheet imports enrich and enrich imports pages: pages reads
+the sheets through this module, which imports nothing of areastats but `service`, so no cycle forms.
+
+The sheets are read whole and kept SHARED_SECONDS, as Store.shared_projects keeps the register: the collection is small (TOP =
+300 registrations and their re-captures), and one read a minute costs less than one query per page view. Past ~2,000 sheets,
+switch to an $in over the page's registrations.
+"""
+import logging
+import time
+from datetime import datetime
+from statistics import median
+from typing import Dict, Iterable, List, Optional
+
+from app.core import definitions
+
+from .service import _day
+
+log = logging.getLogger(__name__)
+
+SHEETS = "maharera_sheets"
+SQM_PER_ACRE = 4046.8564224
+SQFT_PER_SQM = 10.7639
+SHARED_SECONDS = 60
+# what a page shows of a sheet: a change to any of them is a change a reader sees (landsheet.save stamps the record)
+SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "authority", "roads", "buildings")
+_KEEP = SHOWN + ("captured_at", "url")
+_SIDES = ("East", "West", "South", "North")
+
+_CACHE: Dict[int, tuple] = {}   # id(db) -> (expires, sheets, db)
+_VERSION = [0]
+
+
+def figures(sheet: dict, homes: Optional[int] = None) -> dict:
+    """What the sheet says a buyer can compare: open space as a share of the land and per home, homes per acre, and built-up
+    area over the land. `homes` defaults to the sheet's own sanctioned homes."""
+    land, open_space = sheet.get("land_sqm"), sheet.get("open_space_sqm")
+    homes = homes or (sheet.get("buildings") or {}).get("homes")
+    out: dict = {"land_acres": round(land / SQM_PER_ACRE, 2) if land else None, "open_space_pct": None,
+                 "open_space_per_home_sqm": None, "open_space_per_home_sqft": None, "homes_per_acre": None, "built_over_land": None}
+    if land and open_space is not None:
+        out["open_space_pct"] = round(100 * open_space / land, 1)
+    if homes and open_space is not None:
+        out["open_space_per_home_sqm"] = round(open_space / homes, 1)
+        out["open_space_per_home_sqft"] = round(open_space * SQFT_PER_SQM / homes)
+    if land and homes:
+        out["homes_per_acre"] = round(homes / (land / SQM_PER_ACRE))
+    if land and sheet.get("sanctioned_sqm"):
+        out["built_over_land"] = round(sheet["sanctioned_sqm"] / land, 2)
+    return out
+
+
+def shown(sheet: Optional[dict]) -> Optional[dict]:
+    """The fields of a sheet a page shows; None for no sheet. landsheet.save compares the old and new to decide whether the
+    page changed (a re-capture with the same figures leaves its date alone)."""
+    return {k: sheet.get(k) for k in SHOWN} if sheet else None
+
+
+async def all_sheets(db) -> Dict[str, dict]:
+    """{registration number: sheet} for every sheet, slimmed to what pages read, read once per SHARED_SECONDS per database."""
+    key = id(db)
+    hit = _CACHE.get(key)
+    if hit and hit[2] is db and hit[0] > time.monotonic():
+        return hit[1]
+    sheets = {d["_id"]: {k: d.get(k) for k in _KEEP} async for d in db.get_collection(SHEETS).find({})}
+    _CACHE[key] = (time.monotonic() + SHARED_SECONDS, sheets, db)
+    _VERSION[0] += 1
+    return sheets
+
+
+def version() -> int:
+    """Counts the sheet reloads: what pages works out over the sheets is remembered under it, so a new read is never answered
+    from the old."""
+    return _VERSION[0]
+
+
+def forget() -> None:
+    """Let the kept sheets go: a sheet was saved, and its page must show it at once."""
+    _CACHE.clear()
+    _VERSION[0] += 1
+
+
+def _regno(d: dict) -> str:
+    return d.get("regno") or d["_id"]
+
+
+def _homes(sheet: dict, reg: dict) -> Optional[int]:
+    h = (sheet.get("buildings") or {}).get("homes")
+    if h:
+        return int(h)
+    total = reg.get("units_total")
+    return int(total) if isinstance(total, (int, float)) and total > 0 else None
+
+
+def _read_on(sheets: Iterable[dict]) -> Optional[str]:
+    days = [_day(s.get("captured_at")) if not isinstance(s.get("captured_at"), datetime) else s["captured_at"].date().isoformat()
+            for s in sheets]
+    days = [d for d in days if d]
+    return max(days) if days else None
+
+
+def _scope(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str]) -> Optional[tuple]:
+    """("project", [(reg, sheet), ...]) when every registration has a sheet with its land; else ("registration", [(reg, sheet)])
+    for the page's own registration, or the first that has one; None when none has."""
+    read = [(r, sheets[_regno(r)]) for r in regs if (sheets.get(_regno(r)) or {}).get("land_sqm")]
+    if not read:
+        return None
+    if len(regs) > 1 and len(read) == len(regs):
+        return "project", read
+    read.sort(key=lambda x: (_regno(x[0]) != main_regno, _regno(x[0])))
+    return "registration", read[:1]
+
+
+def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str]) -> Optional[dict]:
+    """The page's land block (MahaReraLand in frontend/lib/site/register.ts), or None without a sheet. `regs` are the records the
+    page stands for (pages.members). The whole project's figures only when every registration has a sheet (rule 11): land, homes
+    and built-up area add up, and a layout's open space counts once, since phases of one layout file the same layout figures
+    (same layout_sqm and open_space_sqm). Otherwise one registration's, named."""
+    picked = _scope(regs, sheets, main_regno)
+    if picked is None:
+        return None
+    kind, read = picked
+    land = sum(s["land_sqm"] for _, s in read)
+    layouts: Dict[tuple, dict] = {}
+    for r, s in read:
+        k = (s.get("layout_sqm"), s.get("open_space_sqm")) if s.get("layout_sqm") else ("own", _regno(r))
+        layouts.setdefault(k, s)
+    opens = [s.get("open_space_sqm") for s in layouts.values()]
+    open_space = sum(opens) if opens and all(o is not None for o in opens) else None
+    lays = [s.get("layout_sqm") for s in layouts.values()]
+    layout = sum(lays) if lays and all(lays) else None
+    homes = [_homes(s, r) for r, s in read]
+    total_homes = sum(homes) if all(homes) else None
+    built = [s.get("sanctioned_sqm") for _, s in read]
+    built_up = sum(built) if all(built) else None
+    blds = [s.get("buildings") or {} for _, s in read]
+    towers = sum(b.get("towers") or 0 for b in blds) or None
+    floors = max((b.get("floors_max") or 0 for b in blds), default=0) or None
+    f = figures({"land_sqm": land, "open_space_sqm": open_space, "sanctioned_sqm": built_up}, total_homes)
+    main = read[0]
+    authority = next((s.get("authority") for r, s in read if _regno(r) == main_regno and s.get("authority")), None) \
+        or next((s.get("authority") for _, s in read if s.get("authority")), None)
+    return {"scope": kind, "regno": None if kind == "project" else _regno(main[0]), "registrations": len(regs),
+            "with_sheet": sum(1 for r in regs if (sheets.get(_regno(r)) or {}).get("land_sqm")),
+            "land_sqm": round(land, 2), "land_acres": f["land_acres"], "layout_sqm": round(layout, 2) if layout else None,
+            "open_space_sqm": round(open_space, 2) if open_space is not None else None, "open_space_pct": f["open_space_pct"],
+            "open_space_per_home_sqm": f["open_space_per_home_sqm"], "open_space_per_home_sqft": f["open_space_per_home_sqft"],
+            "homes": total_homes, "homes_per_acre": f["homes_per_acre"],
+            "built_up_sqm": round(built_up, 2) if built_up else None, "built_over_land": f["built_over_land"],
+            "authority": authority, "towers": towers, "floors_max": floors,
+            "read_on": _read_on(s for _, s in read),
+            "maharera_url": (main[1].get("url") or main[0].get("source_url")) if kind == "registration"
+            else next((r.get("source_url") for r, _ in read if _regno(r) == main_regno), None) or main[0].get("source_url"),
+            "area": None}
+
+
+def whole(land: Optional[dict]) -> bool:
+    """The block's figures are the whole page's: the whole project, or the page is one registration. Only then may they be set
+    beside another project's or the area's, or against the page's homes (cautions)."""
+    return bool(land) and (land["scope"] == "project" or land["registrations"] == 1)
+
+
+def roads(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str]) -> Optional[dict]:
+    """The roads at the plot's boundaries (PlotRoads): the widest on each side, widest first; None when no sheet names a road.
+    Scoped as project_land: every registration's boundaries, or one registration's."""
+    picked = _scope(regs, sheets, main_regno)
+    if picked is None:
+        return None
+    kind, read = picked
+    widest: Dict[str, float] = {}
+    for _, s in read:
+        for r in s.get("roads") or []:
+            side, w = str(r.get("side") or "").title(), r.get("width_m")
+            if side in _SIDES and isinstance(w, (int, float)) and w > widest.get(side, 0):
+                widest[side] = float(w)
+    if not widest:
+        return None
+    rows = sorted(({"side": k, "width_m": v} for k, v in widest.items()), key=lambda x: (-x["width_m"], _SIDES.index(x["side"])))
+    return {"scope": kind, "regno": None if kind == "project" else _regno(read[0][0]), "read_on": _read_on(s for _, s in read),
+            "rows": rows}
+
+
+def area_land(values: List[dict]) -> Optional[dict]:
+    """The area's middle project with a land sheet: {projects, open_space_per_home_sqm, homes_per_acre}, each median only with
+    COMPARE_MIN projects that have the figure; None when neither has. `values`: one per project (its whole land figures)."""
+    def mid(key: str) -> Optional[float]:
+        xs = [v[key] for v in values if v.get(key) is not None]
+        return median(xs) if len(xs) >= definitions.COMPARE_MIN else None
+
+    space, room = mid("open_space_per_home_sqm"), mid("homes_per_acre")
+    if space is None and room is None:
+        return None
+    return {"projects": len(values), "open_space_per_home_sqm": round(space, 1) if space is not None else None,
+            "homes_per_acre": round(room) if room is not None else None}

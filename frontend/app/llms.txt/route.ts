@@ -69,7 +69,8 @@ export async function GET(): Promise<Response> {
     '',
     '> Avasetu lists every housing project in Pune registered with MahaRERA (the Maharashtra real estate regulator), with the facts '
       + 'from its public register: registration number, the completion (possession) date the builder filed and whether it moved, '
-      + 'and how many homes are booked, each with the date it was read. Prices come from the builder\'s own site or two property '
+      + 'and how many homes are booked, each with the date it was read, and, where we have read MahaRERA\'s land sheet, the land, '
+      + 'recreational open space a home and homes an acre. Prices come from the builder\'s own site or two property '
       + 'sites that agree. No builder pays to be listed or ranked.',
     '',
     '## Areas of Pune: projects and flats',

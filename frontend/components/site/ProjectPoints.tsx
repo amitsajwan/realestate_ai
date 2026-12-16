@@ -1,4 +1,4 @@
-import { longDay } from '@/lib/site/register'
+import { longDay, pointsOf } from '@/lib/site/register'
 import type { BookedDated, RegisterProject } from '@/lib/site/register'
 
 const numbers = (s: string): string[] => s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]+$/, '').replace(/,/g, '')) ?? []
@@ -28,8 +28,10 @@ export function pointsAsOf(read: string | null | undefined, booked?: BookedDated
 
 /** What stands out, the points picked from the stored fact sheet, under one dated line. Both kinds of project page open with it.
  *  `booked`: the whole project's booked-count date (homesOf(p).dated, rule 11). */
-export default function ProjectPoints({ p, updated, booked }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read'>; updated?: string | null; booked?: BookedDated | null }) {
-  const points = (p.points ?? []).filter((x) => x.label && x.text)
+/** `compareLink`: the page shows "How it compares", so the land sheet's point ends with a link to it. */
+export default function ProjectPoints({ p, updated, booked, compareLink = false }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read' | 'maharera_land'>; updated?: string | null; booked?: BookedDated | null; compareLink?: boolean }) {
+  // the model's points, and the land sheet's in place of any of theirs on land or open space (lib/site/register pointsOf)
+  const points = pointsOf(p)
   if (!points.length) return null
   return (
     <section className="max-w-4xl" aria-labelledby="points-title" data-testid="project-points">
@@ -49,6 +51,7 @@ export default function ProjectPoints({ p, updated, booked }: { p: Pick<Register
         {points.map((x) => (
           <li key={x.label} className="text-lg leading-relaxed text-slate-900">
             {labelRepeats(x.label, x.text) ? x.text : <><strong className="font-semibold">{x.label}:</strong> {x.text}</>}
+            {compareLink && x.land && <> <a href="#how-it-compares" className="font-semibold text-[#0f2340] underline underline-offset-2">How it compares</a></>}
           </li>
         ))}
       </ul>

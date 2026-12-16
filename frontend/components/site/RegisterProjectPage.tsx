@@ -40,8 +40,10 @@ import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, extensionSentence, headingName,
   bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
-  STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope } from '@/lib/site/register'
-import type { AgentVideo, EnrichCheck, Faq, Offer } from '@/lib/site/register'
+  STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
+  complaintsOf, compareStarsOf, landOf, pointsOf, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
+import type { AgentVideo, CompareStar, EnrichCheck, Faq, Offer } from '@/lib/site/register'
+import { COMPARE_PATH } from '@/lib/site/compareRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { watchVideos } from '@/lib/site/projectVideos'
 import type { ProfilePicture } from '@/lib/site/profile'
@@ -513,6 +515,19 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
 
 type Near = { label: string; name: string; km: number }
 
+/** The roads on the plot's boundaries as the builder filed them with MahaRERA, widest first. Never called the approach road: a
+ *  boundary road is what the sheet says, not how you reach the gate. */
+function PlotRoadsRow({ p }: { p: RegisterProject }) {
+  const r = roadsOf(p)
+  if (!r) return null
+  return (
+    <dl className="mt-1" data-testid="plot-roads">
+      <Row label="Roads at the plot" value={roadsText(r)}
+        note={`From the plot's boundaries filed with MahaRERA${r.scope === 'registration' && r.regno ? ` for registration ${r.regno}` : ''}.`} />
+    </dl>
+  )
+}
+
 /** "<name> location": the map around the position we checked against the pincode (without one, a map search by name and area,
  *  marked as not checked), the straight-line distance to the work hubs people commute to, then what is nearby. */
 function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: RegisterProject; shown: string; nearby: Near[]; sources: { name: string; url: string }[]; esriPast?: EsriPast | null }) {
@@ -547,6 +562,7 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
           : 'A map search by name.'}{' '}
         <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">Open the map<span className="sr-only"> (opens in a new tab)</span></a>
       </p>
+      <PlotRoadsRow p={p} />
       {/* a page with no timeline from space still gets the sharp past pictures at its checked pin (areastats.esripast) */}
       {m && esriPast && <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} />}
       {(commute.length > 0 || nearby.length > 0) && (
@@ -931,9 +947,131 @@ function Possession({ p, shown }: { p: RegisterProject; shown: string }) {
           : change.kind === 'same' ? <>Completion date filed with MahaRERA. Not moved since registration.</>
           : <>Completion date filed with MahaRERA.</>}
       </p>
+      <ComplaintsLine p={p} />
       {completionPassedOf(p) && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The filed completion date has passed. Ask for the occupancy certificate (OC) before you book.</p>}
       {/* said where the filed date moved or passed, where it matters; on every page it was the same line 700 times */}
       {(change.kind === 'moved' || completionPassedOf(p)) && <p className="mt-2 text-xs text-slate-500">Ask for the possession date in writing in your agreement for sale.</p>}
+    </div>
+  )
+}
+
+/** Buyers' complaints on MahaRERA (counts, never names), only while the switch is on (COMPLAINTS_SHOWN, off for now). */
+function ComplaintsLine({ p }: { p: RegisterProject }) {
+  const c = complaintsOf(p)
+  if (!c || !c.count) return null
+  const registered = mainRegistration(p).details?.registered_on
+  const parts = [`${n(c.decided)} decided`, `${n(c.heard)} being heard`, ...(c.other ? [`${n(c.other)} other`] : [])].join(', ')
+  return (
+    <p className="mt-2 text-slate-800" data-testid="complaints">
+      Complaints on MahaRERA: {n(c.count)} by buyers{registered ? ` since ${longDay(registered)}` : ''}
+      {c.booked != null ? `, against ${n(c.booked)} homes booked` : ''}: {parts}.
+      {c.scope === 'registration' ? ` For registration ${p.regno}.` : ''}
+    </p>
+  )
+}
+
+const STAR = '10,1.5 12.5,7.2 18.6,7.7 14,11.8 15.4,17.8 10,14.6 4.6,17.8 6,11.8 1.4,7.7 7.5,7.2'
+
+/** Five small stars, `filled` of them in the brand's navy. Hidden from screen readers: the figure and the sentence beside it say
+ *  what they show. */
+function Meter({ filled }: { filled: number }) {
+  return (
+    <svg aria-hidden="true" focusable="false" width="90" height="18" viewBox="0 0 100 20" className="shrink-0" data-filled={filled}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <polygon key={i} points={STAR} transform={`translate(${i * 20} 0)`} fill={i < filled ? '#0f2340' : '#cbd5e1'} />
+      ))}
+    </svg>
+  )
+}
+
+function CompareRow({ r, place }: { r: CompareStar; place: string }) {
+  const pill = starPill(r)
+  const said = starSentence(r, place)
+  return (
+    <div className="min-w-0 border-b border-slate-200 py-3" data-testid="compare-row" data-key={r.key}>
+      <dt className="text-sm text-slate-600">{r.label}</dt>
+      <dd className="mt-0.5 grid grid-cols-[1fr_auto] items-baseline gap-x-3">
+        <span className="text-lg font-semibold text-slate-900">{r.value_text}</span>
+        {r.stars != null ? <Meter filled={r.stars} />
+          : pill ? <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-300">{pill}</span>
+          : <span />}
+      </dd>
+      {said && <dd className="mt-0.5 text-sm text-slate-700">{said}</dd>}
+      {r.area_median_text && <dd className="mt-0.5 text-xs text-slate-500">{r.area_median_text}</dd>}
+    </div>
+  )
+}
+
+/** "How it compares": the project beside the other projects in its place, one MahaRERA measure a row, by one rule written once on
+ *  /about (lib/site/compareRules). The stars are a picture of the sentence beside them; the page never calls them a rating, and
+ *  there is no overall mark and no structured-data rating (self-serving reviews). */
+function CompareStarsBlock({ p }: { p: RegisterProject }) {
+  const c = compareStarsOf(p)
+  if (!c) return null
+  // a row with no figure to show (no sheet, not every registration read) is left out
+  const rows = c.rows.filter((r) => r.value_text)
+  return (
+    <div role="group" aria-labelledby="how-it-compares" data-testid="compare-stars"
+      className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 [&_h3]:scroll-mt-32">
+      <SectionHead id="how-it-compares" title={`How it compares with other ${c.place} projects`} kind="checked" tag="Worked out by Avasetu" level={3} />
+      {c.scope === 'registration' && c.regno && <p className="mt-1 text-sm text-slate-600">For registration {c.regno}.</p>}
+      <dl className="mt-2">
+        {rows.map((r) => <CompareRow key={r.key} r={r} place={c.place} />)}
+      </dl>
+      <p className="mt-2 text-xs text-slate-500">
+        Compared on {longDay(c.read_on)} among {c.place} projects in our MahaRERA register.{' '}
+        <a href={COMPARE_PATH} className={LINK}>How we compare</a>
+      </p>
+    </div>
+  )
+}
+
+const AUTHORITIES: [RegExp, string][] = [[/pune metropolitan region development/i, 'PMRDA'], [/pimpri[\s-]*chinchwad/i, 'PCMC'],
+  [/pune municipal corporation/i, 'PMC']]
+
+/** "PMRDA" for "Pune Metropolitan Region Development Authority", with the long name as the note; else the name as filed. */
+function authorityName(a: string): { short: string; long: string | null } {
+  const hit = AUTHORITIES.find(([re]) => re.test(a))
+  return hit ? { short: hit[1], long: a } : { short: a, long: null }
+}
+
+/** "Land and open space": the land sheet the builder filed on MahaRERA. For a project in several registrations it is the whole
+ *  project's only when every registration has a sheet; else it names the one registration it is for. */
+function LandOpenSpace({ p }: { p: RegisterProject }) {
+  const l = landOf(p)
+  if (!l) return null
+  const sqft = (sqm: number) => n(Math.round(sqm * 10.7639))
+  const several = !!projectScope(p) || l.registrations > 1
+  const auth = l.authority ? authorityName(l.authority) : null
+  const a = l.area
+  return (
+    <div role="group" aria-labelledby="land-title" data-testid="land-open-space">
+      <SectionHead id="land-title" title="Land and open space" kind="rera" tag={`From MahaRERA, read ${longDay(l.read_on)}`} level={3} />
+      {several && (
+        <p className="mt-2 text-slate-800" data-testid="land-scope">
+          {l.scope === 'project' ? 'For the whole project, as the builder filed it on MahaRERA.'
+            : `For registration ${l.regno ?? p.regno}, one of the project's ${l.registrations}.`}
+        </p>
+      )}
+      <dl className="mt-1 grid gap-x-6 sm:grid-cols-2">
+        <Row label="Land" value={`${n(l.land_sqm)} m² (${n(l.land_acres)} acres)`}
+          note={l.layout_sqm && l.layout_sqm > l.land_sqm ? `Part of an approved layout of ${n(l.layout_sqm)} m².` : undefined} />
+        {l.open_space_sqm != null && <Row label="Open space for residents" value={`${n(l.open_space_sqm)} m²`}
+          note={[l.open_space_pct != null ? `${n(l.open_space_pct)}% of the land` : null,
+            l.open_space_per_home_sqm != null ? `${n(l.open_space_per_home_sqm)} m² (${n(l.open_space_per_home_sqft) ?? sqft(l.open_space_per_home_sqm)} sq ft) a home` : null]
+            .filter(Boolean).join('; ').replace(/.$/, '$&.') || undefined} />}
+        {l.homes_per_acre != null && <Row label="Homes per acre" value={n(l.homes_per_acre)}
+          note={l.homes ? `${n(l.homes)} homes on ${n(l.land_acres)} acres.` : undefined} />}
+        {l.built_up_sqm != null && <Row label="Built-up area" value={`${n(l.built_up_sqm)} m²`}
+          note={l.built_over_land != null ? `${n(l.built_over_land)} times the land.` : undefined} />}
+        {auth && <Row label="Planning authority" value={auth.short} note={auth.long ?? undefined} />}
+      </dl>
+      {a && (a.open_space_per_home_sqm != null || a.homes_per_acre != null) && (
+        <p className="mt-2 text-xs text-slate-500" data-testid="land-area-median">
+          The middle {a.place} project with a land sheet: {[a.open_space_per_home_sqm != null ? `${n(a.open_space_per_home_sqm)} m² a home` : null,
+            a.homes_per_acre != null ? `${n(a.homes_per_acre)} homes an acre` : null].filter(Boolean).join(', ')} ({n(a.projects)} projects).
+        </p>
+      )}
     </div>
   )
 }
@@ -957,16 +1095,24 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
   // the "Units" row is there only for the split, or when bookings are not; the whole project's homes go beside whichever shows
   const unitsRow = !!(d?.units_total && (d.units_other || !main.units_total))
   const merged = new Set<string>([...(d?.towers && webTowers ? ['towers'] : []), ...(units && webHomes ? ['homes_total'] : [])])
+  // MahaRERA's land sheet says the land and the open space: the sites' figures for them are not said beside it (the backend
+  // drops them too)
+  const land = landOf(p)
+  if (land) merged.add('land_acres')
+  if (land?.open_space_sqm != null || land?.open_space_pct != null) merged.add('open_space_pct')
   const rest = web.filter((f) => !merged.has(f.key))
+  const stars = compareStarsOf(p)
   const projectType = facts?.maharera?.project_type
   const registeredOn = d?.registered_on ?? facts?.maharera?.registered_on
   return (
     <section aria-labelledby="facts-title" data-testid="record">
       <SectionHead id="facts-title" title="MahaRERA record" kind="rera" tag={p.details_read_at ? `From MahaRERA, read ${longDay(p.details_read_at)}` : 'From MahaRERA'} />
       <div className="mt-3 space-y-8">
+        {/* "How it compares" leads the record when a row has stars, in place of the area comparison it covers */}
+        {stars && <CompareStarsBlock p={p} />}
         <Possession p={p} shown={shown} />
         <ProjectHistory p={p} shown={shown} />
-        <AreaCompare p={p} shown={shown} />
+        {!stars && <AreaCompare p={p} shown={shown} />}
         <div role="group" aria-labelledby="record-title">
           <h3 id="record-title" className="text-lg font-semibold text-slate-900">The record</h3>
           <dl className="mt-1 grid gap-x-6 sm:grid-cols-2">
@@ -992,6 +1138,7 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
             <p className="mt-2"><a href={p.maharera_url} target="_blank" rel="noopener noreferrer" className={LINK}>Open the MahaRERA record<span className="sr-only"> (opens in a new tab)</span></a></p>
           )}
         </div>
+        <LandOpenSpace p={p} />
         <Cautions p={p} />
         <TowerByTower p={p} />
         {rest.length > 0 && (
@@ -1115,7 +1262,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // the hero names the BHK types, so the highlights' "homes" bullet would say them again
   const heroBhks = !!(price ?? askedPrices(p))?.bhks
   const sections = (p.sections ?? []).filter((x) => x.heading && x.text)
-  const points = (p.points ?? []).filter((x) => x.label && x.text)
+  // the model's points and the land sheet's (lib/site/register pointsOf)
+  const points = pointsOf(p)
+  // "How it compares" shows (a row with stars): the nav and the land point link to it
+  const compares = !!compareStarsOf(p)
   const enquiryTopic = `${p.name} (MahaRERA ${p.regno})`
   // a finished project on Avasetu's own page takes no enquiries (owner 2026-11-01: "for completed projects ... no enquiry"): no
   // form, ask box or phone bar, and the projects still being built nearby come straight after the answer; an agent's listing of
@@ -1193,6 +1343,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
     ...(points.length || answer ? [{ id: 'project-insights', label: 'Insights' }] : []),
     ...(!closed ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
     { id: 'project-location', label: 'Location' },
+    ...(compares ? [{ id: 'how-it-compares', label: 'How it compares' }] : []),
     { id: 'project-record', label: 'RERA & checks' },
     ...(others ? [{ id: 'project-compare', label: 'Compare' }] : []),
     { id: 'project-faq', label: 'FAQs' },
@@ -1245,7 +1396,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* the one answer, written by code from the facts below: what AI search quotes (the model's old summary is not shown) */}
       <div id="project-insights" className="scroll-mt-32">
       {points.length > 0 ? (
-        <div className="mt-6"><ProjectPoints p={p} updated={updated} booked={homesOf(p).dated} /></div>
+        <div className="mt-6"><ProjectPoints p={p} updated={updated} booked={homesOf(p).dated} compareLink={compares} /></div>
       ) : answer && (
         <div className="mt-6 max-w-4xl">
           <p className="text-lg font-medium leading-relaxed text-slate-900" data-testid="project-answer">{answer}</p>

@@ -1,4 +1,6 @@
 """The gentle register refresh behind the area stats: the pincode sweep, relabelling, and details from MahaRERA's project API."""
+import copy
+import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -346,3 +348,124 @@ async def test_a_passed_possession_date_is_read_again_first_and_weekly():
 
     await refresh.details(store, fetch, NOW, limit=5)
     assert asked_ids == [12, 11]
+
+
+async def test_details_keep_maharera_s_newest_certificate_date_for_the_land_sheets():
+    store = await seeded(("PR1", "wagholi", 11, {}))
+
+    async def fetch(mid):
+        body = general("PR1")
+        body["responseObject"]["latestCertificateGenerationDate"] = "2026-11-13 17:45:51"
+        return body
+
+    await refresh.details(store, fetch, NOW, limit=5)
+    assert (await store.project("PR1"))["maharera_certificate_at"] == "2026-11-13"
+
+
+# ---- MahaRERA's extensions and complaints (open answers; complaints kept, not shown) ---------------------------------------
+LAND_FIX = Path(__file__).parent / "fixtures"
+EXT = json.loads((LAND_FIX / "maharera_extensions_ivara.json").read_text(encoding="utf-8"))
+COMPLAINTS = json.loads((LAND_FIX / "maharera_complaints_ivara.json").read_text(encoding="utf-8"))
+
+
+def extensions_for(regno, mid):
+    body = copy.deepcopy(EXT)
+    body["responseObject"][0].update(projectRegistartionNo=regno, projectId=mid)
+    return body
+
+
+async def _read_extras(store, now, ext=None, complaints=None, asked=None, **kw):
+    async def fetch(mid):
+        return general(f"PR{mid - 10}")
+
+    async def fetch_ext(mid):
+        (asked if asked is not None else []).append(("ext", mid))
+        return ext(mid) if ext else extensions_for(f"PR{mid - 10}", mid)
+
+    async def fetch_complaints(mid):
+        (asked if asked is not None else []).append(("complaints", mid))
+        return complaints(mid) if complaints else COMPLAINTS
+
+    return await refresh.details(store, fetch, now, fetch_extensions=fetch_ext, fetch_complaints=fetch_complaints, **kw)
+
+
+async def test_extensions_and_complaints_are_kept_without_a_name():
+    store = await seeded(("PR1", "wagholi", 11, {}))
+    await _read_extras(store, NOW)
+    doc = await store.project("PR1")
+    assert doc["maharera_extensions"] == [{"from": "2032-08-16", "to": "2032-12-16", "on": None, "kind": "blanket", "reason": None}]
+    c = doc["maharera_complaints"]
+    assert (c["count"], c["decided"], c["heard"], c["other"]) == (3, 1, 2, 0) and len(c["items"]) == 3
+    assert doc["extensions_read_at"] == doc["complaints_read_at"] == NOW
+    assert "Buyer" not in repr(doc) and "Manjari" not in repr(doc)
+
+
+async def test_a_failed_extras_read_keeps_the_record_and_the_details_read():
+    kept = [{"from": "2030-01-01", "to": "2030-05-01", "on": None, "kind": "builder", "reason": None}]
+    store = await seeded(("PR1", "wagholi", 11, {"maharera_extensions": kept, "extensions_read_at": NOW - timedelta(days=60)}))
+
+    out = await _read_extras(store, NOW, ext=lambda mid: None, complaints=lambda mid: {"status": "0"})
+    doc = await store.project("PR1")
+    assert out["extras_failed"] == 2 and out["read"] == 1 and doc["details_ok"] is True
+    assert doc["maharera_extensions"] == kept and doc["extensions_read_at"] == NOW - timedelta(days=60)
+    assert "maharera_complaints" not in doc and "complaints_read_at" not in doc
+
+
+async def test_extras_are_read_for_at_most_a_steps_share_of_records(monkeypatch):
+    monkeypatch.setattr(refresh, "EXTRAS_PER_STEP", 2)
+    store = await seeded(*[(f"PR{i}", "wagholi", 10 + i, {}) for i in range(1, 5)])
+    asked = []
+    out = await _read_extras(store, NOW, asked=asked, limit=10)
+    assert out["read"] == 4 and len({mid for _, mid in asked}) == 2
+
+
+async def test_a_new_complaint_does_not_move_the_pages_date_while_complaints_are_hidden():
+    store = await seeded(("PR1", "wagholi", 11, {}))
+    await _read_extras(store, NOW)
+    first = await store.project("PR1")
+    later = NOW + timedelta(days=31)
+    more = copy.deepcopy(COMPLAINTS)
+    more["responseObject"].append({**more["responseObject"][0], "complaintRegistrationNo": "CC12699999",
+                                   "complaintRegistrationDate": "2026-11-01 10:00:00"})
+    await _read_extras(store, later, complaints=lambda mid: more)
+    doc = await store.project("PR1")
+    assert doc["maharera_complaints"]["count"] == 4 and doc["complaints_read_at"] == later
+    assert pages.page_updated(doc) == pages.page_updated(first)
+
+
+async def test_an_extension_already_seen_in_our_reads_does_not_move_the_pages_date():
+    seen = [{"from": "2032-08-16", "to": "2032-12-16", "seen_at": NOW - timedelta(days=60)}]
+    before = NOW - timedelta(days=40)
+    facts = {"details_checked_at": before, "details_ok": True, "details_changed_at": before, "project_type":
+             "Residential / Group Housing", "registered_on": "2026-09-01", "completion_at_registration": "2029-06-30",
+             "completion_now": "2029-12-31", "units_total": 120, "units_booked": 70, "completion_history": seen}
+    store = await seeded(("PR1", "wagholi", 11, facts))
+    await _read_extras(store, NOW)
+    doc = await store.project("PR1")
+    assert doc["maharera_extensions"] and doc["details_changed_at"] == before
+    fresh = await seeded(("PR1", "wagholi", 11, {**facts, "completion_history": []}))
+    await _read_extras(fresh, NOW)
+    assert (await fresh.project("PR1"))["details_changed_at"] == NOW   # MahaRERA's move we never saw: the history is new
+
+
+async def test_a_new_certificate_reads_the_extensions_again():
+    read = {"extensions_read_at": NOW - timedelta(days=40), "maharera_extensions": [], "complaints_read_at": NOW,
+            "maharera_certificate_at": "2026-09-01", "details_checked_at": NOW - timedelta(days=40), "details_ok": True,
+            "completion_now": "2029-12-31"}
+    store = await seeded(("PR1", "wagholi", 11, read))
+    asked = []
+    await _read_extras(store, NOW, asked=asked)
+    assert asked == []                                  # nothing new on MahaRERA's record: not read again
+
+    async def fetch(mid):
+        body = general("PR1")
+        body["responseObject"]["latestCertificateGenerationDate"] = "2026-11-13"
+        return body
+
+    async def fetch_ext(mid):
+        asked.append(mid)
+        return extensions_for("PR1", mid)
+
+    await store.set_project("PR1", details_checked_at=NOW - timedelta(days=40))
+    await refresh.details(store, fetch, NOW, fetch_extensions=fetch_ext)
+    assert asked == [11] and (await store.project("PR1"))["maharera_extensions"]

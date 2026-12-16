@@ -37,7 +37,8 @@ async def echo(request: Request):
 
 inner = Starlette(routes=[Route(p, echo, methods=["GET", "POST"]) for p in (
     "/api/v1/admin/overview", "/api/v1/newsroom/trackers", "/api/v1/newsroom/trackers/{slug}/status",
-    "/api/v1/admin/controls", "/api/v1/lead-board", "/api/v1/newsroom/items/{id}/approve")])
+    "/api/v1/admin/controls", "/api/v1/lead-board", "/api/v1/newsroom/items/{id}/approve",
+    "/api/v1/newsroom/insights/maharera-sheets", "/api/v1/newsroom/insights/maharera-sheets/{regno}")])
 
 
 def client(db, **kw):
@@ -195,3 +196,16 @@ async def test_a_disk_cleanup_keeps_the_restart_limits_and_cleans_nothing_but_th
         await alog.record_op(db, "pc", {"op": "cleanup", "phase": "check", "service": "disk"}, NOW + timedelta(minutes=20))
     with pytest.raises(alog.OpRefused):
         await alog.record_op(db, "pc", {"op": "cleanup", "phase": "check", "service": "mongo"}, NOW + timedelta(hours=3))
+
+
+@pytest.mark.asyncio
+async def test_a_read_key_sees_the_maharera_worklist_but_only_an_act_key_saves_a_page():
+    db = FakeDb()
+    async with client(db) as c:
+        listed = await c.get("/api/v1/newsroom/insights/maharera-sheets", headers={"X-Assistant-Key": MOBILE})
+        refused = await c.post("/api/v1/newsroom/insights/maharera-sheets", headers={"X-Assistant-Key": MOBILE}, json={})
+        preview = await c.get("/api/v1/newsroom/insights/maharera-sheets/PR1260002502426", headers={"X-Assistant-Key": MOBILE})
+        saved = await c.post("/api/v1/newsroom/insights/maharera-sheets", headers={"X-Assistant-Key": PC},
+                             json={"regno": "PR1260002502426", "text": "page"})
+    assert (listed.status_code, refused.status_code, preview.status_code, saved.status_code) == (200, 403, 200, 200)
+    assert [r["action"] for r in db.get_collection(alog.ACTIONS).docs][-1] == "maharera_sheet_save"

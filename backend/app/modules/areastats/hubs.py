@@ -211,7 +211,8 @@ def date_moves(mine: List[dict]) -> List[dict]:
     (pages.completion_moves), newest first; MahaRERA's 2026 blanket extension is left out, it is not the builder's
     (docs/plan/seo-system.md 8b, H3). MahaRERA shows only each project's latest date."""
     out = [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "seen_on": m["seen_on"], "from": m["from"], "to": m["to"]}
-           for d in mine if d.get("page_slug") for m in completion_moves(d) if not m["blanket"] and m["to"] > m["from"]]
+           for d in mine if d.get("page_slug") for m in completion_moves(d)
+           if not m["blanket"] and m["to"] > m["from"] and m.get("source") != "maharera"]
     out.sort(key=lambda r: (r["seen_on"] or "", r["slug"]), reverse=True)
     return out[:DATE_MOVES_SHOWN]
 

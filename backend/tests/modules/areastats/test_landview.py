@@ -1,0 +1,82 @@
+"""MahaRERA land sheets as a page shows them: the whole project's figures only when every registration was read, the roads at
+the plot and the area's middle project (app/modules/areastats/landview.py)."""
+import asyncio
+from datetime import datetime, timezone
+from pathlib import Path
+
+from app.modules.areastats import landsheet, landview
+from tests.modules.fakes import FakeDb
+
+NOW = datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc)
+IVARA_TEXT = (Path(__file__).parent / "fixtures" / "maharera_page_ivara.txt").read_text(encoding="utf-8")
+REGNO = "PR1260002502426"
+IVARA = {**landsheet.parse(IVARA_TEXT, REGNO, 2792), "captured_at": NOW, "url": "https://maharerait.maharashtra.gov.in/public/project/view/61337"}
+
+
+def reg(regno, homes=100):
+    return {"_id": regno, "regno": regno, "units_total": homes, "source_url": f"https://maharera.example/{regno}"}
+
+
+def sheet(land=10000.0, open_space=1000.0, layout=None, homes=100, roads=(), built=30000.0):
+    return {"land_sqm": land, "open_space_sqm": open_space, "layout_sqm": layout, "sanctioned_sqm": built, "authority": "PMC",
+            "roads": [{"side": s, "width_m": w} for s, w in roads], "buildings": {"towers": 2, "homes": homes, "floors_max": 20},
+            "captured_at": NOW}
+
+
+def test_ivara_has_1_9_m2_of_open_space_a_home_and_217_homes_an_acre():
+    land = landview.project_land([reg(REGNO, 2792)], {REGNO: IVARA}, REGNO)
+    assert (land["scope"], land["regno"], land["registrations"], land["with_sheet"]) == ("registration", REGNO, 1, 1)
+    assert land["open_space_per_home_sqm"] == 1.9 and land["open_space_per_home_sqft"] == 21 and land["homes_per_acre"] == 217
+    assert land["land_acres"] == 12.88 and land["open_space_pct"] == 10.2 and land["built_over_land"] == 6.19
+    assert (land["homes"], land["towers"], land["floors_max"], land["read_on"]) == (2792, 11, 38, "2026-12-16")
+    assert landview.whole(land)   # one registration: its figures are the page's
+
+
+def test_the_whole_projects_land_only_when_every_registration_was_read():
+    regs = [reg("A"), reg("B")]
+    land = landview.project_land(regs, {"A": sheet(), "B": sheet(land=20000.0, open_space=2000.0)}, "A")
+    assert land["scope"] == "project" and land["regno"] is None and land["land_sqm"] == 30000.0
+    assert land["open_space_sqm"] == 3000.0 and land["homes"] == 200 and land["towers"] == 4
+
+
+def test_one_registration_of_three_read_is_said_for_that_registration():
+    land = landview.project_land([reg("A"), reg("B"), reg("C")], {"B": sheet()}, "A")
+    assert (land["scope"], land["regno"], land["registrations"], land["with_sheet"]) == ("registration", "B", 3, 1)
+    assert not landview.whole(land)
+
+
+def test_phases_of_one_layout_count_its_open_space_once():
+    one_layout = {"A": sheet(land=10000.0, open_space=5000.0, layout=50000.0), "B": sheet(land=15000.0, open_space=5000.0, layout=50000.0)}
+    land = landview.project_land([reg("A"), reg("B")], one_layout, "A")
+    assert land["open_space_sqm"] == 5000.0 and land["layout_sqm"] == 50000.0 and land["land_sqm"] == 25000.0
+
+
+def test_no_sheet_no_land():
+    assert landview.project_land([reg("A")], {}, "A") is None and landview.roads([reg("A")], {}, "A") is None
+
+
+def test_roads_keep_the_widest_on_each_side_widest_first():
+    sheets = {"A": sheet(roads=[("West", 6.0), ("East", 12.0)]), "B": sheet(roads=[("East", 15.0), ("North", 9.0)])}
+    got = landview.roads([reg("A"), reg("B")], sheets, "A")
+    assert got["scope"] == "project" and got["rows"] == [{"side": "East", "width_m": 15.0}, {"side": "North", "width_m": 9.0},
+                                                         {"side": "West", "width_m": 6.0}]
+    assert landview.roads([reg(REGNO)], {REGNO: IVARA}, REGNO)["rows"] == [{"side": "East", "width_m": 15.0},
+                                                                          {"side": "West", "width_m": 6.0}]
+
+
+def test_the_areas_middle_project_needs_eight_with_the_figure():
+    seven = [{"open_space_per_home_sqm": x, "homes_per_acre": 100 + x} for x in range(1, 8)]
+    assert landview.area_land(seven) is None
+    eight = seven + [{"open_space_per_home_sqm": 8.0, "homes_per_acre": None}]
+    assert landview.area_land(eight) == {"projects": 8, "open_space_per_home_sqm": 4.5, "homes_per_acre": None}
+
+
+def test_sheets_are_read_once_a_minute_not_once_a_page():
+    db = FakeDb()
+    asyncio.run(db.get_collection(landview.SHEETS).insert_one({"_id": "A", **sheet()}))
+    first = asyncio.run(landview.all_sheets(db))
+    asyncio.run(db.get_collection(landview.SHEETS).insert_one({"_id": "B", **sheet()}))
+    assert set(asyncio.run(landview.all_sheets(db))) == set(first) == {"A"}   # kept for the minute
+    seen = landview.version()
+    landview.forget()                                                           # a sheet was saved
+    assert set(asyncio.run(landview.all_sheets(db))) == {"A", "B"} and landview.version() > seen

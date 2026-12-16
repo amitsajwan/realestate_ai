@@ -53,6 +53,9 @@ PAUSE = 2.0  # seconds between MahaRERA requests; tests set it to 0
 SKIP_AFTER_MISSES = 3  # a sweep page still empty after this many steps is skipped until the next round
 MARK = "area_sweep"  # newsroom_status document: where the sweep is
 BOOKED_HISTORY = readings.BOOKED_HISTORY  # kept here for older callers; the rule lives in areastats.readings
+EXTRAS_PER_STEP = 15             # records a step also reads MahaRERA's extensions and complaints for (two more requests each)
+COMPLAINTS_MAX_AGE_DAYS = 30
+COMPLAINTS_KEPT = 50            # the newest complaints kept with their number, date and status; the counts cover all
 DETAIL_FIELDS = ("project_type", "registered_on", "completion_at_registration", "completion_now", "units_total", "units_booked")
 
 
@@ -188,11 +191,75 @@ async def behind(store: Store, now: datetime, docs: Optional[List[dict]] = None)
     return sum(1 for d in docs if _wanted(d) and _due(d, now)) > DETAILS_PER_STEP
 
 
+def complaint_kind(status: Optional[str]) -> str:
+    """'decided' (an order was passed), 'heard' (before a bench, a hearing's record approved) or 'other' (filed, withdrawn,
+    anything else), from MahaRERA's complaint status."""
+    s = str(status or "").lower()
+    if "order" in s:
+        return "decided"
+    if any(w in s for w in ("bench", "roznama", "hearing", "heard", "adjourn")):
+        return "heard"
+    return "other"
+
+
+def complaints_summary(items: List[dict]) -> dict:
+    """{count, decided, heard, other, items}: what is kept of MahaRERA's complaints on the record (numbers, dates and statuses
+    only, never names; shown nowhere while definitions.COMPLAINTS_SHOWN is off)."""
+    kinds = [complaint_kind(x.get("status")) for x in items]
+    return {"count": len(items), **{k: kinds.count(k) for k in ("decided", "heard", "other")},
+            "items": items[:COMPLAINTS_KEPT]}
+
+
+def _extensions_due(d: dict, fields: dict) -> bool:
+    """Never read, or MahaRERA's record changed in a way an extension shows: a newer certificate or a new filed date."""
+    if not isinstance(d.get("extensions_read_at"), datetime):
+        return True
+    cert = fields.get("maharera_certificate_at")
+    return (bool(cert) and cert != d.get("maharera_certificate_at")) or fields.get("completion_now") != d.get("completion_now")
+
+
+def _complaints_due(d: dict, now: datetime) -> bool:
+    at = d.get("complaints_read_at")
+    return not isinstance(at, datetime) or now - _aware(at) >= timedelta(days=COMPLAINTS_MAX_AGE_DAYS)
+
+
+async def _extras(d: dict, mid: int, regno: str, fields: dict, now: datetime, fetch_extensions: Optional[project_api.Fetch],
+                  fetch_complaints: Optional[project_api.Fetch], out: dict) -> dict:
+    """MahaRERA's extensions and complaints for one record, when due: the fields to set. A failed read keeps the old fields and
+    their read dates (counted in out["extras_failed"]); it never marks the details read as failed."""
+    got: dict = {}
+    for name, fetch, due, parse in (
+            ("extensions", fetch_extensions, _extensions_due(d, fields),
+             lambda body: project_api.parse_extensions(body, regno, mid)),
+            ("complaints", fetch_complaints, _complaints_due(d, now), lambda body: project_api.parse_complaints(body, mid))):
+        if fetch is None or not due:
+            continue
+        await asyncio.sleep(PAUSE)
+        try:
+            rows = parse(await fetch(mid))
+        except Exception as e:
+            log.warning("areastats: MahaRERA %s %s (%s): %s", name, mid, regno, e)
+            rows = None
+        if rows is None:
+            out["extras_failed"] = out.get("extras_failed", 0) + 1
+            trace.event(log, "register", regno, name, trace.FALLBACK, reason="no_answer")
+            continue
+        if name == "extensions":
+            got.update(maharera_extensions=rows, extensions_read_at=now)
+        else:
+            got.update(maharera_complaints=complaints_summary(rows), complaints_read_at=now)
+    return got
+
+
 async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: int = DETAILS_PER_STEP,
-                  docs: Optional[List[dict]] = None, fetch_status: Optional[project_api.Fetch] = None) -> dict:
+                  docs: Optional[List[dict]] = None, fetch_status: Optional[project_api.Fetch] = None,
+                  fetch_extensions: Optional[project_api.Fetch] = None,
+                  fetch_complaints: Optional[project_api.Fetch] = None) -> dict:
     """Fill completion dates and homes from MahaRERA's project API for the records that need it most (never read first, newest
     first). When `fetch_status` is given, each read also keeps MahaRERA's current status (Active / deregistered / in abeyance),
-    the buyer's red flag the page shows when it is not Active."""
+    the buyer's red flag the page shows when it is not Active. With `fetch_extensions` / `fetch_complaints`, up to
+    EXTRAS_PER_STEP records being built (not is_old) also get MahaRERA's date extensions (the possession history before we read
+    the record) and complaints (kept, not shown: definitions.COMPLAINTS_SHOWN)."""
     docs = docs if docs is not None else await store.all_projects()
     due = [d for d in docs if _wanted(d) and _due(d, now)]
     # our areas and watched projects first, then the rest of Pune; within each, a passed possession date first (_late), then
@@ -201,6 +268,7 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
                             isinstance(d.get("details_checked_at"), datetime), -project_pages.recency(d),
                             _aware(d["details_checked_at"]) if isinstance(d.get("details_checked_at"), datetime) else now))
     out = {"read": 0, "failed": 0}
+    extras = 0
     for i, d in enumerate(due[:max(0, limit)]):
         if i:
             await asyncio.sleep(PAUSE)
@@ -217,6 +285,8 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
                 try:
                     got = project_api.parse_general(body, regno, mid)
                     fields = {k: got[k] for k in DETAIL_FIELDS} if got else None
+                    if fields is not None and got.get("certificate_at"):
+                        fields["maharera_certificate_at"] = got["certificate_at"]   # landsheet's worklist reads it
                     if fields is None:
                         details_error = "no_answer"
                 except project_api.MahaReraError as e:
@@ -245,8 +315,14 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
                                  "maharera_abeyance": st["abeyance"], "maharera_status_at": now}
                 if st["deregistered"] or st["abeyance"]:
                     out["flagged"] = out.get("flagged", 0) + 1
+        extra: dict = {}
+        if (fetch_extensions or fetch_complaints) and extras < EXTRAS_PER_STEP and not project_pages.is_old(d, now.date()) \
+                and (_extensions_due(d, fields) or _complaints_due(d, now)):
+            extras += 1
+            extra = await _extras(d, mid, regno, fields, now, fetch_extensions, fetch_complaints, out)
+        changed = {**readings.details_changed(d, fields, now), **readings.extras_changed(d, extra, now)}
         await store.set_project(d["_id"], **fields, details_checked_at=now, details_ok=True, details_error=None,
-                                **_booked(d, fields, now), **readings.details_changed(d, fields, now), **status_fields)
+                                **_booked(d, fields, now), **changed, **status_fields, **extra)
     return out
 
 
@@ -254,7 +330,8 @@ _booked = readings.booked  # moved to areastats.readings, which enrich shares
 
 
 async def step(store: Store, get, fetch: project_api.Fetch, now: datetime, pages: Optional[int] = None,
-               limit: Optional[int] = None, fetch_status: Optional[project_api.Fetch] = None) -> dict:
+               limit: Optional[int] = None, fetch_status: Optional[project_api.Fetch] = None,
+               fetch_extensions: Optional[project_api.Fetch] = None, fetch_complaints: Optional[project_api.Fetch] = None) -> dict:
     """One round: sweep, relabel, the watch list, details, page slugs for new records. Batch sizes follow `behind` unless given. A failing part is logged
     and never stops the others."""
     catching_up = (pages is None or limit is None) and await behind(store, now)
@@ -262,7 +339,9 @@ async def step(store: Store, get, fetch: project_api.Fetch, now: datetime, pages
     limit = limit if limit is not None else (CATCHUP_DETAILS if catching_up else DETAILS_PER_STEP)
     out: dict = {"mode": "catch-up" if catching_up else "steady"}
     for name, part in (("sweep", lambda: sweep(store, get, now, pages)), ("relabel", lambda: relabel(store)),
-                       ("discover", lambda: discover.resolve(store, get, now)), ("watch", lambda: watchlist.sync(store, now)), ("details", lambda: details(store, fetch, now, limit, fetch_status=fetch_status)),
+                       ("discover", lambda: discover.resolve(store, get, now)), ("watch", lambda: watchlist.sync(store, now)), ("details", lambda: details(store, fetch, now, limit, fetch_status=fetch_status,
+                                                                                       fetch_extensions=fetch_extensions,
+                                                                                       fetch_complaints=fetch_complaints)),
                        ("pages", lambda: project_pages.assign_all(store)),
                        # after the groups: a page moves to its selling name's address, a few a day (one-project-one-page.md 1c)
                        ("addresses", lambda: project_pages.rename_addresses(store, now))):
@@ -281,7 +360,7 @@ def _outcome(part: str, got) -> str:
     """ok, or fallback when MahaRERA gave empty sweep pages or project reads failed (the next step tries them again)."""
     if part == "sweep" and isinstance(got, dict) and got.get("empty"):
         return trace.FALLBACK
-    if part == "details" and isinstance(got, dict) and got.get("failed"):
+    if part == "details" and isinstance(got, dict) and (got.get("failed") or got.get("extras_failed")):
         return trace.FALLBACK
     return trace.OK
 

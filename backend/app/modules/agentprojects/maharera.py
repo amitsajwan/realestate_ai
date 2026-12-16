@@ -20,7 +20,12 @@ BUILDINGS_API = ("https://maharerait.maharashtra.gov.in/api/maha-rera-public-vie
                  "projectregistartion/getBuildingWingUnitSummary")  # open, same {"projectId"} body (verified 2026-10-07)
 STATUS_API = ("https://maharerait.maharashtra.gov.in/api/maha-rera-public-view-project-registration-service/public/"
               "projectregistartion/getProjectCurrentStatus")  # open, same {"projectId"} body (verified 2026-11-27)
+EXTENSIONS_API = ("https://maharerait.maharashtra.gov.in/api/maha-rera-public-view-project-registration-service/public/"
+                  "projectregistartion/getProjectPreviousExtensionDetails")  # open, same {"projectId"} body (verified 2026-12-16)
+COMPLAINTS_API = ("https://maharerait.maharashtra.gov.in/api/maha-rera-complaint-management-service/complaint/"
+                  "getComplaintByProjectId")  # open, same {"projectId"} body (verified 2026-12-16)
 VIEW = "https://maharerait.maharashtra.gov.in/public/project/view/"
+REASON_MAX = 120
 TIMEOUT_S = 30.0
 TRIES = 3
 RETRY_DELAY = 3.0  # seconds, grows per try; tests set it to 0
@@ -78,6 +83,8 @@ def parse_general(body: dict, regno: str, maharera_id: int) -> dict:
         "completion_now": now,
         "units_total": _int(r.get("totalNumberOfUnits")),
         "units_booked": _int(r.get("totalNumberOfSoldUnits")),
+        # MahaRERA's newest certificate (a correction or an extension): a later one than a land sheet's sends it back to be read
+        "certificate_at": _date(r.get("latestCertificateGenerationDate")) or _date(r.get("registrationCertificateGenerationDate")),
         "url": view_url(maharera_id),
     }
 
@@ -178,3 +185,66 @@ def parse_status(body: dict, maharera_id: int) -> Optional[dict]:
         return None
     return {"status": str(core.get("statusName") or "").strip() or None,
             "deregistered": bool(core.get("isDeregistered")), "abeyance": bool(core.get("isAbeyance"))}
+
+
+def make_fetch_extensions(transport: Optional[httpx.AsyncBaseTransport] = None) -> Fetch:
+    """The open extensions answer (no login, no captcha): every move of the filed completion date since registration."""
+    return _make(EXTENSIONS_API, "extensions", transport)
+
+
+def make_fetch_complaints(transport: Optional[httpx.AsyncBaseTransport] = None) -> Fetch:
+    """The open complaints answer (no login, no captcha): each complaint's number, date, type and status. It also carries the
+    complainants' names and contacts, which parse_complaints never reads."""
+    return _make(COMPLAINTS_API, "complaints", transport)
+
+
+def parse_extensions(body: dict, regno: str, maharera_id: int) -> Optional[List[dict]]:
+    """MahaRERA's extensions answer -> [{from, to, on, kind, reason}], oldest first: `kind` 'blanket' for MahaRERA's own 2026
+    order (filed as "order66", the application ending "/War"), else 'builder'; `on` the extension's date when the answer gives
+    one (it did not for Godrej Ivara, 2026-12-16). [] for a project never extended. None when the answer is missing, malformed,
+    or any row is another project's."""
+    if not isinstance(body, dict) or str(body.get("status")) != "1":
+        return None
+    rows = body.get("responseObject") or []
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            return None
+        got = str(r.get("projectRegistartionNo") or "").strip().upper()
+        if (got and got != regno.upper()) or (r.get("projectId") is not None and _int(r.get("projectId")) != int(maharera_id)):
+            return None
+        a = _date(r.get("projectOriginalCompletionDate")) or _date(r.get("originalProjectProposeCompletionDate"))
+        b = _date(r.get("projectProposeRevisedCompletionDate"))
+        if not a or not b:
+            continue
+        ref = f"{r.get('extensionCertificateDmsRefNo') or ''} {r.get('projectExtensionApplicationNo') or ''}".lower()
+        reason = _name(r.get("projectDelayReason"))
+        out.append({"from": a, "to": b,
+                    "on": _date(r.get("extensionApprovedDate")) or _date(r.get("extensionCertificateGenerationDate")),
+                    "kind": "blanket" if "order66" in ref.replace(" ", "") or ref.strip().endswith("/war") else "builder",
+                    "reason": reason[:REASON_MAX] if reason else None})
+    out.sort(key=lambda x: (x["from"], x["to"]))
+    return out
+
+
+def parse_complaints(body: dict, maharera_id: int) -> Optional[List[dict]]:
+    """MahaRERA's complaints answer -> [{no, on, status, kind}], newest first. Only these four fields are read: the answer also
+    names the complainant and the respondent, with their contacts, and none of that is ever kept. None when the answer is
+    missing or malformed, or a row names another project."""
+    if not isinstance(body, dict) or str(body.get("status")) != "1":
+        return None
+    rows = body.get("responseObject") or []
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            return None
+        if r.get("projectId") is not None and _int(r.get("projectId")) != int(maharera_id):
+            return None
+        out.append({"no": _name(r.get("complaintRegistrationNo")), "on": _date(r.get("complaintRegistrationDate")),
+                    "status": _name(r.get("complaintStatus")), "kind": _name(r.get("complaintTypeName"))})
+    out.sort(key=lambda x: x["on"] or "", reverse=True)
+    return out

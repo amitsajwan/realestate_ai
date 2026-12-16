@@ -129,6 +129,13 @@ promoters in capitals beside normal-case ones in the FAQ; and the finder's 105 b
 Rule 8: **a check reads what a visitor reads.** A finding in a review is looked for in the page's visible text, not in its raw
 HTML: the words of "105 projects for in wagholi" sit in different tags, and a search of the HTML dismissed it on the first review.
 
+## 4b. Land and comparison definitions (BUILT 2026-12-16, maharera-sheets.md section 7)
+
+`COMPARE_MIN` (8: other projects a comparison needs, used by "Beside other <place> projects" and every star row),
+`PACE_MIN_MONTHS` (6: selling pace counts at least this many months since registration) and `COMPLAINTS_SHOWN` (False) are in
+`app/core/definitions.py` and `shared/site/definitions.ts`. Land figures (open space a home, homes an acre) have one producer,
+`areastats.landview`; the page, its point, its FAQ, the density caution and the stars read it, never the web's land.
+
 ## 5. Not done, and why
 
 - **Titles were not changed.** The title hold runs to 2026-12-15 (`core/seo_hold.py`) and titles change through the doctor, one

@@ -1081,7 +1081,7 @@ def read_lines(doc: dict, sheet: List[dict]) -> List[dict]:
     if len(seen) >= 2 and seen[-1]["booked"] >= seen[0]["booked"]:
         gained = seen[-1]["booked"] - seen[0]["booked"]
         lines.append({"key": "read_pace", "text": f"{gained} more homes booked{part} between {pages._long(seen[0]['on'])} and {pages._long(seen[-1]['on'])}"})
-    moved = [m for m in pages.completion_moves(doc) if not m.get("blanket")]
+    moved = [m for m in pages.completion_moves(doc) if not m.get("blanket") and m.get("source") != "maharera"]
     if moved:
         lines.append({"key": "read_moves", "text": f"The builder has moved the filed completion date {len(moved)} time{'s' if len(moved) > 1 else ''} since we began reading it"})
     return lines

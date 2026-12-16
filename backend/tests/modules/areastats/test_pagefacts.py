@@ -235,8 +235,8 @@ def test_each_date_change_we_saw_is_listed_and_the_2026_order_is_named_as_mahare
         {"from": "2029-06-30", "to": "2029-10-31", "seen_at": NOW - timedelta(days=80)},      # MahaRERA's 4 months
         {"from": "2029-10-31", "to": "2029-10-31", "seen_at": NOW}]}                          # no change: not a move
     assert pages.completion_moves(doc) == [
-        {"seen_on": "2025-09-15", "from": "2028-12-31", "to": "2029-06-30", "blanket": False},
-        {"seen_on": "2026-08-01", "from": "2029-06-30", "to": "2029-10-31", "blanket": True}]
+        {"seen_on": "2025-09-15", "from": "2028-12-31", "to": "2029-06-30", "blanket": False, "source": "read", "on": None},
+        {"seen_on": "2026-08-01", "from": "2029-06-30", "to": "2029-10-31", "blanket": True, "source": "read", "on": None}]
 
 
 def test_a_four_month_move_is_the_builders_on_a_project_registered_after_the_order():

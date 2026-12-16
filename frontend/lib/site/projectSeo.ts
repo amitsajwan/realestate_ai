@@ -9,7 +9,7 @@
 import { BRAND_NAME } from '@/lib/brand'
 import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, readableName } from './format'
-import { areaName, askedPrices, displayName, homesOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, possessionStatus, soldOutOf, unitWord, wholeProject } from './register'
+import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, possessionStatus, soldOutOf, unitWord, wholeProject } from './register'
 import type { Faq, Offer, RegisterProject } from './register'
 import { projectParent, projectPath } from '@/lib/site/paths'
 
@@ -343,6 +343,25 @@ function offers(p: RegisterProject, name: string, offer: Offer | null | undefine
 
 /** The structured data for a register project page, in render order: ApartmentComplex (with its offers and builder),
  *  BreadcrumbList (the trail the page shows), FAQPage when there are questions, WebPage when the page has a dated change. */
+/** The land sheet's filed figures as schema.org PropertyValues: raw figures with their units, never a comparison or a mark (no
+ *  Rating or Review markup: Google treats a site's marks on what it sells as self-serving reviews). Only when they are the whole
+ *  project's (or the page is one registration), since the complex is the whole project. */
+export function landProperties(p: RegisterProject): Ld[] {
+  const l = landOf(p)
+  if (!l || (l.scope !== 'project' && wholeProject(p))) return []
+  const pv = (name: string, value: number | string | null | undefined, unit?: Ld): Ld | null =>
+    value == null || value === '' ? null : { '@type': 'PropertyValue', name, value, ...unit }
+  const m2 = { unitCode: 'MTK' }
+  return [
+    pv('Land area (MahaRERA)', l.land_sqm, m2),
+    pv('Recreational open space (MahaRERA)', l.open_space_sqm, m2),
+    pv('Recreational open space a home', l.open_space_per_home_sqm, m2),
+    pv('Homes an acre', l.homes_per_acre, { unitText: 'homes per acre' }),
+    pv('Sanctioned built-up area (MahaRERA)', l.built_up_sqm, m2),
+    pv('Planning authority', l.authority),
+  ].filter((x): x is Ld => !!x)
+}
+
 export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer = null, updated = null }: RegisterJsonLdInput): Ld[] {
   const url = `${siteUrl}${projectPath(p)}`
   const shown = displayName(p)
@@ -366,6 +385,7 @@ export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer
     sameAs: p.maharera_url || undefined,
     // one tower of a marketed project registered tower by tower: the whole project is the place this one is in
     containedInPlace: p.group ? { '@type': kind, name: p.group.name, url: siteUrl + p.group.path } : undefined,
+    additionalProperty: p.homes === false ? undefined : landProperties(p),
   })
   // the same levels as the visible breadcrumb and the address: the place page the project sits under (/pune/<place>)
   const placeCrumb = projectPlaceCrumb(p)

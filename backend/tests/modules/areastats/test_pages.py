@@ -371,3 +371,111 @@ def test_the_owners_name_leads_the_page_over_the_search_and_market_names():
     assert pages.names(d)[0] == "Lodha Sylvan"
     plain = {k: v for k, v in d.items() if k != "marketed_name_override"}
     assert pages.shown_name(plain) == "Hinjewadi Phase 3" and pages.lead(plain, "search_name") == "Hinjewadi Phase 3"
+
+
+# ---- MahaRERA land sheets on the page (docs/plan/maharera-sheets.md) ------------------------------------------------------
+LAND_NOW = datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc)
+IVARA_SHEET = {"land_sqm": 52104.74, "layout_sqm": 53171.0, "sanctioned_sqm": 322509.97, "open_space_sqm": 5322.46,
+               "authority": "Pune Metropolitan Region Development Authority",
+               "roads": [{"side": "West", "width_m": 6.0}, {"side": "East", "width_m": 15.0}],
+               "buildings": {"towers": 11, "homes": 2792, "floors_max": 38}, "captured_at": LAND_NOW,
+               "url": "https://maharerait.maharashtra.gov.in/public/project/view/61337"}
+WEB_LAND = {"at": READ, "facts": [
+    {"key": "land_acres", "label": "Land", "value": 13, "text": "13 acres", "official": True, "sources": [{"site": "godrejproperties.com"}]},
+    {"key": "open_space_pct", "label": "Open space", "value": 70, "text": "70%", "official": True, "sources": [{"site": "godrejproperties.com"}]},
+    {"key": "clubhouse", "label": "Clubhouse", "value": None, "text": "40,000 sq ft", "official": True, "sources": [{"site": "godrejproperties.com"}]}]}
+
+
+async def _ivara_page(sheet: bool = True, **extra):
+    ivara = {**FULL, "completion_now": "2032-12-16", "completion_at_registration": "2032-08-16", "registered_on": "2026-02-20",
+             "units_total": 2792, "units_booked": 489, "promoter": "Manjari Housing Projects LLP", "web_facts": WEB_LAND,
+             "pune_place": "manjari", "pune_place_name": "Manjari", **extra}
+    db, store = await seeded(("PR1260002502426", "Godrej Ivara", None, ivara))
+    await pages.assign_all(store)
+    if sheet:
+        await db.get_collection("maharera_sheets").insert_one({"_id": "PR1260002502426", **IVARA_SHEET})
+    slug = (await store.project("PR1260002502426"))["page_slug"]
+    return db, await pages.project_page(db, slug, LAND_NOW)
+
+
+def test_a_new_land_sheet_dates_the_page():
+    doc = {"details_changed_at": READ, "details_ok": True}
+    assert pages.page_updated({**doc, "land_sheet_at": LAND_NOW}) == LAND_NOW.isoformat()
+
+
+def test_a_towers_land_sheet_dates_its_projects_page():
+    primary = {"_id": "A", "cluster_id": "c", "details_changed_at": READ, "details_ok": True}
+    tower = {"_id": "B", "cluster_id": "c", "cluster_primary": "A", "land_sheet_at": LAND_NOW}
+    assert pages.cluster_updated(primary, [primary, tower]) == LAND_NOW.isoformat()
+
+
+async def test_ivaras_page_carries_its_land_and_roads_from_mahareras_sheet():
+    _, page = await _ivara_page()
+    land = page["maharera_land"]
+    assert (land["scope"], land["regno"], land["open_space_per_home_sqm"], land["homes_per_acre"]) == \
+        ("registration", "PR1260002502426", 1.9, 217)
+    assert page["roads"]["rows"] == [{"side": "East", "width_m": 15.0}, {"side": "West", "width_m": 6.0}]
+
+
+async def test_the_sites_land_gives_way_to_mahareras():
+    _, page = await _ivara_page()
+    assert [f["key"] for f in page["web_facts"]["facts"]] == ["clubhouse"]
+    _, without = await _ivara_page(sheet=False)
+    assert without["maharera_land"] is None and {"land_acres", "open_space_pct"} <= {f["key"] for f in without["web_facts"]["facts"]}
+
+
+async def test_complaints_are_not_sent_while_the_switch_is_off():
+    complaints = {"count": 3, "decided": 1, "heard": 2, "other": 0, "items": []}
+    _, page = await _ivara_page(maharera_complaints=complaints, complaints_read_at=LAND_NOW)
+    assert "complaints" not in page and "CC1" not in repr(page)
+
+
+def test_complaints_are_said_for_the_whole_project_only_when_every_registration_was_read():
+    a = {"_id": "A", "regno": "A", "units_total": 100, "units_booked": 40, "complaints_read_at": LAND_NOW,
+         "maharera_complaints": {"count": 3, "decided": 1, "heard": 2, "other": 0}}
+    b = {"_id": "B", "regno": "B", "units_total": 100, "units_booked": 10}
+    assert pages.complaints_view([a]) == {"scope": "registration", "count": 3, "decided": 1, "heard": 2, "other": 0,
+                                          "read_on": "2026-12-16", "booked": 40}
+    assert pages.complaints_view([a, b], "A")["scope"] == "registration"
+    both = pages.complaints_view([a, {**b, "maharera_complaints": {"count": 1, "heard": 1}}], "A")
+    assert (both["scope"], both["count"], both["heard"], both["booked"]) == ("project", 4, 3, 50)
+
+
+def test_mahareras_extensions_fill_the_possession_history_once():
+    ext = [{"from": "2032-08-16", "to": "2032-12-16", "on": None, "kind": "blanket", "reason": None}]
+    doc = {"registered_on": "2026-02-20", "maharera_extensions": ext}
+    assert pages.completion_moves(doc) == [{"seen_on": None, "from": "2032-08-16", "to": "2032-12-16", "blanket": True,
+                                           "source": "maharera", "on": None}]
+    read = {**doc, "completion_history": [{"from": "2032-08-16", "to": "2032-12-16", "seen_at": READ}]}
+    assert [(m["source"], m["seen_on"]) for m in pages.completion_moves(read)] == [("read", "2026-10-03")]
+
+
+def test_the_density_caution_reads_mahareras_land_first():
+    doc = {"_id": "P1", "units_total": 2792, "completion_now": "2032-12-16"}
+    land = {"scope": "registration", "registrations": 1, "homes_per_acre": 217, "homes": 2792, "land_acres": 12.88}
+    web = {"facts": [{"key": "land_acres", "value": 100, "official": True}]}   # a site's figure: 28 an acre, not dense
+    dense = next(c for c in cautions(doc, web=web, land=land) if c["key"] == "dense")
+    assert dense["source"] == "rera" and "217 homes per acre" in dense["text"] and "12.88 acres" in dense["text"]
+
+
+def test_one_registrations_land_is_never_set_against_the_whole_projects_homes():
+    doc = {"_id": "P1", "units_total": 500, "completion_now": "2032-12-16"}
+    towers = [{"units_total": 500}, {"units_total": 2000}]
+    one_of_two = {"scope": "registration", "registrations": 2, "homes_per_acre": 200, "homes": 500, "land_acres": 2.5}
+    assert not [c for c in cautions(doc, towers, land=one_of_two) if c["key"] == "dense"]
+    web = {"facts": [{"key": "land_acres", "value": 10, "official": True}]}   # the whole project's land from the builder: 250 an acre
+    dense = next(c for c in cautions(doc, towers, web, land=one_of_two) if c["key"] == "dense")
+    assert dense["source"] == "web" and "2,500 homes on 10 acres" in dense["text"]
+
+
+def test_the_areas_figures_never_move_a_pages_own_fingerprint():
+    page = {"name": "X", "compare_stars": {"rows": [1]}, "maharera_land": {"land_sqm": 1, "area": {"projects": 9}}}
+    moved = {"name": "X", "compare_stars": {"rows": [2]}, "maharera_land": {"land_sqm": 1, "area": {"projects": 10}}}
+    assert pages._own(page) == pages._own(moved) == {"name": "X", "maharera_land": {"land_sqm": 1}}
+
+
+def test_each_point_says_which_facts_it_used():
+    doc = {"_id": "P1", "regno": "P1", "name": "X", "page_text": "t", "page_text_version": 6,
+           "page_sections": [{"heading": "Room", "text": "About 217 homes per acre.", "facts": ["homes_per_acre", "web_land_acres"]},
+                             {"heading": "Dates", "text": "Filed for Dec 2032."}]}
+    assert [p["facts"] for p in pages.view(doc, [])["points"]] == [["homes_per_acre", "web_land_acres"], []]

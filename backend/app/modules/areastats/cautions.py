@@ -8,7 +8,7 @@ from datetime import date
 from typing import List, Optional
 
 from app.core import definitions
-from . import pages
+from . import landview, pages
 from .service import _day
 
 MAX = 4
@@ -49,10 +49,17 @@ def _web(web: Optional[dict], key: str) -> Optional[dict]:
     return next((f for f in (web or {}).get("facts") or [] if f.get("key") == key), None)
 
 
+def _township(homes: int, d: dict) -> dict:
+    return {"key": "township", "source": "rera",
+            "text": f"A large project: {_n(homes)} homes in {d['towers']} towers, built in phases. Ask when your own "
+                    f"tower and the clubhouse are due, not only the project."}
+
+
 def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict] = None,
-             today: Optional[date] = None) -> List[dict]:
+             today: Optional[date] = None, land: Optional[dict] = None) -> List[dict]:
     """[{key, text, source}] for a register record. `towers` is the project's registrations (pages.towers) when MahaRERA holds
-    it tower by tower; `web` the published web facts (pages.web_public). source is 'rera' (MahaRERA) or 'web' (checked sites)."""
+    it tower by tower; `web` the published web facts (pages.web_public); `land` the page's MahaRERA land block
+    (landview.project_land). source is 'rera' (MahaRERA) or 'web' (checked sites)."""
     today = today or date.today()
     t = today.isoformat()
     out: List[dict] = []
@@ -79,22 +86,31 @@ def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict]
         out.append({"key": "slow", "source": "rera",
                     "text": f"Only {pct}% of homes are booked {int(_years(reg, t))} years after registration. Slow sales can "
                             f"slow building: check the progress the builder files with MahaRERA every quarter."})
-    land = _web(web, "land_acres")
+    filed = land if landview.whole(land) and land.get("homes_per_acre") and land.get("homes") and land.get("land_acres") else None
+    site = _web(web, "land_acres")
     try:
-        acres = float(land.get("value")) if land else 0.0
+        acres = float(site.get("value")) if site else 0.0
     except (TypeError, ValueError):
         acres = 0.0
-    if homes and acres > 0 and homes / acres >= DENSE_PER_ACRE:
+    if filed:
+        # MahaRERA's land and homes over the same ground (the whole project, or the page's one registration): never one
+        # registration's land against the whole project's homes
+        if filed["homes_per_acre"] >= DENSE_PER_ACRE:
+            out.append({"key": "dense", "source": "rera",
+                        "text": f"About {_n(filed['homes_per_acre'])} homes per acre ({_n(filed['homes'])} homes on "
+                                f"{filed['land_acres']:g} acres, as filed with MahaRERA). Towers stand close: ask how far your "
+                                f"tower is from the next and which flats face another tower."})
+        elif homes >= TOWNSHIP_HOMES and (d.get("towers") or 0) >= 6:
+            out.append(_township(homes, d))
+    elif homes and acres > 0 and homes / acres >= DENSE_PER_ACRE:
         # said by the kind of source, never a portal's name: the page states the fact in its own voice and the Sources panel says
         # where it was read ("as housiey.com states" read as a rival's word carrying the page, outside review 2026-11-20)
-        said = "the builder's website" if land.get("official") else "two property sites that agree"
+        said = "the builder's website" if site.get("official") else "two property sites that agree"
         out.append({"key": "dense", "source": "web",
                     "text": f"About {_n(homes / acres)} homes per acre ({_n(homes)} homes on {acres:g} acres, from {said}). "
                             f"Towers stand close: ask how far your tower is from the next and which flats face another tower."})
     elif homes >= TOWNSHIP_HOMES and (d.get("towers") or 0) >= 6:
-        out.append({"key": "township", "source": "rera",
-                    "text": f"A large project: {_n(homes)} homes in {d['towers']} towers, built in phases. Ask when your own "
-                            f"tower and the clubhouse are due, not only the project."})
+        out.append(_township(homes, d))
     if (d.get("max_floors") or 0) >= TALL_FLOORS:
         out.append({"key": "tall", "source": "rera",
                     "text": f"Towers go up to {d['max_floors']} floors. Ask how many lifts serve your tower and how many "

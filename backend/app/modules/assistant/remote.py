@@ -63,6 +63,10 @@ Area partners: partners_list shows the areas with buyers and the ones that have 
 the web, show the owner a table (name, mobile, area, where found), partners_add only the ones they pick (body {rows: "Name,
 mobile, area; area" a line}), then preview and send each invitation on their yes.
 
+MahaRERA land sheets: maharera_sheet_next says what to read next and why (say the why to the owner), with each MahaRERA page. Open each page in the
+browser; the PERSON types the captcha (never read, solve or type it yourself, and never call MahaRERA's sign-in). Once the page
+shows its land details, send its whole text with maharera_sheet_save {regno, text}; maharera_sheet_get shows what the page says now.
+
 Tools with {id} parts in their path take them in `path_args`, in order. Other arguments go in the query (GET) or the JSON body
 (POST)."""
 
@@ -80,6 +84,13 @@ DESCRIBE = {
     "conversations": "Recent chats, names and numbers masked.",
     "lead_assign": "Move a lead (path_args [ref], body {to: agent_id or ''}). Ask the owner first: the agent gets the pass card.",
     "lead_note": "Add a note to a lead (path_args [ref], body {text}). Ask the owner first.",
+    "maharera_sheet_next": "What to read next and why (query limit): each item's registration, project, area, MahaRERA page url "
+                           "and `why` (which area it brings to stars, or a new MahaRERA certificate); `areas` says how far each "
+                           "area is from stars. Tell the owner the why. The person types each page's captcha; never read or solve it.",
+    "maharera_sheet_get": "One registration's sheet and what its project page now says from it (path_args [regno]): land, open "
+                          "space, roads and the How it compares rows. Use it after a save to show the owner the result.",
+    "maharera_sheet_save": "Save one registration's MahaRERA page after the person passed the captcha: body {regno, text = the "
+                           "page's whole text}. Code reads land, open space, built-up area and roads; 400 says why a page was refused.",
 }
 
 
