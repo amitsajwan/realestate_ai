@@ -127,7 +127,7 @@ describe('shared project pages', () => {
     expect(screen.getByRole('link', { name: "goyal my home kharadi on Zeta Homes's page" })).toHaveAttribute('href', '/agent/zeta/projects/my-home-upper-kharadi')
     // the ask box after the facts says it too (9052d168); the agents section is where it says who gets back to the buyer
     expect(within(screen.getByRole('region', { name: 'Agents for this project' })).getByText(/The Avasetu team calls or WhatsApps you back/)).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /Buyer guide to Upper Kharadi/ })[0]).toHaveAttribute('href', '/guides/upper-kharadi')
+    expect(screen.getAllByRole('link', { name: /Buyer guide to Upper Kharadi/ })[0]).toHaveAttribute('href', '/pune/upper-kharadi')
   })
 
   it('asks right after the project details, and gives phones a bottom bar to the form', async () => {
@@ -176,22 +176,23 @@ describe('shared project pages', () => {
     expect(at('/projects/older-api')).toBeUndefined()     // MahaRERA's own date never dates our page
   })
 
-  it('lists an area with its own guide once, as the guide', async () => {
-    mockTopics.mockResolvedValue([{ slug: 'upper-kharadi', checked_on: '2026-10-20' }])
+  it('lists an area with its own guide once, as the guide, and a guide folded into its place hub not at all', async () => {
+    mockTopics.mockResolvedValue([{ slug: 'upper-kharadi', checked_on: '2026-10-20' }, { slug: 'mhada-pune-lottery', checked_on: '2026-10-20' }])
     const urls = (await sitemap()).map((s) => s.url)
     mockTopics.mockResolvedValue([])
-    expect(urls.some((u) => u.endsWith('/guides/upper-kharadi'))).toBe(true)
+    expect(urls.some((u) => u.endsWith('/guides/mhada-pune-lottery'))).toBe(true)
+    expect(urls.some((u) => u.endsWith('/guides/upper-kharadi'))).toBe(false)     // redirects to /pune/upper-kharadi
     expect(urls.some((u) => u.endsWith('/localities/upper-kharadi'))).toBe(false)
     expect(urls.some((u) => u.endsWith('/localities/kharadi'))).toBe(true)   // no guide of its own: stays
   })
 
   it('keeps the last guides when the guides read comes back empty, as when the backend restarts during a deploy', async () => {
-    mockTopics.mockResolvedValue([{ slug: 'upper-kharadi', checked_on: '2026-10-20' }])
+    mockTopics.mockResolvedValue([{ slug: 'mhada-pune-lottery', checked_on: '2026-10-20' }])
     await sitemap()
     mockTopics.mockResolvedValue([])
     const urls = (await sitemap()).map((s) => s.url)
     delete (globalThis as { __avasetuSitemapLists?: unknown }).__avasetuSitemapLists
-    expect(urls.some((u) => u.endsWith('/guides/upper-kharadi'))).toBe(true)
+    expect(urls.some((u) => u.endsWith('/guides/mhada-pune-lottery'))).toBe(true)
     expect(urls.some((u) => u.endsWith('/localities/upper-kharadi'))).toBe(false)
   })
 

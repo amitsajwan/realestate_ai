@@ -2,7 +2,8 @@ import { render, screen, within } from '@testing-library/react'
 import React from 'react'
 
 // A place hub (lib/site/placeHub.ts, owner's "Upper Kharadi hub merge plan" 2026-12-16): /pune/upper-kharadi is the one page for
-// "upper kharadi", with every project on sale first and the sections of the pages folded into it; the guide stays beside it.
+// "upper kharadi", with every project on sale first and the sections of the pages folded into it. Stage 2 folds the guide in too:
+// its text is the hub's "Living in Upper Kharadi", its questions lead the FAQ, and its title words stay in the hub's.
 jest.mock('@/lib/site/api', () => ({ ...jest.requireActual('@/lib/site/api'), getCatalog: async () => [] }))
 jest.mock('@/lib/site/hubs', () => ({ getActive: async () => [], getAreaMap: async () => null, getListed: async () => new Map(),
   getBuilders: async () => [{ slug: 'gera-developments', name: 'GERA DEVELOPMENTS PRIVATE LIMITED', projects: 9, indexable: true, page_updated: null }] }))
@@ -18,6 +19,25 @@ jest.mock('@/lib/site/research', () => ({ ...jest.requireActual('@/lib/site/rese
   place: 'upper-kharadi', changes: [], pages: { schools: false, commute: true, rent: false },
   blocks: { commute: { rows: [{ hub: 'EON IT Park', km: 6.2, am: [18, 26], pm: [20, 30] }], sources: [], updated: '2026-12-01', from: 'from the Upper Kharadi centre' } },
 } }) }))
+
+jest.mock('@/components/localities/areaPictures', () => ({ ...jest.requireActual('@/components/localities/areaPictures'), readAreaPictures: async () => [] }))
+jest.mock('@/components/localities/areaPhotoData', () => ({ ...jest.requireActual('@/components/localities/areaPhotoData'), getAreaPhotos: async () => [] }))
+jest.mock('@/components/site/PostsGrid', () => ({ __esModule: true, default: () => null }))
+const en = (x: string) => ({ en: x })
+const TOPIC = {
+  slug: 'upper-kharadi', lang: 'en', status: null, checked_on: '2026-12-15',
+  title: en('Upper Kharadi'), summary: en('Upper Kharadi is the stretch east of Kharadi towards Wagholi.'), status_line: en('Checked against MahaRERA'), dates: [],
+  sections: [
+    { id: 'where', heading: en('Where is Upper Kharadi?'), items: { en: ['**PIN code reality:** Most projects carry 412207.'] } },
+    { id: 'check', heading: en('Seven questions to ask'), items: { en: ['What is the MahaRERA number?'] } },
+  ],
+  results: null,
+  faq: [{ q: en('What is the difference between Kharadi and Upper Kharadi?'), a: en('Upper Kharadi lies further east.') }],
+  links: [{ label: en('MahaRERA search'), url: 'https://maharera.maharashtra.gov.in' }], warning: en('Check the papers yourself'),
+  sources: [{ name: 'Square Yards', url: 'https://example.com/sy', read_on: '2026-12-01' }], updates: [],
+}
+const mockTopic = jest.fn(async (_slug: string) => ({ ok: true, topic: TOPIC }) as unknown)
+jest.mock('@/lib/site/topics', () => ({ ...jest.requireActual('@/lib/site/topics'), fetchTopic: (slug: string) => mockTopic(slug) }))
 
 const UK = 'upper_kharadi'
 const facet = (path: string, intent: string, extra: Record<string, unknown> = {}) => ({ key: path, path, place: UK, place_slug: 'upper-kharadi', intent,
@@ -65,7 +85,7 @@ const params = Promise.resolve({ place: 'upper-kharadi' })
 describe('the Upper Kharadi hub', () => {
   it('owns the bare place name in its title, with the live count, and names itself canonical', async () => {
     const meta = await generateMetadata({ params })
-    expect(meta.title).toBe('Upper Kharadi, Pune: 3 Projects, Flat Prices & MahaRERA Dates')
+    expect(meta.title).toBe('Upper Kharadi, Pune: 3 Projects, Prices, Metro & Area Guide')
     expect(String(meta.alternates?.canonical)).toMatch(/\/pune\/upper-kharadi$/)
     expect(meta.description).toMatch(/^3 residential projects on sale in Upper Kharadi, Pune; 2 BHK from ₹85/)
     expect(meta.robots).toBeUndefined()
@@ -88,8 +108,7 @@ describe('the Upper Kharadi hub', () => {
     expect(table).toHaveTextContent('P2 and 2 more')
     expect(table).toHaveTextContent('280 of 300')
     // the order a buyer reads: the list comes before the area's own sections
-    const text = container.textContent ?? ''
-    expect(text.indexOf('Projects in Upper Kharadi')).toBeLessThan(text.indexOf('Living in Upper Kharadi'))
+    expect(table.compareDocumentPosition(container.querySelector('#living')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('carries the folded New launches and commute pages as sections, at the ids their redirects name', async () => {
@@ -103,17 +122,17 @@ describe('the Upper Kharadi hub', () => {
     expect(screen.getByTestId('hub-ready')).toHaveTextContent('Ready to move flats: filed date passed (1)')
   })
 
-  it('links down to its child pages by what they add, and to the guide, the comparison and the insight', async () => {
+  it('links down to its child pages by what they add, and to the comparison and the insight, never to the folded guide', async () => {
     const { container } = render(await PlaceProjectsPage({ params }))
     expect(screen.getByRole('link', { name: '2 BHK flats in Upper Kharadi (10)' })).toHaveAttribute('href', '/pune/upper-kharadi/2-bhk')
     expect(screen.getByRole('link', { name: 'Flats from 1 to 2 crore in Upper Kharadi (11)' })).toHaveAttribute('href', '/pune/upper-kharadi/1-to-2-crore')
     expect(screen.getByRole('link', { name: 'Top projects in Upper Kharadi (12)' })).toHaveAttribute('href', '/pune/upper-kharadi/top')
-    expect(screen.getByRole('link', { name: 'Read the Upper Kharadi area guide' })).toHaveAttribute('href', '/guides/upper-kharadi')
+    expect(screen.getByRole('link', { name: 'Living in Upper Kharadi' })).toHaveAttribute('href', '#living')
     expect(screen.getByRole('link', { name: 'Kharadi vs Upper Kharadi' })).toHaveAttribute('href', '/localities/compare/kharadi-vs-upper-kharadi')
     expect(container.querySelector('a[href="/insights/kharadi-upper-kharadi-wagholi"]')).not.toBeNull()
     // no link on the page goes through a redirect to a folded page
     const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '')
-    expect(hrefs.filter((h) => /\/(new-launches|commute)$|^\/localities\/upper-kharadi$|^\/projects\//.test(h))).toEqual([])
+    expect(hrefs.filter((h) => /\/(new-launches|commute)$|^\/(localities|guides)\/upper-kharadi$|^\/projects\//.test(h))).toEqual([])
   })
 
   it('says the place and its list as structured data: breadcrumb, ItemList of what is on sale, FAQ', async () => {
@@ -122,6 +141,24 @@ describe('the Upper Kharadi hub', () => {
     expect(ld.find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((i: { name: string }) => i.name)).toEqual(['Pune', 'Upper Kharadi'])
     expect(ld.find((x) => x['@type'] === 'ItemList').itemListElement).toHaveLength(3)
     expect(ld.find((x) => x['@type'] === 'FAQPage').mainEntity.length).toBeGreaterThan(2)
+  })
+
+  it('carries the guide as its "Living in" section: its headings and words, its questions first in the FAQ, its sources', async () => {
+    const { container } = render(await PlaceProjectsPage({ params }))
+    expect(mockTopic).toHaveBeenCalledWith('upper-kharadi')
+    const living = container.querySelector('#living') as HTMLElement
+    const guide = within(living).getByTestId('hub-guide')
+    expect(within(guide).getByRole('heading', { name: 'Where is Upper Kharadi?' })).toBeInTheDocument()
+    expect(within(guide).getByText('PIN code reality:').tagName).toBe('STRONG')
+    expect(within(guide).getByRole('heading', { name: 'Seven questions to ask' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    // the intro is the guide's summary
+    expect(container.textContent).toContain('Upper Kharadi is the stretch east of Kharadi towards Wagholi.')
+    const ld = [...container.querySelectorAll('script[type="application/ld+json"]')].map((x) => JSON.parse(x.textContent || '{}'))
+    const asked = ld.find((x) => x['@type'] === 'FAQPage').mainEntity.map((q: { name: string }) => q.name)
+    expect(asked[0]).toBe('What is the difference between Kharadi and Upper Kharadi?')
+    expect(new Set(asked).size).toBe(asked.length)
+    expect(within(screen.getByTestId('hub-sources')).getByRole('link', { name: 'Square Yards' })).toHaveAttribute('href', 'https://example.com/sy')
   })
 
   it('names each builder\'s date record here, linking its page when it has one', async () => {
@@ -134,9 +171,11 @@ describe('the Upper Kharadi hub', () => {
 })
 
 describe('the hub\'s words', () => {
-  it('keeps the title within what Google shows, the place first', () => {
+  it('keeps the title within what Google shows, the place first, and the guide\'s "area guide" once the guide is folded in', () => {
     expect(hubTitle('Upper Kharadi', 19).length).toBeLessThanOrEqual(70)
     expect(hubTitle('Upper Kharadi', 19)).toMatch(/^Upper Kharadi, Pune: 19 Projects/)
+    expect(hubTitle('Upper Kharadi', 19, true)).toBe('Upper Kharadi, Pune: 19 Projects, Prices, Metro & Area Guide')
+    expect(hubTitle('Upper Kharadi', 19, true).length).toBeLessThanOrEqual(70)
   })
 
   it('names a child page by the search it answers', () => {

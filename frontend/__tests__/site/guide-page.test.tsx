@@ -34,6 +34,15 @@ jest.mock('@/components/localities/areaPhotoData', () => ({ ...jest.requireActua
 const mockFacets = jest.fn(async () => [] as unknown[])
 jest.mock('@/lib/site/facets', () => ({ ...jest.requireActual('@/lib/site/facets'), getFacets: () => mockFacets() }))
 
+// Stage 2 of the Upper Kharadi merge folds this guide into /pune/upper-kharadi (lib/site/placeHub.ts), which shows the same body.
+// The page itself stays, so taking the guide's line out of foldedInto brings it back: these tests render it as it would be then,
+// and the last test checks the fold as it stands.
+const mockFold = { on: false }
+jest.mock('@/lib/site/placeHub', () => {
+  const real = jest.requireActual('@/lib/site/placeHub')
+  return { ...real, foldedInto: (p: string) => (mockFold.on || !p.startsWith('/guides/') ? real.foldedInto(p) : null) }
+})
+
 import TopicPage from '@/app/guides/[slug]/page'
 import { cleanAreaLandmarks } from '@/components/localities/AreaLandmarks'
 import { OPEN_CHAT_EVENT } from '@/components/site/ChatWidget'
@@ -140,4 +149,13 @@ test('an area guide links the place page and its lists in search, which own "pro
   expect(hrefs).toEqual(expect.arrayContaining(['/pune/upper-kharadi/top', '/pune/upper-kharadi/2-bhk']))
   expect(hrefs).not.toContain('/pune/upper-kharadi/ready-to-move')   // not in search
   expect(hrefs).not.toContain('/pune/wagholi/top')
+})
+
+test('the Upper Kharadi guide, folded into the place hub, answers one permanent redirect to it', async () => {
+  mockFold.on = true
+  try {
+    await expect(TopicPage({ params: Promise.resolve({ slug: 'upper-kharadi' }) })).rejects.toThrow('REDIRECT /pune/upper-kharadi')
+  } finally {
+    mockFold.on = false
+  }
 })

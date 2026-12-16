@@ -37,12 +37,14 @@ def site() -> str:
     return (os.environ.get("PUBLIC_SITE_URL") or DEFAULT_SITE).rstrip("/")
 
 
-# our guide pages, by the calendar slug of the posts about them (posts, footers and the chat bots link the same page)
-TOPIC_PAGES = (("mhada", "/guides/mhada-pune-lottery"), ("upper-kharadi", "/guides/upper-kharadi"))
+# our guide pages, by the calendar slug of the posts about them (posts, footers and the chat bots link the same page). Upper
+# Kharadi's guide was folded into its place hub on 2026-12-16 (frontend lib/site/placeHub.ts): its posts link the hub, which
+# carries the guide's text, rather than the guide's address, which now redirects there.
+TOPIC_PAGES = (("mhada", "/guides/mhada-pune-lottery"), ("upper-kharadi", "/pune/upper-kharadi"))
 
 
 def topic_page(slug: str) -> str:
-    """The guide page a post is about, by its calendar slug ('upper-kharadi-names-en-20261019' -> https://.../guides/upper-kharadi); ''."""
+    """The guide page a post is about, by its calendar slug ('upper-kharadi-names-en-20261019' -> https://.../pune/upper-kharadi); ''."""
     for prefix, path in TOPIC_PAGES:
         if (slug or "").startswith(prefix):
             return site() + path

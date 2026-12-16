@@ -12,6 +12,7 @@ import { getCatalog, getSitemapEntries } from '@/lib/site/api'
 import { getFacets, withoutMovedSizePages } from '@/lib/site/facets'
 import { fetchTopics, topicPath } from '@/lib/site/topics'
 import { AREA_GUIDES } from '@/lib/site/areaGuide'
+import { foldedInto } from '@/lib/site/placeHub'
 import { livePages } from '@/lib/site/filters'
 import { getBuilders } from '@/lib/site/hubs'
 import { getRegisterProjects, getRegisterPlaces, placePath, projectPageOfListing, regnoKey } from '@/lib/site/register'
@@ -136,7 +137,8 @@ export async function buildSitemap(): Promise<Grouped> {
     ...news.items.map((n) => core(at(`/news/${n.id}`, 0.6, newsDates(n).modified))),
     core(at('/insights', 0.7)),
     ...INSIGHTS.map((a) => core(at(`/insights/${a.slug}`, 0.7, a.updated))),
-    ...topics.map((t) => core(at(topicPath(t.slug), 0.8, t.checked_on))),
+    // a guide folded into its place hub (lib/site/placeHub.ts) redirects there: the hub is in its place's sitemap
+    ...topics.filter((t) => !foldedInto(topicPath(t.slug))).map((t) => core(at(topicPath(t.slug), 0.8, t.checked_on))),
     // the team's own agent page names the home page as canonical (lib/site/seo agentMetadata), so it is not listed itself
     ...[...latest].filter(([slug]) => !isHouseAgent(slug)).map(([slug, d]) => ({ group: 'agents', entry: at(agentPath(slug), 0.7, d) })),
     core(at('/projects', 0.9)),

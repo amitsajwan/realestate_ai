@@ -19,7 +19,12 @@ import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/se
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { fetchTrackers } from '@/lib/news/trackers'
 import { KEEP_S } from '@/lib/site/api'
-import { areaGuidePath } from '@/lib/site/areaGuide'
+import { AREA_GUIDES } from '@/lib/site/areaGuide'
+import { fetchTopic, say, type Topic } from '@/lib/site/topics'
+import { TopicLinks, TopicStatus, TopicStory, UI, day } from '@/components/guides/TopicBody'
+import PostsGrid from '@/components/site/PostsGrid'
+import { areaPhotoOgImage, getAreaPhotos } from '@/components/localities/areaPhotoData'
+import { areaOgImage, readAreaPictures } from '@/components/localities/areaPictures'
 import { getAreaPairs, pairsWith } from '@/lib/site/compare'
 import { getFacetQuiet, getFacets, getPlacePrices, type FacetLink, type PlacePrices } from '@/lib/site/facets'
 import { fitDescription, fitTitle, formatPrice, readableName, shortCompanyName } from '@/lib/site/format'
@@ -40,9 +45,9 @@ import { MOVED_MIN_MONTHS } from '@shared/site/definitions'
  * (New launches, Connectivity) and the place's area summary. Every figure is from our own records with the day we read it; a
  * section with nothing to show is left out rather than filled.
  *
- * Stage 1: the written guide (/guides/<place>) stays live beside this page and the two link to each other; its text moves in at
- * stage 2, so the area part here is short and its questions are the ones our lists answer (the guide's own stay on the guide,
- * never said twice).
+ * Stage 2 (owner 2026-12-16): the place's written guide (/guides/<place>, calendar/topics) is folded in. Its summary opens the
+ * page, its status line, key dates and sections (headings and wording kept) are the "Living in" section, its questions lead the
+ * FAQs, its video updates join the news and its sources and official links close the page; /guides/<place> redirects here.
  */
 
 const h2 = 'text-2xl font-bold text-slate-900'
@@ -55,7 +60,16 @@ export function onSale(projects: RegisterListItem[]): RegisterListItem[] {
 }
 
 /** The hub's title: the place first ("Upper Kharadi, Pune"), the live count of projects on sale, then what the page has. */
-export function hubTitle(name: string, selling: number): string {
+export function hubTitle(name: string, selling: number, guide = false): string {
+  // with a folded guide the title keeps its words ("prices, metro ... area guide"), so the searches it answered still match
+  if (guide) {
+    return fitTitle([
+      `${name}, Pune: ${selling} Projects, Prices, Metro & Area Guide`,
+      `${name}, Pune: ${selling} Projects, Prices & Area Guide`,
+      `${name}, Pune: Projects, Prices & Area Guide`,
+      `${name}, Pune`,
+    ])
+  }
   return fitTitle([
     `${name}, Pune: ${selling} Projects, Flat Prices & MahaRERA Dates`,
     `${name}, Pune: ${selling} Projects, Prices & MahaRERA Dates`,
@@ -65,11 +79,11 @@ export function hubTitle(name: string, selling: number): string {
 }
 
 /** The hub's snippet: the count and the starting prices people search for, then what each row shows. */
-export function hubDescription(name: string, selling: number, prices: PlacePrices | null): string {
+export function hubDescription(name: string, selling: number, prices: PlacePrices | null, guide = false): string {
   const sizes = (prices?.sizes ?? []).slice(0, 2).map((s) => `${s.bhk} BHK from ${formatPrice(s.low)}`)
   return fitDescription((has) => {
     const from = sizes.slice(0, has(2) ? 2 : has(3) ? 1 : 0).join(', ')
-    return `${selling} residential projects on sale in ${name}, Pune${from ? `; ${from}` : ''}: possession date, MahaRERA number and homes booked for each${has(1) ? ', plus drive times and new launches' : ''}.`
+    return `${selling} residential projects on sale in ${name}, Pune${from ? `; ${from}` : ''}: possession date, MahaRERA number and homes booked for each${has(1) ? (guide ? ', plus metro, drive times and what to check before you buy' : ', plus drive times and new launches') : ''}.`
   })
 }
 
@@ -125,6 +139,19 @@ export function childLabel(f: Pick<FacetLink, 'bhk' | 'budget' | 'label'>, name:
   if (f.bhk) return `${f.bhk} BHK flats in ${name}`
   if (f.budget && BUDGET_WORDS[f.budget]) return `Flats ${BUDGET_WORDS[f.budget]} in ${name}`
   return `${f.label} in ${name}`
+}
+
+/** The hub's questions: the folded guide's own first (in its language), then the ones our lists answer, each asked once. */
+export function hubFaq(topic: Topic | null, ours: { q: string; a: string }[]): { q: string; a: string }[] {
+  const lang = topic?.lang ?? 'en'
+  const all = [...(topic?.faq ?? []).map((f) => ({ q: say(f.q, lang), a: say(f.a, lang) })), ...ours]
+  const seen = new Set<string>()
+  return all.filter((f) => {
+    const k = f.q.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, ' ').trim()
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
 }
 
 /** "PR1260...", or "PR1260... and 2 more" for a page that stands for several registrations. */
@@ -198,10 +225,15 @@ function ProjectLinks({ rows }: { rows: RegisterListItem[] }) {
 
 export async function hubMetadata(place: RegisterPlace, projects: RegisterListItem[]): Promise<Metadata> {
   const selling = onSale(projects).length
+  const guide = AREA_GUIDES.has(place.slug)
+  // the folded guide's picture from above (or its first photo) stays the link preview
+  const l = getLocality(place.slug)
+  const image = l ? areaOgImage(l.name, await readAreaPictures(l.slug)) ?? areaPhotoOgImage(await getAreaPhotos(l.slug)) : undefined
   const meta = pageMetadata(getMarketingConfig(), {
-    title: hubTitle(place.name, selling),
-    description: hubDescription(place.name, selling, await getPlacePrices(place.slug)),
+    title: hubTitle(place.name, selling, guide),
+    description: hubDescription(place.name, selling, await getPlacePrices(place.slug), guide),
     path: placePath(place.slug),
+    image,
   })
   return place.indexable > 0 ? meta : { ...meta, robots: { index: false, follow: true } }
 }
@@ -210,7 +242,9 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
   const cfg = getMarketingConfig()
   const l: Locality | null = getLocality(place.slug) ?? null
   const ref = { key: place.key, slug: place.slug }
-  const [prices, facets, research, launches, map, listed, trackers, posts, news, pairs, hoods, builders] = await Promise.all([
+  const [topicRead, prices, facets, research, launches, map, listed, trackers, posts, news, pairs, hoods, builders] = await Promise.all([
+    // the folded guide (an outage is an error page, as on the guide: never a kept hub without its text)
+    AREA_GUIDES.has(place.slug) ? fetchTopic(place.slug) : Promise.resolve(null),
     getPlacePrices(place.slug), getFacets(), getPlaceResearch(place.slug, true).catch(() => null),
     // the folded New launches list: the backend still makes it, the hub shows it as a section
     getFacetQuiet(place.slug, ['new-launches']), getAreaMap(place.key), getListed(), fetchTrackers(place.key, KEEP_S).catch(() => []),
@@ -223,8 +257,11 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
   const asOf = new Date().toISOString().slice(0, 10)
   const facts = hubFacts(building, soldOut, prices)
   const updated = placeUpdated(projects)
-  const faq = placeFaq(place, building, soldOut, asOf, prices)
-  const guide = l ? areaGuidePath(place.slug) : null
+  const topic: Topic | null = topicRead?.ok ? topicRead.topic : null
+  const lang = topic?.lang ?? 'en'
+  // the guide's questions first, then the ones our lists answer, each asked once
+  const faq = hubFaq(topic, placeFaq(place, building, soldOut, asOf, prices))
+  const changed = [updated, topic?.checked_on].filter((d): d is string => !!d).sort().pop() ?? null
   const wa = chatWhatsAppUrl()
   const commute = research?.ok ? research.data?.blocks?.commute : undefined
   const ready = building.filter((r) => r.stage === 'passed')
@@ -246,7 +283,7 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
 
   const ld = [
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Pune', path: '/projects' }, { name: place.name, path: placePath(place.slug) }]),
-    { '@context': 'https://schema.org', '@type': 'WebPage', url: cfg.siteUrl + placePath(place.slug), ...(updated ? { dateModified: updated } : {}) },
+    { '@context': 'https://schema.org', '@type': 'WebPage', url: cfg.siteUrl + placePath(place.slug), ...(changed ? { dateModified: changed } : {}) },
     {
       '@context': 'https://schema.org', '@type': 'ItemList', name: `Residential projects on sale in ${place.name}, Pune`, numberOfItems: building.length,
       itemListElement: building.slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: cfg.siteUrl + projectPath(r), name: displayName(r) })),
@@ -269,10 +306,10 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
         </nav>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{place.name}, Pune</h1>
         {(place.spellings ?? []).length > 0 && <p className="mt-1 text-sm text-slate-600">Also spelt {place.spellings!.join(', ')}</p>}
-        {l && (
-          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-800 sm:mt-3 sm:text-lg" data-testid="hub-intro">
-            {l.summary}{' '}
-            {guide && <Link href={guide} className={link}>Read the {place.name} area guide</Link>}
+        {(topic || l) && (
+          <p lang={topic ? lang : undefined} className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-800 sm:mt-3 sm:text-lg" data-testid="hub-intro">
+            {topic ? say(topic.summary, lang) : l!.summary}{' '}
+            <a href="#living" className={link}>Living in {place.name}</a>
           </p>
         )}
 
@@ -386,15 +423,15 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
 
         <section id="living" aria-labelledby="living-title" className="mt-10 scroll-mt-20" data-testid="hub-living">
           <h2 id="living-title" className={h2}>Living in {place.name}</h2>
+          {topic?.checked_on && <p className="mt-1 text-sm text-slate-600">{say(UI.checked, lang)}: {day(topic.checked_on, lang)}</p>}
+          {topic && <div lang={lang} data-testid="hub-guide">
+            <TopicStatus t={topic} lang={lang} className="mt-3" />
+            <TopicStory t={topic} lang={lang} status={false} />
+          </div>}
           {l && l.suits.length > 0 && <>
-            <h3 className="mt-3 text-lg font-semibold text-slate-900">Who {place.name} suits</h3>
+            <h3 className="mt-8 text-lg font-semibold text-slate-900">Who {place.name} suits</h3>
             <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed text-slate-800">{l.suits.map((s) => <li key={s}>{s}</li>)}</ul>
           </>}
-          {guide && (
-            <p className="mt-3 text-slate-800">
-              Where it is, the pros and cons and how prices may move are in our <Link href={guide} className={link}>{place.name} area guide</Link>.
-            </p>
-          )}
           {hoods.length > 0 && <>
             <h3 className="mt-6 text-lg font-semibold text-slate-900">Neighbourhoods in {place.name}</h3>
             <ul className="mt-2 grid list-none gap-3 p-0 sm:grid-cols-2">
@@ -435,11 +472,17 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
           </section>
         )}
 
-        {(nearby.length > 0 || posts.length > 0 || news.length > 0) && (
+        {(nearby.length > 0 || posts.length > 0 || news.length > 0 || (topic?.updates.length ?? 0) > 0) && (
           <section aria-labelledby="news-title" className="mt-10">
             <h2 id="news-title" className={h2}>{place.name} news</h2>
             <AreaTrackers name={place.name} items={nearby} />
             <AreaLatest name={place.name} posts={posts} news={news} />
+            {topic && topic.updates.length > 0 && (
+              <div className="mt-9">
+                <h3 lang={lang} className="text-xl font-semibold text-slate-900">{say(UI.updates, lang)}</h3>
+                <div className="mt-4"><PostsGrid posts={topic.updates} /></div>
+              </div>
+            )}
           </section>
         )}
 
@@ -454,6 +497,16 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
                 </div>
               ))}
             </dl>
+          </section>
+        )}
+
+        {topic && <div lang={lang}><TopicLinks t={topic} lang={lang} /></div>}
+        {topic && topic.sources.length > 0 && (
+          <section className="mt-10 border-t border-slate-200 pt-6" data-testid="hub-sources">
+            <h2 className="text-lg font-semibold text-slate-900">Sources</h2>
+            <ul className="mt-2 list-disc space-y-1 pl-6 text-sm">{topic.sources.map((x) => (
+              <li key={x.name + (x.url ?? '')}>{x.url ? <a href={x.url} target="_blank" rel="nofollow noopener" className="text-[#0f2340] underline underline-offset-2">{x.name}</a> : x.name}{x.read_on ? ` (${x.read_on})` : ''}</li>
+            ))}</ul>
           </section>
         )}
 

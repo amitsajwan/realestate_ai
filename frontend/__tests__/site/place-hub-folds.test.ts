@@ -25,13 +25,14 @@ beforeEach(() => {
 })
 
 describe('which addresses fold into the Upper Kharadi hub', () => {
-  it('the hub\'s New launches and commute pages and the old locality page; nothing else', () => {
+  it('the hub\'s New launches and commute pages, the old locality page and the guide; nothing else', () => {
     expect(foldedInto('/pune/upper-kharadi/new-launches')).toBe('/pune/upper-kharadi#new-launches')
     expect(foldedInto('/pune/upper-kharadi/commute/')).toBe('/pune/upper-kharadi#connectivity')
     expect(foldedInto('/localities/upper-kharadi?src=x')).toBe('/pune/upper-kharadi')
+    expect(foldedInto('/guides/upper-kharadi/')).toBe('/pune/upper-kharadi')   // stage 2: the guide's text is the hub's "Living in"
     for (const kept of ['/pune/upper-kharadi', '/pune/upper-kharadi/top', '/pune/upper-kharadi/2-bhk', '/pune/upper-kharadi/schools',
       '/pune/upper-kharadi/new-launches/2-bhk', '/pune/kharadi/new-launches', '/pune/wagholi/commute', '/localities/kharadi',
-      '/localities/upper-kharadi/from-space', '/guides/upper-kharadi', '/localities/compare/kharadi-vs-upper-kharadi']) {
+      '/localities/upper-kharadi/from-space', '/guides/mhada-pune-lottery', '/guides/kharadi', '/localities/compare/kharadi-vs-upper-kharadi']) {
       expect([kept, foldedInto(kept)]).toEqual([kept, null])
     }
   })
@@ -42,6 +43,7 @@ describe('a folded address answers one redirect to the hub', () => {
     expect(await go('https://avasetu.in/pune/upper-kharadi/new-launches')).toEqual(['redirect', '/pune/upper-kharadi#new-launches', 308])
     expect(await go('https://avasetu.in/pune/upper-kharadi/commute?src=whatsapp')).toEqual(['redirect', '/pune/upper-kharadi?src=whatsapp#connectivity', 308])
     expect(await go('https://avasetu.in/localities/upper-kharadi')).toEqual(['redirect', '/pune/upper-kharadi', 308])
+    expect(await go('https://avasetu.in/guides/upper-kharadi?utm_source=x')).toEqual(['redirect', '/pune/upper-kharadi?utm_source=x', 308])
   })
 
   it('from the old /projects/area/ address straight to the hub, never through /pune/.../new-launches first', async () => {
@@ -49,12 +51,12 @@ describe('a folded address answers one redirect to the hub', () => {
     expect(await go('https://avasetu.in/projects/area/upper-kharadi/commute')).toEqual(['redirect', '/pune/upper-kharadi#connectivity', 308])
   })
 
-  it('leaves the hub, its other lists, the guide and other places as they were', async () => {
+  it('leaves the hub, its other lists, other guides and other places as they were', async () => {
     expect(await go('https://avasetu.in/pune/upper-kharadi')).toEqual(['rewrite', '/projects/area/upper-kharadi'])
     expect(await go('https://avasetu.in/pune/upper-kharadi/2-bhk')).toEqual(['rewrite', '/projects/area/upper-kharadi/2-bhk'])
     expect(await go('https://avasetu.in/pune/kharadi/new-launches')).toEqual(['rewrite', '/projects/area/kharadi/new-launches'])
     expect(await go('https://avasetu.in/projects/area/upper-kharadi/top')).toEqual(['redirect', '/pune/upper-kharadi/top', 308])
-    expect(await go('https://avasetu.in/guides/upper-kharadi')).toEqual(['next'])
+    expect(await go('https://avasetu.in/guides/mhada-pune-lottery')).toEqual(['next'])
     expect(await go('https://avasetu.in/localities/kharadi')).toEqual(['next'])
   })
 })

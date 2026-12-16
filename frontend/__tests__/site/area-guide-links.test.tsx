@@ -1,6 +1,7 @@
 /**
  * An area with its own guide (/guides/<slug>) has one page for search, and the site's links say so: they go to the guide, the
- * page the locality page names as canonical, not to the locality page Google kept showing beside it (2026-11-23).
+ * page the locality page names as canonical, not to the locality page Google kept showing beside it (2026-11-23). Where the area
+ * has a place hub, the guide is folded into it (stage 2 of the Upper Kharadi merge, 2026-12-16) and the links go to the hub.
  */
 import { render } from '@testing-library/react'
 import React from 'react'
@@ -18,8 +19,8 @@ const project = (slug: string, name: string): RegisterProject => ({
 })
 
 describe('links to an area guide', () => {
-  it('go to the full guide where the area has one, else to the locality page', () => {
-    expect(areaGuidePath('upper-kharadi')).toBe('/guides/upper-kharadi')
+  it('go to the hub where the guide is folded into one, to the full guide where the area has one, else to the locality page', () => {
+    expect(areaGuidePath('upper-kharadi')).toBe('/pune/upper-kharadi')
     expect(areaGuidePath('kharadi')).toBe('/localities/kharadi')
   })
 
@@ -34,7 +35,7 @@ describe('links to an area guide', () => {
   it('never link the locality page from an Upper Kharadi project page', () => {
     const { container } = render(<RegisterProjectPage p={project('upper-kharadi', 'Upper Kharadi')} siteUrl={SITE} facts={null} />)
     const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href'))
-    expect(hrefs).toContain('/guides/upper-kharadi')
+    expect(hrefs).toContain('/pune/upper-kharadi')
     expect(hrefs).not.toContain('/localities/upper-kharadi')
   })
 

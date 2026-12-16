@@ -8,8 +8,10 @@
  * /localities/<place> address points at the hub. Each folded address answers a permanent redirect straight to the hub (proxy.ts),
  * leaves the sitemap, and every link the site makes to it names the hub instead, so no page sends Google through a redirect.
  *
- * Stage 1 of the plan: the written guide (/guides/<place>, lib/site/areaGuide.ts) stays live and unchanged beside the hub, each
- * linking to the other, until the hub shows for the search; folding the guide in is stage 2.
+ * Stage 2 of the plan (owner 2026-12-16, "let's go directly to stage 2", skipping the wait for the hub to show first): the written
+ * guide (/guides/<place>, lib/site/areaGuide.ts) is folded in too. Its text, dates, questions and sources are the hub's "Living in"
+ * section and FAQs, its address answers a permanent redirect to the hub, and links to it name the hub (areaGuidePath). To undo:
+ * take the guide's line out of foldedInto, which puts the guide back at its address (it is still made from the same topic).
  *
  * No imports: lib/site/paths.ts reads this, and proxy.ts runs it on every request.
  */
@@ -23,13 +25,13 @@ export const isPlaceHub = (slug: string): boolean => PLACE_HUBS.has(slug)
 export const FOLDED_SECTIONS: Readonly<Record<string, string>> = { 'new-launches': 'new-launches', commute: 'connectivity' }
 
 /** Where a folded address now answers: `/pune/<hub>/new-launches` -> `/pune/<hub>#new-launches`, `/pune/<hub>/commute` ->
- *  `/pune/<hub>#connectivity`, `/localities/<hub>` -> `/pune/<hub>`; null for every other address (including the hub's other lists,
+ *  `/pune/<hub>#connectivity`, `/localities/<hub>` and `/guides/<hub>` -> `/pune/<hub>`; null for every other address (including the hub's other lists,
  *  such as /pune/upper-kharadi/2-bhk, which stay pages of their own). The query and any trailing slash are ignored. */
 export function foldedInto(path: string): string | null {
   const p = path.split(/[?#]/)[0].replace(/\/+$/, '')
   let m = /^\/pune\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(p)
   if (m && PLACE_HUBS.has(m[1]) && FOLDED_SECTIONS[m[2]]) return `/pune/${m[1]}#${FOLDED_SECTIONS[m[2]]}`
-  m = /^\/localities\/([a-z0-9-]+)$/.exec(p)
+  m = /^\/(?:localities|guides)\/([a-z0-9-]+)$/.exec(p)
   if (m && PLACE_HUBS.has(m[1])) return `/pune/${m[1]}`
   return null
 }
