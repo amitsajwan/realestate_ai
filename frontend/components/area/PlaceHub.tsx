@@ -21,7 +21,7 @@ import { fetchTrackers } from '@/lib/news/trackers'
 import { KEEP_S } from '@/lib/site/api'
 import { AREA_GUIDES } from '@/lib/site/areaGuide'
 import { fetchTopic, say, type Topic } from '@/lib/site/topics'
-import { TopicLinks, TopicStatus, TopicStory, UI, day } from '@/components/guides/TopicBody'
+import { TopicLinks, TopicSection, TopicStatus, TopicStory, UI, day } from '@/components/guides/TopicBody'
 import PostsGrid from '@/components/site/PostsGrid'
 import { areaPhotoOgImage, getAreaPhotos } from '@/components/localities/areaPhotoData'
 import { areaOgImage, readAreaPictures } from '@/components/localities/areaPictures'
@@ -238,6 +238,26 @@ export async function hubMetadata(place: RegisterPlace, projects: RegisterListIt
   return place.indexable > 0 ? meta : { ...meta, robots: { index: false, follow: true } }
 }
 
+/** The folded guide's sections the hub says better in its own: the guide's project table (figures of the day it was checked) is
+ * the live table at the top, so it goes; its prices go to Property rates, where a buyer looks for them. */
+export const GUIDE_REPLACED = new Set(['projects'])
+export const GUIDE_RATES = 'prices'
+
+/** The guide's summary's first sentence: the one line under the name, so a phone's first screen reaches the list. */
+export function firstSentence(text: string): string {
+  const m = /^.*?[.!?](?=\s+[A-Z]|$)/.exec(text.trim())
+  return m ? m[0] : text.trim()
+}
+
+/** The guide's price section for Property rates: its area-wide figures, without its tables of named projects (each row a link to
+ * a project), which the live table already prices. */
+export function guideRates(topic: Topic | null): Topic['sections'][number] | null {
+  const sec = topic?.sections.find((x) => x.id === GUIDE_RATES)
+  if (!sec) return null
+  const tables = (sec.tables ?? []).filter((tb) => !(tb.rows.length > 0 && tb.rows.every((r) => r.href)))
+  return { ...sec, heading: { ...sec.heading, en: 'Price per sq ft: what portals say' }, tables }
+}
+
 export default async function PlaceHub({ place, projects }: { place: RegisterPlace; projects: RegisterListItem[] }) {
   const cfg = getMarketingConfig()
   const l: Locality | null = getLocality(place.slug) ?? null
@@ -263,6 +283,8 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
   const faq = hubFaq(topic, placeFaq(place, building, soldOut, asOf, prices))
   const changed = [updated, topic?.checked_on].filter((d): d is string => !!d).sort().pop() ?? null
   const wa = chatWhatsAppUrl()
+  const showPrices = !!prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0)
+  const rates = guideRates(topic)
   const commute = research?.ok ? research.data?.blocks?.commute : undefined
   const ready = building.filter((r) => r.stage === 'passed')
   const underway = building.filter((r) => r.stage !== 'passed')
@@ -308,7 +330,7 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
         {(place.spellings ?? []).length > 0 && <p className="mt-1 text-sm text-slate-600">Also spelt {place.spellings!.join(', ')}</p>}
         {(topic || l) && (
           <p lang={topic ? lang : undefined} className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-800 sm:mt-3 sm:text-lg" data-testid="hub-intro">
-            {topic ? say(topic.summary, lang) : l!.summary}{' '}
+            {topic ? firstSentence(say(topic.summary, lang)) : l!.summary}{' '}
             <a href="#living" className={link}>Living in {place.name}</a>
           </p>
         )}
@@ -327,7 +349,7 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
           From MahaRERA&apos;s register and the prices we read{updated ? <>, updated <time dateTime={updated}>{longDay(updated)}</time></> : ''}.
         </p>
 
-        <FacetChips chips={chips} label={`Lists for ${place.name}`} className="mt-4" />
+        <FacetChips chips={chips} label={`Lists for ${place.name}`} className="mt-4" scroll />
 
         {/* the list a buyer came for, and what portals do not show side by side */}
         <section id="projects" aria-labelledby="projects-title" className="mt-6 scroll-mt-20 rounded-2xl bg-amber-50/60 p-3 ring-1 ring-amber-200 sm:p-5">
@@ -403,11 +425,16 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
           </section>
         )}
 
-        {prices && (prices.sizes.length > 0 || (prices.usual ?? []).length > 0) && (
+        {showPrices && (
           <PlacePriceTable place={place} title={`Property rates in ${place.name}`}
             // the cheapest project's own address, so its link does not go through /projects/<slug>'s redirect
             prices={{ ...prices, sizes: prices.sizes.map((x) => ({ ...x, cheapest: { ...x.cheapest, path: bySlug.has(x.cheapest.slug) ? projectPath(bySlug.get(x.cheapest.slug)!) : null } })) }} />
         )}
+
+        {rates && <div lang={lang} className="max-w-full" data-testid="hub-guide-rates">
+          <TopicSection sec={rates} lang={lang} heading={showPrices ? 'h3' : 'h2'} />
+          {topic?.checked_on && <p className="mt-2 text-xs text-slate-600">{say(UI.checked, lang)}: {day(topic.checked_on, lang)}</p>}
+        </div>}
 
         {(commute?.rows?.length || l?.gettingAround.length) ? (
           <section id={FOLDED_SECTIONS.commute} aria-labelledby="connectivity-title" className="mt-10 scroll-mt-20" data-testid="hub-connectivity">
@@ -425,10 +452,12 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
           <h2 id="living-title" className={h2}>Living in {place.name}</h2>
           {topic?.checked_on && <p className="mt-1 text-sm text-slate-600">{say(UI.checked, lang)}: {day(topic.checked_on, lang)}</p>}
           {topic && <div lang={lang} data-testid="hub-guide">
+            <p className="mt-3 max-w-3xl leading-relaxed text-slate-800">{say(topic.summary, lang)}</p>
             <TopicStatus t={topic} lang={lang} className="mt-3" />
-            <TopicStory t={topic} lang={lang} status={false} />
+            <TopicStory t={{ ...topic, sections: topic.sections.filter((x) => !GUIDE_REPLACED.has(x.id) && x.id !== GUIDE_RATES) }} lang={lang} status={false} />
           </div>}
-          {l && l.suits.length > 0 && <>
+          {/* the guide says who the area suits in its own words; the short list is for a hub without a guide */}
+          {l && l.suits.length > 0 && !topic?.sections.some((x) => x.id === 'fit') && <>
             <h3 className="mt-8 text-lg font-semibold text-slate-900">Who {place.name} suits</h3>
             <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed text-slate-800">{l.suits.map((s) => <li key={s}>{s}</li>)}</ul>
           </>}

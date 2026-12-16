@@ -26,9 +26,16 @@ jest.mock('@/components/site/PostsGrid', () => ({ __esModule: true, default: () 
 const en = (x: string) => ({ en: x })
 const TOPIC = {
   slug: 'upper-kharadi', lang: 'en', status: null, checked_on: '2026-12-15',
-  title: en('Upper Kharadi'), summary: en('Upper Kharadi is the stretch east of Kharadi towards Wagholi.'), status_line: en('Checked against MahaRERA'), dates: [],
+  title: en('Upper Kharadi'), summary: en('Upper Kharadi is the stretch east of Kharadi towards Wagholi. Here is every big project and what to ask.'), status_line: en('Checked against MahaRERA'), dates: [],
   sections: [
     { id: 'where', heading: en('Where is Upper Kharadi?'), items: { en: ['**PIN code reality:** Most projects carry 412207.'] } },
+    { id: 'projects', heading: en('The big projects and how much is already booked'), items: { en: ['Booked as of October.'] },
+      table: { columns: ['Project', 'Booked'], rows: [{ cells: ['Old Table Tower', '588 (96%)'], href: '/projects/old-table-tower' }] } },
+    { id: 'prices', heading: en('What does it cost?'), items: { en: ['Portals disagree.'] }, tables: [
+      { title: en('Locality averages'), columns: ['What', 'Figure', 'Source'], rows: [{ cells: ['Upper Kharadi Main Road', 'about ₹10,350 per sq ft', 'Homebazaar'] }] },
+      { title: en('Project specifics'), columns: ['Project', 'Price', 'Source'], rows: [{ cells: ['Old Table Tower 3 BHK', '₹2.2 crore', 'Portal'], href: '/projects/old-table-tower' }] },
+    ] },
+    { id: 'fit', heading: en('Who it suits, and who should look elsewhere'), items: { en: ['Suits: families working in Kharadi.'] } },
     { id: 'check', heading: en('Seven questions to ask'), items: { en: ['What is the MahaRERA number?'] } },
   ],
   results: null,
@@ -78,7 +85,7 @@ jest.mock('@/lib/site/register', () => ({
 }))
 
 import PlaceProjectsPage, { generateMetadata } from '@/app/projects/area/[place]/page'
-import { builderRecords, childLabel, hubTitle } from '@/components/area/PlaceHub'
+import { builderRecords, childLabel, firstSentence, hubTitle } from '@/components/area/PlaceHub'
 
 const params = Promise.resolve({ place: 'upper-kharadi' })
 
@@ -152,8 +159,19 @@ describe('the Upper Kharadi hub', () => {
     expect(within(guide).getByText('PIN code reality:').tagName).toBe('STRONG')
     expect(within(guide).getByRole('heading', { name: 'Seven questions to ask' })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    // the intro is the guide's summary
-    expect(container.textContent).toContain('Upper Kharadi is the stretch east of Kharadi towards Wagholi.')
+    // the guide's whole summary opens the section; the intro under the name is its first sentence only
+    expect(living).toHaveTextContent('Upper Kharadi is the stretch east of Kharadi towards Wagholi. Here is every big project and what to ask.')
+    expect(screen.getByTestId('hub-intro')).not.toHaveTextContent('Here is every big project')
+    // the guide's own project table (its day's figures) is the live table's; its prices are in Property rates; its "who it suits"
+    // replaces the short list
+    expect(container.textContent).not.toContain('Old Table Tower')
+    expect(within(living).queryByRole('heading', { name: 'What does it cost?' })).toBeNull()
+    const rates = screen.getByTestId('hub-guide-rates')
+    expect(within(rates).getByRole('heading', { level: 3, name: 'Price per sq ft: what portals say' })).toBeInTheDocument()
+    expect(rates).toHaveTextContent('about ₹10,350 per sq ft')
+    expect(rates).toHaveTextContent('Portals disagree.')
+    expect(within(living).getByRole('heading', { name: 'Who it suits, and who should look elsewhere' })).toBeInTheDocument()
+    expect(within(living).queryByRole('heading', { name: /^Who Upper Kharadi suits$/ })).toBeNull()
     const ld = [...container.querySelectorAll('script[type="application/ld+json"]')].map((x) => JSON.parse(x.textContent || '{}'))
     const asked = ld.find((x) => x['@type'] === 'FAQPage').mainEntity.map((q: { name: string }) => q.name)
     expect(asked[0]).toBe('What is the difference between Kharadi and Upper Kharadi?')
@@ -176,6 +194,13 @@ describe('the hub\'s words', () => {
     expect(hubTitle('Upper Kharadi', 19)).toMatch(/^Upper Kharadi, Pune: 19 Projects/)
     expect(hubTitle('Upper Kharadi', 19, true)).toBe('Upper Kharadi, Pune: 19 Projects, Prices, Metro & Area Guide')
     expect(hubTitle('Upper Kharadi', 19, true).length).toBeLessThanOrEqual(70)
+  })
+
+  it('cuts the guide\'s summary to its first sentence for the line under the name', () => {
+    expect(firstSentence("Upper Kharadi is the newer stretch between Kharadi's IT parks and Wagholi. Here is every big project.")).toBe(
+      "Upper Kharadi is the newer stretch between Kharadi's IT parks and Wagholi.")
+    expect(firstSentence('Prices from ₹79 L. to ₹2.4 Cr are listed')).toBe('Prices from ₹79 L. to ₹2.4 Cr are listed')
+    expect(firstSentence('One sentence only.')).toBe('One sentence only.')
   })
 
   it('names a child page by the search it answers', () => {
