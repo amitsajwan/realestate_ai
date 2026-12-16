@@ -116,12 +116,13 @@ describe('the Upper Kharadi hub', () => {
     expect(facts).toHaveTextContent('Starting prices₹85 L to ₹1.5 Cr')
     expect(facts).toHaveTextContent('Past their filed completion date')
     const table = screen.getByTestId('hub-projects')
-    const rows = within(table).getAllByRole('row').slice(1)
+    const rows = within(table).getAllByRole('article')
     expect(rows).toHaveLength(3)   // the sold-out project is folded away below
     expect(rows[0]).toHaveTextContent('NEW ONE')
     expect(within(table).getByRole('link', { name: 'RIVER TWO' })).toHaveAttribute('href', '/pune/upper-kharadi/river-two')
     expect(table).toHaveTextContent('P2 and 2 more')
     expect(table).toHaveTextContent('280 of 300')
+    expect(table).toHaveTextContent('MahaRERA P2 and 2 more')
     // the order a buyer reads: the list comes before the area's own sections
     expect(table.compareDocumentPosition(container.querySelector('#living')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
