@@ -83,7 +83,7 @@ describe("a phone's first screen", () => {
 })
 
 import { projectFaq } from '@/lib/site/register'
-import { roundPrice, searchDescription, searchTitle, templateTitle, TITLE_HOLD_UNTIL } from '@/lib/site/projectSeo'
+import { searchDescription, searchTitle, templateTitle, TITLE_HOLD_UNTIL } from '@/lib/site/projectSeo'
 
 const AFTER = TITLE_HOLD_UNTIL + 1
 const NIRVANA = { ...P, slug: 'nirvana-lifecity-lohegaon', name: 'Nirvana Lifecity', area: { key: 'lohegaon', slug: 'lohegaon', name: 'Lohegaon' },
@@ -125,11 +125,6 @@ describe('a project whose possession date has passed', () => {
 })
 
 describe('search titles from the templates', () => {
-  it('rounds prices', () => {
-    expect(roundPrice('₹43.07 L')).toBe('₹43 L')
-    expect(roundPrice('₹2.17 Cr')).toBe('₹2.2 Cr')
-  })
-
   it('writes the five reference pages within 60 characters, the area once', () => {
     const maitri = { ...P, name: 'Maitri Meadows Lohgaon', area: { key: 'lohegaon', slug: 'lohegaon', name: 'Lohegaon' }, units_booked: 0, units_total: 69,
       prices: { read_at: '2026-12-01', rows: [{ bhk: '2 BHK', from_inr: 4_307_000, to_inr: null, official: true, sources: [] }] } } as unknown as RegisterProject
@@ -143,8 +138,8 @@ describe('search titles from the templates', () => {
     }
     expect(titles.vj).toBe('VJ IndiLife, Wakad: availability, price & similar projects')
     expect(titles.nirvana).toBe('Nirvana Lifecity, Lohegaon: possession status & price')
-    expect(titles.maitri).toBe('Maitri Meadows, Lohegaon: 2 BHK from ₹43 L · Price list')
-    expect(titles.velmore).toBe('Dream Velmore Balewadi, Baner: 3 BHK from ₹2.2 Cr')
+    expect(titles.maitri).toBe('Maitri Meadows, Lohegaon: 2 BHK from ₹43.07 L · Price list')
+    expect(titles.velmore).toBe('Dream Velmore Balewadi, Baner: 3 BHK from ₹2.17 Cr')
     expect(titles.sanctuary).toMatch(/^Goyal My Home Sanctuary Mamurdi, Ravet: 2 BHK from ₹67 L/)
     for (const t of Object.values(titles)) expect(t.length).toBeLessThanOrEqual(60)
     expect(templateTitle({ ...NIRVANA, completion_passed: false, completion_now: '2028-01-31' } as RegisterProject))

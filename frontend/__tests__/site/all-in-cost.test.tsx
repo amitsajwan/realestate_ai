@@ -87,7 +87,7 @@ describe('prices on a project page fold out their all-in cost', () => {
       all_in: true, quoted_inr: 9_600_000, quoted_to_inr: null, area_kind: 'carpet area' }] }} />)
     expect(screen.getByTestId('price-all-in')).toBeInTheDocument()
     expect(screen.getByTestId('price-quoted')).toHaveTextContent('Quoted ₹96 L before taxes')
-    expect(screen.getByText(/from 750 sq ft carpet/)).toBeInTheDocument()
+    expect(screen.getByText(/₹1.08 Cr for 750 sq ft carpet/)).toBeInTheDocument()
     // the taxes are worked back out of the price, so the agreement value is the site's figure again
     expect(screen.getByTestId('all-in-included')).toHaveTextContent('₹96 L')
   })

@@ -33,7 +33,7 @@ date a future one, so the only status said is "Was due <month>", "Check status �
 gives the filed date, the registration date when it moved, and the record's link; FAQPage carries it.
 
 **5. Templates.** Nearly sold: "<Project>, <Area>: availability, price & similar projects". Possession passed: "...: possession
-status & price". Priced: "...: 2 BHK from ₹43 L · Price list & plans". Else: "...: price, floor plans & possession". The least
+status & price". Priced: "...: 2 BHK from ₹43.07 L · Price list & plans", the price written exactly as the hero says it, never rounded (2026-12-18: a rounded ₹1.3 Cr in the title sat above ₹1.25 Cr on the page). Else: "...: price, floor plans & possession". The least
 important part goes first to fit 60. The area is said once: a name ending in it (in any spelling, "Lohgaon" for Lohegaon) loses
 it. The page doctor's own description still wins. On its first round after the hold the doctor writes one `template` line per
 page Google shows into `seo_actions`, so the results table measures the change.

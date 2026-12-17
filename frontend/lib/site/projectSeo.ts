@@ -153,14 +153,6 @@ export const TITLE_HOLD_UNTIL = Date.UTC(2026, 11, 14)
 export const TEMPLATE_TITLE_MAX = 60
 export const TEMPLATE_DESCRIPTION_MAX = 155
 
-/** A title's price, rounded: "₹43.07 L" is "₹43 L", "₹2.17 Cr" is "₹2.2 Cr". */
-export function roundPrice(s: string): string {
-  const m = /^₹\s*([\d.,]+)\s*(L|Cr)\b/.exec(s.trim())
-  if (!m) return s
-  const v = parseFloat(m[1].replace(/,/g, ''))
-  return m[2] === 'Cr' ? `₹${Math.round(v * 10) / 10} Cr` : `₹${Math.round(v)} L`
-}
-
 // a word's consonants: "Lohgaon" and "Lohegaon" are one place spelt two ways
 const skeleton = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '').replace(/[aeiou]/g, '')
 
@@ -198,7 +190,9 @@ export function templateTitle(p: RegisterProject, price?: QuotedPrice): string {
   const name = nameWithoutArea(titleName(displayName(p)), area)
   const head = area && !saysArea(name, area) ? `${name}, ${area}` : name
   const q = quoted(p, price)
-  const from = q ? `from ${roundPrice(q.from)}` : ''
+  // the exact price the hero, the FAQ and the structured data say: a rounded "from" price read higher than the page's own
+  // (₹1.25 Cr was ₹1.3 Cr in the title, 2026-12-17), so the title quotes the page's string
+  const from = q ? `from ${q.from}` : ''
   const tails = nearlySold(p) ? ['availability, price & similar projects', 'availability & similar projects', 'availability & price', 'availability']
     : possessionStatus(p) ? ['possession status & price', 'possession status']
     : q ? [...(q.bhks ? [`${q.bhks} ${from} · Price list & plans`, `${q.bhks} ${from} · Price list`, `${q.bhks} ${from}`] : []),
@@ -218,7 +212,7 @@ export function templateDescription(p: RegisterProject, price?: QuotedPrice): st
   const area = areaName(p)
   const late = possessionStatus(p)
   const when = possessionLabel(p)
-  const what = `${q?.bhks || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${roundPrice(q.from)}` : ''}.`
+  const what = `${q?.bhks || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${q.from}` : ''}.`
   const possession = late ? `Possession was due ${monthYear(late.due)}.` : when ? `Possession ${when}.` : ''
   const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : 'Get the price sheet and floor plans on WhatsApp.'
   // "<project> pin code" is searched ("gera planet of joy pin code" on page one, unclicked, 2026-12-14): said first, dropped first

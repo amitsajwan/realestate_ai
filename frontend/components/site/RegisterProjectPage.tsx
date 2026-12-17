@@ -84,7 +84,7 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
   // an all-inclusive quote holds the taxes already: the loan, the EMI and the own cash are worked on the agreement value inside it
   const sqftOfPrice = sheet ? priced?.carpet_sqft : o.carpet_sqft
   const inside = o.all_in && o.price_inr ? insideAllIn(o.price_inr, stage, sqftOfPrice, shop) : null
-  const base = inside?.lines[0].amount ?? null
+  const base = inside?.lines[0]?.amount ?? null
   const emi = o.all_in ? (base ? emiFor(base) : null) : n.emi
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4" data-testid="offer">
@@ -352,9 +352,17 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           and the button sat below the fold on every reference page, 2026-12-05); from md up the order is as written */}
       <div className="order-1 flex flex-col px-5 py-7 sm:px-8 sm:py-9 md:block lg:col-span-3">
       <div className="order-4 mt-4 flex flex-wrap items-center gap-2 md:mt-0">
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/30" data-testid="regno">
-          <span aria-hidden>✓</span> MahaRERA registered <span className="font-mono font-normal text-slate-200">{p.regno}</span>
-        </span>
+        {/* the badge says what MahaRERA's record says: a registration it has deregistered, put in abeyance or lists as lapsed is
+            never shown as "registered ✓" beside the warning (owner's page review, 2026-12-17) */}
+        {p.maharera_status ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-red-500/20 px-3 py-1 text-xs font-semibold text-red-100 ring-1 ring-inset ring-red-300/50" data-testid="regno">
+            <span aria-hidden>⚠</span> MahaRERA: {STATUS_WORD[p.maharera_status]} <span className="font-mono font-normal text-slate-200">{p.regno}</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-inset ring-emerald-300/30" data-testid="regno">
+            <span aria-hidden>✓</span> MahaRERA registered <span className="font-mono font-normal text-slate-200">{p.regno}</span>
+          </span>
+        )}
         {/* the regulator's own record one tap from the claim (an outside link, so agents' copies keep it too) */}
         {p.maharera_url && (
           <a href={p.maharera_url} target="_blank" rel="noopener noreferrer" data-testid="verify-rera"
@@ -454,7 +462,7 @@ function PublishedEmi({ p, stage }: { p: RegisterProject; stage: Stage }) {
   if (!rows.length) return null
   const low = rows.reduce((a, r) => (r.from_inr < a.from_inr ? r : a))
   // an all-inclusive price holds the taxes: the bank lends on the agreement value inside it (2026-11-30)
-  const base = low.all_in ? insideAllIn(low.from_inr, stage, low.sqft)?.lines[0].amount ?? null : low.from_inr
+  const base = low.all_in ? insideAllIn(low.from_inr, stage, low.sqft)?.lines[0]?.amount ?? null : low.from_inr
   const e = base ? emiFor(base) : null
   if (!e) return null
   return (
@@ -670,6 +678,11 @@ function Checks({ p, offer }: { p: RegisterProject; offer: Offer | null }) {
 /** 'Check before you book': the weak points the record shows, each with what to ask (backend areastats/cautions.py). */
 /** MahaRERA's own warning, led at the top of the page: the registration is deregistered, lapsed or in abeyance.
  *  States only what MahaRERA's record says, with the date we read it and a link, and tells the buyer to confirm before booking. */
+/** The status a flagged registration's hero badge names, as MahaRERA's record puts it. */
+const STATUS_WORD: Record<NonNullable<RegisterProject['maharera_status']>, string> = {
+  deregistered: 'deregistered', abeyance: 'in abeyance', lapsed: 'lapsed',
+}
+
 function StatusWarning({ p }: { p: RegisterProject }) {
   if (!p.maharera_status) return null
   const headline = p.maharera_status === 'deregistered'
@@ -1238,12 +1251,20 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const kept = offer?.agent && offer.agent.slug !== HOUSE_AGENT ? (offer.photos ?? []) : []
   const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, width: null, height: null }))
   const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
-    site: kept.length ? offer!.agent!.name : seller!.name, page_url: null, source: 'agent' as const }))
+    site: (kept.length ? offer?.agent?.name : seller?.name) ?? null, page_url: null, source: 'agent' as const }))
   const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url)
   const ownPhotos = seller ? [...listed, ...profilePhotos] : [...profilePhotos.filter((x) => x.source === 'manual'), ...listed,
     ...profilePhotos.filter((x) => x.source !== 'manual')]
   // the hero's picture: the first one; the gallery below starts from the next, so it is not shown twice
   const heroPhoto = ownPhotos[0] ?? null
+  // one photo list the hero's count and the gallery's "See all" both read: the copies the gallery keeps (a render saved twice
+  // shows once), never an AI drawing
+  const pagePhotos = distinctPhotos(ownPhotos).filter((x) => x.source !== 'ai')
+  // what the page has, decided once for the section bar and the sections it points at: no bar item leads to an empty section
+  const has = {
+    photos: pagePhotos.filter((x) => x.url !== heroPhoto?.url).length > 0,
+    plans: !!(p.profile?.plans?.length || p.plans_3d?.items?.length || p.profile?.brochure),
+  }
   const gallery = listed.length || profilePhotos.length ? { read_at: null, highlights: [], plans: [], ...p.profile, photos: ownPhotos } : p.profile
   // places of worship never go in the list (owner 2026-11-28: no religion on our pages); the backend drops them too
   const nearby = withoutPlacesOfWorship((facts as unknown as { nearby?: Near[] } | null)?.nearby ?? [])
@@ -1258,7 +1279,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const lowSqft = price
     ? (offer?.homes ?? []).find((h) => h.price_inr === offer?.price_inr)?.carpet_sqft ?? offer?.carpet_sqft ?? null
     : (p.prices?.rows ?? []).filter((r) => r.from_inr === myLow).map((r) => r.sqft ?? null)[0] ?? null
-  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, isCommercial(offer?.property_type))?.lines[0].amount ?? null : myLow
+  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, isCommercial(offer?.property_type))?.lines[0]?.amount ?? null : myLow
   // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
@@ -1292,7 +1313,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const ask = alt ? similarWhatsApp(whatsappUrl, shown, alt.area, p.slug) : waAsk
   // only Avasetu's own page of a project still being built, out of search, and an agent not selling it (their sheet is the details)
   const gaps = !p.indexable && !closed && !seller && !offer && !soldOutOf(p) ? missingDetails(p) : []
-  const backs: Backing = backing({ closed, offer: !!liveOffer(facts)?.price_inr })
+  // a flagged registration keeps its prices as the filed record but never a prompt to buy: no price help, no size help
+  const backs: Backing = backing({ closed: notActive, offer: !!liveOffer(facts)?.price_inr })
   // "possession sooner" from the same list: filed dates at least a year before this project's (lib/site/projectCompare)
   const sooner = closed ? [] : soonerNearby(p)
   const others = !seller && (p.same_area.length > 0 || closed) && (p.area || placeName) ? (
@@ -1349,10 +1371,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   ) : null
   const sectionNav = [
     { id: 'project-hero', label: 'Overview' },
-    { id: 'project-photos', label: 'Photos' },
-    ...(!closed ? [{ id: 'project-prices', label: 'Prices' }] : []),
+    ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
+    ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
     ...(points.length || answer ? [{ id: 'project-insights', label: 'Insights' }] : []),
-    ...(!closed ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
+    ...(!closed && has.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
     { id: 'project-location', label: 'Location' },
     ...(compares ? [{ id: 'how-it-compares', label: 'How it compares' }] : []),
     { id: 'project-record', label: 'RERA & checks' },
@@ -1382,7 +1404,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={ownPhotos.length} linkless={!!seller} closed={closed} ctaHidden={flagged} hideHeroActions={!seller && !closed} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similar={!!alt}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} hideHeroActions={!seller && !closed} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similar={!!alt}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1438,7 +1460,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {closed && <div className="mt-8 max-w-4xl">{others}</div>}
 
       {/* pictures next: what a buyer looks for before reading (owner 2026-10-20) */}
-      <div id="project-photos" className="mt-8 scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview /></div>
+      <div id="project-photos" className="mt-8 scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} /></div>
       {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
       <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
 
@@ -1458,7 +1480,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
-          {!closed && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
+          {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the
+              price sheet button already offers the plans */}
+          {!closed && has.plans && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}

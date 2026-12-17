@@ -71,9 +71,12 @@ function BrochureSays({ facts, name }: { facts: NonNullable<Profile['brochure_fa
   )
 }
 
-export default function ProjectProfile({ profile, name, part, skip, omit = [], plans3d = [], photoPreview = false }: {
+export default function ProjectProfile({ profile, name, part, skip, omit = [], plans3d = [], photoPreview = false, count }: {
   profile: Profile | null | undefined; name: string; part?: 'highlights' | 'photos' | 'plans'; skip?: string | null
   omit?: string[]; plans3d?: Drawing[]; photoPreview?: boolean
+  /** the page's whole photo count, the hero's picture included, so "See all N" says the hero's "1 / N" (2026-12-17: "1/8" above
+   *  "See all 7") */
+  count?: number
 }) {
   const showPlans = !part || part === 'plans'
   if (!profile) return showPlans ? <section aria-labelledby="plans-title" data-testid="plans">
@@ -123,7 +126,7 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
           {photoPreview && photos.length > 4 && (
             <details className="mt-3">
               <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-300 px-4 font-semibold text-[#0f2340]">
-                See all {photos.length} photos
+                See all {count ?? photos.length} photos
               </summary>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {photos.slice(4).map((p, i) => <div key={p.url} className="aspect-[4/3]"><Picture pic={p} fallback={`${name} – project photo ${i + 5}`} /></div>)}

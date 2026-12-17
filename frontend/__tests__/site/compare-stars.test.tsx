@@ -68,7 +68,7 @@ describe('How it compares', () => {
     expect(rows[0]).toHaveTextContent('More than 6 of 22 other Upper Kharadi projects with a MahaRERA land sheet.')
     expect(rows[0].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(rows[0].querySelector('svg')?.getAttribute('data-filled')).toBe('2')
-    expect(rows[2]).toHaveTextContent('Not moved since registration, like 9 of 22 other Upper Kharadi projects being built.')
+    expect(rows[2]).toHaveTextContent("The builder has not moved it since registration (MahaRERA's extension for all projects is not counted), like 9 of 22 other Upper Kharadi projects being built.")
     expect(rows[3]).toHaveTextContent('Faster than 11 of 22 other Upper Kharadi projects.')
   })
 

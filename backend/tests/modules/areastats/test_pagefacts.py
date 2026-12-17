@@ -96,6 +96,17 @@ def test_no_sales_from_one_reading_readings_too_close_or_too_old_or_no_rise():
     assert pagefacts.sales({"booked_history": [reading(30, 150), reading(0, 150)]}) is None
 
 
+def test_first_filing_is_not_sales():
+    # a registration reads 0 before its first quarterly filing: the jump to 411 is the count catching up, not 411 booked lately
+    assert pagefacts.sales({"booked_history": [reading(60, 0), reading(0, 411)]}) is None
+
+
+def test_sales_never_equal_all_homes_from_zero():
+    # a later reading above 0 inside the window is the start instead, so the count is what rose since then
+    doc = {"booked_history": [reading(80, 0), reading(50, 30), reading(0, 45)]}
+    assert pagefacts.sales(doc) == {"booked": 15, "days": 50, "since": (NOW - timedelta(days=50)).date().isoformat()}
+
+
 async def test_the_page_shows_sales_from_its_booked_history():
     db = await seeded(("P1", "Our Project", {"booked_history": [reading(60, 200), reading(0, 244)]}))
     page = await pages.project_page(db, "our-project", now=NOW)

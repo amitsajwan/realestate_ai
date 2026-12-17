@@ -65,7 +65,7 @@ export function areaCostRow(area: { key: string; slug: string; name: string }, u
   const band = (usual ?? []).find((b) => b.bhk === '2 BHK' && b.low > 0 && b.high >= b.low) ?? null
   const body = AREA_BODY[area.key] ?? null
   const priced = band && body
-  const inside = (allIn: number) => stampCost(insideAllIn(allIn, 'building', null)?.lines[0].amount ?? allIn)
+  const inside = (allIn: number) => stampCost(insideAllIn(allIn, 'building', null)?.lines[0]?.amount ?? allIn)
   return { ...area, body, band, low: priced ? inside(band.low) : null, high: priced ? inside(band.high) : null }
 }
 

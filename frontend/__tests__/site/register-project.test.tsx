@@ -435,7 +435,7 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     const rows = screen.getAllByTestId('price-row')
     expect(rows[0]).toHaveTextContent('3 BHK')
     expect(rows[0]).toHaveTextContent('₹1.99 Cr – ₹2.3 Cr')
-    expect(rows[0]).toHaveTextContent('from 1,150 sq ft · ₹17,304/sq ft')
+    expect(rows[0]).toHaveTextContent('₹1.99 Cr for 1,150 sq ft · ₹17,304/sq ft')
     // the kind of source, never a site's name (owner 2026-10-30: no portals or builder domains printed on our pages)
     expect(rows[0]).toHaveTextContent("As listed on the builder's site, 20 Oct 2026")
     expect(rows[0]).not.toHaveTextContent('parkeden.example')
@@ -521,7 +521,8 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
   })
 
   it('keeps the sections in the v2 order', () => {
-    const profile = { ...EDEN.profile!, photos: [PHOTO('/m/a.webp', 'builder'), PHOTO('/m/b.webp', 'builder')] }
+    // a plans section shows only when there are plans (2026-12-17: no empty "not found yet" section)
+    const profile = { ...EDEN.profile!, photos: [PHOTO('/m/a.webp', 'builder'), PHOTO('/m/b.webp', 'builder')], plans: [PHOTO('/m/plan.webp', 'builder')] }
     render(<RegisterProjectPage p={{ ...EDEN, profile, sections: [{ heading: 'The project', text: 'x' }] }} siteUrl="https://avasetu.in" facts={null} />)
     const order = [document.getElementById('project-hero')!, screen.getByTestId('project-answer'), screen.getByTestId('photos'),
       screen.getByTestId('prices-section'), screen.getByTestId('plans'), screen.getByRole('heading', { name: 'Location' }),

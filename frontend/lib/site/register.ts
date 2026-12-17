@@ -494,7 +494,9 @@ export function starSentence(r: CompareStar, place: string): string | null {
     : r.key === 'date_kept' ? `other ${place} projects being built` : `other ${place} projects`
   const of = (x: number) => `${num(x)} of ${N} ${others}`
   const same = t > 0 ? `the same as ${num(t)}` : ''
-  if (r.key === 'date_kept' && r.value === 0) return `Not moved since registration, like ${of(t)}.`
+  // MahaRERA's extension for all projects is not the builder's move, so the sentence says who did not move it (2026-12-17: "not
+  // moved since registration" sat beside a date MahaRERA had moved)
+  if (r.key === 'date_kept' && r.value === 0) return `The builder has not moved it since registration (MahaRERA's extension for all projects is not counted), like ${of(t)}.`
   if (k === 0) {
     if (t > 0) return `The same as ${of(t)}.`
     const lowest: Record<StarKey, string> = { open_space: 'Less than', room: 'More homes an acre than', date_kept: 'Moved more than',

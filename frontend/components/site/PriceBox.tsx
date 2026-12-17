@@ -38,9 +38,11 @@ export default function PriceBox({ prices, stage }: { prices: ProjectPrices | nu
                 taxes; we added them at the rates the law fixes.
               </p>
             ) : null}
+            {/* the size the lowest price is for, not the smallest home: "from 789 sq ft" sat beside a size table that started at
+                726 (2026-12-17) */}
             {(r.sqft || r.per_sqft) ? (
               <p className="mt-0.5 text-sm text-slate-700">
-                {[r.sqft ? `from ${sqft(r.sqft)}${kindOf(r.area_kind)}` : null, r.per_sqft ? `${formatPrice(r.per_sqft)}/sq ft` : null].filter(Boolean).join(' · ')}
+                {[r.sqft ? `${formatPrice(r.from_inr)} for ${sqft(r.sqft)}${kindOf(r.area_kind)}` : null, r.per_sqft ? `${formatPrice(r.per_sqft)}/sq ft` : null].filter(Boolean).join(' · ')}
               </p>
             ) : null}
             {builder ? (

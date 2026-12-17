@@ -47,4 +47,23 @@ describe('a project MahaRERA has flagged (deregistered or in abeyance)', () => {
     expect(screen.queryByTestId('maharera-status')).not.toBeInTheDocument()
     expect(screen.getByTestId('enquiry-form')).toBeInTheDocument()
   })
+
+  it('never calls a flagged registration "registered" and offers no price or size help, while its prices stay as the record', () => {
+    const priced = { ...P, prices: { rows: [{ bhk: '2 BHK', from_inr: 7310000, to_inr: null, official: false, sqft: 789, all_in: false, sources: [{ site: 'housing.com', url: null }] }], read_at: '2026-12-01' } } as unknown as RegisterProject
+    for (const status of ['abeyance', 'deregistered', 'lapsed'] as const) {
+      const { unmount } = render(<RegisterProjectPage p={{ ...priced, maharera_status: status }} siteUrl="https://avasetu.in" facts={null} />)
+      expect(document.body).not.toHaveTextContent('MahaRERA registered')
+      expect(screen.getByTestId('regno')).toHaveTextContent(`MahaRERA: ${status === 'abeyance' ? 'in abeyance' : status}`)
+      expect(screen.queryByTestId('ask-offer')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('price-help')).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('keeps the green badge and the price help on an Active project', () => {
+    const priced = { ...P, prices: { rows: [{ bhk: '2 BHK', from_inr: 7310000, to_inr: null, official: false, sqft: 789, all_in: false, sources: [{ site: 'housing.com', url: null }] }], read_at: '2026-12-01' } } as unknown as RegisterProject
+    render(<RegisterProjectPage p={priced} siteUrl="https://avasetu.in" facts={null} />)
+    expect(screen.getByTestId('regno')).toHaveTextContent('MahaRERA registered')
+    expect(screen.getByTestId('price-help')).toBeInTheDocument()
+  })
 })

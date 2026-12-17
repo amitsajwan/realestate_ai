@@ -192,7 +192,9 @@ def _when(v: Any) -> Optional[datetime]:
 def sales(doc: dict) -> Optional[dict]:
     """{booked, days, since}: homes booked between the oldest `booked_history` reading within SALES_WINDOW_DAYS of the latest
     and the latest (areastats.refresh keeps a dated reading each time the count changes). None without two readings at least
-    SALES_MIN_DAYS apart, or when the count did not go up (cancellations, a corrected record)."""
+    SALES_MIN_DAYS apart, or when the count did not go up (cancellations, a corrected record). A reading of 0 is never the start:
+    a registration reads 0 before its first quarterly filing, so a jump from it is the count catching up, not homes booked lately
+    (a page said "411 booked in the last 60 days" of a project with 411 booked in all, 2026-12-17)."""
     hist = sorted(((t, h["booked"]) for h in doc.get("booked_history") or []
                    if isinstance(h, dict) and (t := _when(h.get("at"))) is not None
                    and isinstance(h.get("booked"), int) and not isinstance(h.get("booked"), bool)), key=lambda x: x[0])
@@ -200,8 +202,8 @@ def sales(doc: dict) -> Optional[dict]:
         return None
     last_at, last = hist[-1]
     base = next(((t, b) for t, b in hist
-                 if last_at - timedelta(days=SALES_WINDOW_DAYS) <= t <= last_at - timedelta(days=SALES_MIN_DAYS)), None)
-    if base is None or last - base[1] <= 0:
+                 if b > 0 and last_at - timedelta(days=SALES_WINDOW_DAYS) <= t <= last_at - timedelta(days=SALES_MIN_DAYS)), None)
+    if base is None or last - base[1] <= 0 or last - base[1] == last:
         return None
     return {"booked": last - base[1], "days": (last_at - base[0]).days, "since": base[0].date().isoformat()}
 
