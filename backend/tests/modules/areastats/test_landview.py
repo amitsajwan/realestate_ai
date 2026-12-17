@@ -47,6 +47,13 @@ def test_plotted_layout_does_not_report_home_density():
     assert land["plotted"] and land["homes"] is None and land["homes_per_acre"] is None
 
 
+def test_commercial_registrations_do_not_fall_back_to_units_as_homes_or_plots():
+    r = {**reg("OFFICE", 104), "project_type": "Commercial",
+         "building_totals": {"units_residential": 0, "units_other": 104}}
+    land = landview.project_land([r], {"OFFICE": sheet(land=50000, homes=104, built=0)}, "OFFICE")
+    assert not land["plotted"] and land["homes"] is None and land["homes_per_acre"] is None
+
+
 def test_low_density_sheet_without_built_area_is_plotted():
     land = landview.project_land([reg("PLOT", 40)], {"PLOT": sheet(land=107000, open_space=20000, homes=40, built=0)}, "PLOT")
     assert land["plotted"] and land["homes"] is None

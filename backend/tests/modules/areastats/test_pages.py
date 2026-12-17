@@ -17,6 +17,14 @@ READ = datetime(2026, 10, 3, 9, 0, tzinfo=timezone.utc)
 def test_plotted_project_type_is_not_homes_and_names_plots():
     plotted = {"project_type": "Plotted Development", "units_total": 12}
     assert not pages.homes(plotted) and pages.unit_words(plotted) == "plots"
+    assert pages.home_count(plotted) is None and pages.pace([plotted], date(2026, 12, 16)) is None
+
+
+def test_mixed_project_without_a_residential_split_does_not_call_all_units_homes():
+    mixed = {"project_type": "Mixed Use", "units_total": 200, "units_booked": 40}
+    assert pages.home_count(mixed) is None
+    assert pages.booked_homes(mixed) is None
+    assert pages.unit_words(mixed) == "units (homes, shops and offices)"
 FULL = {"promoter": "Rohan Builders", "completion_now": "2029-10-30", "completion_at_registration": "2028-12-31", "units_total": 416,
         "units_booked": 244, "details_checked_at": READ, "details_ok": True, "last_modified": "2026-09-28",
         "source_url": "https://maharerait.maharashtra.gov.in/public/project/view/80076"}
@@ -275,6 +283,7 @@ OFFICES = {"building_totals": {"units_residential": 0, "units_other": 104}}
 
 def test_a_project_with_no_homes_is_offices_whatever_its_type_says():
     assert not pages.homes({**FULL, "project_type": "Commercial"})
+    assert pages.home_count({"project_type": "Commercial", "units_total": 104}) is None
     assert not pages.homes({**FULL, "project_type": "Others", **OFFICES})                     # AP4 Tech Park
     assert not pages.homes({**FULL, "regno": "PC1260002602605"})                              # Ganga Altus Building G
     assert pages.homes({**FULL, "project_type": "Mixed", "building_totals": {"units_residential": 60, "units_other": 16}})
@@ -284,13 +293,14 @@ def test_a_project_with_no_homes_is_offices_whatever_its_type_says():
 def test_mixed_use_counts_as_homes_only_at_its_residential_count():
     mixed = {**FULL, "_id": "MIXED", "registered_on": "2025-01-01", "units_total": 607, "units_booked": 209,
              "building_totals": {"units_residential": 403, "units_other": 204}}
-    assert pages.home_count(mixed) == 403 and pages.booked_homes(mixed) == 209
-    assert pages.open_homes(mixed) == 194 and not pages.nearly_sold(mixed) and not pages.sold_out(mixed)
-    assert pages.pace([mixed], date(2026, 12, 16))["of"] == 403
+    assert pages.home_count(mixed) == 403 and pages.booked_homes(mixed) is None
+    assert pages.open_homes(mixed) is None and not pages.nearly_sold(mixed) and not pages.sold_out(mixed)
+    assert pages.pace([mixed], date(2026, 12, 16)) is None
     assert "209 of 607 units (403 homes, 204 shops or offices) were booked" in pages.paragraph(mixed)
     public = pages.view(mixed, [])
-    assert (public["units_total"], public["units_booked"]) == (403, 209)
-    assert pages.card_counts(mixed, None) == {"units_total": 403, "units_booked": 209}
+    assert (public["units_total"], public["units_booked"]) == (403, None)
+    assert (public["mixed_unit_bookings"]["units_booked"], public["mixed_unit_bookings"]["booked_of"]) == (209, 607)
+    assert pages.card_counts(mixed, None) == {"units_total": 403, "units_booked": None}
 
 
 def test_offices_and_shops_go_into_search_by_the_same_rule_as_homes():
@@ -441,10 +451,19 @@ async def test_the_sites_land_gives_way_to_mahareras():
     assert without["maharera_land"] is None and {"land_acres", "open_space_pct"} <= {f["key"] for f in without["web_facts"]["facts"]}
 
 
-async def test_complaints_are_not_sent_while_the_switch_is_off():
+async def test_public_complaint_counts_are_sent_without_names_or_case_details():
     complaints = {"count": 3, "decided": 1, "heard": 2, "other": 0, "items": []}
     _, page = await _ivara_page(maharera_complaints=complaints, complaints_read_at=LAND_NOW)
-    assert "complaints" not in page and "CC1" not in repr(page)
+    assert page["complaints"]["count"] == 3
+    assert "items" not in repr(page["complaints"]) and "CC1" not in repr(page)
+
+
+async def test_mixed_use_pages_do_not_publish_combined_booking_reads_as_home_sales():
+    history = [{"at": LAND_NOW.replace(day=1), "booked": 180}, {"at": LAND_NOW, "booked": 209}]
+    _, page = await _ivara_page(building_totals={"units_residential": 403, "units_other": 204},
+                                units_total=607, units_booked=209, booked_history=history)
+    assert page["units_total"] == 403 and page["units_booked"] is None
+    assert page["booked_readings"] == [] and page["booked_dated"] is None and page["sales"] is None
 
 
 def test_complaints_are_said_for_the_whole_project_only_when_every_registration_was_read():
@@ -456,6 +475,13 @@ def test_complaints_are_said_for_the_whole_project_only_when_every_registration_
     assert pages.complaints_view([a, b], "A")["scope"] == "registration"
     both = pages.complaints_view([a, {**b, "maharera_complaints": {"count": 1, "heard": 1}}], "A")
     assert (both["scope"], both["count"], both["heard"], both["booked"]) == ("project", 4, 3, 50)
+
+
+def test_lapsed_status_is_a_buyer_warning():
+    assert pages.status_flag({"maharera_status": "Lapsed"}) == "lapsed"
+    assert pages.status_flag({"maharera_status": "De-Registered"}) == "deregistered"
+    assert pages.status_flag({"maharera_status": "Abeyance"}) == "abeyance"
+    assert pages.status_flag({"maharera_status": "Active"}) is None
 
 
 def test_mahareras_extensions_fill_the_possession_history_once():

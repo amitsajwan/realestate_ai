@@ -209,23 +209,25 @@ def test_a_selling_project_is_re_read_weekly_not_monthly():
 
 
 async def test_details_keeps_maharera_status_when_a_status_fetcher_is_given():
-    """A deregistered project is flagged on the record and counted; an Active one carries no warning. No fetcher: no status read."""
-    store = await seeded(("PR1", "wagholi", 11, {}), ("PR2", "wagholi", 12, {}))
+    """Deregistered and Lapsed statuses are flagged; an Active one is not. No fetcher: no status read."""
+    store = await seeded(("PR1", "wagholi", 11, {}), ("PR2", "wagholi", 12, {}), ("PR3", "wagholi", 13, {}))
 
     async def fetch(mid):
-        return general({11: "PR1", 12: "PR2"}[mid])
+        return general({11: "PR1", 12: "PR2", 13: "PR3"}[mid])
 
     async def fetch_status(mid):
-        gone = mid == 11
+        gone, lapsed = mid == 11, mid == 12
         return {"status": "1", "responseObject": {"projectId": mid, "coreStatus": {
-            "statusName": "De-Registered" if gone else "Active", "isDeregistered": int(gone), "isAbeyance": 0}}}
+            "statusName": "De-Registered" if gone else "Lapsed" if lapsed else "Active",
+            "isDeregistered": int(gone), "isAbeyance": 0}}}
 
     out = await refresh.details(store, fetch, NOW, limit=5, fetch_status=fetch_status)
-    assert out["read"] == 2 and out["flagged"] == 1
-    p1, p2 = await store.project("PR1"), await store.project("PR2")
+    assert out["read"] == 3 and out["flagged"] == 2
+    p1, p2, p3 = await store.project("PR1"), await store.project("PR2"), await store.project("PR3")
     assert p1["maharera_deregistered"] is True and p1["maharera_status"] == "De-Registered" and p1["maharera_status_at"] == NOW
-    assert p2["maharera_deregistered"] is False and p2["maharera_status"] == "Active"
-    assert pages.status_flag(p1) == "deregistered" and pages.status_flag(p2) is None
+    assert p2["maharera_deregistered"] is False and p2["maharera_status"] == "Lapsed"
+    assert p3["maharera_deregistered"] is False and p3["maharera_status"] == "Active"
+    assert pages.status_flag(p1) == "deregistered" and pages.status_flag(p2) == "lapsed" and pages.status_flag(p3) is None
     # without a status fetcher the read still works and writes no status field
     store2 = await seeded(("PR3", "wagholi", 13, {}))
 
@@ -419,7 +421,7 @@ async def test_extras_are_read_for_at_most_a_steps_share_of_records(monkeypatch)
     assert out["read"] == 4 and len({mid for _, mid in asked}) == 2
 
 
-async def test_a_new_complaint_does_not_move_the_pages_date_while_complaints_are_hidden():
+async def test_a_new_complaint_moves_the_pages_date_now_that_counts_are_shown():
     store = await seeded(("PR1", "wagholi", 11, {}))
     await _read_extras(store, NOW)
     first = await store.project("PR1")
@@ -430,7 +432,7 @@ async def test_a_new_complaint_does_not_move_the_pages_date_while_complaints_are
     await _read_extras(store, later, complaints=lambda mid: more)
     doc = await store.project("PR1")
     assert doc["maharera_complaints"]["count"] == 4 and doc["complaints_read_at"] == later
-    assert pages.page_updated(doc) == pages.page_updated(first)
+    assert pages.page_updated(doc) != pages.page_updated(first)
 
 
 async def test_an_extension_already_seen_in_our_reads_does_not_move_the_pages_date():
@@ -438,7 +440,8 @@ async def test_an_extension_already_seen_in_our_reads_does_not_move_the_pages_da
     before = NOW - timedelta(days=40)
     facts = {"details_checked_at": before, "details_ok": True, "details_changed_at": before, "project_type":
              "Residential / Group Housing", "registered_on": "2026-09-01", "completion_at_registration": "2029-06-30",
-             "completion_now": "2029-12-31", "units_total": 120, "units_booked": 70, "completion_history": seen}
+             "completion_now": "2029-12-31", "units_total": 120, "units_booked": 70, "completion_history": seen,
+             "maharera_complaints": {"count": 3, "decided": 1, "heard": 2, "other": 0}, "complaints_read_at": before}
     store = await seeded(("PR1", "wagholi", 11, facts))
     await _read_extras(store, NOW)
     doc = await store.project("PR1")

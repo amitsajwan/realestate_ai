@@ -58,7 +58,7 @@ async def _area_records(store: Store, stages: dict, cfg, counts: dict) -> None:
         from app.modules.agentprojects.maharera import (make_fetch, make_fetch_complaints, make_fetch_extensions,
                                                          make_fetch_status)
         from app.modules.areastats import refresh
-        # MahaRERA's open extensions and complaints answers too (complaints kept, not shown: definitions.COMPLAINTS_SHOWN)
+        # MahaRERA's open extensions and complaints answers too (aggregate complaint counts shown, no names or text)
         counts["areas"] = await refresh.step(store, stages["get"], make_fetch(), datetime.now(timezone.utc),
                                              fetch_status=make_fetch_status(), fetch_extensions=make_fetch_extensions(),
                                              fetch_complaints=make_fetch_complaints())

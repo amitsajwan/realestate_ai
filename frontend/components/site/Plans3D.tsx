@@ -3,9 +3,9 @@ import type { Plans3D as Data } from '@/lib/site/register'
 
 export type Drawing = Data['items'][number]
 
-/** One 3D drawing of a checked floor plan (backend areastats/plans3d.py, owner 2026-10-31): made by AI from the plan itself and
- *  compared with it (same rooms, same places, no numbers drawn in). Shown only after the floor-plan form (FloorPlansLock): "show
- *  them our modified original". Room sizes come from the checked reading of the plan, never from the drawing. */
+/** One 3D drawing of a checked floor plan (backend areastats/plans3d.py): made by AI from the plan itself and compared with it
+ *  (same rooms, same places, no numbers drawn in). The source plan is public and appears beside this illustration. Room sizes
+ *  come from the checked reading of the plan, never from the drawing. */
 export function DrawingCard({ i, name }: { i: Drawing; name: string }) {
   return (
     <figure className="m-0 overflow-hidden rounded-2xl border border-slate-200 bg-white" data-testid="plan-3d">

@@ -3,15 +3,14 @@ import SourceKind from './SourceKind'
 import { formatDay } from '@/lib/site/projects'
 import type { ProjectProfile as Profile } from '@/lib/site/profile'
 import { Credit, Picture, distinctPhotos, sourceOf } from '@/components/site/ProfilePictures'
-import FloorPlansLock, { type PlansLead } from '@/components/site/FloorPlansLock'
-import type { Drawing } from '@/components/site/Plans3D'
+import { DrawingCard, type Drawing } from '@/components/site/Plans3D'
 
 /** Highlights, the builder's pictures and floor plans of a project still being built (backend areastats/profile.py). `part` shows
- * one of them, so a page can put the pictures first and the plans next to the prices. Floor plans are always behind a short
- * form (owner 2026-10-22: "floor plans locked, ask for the form"): shown only with `lead`, even when we have none yet. `skip` is a
+ * one of them, so a page can put the pictures first and the plans next to the prices. Verified builder plans are open to read;
+ * the full price sheet remains available through the enquiry form. `skip` is a
  * picture already shown elsewhere on the page (the register page's hero), so the gallery does not repeat it. `omit` leaves out
  * highlight topics the page already says (the register page's hero names the BHK types, so its "homes" bullet would repeat them).
- * `plans3d`: our 3D drawings of the checked plans, shown in the plans' place after the form. */
+ * `plans3d`: our 3D drawings of checked plans, shown beside their source plans. */
 const FACT_TOPICS = ['open_space', 'homes', 'towers', 'design']
 
 /** A highlight the page may state: from the builder's own site, or two sites that say it (rule 9 of docs/plan/seo-system.md). One
@@ -72,12 +71,17 @@ function BrochureSays({ facts, name }: { facts: NonNullable<Profile['brochure_fa
   )
 }
 
-export default function ProjectProfile({ profile, name, part, lead, skip, omit = [], plans3d = [], photoPreview = false }: {
-  profile: Profile | null | undefined; name: string; part?: 'highlights' | 'photos' | 'plans'; lead?: PlansLead; skip?: string | null
+export default function ProjectProfile({ profile, name, part, skip, omit = [], plans3d = [], photoPreview = false }: {
+  profile: Profile | null | undefined; name: string; part?: 'highlights' | 'photos' | 'plans'; skip?: string | null
   omit?: string[]; plans3d?: Drawing[]; photoPreview?: boolean
 }) {
-  const showPlans = (!part || part === 'plans') && !!lead
-  if (!profile) return showPlans && lead ? <FloorPlansLock plans={[]} drawn={plans3d} name={name} lead={lead} /> : null
+  const showPlans = !part || part === 'plans'
+  if (!profile) return showPlans ? <section aria-labelledby="plans-title" data-testid="plans">
+    <h2 id="plans-title" className="text-xl font-bold">Floor plans</h2>
+    {plans3d.length > 0
+      ? <div className="mt-3 space-y-4">{plans3d.map((i) => <DrawingCard key={i.url} i={i} name={name} />)}</div>
+      : <p className="mt-2 text-slate-700">We have not found the builder&apos;s floor plans yet.</p>}
+  </section> : null
   const highlights = !part || part === 'highlights' ? profile.highlights.filter((h) => confirmedHighlight(h) && !omit.includes(h.topic)) : []
   // land, towers and the like are facts about the project, not amenities; land first, it is what buyers ask (owner 2026-11-04)
   const projectFacts = FACT_TOPICS.flatMap((t) => highlights.filter((h) => h.topic === t))
@@ -129,7 +133,24 @@ export default function ProjectProfile({ profile, name, part, lead, skip, omit =
           <Credit pics={photos} name={name} />
         </section>
       )}
-      {showPlans && lead && <FloorPlansLock plans={profile.plans} drawn={plans3d} name={name} lead={lead} brochure={profile.brochure ?? null} />}
+      {showPlans && (profile.plans.length > 0 || plans3d.length > 0 || profile.brochure) && (
+        <section aria-labelledby="plans-title" data-testid="plans" id="floor-plans" className="scroll-mt-20">
+          <h2 id="plans-title" className="text-xl font-bold">Floor plans{profile.brochure ? ' and brochure' : ''}</h2>
+          {profile.plans.length > 0 && <div className="mt-3 space-y-4">{profile.plans.map((p) => (
+            <figure key={p.url}>
+              <div className="[&_img]:h-auto [&_img]:bg-white [&_img]:object-contain"><Picture pic={p} fallback={`${name} – floor plan`} /></div>
+              <figcaption className="mt-1 text-sm text-slate-700">{p.alt || `${name} floor plan`}</figcaption>
+              {p.found_at && <p className="text-xs text-slate-500">Source checked {formatDay(p.found_at)}{p.site ? ` · ${p.site}` : ''}</p>}
+            </figure>
+          ))}</div>}
+          {profile.plans.length > 0 && <Credit pics={profile.plans} name={name} />}
+          {plans3d.length > 0 && <div className="mt-6 space-y-4">{plans3d.map((i) => <DrawingCard key={i.url} i={i} name={name} />)}</div>}
+          {profile.brochure && <a href={profile.brochure.url} target="_blank" rel="noopener nofollow" data-testid="brochure-download"
+            className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
+            Download the {name} brochure (PDF{profile.brochure.pages ? `, ${profile.brochure.pages} pages` : ''})
+          </a>}
+        </section>
+      )}
     </>
   )
 }

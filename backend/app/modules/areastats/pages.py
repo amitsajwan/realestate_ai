@@ -328,14 +328,23 @@ def mixed_units(doc: dict) -> Optional[Tuple[int, int]]:
     return (res, other) if res and other else None
 
 
+def mixed_use(doc: dict) -> bool:
+    """Whether a registration has non-residential units, or MahaRERA identifies it as mixed-use."""
+    kind = str(doc.get("project_type") or "").lower()
+    totals = doc.get("building_totals") or {}
+    return bool(mixed_units(doc) or "mixed" in kind or _count(totals.get("units_other")))
+
+
 def home_count(doc: dict) -> Optional[int]:
-    """The residential count when MahaRERA separates it from shops and offices, else the record's unit count."""
+    """The residential count when MahaRERA separates it from shops and offices; never substitute a mixed or commercial unit total."""
     totals = doc.get("building_totals") or {}
     residential = _count(totals.get("units_residential"))
     if residential is not None:
         return residential
     other = _count(totals.get("units_other"))
     if other:
+        return None
+    if any(x in str(doc.get("project_type") or "").lower() for x in ("commercial", "mixed", "plotted")):
         return None
     return _count(doc.get("units_total"))
 
@@ -347,7 +356,8 @@ def unit_words(doc: dict) -> str:
         return "plots"
     if not homes(doc):
         return "units"
-    return "units (homes, shops and offices)" if mixed_units(doc) else "homes"
+    kind = str(doc.get("project_type") or "").lower()
+    return "units (homes, shops and offices)" if mixed_units(doc) or "mixed" in kind else "homes"
 
 
 def buyable(doc: dict, today: Optional[date] = None) -> bool:
@@ -364,7 +374,9 @@ def booked(doc: dict) -> Optional[int]:
 
 
 def booked_homes(doc: dict) -> Optional[int]:
-    """The booked count only when it fits the page's residential count; mixed-use records report combined bookings."""
+    """The booked count of homes. MahaRERA reports one combined count for mixed-use records, which cannot be split by unit type."""
+    if mixed_units(doc) or "mixed" in str(doc.get("project_type") or "").lower():
+        return None
     total, sold = home_count(doc), booked(doc)
     return sold if total and sold is not None and sold <= total else None
 
@@ -772,6 +784,13 @@ def paragraph(doc: dict, scope: Optional[dict] = None) -> str:
                 else f"{scope['booked_counted']} of its {scope['registrations']} parts")
         if scope["units_booked"] is not None:
             out.append(f"{scope['units_booked']} of {scope['booked_of']} homes were booked{when}, across {part}.")
+        elif (mixed := scope.get("mixed_unit_bookings")) and mixed.get("booked_counted"):
+            mixed_when = f" as read on {_long(mixed['read_on'])}" if mixed.get("read_on") else ""
+            out.append(f"MahaRERA reports {mixed['units_booked']} of {mixed['booked_of']} units booked{mixed_when} across "
+                       f"{mixed['booked_counted']} of {mixed['registrations']} registrations; these combined counts do not "
+                       "separate homes from shops or offices.")
+        elif scope.get("mixed_counted"):
+            out.append("MahaRERA has no usable combined booking count for the project's mixed-use registrations.")
         elif scope["units_total"]:
             out.append(f"MahaRERA lists {scope['units_total']} homes; bookings were not reported{when}.")
         if scope["completion_passed"]:
@@ -1096,7 +1115,8 @@ def details(doc: dict) -> dict:
     total, sold = _count(doc.get("units_total")), booked(doc)
     return {"towers": t.get("towers"), "max_floors": t.get("max_floors"),
             "units_total": total or t.get("units_total"), "units_residential": t.get("units_residential"),
-            "units_other": t.get("units_other"),
+            "units_other": t.get("units_other"), "units_booked": sold,
+            "units_booked_dated": pagefacts.booked_dated(doc),
             "booked_pct": round(100 * sold / total) if total and sold is not None and sold <= total else None,
             "registered_on": _day(doc.get("registered_on")), "completion_moved_months": months_later(doc),
             "extension_months": extension_months(doc)}
@@ -1132,12 +1152,14 @@ def checked_count(doc: dict) -> Optional[int]:
 
 
 def status_flag(doc: dict) -> Optional[str]:
-    """MahaRERA's status when it is a buyer's warning: 'deregistered' or 'abeyance' (read by areastats.refresh). None when the
-    project is Active or we have not read a status. MahaRERA's own label and the date we read stay on the record for the report."""
-    if doc.get("maharera_deregistered"):
+    """MahaRERA's status when it is a buyer's warning: deregistered, abeyance or lapsed. None when Active or unread."""
+    name = "".join(str(doc.get("maharera_status") or "").casefold().split()).replace("-", "")
+    if doc.get("maharera_deregistered") or name == "deregistered":
         return "deregistered"
-    if doc.get("maharera_abeyance"):
+    if doc.get("maharera_abeyance") or name == "abeyance":
         return "abeyance"
+    if name == "lapsed":
+        return "lapsed"
     return None
 
 
@@ -1147,6 +1169,19 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
     read = doc.get("details_checked_at")
     geo = doc.get("geo") or {}
     own = own_position(doc)
+    non_residential = mixed_use(doc)
+    unit_total = _count(doc.get("units_total"))
+    unit_booked = booked(doc)
+    valid_unit_bookings = bool(unit_total and unit_booked is not None and unit_booked <= unit_total)
+    mixed_bookings = scope.get("mixed_unit_bookings") if scope and scope.get("mixed_counted") else None
+    if mixed_bookings is None and non_residential:
+        mixed_bookings = {"scope": "registration", "units_total": unit_total,
+                          "units_counted": int(unit_total is not None),
+                          "units_booked": unit_booked if valid_unit_bookings else None,
+                          "booked_of": unit_total if valid_unit_bookings else None,
+                          "booked_counted": int(valid_unit_bookings), "registrations": 1,
+                          "booked_dated": pagefacts.booked_dated(doc) if valid_unit_bookings else None,
+                          "read_on": _day(read) if isinstance(read, datetime) else None}
     return {
         "details": details(doc),
         "buildings": [{k: b.get(k) for k in ("name", "wing", "floors", "units_residential", "units_other", "units_total")}
@@ -1174,11 +1209,14 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "units_total": home_count(doc), "units_booked": booked_homes(doc), "completion_passed": completion_passed(doc),
         # MahaRERA's status when it is a warning (deregistered / in abeyance): the page leads with it; None when Active
         "maharera_status": status_flag(doc),
+        "status_read_at": _day(doc.get("maharera_status_at")),
         "stage": stage(doc), "sold_out": sold_out(doc), "extension_only": extension_only(doc),
         # offices or shops only: the page says units, not homes, and shows no flat prices
         "homes": homes(doc),
+        "mixed_use": non_residential, "mixed_unit_bookings": mixed_bookings,
         # what changed, as we read it over time (docs/plan/seo-system.md 8b, H1): MahaRERA shows only today's values
-        "booked_readings": pagefacts.booked_readings(doc), "booked_dated": pagefacts.booked_dated(doc), "completion_moves": completion_moves(doc),
+        "booked_readings": [] if mixed_units(doc) else pagefacts.booked_readings(doc),
+        "booked_dated": None if mixed_units(doc) else pagefacts.booked_dated(doc), "completion_moves": completion_moves(doc),
         "details_read_at": read.date().isoformat() if isinstance(read, datetime) and doc.get("details_ok") else None,
         "listed_or_updated": _day(doc.get("last_modified")), "maharera_url": doc.get("source_url") or None,
         # the enriched text (model-written from gathered facts, checked) when there is one, else the code-written paragraph
@@ -1384,6 +1422,9 @@ def towers(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> Lis
     return [{"regno": d.get("regno") or d["_id"], "name": d.get("name", ""), "completion_now": _day(d.get("completion_now")),
              "completion_at_registration": _day(d.get("completion_at_registration")), "units_total": home_count(d),
              "units_booked": booked_homes(d), "booked_dated": pagefacts.booked_dated(d), "registered_on": _day(d.get("registered_on")),
+             "mixed_use": mixed_use(d), "filed_units_total": _count(d.get("units_total")),
+             "filed_units_booked": booked(d), "filed_booked_dated": pagefacts.booked_dated(d),
+             "units_read_on": _day(d.get("details_checked_at")),
              "maharera_url": d.get("source_url") or None}
             for d in mine]
 
@@ -1409,10 +1450,26 @@ def project_scope(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None)
     # the newest day any part's count was new, and whether any moved: the parts' counts are filed apart, on the builder's dates
     seen = [t["booked_dated"] for t in both if t.get("booked_dated")]
     booked_dated = {"on": max(s["on"] for s in seen), "changed": any(s["changed"] for s in seen)} if seen else None
+    filed_counted = [t for t in rows if t["filed_units_total"] is not None]
+    filed_booked = [t for t in filed_counted if t["filed_units_booked"] is not None
+                    and t["filed_units_booked"] <= t["filed_units_total"]]
+    filed_dates = [t["units_read_on"] for t in filed_booked if t.get("units_read_on")]
+    filed_dated = [t["filed_booked_dated"] for t in filed_booked if t.get("filed_booked_dated")]
+    mixed_counted = sum(1 for t in rows if t["mixed_use"])
+    mixed_bookings = ({"scope": "project", "units_total": sum(t["filed_units_total"] for t in filed_counted) if filed_counted else None,
+                       "units_counted": len(filed_counted),
+                       "units_booked": sum(t["filed_units_booked"] for t in filed_booked) if filed_booked else None,
+                       "booked_of": sum(t["filed_units_total"] for t in filed_booked) if filed_booked else None,
+                       "booked_counted": len(filed_booked), "registrations": len(rows),
+                       "booked_dated": {"on": max(x["on"] for x in filed_dated), "changed": any(x["changed"] for x in filed_dated)}
+                       if filed_dated else None,
+                       "read_on": max(filed_dates) if filed_dates else None}
+                      if mixed_counted else None)
     return {"registrations": len(rows), "regnos": [t["regno"] for t in rows],
             "units_total": sum(t["units_total"] for t in counted) or None, "units_counted": len(counted),
             "units_booked": sum(t["units_booked"] for t in both) if both else None,
             "booked_of": sum(t["units_total"] for t in both) or None, "booked_counted": len(both), "booked_dated": booked_dated,
+            "mixed_counted": mixed_counted, "mixed_unit_bookings": mixed_bookings,
             "completion_first": dates[0] if dates else None, "completion_last": dates[-1] if dates else None,
             # every part's date has passed: only then is the project's "completion date passed"
             "completion_passed": bool(dates) and len(dates) == len(rows) and dates[-1] < today}
@@ -1722,7 +1779,7 @@ def area_land(doc: dict, docs: List[dict], ix: Optional["LoadIndex"], sheets: Di
 
 def complaints_view(regs: List[dict], main_regno: Optional[str] = None) -> Optional[dict]:
     """MahaRERA complaints as a page would say them (ProjectComplaints): the whole project's when every registration was read,
-    else the page's own registration's. Shown only while definitions.COMPLAINTS_SHOWN is on (off: owner 2026-12-16). Never names."""
+    else the page's own registration's. Public counts only; never names, contacts or complaint text."""
     read = [r for r in regs if isinstance(r.get("maharera_complaints"), dict)]
     if not read:
         return None
@@ -1859,7 +1916,8 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         # "2 & 3 BHK from ₹85 L"), and an area's rate or booked share is about homes
         out["prices"] = out["price_idea"] = out["area_rate"] = out["area_compare"] = None
     # homes booked lately: summed over the registrations for a project in several (each keeps its own dated readings)
-    out["sales"] = pagefacts.sales_of([d for d in ix.by_cluster.get(doc["cluster_id"], [])]) if scope else pagefacts.sales(doc)
+    sales_regs = [r for r in members(doc, docs, ix) if booked_homes(r) is not None]
+    out["sales"] = pagefacts.sales_of(sales_regs) if scope else (pagefacts.sales(doc) if sales_regs else None)
     out["commute"] = pagefacts.commute(out["map"])
     # MahaRERA's land sheets (landsheet, read by a person past the captcha): the land block, the roads at the plot, and the page
     # beside its area (How it compares). Read whole once a minute (landview.all_sheets), never per page.

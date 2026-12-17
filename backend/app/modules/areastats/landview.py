@@ -100,9 +100,14 @@ def _homes(sheet: dict, reg: dict) -> Optional[int]:
     totals = reg.get("building_totals") or {}
     residential = totals.get("units_residential")
     other = totals.get("units_other")
+    kind = str(reg.get("project_type") or "").lower()
+    if "plotted" in kind:
+        return None
     if isinstance(residential, (int, float)) and residential >= 0:
         return int(residential) or None
     if isinstance(other, (int, float)) and other > 0:
+        return None
+    if "commercial" in kind or "mixed" in kind:
         return None
     h = (sheet.get("buildings") or {}).get("homes")
     if h:
@@ -159,8 +164,11 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     total_homes = sum(homes) if all(homes) else None
     built = [s.get("sanctioned_sqm") for _, s in read]
     built_up = sum(built) if all(built) else None
+    has_non_residential_type = any(any(word in str(r.get("project_type") or "").lower() for word in ("commercial", "mixed"))
+                                   or ((r.get("building_totals") or {}).get("units_other") or 0) > 0 for r, _ in read)
     plotted = any("plotted" in str(r.get("project_type") or "").lower() for r, _ in read) or (
-        built_up in (None, 0) and total_homes is not None and land > 0 and total_homes / (land / SQM_PER_ACRE) < 20
+        not has_non_residential_type and built_up in (None, 0) and total_homes is not None and land > 0
+        and total_homes / (land / SQM_PER_ACRE) < 20
     )
     if plotted:
         total_homes = None

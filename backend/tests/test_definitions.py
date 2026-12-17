@@ -32,4 +32,4 @@ def test_the_site_and_the_backend_hold_the_same_values():
 
 def test_a_switch_is_read_as_true_or_false_not_a_number():
     ts = _ts_values()
-    assert ts["COMPLAINTS_SHOWN"] is definitions.COMPLAINTS_SHOWN is False
+    assert ts["COMPLAINTS_SHOWN"] is definitions.COMPLAINTS_SHOWN is True

@@ -204,7 +204,7 @@ def complaint_kind(status: Optional[str]) -> str:
 
 def complaints_summary(items: List[dict]) -> dict:
     """{count, decided, heard, other, items}: what is kept of MahaRERA's complaints on the record (numbers, dates and statuses
-    only, never names; shown nowhere while definitions.COMPLAINTS_SHOWN is off)."""
+    only, never names; public counts are controlled by definitions.COMPLAINTS_SHOWN)."""
     kinds = [complaint_kind(x.get("status")) for x in items]
     return {"count": len(items), **{k: kinds.count(k) for k in ("decided", "heard", "other")},
             "items": items[:COMPLAINTS_KEPT]}
@@ -256,10 +256,10 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
                   fetch_extensions: Optional[project_api.Fetch] = None,
                   fetch_complaints: Optional[project_api.Fetch] = None) -> dict:
     """Fill completion dates and homes from MahaRERA's project API for the records that need it most (never read first, newest
-    first). When `fetch_status` is given, each read also keeps MahaRERA's current status (Active / deregistered / in abeyance),
+    first). When `fetch_status` is given, each read also keeps MahaRERA's current status (Active / Lapsed / deregistered / in abeyance),
     the buyer's red flag the page shows when it is not Active. With `fetch_extensions` / `fetch_complaints`, up to
     EXTRAS_PER_STEP records being built (not is_old) also get MahaRERA's date extensions (the possession history before we read
-    the record) and complaints (kept, not shown: definitions.COMPLAINTS_SHOWN)."""
+    the record) and complaints (aggregate counts shown, never names or complaint text)."""
     docs = docs if docs is not None else await store.all_projects()
     due = [d for d in docs if _wanted(d) and _due(d, now)]
     # our areas and watched projects first, then the rest of Pune; within each, a passed possession date first (_late), then
@@ -313,7 +313,7 @@ async def details(store: Store, fetch: project_api.Fetch, now: datetime, limit: 
             if st is not None:
                 status_fields = {"maharera_status": st["status"], "maharera_deregistered": st["deregistered"],
                                  "maharera_abeyance": st["abeyance"], "maharera_status_at": now}
-                if st["deregistered"] or st["abeyance"]:
+                if st["deregistered"] or st["abeyance"] or str(st.get("status") or "").casefold() == "lapsed":
                     out["flagged"] = out.get("flagged", 0) + 1
         extra: dict = {}
         if (fetch_extensions or fetch_complaints) and extras < EXTRAS_PER_STEP and not project_pages.is_old(d, now.date()) \

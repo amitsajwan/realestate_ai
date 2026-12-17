@@ -37,7 +37,7 @@ export interface AnswerFacts {
   /** the builder's date record over its Pune projects, only when there are enough to state it (record_ok) */
   builderRecord?: { name: string; with_dates: number; moved_later: number } | null
   /** "units" for offices or shops only: they are not homes */
-  unitWord?: 'homes' | 'units'
+  unitWord?: 'homes' | 'units' | 'plots'
   /** a project MahaRERA holds as several registrations: the counts above are then one part's, so the whole project's are said */
   whole?: ProjectScope | null
 }

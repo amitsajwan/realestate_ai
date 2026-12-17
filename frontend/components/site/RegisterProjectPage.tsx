@@ -675,21 +675,23 @@ function Checks({ p, offer }: { p: RegisterProject; offer: Offer | null }) {
 }
 
 /** 'Check before you book': the weak points the record shows, each with what to ask (backend areastats/cautions.py). */
-/** MahaRERA's own warning, led at the top of the page: the project is deregistered or in abeyance (backend pages.status_flag).
+/** MahaRERA's own warning, led at the top of the page: the registration is deregistered, lapsed or in abeyance.
  *  States only what MahaRERA's record says, with the date we read it and a link, and tells the buyer to confirm before booking. */
 function StatusWarning({ p }: { p: RegisterProject }) {
   if (!p.maharera_status) return null
   const headline = p.maharera_status === 'deregistered'
     ? 'MahaRERA has deregistered this project.'
-    : 'MahaRERA has put this project in abeyance (its registration is on hold).'
+    : p.maharera_status === 'abeyance'
+      ? 'MahaRERA has put this project in abeyance (its registration is on hold).'
+      : 'MahaRERA lists this registration as lapsed.'
   return (
     <div role="alert" data-testid="maharera-status" className="mb-6 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-slate-900">
       <p className="flex items-start gap-2 text-lg font-bold text-red-800">
         <span aria-hidden>⚠</span><span>{headline}</span>
       </p>
       <p className="mt-2 text-sm text-slate-800">
-        This is what MahaRERA&apos;s public record showed{p.details_read_at ? ` when we read it on ${longDay(p.details_read_at)}` : ''}.
-        A deregistered or paused registration is a serious warning: do not pay anything before you confirm the current status with
+        This is what MahaRERA&apos;s public record showed{p.status_read_at ? ` when we read it on ${longDay(p.status_read_at)}` : ''}.
+        A deregistered, lapsed or paused registration is a serious warning: do not pay anything before you confirm the current status with
         MahaRERA and the builder.
       </p>
       {p.maharera_url && (
@@ -1085,6 +1087,7 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
   const main = mainRegistration(p)
   const whole = projectScope(p)
   const homes = homesOf(p)
+  const mixedBookings = whole?.mixed_counted ? whole.mixed_unit_bookings ?? null : p.mixed_unit_bookings ?? null
   const d = main.details
   const web = (p.web_facts?.facts ?? []).filter((f) => f.text)
   const webTowers = web.find((f) => f.key === 'towers')
@@ -1117,11 +1120,23 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
         <div role="group" aria-labelledby="record-title">
           <h3 id="record-title" className="text-lg font-semibold text-slate-900">The record</h3>
           <dl className="mt-1 grid gap-x-6 sm:grid-cols-2">
-            {homes.total ? <Row label={unitWord(p) === 'units' ? 'Units booked' : 'Homes booked'} value={homes.booked != null ? `${n(homes.booked)} of ${n(homes.of as number)}` : `Not reported (${n(homes.total)} ${unitWord(p)})`}
+            {homes.total ? <Row label={unitWord(p) === 'units' ? 'Units booked' : 'Homes booked'} value={homes.booked != null ? `${n(homes.booked)} of ${n(homes.of as number)}` : mixedBookings?.booked_counted ? `Home-only count not reported (${n(homes.total)} homes)` : `Not reported (${n(homes.total)} ${unitWord(p)})`}
               note={[homes.booked != null ? bookedAge(homes.dated) : null,
                 whole && homes.across ? `${homes.across.charAt(0).toUpperCase()}${homes.across.slice(1)}.` : null,
                 whole && main.units_total ? `${p.regno} alone: ${main.units_booked != null ? `${n(main.units_booked)} of ` : ''}${n(main.units_total)}.` : null,
                 !unitsRow && homesNote ? `${homesNote}.` : null].filter(Boolean).join(' ') || undefined} /> : null}
+            {mixedBookings && <Row label="Units booked (combined)"
+              value={mixedBookings.units_booked != null && mixedBookings.booked_of != null
+                ? `${n(mixedBookings.units_booked)} of ${n(mixedBookings.booked_of)} units`
+                : 'Combined booking count not reported'}
+              note={[
+                'Combined homes and shops or offices; MahaRERA does not separate home bookings.',
+                mixedBookings.scope === 'project'
+                  ? `Count reported for ${mixedBookings.booked_counted} of ${mixedBookings.registrations} registrations.`
+                  : `MahaRERA registration ${p.regno}.`,
+                mixedBookings.read_on ? `Record read ${longDay(mixedBookings.read_on)}.` : null,
+                mixedBookings.booked_dated ? bookedAge(mixedBookings.booked_dated) : null,
+              ].filter(Boolean).join(' ')} />}
             {d?.towers ? <Row label={lowRise(p) ? 'Buildings' : 'Towers'} value={`${n(d.towers)} in this registration`}
               note={[d.max_floors ? (lowRise(p) ? `Low-rise: none taller than ${d.max_floors} floor${d.max_floors === 1 ? '' : 's'}.` : `The tallest has ${d.max_floors} floors.`) : null,
                 towersNote ? `${towersNote}.` : null].filter(Boolean).join(' ') || undefined} /> : null}
@@ -1272,9 +1287,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // form, ask box or phone bar, and the projects still being built nearby come straight after the answer; an agent's listing of
   // one (a resale flat) keeps its form
   const closed = !!p.finished && !seller && !offer
-  // MahaRERA has deregistered the project or put it in abeyance (backend pages.status_flag): the page leads with the warning and
-  // takes no enquiry, on Avasetu's own page. An agent's own listing of it (seller) stays the agent's responsibility.
-  const flagged = !seller && !!p.maharera_status
+  // MahaRERA has deregistered, lapsed or put the registration in abeyance (backend pages.status_flag): every copy leads with the
+  // warning and takes no enquiry, including an agent's copy.
+  const flagged = !!p.maharera_status
   const notActive = closed || flagged
   // 90% or more booked (backend areastats.alternatives): similar projects nearby lead, and every WhatsApp ask on the page asks
   // for them, ending "(page <slug>, alt)" so the team can tell these leads apart; never on an agent's copy or a page with no ask
@@ -1448,9 +1463,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
-          {!closed && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} lead={{ agentSlug: leadSlug, agentName: leadName,
-            topic: enquiryTopic, waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`,
-            sheet: `/api/v1/public/register/sheet/${encodeURIComponent(p.slug)}.pdf` }} /></div>}
+          {!closed && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}

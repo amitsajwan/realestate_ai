@@ -55,8 +55,11 @@ def test_mixed_use_project_scope_sums_residential_units_as_homes():
          "units_total": 200, "units_booked": 50, "building_totals": {"units_residential": 150, "units_other": 50},
          "completion_now": "2031-01-01", "completion_at_registration": "2031-01-01", "cluster_primary": "A"}
     scope = pages.project_scope(a, [a, b])
-    assert (scope["units_total"], scope["units_booked"], scope["booked_of"]) == (553, 259, 553)
-    assert "259 of 553 homes were booked" in pages.paragraph(a, scope)
+    assert (scope["units_total"], scope["units_booked"], scope["booked_of"], scope["mixed_counted"]) == (553, None, None, 2)
+    assert (scope["mixed_unit_bookings"]["units_total"], scope["mixed_unit_bookings"]["units_booked"],
+            scope["mixed_unit_bookings"]["booked_of"], scope["mixed_unit_bookings"]["booked_counted"]) == (807, 259, 807, 2)
+    assert "259 of 807 units booked" in pages.paragraph(a, scope)
+    assert "do not separate homes from shops or offices" in pages.paragraph(a, scope)
 
 
 def test_only_a_page_that_hosts_its_registrations_has_a_project_scope():

@@ -23,10 +23,11 @@ Files: `backend/app/modules/areastats/landsheet.py`, `landview.py`; tests in `ba
 
 ## 2. Shops are never homes
 Files: `landview._homes`, `pages.py` (pace, homes booked line, FAQ).
-- When the buildings table gives no home count, `_homes` falls back to `units_total`, which includes shops and offices.
-  Ravinanda Towers is 403 homes + 204 shops = 607, so it shows 91 homes an acre, 2.6 m² open space a home and "209 of 607
-  homes booked". Springshire has 58 shops. Use the residential count the page already shows ("403 homes, 204 shops or
-  offices") for homes per acre, open space per home, selling pace and every "homes" line.
+- Use the residential count for homes per acre and open space per home. MahaRERA's single booked count for mixed-use registrations
+  combines homes with shops and offices, so do not describe it as booked homes or use it for residential availability or selling
+  pace unless MahaRERA gives a separate residential booking count. The project page now shows a separate combined “units booked”
+  count with registration coverage and read date. For Ravinanda Towers it reports 403 homes, 204 shops and offices, and 209
+  combined bookings; it does not say how many of the 209 are homes.
 
 ## 3. Plotted layouts are plots
 - A sheet with sanctioned built-up area of 0 (or None) and fewer than ~20 units an acre, or a register `project_type` of plotted,

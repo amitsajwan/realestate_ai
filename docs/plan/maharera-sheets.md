@@ -77,7 +77,7 @@ neither (owner told 2026-12-16). The figures rarely change after registration, s
 - Wording states the source and date: "Recreational open space 5,322 m² (10% of the land, 1.9 m² a home), as filed on MahaRERA,
   read 16 Dec 2026".
 
-## 4. Complaints and extensions: read automatically, complaints not shown
+## 4. Complaints and extensions: read automatically, public counts shown
 
 Both are open without the captcha:
 - **Extensions:** `getProjectPreviousExtensionDetails` gives every date move since registration (original, revised, reason).
@@ -86,10 +86,9 @@ Both are open without the captcha:
   ("Order Approved", "Bench Assigned", "Roznama Approved"). What a complaint is about is not open (its details and orders need
   the sign-in). Stored on the register record as numbers, dates and statuses, **no names**.
 
-**Owner, 2026-12-16: "lets not do complains now, keep the data, we do later".** Complaints are read and kept, and shown nowhere
-(page, card, chat, report) until the owner says so. The form recommended for later: a count with its status ("1 decided, 2 being
-heard") and its scale (against homes booked), the same for every project including the ones we sell, no names, and a red banner
-only for a recovery warrant.
+**Owner review, 2026-12-17:** show aggregate complaint counts and statuses on project pages. Never show complainant names,
+contacts, complaint text or orders: those are not read from the open endpoint. Counts are scoped to the registration unless every
+registration in the project was read. The litigation endpoint still requires sign-in and is not read by this service.
 
 ## 5. Order
 
@@ -100,7 +99,7 @@ remote connector, and `maharera_certificate_at` kept by `refresh.details`. Nothi
 
 1. `landsheet.py` (parse, checks, figures, store, worklist) with tests on Godrej Ivara's page; the two owner routes; the
    assistant tools (`allowlist.py`, the remote description, `tools/studio-mcp/server.py`).
-2. Extensions and complaints in `refresh.details` (open endpoints, stored, complaints not shown).
+2. Extensions and complaint counts in `refresh.details` (open endpoints, stored; aggregate counts shown without names or complaint text).
 3. The page: `maharera_land` in the project view, the cautions density, the frontend section; `seo-system.md` in the same commit.
 4. The area medians once 8 projects in an area have sheets.
 
@@ -134,6 +133,6 @@ medians change when other projects change, so they never move a page's sitemap d
 Not structured data: Google's self-serving reviews policy forbids rating markup on our own pages.
 
 Step 2 BUILT the same day: extensions (every date move since registration) and complaints (number, date, status, no names)
-read by `refresh.details` from the open endpoints, at most `EXTRAS_PER_STEP` records a step; complaints stay off the pages while
-`definitions.COMPLAINTS_SHOWN` is False. Step 3 BUILT: `landview.py` (sheets cached a minute, project scope, roads, medians),
+read by `refresh.details` from the open endpoints, at most `EXTRAS_PER_STEP` records a step. Aggregate complaint counts and
+statuses are shown on project pages; names and complaint text remain private. Step 3 BUILT: `landview.py` (sheets cached a minute, project scope, roads, medians),
 the project view's `maharera_land`, `roads`, `compare_stars`, the page blocks, `land_sheet_at` in `page_updated`.

@@ -160,10 +160,22 @@ describe('roads and complaints', () => {
     expect(screen.getByTestId('plot-roads')).not.toHaveTextContent(/approach/i)
   })
 
-  it('never shows complaints while the switch is off', () => {
-    expect(complaintsOf(P)).toBeNull()
+  it('shows complaint counts without case details', () => {
+    expect(complaintsOf(P)).toEqual(P.complaints)
     page()
-    expect(screen.queryByTestId('complaints')).toBeNull()
-    expect(screen.queryByText(/Complaints on MahaRERA/)).toBeNull()
+    expect(screen.getByTestId('complaints')).toHaveTextContent('3')
+    expect(screen.getByTestId('complaints')).not.toHaveTextContent('CC1')
+  })
+
+  it('does not treat combined mixed-use bookings as home bookings in the FAQ', () => {
+    const mixed = { ...P, units_total: 403, units_booked: null, homes: true, mixed_use: true,
+      mixed_unit_bookings: { scope: 'registration' as const, units_total: 607, units_counted: 1, units_booked: 209,
+        booked_of: 607, booked_counted: 1, registrations: 1, read_on: '2026-12-17' },
+      details: { towers: 1, max_floors: 20, units_total: 607, units_residential: 403, units_other: 204,
+        booked_pct: 34, registered_on: '2024-01-01', completion_moved_months: 0 } }
+    const booked = projectFaq(mixed).find((x) => /booked/.test(x.q))
+    expect(booked?.a).toContain('209 of 607 combined units booked')
+    expect(booked?.a).toContain('home-only bookings are not separated')
+    expect(booked?.a).not.toContain('209 of 403 homes')
   })
 })

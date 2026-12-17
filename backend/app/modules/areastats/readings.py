@@ -51,8 +51,8 @@ COMPLAINT_COUNTS = ("count", "decided", "heard", "other")
 
 def extras_changed(d: dict, new: dict, now: datetime) -> dict:
     """{details_changed_at: now} when MahaRERA's extensions or complaints read changed what a page shows, else {}. Extensions
-    show as the possession history (pages.completion_moves): one already read from the record changes nothing. Complaints are
-    shown only while definitions.COMPLAINTS_SHOWN is on, so while it is off a new complaint never moves the page's date."""
+    show as the possession history (pages.completion_moves): one already read from the record changes nothing. A complaint count
+    change moves the page date only while it is shown (definitions.COMPLAINTS_SHOWN)."""
     if "maharera_extensions" in new and pages.completion_moves({**d, **new}) != pages.completion_moves(d):
         return {"details_changed_at": now}
     if definitions.COMPLAINTS_SHOWN and "maharera_complaints" in new:

@@ -212,8 +212,7 @@ export default async function SharedProjectPage({ params }: Props) {
           </div>
         </header>
 
-        <ProjectProfile profile={profile} name={p.name}
-          lead={{ agentSlug: lead.slug, agentName: BRAND_NAME, agentPhone: lead.phone, topic: `${p.name} (${p.rera_no})`, waMessage: msg }} />
+        <ProjectProfile profile={profile} name={p.name} />
 
         {register && pointsOf(register).length ? <ProjectPoints p={register} updated={updated} booked={homesOf(register).dated} /> : null}
         <HomeSizes sizes={register?.home_sizes} name={p.name} />

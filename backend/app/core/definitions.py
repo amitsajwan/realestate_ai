@@ -41,4 +41,4 @@ PACE_MIN_MONTHS = 6        # selling pace counts a project at least this old: a 
 
 # --- MahaRERA records shown --------------------------------------------------------------------------------------------------
 
-COMPLAINTS_SHOWN = False   # complaints are read and kept, shown nowhere until the owner says so (2026-12-16: "keep the data")
+COMPLAINTS_SHOWN = True    # show MahaRERA's public complaint counts; names and complaint text are never read or shown

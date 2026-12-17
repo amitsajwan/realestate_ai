@@ -35,5 +35,5 @@ export const COMPARE_MIN = 8
 export const PACE_MIN_MONTHS = 6
 
 // --- MahaRERA records shown
-/** complaints are read and kept, shown nowhere until the owner says so */
-export const COMPLAINTS_SHOWN = false
+/** show MahaRERA's public complaint counts; names and complaint text are never read or shown */
+export const COMPLAINTS_SHOWN = true

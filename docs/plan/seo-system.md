@@ -199,7 +199,7 @@ their fetchers, and leading each page with the answer. What we run:
   never written. The sitemap date moves on `land_sheet_at` (set only when the page's own shown land figures change); stars and
   area medians move with other projects, so they stay out of `shown_key` and never move a page's date. JSON-LD carries the filed
   land figures as `additionalProperty` on the ApartmentComplex; never AggregateRating, Review, Rating or starRating (a test fails
-  on them). Complaints are read and kept (`refresh.details`) but not shown (`definitions.COMPLAINTS_SHOWN`), and move no date.
+  on them). Aggregate complaint counts and statuses are shown (`refresh.details`, `definitions.COMPLAINTS_SHOWN`); names and complaint text remain private, and changed counts update the page date.
 - **Links**: every page within 3 clicks of home (measured 2026-10-18): home → areas → place page → every project; each project
   → 6 neighbours, its builder, its place, its area lists, nearest neighbourhood guide; "Most active projects" on area pages.
 - **Canonical** on every page; agent copies point to the shared page.

@@ -41,10 +41,13 @@ export interface RegisterProject {
   completion_at_registration: string | null
   units_total: number | null
   units_booked: number | null
+  mixed_use?: boolean | null
+  mixed_unit_bookings?: MixedUnitBookings | null
   completion_passed?: boolean
-  /** MahaRERA's status when it is a warning: 'deregistered' or 'abeyance' (backend reads it on the project register). Absent or
-   *  null when the project is Active or no status has been read. The page leads with it and drops the enquiry form. */
-  maharera_status?: 'deregistered' | 'abeyance' | null
+  /** MahaRERA's status when it is a warning: deregistered, abeyance or lapsed. Null when Active or no status has been read. */
+  maharera_status?: 'deregistered' | 'abeyance' | 'lapsed' | null
+  /** The date that status was read from MahaRERA; separate from the details read date. */
+  status_read_at?: string | null
   details_read_at: string | null
   listed_or_updated: string | null
   maharera_url: string | null
@@ -240,6 +243,8 @@ export interface ProjectDetailsGrid {
   units_total: number | null
   units_residential: number | null
   units_other: number | null
+  units_booked?: number | null
+  units_booked_dated?: BookedDated | null
   booked_pct: number | null
   registered_on: string | null
   completion_moved_months: number | null
@@ -293,6 +298,19 @@ export interface Faq { q: string; a: string }
 /** When a homes-booked count was last new in our reads of MahaRERA; `changed` false: unchanged since our first read on `on`. */
 export interface BookedDated { on: string; changed: boolean }
 
+/** Combined MahaRERA unit bookings for a mixed-use registration/project; these are not home-only bookings. */
+export interface MixedUnitBookings {
+  scope: 'project' | 'registration'
+  units_total: number | null
+  units_counted: number
+  units_booked: number | null
+  booked_of: number | null
+  booked_counted: number
+  registrations: number
+  booked_dated?: BookedDated | null
+  read_on: string | null
+}
+
 export interface ProjectScope {
   registrations: number
   regnos: string[]
@@ -303,6 +321,9 @@ export interface ProjectScope {
   units_booked: number | null
   booked_of: number | null
   booked_counted: number
+  /** registrations with mixed homes and other units whose combined booking count cannot be split */
+  mixed_counted?: number
+  mixed_unit_bookings?: MixedUnitBookings | null
   /** the newest day any part's count was new in our reads */
   booked_dated?: BookedDated | null
   completion_first: string | null
@@ -602,11 +623,15 @@ function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: stri
     out.push({ topic: 'booked', q: `How many ${what} in ${shown} are booked?`,
       a: whole.units_booked != null ? `${whole.units_booked} of ${whole.booked_of} ${what} were booked as per MahaRERA${on}, ${acrossRegistrations(whole.booked_counted, whole.registrations)}.`
         + (whole.booked_dated ? ` ${bookedAge(whole.booked_dated)}` : '')
-        : 'The builder has not reported bookings on MahaRERA.' })
+        : whole.mixed_counted && whole.mixed_unit_bookings?.booked_counted ? `MahaRERA reports ${whole.mixed_unit_bookings.units_booked} of ${whole.mixed_unit_bookings.booked_of} combined units booked across ${whole.mixed_unit_bookings.booked_counted} of ${whole.mixed_unit_bookings.registrations} registrations. This includes homes and shops or offices; home-only bookings are not separated.`
+          : whole.mixed_counted ? 'MahaRERA has no usable combined booking count for the project’s mixed-use registrations.'
+          : 'The builder has not reported bookings on MahaRERA.' })
   } else if (p.units_total) {
     out.push({ topic: 'booked', q: `How many ${what} in ${shown} are booked?`,
       a: p.units_booked != null ? `${p.units_booked} of ${p.units_total} ${what} were booked as per MahaRERA${on}.` + (p.booked_dated ? ` ${bookedAge(p.booked_dated)}` : '')
-        : 'The builder has not reported bookings on MahaRERA.' })
+        : p.mixed_unit_bookings?.booked_counted ? `MahaRERA reports ${p.mixed_unit_bookings.units_booked} of ${p.mixed_unit_bookings.booked_of} combined units booked. This includes homes and shops or offices; home-only bookings are not separated.`
+          : d?.units_residential && d?.units_other ? 'MahaRERA reports combined bookings for homes and shops or offices, without a home-only breakdown.'
+          : 'The builder has not reported bookings on MahaRERA.' })
   }
   if (p.promoter) {
     const b = p.builder

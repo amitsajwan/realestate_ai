@@ -132,7 +132,7 @@ HTML: the words of "105 projects for in wagholi" sit in different tags, and a se
 ## 4b. Land and comparison definitions (BUILT 2026-12-16, maharera-sheets.md section 7)
 
 `COMPARE_MIN` (8: other projects a comparison needs, used by "Beside other <place> projects" and every star row),
-`PACE_MIN_MONTHS` (6: selling pace counts at least this many months since registration) and `COMPLAINTS_SHOWN` (False) are in
+`PACE_MIN_MONTHS` (6: selling pace counts at least this many months since registration) and `COMPLAINTS_SHOWN` (True) are in
 `app/core/definitions.py` and `shared/site/definitions.ts`. Land figures (open space a home, homes an acre) have one producer,
 `areastats.landview`; the page, its point, its FAQ, the density caution and the stars read it, never the web's land.
 
