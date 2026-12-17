@@ -1,5 +1,6 @@
 import React from 'react'
 import { PROJECT_CTA } from '@/lib/site/strings'
+import TrackedLink from '@/components/site/TrackedLink'
 
 /**
  * The ask placed where a buyer has just read the facts (possession, homes booked), so they need not scroll past every section to
@@ -7,18 +8,25 @@ import { PROJECT_CTA } from '@/lib/site/strings'
  * action and shows only when the page has a number for it.
  * `compact` is the desktop version at the top of the sticky side column.
  */
-export default function AskPrompt({ name, note, whatsappUrl, compact = false, label = PROJECT_CTA.full }: {
+export default function AskPrompt({ name, note, whatsappUrl, compact = false, label = PROJECT_CTA.full, siteVisitHref, agentSlug = 'avasetu', projectId }: {
   /** the "who calls you back" line; a page with its enquiry form below leaves it to the form, so it is said once */
   name: string; note?: string; whatsappUrl?: string | null; compact?: boolean
   /** the page's one action label, when it words it its own way (the register page's PROJECT_CTA.today) */
   label?: string
+  /** Project-page desktop card: the same two explicit actions as the phone bar. */
+  siteVisitHref?: string; agentSlug?: string; projectId?: string
 }) {
   return (
     <section aria-label={`Ask about ${name}`} data-print="hide" data-testid={compact ? 'ask-prompt-side' : 'ask-prompt'}
       className={'rounded-2xl border border-amber-200 bg-amber-50 ' + (compact ? 'p-4' : 'p-4 sm:p-5')}>
-      <p className={'font-bold text-slate-900 ' + (compact ? 'text-base' : 'text-lg')}>Planning to buy here?</p>
+      <p className={'font-bold text-slate-900 ' + (compact ? 'text-base' : 'text-lg')}>{siteVisitHref ? 'Get the price sheet' : 'Planning to buy here?'}</p>
       {!compact && <p className="mt-1 text-sm text-slate-700">Ask about prices, floor plans, offers or a site visit.{note ? ` ${note}` : ''}</p>}
-      <div className={'mt-3 flex gap-2 ' + (compact ? 'flex-col' : 'flex-wrap')}>
+      {siteVisitHref ? <div className="mt-3 flex flex-col gap-2">
+        {whatsappUrl && <TrackedLink href={whatsappUrl} target="_blank" rel="noopener noreferrer" event="whatsapp_price_sheet" agentSlug={agentSlug} listingId={projectId}
+          className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#25d366] px-4 text-center text-sm font-bold text-[#053b1a] no-underline">Price sheet + plans on WhatsApp</TrackedLink>}
+        <TrackedLink href={siteVisitHref} event="site_visit" agentSlug={agentSlug} listingId={projectId}
+          className="inline-flex min-h-[44px] items-center justify-center font-semibold text-[#13213f] underline underline-offset-2">Book a site visit</TrackedLink>
+      </div> : <div className={'mt-3 flex gap-2 ' + (compact ? 'flex-col' : 'flex-wrap')}>
         <a href="#enquire" className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#0f2340] px-6 font-bold text-white no-underline">
           {label}
         </a>
@@ -28,7 +36,7 @@ export default function AskPrompt({ name, note, whatsappUrl, compact = false, la
             WhatsApp<span className="sr-only"> (opens in a new tab)</span>
           </a>
         )}
-      </div>
+      </div>}
     </section>
   )
 }

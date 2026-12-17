@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { trackEvent } from '@/lib/site/tracking'
 
 /**
  * Phone-only bar with the join button (and WhatsApp when configured). It shows once the hero buttons (`watchId`) have scrolled
@@ -10,9 +11,12 @@ import React, { useEffect, useState } from 'react'
  * lead comes by WhatsApp, 2026-12-05); still hidden while the form is on screen. A plain wa.me link, so GA4's whatsapp_click
  * counts it as it does the others. The bar is fixed and slides in, so it moves nothing on the page.
  */
-export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, whatsappLabel, href, whatsappFirst = false, secondaryHref, secondaryLabel, whatsappOnly = false }: {
+export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, whatsappLabel, href, whatsappFirst = false, secondaryHref, secondaryLabel, whatsappOnly = false,
+  projectActions = false, agentSlug = 'avasetu', projectId }: {
   watchId: string; formId: string; label: string; whatsappUrl?: string | null; whatsappLabel: string; href?: string; whatsappFirst?: boolean
   secondaryHref?: string; secondaryLabel?: string; whatsappOnly?: boolean
+  /** Two deliberate project-page asks; kept separate in analytics and hidden for MahaRERA warnings by the caller. */
+  projectActions?: boolean; agentSlug?: string; projectId?: string
 }) {
   const [heroGone, setHeroGone] = useState(false)
   const [formSeen, setFormSeen] = useState(false)
@@ -33,13 +37,29 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
   }, [watchId, formId])
 
   const single = whatsappOnly && !!whatsappUrl
-  const show = (single || heroGone) && !formSeen
+  const show = (single || projectActions || heroGone) && !formSeen
   const chatFirst = whatsappFirst && !!whatsappUrl
   return (
     <div data-print="hide" aria-hidden={!show} data-testid="sticky-join"
-      className={'fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0f2340] px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-transform duration-200 md:hidden '
+      className={'fixed inset-x-0 bottom-0 z-30 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition-transform duration-200 md:hidden '
+        + (projectActions ? 'border-slate-200 bg-white shadow-[0_-4px_16px_rgba(15,35,64,0.10)] ' : 'border-white/10 bg-[#0f2340] px-4 ')
         + (show ? 'translate-y-0' : 'pointer-events-none translate-y-full')}>
-      {single ? (
+      {projectActions ? (
+        <div className="flex gap-2">
+          <a href={whatsappUrl ?? '#'} target={whatsappUrl ? '_blank' : undefined} rel={whatsappUrl ? 'noopener noreferrer' : undefined}
+            aria-disabled={!whatsappUrl} tabIndex={show && whatsappUrl ? 0 : -1} onClick={(e) => {
+              if (!whatsappUrl) { e.preventDefault(); return }
+              trackEvent('whatsapp_price_sheet', agentSlug, projectId)
+            }} data-testid="sticky-whatsapp-price-sheet" data-placement="sticky"
+            className="flex min-h-[52px] w-3/5 flex-col items-center justify-center rounded-xl bg-[#25d366] px-2 text-center text-sm font-extrabold leading-tight text-[#053b1a] no-underline">
+            <span>Price sheet + plans</span><span>on WhatsApp, in minutes</span>
+          </a>
+          <a href="#visit" tabIndex={show ? 0 : -1} onClick={() => trackEvent('site_visit', agentSlug, projectId)}
+            className="flex min-h-[52px] flex-1 items-center justify-center rounded-xl border-2 border-[#13213f] px-2 text-sm font-bold text-[#13213f] no-underline">
+            Site visit
+          </a>
+        </div>
+      ) : single ? (
         <a href={whatsappUrl!} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} data-testid="sticky-whatsapp" data-placement="sticky"
           className="flex h-14 w-full items-center justify-center rounded-xl bg-[#25D366] px-4 text-lg font-extrabold text-[#053b1a] no-underline">
           {whatsappLabel}<span className="sr-only"> (opens WhatsApp)</span>

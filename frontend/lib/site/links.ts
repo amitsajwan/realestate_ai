@@ -22,9 +22,9 @@ export function chatWhatsAppUrl(): string | null {
 
 /** The project page's WhatsApp link: start a project-aware chat, then let the buyer choose what they need. The bot reads
  *  `(page <slug>)` to load the right project context (whatsapp/brain.py PAGE_ASK); no MahaRERA number, which starts a status check. */
-export function pageWhatsApp(base: string | null | undefined, name: string, slug: string): string | null {
+export function pageWhatsApp(base: string | null | undefined, name: string, slug: string, pageUrl?: string): string | null {
   if (!base) return null
-  const text = `Hi, I am looking at ${name} (page ${slug})`
+  const text = `Hi Avasetu, please send the price sheet and floor plans for ${name} (all sizes). ${pageUrl ?? ''} (page ${slug})`.replace(/\s+/g, ' ').trim()
   return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
 }
 

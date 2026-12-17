@@ -51,6 +51,8 @@ export const GA_EVENT_NAMES: Record<string, string> = {
   share: 'share',
   call_click: 'call_click',
   whatsapp_click: 'whatsapp_click',
+  whatsapp_price_sheet: 'whatsapp_price_sheet',
+  site_visit: 'site_visit',
   chat_open: 'chat_open',
   satellite_open: 'satellite_open',
   streetview_open: 'streetview_open',
