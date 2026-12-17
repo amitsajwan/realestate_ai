@@ -59,6 +59,11 @@ WhatsApp (message_preview, then message_send): preview first and show the owner 
 the preview's confirm code only after the owner's yes in this chat. Body: {to_kind: buyer|agent|partner, to, text}. Write
 {name} where a buyer's first name goes. Sign as "Avasetu team". Never promise a price, discount or fee. 40 a day, 3 to a person.
 
+Project photos: call photos_list first. Upload only builder_site, builder_maps_post (a photo the builder posted on its own Maps
+listing), or own_photo, with the real source and credit. Never use Google user photos or guess ownership. Label renders as render.
+Every photo change returns change_id; call photo_revert with it to undo. Removes hide photos and preserve the files. The server
+limits each project to 20 photos, uploads to 200 a day, accepts JPEG/PNG/WebP up to 10 MB and strips location metadata.
+
 Area partners: partners_list shows the areas with buyers and the ones that have a partner (never offer those). Find agents on
 the web, show the owner a table (name, mobile, area, where found), partners_add only the ones they pick (body {rows: "Name,
 mobile, area; area" a line}), then preview and send each invitation on their yes.
@@ -74,6 +79,7 @@ Tools with {id} parts in their path take them in `path_args`, in order. Other ar
 (POST)."""
 
 DESCRIBE = {
+    "ops_history": "Recent server operations and reversible project photo changes, including before and after, who changed them, and their change_id.",
     "post_link_results": "Each tracked post or listing link (Instagram, Facebook, WhatsApp...): clicks, interest taps and leads, "
                          "counts only. Use it for 'which posts brought leads'.",
     "posts_upcoming": "What the content calendar will post next (query limit, default 30).",
@@ -113,6 +119,30 @@ DESCRIBE = {
                           "space, roads and the How it compares rows. Use it after a save to show the owner the result.",
     "maharera_sheet_save": "Save one registration's MahaRERA page after the person passed the captcha: body {regno, text = the "
                            "page's whole text}. Code reads land, open space, built-up area and roads; 400 says why a page was refused.",
+    "photos_list": "List owner-managed project photos by MahaRERA registration: id, order, main, render/real, source, source URL, credit and date. Includes hidden photos.",
+    "photo_upload": "Add a project photo. Provide image_url (public HTTPS JPEG/PNG/WebP) or image_base64, source in builder_site|builder_maps_post|own_photo, credit, kind in render|real, caption, and taken_on (optional). builder_site and builder_maps_post need source_url. Google user photos are refused. Returns change_id for photo_revert.",
+    "photo_set_main": "Put one live project photo first on the page and list cards (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "photo_order": "Set the complete gallery order (body {photo_ids}, path_args [regno]); first id is main. Returns change_id for photo_revert.",
+    "photo_label": "Set render/real, caption and optional taken_on (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "photo_replace": "Replace a photo's image while keeping its source, credit, labels and order (image_url or image_base64; path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "photo_remove": "Hide a project photo without deleting it (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "photo_revert": "Undo one photo_upload, photo_set_main, photo_order, photo_label, photo_replace or photo_remove using its change_id (path_args [change_id]). Assets are retained.",
+}
+
+PHOTO_SCHEMAS = {
+    "photo_upload": {"properties": {"image_url": {"type": "string", "description": "Public HTTPS image URL (JPEG, PNG or WebP), or use image_base64"},
+                                      "image_base64": {"type": "string", "description": "Base64 encoded JPEG, PNG or WebP, up to 10 MB decoded"},
+                                      "source": {"type": "string", "enum": ["builder_site", "builder_maps_post", "own_photo"]},
+                                      "source_url": {"type": "string", "description": "Required source page for builder_site and builder_maps_post"},
+                                      "credit": {"type": "string"}, "kind": {"type": "string", "enum": ["render", "real"]},
+                                      "caption": {"type": "string"}, "taken_on": {"type": "string", "description": "YYYY-MM or YYYY-MM-DD for real photos"}},
+                       "required": ["source", "credit", "kind"],
+                       "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
+    "photo_order": {"properties": {"photo_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20}}, "required": ["photo_ids"]},
+    "photo_label": {"properties": {"kind": {"type": "string", "enum": ["render", "real"]}, "caption": {"type": "string"},
+                                     "taken_on": {"type": "string"}}, "required": ["kind"]},
+    "photo_replace": {"properties": {"image_url": {"type": "string"}, "image_base64": {"type": "string"}},
+                       "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
 }
 
 
@@ -153,9 +183,13 @@ def tools() -> List[dict]:
             props["path_args"] = {"type": "array", "items": {"type": "string"}, "minItems": n, "maxItems": n,
                                   "description": f"the {n} {{id}} part(s) of {shown}, in order"}
         desc = DESCRIBE.get(r.action) or f"{r.action.replace('_', ' ')} ({r.method} {shown}; {r.tier})"
+        schema = PHOTO_SCHEMAS.get(r.action) or {"properties": {}}
+        props.update(schema.get("properties") or {})
+        required = (["path_args"] if n else []) + (schema.get("required") or [])
         out.append({"name": r.action, "description": desc,
                     "inputSchema": {"type": "object", "properties": props, "additionalProperties": True,
-                                    **({"required": ["path_args"]} if n else {})}})
+                                    **({"anyOf": schema["anyOf"]} if schema.get("anyOf") else {}),
+                                    **({"required": required} if required else {})}})
     return out
 
 

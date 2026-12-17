@@ -18,6 +18,10 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     # area photos: an area's guide reads its live ones in order; Studio lists an area's; uploads are counted per person per day
     ("area_photos", [("area", ASC), ("status", ASC), ("order", ASC)], {}),
     ("area_photos", [("created_by", ASC), ("created_at", DESC)], {}),
+    # owner-managed project images are independent of the enrichment profile and can be looked up without a register scan
+    ("project_photos", [("regno", ASC), ("status", ASC), ("main", DESC), ("order", ASC)], {}),
+    ("project_photo_changes", [("regno", ASC), ("at", DESC)], {}),
+    ("project_photo_changes", [("at", DESC)], {}),
     # public agent sites: looked up by slug on every visit
     ("agent_public_profiles", [("slug", ASC)], {"unique": True, "sparse": True}),
     ("agent_public_profiles", [("agent_id", ASC)], {}),

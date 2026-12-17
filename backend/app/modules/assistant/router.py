@@ -88,7 +88,9 @@ class OpBody(BaseModel):
 @router.get("/ops")
 async def ops(hours: int = 24, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
     now = datetime.now(timezone.utc)
-    return {"items": await alog.ops_since(db, now - timedelta(hours=max(1, min(hours, 24 * 14)))),
+    since = now - timedelta(hours=max(1, min(hours, 24 * 14)))
+    from app.modules.projectphotos.service import history as project_photo_history
+    return {"items": await alog.ops_since(db, since), "photo_changes": await project_photo_history(db, since),
             "per_service_per_hour": alog.RESTARTS_PER_HOUR, "per_day": alog.RESTARTS_PER_DAY}
 
 

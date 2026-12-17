@@ -133,7 +133,7 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
           <Credit pics={photos} name={name} />
         </section>
       )}
-      {showPlans && (profile.plans.length > 0 || plans3d.length > 0 || profile.brochure) && (
+      {showPlans && (
         <section aria-labelledby="plans-title" data-testid="plans" id="floor-plans" className="scroll-mt-20">
           <h2 id="plans-title" className="text-xl font-bold">Floor plans{profile.brochure ? ' and brochure' : ''}</h2>
           {profile.plans.length > 0 && <div className="mt-3 space-y-4">{profile.plans.map((p) => (
@@ -149,6 +149,7 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
             className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
             Download the {name} brochure (PDF{profile.brochure.pages ? `, ${profile.brochure.pages} pages` : ''})
           </a>}
+          {profile.plans.length === 0 && plans3d.length === 0 && <p className="mt-2 text-slate-700">We have not found the builder&apos;s floor plans yet.</p>}
         </section>
       )}
     </>

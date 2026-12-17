@@ -12,7 +12,7 @@ const hashOf = (p: ProfilePicture): [number, number] | null => {
   return m ? [parseInt(m[1].slice(0, 8), 16), parseInt(m[1].slice(8), 16)] : null
 }
 const bits = (n: number) => { let c = 0; for (let x = n >>> 0; x; x &= x - 1) c++; return c }
-const RANK: Record<string, number> = { agent: 0, builder: 0, brochure: 1, ai: 3 }
+const RANK: Record<string, number> = { manual: -1, agent: 0, builder: 0, brochure: 1, ai: 3 }
 
 /** Photos with near-duplicates dropped (the same render twice, under 21 of 64 bits apart), as the backend's
  * profile.distinct_photos does: profiles saved before that rule still hold both copies until they are read again. */
@@ -32,16 +32,22 @@ export function distinctPhotos(photos: ProfilePicture[]): ProfilePicture[] {
  *  search (most project photos had none, 2026-12-05). */
 export function Picture({ pic, eager, fallback }: { pic: ProfilePicture; eager?: boolean; fallback?: string }) {
   return (
-    <a href={pic.url} target="_blank" rel="noopener" className="relative block h-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+    <figure className="m-0">
+    <a href={pic.url} target="_blank" rel="noopener" className="relative block h-full min-h-32 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={pic.url} alt={pic.alt?.trim() || fallback || ''} width={pic.width ?? undefined} height={pic.height ?? undefined}
         loading={eager ? 'eager' : 'lazy'} decoding="async" className="h-full w-full object-cover" />
-      {sourceOf(pic) !== 'builder' && sourceOf(pic) !== 'agent' && !(sourceOf(pic) === 'brochure' && !/artist/i.test(pic.alt)) && (
+      {(sourceOf(pic) === 'manual' && pic.photo_kind === 'render' || sourceOf(pic) !== 'builder' && sourceOf(pic) !== 'agent' && sourceOf(pic) !== 'manual' && !(sourceOf(pic) === 'brochure' && !/artist/i.test(pic.alt))) && (
         <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
           {sourceOf(pic) === 'ai' ? 'AI illustration' : "Artist's impression"}
         </span>
       )}
     </a>
+    {(pic.credit || (pic.photo_kind === 'real' && pic.taken_on)) && <figcaption className="mt-1 text-xs text-slate-600">
+      {pic.credit && <>{pic.source_url ? <a href={pic.source_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Photo: {pic.credit}</a> : `Photo: ${pic.credit}`}</>}
+      {pic.photo_kind === 'real' && pic.taken_on && <> · Taken {pic.taken_on}</>}
+    </figcaption>}
+    </figure>
   )
 }
 
@@ -51,12 +57,14 @@ export function Picture({ pic, eager, fallback }: { pic: ProfilePicture; eager?:
 export function Credit({ pics, name }: { pics: ProfilePicture[]; name?: string }) {
   const drawn = pics.some((p) => sourceOf(p) === 'ai')
   const own = pics.filter((p) => sourceOf(p) === 'builder')
+  const manual = pics.filter((p) => sourceOf(p) === 'manual')
   const brochure = pics.some((p) => sourceOf(p) === 'brochure')
   const agent = pics.find((p) => sourceOf(p) === 'agent')?.site
   const url = own.find((p) => p.page_url)?.page_url
   const from: React.ReactNode[] = []
   if (agent) from.push(<>{agent}&apos;s listing</>)
   if (own.length) from.push(url ? <a href={url} target="_blank" rel="noopener nofollow" className="underline underline-offset-2">the builder&apos;s website</a> : <>the builder&apos;s website</>)
+  if (manual.length) from.push(<>Avasetu&apos;s checked project photos, with their credits below</>)
   if (brochure) from.push(<>the builder&apos;s brochure, shared by an agent</>)
   return (
     <>

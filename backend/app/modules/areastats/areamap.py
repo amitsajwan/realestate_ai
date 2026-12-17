@@ -227,6 +227,17 @@ async def public(db, area: Optional[str], now: Optional[datetime] = None, limit:
                       "booked": sold if total else None, "total": total or None,
                       "completion": _day(d.get("completion_now")), "price_from": min(prices) if prices else None,
                       "photo": _photo(group)})
+    # Owner-managed pictures, when set, are the card's first image as on the project page.
+    photo_regnos = {str(r) for item in items for r in item.get("regnos", [])}
+    if photo_regnos:
+        manual = await db.get_collection("project_photos").find({"regno": {"$in": list(photo_regnos)}, "status": "live", "main": True}) \
+            .to_list(len(photo_regnos))
+        chosen = {d["regno"]: {"url": d["url"], "alt": d.get("caption") or "Project photo", "source": "manual",
+                               "credit": d.get("credit")} for d in manual if d.get("url")}
+        for item in items:
+            image = next((chosen[str(r)] for r in item.get("regnos", []) if str(r) in chosen), None)
+            if image:
+                item["photo"] = image
     a = BY_KEY[m.key]
     return {"area": m.key, "area_slug": a.slug, "name": a.name, "map": m.picture, "box": list(m.box), "attribution": ATTRIBUTION,
             "items": items, "left_out": left}

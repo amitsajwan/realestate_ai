@@ -12,5 +12,7 @@ from .router import router
 router.include_router(reads.router)   # the reads the assistant needs in a safe form (reads.py), under the same /assistant
 router.include_router(desk.router)    # the lead desk: overdue, agent times, WhatsApp, the morning summary, owner-confirmed acts
 router.include_router(messages.router)   # WhatsApp to buyers, agents and partner prospects: preview, then send what was shown
+from .photos import router as project_photos_router
+router.include_router(project_photos_router)
 
 __all__ = ["AssistantGate", "remote_router", "router", "summary"]

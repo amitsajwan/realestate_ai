@@ -15,6 +15,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Callable, Deque, Dict, Optional
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi_users.authentication import JWTStrategy
 from starlette.responses import JSONResponse
@@ -31,6 +32,29 @@ log = logging.getLogger(__name__)
 
 HEADER = b"x-assistant-key"
 NAME_HEADER = b"x-assistant-name"
+MAX_PHOTO_TOOL_BODY = 15 * 1024 * 1024
+PHOTO_TOOLS = {"photo_upload", "photo_replace"}
+
+
+def _logged_args(action: str, query: str, body: bytes) -> Optional[str]:
+    """Keep photo actions auditable without putting image payloads or signed image URLs in assistant logs."""
+    raw = body.decode("utf-8", "replace")
+    if action not in PHOTO_TOOLS:
+        return (query + " " + raw).strip() or None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return (query + " [invalid photo payload omitted]").strip() or None
+    if isinstance(data, dict):
+        if isinstance(data.get("image_base64"), str):
+            data["image_base64"] = f"[omitted: {len(data['image_base64'])} base64 characters]"
+        for field in ("image_url", "source_url"):
+            value = data.get(field)
+            if isinstance(value, str):
+                u = urlsplit(value)
+                data[field] = urlunsplit((u.scheme, u.netloc, u.path, "[query omitted]" if u.query else "", ""))
+        raw = json.dumps(data, ensure_ascii=False)
+    return (query + " " + raw).strip() or None
 PREFIX = "/api/v1"
 TOKEN_SECONDS = 120
 
@@ -127,6 +151,8 @@ class AssistantGate:
             while more:
                 msg = await receive()
                 body += msg.get("body", b"")
+                if rule.action in PHOTO_TOOLS and len(body) > MAX_PHOTO_TOOL_BODY:
+                    return await refuse(413, "Photo upload request is too large", k.name, rule.action)
                 more = msg.get("more_body", False)
             sent = False
 
@@ -169,7 +195,7 @@ class AssistantGate:
             try:
                 await alog.record(db, key=k.name, action=rule.action, tier=rule.tier, method=method, path=path,
                                   status=seen["status"], now=now,
-                                  args=(query + " " + body.decode("utf-8", "replace")).strip() or None,
+                                  args=_logged_args(rule.action, query, body),
                                   answer=seen["answer"].decode("utf-8", "replace") or None)
             except Exception:
                 log.exception("assistant: could not log %s %s", method, path)

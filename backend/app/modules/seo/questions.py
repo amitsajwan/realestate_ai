@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from app.modules.areastats import hot
-from app.modules.areastats.pages import _long, booked_homes, completion_passed, home_count, mixed_units, months_later, names, track_record
+from app.modules.areastats.pages import _long, booked, booked_homes, completion_passed, home_count, mixed_units, mixed_use, months_later, names, track_record
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.websearch import mentions
 
@@ -71,6 +71,13 @@ def answer(topic: str, doc: dict, docs: List[dict], shown: str) -> Optional[tupl
             b = None if mixed_units(doc) else hot.bookings(doc, datetime.now(timezone.utc))
             lately = f" {b['evidence'][0].upper() + b['evidence'][1:]}." if b else ""
             return (f"MahaRERA shows {sold} of {total} homes booked.{lately} Ask the builder which homes are still available.", "MahaRERA")
+        if mixed_use(doc):
+            units, combined = _count(doc.get("units_total")), booked(doc)
+            if units and combined is not None and combined <= units:
+                detail = ("This combined count includes homes and shops or offices; MahaRERA does not separate home bookings."
+                          if home_count(doc) is not None else "MahaRERA does not provide a separate home-booking count for this registration.")
+                return (f"MahaRERA reports {combined} of {units} units booked. {detail} Ask the builder which homes are still available.",
+                        "MahaRERA")
         return None
     if topic == "builder" and doc.get("promoter"):
         t = track_record(doc, docs)

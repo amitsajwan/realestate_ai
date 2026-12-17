@@ -175,7 +175,8 @@ their fetchers, and leading each page with the answer. What we run:
   (`areastats/webfacts.py`). **Prices** per BHK from the builder's site or two agreeing sites, kept 45 days (`areastats/prices.py`).
 - **Nearby places** measured from the project's own Google pin, never the locality centre (`areastats/pin.py`).
 - **Buyer FAQ** from "People also ask" questions our facts answer, with FAQPage data (`seo/questions.py`); price questions never
-  answered from the web.
+  answered from the web. For mixed-use registrations, use MahaRERA's combined figure only as "units booked" when it fits the
+  filed unit total; say home-only bookings are not separated, and do not infer residential availability or pace from it.
 - **Brand before the name** (2026-11-06, `pages.branded_name`): a record that joins a known brand by its promoter and whose name
   lacks every word of the brand is named "<brand> <name>" ("Godrej Ivara") in its title, H1, cards and links, after `search_name`
   and before the marketed name. Never from a promoter alone (a one-plot company's words), never over `marketed_name_override`.

@@ -126,16 +126,15 @@ describe('Avasetu project page from the MahaRERA register', () => {
 })
 
 describe('asking about a project without scrolling to the end', () => {
-  it('puts the ask right after the record, before the long sections, and it jumps to the form', () => {
+  it('keeps the price sheet and site visit asks in the side card and phone bar', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} />)
-    const ask = screen.getByTestId('ask-prompt')
-    const record = screen.getByRole('heading', { name: 'The record' })
-    const faq = screen.getByRole('heading', { name: 'FAQ' })
-    expect(record.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(ask.compareDocumentPosition(faq) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(ask).getByRole('link', { name: "Get today's price sheet & floor plans" })).toHaveAttribute('href', '#enquire')
-    // who calls back is said once, on the form, not again in each ask box (own-text measure 2026-11-19)
-    expect(within(ask).queryByText(/never share your number without your OK/)).toBeNull()
+    const ask = screen.getByTestId('ask-prompt-side')
+    expect(within(ask).queryByRole('link', { name: 'Price sheet + plans on WhatsApp' })).toBeNull()
+    expect(within(ask).getByRole('link', { name: 'Book a site visit' })).toHaveAttribute('href', '#visit')
+    expect(screen.queryByTestId('ask-prompt')).toBeNull()
+    const bar = screen.getByTestId('sticky-join')
+    expect(within(bar).getByRole('link', { name: 'Get price & plans', hidden: true })).toHaveAttribute('href', '#enquire')
+    // who calls back is said once, on the form, not in the ask cards
     expect(screen.getAllByText(/never share your number without your OK/)).toHaveLength(1)
   })
 
@@ -154,7 +153,8 @@ describe('asking about a project without scrolling to the end', () => {
     expect(within(form).getAllByRole('heading')).toHaveLength(1)
     expect(within(form).getByRole('heading').textContent).toBe(`Get the price sheet and floor plans for ${P.name}`)
     expect(within(form).getByRole('button', { name: "Get today's price sheet & floor plans" })).toBeInTheDocument()
-    expect(within(document.getElementById('project-hero')!).getByRole('link', { name: "Get today's price sheet & floor plans" })).toHaveAttribute('href', '#enquire')
+    expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Book a site visit' })).toHaveAttribute('href', '#visit')
+    expect(screen.queryByTestId('hero-form')).toBeNull()
     // the promise above the form and in the form name the same people
     expect(within(form).getByText(/The Avasetu team calls or WhatsApps you back/)).toBeInTheDocument()
     expect(form).toHaveAttribute('data-agent', 'Avasetu')  // which the form words as "the Avasetu team" (components.test)
@@ -163,33 +163,30 @@ describe('asking about a project without scrolling to the end', () => {
 
   it('offers WhatsApp only when the site has a number for it', () => {
     const { unmount } = render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} />)
-    expect(within(screen.getByTestId('ask-prompt')).queryByText('WhatsApp')).toBeNull()
+    expect(within(screen.getByTestId('ask-prompt-side')).queryByText(/WhatsApp/)).toBeNull()
     unmount()
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl="https://wa.me/919800000000" />)
     // the message names the project and its page, never its MahaRERA number (that starts the bot's status check)
-    const ask = within(screen.getByTestId('ask-prompt')).getByText('WhatsApp').closest('a')!.getAttribute('href')!
+    const ask = within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Price sheet + plans on WhatsApp' }).getAttribute('href')!
     expect(ask.startsWith('https://wa.me/919800000000?text=')).toBe(true)
     const text = decodeURIComponent(ask.split('text=')[1])
     expect(text).toContain(`(page ${P.slug})`)
-    expect(text).toContain(`I am looking at ${P.name}`)
-    expect(text).not.toMatch(/price sheet|floor plans/i)
+    expect(text).toContain(`please send the price sheet and floor plans for ${P.name}`)
+    expect(text).toContain('https://avasetu.in/pune/wagholi/rohan-abhilasha-4-wagholi')
     expect(text).not.toContain(P.regno)
-    expect(screen.getByTestId('sticky-whatsapp')).toHaveAttribute('href', ask)
+    expect(screen.getByTestId('sticky-whatsapp-price-sheet')).toHaveAttribute('href', ask)
   })
 
   it('makes WhatsApp the first action, with the form after it', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl="https://wa.me/919800000000" />)
-    expect(screen.getByTestId('hero-whatsapp')).toHaveTextContent('Ask about this project on WhatsApp')
-    // on a phone the full label wrapped to two lines inside the button: the short one there
-    expect(within(screen.getByTestId('hero-whatsapp')).getByText('Ask on WhatsApp')).toHaveClass('sm:hidden')
-    // and the side column's box, a narrow one, says the short action, which fits on one line
-    expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Get price & plans' })).toHaveAttribute('href', '#enquire')
-    expect(screen.getByTestId('hero-form')).toHaveAttribute('href', '#enquire')
-    // on a phone the bottom bar is one green WhatsApp button, there from the first screen (project-page-leads change 2)
+    expect(screen.queryByTestId('hero-whatsapp')).toBeNull()
+    expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Price sheet + plans on WhatsApp' })).toBeInTheDocument()
+    // The phone bar has the same two explicit actions from the first screen.
     const bar = screen.getByTestId('sticky-join')
     expect(bar).toHaveClass('translate-y-0')
-    expect(within(bar).getAllByRole('link', { hidden: true })).toHaveLength(1)
-    expect(within(bar).getByTestId('sticky-whatsapp')).toHaveAttribute('href', screen.getByTestId('hero-whatsapp').getAttribute('href'))
+    expect(within(bar).getAllByRole('link', { hidden: true })).toHaveLength(2)
+    expect(within(bar).getByTestId('sticky-whatsapp-price-sheet')).toHaveAttribute('href', expect.stringContaining('wa.me'))
+    expect(within(bar).getByRole('link', { name: 'Site visit' })).toHaveAttribute('href', '#visit')
   })
 
   it("keeps an agent's form first on their listing page", () => {
@@ -279,7 +276,7 @@ describe('the hero', () => {
     render(<RegisterProjectPage p={{ ...P, builder, profile }} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.getByTestId('hero-photo')).toBeInTheDocument()
     expect(screen.queryByTestId('hero-logo')).toBeNull()
-    expect(within(screen.getByTestId('hero-photo-logo')).getByRole('img')).toHaveAttribute('alt', 'Godrej Properties logo')
+    expect(screen.queryByTestId('hero-photo-logo')).toBeNull()
   })
 
   it("shows where the project is when it has no picture, with the builder's logo over the map", () => {
@@ -401,9 +398,7 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(screen.getByTestId('chip-possession')).toHaveTextContent('Feb 2031')
     expect(screen.getByTestId('chip-booked')).toHaveTextContent('Booked27 of 249')
     expect(screen.getByTestId('chip-booked')).toHaveTextContent('11 booked in the last 60 days')
-    const hero = document.getElementById('project-hero')!
-    expect(within(hero).getByRole('link', { name: "Get today's price sheet & floor plans" })).toHaveAttribute('href', '#enquire')
-    expect(within(hero).getByRole('link', { name: 'Book a site visit' })).toHaveAttribute('href', '#visit')
+    expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Book a site visit' })).toHaveAttribute('href', '#visit')
   })
 
   it('books a site visit as a choice in the one enquiry form, with the visit as its topic', () => {

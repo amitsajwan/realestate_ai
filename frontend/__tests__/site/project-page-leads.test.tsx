@@ -41,12 +41,11 @@ describe('a nearly sold-out project page', () => {
     expect(document.getElementById('project-hero')!.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('turns the hero and bottom-bar buttons into the similar-options ask', () => {
+  it('turns the bottom-bar button into the similar-options ask', () => {
     render(<RegisterProjectPage p={{ ...P, alternatives: ALT }} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
-    const hero = screen.getByTestId('hero-whatsapp')
-    expect(hero).toHaveTextContent('Similar options on WhatsApp')
-    expect(text(hero.getAttribute('href'))).toMatch(/\(page vj-indilife-wakad, alt\)$/)
-    expect(screen.getByTestId('sticky-whatsapp')).toHaveAttribute('href', hero.getAttribute('href'))
+    const sticky = screen.getByTestId('sticky-whatsapp')
+    expect(sticky).toHaveTextContent('Similar options on WhatsApp')
+    expect(text(sticky.getAttribute('href'))).toMatch(/\(page vj-indilife-wakad, alt\)$/)
   })
 
   it('keeps only the ask when no similar project was found', () => {
@@ -59,18 +58,19 @@ describe('a nearly sold-out project page', () => {
   it('shows no block on a page with homes to sell', () => {
     render(<RegisterProjectPage p={{ ...P, units_booked: 45, alternatives: null }} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
     expect(screen.queryByTestId('similar-options')).toBeNull()
-    expect(text(screen.getByTestId('hero-whatsapp').getAttribute('href'))).not.toContain('alt)')
+    expect(text(screen.getByTestId('sticky-whatsapp-price-sheet').getAttribute('href'))).not.toContain('alt)')
   })
 })
 
 describe("a phone's first screen", () => {
-  it('orders the name, key facts, WhatsApp button and registration first; desktop keeps its order', () => {
+  it('orders the name, key facts and registration first, with the asks in the phone bar', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveClass('order-1')
     const facts = screen.getByTestId('hero-key-facts')
     expect(facts).toHaveTextContent('2 BHK · from ₹80 L · possession Jun 2027')
     expect(facts).toHaveClass('order-2', 'md:hidden')
-    expect(screen.getByTestId('hero-whatsapp').parentElement).toHaveClass('order-3')
+    expect(screen.queryByTestId('hero-whatsapp')).toBeNull()
+    expect(screen.getByTestId('sticky-whatsapp-price-sheet')).toBeInTheDocument()
     expect(screen.getByTestId('regno').parentElement).toHaveClass('order-4')
     expect(facts.parentElement).toHaveClass('flex', 'flex-col', 'md:block')
   })
@@ -120,7 +120,7 @@ describe('a project whose possession date has passed', () => {
     unmount()
     render(<RegisterProjectPage p={{ ...P, completion_now: '2027-10-31', completion_at_registration: '2027-06-30', extension_only: true, details }}
       siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
-    expect(within(screen.getByTestId('chip-possession')).getByTestId('date-status')).toHaveTextContent('Date not moved by builder')
+    expect(within(screen.getByTestId('chip-possession')).getByText('Builder has not moved it (MahaRERA added 4 months)')).toBeInTheDocument()
   })
 })
 

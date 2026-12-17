@@ -101,6 +101,15 @@ RULES: Tuple[Rule, ...] = (
     Rule("GET", "/assistant/actions", "assistant_log", "read"),
     Rule("GET", "/assistant/ops", "ops_history", "read"),
     Rule("POST", "/assistant/ops", "ops_record", "act"),
+    # project photo tools: owner-managed assets are reversible and logged separately from the enrichment snapshot
+    Rule("GET", f"/assistant/project-photos/{SEG}", "photos_list", "read"),
+    Rule("POST", f"/assistant/project-photos/{SEG}", "photo_upload", "act"),
+    Rule("POST", f"/assistant/project-photos/{SEG}/order", "photo_order", "act"),
+    Rule("POST", f"/assistant/project-photos/{SEG}/{SEG}/main", "photo_set_main", "act"),
+    Rule("POST", f"/assistant/project-photos/{SEG}/{SEG}/label", "photo_label", "act"),
+    Rule("POST", f"/assistant/project-photos/{SEG}/{SEG}/remove", "photo_remove", "act"),
+    Rule("POST", f"/assistant/project-photos/{SEG}/{SEG}/replace", "photo_replace", "act"),
+    Rule("POST", f"/assistant/project-photos/revert/{SEG}", "photo_revert", "act"),
 )
 
 

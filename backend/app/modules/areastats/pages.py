@@ -1394,6 +1394,10 @@ async def profile_for(db, regno: str) -> Optional[dict]:
     if doc.get("cluster_primary"):
         doc = await store.project(doc["cluster_primary"]) or doc
     out = profile_public(doc.get("profile"), doc=doc) or {"plans": [], "photos": [], "highlights": []}
+    from app.modules.projectphotos.service import public_photos as manual_project_photos
+    manual = await manual_project_photos(db, str(doc["_id"]))
+    if manual is not None:
+        out["photos"] = manual + (out.get("photos") or [])
     plans = planlibrary.public(doc)
     existing = {p.get("url") for p in out.get("plans") or []}
     out["plans"] = (out.get("plans") or []) + [p for p in plans if p.get("url") not in existing]
@@ -1857,6 +1861,12 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     from . import planlibrary
     # no AI pictures on any page (owner 2026-11-04); they stay on the record
     out["profile"] = profile_public(group.get("profile"), doc=group)
+    from app.modules.projectphotos.service import public_photos as manual_project_photos
+    manual = await manual_project_photos(db, str(group["_id"]))
+    if manual is not None:
+        profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
+        profile["photos"] = manual + (profile.get("photos") or [])
+        out["profile"] = profile
     approved_plans = planlibrary.public(group)
     if approved_plans:
         profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
@@ -2066,7 +2076,19 @@ async def listing(db, area: Optional[str] = None, only_indexable: bool = True, l
     every = await Store(db).shared_projects()
     # the sitemaps, area pages and lists ask the same few questions many times a minute: one answer per shared load (per_load)
     # `now` dates the prices (45 days, prices.KEEP_DAYS); the clock by default, a fixed day in tests
-    return list(per_load(every, ("listing", area, only_indexable, limit, place, now), lambda: _listing(every, area, only_indexable, limit, place, now)))
+    items = [dict(x) for x in per_load(every, ("listing", area, only_indexable, limit, place, now),
+                                       lambda: _listing(every, area, only_indexable, limit, place, now))]
+    # The owner's selected image wins on every public list/card too, and this read is outside the per-load register cache so a
+    # photo correction appears on the next request without waiting for a MahaRERA refresh.
+    regnos = [str(x.get("regno") or "") for x in items if x.get("regno")]
+    if regnos:
+        manual = await db.get_collection("project_photos").find({"regno": {"$in": regnos}, "status": "live", "main": True}) \
+            .to_list(min(len(regnos), 20000))
+        chosen = {d["regno"]: d.get("url") for d in manual if d.get("url")}
+        for item in items:
+            if str(item.get("regno") or "") in chosen:
+                item["photo"] = chosen[str(item["regno"])]
+    return items
 
 
 def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit: int, place: Optional[str],

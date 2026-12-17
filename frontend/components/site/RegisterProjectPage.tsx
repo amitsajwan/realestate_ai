@@ -245,7 +245,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similar = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similar = false, hideHeroActions = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -255,7 +255,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   /** hide every "enquire" call to action: the project carries a MahaRERA warning, so the page never pushes an enquiry */
   ctaHidden?: boolean
   /** the project is 90% or more booked: `whatsappAsk` asks for similar options, and the button says so */
-  similar?: boolean }) {
+  similar?: boolean; hideHeroActions?: boolean }) {
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = p.plotted ? null : price ?? askedPrices(p)
@@ -305,24 +305,17 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   return (
     <header id="project-hero" className={`flex flex-col overflow-hidden rounded-3xl bg-[#0f2340] text-white shadow-lg ${photo || logo || whereMap ? 'lg:grid lg:grid-cols-5' : ''}`}>
       {photo && (
-        <figure className="order-2 relative m-0 aspect-[16/9] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
+        <figure className="order-0 relative m-0 aspect-[39/20] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photo.url} alt={photo.alt || shown} width={photo.width ?? undefined} height={photo.height ?? undefined}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
-          {logo && (
-            <span className="absolute left-3 top-3 flex h-12 max-w-[50%] items-center rounded-xl bg-white px-3 py-1.5 shadow" data-testid="hero-photo-logo">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={logo.url} alt={`${p.builder?.name ?? 'The builder'} logo`} width={logo.width ?? undefined} height={logo.height ?? undefined}
-                className={`max-h-full max-w-full object-contain ${logo.tone === 'light' ? 'rounded bg-[#0f2340] p-1' : ''}`} />
-            </span>
-          )}
           <figcaption className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
-            {photo.source === 'agent' ? `From ${photo.site}'s listing` : <>The builder&apos;s picture</>}
+            {photo.credit ? `Photo: ${photo.credit}` : photo.source === 'agent' ? `From ${photo.site}'s listing` : photo.source === 'manual' ? 'Project photo' : <>The builder&apos;s picture</>}
           </figcaption>
-          {photoCount > 1 && (
+          {photoCount > 0 && (
             <a href="#project-photos" aria-label={`View all ${photoCount} project photos`}
-              className="absolute bottom-2 right-2 hidden min-h-10 items-center rounded-full bg-white/95 px-4 text-sm font-bold text-[#0f2340] shadow hover:bg-white lg:inline-flex">
-              View all photos
+              className="absolute bottom-2 right-2 inline-flex min-h-10 items-center rounded-full bg-white/95 px-3 text-sm font-bold text-[#0f2340] shadow hover:bg-white">
+              1 / {photoCount} photos
             </a>
           )}
         </figure>
@@ -401,7 +394,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           {stats.map((s) => <Stat key={s.id} testId={s.id} label={s.label} value={s.value} sub={s.sub} />)}
         </dl>
       )}
-      {ctaHidden ? null : closed ? (
+      {ctaHidden || hideHeroActions ? null : closed ? (
         <div className="order-3 mt-4 md:mt-6">
           <a href="#same-title" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline" data-testid="see-building">
             See projects still being built nearby
@@ -1227,7 +1220,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const esriPast = p.map ? esriPastFrom(p.esri_past) : null
   const url = `${siteUrl}${projectPath(p)}`
   // the WhatsApp ask names this project; on an agent's listing page (seller) the agent's form stays first
-  const waAsk = pageWhatsApp(whatsappUrl, displayName(p), p.slug)
+  const waAsk = pageWhatsApp(whatsappUrl, displayName(p), p.slug, url)
   const leadSlug = seller?.slug ?? HOUSE_AGENT
   const leadName = seller?.name ?? 'Avasetu'
   const askNote = seller ? `${seller.name} calls or WhatsApps you back; your number is never shared without your OK.` : ASK_NOTE
@@ -1246,10 +1239,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, width: null, height: null }))
   const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
     site: kept.length ? offer!.agent!.name : seller!.name, page_url: null, source: 'agent' as const }))
-  const ownPhotos = [...listed, ...distinctPhotos(p.profile?.photos ?? []).filter((x) => (x.source ?? 'builder') === 'builder' && !!x.url)]
+  const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url)
+  const ownPhotos = seller ? [...listed, ...profilePhotos] : [...profilePhotos.filter((x) => x.source === 'manual'), ...listed,
+    ...profilePhotos.filter((x) => x.source !== 'manual')]
   // the hero's picture: the first one; the gallery below starts from the next, so it is not shown twice
   const heroPhoto = ownPhotos[0] ?? null
-  const gallery = listed.length ? { read_at: null, highlights: [], plans: [], ...p.profile, photos: [...listed, ...(p.profile?.photos ?? [])] } : p.profile
+  const gallery = listed.length || profilePhotos.length ? { read_at: null, highlights: [], plans: [], ...p.profile, photos: ownPhotos } : p.profile
   // places of worship never go in the list (owner 2026-11-28: no religion on our pages); the backend drops them too
   const nearby = withoutPlacesOfWorship((facts as unknown as { nearby?: Near[] } | null)?.nearby ?? [])
   // the agent's live price sheet is the page's one price: the hero quotes it and the portals' prices are not shown beside it
@@ -1365,7 +1360,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
     { id: 'project-faq', label: 'FAQs' },
   ]
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8" style={seller ? undefined : AVASETU_SITE_VARS}>
+    <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:pb-8 sm:pt-8" style={seller ? undefined : AVASETU_SITE_VARS}>
       {/* the project's structured data belongs to its canonical page, /projects/<slug>; a listing page carries its own */}
       {!seller && registerProjectJsonLd({ p, siteUrl, faq, photos: ownPhotos, offer, updated }).map((x, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(x) }} />
@@ -1387,7 +1382,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={ownPhotos.length} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similar={!!alt}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={ownPhotos.length} linkless={!!seller} closed={closed} ctaHidden={flagged} hideHeroActions={!seller && !closed} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similar={!!alt}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1485,8 +1480,6 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
           <div id="project-record" className="scroll-mt-32"><RecordSection p={p} shown={shown} facts={facts} linkless={!!seller} /></div>
 
-          {!notActive && <AskPrompt name={shown} whatsappUrl={waAsk} label={PROJECT_CTA.today} />}
-
           {seller && (seller.others ?? []).length > 0 && (
             <section aria-labelledby="more-title" data-testid="more-from-agent">
               <h2 id="more-title" className={H2}>More from {seller.name}</h2>
@@ -1528,14 +1521,16 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:self-start">
           {/* the side column stays in view on desktop, so the ask does too; phones get the bottom bar instead */}
-          {!notActive && <div className="hidden lg:block"><AskPrompt name={shown} whatsappUrl={waAsk} label={PROJECT_CTA.short} compact /></div>}
+          {!notActive && <div className="hidden lg:block"><AskPrompt name={shown} whatsappUrl={ask} label={PROJECT_CTA.short} compact siteVisitHref="#visit" agentSlug={leadSlug} projectId={p.slug} /></div>}
         </aside>
       </div>
 
       <div className="mt-10 space-y-8">
       {/* One form for the hero's two actions (two side-by-side copies read as a duplicate): the buyer picks price sheet or visit in
           it, `#visit` opens it on the visit, and a visit carries its own topic so the team knows what to arrange. */}
-      {!notActive && <div className="max-w-2xl">
+      {!notActive && <div className="max-w-2xl" data-testid="prefer-a-call">
+        <h2 className={H2}>Prefer a call?</h2>
+        {!seller && <div className="mt-3"><CallbackButton agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} /></div>}
         <EnquiryForm agentSlug={leadSlug} agentName={leadName} note={askNote} topic={enquiryTopic} listingId={seller?.listingId}
           waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
           choices={[
@@ -1554,7 +1549,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       </div>
       {/* on a phone one green WhatsApp button stays at the bottom the whole time (hidden while the form is on screen), with the
           hero's own link; an agent's copy keeps their form first */}
-      {!notActive && (seller || !ask
+      {!notActive && !seller && ask && !alt ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
+        projectActions agentSlug={leadSlug} projectId={p.slug} /> : !notActive && (seller || !ask
         ? <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller} />
         : <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={ask} whatsappLabel={alt ? PROJECT_CTA.similar : 'WhatsApp'} whatsappOnly />)}
     </div>
