@@ -16,4 +16,15 @@ describe('the video sitemap', () => {
     expect(xml).toContain('Ground cleared &lt;then&gt; built.')
     expect(xml).not.toContain('/projects/none/')
   })
+
+  it("names each watch page at its project's final address and leaves out a page out of search", () => {
+    const item = (o: object) => ({ name: 'P', place: null, story: 'x', picture: '/p.webp', years: [2021, 2026], updated: null, seasons: 1,
+      video: { src: '/v.mp4', poster: '/v.webp', from: '2021-01-01', to: '2026-11-01', months: 40 }, ...o })
+    const xml = videoSitemapXml('https://avasetu.in', [
+      item({ slug: 'in-search', path: '/pune/wagholi/in-search', indexable: true }),
+      item({ slug: 'thin', path: '/pune/wagholi/thin', indexable: false }),
+    ] as never)
+    expect(xml).toContain('<loc>https://avasetu.in/pune/wagholi/in-search/from-space</loc>')
+    expect(xml).not.toContain('/thin/')
+  })
 })

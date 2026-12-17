@@ -119,7 +119,8 @@ def record_check(d: dict, text: str, reg: original.Register) -> dict:
     """What one project's MahaRERA record says, and whether the report carries the same homes count and completion year."""
     homes, filed = original.count(d.get("units_total")), original.day(d.get("completion_now"))
     nums = _numbers(text)
-    return {"regno": d["_id"], "name": reg.name(d), "slug": d.get("page_slug"), "url": d.get("source_url") or None,
+    return {"regno": d["_id"], "name": reg.name(d), "slug": d.get("page_slug"),
+            "path": paths.project_path(d) if d.get("page_slug") else None, "url": d.get("source_url") or None,
             "on_record": True, "homes": homes or None, "completion": filed,
             "report_matches": {"homes": (str(homes) in nums) if homes and re.search(r"\b(flats?|homes?|units?|apartments?)\b", text or "", re.I) else None,
                                "completion_year": (filed[:4] in nums) if filed else None},
@@ -201,4 +202,6 @@ async def build(store: Store, doc: dict, now: datetime, reg: original.Register, 
 def records_of(check: dict) -> List[dict]:
     """The MahaRERA records an analysis stands on, for the item's `records`."""
     return [{"kind": "maharera", "regno": r["regno"], "name": r.get("name") or r["regno"], "url": r.get("url"),
-             "page": f"/projects/{r['slug']}" if r.get("slug") else None} for r in check.get("maharera") or [] if r.get("on_record")]
+             # the page's final address (core/paths.py), never /projects/<slug>, which answers 308 to it
+             "page": r.get("path") or (paths.project_path_for(r["slug"], None) if r.get("slug") else None)}
+            for r in check.get("maharera") or [] if r.get("on_record")]

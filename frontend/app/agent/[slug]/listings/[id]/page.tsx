@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // a listing of a project with its own page in search is that page in the agent's colours: the project page is the one to rank
   const regno = listing.rera_no || projectForListing(listing, await getCatalog())?.rera_no
   const shown = isSampleListing(listing.title) ? null : await projectPageOfListing(regno)
-  if (shown) md.alternates = { canonical: siteOrigin() + '/projects/' + shown }
+  if (shown) md.alternates = { canonical: siteOrigin() + shown }
   return md
 }
 

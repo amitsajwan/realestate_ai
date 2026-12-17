@@ -1969,8 +1969,21 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     # one tower of a project marketed under several registrations (Lodha Camelot): name it and link the whole project, only
     # when that project is live on a public page (agentprojects.groups.public_group; drafts never show)
     from app.modules.agentprojects.groups import public_group
-    out["group"] = await public_group(db, out["regno"])
+    out["group"] = _group_at_final_address(await public_group(db, out["regno"]), docs, ix)
     return out
+
+
+def _group_at_final_address(group: Optional[dict], docs: List[dict], ix: "LoadIndex") -> Optional[dict]:
+    """The marketed project's link at its page's final address: its catalog address (/projects/lodha-camelot) answers 308 to the
+    register page of its registrations (docs/plan/one-project-one-page.md 1e), so the link names that page under its place."""
+    if not group or not str(group.get("path") or "").startswith(paths.OLD_PROJECT_ROOT + "/"):
+        return group
+    for regno in group.get("regnos") or []:
+        d = ix.by_id.get(regno)
+        home = primary_of(d, docs, ix) if d is not None else None
+        if home is not None and home.get("page_slug") and paths.project_place(home):
+            return {**group, "path": paths.project_path(home)}
+    return group
 
 
 def _alt_card(d: dict, docs: List[dict], ix: "LoadIndex", price_of: Callable[[dict], Optional[dict]], near: bool) -> dict:
@@ -2056,13 +2069,23 @@ async def page_for(db, regno: str) -> Optional[dict]:
 
 def addresses(docs: List[dict]) -> Dict[str, str]:
     """Every project page's address by slug, its old slugs too (they answer 308 to the page): what the site's proxy reads to send
-    `/projects/<slug>` to `/pune/<place>/<slug>` (core/paths.py). Pages with no place keep `/projects/<slug>` and are left out."""
+    `/projects/<slug>` to `/pune/<place>/<slug>` (core/paths.py). Pages with no place keep `/projects/<slug>` and are left out.
+
+    A tower or phase whose project page stands for it (primary_of) is sent straight to that page, not to its own address, which
+    would answer 308 again: every value here is a final address, one hop from any key (Google: redirect to the final page)."""
     out: Dict[str, str] = {}
+    ix = load_index(docs)
     for d in docs:
         slug = d.get("page_slug")
-        if not slug or not in_register(d) or not paths.project_place(d):
+        if not slug or not in_register(d):
             continue
-        path = paths.project_path(d)
+        home = primary_of(d, docs, ix)
+        if home is not d and home.get("page_slug") and paths.project_place(home):
+            path = paths.project_path(home)
+        elif paths.project_place(d):
+            path = paths.project_path(d)
+        else:
+            continue
         for old in d.get("old_slugs") or []:
             out.setdefault(old, path)
         out[slug] = path
@@ -2211,9 +2234,10 @@ async def search(db, q: str, limit: int = 20) -> List[dict]:
 
 
 async def from_space(db) -> List[dict]:
-    """Every project page showing its site from space (areastats.fromabove), newest look first: {slug, name, place, story,
-    video {src, poster, from, to, months}, picture, updated}. For the video sitemap and the "from space" hub page, the
-    thing no other site shows (owner 2026-11-20: "it can be our selling point")."""
+    """Every project page showing its site from space (areastats.fromabove), newest look first: {slug, path, name, place, story,
+    video {src, poster, from, to, months}, picture, updated, indexable}. For the video sitemap and the "from space" hub page, the
+    thing no other site shows (owner 2026-11-20: "it can be our selling point"). `indexable` is the project page's own search
+    state (`searchable`): a watch page follows its project page, so the video sitemap lists only those in search."""
     out = []
     for d in await Store(db).shared_projects():
         if not d.get("from_above") or not _served(d) or not own_position(d):
@@ -2225,7 +2249,7 @@ async def from_space(db) -> List[dict]:
         out.append({"slug": d.get("page_slug"), "path": paths.project_path(d), "name": names(d)[0], "place": area.name if area else d.get("pune_place_name"),
                     "story": view["story"], "video": view["video"], "picture": view["frames"][-1]["src"],
                     "years": [view["frames"][0]["year"], view["frames"][-1]["year"]], "updated": view["updated"],
-                    "seasons": len(view["seasons"])})
+                    "seasons": len(view["seasons"]), "indexable": searchable(d)})
     return sorted(out, key=lambda x: (x["updated"] or "", x["name"]), reverse=True)
 
 

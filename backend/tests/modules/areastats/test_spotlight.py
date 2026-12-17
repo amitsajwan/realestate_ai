@@ -114,3 +114,9 @@ async def test_a_hidden_or_unknown_upcoming_project_cannot_be_picked_and_drops_o
     await spotlight.set_config(db, {"items": [{"slug": "upcoming/esbee-upper-kharadi"}]}, "owner", NOW)
     await upcoming.put(db, {**UPCOMING, "status": "hidden"}, NOW)
     assert "upcoming/esbee-upper-kharadi" not in [e["slug"] for e in await spotlight.public(db, now=NOW)]
+
+
+async def test_each_strip_entry_links_its_projects_final_address_not_an_old_one():
+    db = await world()
+    got = await spotlight.public(db, now=NOW)
+    assert [e["path"] for e in got] == ["/pune/kharadi/camelot-kharadi", "/pune/wagholi/busy-wagholi"]

@@ -36,8 +36,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!agent || !p) return { title: 'Project not found', robots: { index: false } }
   const md = projectMetadata(agent, p, priceRange(p) + ', ' + bhkRange(p.bhk_options))
   // not on a shared page yet, but the project has its own page in search: that page is the one to rank, as for a listing
-  const shown = p.catalog_slug ? null : await projectPageOfListing(p.rera_no)
-  if (shown) md.alternates = { canonical: siteOrigin() + '/projects/' + shown }
+  // a copy of a shared page names that page's final address too (its catalog address answers 308 to the register address, 1e)
+  const shown = await projectPageOfListing(p.rera_no)
+  if (shown) md.alternates = { canonical: siteOrigin() + shown }
   return md
 }
 

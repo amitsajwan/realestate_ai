@@ -3,7 +3,8 @@ import { projectPageOfListing } from '@/lib/site/register'
 
 jest.mock('@/lib/site/api', () => ({ ...jest.requireActual('@/lib/site/api'), getCatalog: jest.fn() }))
 
-const page = (over: object) => ({ slug: 'kharadi-new-project-tower-1', regno: 'PR1260002501386', indexable: true, towers: [], ...over })
+const PAGE = '/pune/kharadi/kharadi-new-project-tower-1'
+const page = (over: object) => ({ slug: 'kharadi-new-project-tower-1', path: PAGE, regno: 'PR1260002501386', indexable: true, towers: [], ...over })
 
 function register(p: object) {
   global.fetch = jest.fn(async (url: string) => {
@@ -12,22 +13,24 @@ function register(p: object) {
   }) as never
 }
 
-test('a listing names the shared page its project redirects to, not the redirect', async () => {
+// one project, one address (docs/plan/one-project-one-page.md 1e): a listing names the register page's final address, which is
+// where the old catalog address answers 308 too; never a slug or a /projects/ address that redirects
+test('a listing names its project page at its final address, also when an agent lists it in the catalog', async () => {
   register(page({}))
   jest.mocked(getCatalog).mockResolvedValue([{ slug: 'lodha-camelot', rera_no: 'PR1260002501386', agents: [{ slug: 'house-deal' }] }] as never)
-  expect(await projectPageOfListing('PR1260002501386')).toBe('lodha-camelot')
+  expect(await projectPageOfListing('PR1260002501386')).toBe(PAGE)
 })
 
-test('any tower of the project finds the shared page', async () => {
-  register(page({ towers: [{ regno: 'P52100000002' }] }))
+test('a thin page out of search is still named when an agent lists any tower of the project', async () => {
+  register(page({ indexable: false, towers: [{ regno: 'P52100000002' }] }))
   jest.mocked(getCatalog).mockResolvedValue([{ slug: 'lodha-camelot', rera_no: 'P52100000002', agents: [{ slug: 'house-deal' }] }] as never)
-  expect(await projectPageOfListing('PR1260002501386')).toBe('lodha-camelot')
+  expect(await projectPageOfListing('PR1260002501386')).toBe(PAGE)
 })
 
-test('a project with no shared page keeps its own page, and one out of search names none', async () => {
+test('a project nobody lists keeps its own page when in search, and one out of search names none', async () => {
   register(page({}))
   jest.mocked(getCatalog).mockResolvedValue([])
-  expect(await projectPageOfListing('PR1260002501386')).toBe('kharadi-new-project-tower-1')
+  expect(await projectPageOfListing('PR1260002501386')).toBe(PAGE)
   register(page({ indexable: false }))
   expect(await projectPageOfListing('PR1260002501386')).toBeNull()
 })

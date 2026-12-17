@@ -8,7 +8,7 @@ import { badStatus, failed, withRetry, type Got } from './retry'
 import type { WebFacts } from './webfacts'
 import type { ProjectProfile } from './profile'
 import { formatPrice, readableName } from './format'
-import { placePath as punePlacePath, siteAddress } from './paths'
+import { placePath as punePlacePath, projectPath, siteAddress } from './paths'
 import { COMPLAINTS_SHOWN } from '@shared/site/definitions'
 
 /** A nearly sold-out project's block of similar projects nearby with homes left: its own area first, then the places next to it
@@ -819,17 +819,26 @@ export async function getRegisterProjectByRegno(regno: string | null | undefined
   return r.ok && r.data?.slug ? getRegisterProject(r.data.slug).catch(() => null) : null
 }
 
-/** The register record an agent-listed project's page draws, under the listed page's own address so its URL and canonical
- *  stay (owner 2026-11-27: every project page has one layout; the partner agent shows as "Listed by" from its price sheet).
- *  Null when the project has no register record or it cannot be read: the catalog layout still serves it then. */
+/** The register record an agent-listed project's page draws (owner 2026-11-27: every project page has one layout; the partner
+ *  agent shows as "Listed by" from its price sheet). It keeps its own register slug and address: from 2026-12-18 a listed project
+ *  lives at its register address (`/pune/<place>/<slug>`) like every other project, and its catalog address (/projects/lodha-camelot)
+ *  answers 308 there (docs/plan/one-project-one-page.md 1e). Null when the project has no register record or it cannot be read: the
+ *  catalog layout still serves it then. */
 export async function registerOfListing(p: CatalogProject): Promise<RegisterProject | null> {
-  const r = await Promise.resolve().then(() => getRegisterProjectByRegno(p.rera_no)).catch(() => null)
-  return r ? { ...r, slug: p.slug } : null
+  return Promise.resolve().then(() => getRegisterProjectByRegno(p.rera_no)).catch(() => null)
 }
 
-/** A project's register record by either address of its page: its register slug, or an agent-listed page's slug (Lodha
- *  Camelot is /projects/lodha-camelot, its register slug the filing name). The record keeps its register slug, so a sub-page
- *  (/video, /from-space) reached from the listed page names the same canonical address as the one in the sitemaps. */
+/** The agent listing of a register project (any tower of it), when one is live: such a page stays in search even when its register
+ *  record alone would be thin (owner: never prune a listed project). Null when none, or when the catalog cannot be read. */
+export async function listingOfRegister(r: Pick<RegisterProject, 'regno' | 'towers'>): Promise<CatalogProject | null> {
+  const regnos = new Set([r.regno, ...(r.towers ?? []).map((t) => t.regno)])
+  const catalog = await getCatalog().catch(() => [] as CatalogProject[])
+  return catalog.find((x) => regnos.has(x.rera_no) && x.agents.length) ?? null
+}
+
+/** A project's register record by either address of its page: its register slug, or an agent-listed page's catalog slug (Lodha
+ *  Camelot's old /projects/lodha-camelot). The record keeps its register slug, so a sub-page (/video, /from-space) reached from the
+ *  catalog address names the same canonical address as the one in the sitemaps. */
 export async function getPageRegister(slug: string): Promise<RegisterProject | null> {
   const r = await getRegisterProject(slug)
   if (r) return r
@@ -837,16 +846,15 @@ export async function getPageRegister(slug: string): Promise<RegisterProject | n
   return listed?.agents.length ? getRegisterProjectByRegno(listed.rera_no).catch(() => null) : null
 }
 
-/** The project page an agent's listing of this MahaRERA number shows and names as its canonical page: the number's register page
- *  (a tower merged into its project resolves to the project's page) when that page is in search; null otherwise or when it
- *  cannot be read. A project with a shared page answers with that page: its register address 301s there, and a canonical should
- *  name where a page ends up (Lodha Camelot's listing named the redirect). The listing page and the sitemap both decide with
- *  this, so the sitemap never lists a page naming another. */
+/** The address of the project page an agent's listing of this MahaRERA number shows and names as its canonical page: the number's
+ *  register page (a tower merged into its project resolves to the project's page) when that page is in search or an agent lists the
+ *  project; null otherwise or when it cannot be read. It is the page's final address (`/pune/<place>/<slug>`), never one that
+ *  answers 308: a canonical names where a page ends up. The listing page and the sitemap both decide with this, so the sitemap
+ *  never lists a page naming another. */
 export async function projectPageOfListing(regno: string | null | undefined): Promise<string | null> {
   const r = await getRegisterProjectByRegno(regno)
-  if (!r?.indexable) return null
-  const regnos = new Set([r.regno, ...(r.towers ?? []).map((t) => t.regno)])   // as /projects/<slug> chooses where to redirect
-  return (await getCatalog()).find((x) => regnos.has(x.rera_no) && x.agents.length)?.slug ?? r.slug
+  if (!r) return null
+  return r.indexable || (await listingOfRegister(r)) ? projectPath(r) : null
 }
 
 /** A MahaRERA number as the register keys it. */
@@ -902,6 +910,8 @@ export interface FromSpaceItem {
   years: [number, number]
   updated: string | null
   seasons: number
+  /** the project page's own search state: its watch page follows it (absent from an older backend: then listed) */
+  indexable?: boolean
 }
 
 export async function getFromSpace(): Promise<FromSpaceItem[]> {

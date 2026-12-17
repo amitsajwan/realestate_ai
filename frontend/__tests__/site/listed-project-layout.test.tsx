@@ -1,12 +1,13 @@
-// Every project page has one layout (docs/plan/one-project-one-page.md 1e): a project an agent lists in the catalog (Lodha
-// Camelot at /projects/lodha-camelot) is drawn from its register record like any other project, at its listed address.
+// Every project page has one layout and one address (docs/plan/one-project-one-page.md 1e): a project an agent lists in the
+// catalog (Lodha Camelot, once at /projects/lodha-camelot) is drawn from its register record like any other project, at its
+// register address; the catalog address answers 308 there.
 import React from 'react'
 
 const mockCatalogProject = jest.fn()
 jest.mock('@/lib/site/api', () => ({
   PAGE_DATA_MS: 5000,
   serverApiBase: () => 'http://api',
-  getCatalog: async () => [],
+  getCatalog: async () => [LISTED],
   getCatalogProject: (s: string) => mockCatalogProject(s),
   getPropertyFacts: async () => null,
 }))
@@ -23,7 +24,7 @@ import { getPageRegister, registerOfListing } from '@/lib/site/register'
 import type { CatalogProject } from '@/lib/site/types'
 
 const LISTED = { slug: 'lodha-camelot', name: 'Lodha Camelot', rera_no: 'PR1260002501386', agents: [{ slug: 'house-deal', name: 'House Deal' }] } as unknown as CatalogProject
-const RECORD = { slug: 'kharadi-new-project-tower-1-wagholi', regno: 'PR1260002501386', name: 'Kharadi New Project - Tower 1',
+const RECORD = { slug: 'kharadi-new-project-tower-1-wagholi', path: '/pune/kharadi/kharadi-new-project-tower-1-wagholi', regno: 'PR1260002501386', name: 'Kharadi New Project - Tower 1',
   marketed_name: 'Lodha Camelot', area: null, paragraph: 'x', indexable: false, towers: [] }
 
 // the register API: the MahaRERA number names the record's slug, the slug gives the record; nothing else is known
@@ -51,13 +52,17 @@ const drawn = async (slug: string): Promise<Record<string, unknown> | null> => {
 }
 
 describe('an agent-listed project page', () => {
-  it('is drawn from its register record at its listed address, not the old catalog layout', async () => {
-    expect(await drawn('lodha-camelot')).toMatchObject({ slug: 'lodha-camelot', regno: 'PR1260002501386', marketed_name: 'Lodha Camelot' })
+  it('is drawn from its register record at its register address, not the old catalog layout', async () => {
+    expect(await drawn(RECORD.slug)).toMatchObject({ slug: RECORD.slug, regno: 'PR1260002501386', marketed_name: 'Lodha Camelot' })
   })
 
-  it('keeps its listed address as canonical and stays in search, even when the register calls the record thin', async () => {
-    const md = await generateMetadata({ params: Promise.resolve({ slug: 'lodha-camelot' }) })
-    expect(String(md.alternates?.canonical)).toMatch(/\/projects\/lodha-camelot$/)
+  it("answers its old catalog address with one 308 to the register page's final address", async () => {
+    await expect(drawn('lodha-camelot')).rejects.toThrow('REDIRECT ' + RECORD.path)
+  })
+
+  it('names its register address as canonical and stays in search, even when the register calls the record thin', async () => {
+    const md = await generateMetadata({ params: Promise.resolve({ slug: RECORD.slug }) })
+    expect(String(md.alternates?.canonical)).toMatch(/\/pune\/kharadi\/kharadi-new-project-tower-1-wagholi$/)
     expect(md.robots).toBeUndefined()
   })
 

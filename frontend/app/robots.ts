@@ -38,11 +38,18 @@ export const BROCHURE_FILES = ['/uploads/*.pdf']
  *  kept open too: it is a token, not a crawler, and Gemini's answers lean on it. */
 export const TRAINING_ONLY = ['GPTBot', 'ClaudeBot', 'anthropic-ai', 'CCBot', 'meta-externalagent', 'Amazonbot', 'Bytespider', 'cohere-ai']
 
+/** SEO tools' crawlers: on 2026-12-17 Ahrefs read 2,389 pages, Semrush 809 and Moz 163, against Google's 676. They are asked to
+ *  wait 10 seconds between reads (they honour Crawl-delay; Google ignores it and is not in this group). Not shut out: the owner may
+ *  use one of these tools. A robot follows only the most specific group naming it, so the group repeats the shared rules. */
+export const SEO_TOOLS = ['AhrefsBot', 'SemrushBot', 'rogerbot', 'dotbot', 'MJ12bot']
+export const SEO_TOOL_DELAY_S = 10
+
 export default function robots(): MetadataRoute.Robots {
   const base = getMarketingConfig().siteUrl
   return {
     rules: [
       { userAgent: '*', allow: '/', disallow: [...PRIVATE_PATHS, ...CRAWL_TRAPS, ...BROCHURE_FILES] },
+      { userAgent: SEO_TOOLS, allow: '/', disallow: [...PRIVATE_PATHS, ...CRAWL_TRAPS, ...BROCHURE_FILES], crawlDelay: SEO_TOOL_DELAY_S },
       { userAgent: TRAINING_ONLY, disallow: '/' },
     ],
     sitemap: [`${base}/sitemap.xml`, `${base}/news-sitemap.xml`, `${base}/video-sitemap.xml`],

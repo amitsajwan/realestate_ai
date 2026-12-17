@@ -148,8 +148,9 @@ describe('shared project pages', () => {
 
   it('redirects an agent\'s own slug to the shared address and 404s unknown or malformed slugs', async () => {
     await expect(SharedProjectPage({ params: Promise.resolve({ slug: 'my-home-upper-kharadi' }) })).rejects.toThrow('REDIRECT /projects/goyal-my-home-kharadi')
-    // House Deal's catalog pages were taken down on 2026-10-20: the old address goes to the project's own page
-    await expect(SharedProjectPage({ params: Promise.resolve({ slug: 'goyal-my-home' }) })).rejects.toThrow('REDIRECT /projects/my-home-upper-kharadi')
+    // House Deal's catalog pages were taken down on 2026-10-20: the old address goes straight to the project's own page at its
+    // final address (lib/site/retired), never through /projects/<slug> first
+    await expect(SharedProjectPage({ params: Promise.resolve({ slug: 'goyal-my-home' }) })).rejects.toThrow('REDIRECT /pune/upper-kharadi/my-home-upper-kharadi')
     await expect(SharedProjectPage({ params: Promise.resolve({ slug: 'nope' }) })).rejects.toThrow('NOT_FOUND')
     await expect(SharedProjectPage({ params: Promise.resolve({ slug: 'Bad Slug' }) })).rejects.toThrow('NOT_FOUND')
     expect(mockOne).not.toHaveBeenCalledWith('Bad Slug')
@@ -256,9 +257,9 @@ describe('shared project pages', () => {
       listing('on-thin-project', 'P52100000001'),    // a project page out of search: the listing names itself
       listing('resale', null),
     ] })
-    mockProjectOfListing.mockImplementation(async (r) => (r === 'P52100078107' ? 'kohinoor-kaleido-wagholi' : null))
+    mockProjectOfListing.mockImplementation(async (r) => (r === 'P52100078107' ? '/pune/wagholi/kohinoor-kaleido-wagholi' : null))
     const urls = (await sitemap()).map((s) => s.url)
-    mockProjectOfListing.mockReset()
+    mockProjectOfListing.mockImplementation(async () => null)
     const listed = (id: string) => urls.some((u) => u.endsWith('/listings/' + id))
     expect(['on-project-page', 'on-tower'].filter(listed)).toEqual([])
     expect(['lone-tower', 'on-thin-project', 'resale'].every(listed)).toBe(true)

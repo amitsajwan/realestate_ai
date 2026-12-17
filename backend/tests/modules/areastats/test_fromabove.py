@@ -369,6 +369,7 @@ async def test_the_from_space_list_has_every_page_showing_it_for_the_video_sitem
     listed = await pages.from_space(store.db)
     assert [x["slug"] for x in listed] == ["p1"]
     assert listed[0]["video"]["src"].endswith("/months.mp4") and listed[0]["years"] == [2022, 2026]
+    assert listed[0]["indexable"] is pages.searchable(await store.project("P1"))   # the watch page follows its project page
 
 
 def test_pictures_come_from_aws_unless_copernicus_is_chosen_and_then_only_with_an_account(monkeypatch):

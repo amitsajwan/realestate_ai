@@ -22,7 +22,8 @@ jest.mock('@/lib/site/register', () => ({
     row({ slug: 'unpriced-new', regno: 'P1', name: 'Unpriced New', page_updated: '2026-10-24' }),
     row({ slug: 'priced-old', regno: 'P2', name: 'PRICED OLD', marketed_name: 'Priced Old', promoter: 'Rohan Builders', units_total: 416,
       units_booked: 244, price_from: 6900000, page_updated: '2026-10-01' }),
-    row({ slug: 'gera-tower-2', regno: 'P52100022222', name: 'Gera Tower 2', area: 'kharadi' }),   // the agent-listed project's tower
+    // the agent-listed project's register record, whose page is the project's one page (its catalog address answers 308 there)
+    row({ slug: 'gera-tower-2', path: '/pune/kharadi/gera-tower-2', regno: 'P52100022222', name: 'Gera Tower 2', area: 'kharadi' }),
     row({ slug: 'thin-page', regno: 'P3', indexable: false }), row({ slug: 'finished', regno: 'P4', active: false }),
     row({ slug: 'all-booked', regno: 'P5', sold_out: true }), row({ slug: 'akurdi-one', regno: 'P6', area: null }),
   ],
@@ -72,10 +73,13 @@ describe('/llms.txt', () => {
   it('lists our areas\' project pages: agent-listed first, then priced, then newest, never a page out of search', async () => {
     const text = await (await GET()).text()
     const site = getMarketingConfig().siteUrl
-    expect(text).toContain(`- [Gera World of Joy, Kharadi, Pune](${site}/projects/gera-world-of-joy): by Gera Developments · MahaRERA P52100011111 · from ₹95`)
+    expect(text).toContain(`- [Gera World of Joy, Kharadi, Pune](${site}/pune/kharadi/gera-tower-2): by Gera Developments · MahaRERA P52100011111 · from ₹95`)
+    // listed once, at its register page's final address: never its catalog address, which answers 308
+    expect(text.split('/pune/kharadi/gera-tower-2)').length).toBe(2)
+    expect(text).not.toContain('/projects/gera-world-of-joy')
     expect(text).toContain(`- [Priced Old, Wagholi, Pune](${site}/projects/priced-old): by Rohan Builders · possession Oct 2029 · 244/416 booked · MahaRERA P2 · from ₹69`)
     const at = (s: string) => text.indexOf(`/projects/${s})`)
-    expect(at('gera-world-of-joy')).toBeLessThan(at('priced-old'))
+    expect(text.indexOf('/pune/kharadi/gera-tower-2)')).toBeLessThan(at('priced-old'))
     expect(at('priced-old')).toBeLessThan(at('unpriced-new'))
     for (const gone of ['gera-tower-2', 'nobody-sells', 'thin-page', 'finished', 'all-booked', 'akurdi-one']) expect(text).not.toContain(`/projects/${gone})`)
   })

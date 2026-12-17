@@ -8,8 +8,9 @@ Only project pages that are live and indexable are ever shown: the strip is inte
 link to a 404 or a noindex page. Each entry carries the owner's note, else one sourced fact (hubs.fact_line); never a score.
 
 - get_config(db) / set_config(db, body, by, now): the owner's settings (one document);
-- public(db, area, now): the strip for one page: [{slug, name, area, area_slug, regnos, note, fact, source, picked, photos,
-  location_picture, logo}] (the last three for the home page's cards, areamap.card_pictures). `regnos` are
+- public(db, area, now): the strip for one page: [{slug, path, name, area, area_slug, regnos, note, fact, source, picked, photos,
+  location_picture, logo}] (the last three for the home page's cards, areamap.card_pictures). `path` is the page's final
+  address (`/pune/<place>/<slug>`, core/paths.py), so the strip never links through a redirect. `regnos` are
   the registrations the page stands for (its towers too), so the site can link an agent-listed project's own page directly
   instead of through its 301.
 
@@ -19,6 +20,7 @@ The owner may also pick an upcoming project MahaRERA has not registered yet (upc
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
 
+from app.core import paths
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 
@@ -109,14 +111,14 @@ async def set_config(db, body: Dict, by: str, now: datetime) -> Dict:
 
 def _entry(d: dict, now: datetime, regnos: List[str], note: str = "", picked: bool = False) -> dict:
     a = BY_KEY.get(d.get("locality") or "")
-    return {"slug": d["page_slug"], "name": link_name(d), "area": a.name if a else None, "area_slug": a.slug if a else None,
-            "regnos": regnos, "note": note or None, **fact_line(d, now), "picked": picked,
+    return {"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "area": a.name if a else None,
+            "area_slug": a.slug if a else None, "regnos": regnos, "note": note or None, **fact_line(d, now), "picked": picked,
             # the home page's cards draw a picture (areamap.card_pictures); the strip itself stays words
             **card_pictures(d)}
 
 
 def _upcoming_entry(slug: str, u: dict, note: str) -> dict:
-    return {"slug": slug, "name": u["name"], "area": u["area_name"], "area_slug": u["area_slug"], "regnos": [],
+    return {"slug": slug, "path": f"{paths.OLD_PROJECT_ROOT}/{slug}", "name": u["name"], "area": u["area_name"], "area_slug": u["area_slug"], "regnos": [],
             "note": note or u.get("note") or None, "fact": "coming soon, not yet registered with MahaRERA", "source": "builder",
             "picked": True, "photos": [], "location_picture": None, "logo": None}
 

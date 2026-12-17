@@ -1,4 +1,4 @@
-import robots, { CRAWL_TRAPS, PRIVATE_PATHS, TRAINING_ONLY } from '@/app/robots'
+import robots, { CRAWL_TRAPS, PRIVATE_PATHS, SEO_TOOLS, TRAINING_ONLY } from '@/app/robots'
 
 // robots.txt rules match by prefix: '/register' also shuts '/registered-...', so a new private path must never be the start of a
 // page buyers and Google should reach. Every public page family, with a real-looking path each.
@@ -71,6 +71,18 @@ describe('robots.txt never shuts a public page', () => {
       'bingbot', 'googlebot', 'google-extended']) {
       expect(named).not.toContain(fetcher)
     }
+  })
+
+  it('asks the SEO tools to slow down, keeps the shared rules for them, and leaves Google, Bing and OpenAI search in the open group', () => {
+    const rules = (() => { const r = robots().rules; return Array.isArray(r) ? r : [r] })()
+    const tools = rules.find((rule) => [rule.userAgent].flat().includes('AhrefsBot'))
+    expect(tools).toMatchObject({ allow: '/', crawlDelay: 10 })
+    expect(SEO_TOOLS).toEqual(expect.arrayContaining(['AhrefsBot', 'SemrushBot', 'rogerbot', 'dotbot', 'MJ12bot']))
+    expect(tools?.disallow).toEqual(rules[0].disallow)   // a robot reads only its own group: the private paths stay shut
+    const named = rules.flatMap((rule) => [rule.userAgent].flat()).map((ua) => String(ua).toLowerCase())
+    for (const searcher of ['googlebot', 'bingbot', 'oai-searchbot']) expect(named).not.toContain(searcher)
+    expect(rules[0]).toMatchObject({ userAgent: '*', allow: '/' })
+    expect(rules[0].crawlDelay).toBeUndefined()
   })
 
   it('has no Host line, which Google ignores and Search Console flags (the canonical tags name the domain)', () => {

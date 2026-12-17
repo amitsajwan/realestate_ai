@@ -21,11 +21,12 @@ import { localityByName } from '@/lib/marketing/localities'
 import { breadcrumbJsonLd, jsonLdString } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog, getCatalogProject, getPropertyFacts } from '@/lib/site/api'
+import { RETIRED } from '@/lib/site/retired'
 import { getFacets } from '@/lib/site/facets'
 import RegisterProjectPage, { ASK_NOTE, type Around } from '@/components/site/RegisterProjectPage'
 import { getPlaceResearch, getProjectResearch } from '@/lib/site/research'
 import { pageMetadata } from '@/lib/marketing/seo'
-import { getRegisterProject, getRegisterProjectByRegno, homesOf, longDay, offerPrice, pointsOf, registerOfListing, type RegisterProject } from '@/lib/site/register'
+import { getRegisterProject, getRegisterProjectByRegno, homesOf, longDay, offerPrice, pointsOf, listingOfRegister, registerOfListing, type RegisterProject } from '@/lib/site/register'
 import ListThisProject from '@/components/site/ListThisProject'
 import { searchDescription, searchTitle } from '@/lib/site/projectSeo'
 import type { Offer } from '@/lib/site/register'
@@ -54,15 +55,6 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 type Props = { params: Promise<{ slug: string }> }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+){0,15}$/
-// House Deal's catalog pages, taken down 2026-10-20 (owner: their old pictures and projects go): each address goes to the
-// project's own MahaRERA page (Rohan Abhilasha is not in our register: the Wagholi list)
-const RETIRED: Record<string, string> = {
-  'goyal-my-home': '/projects/my-home-upper-kharadi',
-  'amco-equa': '/projects/equa-wagholi',
-  'anshul-medora': '/projects/anshul-medora-c-building-wagholi',
-  'triaa-kosmic-kourtyard': '/projects/kosmic-kourtyard-phase-2-wagholi',
-  'rohan-abhilasha': '/pune/wagholi',
-}
 
 async function load(params: Props['params']): Promise<CatalogProject | null> {
   const { slug } = await params
@@ -89,6 +81,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (p && p.agents.length && !listed) return catalogProjectMetadata(p, priceRange(p) + ', ' + bhkRange(p.bhk_options), await getWebFacts(p.rera_no))
   const r = listed ?? await loadRegister(params)
   if (!r) return { title: 'Project not found', robots: { index: false } }
+  // the register address of an agent-listed project is its page now (1e), so it stays in search as the catalog address did
+  const listedHere = !!listed || !!(await listingOfRegister(r))
   // the first builder picture is the preview of a shared link and the page's image in search, else the brand card
   const photo = r.profile?.photos?.find((x) => ((x.source ?? 'builder') === 'builder' || x.source === 'manual')
     && x.url.startsWith('/') && x.width && x.height)
@@ -102,7 +96,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ...(photo ? { image: { path: photo.url, width: photo.width as number, height: photo.height as number, alt: photo.alt } } : {}),
   })
   // thin pages stay out of search until filled in; a listed project's page was in search already and stays (owner: never prune)
-  return r.indexable || listed ? meta : { ...meta, robots: { index: false, follow: true } }
+  return r.indexable || listedHere ? meta : { ...meta, robots: { index: false, follow: true } }
 }
 
 /** "Around this project": the project's research and its place's page flags. Research is an extra: an outage or nothing
@@ -136,21 +130,22 @@ export default async function SharedProjectPage({ params }: Props) {
   if (!p || !p.agents.length) {
     const r = await loadRegister(params)
     if (!r) notFound()
-    // an agent lists this project: its shared page (with the agents) is the project's page
-    const regnos = new Set([r.regno, ...(r.towers ?? []).map((t) => t.regno)])   // any tower of the project
-    const listed = (await getCatalog()).find((x) => regnos.has(x.rera_no) && x.agents.length)
-    // one redirect to where the project lives, never a chain: a tower's or an old address went to its primary's page and then on
-    // to the shared page (docs/plan/one-project-one-page.md 1d)
-    if (listed) permanentRedirect(projectPath(listed))
+    // one redirect to where the project lives, never a chain: a tower's or an old address goes straight to its project's page
     if (r.slug !== slug) permanentRedirect(projectPath(r))
+    // an agent-listed project lives here too, at its register address, with the partner agent named on it from their price sheet
+    // ("Listed by House Deal"); its catalog address (/projects/lodha-camelot) answers 308 here (docs/plan/one-project-one-page.md
+    // 1e, 2026-12-18: the two addresses had named each other as canonical and redirect)
     return <RegisterView r={r} />
   }
-  if (p.slug !== slug) permanentRedirect(projectPath(p)) // an agent's own slug for the same project
-  // an agent-listed project with a register record has the same page as every other project, at its listed address; the
-  // partner agent is named on it from their price sheet ("Listed by House Deal"). The catalog layout below is only for a listing
-  // whose MahaRERA number the register does not have (or a moment the register cannot be read).
+  // an agent-listed project with a register record has the same page as every other project, at its register address: the catalog
+  // address answers 308 there, in one hop. The catalog layout below is only for a listing whose MahaRERA number the register does
+  // not have (or a moment the register cannot be read).
   const listedRegister = await registerOfListing(p)
-  if (listedRegister) return <RegisterView r={listedRegister} />
+  if (listedRegister) {
+    if (listedRegister.slug !== slug) permanentRedirect(projectPath(listedRegister))
+    return <RegisterView r={listedRegister} />
+  }
+  if (p.slug !== slug) permanentRedirect(projectPath(p)) // an agent's own slug for the same project
   const cfg = getMarketingConfig()
   const main = mainAgent(p)
   const lead = projectLead(p)

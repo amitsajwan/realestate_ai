@@ -14,6 +14,8 @@ import logging
 from datetime import datetime, timedelta
 from typing import Optional
 
+from app.core import paths
+
 log = logging.getLogger(__name__)
 
 TAP_WINDOW = timedelta(minutes=15)   # WhatsApp opens at once; a buyer may take a few minutes to press send
@@ -21,15 +23,17 @@ AFTER = timedelta(minutes=1)         # the tap event can land a moment after the
 
 
 async def link_whatsapp_tap(db, agent_id: str, contact_id: str, slug: str, at: datetime) -> Optional[str]:
-    """Join the one browser that tapped WhatsApp on /projects/<slug> just before `at` to the lead. -> its anon id, or None."""
+    """Join the one browser that tapped WhatsApp on the project's page just before `at` to the lead. -> its anon id, or None.
+    The page is read from the tap's address in either form (`/pune/<place>/<slug>` since 4 Dec 2026, `/projects/<slug>` before),
+    core/paths.project_slug."""
     if not slug:
         return None
     events = db.get_collection("events")
     taps = await events.find({"agent_id": agent_id, "type": "whatsapp_click", "ts": {"$gte": at - TAP_WINDOW, "$lte": at + AFTER}},
                              {"anon_id": 1, "path": 1, "robot": 1, "staff": 1}).to_list(200)
-    page = f"/projects/{slug}"
+    page = slug
     anons = {t["anon_id"] for t in taps if t.get("anon_id") and not t.get("robot") and not t.get("staff")
-             and (t.get("path") or "").split("?")[0].split("#")[0].rstrip("/") == page}
+             and paths.project_slug(t.get("path") or "") == slug}
     if len(anons) != 1:
         if len(anons) > 1:
             log.info("whatsapp tap: %d browsers tapped on %s, none joined to lead %s", len(anons), page, contact_id)

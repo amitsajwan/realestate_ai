@@ -57,8 +57,8 @@ nobody searches read as mass-made content and split one project's links and clic
 | 1a | Same-name rule (`clusters.same_project`, `identity_key`): two groups (or a group and a single registration) in one place with the same promoter and the same stable name are one project; a confirmed group takes in a registration this way, never loses one; two confirmed groups are never joined; `cluster_skip` stays alone. Dry run on production 2026-11-27: 8 groups change, 13 registrations join (Lodha Camelot towers 5, 6, 9; Rohan Abhilasha D, F, 2-A; Green Hive Plus A2; Venkatesh Skydale 1; Ashtavinayak City 1-2; Shubh Tristar C; Aria; Aditya Vivaaz), no promoter crossed | BUILT |
 | 1b | History follows renames: `searchconsole.page_paths` / `summed` (counts, the week's counts, position weighted by impressions) and `seo.targets` (phrases, conflicts) read every address a page has had | BUILT |
 | 1c | Addresses from the stable name: `pages.address_name` / `address_slug` (also the place check's, so a rename is never undone); `pages.rename_addresses` in the register step after the groups, `settings.project_renames_per_day` (25; 0 stops), least-seen pages first, once per page by code (`address_from`, `address_at`), never onto an address another page has or had or a catalog page's. Banner picks, site visits and the chat find a page by an old address | BUILT |
-| 1d | One redirect, never a chain: a tower's or an old address goes straight to the page an agent lists the project on, else to the project page (`app/projects/[slug]/page.tsx`) | BUILT |
-| 1e | One layout: an agent-listed project (`agent_projects`, today only `lodha-camelot`) is drawn by `RegisterProjectPage` from its register record, at its listed address; the old catalog layout is kept only for a listing the register has no record of | LIVE |
+| 1d | One redirect, never a chain: a tower's or an old address goes straight to the project page at its final address, `/pune/<place>/<slug>` (`app/projects/[slug]/page.tsx`, `proxy.ts` address map, which maps a tower straight to its project's page, `pages.addresses`); fixed redirects in `next.config.js` and retired slugs (`lib/site/retired.ts`) name `/pune/` addresses, a test fails on a `/projects/` one | BUILT 2026-12-18 |
+| 1e | One layout and one address: an agent-listed project is drawn by `RegisterProjectPage` from its register record at the register page's address; its catalog address (`/projects/lodha-camelot`) answers 308 there. Before 2026-12-18 the listed address was kept, and the two addresses named each other (canonical one way, 308 the other), so Google indexed neither cleanly. The old catalog layout is kept only for a listing the register has no record of | BUILT 2026-12-18 |
 | 2 | One price per project, one resolver every surface reads | TARGET |
 | 3 | Daily whole-site check: two pages for one project, a price that differs between pages, a paperwork-name address with a known name, anything over the first screen, an agent called our partner | TARGET |
 
@@ -68,11 +68,16 @@ nobody searches read as mass-made content and split one project's links and clic
 
 1. A retired House Deal address (`RETIRED`) 308s to the project's own page.
 2. **An agent catalog project** (`/api/v1/public/projects/<slug>`, an `agent_projects` row with agents): the register record of its
-   MahaRERA number (`registerOfListing`, by regno, so a tower finds its project) is drawn by `RegisterProjectPage` with the
-   record's slug swapped for the listed one, so the address, canonical and sitemap entry stay `lodha-camelot`. Only when the
-   register has no record does the old catalog layout (agents box, catalog FAQ) draw it.
-3. **Any other slug** is a register page. If an agent lists any of its registrations the page 308s to the listed address;
-   a tower's or an old address 308s to its project's page; one redirect, never a chain.
+   MahaRERA number (`registerOfListing`, by regno, so a tower finds its project) is the page, at its own final address; the
+   catalog address 308s there (2026-12-18). Only when the register has no record does the old catalog layout (agents box,
+   catalog FAQ) draw it at the catalog address.
+3. **Any other slug** is a register page. A tower's or an old address 308s to its project's page at its final address, whether
+   or not an agent lists it; one redirect, never a chain.
+
+Every link names the final address: the agent's listing page and its canonical (`projectPageOfListing`, a `/pune/` address),
+the sitemap (`finalOnly` drops a moved or old address), `/llms.txt`, the hot strip (`spotlight` sends `path`), the "marketed
+together" link (`project_page` sends the group at its primary's address) and the newsroom's checked-project links. A page out of
+search keeps its video watch page out of the video sitemap and its `/from-space` page out of search too.
 
 Who sells it shows from the price sheet, not from the layout: `property-facts` returns the newest agent listing's `offer`
 (price sheet, photos, videos) and, when that agent is a partner (not the house account), the page says "Listed by <agent>"
@@ -80,7 +85,7 @@ with a link to the listing on the agent's own page. Ivara and Camelot are both H
 Avasetu team (`projectLead`), never straight to the partner.
 
 The sub-pages (`/video`, `/from-space`) and the picks pages (`/compare`, `/shortlist`) read a slug through `getPageRegister`,
-which accepts the listed slug too. A sub-page keeps the register slug in its canonical (the address the video sitemap lists);
+which accepts the old catalog slug too. A sub-page keeps the register slug in its canonical (the address the video sitemap lists);
 compare and shortlist keep the slug the buyer picked.
 
 ## What we watch

@@ -2,6 +2,7 @@
 (docs/plan/one-project-one-page.md 1c)."""
 from datetime import datetime, timedelta, timezone
 
+from app.core import paths
 from app.modules.areastats import pages, spotlight
 
 from .test_pages import FULL as _FULL, seeded
@@ -165,3 +166,35 @@ async def test_the_owners_name_moves_the_address_at_the_next_pass_without_a_hold
     await store.set_project("P1", marketed_name_override="Sky Vista")
     assert (await pages.rename_addresses(store, NOW + timedelta(hours=1), limit=5))["renamed"] == 1
     assert (await store.project("P1"))["page_slug"] == "sky-vista-upper-kharadi"
+
+
+TOWERS = [
+    {"_id": "P1", "regno": "P1", "page_slug": "camelot-kharadi", "old_slugs": ["camelot-1-kharadi"], "locality": "kharadi",
+     "cluster_id": "C1", **FULL},
+    {"_id": "P2", "regno": "P2", "page_slug": "camelot-tower-b-kharadi", "old_slugs": ["camelot-b-kharadi"], "locality": "kharadi",
+     "cluster_id": "C1", "cluster_primary": "P1", **FULL},
+    {"_id": "P3", "regno": "P3", "page_slug": "solo-wagholi", "locality": "wagholi", **FULL},
+]
+
+
+def test_a_towers_slug_maps_straight_to_its_primarys_address():
+    got = pages.addresses(TOWERS)
+    assert got["camelot-tower-b-kharadi"] == "/pune/kharadi/camelot-kharadi"   # not its own page, which answers 308 again
+    assert got["camelot-b-kharadi"] == "/pune/kharadi/camelot-kharadi"
+    assert got["camelot-kharadi"] == got["camelot-1-kharadi"] == "/pune/kharadi/camelot-kharadi"
+    assert got["solo-wagholi"] == "/pune/wagholi/solo-wagholi"
+
+
+def test_every_address_is_a_fixed_point():
+    got = pages.addresses(TOWERS)
+    for key, path in got.items():
+        assert got[paths.project_slug(path)] == path, key   # one hop: the final page's own slug sends nowhere else
+
+
+def test_the_marketed_projects_link_names_its_page_at_its_final_address_not_the_catalog_address():
+    ix = pages.load_index(TOWERS)
+    group = {"name": "Camelot", "tower": "Tower B", "towers": 2, "path": "/projects/camelot", "regnos": ["P2", "P1"]}
+    assert pages._group_at_final_address(group, TOWERS, ix)["path"] == "/pune/kharadi/camelot-kharadi"   # P2's project page
+    own = {**group, "path": "/agent/house-deal/projects/camelot"}   # an agent's own page is not ours to move
+    assert pages._group_at_final_address(own, TOWERS, ix) == own
+    assert pages._group_at_final_address(None, TOWERS, ix) is None

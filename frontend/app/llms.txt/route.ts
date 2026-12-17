@@ -34,12 +34,17 @@ export async function GET(): Promise<Response> {
   const areaKeys = new Set(LOCALITIES.map((l) => l.key))
   const areaName = new Map(LOCALITIES.map((l) => [l.key, l.name]))
   const sold = catalog.filter((p) => p.agents.length)
-  // an agent-listed project's register pages answer 301 to its shared page: listed once, at the shared page
+  // an agent-listed project is listed once, at its register address (its catalog address answers 308 there, 2026-12-18)
   const soldRegnos = new Set(sold.flatMap((p) => [p.rera_no, ...(p.registrations ?? []).map((r) => r.regno)]))
+  const registerByRegno = new Map(register.map((r) => [r.regno, r]))
+  const pageOf = (p: (typeof sold)[number]) => {
+    const row = [p.rera_no, ...(p.registrations ?? []).map((r) => r.regno)].map((n) => registerByRegno.get(n)).find(Boolean)
+    return projectPath(row ?? p)
+  }
   const built = register.filter((r) => r.indexable && r.active !== false && !r.sold_out && r.area && areaKeys.has(r.area) && !soldRegnos.has(r.regno))
     .sort((a, b) => Number(!a.price_from) - Number(!b.price_from) || (b.page_updated ?? '').localeCompare(a.page_updated ?? ''))
   const projects = [
-    ...sold.map((p) => `- [${p.name}, ${p.locality}, Pune](${site}${projectPath(p)}): by ${p.builder} · MahaRERA ${p.rera_no}${p.price_min ? ` · from ${priceRange(p)}` : ''}`),
+    ...sold.map((p) => `- [${p.name}, ${p.locality}, Pune](${site}${pageOf(p)}): by ${p.builder} · MahaRERA ${p.rera_no}${p.price_min ? ` · from ${priceRange(p)}` : ''}`),
     ...built.map((r) => `- [${displayName(r)}, ${areaName.get(r.area as string)}, Pune](${site}${projectPath(r)}): `
       + [projectSummary(r), `MahaRERA ${r.regno}`, r.price_from ? `from ${formatPrice(r.price_from)}` : ''].filter(Boolean).join(' · ')),
   ].slice(0, PROJECTS_LISTED)

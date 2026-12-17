@@ -33,11 +33,13 @@ const nextConfig = {
       { source: '/agent/sharad/:path*', destination: '/agent/house-deal/:path*', permanent: true },
       // the owner places Esbee's upcoming project in Wagholi (2026-11-02); shared links to the old address keep working
       { source: '/projects/upcoming/esbee-upper-kharadi', destination: '/projects/upcoming/esbee-wagholi', permanent: true },
-      // the team's own Camelot listing was taken down for House Deal's (2026-11-05); published Facebook posts link to it
-      { source: '/agent/avasetu/listings/0ffea2cbc2ca48c7b7daff7bcf7694a9', destination: '/projects/lodha-camelot', permanent: true },
+      // the team's own Camelot listing was taken down for House Deal's (2026-11-05); published Facebook posts link to it.
+      // Each goes straight to the project's page at its final address (2026-12-18, Avasetu's area list of 17 Dec), never through
+      // its catalog or an older register address, which would answer 308 again (__tests__/site/static-redirects.test.ts)
+      { source: '/agent/avasetu/listings/0ffea2cbc2ca48c7b7daff7bcf7694a9', destination: '/pune/upper-kharadi/lodha-camelot-upper-kharadi', permanent: true },
       // the team's Godrej Ivara listing and Camelot project record moved to House Deal (2026-11-05); old post links keep working
-      { source: '/agent/avasetu/listings/71bc2234826d476b91d18d4c27b23064', destination: '/projects/godrej-ivara-pune', permanent: true },
-      { source: '/agent/avasetu/projects/lodha-camelot', destination: '/pune/kharadi/lodha-camelot-kharadi', permanent: true },
+      { source: '/agent/avasetu/listings/71bc2234826d476b91d18d4c27b23064', destination: '/pune/upper-kharadi/godrej-ivara-pune', permanent: true },
+      { source: '/agent/avasetu/projects/lodha-camelot', destination: '/pune/upper-kharadi/lodha-camelot-upper-kharadi', permanent: true },
       // the agents' home moved from / to /agents (2026-10-22); /agent with no name is the address people guess for it
       { source: '/agent', destination: '/agents', permanent: true },
       // the old email/password app (its 'Forgot password' link was a 404): sign-in is the login code at /join, the app is /studio

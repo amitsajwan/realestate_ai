@@ -49,7 +49,7 @@ test("the sitemap leaves out every agent page that names a project's page, and k
     ],
   })
   // the name's number is not in the register list (a tower merged into its project), so it is looked up as the page does
-  jest.mocked(sitemapLookup).mockImplementation(async (r) => (r === 'PR1' ? 'lodha-camelot' : null))
+  jest.mocked(sitemapLookup).mockImplementation(async (r) => (r === 'PR1' ? '/pune/upper-kharadi/lodha-camelot-upper-kharadi' : null))
   expect((await agentUrls()).sort()).toEqual([
     '/agent/a', '/agent/a/listings/no-project', '/agent/a/listings/thin-project', '/agent/a/projects/stands-alone', '/agent/house-deal',
   ])

@@ -113,6 +113,12 @@ export async function buildSitemap(): Promise<Grouped> {
     const prev = latest.get(e.agent_slug)
     if (!latest.has(e.agent_slug) || (e.updated_at && (!prev || e.updated_at > prev))) latest.set(e.agent_slug, e.updated_at)
   }
+  // an agent-listed project's page is its register page, at the register address (its catalog address answers 308 there, 1e); a
+  // tower merged into its project is not on the register list and is looked up as the listing page does
+  const listedPaths = await Promise.all(projects.map(async (p) => {
+    const row = registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no))
+    return row ? projectPath(row) : (await projectPageOfListing(p.rera_no).catch(() => null)) ?? projectPath(p)
+  }))
   const core = (entry: SitemapEntry) => ({ group: 'core', entry })
   const newest = (values: Array<string | null | undefined>) => values.filter((v): v is string => !!v).sort().pop()
   const all: Grouped = [
@@ -147,7 +153,7 @@ export async function buildSitemap(): Promise<Grouped> {
     // our areas' newly registered projects not yet in search, on one list that is (lib/site/detailsComing, owner 2026-11-19)
     core(at(DETAILS_COMING_PATH, 0.6)),
     // a shared page's address is its register page's (under its Pune place), so the sitemap never lists an address that 308s
-    ...projects.map((p) => ({ group: areaOfLocality(p.locality), entry: at(projectPath(registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no)) ?? p), 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
+    ...projects.map((p, i) => ({ group: areaOfLocality(p.locality), entry: at(listedPaths[i], 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
     ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7, placeUpdated.get(f.area.key)))),
     // Avasetu's own page for each MahaRERA project with real facts (thin ones are noindex and left out)
     // (dated by page_updated, when the page's facts last changed; no date when unknown; finished projects rank lower)
@@ -174,7 +180,26 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at(PATHS.terms, 0.2, LEGAL_LAST_UPDATED_ISO)),
     core(at(PATHS.deletion, 0.2, LEGAL_LAST_UPDATED_ISO)),
   ]
-  return datedHubs(all)
+  // addresses that answer 308 elsewhere: a register page's /projects/<slug> once it has a place, a listed project's catalog address
+  const moved = new Set([
+    ...register.filter((r) => projectPath(r) !== `/projects/${r.slug}`).map((r) => `/projects/${r.slug}`),
+    ...projects.filter((p, i) => listedPaths[i] !== `/projects/${p.slug}`).map((p) => `/projects/${p.slug}`),
+  ])
+  return datedHubs(finalOnly(all, moved))
+}
+
+/** Only final addresses, each once (Google: a sitemap lists the canonical URLs you want in results). Left out: an old place
+ *  address (/projects/area/...), which always answers 308 to /pune/..., and any `moved` address (one the site sends on). A page
+ *  listed twice (a listed project found by both its catalog and its register row) keeps its first entry. */
+export function finalOnly(all: Grouped, moved: Set<string> = new Set()): Grouped {
+  const seen = new Set<string>()
+  return all.filter((g) => {
+    let path: string
+    try { path = new URL(g.entry.url).pathname.replace(/\/+$/, '') } catch { return true }   // not ours to judge: kept as before
+    if (path.startsWith('/projects/area/') || moved.has(path) || seen.has(g.entry.url)) return false
+    seen.add(g.entry.url)
+    return true
+  })
 }
 
 const HUB = /^\/(?:pune|projects\/area)\/[^/]+$/

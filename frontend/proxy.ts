@@ -119,16 +119,35 @@ export async function route(request: NextRequest): Promise<NextResponse> {
   return NextResponse.next()
 }
 
-/** An old slug may still resolve to a register page while missing from the address index. Use that page's canonical path. */
+/** An old slug may still resolve to a register page while missing from the address index. Use that page's canonical path.
+ *  Answers, misses too, are kept FALLBACK_MS for up to FALLBACK_MAX slugs: robots ask for the same unknown /projects/<x> many times
+ *  a day, and each ask was a backend read with a 3 s timer (2026-12-18). A failed read is not kept. */
+export const FALLBACK_MS = 5 * 60 * 1000
+export const FALLBACK_MAX = 2000
+const fallback = new Map<string, { at: number; path: string | null }>()
+
 async function canonicalProjectPath(slug: string): Promise<string | null> {
+  const hit = fallback.get(slug)
+  if (hit && Date.now() - hit.at < FALLBACK_MS) {
+    fallback.delete(slug)   // most recently used last: the oldest is the first key
+    fallback.set(slug, hit)
+    return hit.path
+  }
+  let path: string | null = null
   try {
     const res = await fetch(`${apiBase()}/api/v1/public/register/projects/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(3000) })
-    if (!res.ok) return null
-    const body = await res.json() as { path?: unknown }
-    return typeof body.path === 'string' && body.path.startsWith('/') && !body.path.startsWith('//') ? body.path : null
+    if (!res.ok && res.status !== 404) return null   // an outage: ask again next time
+    if (res.ok) {
+      const body = await res.json() as { path?: unknown }
+      path = typeof body.path === 'string' && body.path.startsWith('/') && !body.path.startsWith('//') ? body.path : null
+    }
   } catch {
     return null
   }
+  fallback.delete(slug)
+  fallback.set(slug, { at: Date.now(), path })
+  while (fallback.size > FALLBACK_MAX) fallback.delete(fallback.keys().next().value as string)
+  return path
 }
 
 // slug -> address, from the backend (GET /public/register/addresses), kept ADDRESSES_MS. A failed read keeps the last good map (or
@@ -153,6 +172,7 @@ async function addresses(): Promise<Map<string, string> | null> {
 /** For tests: forget the map. */
 export function resetAddresses(): void {
   book = { at: 0, map: null, loading: null }
+  fallback.clear()
 }
 
 const apiBase = () => (process.env.SITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')

@@ -11,7 +11,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { forPin, fromRecord, shortMonth, videoPace, type FromAbove } from '@/lib/site/fromAbove'
-import { displayName, getPageRegister, type RegisterProject } from '@/lib/site/register'
+import { displayName, getPageRegister, listingOfRegister, type RegisterProject } from '@/lib/site/register'
 import { projectPath } from '@/lib/site/paths'
 
 // A project's site from space on a page of its own, the video first: Google shows a video in its video results only from a
@@ -41,12 +41,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const got = await load((await params).slug)
   if (!got) return { title: 'Not found', robots: { index: false } }
   const { p, view, name } = got
-  return pageMetadata(getMarketingConfig(), {
+  const meta = pageMetadata(getMarketingConfig(), {
     title: `${name} From Space: Satellite Timeline ${span(view)}`,
     description: clipWords(`${view.story} Month-by-month Sentinel-2 satellite video with what changed each season.`),
     path: `${projectPath(p)}/from-space`,
     image: { path: view.video!.poster, width: view.video!.width, height: view.video!.height, alt: `${name} from space` },
   })
+  // the watch page follows its project page: out of search while the project page is (the same test as the project page's)
+  return p.indexable || (await listingOfRegister(p)) ? meta : { ...meta, robots: { index: false, follow: true } }
 }
 
 export default async function FromSpaceWatchPage({ params }: Props) {

@@ -84,7 +84,7 @@ async def test_mahareras_record_is_set_against_the_figures_the_report_gives():
     assert r[1] == {"regno": "P52100009999", "on_record": False}
     assert "Green Acres 1 (P52100000001) on MahaRERA: the homes count (420) matches; the filed completion year (2029) is not in the report." in got["lines"]
     assert our_check.records_of(got) == [{"kind": "maharera", "regno": "P52100000001", "name": "Green Acres 1",
-                                          "url": "https://maharerait.maharashtra.gov.in/public/project/view/1", "page": "/projects/green-acres-1"}]
+                                          "url": "https://maharerait.maharashtra.gov.in/public/project/view/1", "page": "/pune/wagholi/green-acres-1"}]   # the final address, not one that answers 308
 
 
 async def test_city_wide_rules_and_reports_with_nothing_of_ours_get_no_check():

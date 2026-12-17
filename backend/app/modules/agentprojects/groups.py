@@ -116,9 +116,10 @@ class Groups:
 
 async def public_group(db, regno: str) -> Optional[Dict[str, Any]]:
     """For a public page about one registration: the marketed project it is sold as, when that project is LIVE on a public
-    agent page and has more than one registration. {name, tower, towers, path}; None otherwise (drafts never leak).
+    agent page and has more than one registration. {name, tower, towers, path, regnos}; None otherwise (drafts never leak).
     `path` is Avasetu's shared page (/projects/<slug>) when the catalog carries the project (an indexable agent and a
-    MahaRERA reading), else the agent's own project page."""
+    MahaRERA reading), else the agent's own project page. The register page reads `regnos` to link the project's page at its
+    final address instead (areastats.pages.project_page): the catalog address answers 308 there."""
     from .service import indexable  # service imports maharera and schemas; kept local so this module stays light
 
     g = await Groups(db).by_regno(regno)
@@ -130,4 +131,5 @@ async def public_group(db, regno: str) -> Optional[Dict[str, Any]]:
     doc = await db.get_collection(COLLECTION).find_one({"agent_id": g["agent_id"], "slug": g["slug"]}, {"rera": 1})
     shared = indexable(profile) and bool((doc or {}).get("rera"))
     path = f"/projects/{g['slug']}" if shared else f"/agent/{profile['slug']}/projects/{g['slug']}"
-    return {"name": g["name"], "tower": g["tower"], "towers": len(g["registrations"]), "path": path}
+    return {"name": g["name"], "tower": g["tower"], "towers": len(g["registrations"]), "path": path,
+            "regnos": [r["regno"] for r in g["registrations"] if r.get("regno")]}

@@ -60,6 +60,34 @@ describe('old addresses move to /pune', () => {
   })
 })
 
+describe('the lookup for a slug missing from the address list', () => {
+  const backend = (path: string | null, status = 200) => jest.fn(async (input) => {
+    const url = String(input)
+    if (url.endsWith('/register/addresses')) return { ok: true, json: async () => ({ addresses: {} }) } as Response
+    return { ok: status === 200, status, json: async () => (path ? { path } : {}) } as Response
+  }) as unknown as typeof fetch
+
+  it('asks the backend once for a slug asked for again and again, found or not', async () => {
+    global.fetch = backend('/pune/kharadi/lodha-camelot-kharadi')
+    for (let i = 0; i < 3; i++) {
+      expect(await go('https://avasetu.in/projects/lodha-camelot')).toEqual(['redirect', '/pune/kharadi/lodha-camelot-kharadi', 308])
+    }
+    const pages = () => jest.mocked(global.fetch).mock.calls.filter(([u]) => String(u).includes('/register/projects/')).length
+    expect(pages()).toBe(1)
+    resetAddresses()
+    global.fetch = backend(null, 404)
+    for (let i = 0; i < 3; i++) expect(await go('https://avasetu.in/projects/no-such-project')).toEqual(['next'])
+    expect(pages()).toBe(1)
+  })
+
+  it('asks again after an outage instead of keeping it', async () => {
+    global.fetch = backend(null, 503)
+    expect(await go('https://avasetu.in/projects/lodha-camelot')).toEqual(['next'])
+    expect(await go('https://avasetu.in/projects/lodha-camelot')).toEqual(['next'])
+    expect(jest.mocked(global.fetch).mock.calls.filter(([u]) => String(u).includes('/register/projects/')).length).toBe(2)
+  })
+})
+
 describe('new addresses are served by the page code', () => {
   it('serves a place, its lists and research pages from the place routes', async () => {
     expect(await go('https://avasetu.in/pune/kharadi')).toEqual(['rewrite', '/projects/area/kharadi'])
