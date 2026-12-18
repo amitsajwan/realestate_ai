@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable, List, Optional
 
 from app.core import brand
-from app.modules.engage.brain import ABUSE, OBJECTION
+from app.modules.engage.brain import INSULT, OBJECTION, TRUST_ASK
 from app.modules.knowledge import site
 from app.modules.knowledge.reply import answer as grounded_answer, detect_language, has_topic, topics_in
 from app.platform.text import normalize_indian_mobile
@@ -711,8 +711,10 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
     d["turn_no"] = d.get("turn_no", 0) + 1
     _update_lang(d, text)
     lang = _lang(d)
-    if ABUSE.search(text):
+    if INSULT.search(text):
         return Turn(say("abuse", lang), needs_human=True)
+    if TRUST_ASK.search(text):   # "is this project fake?": what we check, and a person looks at it (it got the line for rude messages)
+        return Turn(say("trust", lang), needs_human=True)
     chosen = asked_language(text) if d.get("localise") else None
     if chosen:
         d["lang"] = chosen

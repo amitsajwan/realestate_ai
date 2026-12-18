@@ -20,6 +20,10 @@ NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 INTERESTED = re.compile(r"\b(interested|intrested|info|details|dm|price\??|rate\??|contact|available)\b|इंटरेस्टेड|रुचि|आवड|डिटेल|किंमत|कीमत", re.I)
 SPAM = re.compile(r"(whatsapp me|dm me|click here|earn money|crypto|forex|loan offer|followers|http|www\.|t\.me/|bit\.ly)", re.I)
 ABUSE = re.compile(r"\b(fraud|scam|cheat|fake|liar|stupid|idiot|bloody)\b", re.I)
+# the two halves of ABUSE for the buyer chat (18 Dec 2026 review): an insult, and a buyer asking whether a project is a fraud or fake,
+# which deserves an answer about its MahaRERA record rather than the line for rude messages
+INSULT = re.compile(r"\b(liars?|stupid|idiots?|bloody)\b", re.I)
+TRUST_ASK = re.compile(r"\b(fraud|scam|cheat(?:ing)?|fake|genuine|legit(?:imate)?)\b|फ्रॉड|धोखा|फसवणूक", re.I)
 # Spam without the "whatsapp me" / "dm me" wording: a buyer writing "whatsapp me on 98765 43210" is a lead, not a spammer
 SPAM_HARD = re.compile(r"(click here|earn money|work from home|crypto|forex|loan offer|followers|http|www\.|t\.me/|bit\.ly)", re.I)
 COMMENT_PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)")  # as people type it: "98765 43210", "+91-98765-43210"

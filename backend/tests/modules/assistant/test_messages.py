@@ -82,3 +82,20 @@ def test_preview_is_a_read_and_send_an_act_on_the_allowlist():
     assert allowlist.find("POST", "/assistant/messages/send").tier == "act"
     assert allowlist.find("POST", "/lead-board/partners").action == "partners_add"
     assert allowlist.find("POST", "/lead-board/partners/919822012345/status") is None   # making a partner stays the owner's
+
+
+async def test_a_buyer_found_by_ref_keeps_their_number_when_the_lookup_reads_only_ids(monkeypatch):
+    """18 Dec 2026: every buyer preview said "No Indian mobile number" because the ref scan reads ids only, as Mongo does."""
+    box, db = await setup()
+    contacts = db.get_collection("contacts")
+    whole = contacts.find
+
+    def ids_only(flt=None, projection=None):
+        cur = whole(flt, projection)
+        if projection:
+            cur.docs = [{k: d[k] for k in projection if k in d} for d in cur.docs]
+        return cur
+
+    monkeypatch.setattr(contacts, "find", ids_only)
+    p = await box.preview(body(text="Hi {name}"))
+    assert "refused" not in p and p["mode"] == "text"

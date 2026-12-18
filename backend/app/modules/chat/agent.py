@@ -34,7 +34,7 @@ from typing import List, Optional
 
 from app.core import areas as area_registry
 from app.core import brand
-from app.modules.engage.brain import ABUSE
+from app.modules.engage.brain import INSULT, TRUST_ASK
 from app.modules.knowledge import areas as area_kb
 from app.modules.knowledge import site, vectors
 from app.modules.knowledge.reply import LANG_NAME, _facts_block, _nums, valid_text
@@ -172,7 +172,7 @@ def _page_text(d: dict) -> str:
 def _rules_only(d: dict, text: str) -> bool:
     """Turns the rules handle better than a model: the first hello, abuse, anything about the phone number, 'Continue on WhatsApp',
     and 'I'm an agent' on a page for buyers (one line to /agents)."""
-    return bool((not d.get("greeted") and engine.GREETING.match(text)) or ABUSE.search(text) or engine.PHONE_RX.search(text)
+    return bool((not d.get("greeted") and engine.GREETING.match(text)) or INSULT.search(text) or TRUST_ASK.search(text) or engine.PHONE_RX.search(text)
                 or (d.get("localise") and phrases.asked_language(text))
                 or d.get("pending_phone") or engine.WHATSAPP_RX.match(text)
                 or (d.get("asked") == "phone" and (engine.YES.match(text) or engine.NO.match(text)))

@@ -35,9 +35,11 @@ def _now() -> datetime:
 
 async def _lead_by_ref(db, ref: str) -> dict:
     """The open lead with this ref (the board's hash of its id), from the leads the clock looks at, then any lead."""
-    for lead in await db.get_collection("contacts").find({}, {"_id": 1}).to_list(20000):
+    contacts = db.get_collection("contacts")
+    for lead in await contacts.find({}, {"_id": 1}).to_list(20000):
         if ref_of(lead["_id"]) == ref:
-            return lead
+            # the scan reads ids only, so the lead itself (its phone, name, stage) is read again whole
+            return await contacts.find_one({"_id": lead["_id"]}) or lead
     raise HTTPException(404, "No lead with that ref")
 
 

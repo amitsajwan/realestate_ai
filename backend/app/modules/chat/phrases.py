@@ -441,6 +441,12 @@ P: Dict[str, Dict[str, str]] = {
         "hi": "मैं यह हमारी टीम तक पहुँचा दूँगा। अगर आपको घर ढूँढने में मदद चाहिए, तो बस बताइए।",
         "mr": "मी हे आमच्या टीमपर्यंत पोहोचवतो. घर शोधायला मदत हवी असल्यास सांगा.",
         "mr_latn": "Mi he aamchya team paryant pohochavto. Ghar shodhayla madat havi aslyas sanga."},
+    "trust": {
+        "en": "Good question to ask. Every project here is checked against its MahaRERA registration: the page shows its number, the completion date filed and any change to it. I have asked our team to look at this project for you too.",
+        "hinglish": "Yeh poochna sahi hai. Yahan har project uske MahaRERA registration se check hota hai: page par number, filed completion date aur usme koi badlav dikhta hai. Maine hamari team ko bhi yeh project check karne ko kaha hai.",
+        "hi": "यह पूछना सही है। यहाँ हर प्रोजेक्ट उसके MahaRERA रजिस्ट्रेशन से जाँचा जाता है: पेज पर नंबर, दर्ज पूरा होने की तारीख और उसमें कोई बदलाव दिखता है। मैंने हमारी टीम से भी यह प्रोजेक्ट देखने को कहा है।",
+        "mr": "हे विचारणं योग्य आहे. इथे प्रत्येक प्रोजेक्ट त्याच्या MahaRERA नोंदणीशी तपासला जातो: पेजवर नंबर, नोंदवलेली पूर्णत्वाची तारीख आणि त्यातील बदल दिसतो. आमच्या टीमलाही हा प्रोजेक्ट तपासायला सांगितलं आहे.",
+        "mr_latn": "He vicharna yogya aahe. Ithe pratyek project tyachya MahaRERA nondanishi tapasla jato: page var number, nondavleli purnatvachi tareekh aani tyatil badal disto. Aamchya teamlahi ha project tapasayla sangitla aahe."},
     "got_it": {"en": "Got it: ", "hinglish": "Theek hai: ", "hi": "ठीक है: ", "mr": "ठीक आहे: ", "mr_latn": "Theek aahe: "},
     # 'not sure, how much will I get?' in answer to the budget question: the prices of what we have, then the homes
     "price_from": {
