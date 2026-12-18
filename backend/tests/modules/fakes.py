@@ -175,6 +175,7 @@ class FakeCollection:
         if upsert:   # a new document from the filter's plain fields, then the update
             d = {k: v for k, v in flt.items() if not k.startswith("$") and not isinstance(v, dict)}
             self._apply(d, update)
+            d.update(update.get("$setOnInsert", {}))   # only when the upsert inserts, as Mongo does
             self.docs.append(d)
         return _UpdateResult(0)
 

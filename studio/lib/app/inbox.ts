@@ -87,6 +87,10 @@ export const STEERS: { key: SteerKey; label: string }[] = [
 
 export interface InboxThreadFull extends InboxThread {
   thread: InboxMessage[]
+  /** The buyer's number is hidden from you on this chat (backend tracking/numbers.py): message them here, ask for it on the lead. */
+  number_hidden?: boolean
+  /** A website or other chat whose lead is yours and has a WhatsApp number: Studio can message them from our WhatsApp number. */
+  lead_whatsapp?: boolean
   bot_paused_until: string | null
   /** The owner may pass this buyer to an agent. */
   can_pass?: boolean
@@ -268,6 +272,13 @@ export const inboxApi = {
   forLead: async (leadId: string): Promise<InboxThreadFull[]> =>
     (isFixtureMode() ? [] : (await call<{ items: InboxThreadFull[] }>(`/lead/${encodeURIComponent(leadId)}`)).items ?? []),
   /** Message a lead from our WhatsApp number: the thread id; when they have not written in 24 hours, the approved follow-up goes out first. */
+  numbersWaiting: async (): Promise<NumberWaiting[]> =>
+    (isFixtureMode() ? [] : (await call<{ items: NumberWaiting[] }>('/numbers')).items ?? []),
+  numberDetail: (leadId: string) => call<NumberDetail>(`/lead/${encodeURIComponent(leadId)}/number`),
+  askNumber: (leadId: string, note: string) =>
+    call<NumberState>(`/lead/${encodeURIComponent(leadId)}/number/ask`, { method: 'POST', json: { note } }),
+  decideNumber: (leadId: string, action: NumberAction, note: string) =>
+    call<{ lead_id: string; for: string; status: string }>(`/lead/${encodeURIComponent(leadId)}/number/${action}`, { method: 'POST', json: { note } }),
   startWithLead: (leadId: string) => call<{ id: string; sent: boolean }>(`/lead/${encodeURIComponent(leadId)}/whatsapp`, { method: 'POST' }),
   pass: (id: string, agentId: string, always: Always = null) =>
     call<PassResult>(`/${encodeURIComponent(id)}/pass`, { method: 'POST', json: { agent_id: agentId, always } }),
@@ -282,6 +293,61 @@ export const inboxApi = {
     call<{ id: string }>('/routes', { method: 'POST', json: { agent_id: agentId, kind, label } }),
   removeRoute: (id: string) => call<{ removed: string }>(`/routes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }
+
+/** Who may see a hidden buyer number (backend tracking/numbers.py, docs/plan/studio-numbers.md). */
+export type NumberWhy = 'buyer_call' | 'buyer_visit' | 'asked'
+export interface NumberRequest {
+  status: 'waiting' | 'approved' | 'declined' | 'hidden'
+  why: NumberWhy | null
+  why_text: string
+  note: string | null
+  asked_at: string | null
+  asked_by: string | null
+  decided_at: string | null
+  decided_by: string | null
+  decided_note: string | null
+}
+export interface NumberState {
+  /** Hidden from the person reading this. */
+  hidden: boolean
+  /** The account it is hidden from, if anyone's. */
+  hidden_from: string | null
+  /** The buyer asked for a call back or a site visit. */
+  buyer_asked: 'buyer_call' | 'buyer_visit' | null
+  request: NumberRequest | null
+}
+export interface NumberLogRow {
+  what: 'asked' | 'approved' | 'declined' | 'hidden' | 'shown'
+  who: string
+  for: string | null
+  why: string | null
+  note: string | null
+  where: string | null
+  at: string
+}
+/** An approver's look at one lead's number: the state, who holds the lead, and the record. */
+export interface NumberDetail extends NumberState {
+  holder: string | null
+  holder_name: string
+  names: Record<string, string>
+  history: NumberLogRow[]
+}
+/** One hidden number waiting for a decision. */
+export interface NumberWaiting {
+  lead_id: string
+  name: string | null
+  for: string
+  for_name: string
+  why: NumberWhy
+  why_text: string
+  note: string | null
+  asked_at: string | null
+  asked_by: string | null
+  asked_by_name: string | null
+  buyer_asked: 'buyer_call' | 'buyer_visit' | null
+  stage: string | null
+}
+export type NumberAction = 'approve' | 'decline' | 'hide'
 
 export const CHANNEL_LABEL: Record<string, string> = {
   whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', website: 'Website chat',

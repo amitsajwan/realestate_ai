@@ -93,7 +93,10 @@ for the owner; both are first under More). Phone alerts open it.
 API: `/api/v1/lead-desk` (`inbox/router.py` desk_router): queue, overview, brief, claim, outcome, pass, send-materials, take-over,
 reassign, availability.
 
-### The number only after Claim (BUILT, owner 6 Dec 2026: "we should not share the phone number unless the agent claims it")
+### The number only after Claim (BUILT 6 Dec 2026, REPLACED 18 Dec 2026)
+
+Replaced by `docs/plan/studio-numbers.md`: the number now shows only when someone with `approve_numbers` shows it, and Claim no
+longer shows it. The section below is the earlier rule.
 
 - Every lead passed to an agent (by hand, by a rule, a call back, the clock) arrives with its number locked (`contacts.phone_locked`,
   written through `tracking.due.lock_phone`). The pass card on WhatsApp and in Studio says "Tap Claim in Studio > Act now to see

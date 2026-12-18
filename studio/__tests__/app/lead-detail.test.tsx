@@ -22,6 +22,12 @@ jest.mock('@/lib/app/buyerMind', () => ({
   buyerMindApi: { brief: async () => jest.requireActual('@/lib/app/buyerMind').EMPTY_VIEW, think: jest.fn() },
 }))
 
+const askNumber = jest.fn()
+jest.mock('@/lib/app/inbox', () => ({
+  ...jest.requireActual('@/lib/app/inbox'),
+  inboxApi: { ...jest.requireActual('@/lib/app/inbox').inboxApi, forLead: async () => [], askNumber: (...a: unknown[]) => askNumber(...a) },
+}))
+
 const fresh = () => createFixtureApi({ getItem: () => null, setItem: () => undefined })
 
 beforeEach(() => {
@@ -178,4 +184,40 @@ it('shows the buyer’s other numbers and an Edit button', async () => {
   expect(within(screen.getByTestId('other-phones')).getByRole('link')).toHaveAttribute('href', 'tel:+919822099887')
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
   expect(screen.getByRole('dialog', { name: 'Edit buyer' })).toBeInTheDocument()
+})
+
+describe('LeadDetailView, a lead whose number is hidden from this person', () => {
+  const hiddenLead = async (real: (id: string) => ReturnType<AppApi['getLead']>, id: string, extra: object = {}) => ({
+    ...(await real(id)), phone: '', phone_locked: true, can_whatsapp: true, other_phones: [],
+    number: { hidden: true, hidden_from: 'me', buyer_asked: null, request: null }, ...extra,
+  })
+
+  it('shows no number, Call, Log call, Edit or own-WhatsApp drafts, and keeps Studio WhatsApp and the stage', async () => {
+    const real = fx.getLead.bind(fx)
+    fx.getLead = (id: string) => hiddenLead(real, id)
+    render(<LeadDetailView id="c1" />)
+    expect(await screen.findByTestId('number-hidden')).toHaveTextContent('Message them from Studio')
+    expect(screen.queryByTestId('contact-bar')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Answered' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Call/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Message from .* WhatsApp/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Contacted' })).toBeInTheDocument()
+  })
+
+  it('asks the team for the number with a reason, and says the request is waiting', async () => {
+    const real = fx.getLead.bind(fx)
+    fx.getLead = (id: string) => hiddenLead(real, id, { number: { hidden: true, hidden_from: 'me', buyer_asked: 'buyer_visit', request: null } })
+    askNumber.mockResolvedValue({ hidden: true, hidden_from: 'me', buyer_asked: 'buyer_visit',
+      request: { status: 'waiting', why: 'asked', why_text: '', note: 'Call after 6', asked_at: new Date().toISOString(), asked_by: 'me',
+        decided_at: null, decided_by: null, decided_note: null } })
+    render(<LeadDetailView id="c1" />)
+    const panel = await screen.findByTestId('number-hidden')
+    expect(panel).toHaveTextContent('The buyer asked for a site visit.')
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Why you need the number' }), { target: { value: 'Call after 6' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ask for the number' }))
+    await waitFor(() => expect(askNumber).toHaveBeenCalledWith('c1', 'Call after 6'))
+    expect(await within(panel).findByRole('status')).toHaveTextContent('You asked for the number')
+    expect(within(panel).getByRole('button', { name: 'Update my request' })).toBeInTheDocument()
+  })
 })

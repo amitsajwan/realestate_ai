@@ -21,6 +21,10 @@ BUILT 2026-12-15. Code: `backend/app/modules/onboarding/roles.py` (rules and the
   Each person's own "available" switch on the lead desk stays theirs.
 - Sales are passed leads like agents, so a sales person needs an agent profile (they sign up at `/join`) to show in the pass list.
 
+Since 18 Dec 2026 every check asks for a permission (`roles.CAN`: see_numbers, approve_numbers, whatsapp_reply,
+whatsapp_templates and the rest), not a role's name, and buyer numbers follow `docs/plan/studio-numbers.md`: admin and presales see
+them; sales and agents see a lead's number once an approver shows it.
+
 ## How the owner gives a role
 
 Studio > More > Team: the person's mobile number and a role. They must have signed in to Studio once (`/join`), so an account

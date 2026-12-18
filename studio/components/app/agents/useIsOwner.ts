@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { isFixtureMode } from '@/lib/app/client'
 import { conciergeApi } from '@/lib/app/concierge'
-import { isRole, managesLeads, teamApi, type Role } from '@/lib/app/team'
+import { isRole, managesLeads, roleCan, teamApi, type Permission, type Role } from '@/lib/app/team'
 
 let known: Role | null = null
 // shared/session.ts clears this key at sign-out; it holds the role now ('1' / '0' from before roles still read as admin / agent)
@@ -88,4 +88,9 @@ export function useIsOwner(): boolean {
 /** True for admin and presales: every lead of the house, and passing leads on (false while not known yet). */
 export function useManagesLeads(): boolean {
   return managesLeads(useRole())
+}
+
+/** Whether the signed-in user's role has this permission (false while not known yet). The server checks the same rule. */
+export function useCan(permission: Permission): boolean {
+  return roleCan(useRole(), permission)
 }
