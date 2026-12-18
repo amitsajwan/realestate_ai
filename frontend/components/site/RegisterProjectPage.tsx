@@ -11,7 +11,8 @@ import ListingCard from '@/components/site/ListingCard'
 import SourceKind from '@/components/site/SourceKind'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
-import { pageWhatsApp, similarWhatsApp } from '@/lib/site/links'
+import { pageWhatsApp, projectCallUrl, similarWhatsApp } from '@/lib/site/links'
+import TrackedLink from '@/components/site/TrackedLink'
 import SimilarOptions from '@/components/site/SimilarOptions'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
@@ -245,7 +246,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similar = false, hideHeroActions = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -254,8 +255,11 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   callback?: { agentSlug: string; agentName: string; topic: string }
   /** hide every "enquire" call to action: the project carries a MahaRERA warning, so the page never pushes an enquiry */
   ctaHidden?: boolean
-  /** the project is 90% or more booked: `whatsappAsk` asks for similar options, and the button says so */
-  similar?: boolean; hideHeroActions?: boolean }) {
+  /** the project is 90% or more booked: the WhatsApp ask for similar options nearby, offered beside this project's own ask */
+  similarAsk?: string | null
+  /** the project pages' Call number as a tel link (lib/site/links projectCallUrl), or null: no Call button */
+  callUrl?: string | null }) {
+  const tapSlug = callback?.agentSlug ?? HOUSE_AGENT
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = p.plotted ? null : price ?? askedPrices(p)
@@ -402,7 +406,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           {stats.map((s) => <Stat key={s.id} testId={s.id} label={s.label} value={s.value} sub={s.sub} />)}
         </dl>
       )}
-      {ctaHidden || hideHeroActions ? null : closed ? (
+      {ctaHidden ? null : closed ? (
         <div className="order-3 mt-4 md:mt-6">
           <a href="#same-title" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline" data-testid="see-building">
             See projects still being built nearby
@@ -410,25 +414,35 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         </div>
       ) : (
       <div className="order-3 mt-4 flex flex-wrap items-center gap-3 md:mt-6">
+        {/* the contact redesign (owner approved 2026-12-18): this project's own WhatsApp ask first, then Call once a number is set,
+            then a visit, each reporting its tap with the project; a nearly sold-out page still asks about this project, with
+            similar homes as the second ask */}
         {whatsappAsk ? (
-          <a href={whatsappAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-whatsapp"
+          <TrackedLink href={whatsappAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-whatsapp"
+            event={similarAsk ? 'whatsapp_click' : 'whatsapp_price_sheet'} agentSlug={tapSlug} listingId={p.slug}
             className="inline-flex min-h-[48px] items-center rounded-full bg-[#25D366] px-6 font-bold text-[#053b1a] no-underline">
-            {/* the full label wraps to two lines in the button on a phone (Godrej Ivara, 2026-11-27) */}
-            {similar ? PROJECT_CTA.similar
-              : <><span className="sm:hidden">{PROJECT_CTA.whatsappShort}</span><span className="hidden sm:inline">{PROJECT_CTA.whatsapp}</span></>}
+            {similarAsk ? PROJECT_CTA.askThis : PROJECT_CTA.sheetOnWhatsApp}
             <span className="sr-only"> (opens WhatsApp)</span>
-          </a>
+          </TrackedLink>
         ) : (
           <a href="#enquire" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline">{PROJECT_CTA.today}</a>
         )}
-        <a href="#visit" className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
+        {callUrl && (
+          <TrackedLink href={callUrl} event="call_click" agentSlug={tapSlug} listingId={p.slug} data-testid="hero-call"
+            className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
+            {PROJECT_CTA.call}
+          </TrackedLink>
+        )}
+        <TrackedLink href="#visit" event="site_visit" agentSlug={tapSlug} listingId={p.slug} data-testid="hero-visit"
+          className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
           {PROJECT_CTA.visit}
-        </a>
-        {callback && <CallbackButton tone="dark" agentSlug={callback.agentSlug} agentName={callback.agentName} topic={callback.topic} />}
-        {whatsappAsk && (
-          <a href="#enquire" className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2" data-testid="hero-form">
-            {PROJECT_CTA.byForm}
-          </a>
+        </TrackedLink>
+        {callback && !callUrl && <CallbackButton tone="dark" agentSlug={callback.agentSlug} agentName={callback.agentName} topic={callback.topic} />}
+        {similarAsk && (
+          <TrackedLink href={similarAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-similar" event="whatsapp_click"
+            agentSlug={tapSlug} listingId={p.slug} className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2">
+            {PROJECT_CTA.similarHomes}
+          </TrackedLink>
         )}
       </div>
       )}
@@ -1297,7 +1311,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // 90% or more booked (backend areastats.alternatives): similar projects nearby lead, and every WhatsApp ask on the page asks
   // for them, ending "(page <slug>, alt)" so the team can tell these leads apart; never on an agent's copy or a page with no ask
   const alt = !seller && !notActive ? p.alternatives ?? null : null
-  const ask = alt ? similarWhatsApp(whatsappUrl, shown, alt.area, p.slug) : waAsk
+  const similarAsk = alt ? similarWhatsApp(whatsappUrl, shown, alt.area, p.slug) : null
+  // the project's own ask leads everywhere, a nearly sold-out page's too (the contact redesign, owner approved 2026-12-18: a buyer
+  // who came for this project could not ask about it); the similar-homes ask sits beside it
+  const ask = waAsk
+  // the Call button, Avasetu's own page only: an agent's copy keeps their own ways to reach them
+  const callUrl = seller ? null : projectCallUrl()
   // only Avasetu's own page of a project still being built, out of search, and an agent not selling it (their sheet is the details)
   const gaps = !p.indexable && !closed && !seller && !offer && !soldOutOf(p) ? missingDetails(p) : []
   // a flagged registration keeps its prices as the filed record but never a prompt to buy: no price help, no size help
@@ -1392,7 +1411,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} hideHeroActions={!seller && !closed} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similar={!!alt}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1448,11 +1467,27 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
           {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} /></div>}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
+          {/* One form for the hero's two actions (two side-by-side copies read as a duplicate): the buyer picks price sheet or visit in
+              it, `#visit` opens it on the visit, and a visit carries its own topic so the team knows what to arrange. Right after the
+              prices and sizes (the contact redesign, owner approved 2026-12-18): at the end of the page it sat 20 to 30 screens down
+              on a phone, and Site visit jumped all that way. */}
+          {!notActive && <div className="max-w-2xl scroll-mt-32" data-testid="prefer-a-call">
+            <h2 className={H2}>Get the price sheet or book a visit</h2>
+            {!seller && <div className="mt-3"><CallbackButton agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} /></div>}
+            <EnquiryForm agentSlug={leadSlug} agentName={leadName} note={askNote} topic={enquiryTopic} listingId={seller?.listingId}
+              waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
+              choices={[
+                { anchor: 'enquire', label: PROJECT_CTA.pricesChoice, title: PROJECT_CTA.formTitle(shown), topic: enquiryTopic,
+                  waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.today },
+                { anchor: 'visit', label: PROJECT_CTA.visitChoice, title: PROJECT_CTA.visitTitle(shown), topic: `Site visit: ${enquiryTopic}`,
+                  waMessage: `Hi, I want to book a site visit to ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.visit },
+              ]} />
+          </div>}
           {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the
               price sheet button already offers the plans */}
           {!closed && has.plans && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
-          {alt && <SimilarOptions alt={alt} whatsappUrl={ask} agentSlug={leadSlug} projectId={p.slug} />}
+          {alt && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
           {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
           {/* pictures after the prices and plans (spec Part 3, 2026-12-18): first they came before them, and a buyer scrolled past
               a big photo, the Maps photos and the videos to reach a price; the hero still opens on the main photo */}
@@ -1536,21 +1571,6 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       </div>
 
       <div className="mt-10 space-y-8">
-      {/* One form for the hero's two actions (two side-by-side copies read as a duplicate): the buyer picks price sheet or visit in
-          it, `#visit` opens it on the visit, and a visit carries its own topic so the team knows what to arrange. */}
-      {!notActive && <div className="max-w-2xl" data-testid="prefer-a-call">
-        <h2 className={H2}>Prefer a call?</h2>
-        {!seller && <div className="mt-3"><CallbackButton agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} /></div>}
-        <EnquiryForm agentSlug={leadSlug} agentName={leadName} note={askNote} topic={enquiryTopic} listingId={seller?.listingId}
-          waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
-          choices={[
-            { anchor: 'enquire', label: PROJECT_CTA.pricesChoice, title: PROJECT_CTA.formTitle(shown), topic: enquiryTopic,
-              waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.today },
-            { anchor: 'visit', label: PROJECT_CTA.visitChoice, title: PROJECT_CTA.visitTitle(shown), topic: `Site visit: ${enquiryTopic}`,
-              waMessage: `Hi, I want to book a site visit to ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.visit },
-          ]} />
-      </div>}
-
       <footer className="border-t border-slate-200 pt-4 text-sm text-slate-600">
         Source: {p.source}.{' '}
         {p.maharera_url && <a href={p.maharera_url} target="_blank" rel="noopener noreferrer" className="text-[#0f2340] underline underline-offset-2">See the official MahaRERA record<span className="sr-only"> (opens in a new tab)</span></a>}
@@ -1559,12 +1579,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       </div>
       {/* on a phone one green WhatsApp button stays at the bottom the whole time (hidden while the form is on screen), with the
           hero's own link; an agent's copy keeps their form first */}
-      {!notActive && !seller && ask && !alt ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
-        projectActions agentSlug={leadSlug} projectId={p.slug} /> : !notActive && (seller || !ask
-        ? <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
-          agentSlug={leadSlug} projectId={p.slug} />
-        : <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={ask} whatsappLabel={alt ? PROJECT_CTA.similar : 'WhatsApp'} whatsappOnly
-          agentSlug={leadSlug} projectId={p.slug} />)}
+      {!notActive && !seller && ask ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
+        projectActions callUrl={callUrl} similarUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
+        && <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
+          agentSlug={leadSlug} projectId={p.slug} />}
     </div>
   )
 }

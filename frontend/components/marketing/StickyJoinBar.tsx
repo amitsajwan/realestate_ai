@@ -12,11 +12,13 @@ import { trackEvent } from '@/lib/site/tracking'
  * counts it as it does the others. The bar is fixed and slides in, so it moves nothing on the page.
  */
 export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, whatsappLabel, href, whatsappFirst = false, secondaryHref, secondaryLabel, whatsappOnly = false,
-  projectActions = false, agentSlug = 'avasetu', projectId }: {
+  projectActions = false, agentSlug = 'avasetu', projectId, callUrl = null, similarUrl = null }: {
   watchId: string; formId: string; label: string; whatsappUrl?: string | null; whatsappLabel: string; href?: string; whatsappFirst?: boolean
   secondaryHref?: string; secondaryLabel?: string; whatsappOnly?: boolean
-  /** Two deliberate project-page asks; kept separate in analytics and hidden for MahaRERA warnings by the caller. */
+  /** The project page's asks (WhatsApp, Call, Visit); kept separate in analytics and hidden for MahaRERA warnings by the caller. */
   projectActions?: boolean; agentSlug?: string; projectId?: string
+  /** with projectActions: the Call button's tel link (none without one), and a nearly sold-out page's similar-homes ask */
+  callUrl?: string | null; similarUrl?: string | null
 }) {
   const [heroGone, setHeroGone] = useState(false)
   const [formSeen, setFormSeen] = useState(false)
@@ -48,19 +50,38 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
         + (projectActions ? 'border-slate-200 bg-white shadow-[0_-4px_16px_rgba(15,35,64,0.10)] ' : 'border-white/10 bg-[#0f2340] px-4 ')
         + (show ? 'translate-y-0' : 'pointer-events-none translate-y-full')}>
       {projectActions ? (
+        // the contact redesign (owner approved 2026-12-18): this project's WhatsApp ask takes about half the bar, then Call once
+        // a number is set, then Visit; a nearly sold-out page asks about this project and offers similar homes beside it. Every
+        // button reports its tap with the project.
         <div className="flex gap-2">
           <a href={whatsappUrl ?? '#'} target={whatsappUrl ? '_blank' : undefined} rel={whatsappUrl ? 'noopener noreferrer' : undefined}
             aria-disabled={!whatsappUrl} tabIndex={show && whatsappUrl ? 0 : -1} onClick={(e) => {
               if (!whatsappUrl) { e.preventDefault(); return }
-              trackEvent('whatsapp_price_sheet', agentSlug, projectId)
+              trackEvent(similarUrl ? 'whatsapp_click' : 'whatsapp_price_sheet', agentSlug, projectId)
             }} data-testid="sticky-whatsapp-price-sheet" data-placement="sticky"
-            className="flex min-h-[52px] w-3/5 flex-col items-center justify-center rounded-xl bg-[#25d366] px-2 text-center text-sm font-extrabold leading-tight text-[#053b1a] no-underline">
-            <span>Price sheet + plans</span><span>on WhatsApp, in minutes</span>
+            className={(similarUrl ? 'flex-1 ' : 'w-1/2 ') + 'flex min-h-[56px] items-center justify-center rounded-xl bg-[#25d366] px-2 text-center text-sm font-extrabold leading-tight text-[#053b1a] no-underline'}>
+            {similarUrl ? 'Ask about this project' : 'Price sheet on WhatsApp'}
           </a>
-          <a href="#visit" tabIndex={show ? 0 : -1} onClick={() => trackEvent('site_visit', agentSlug, projectId)}
-            className="flex min-h-[52px] flex-1 items-center justify-center rounded-xl border-2 border-[#13213f] px-2 text-sm font-bold text-[#13213f] no-underline">
-            Site visit
-          </a>
+          {similarUrl ? (
+            <a href={similarUrl} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} data-testid="sticky-similar"
+              onClick={() => trackEvent('whatsapp_click', agentSlug, projectId)}
+              className="flex min-h-[56px] flex-1 items-center justify-center rounded-xl border-2 border-[#13213f] px-2 text-center text-sm font-bold text-[#13213f] no-underline">
+              Similar homes
+            </a>
+          ) : (
+            <>
+              {callUrl && (
+                <a href={callUrl} tabIndex={show ? 0 : -1} data-testid="sticky-call" onClick={() => trackEvent('call_click', agentSlug, projectId)}
+                  className="flex min-h-[56px] flex-1 items-center justify-center rounded-xl border-2 border-[#13213f] px-2 text-sm font-bold text-[#13213f] no-underline">
+                  Call
+                </a>
+              )}
+              <a href="#visit" tabIndex={show ? 0 : -1} data-testid="sticky-visit" onClick={() => trackEvent('site_visit', agentSlug, projectId)}
+                className="flex min-h-[56px] flex-1 items-center justify-center rounded-xl border-2 border-[#13213f] px-2 text-sm font-bold text-[#13213f] no-underline">
+                Visit
+              </a>
+            </>
+          )}
         </div>
       ) : single ? (
         <a href={whatsappUrl!} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} onClick={tap} data-testid="sticky-whatsapp" data-placement="sticky"

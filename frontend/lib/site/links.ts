@@ -36,6 +36,13 @@ export function similarWhatsApp(base: string | null | undefined, name: string, a
   return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
 }
 
+/** The project pages' Call button: a tel link to `NEXT_PUBLIC_PROJECT_CALL_NUMBER`, the number the team answers for project
+ *  enquiries, or null with none set, in which case no Call button shows (owner approved the contact redesign 2026-12-18, number
+ *  to follow). Separate from the agents' numbers, which stay behind NEXT_PUBLIC_SHOW_AGENT_PHONE. */
+export function projectCallUrl(): string | null {
+  return telLink(process.env.NEXT_PUBLIC_PROJECT_CALL_NUMBER)
+}
+
 export function telLink(phone: string | null | undefined): string | null {
   const n = waNumber(phone)
   return n ? 'tel:+' + n : null
