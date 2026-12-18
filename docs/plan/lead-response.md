@@ -59,7 +59,10 @@ Read the shadow steps for 3 days (Studio > Act now, each card's timeline) and tu
   "a separate loud sound for hot leads" is the phone's own setting for Chrome's notifications.
 - Studio's own sounds (`studio/lib/app/alertSound.ts`): Web Audio, no files. Hot lead = double chime, buyer reply = message tone,
   escalation = alarm. The unread count is in the tab title, "(3) Studio". Read every 30 s; nothing from 9 pm to 9 am; hot and reply
-  sounds can be muted per device on Act now; escalations cannot.
+  sounds can be muted one by one per device; escalations cannot. Since 18 Dec 2026 (owner: "I see sound, but no way to stop it"):
+  each sound shows a note for 20 s saying what rang, linked to it, with "Sounds off for 1 hour" and "Turn sounds off"; one switch
+  in the sidebar (computer) and at the top of More (phone) turns every sound off on the device, escalations included, for an hour
+  or until turned back on, and shows the last sound (`studio/components/app/SoundControl.tsx`). Badges and phone push still show.
 - WhatsApp from our number to the agent (hot and warm leads) and to the owner (every escalation): free text inside the person's own
   24 hours, else the approved `lead_passed_v2` card with the alert in its "asked for" line, at most once a day per lead per
   person (`lead_clocks.wa_cards`; the Studio push goes every time). TARGET: a dedicated utility template

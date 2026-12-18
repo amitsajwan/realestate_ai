@@ -6,13 +6,14 @@ import { api, isFixtureMode } from '@/lib/app/client'
 import { contentApi } from '@/lib/app/content'
 import { inboxApi, isExpired } from '@/lib/app/inbox'
 import { deskApi, owedCount } from '@/lib/app/leadDesk'
-import { mutedSounds, pickSound, play, POLL_MS, titleWith, unlockOnFirstTap } from '@/lib/app/alertSound'
+import { alertHref, mutedSounds, pickSound, play, POLL_MS, rangFor, rememberRang, soundsOffUntil, titleWith, unlockOnFirstTap, type LastSound } from '@/lib/app/alertSound'
 import { getNotifications } from '@/lib/app/whatsapp'
 import { newsroomApi } from '@/lib/app/newsroom'
 import { t, type StringKey } from '@shared/strings'
 import { ownerOnlyPath } from '@/lib/app/owner'
 import { useRole } from './agents/useIsOwner'
 import { agentBusinessPath, isStaff, type Role } from '@/lib/app/team'
+import { SoundButton, SoundToast } from './SoundControl'
 import { Spinner } from './ui'
 
 interface Tab { href: string; label: StringKey; icon: string }
@@ -122,8 +123,11 @@ export function useNavBadges(enabled: boolean, owner = true): Badges {
 /**
  * Studio's own sounds and the tab title's count (lib/app/alertSound.ts; spec of 6 Dec 2026). Reads the unread alerts every 30 s,
  * also with the tab in the background; the first read only learns what is already there, so opening Studio never rings.
+ * Each sound says what it rang for (18 Dec 2026): the alert is kept for the sound settings and returned for the shell's toast.
  */
-export function useAlertSounds(enabled: boolean): void {
+export function useAlertSounds(enabled: boolean): { rang: LastSound | null; dismiss: () => void } {
+  const [rang, setRang] = useState<LastSound | null>(null)
+  const dismiss = useCallback(() => setRang(null), [])
   useEffect(() => {
     if (!enabled || isFixtureMode()) return
     unlockOnFirstTap()
@@ -136,8 +140,14 @@ export function useAlertSounds(enabled: boolean): void {
         const fresh = seen ? n.items.filter((x) => !seen!.has(x.id)) : []
         seen = new Set(n.items.map((x) => x.id))
         document.title = titleWith(n.unread, document.title || base)
-        const sound = pickSound(fresh.map((x) => x.kind), mutedSounds())
-        if (sound) play(sound)
+        const sound = pickSound(fresh.map((x) => x.kind), mutedSounds(), new Date(), soundsOffUntil())
+        if (!sound) return
+        play(sound)
+        const why = rangFor(fresh, sound)
+        if (!why) return
+        const last: LastSound = { at: new Date().toISOString(), sound, summary: why.summary || 'Open Studio to see it', href: alertHref(why.ref) }
+        rememberRang(last)
+        setRang(last)
       }, () => undefined)
     }
     check()
@@ -148,6 +158,7 @@ export function useAlertSounds(enabled: boolean): void {
       document.title = titleWith(0, document.title)
     }
   }, [enabled])
+  return { rang, dismiss }
 }
 
 function Badge({ n }: { n?: number }) {
@@ -211,6 +222,7 @@ function Sidebar({ items, active, badges }: { items: Tab[]; active: (href: strin
           )
         })}
       </ul>
+      <div className="border-t border-gray-200 px-3 py-2"><SoundButton /></div>
     </nav>
   )
 }
@@ -230,6 +242,7 @@ function MoreSheet({ items, active, badges, onClose }: { items: Tab[]; active: (
           <h2 className="text-lg font-bold text-gray-900">{t('more')}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="min-h-[48px] min-w-[48px] text-2xl text-gray-500">×</button>
         </div>
+        <div className="mb-1 border-b border-gray-100 pb-1"><SoundButton big /></div>
         <ul className="space-y-1">
           {items.map((it) => {
             const on = active(it.href)
@@ -299,7 +312,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales
   const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path))
   const badges = useNavBadges(!hideTabs, owner)
-  useAlertSounds(who !== null)
+  const alerts = useAlertSounds(who !== null)
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])
@@ -340,6 +353,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
           </ul>
         </nav>
       )}
+      <SoundToast last={alerts.rang} onClose={alerts.dismiss} />
       {moreOpen && !hideTabs && <MoreSheet items={more} active={active} badges={badges} onClose={closeMore} />}
     </div>
   )

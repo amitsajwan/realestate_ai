@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Btn, ErrorBox, PageTitle, Spinner, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
 import { inboxApi, type PassAgent } from '@/lib/app/inbox'
-import { mutedSounds, setMuted, type Sound } from '@/lib/app/alertSound'
+import { SoundPanel } from '@/components/app/SoundControl'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { deskApi, leftText, owedCount, leftTone, OUTCOMES, QUICK_REPLIES, withText, type DeskOverview, type DeskOwe, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
 
@@ -273,18 +273,12 @@ export function OwesTable({ owes }: { owes?: DeskOwe[] }) {
   )
 }
 
+/** The sound settings, also here at the end of Act now; the sidebar and the phone's More sheet open the same ones. */
 function SoundSettings() {
-  const [muted, setM] = useState<Sound[]>([])
-  useEffect(() => setM(mutedSounds()), [])
-  const toggle = (s: 'hot' | 'reply') => setM(setMuted(s, !muted.includes(s)))
   return (
     <details className="rounded-2xl bg-white p-4 text-sm">
       <summary className="min-h-[32px] cursor-pointer font-semibold text-gray-900">Sounds on this device</summary>
-      <div className="mt-2 space-y-2">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={!muted.includes('hot')} onChange={() => toggle('hot')} /> New and hot leads</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={!muted.includes('reply')} onChange={() => toggle('reply')} /> Buyer replies</label>
-        <p className="text-gray-600">Escalations (reminders, overdue leads) always sound. No sounds from 9 pm to 9 am.</p>
-      </div>
+      <div className="mt-2"><SoundPanel /></div>
     </details>
   )
 }
