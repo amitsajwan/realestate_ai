@@ -14,7 +14,7 @@ import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeSummary } from
 import { ProjectLine } from '@/components/app/ProjectLine'
 import { ABOVE_TAB_BAR, Btn, ErrorBox, LinkBtn, STAGES, Spinner, TempChip, inputCls } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
-import { displayPhone, timeAgo, waDigits } from '@/lib/app/format'
+import { displayPhone, normalizePhone, timeAgo, waDigits } from '@/lib/app/format'
 import { aboutLine } from '@/lib/app/live'
 import { cameFromLine, CONTACT_TONE, contactLine, eventLabel, pagesReadLine, sourceLabel } from '@/lib/app/leads'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
@@ -314,7 +314,7 @@ export function LeadDetailView({ id }: { id: string }) {
       ) : (
         <Btn variant="secondary" onClick={() => setShowDraft(true)}>{t('draftFollowUp')}</Btn>
       )}
-      {waDigits(lead.phone) && (
+      {normalizePhone(lead.phone) && (
         <div className="space-y-1">
           <Btn variant="whatsapp" disabled={busy} onClick={messageFromBrand}>{busy ? t('sending') : t('whatsappFromBrand')}</Btn>
           <p className="text-xs text-gray-500">{t('whatsappFromBrandHint')}</p>
@@ -330,7 +330,7 @@ export function LeadDetailView({ id }: { id: string }) {
       />
       <BuyerBrief leadId={lead.id} phone={lead.phone} />
 
-      <LeadConversations threads={threads} />
+      <LeadConversations threads={threads} whatsapp={!!normalizePhone(lead.phone)} />
 
       {lead.handover && (
         <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">

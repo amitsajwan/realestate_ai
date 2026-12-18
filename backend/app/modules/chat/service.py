@@ -351,6 +351,8 @@ class ChatService:
             s["messages"] = (s.get("messages") or []) + [{"role": "bot", "text": waiting, "ts": now}]
         if visit.get("path"):
             s["page_path"] = visit["path"]  # the page of the latest message
+        if visit.get("anon_id"):
+            s["anon_id"] = visit["anon_id"]  # the browser's site id: the lead page finds this chat by it (inbox _lead_tids)
         s["hits"] = [h for h in s.get("hits", []) if h > now - timedelta(hours=1)]
         if len(s["hits"]) >= MAX_PER_HOUR:
             return {"reply": "You have sent a lot of messages in a short time. Please try again a little later.", "quick_replies": [], "lead_created": False,

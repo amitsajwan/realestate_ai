@@ -6,8 +6,10 @@ import { chatContextFromPath, type ChatContext } from '@/lib/site/chatContext'
 import { cardFacts, parseChatReply, WHATSAPP_QUICK, type ChatCard, type ChatLink } from '@/lib/site/chatApi'
 import { addSeconds, askNow, isMuted, mute, nudgeAllowed, parseNudge, TICK_SECONDS, type Nudge } from '@/lib/site/chatNudge'
 import { BRAND_NAME } from '@/lib/brand'
+import { latestAt, parseTeam, TEAM_EVERY_SECONDS, TEAM_SEEN_KEY, teamQuery } from '@/lib/site/chatTeam'
 
-interface Msg { role: 'bot' | 'you'; text: string; cards?: ChatCard[] }
+/** team: a person on our team wrote it from Studio (lib/site/chatTeam.ts). */
+interface Msg { role: 'bot' | 'you' | 'team'; text: string; cards?: ChatCard[] }
 const SID_KEY = 'pp_chat_sid'
 /** Any time, in the chat's header: tapping one sends the word, and the server carries on in that language. */
 const LANGUAGES = ['हिंदी', 'मराठी', 'English']
@@ -83,6 +85,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
   const [waUrl, setWaUrl] = useState<string | null>(null)
   const [link, setLink] = useState<ChatLink | null>(null)
   const [nudge, setNudge] = useState<Nudge | null>(null)
+  const [teamNote, setTeamNote] = useState<string | null>(null)  // the newest team message, shown by the closed bubble
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
@@ -137,6 +140,28 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
     }
   }
 
+  // our team's replies from Studio: asked for on load, every half minute while the page is in view, and when it comes back into view
+  useEffect(() => {
+    let stopped = false
+    function ask() {
+      if (document.visibilityState !== 'visible') return
+      let q: string | null = null
+      try { q = teamQuery(window.localStorage, SID_KEY, LOG_KEY, agentSlug) } catch { return }
+      if (!q) return
+      void fetch(`${API_BASE_URL}/api/v1/chat/team?${q}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        const got = parseTeam(d)
+        if (stopped || !got.length) return
+        try { window.localStorage.setItem(TEAM_SEEN_KEY, latestAt(got, window.localStorage.getItem(TEAM_SEEN_KEY)) ?? '') } catch { /* ignore */ }
+        setMsgs((x) => [...x, ...got.map((m) => ({ role: 'team' as const, text: m.text }))])
+        setTeamNote(got[got.length - 1].text)
+      }).catch(() => { /* the chat works without it */ })
+    }
+    ask()
+    const timer = window.setInterval(ask, TEAM_EVERY_SECONDS * 1000)
+    document.addEventListener('visibilitychange', ask)
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', ask) }
+  }, [agentSlug])
+
   // a page's "Chat with us" button (OpenChatButton) opens the bubble with its question already asked
   useEffect(() => {
     function onAsk(e: Event) {
@@ -187,6 +212,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
   function toggle() {
     const next = !open
     setOpen(next)
+    setTeamNote(null)
     if (next && msgs.length === 0) void send('hi')
   }
 
@@ -210,7 +236,8 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
           <div className="flex-1 space-y-2 overflow-y-auto bg-slate-50 p-3" role="log" aria-live="polite">
             {msgs.map((m, i) => (
               <div key={i} ref={i === anchorAt ? anchor : undefined} className={m.role === 'you' ? 'flex justify-end' : 'flex scroll-mt-2 flex-col items-start gap-2'}>
-                <p className={'max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[15px] leading-snug ' + (m.role === 'you' ? 'bg-[#102340] text-white' : 'bg-white text-slate-900 shadow-sm')}>{m.text}</p>
+                {m.role === 'team' && <p className="text-xs font-semibold text-slate-600">{BRAND_NAME} team</p>}
+                <p className={'max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[15px] leading-snug ' + (m.role === 'you' ? 'bg-[#102340] text-white' : m.role === 'team' ? 'border border-[#f0b440] bg-white text-slate-900 shadow-sm' : 'bg-white text-slate-900 shadow-sm')}>{m.text}</p>
                 {m.cards && m.cards.length > 0 && (
                   <ul aria-label="Matching homes" className="w-full max-w-[92%] space-y-2">
                     {m.cards.map((c) => <ChatHomeCard key={c.id} card={c} />)}
@@ -244,7 +271,14 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
           </form>
         </section>
       )}
-      {!open && nudge && (
+      {!open && teamNote && (
+        <aside aria-label={`Message from the ${BRAND_NAME} team`} data-testid="chat-team-note"
+          className="relative mb-2 ml-auto w-[min(84vw,300px)] rounded-2xl border border-[#f0b440] bg-white p-3 shadow-xl">
+          <p className="text-xs font-semibold text-slate-600">{BRAND_NAME} team replied</p>
+          <button type="button" onClick={toggle} className="block text-left text-[14px] leading-snug text-slate-900">{teamNote}</button>
+        </aside>
+      )}
+      {!open && nudge && !teamNote && (
         <aside aria-label={`Message from ${BRAND_NAME}`} data-testid="chat-nudge"
           className="relative mb-2 ml-auto w-[min(84vw,300px)] rounded-2xl border border-slate-200 bg-white p-3 pr-9 shadow-xl">
           <button type="button" onClick={dismissNudge} aria-label="Dismiss message"

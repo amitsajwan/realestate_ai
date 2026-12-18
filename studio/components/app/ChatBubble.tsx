@@ -15,7 +15,7 @@ export function Bubble({ m }: { m: InboxMessage }) {
   return (
     <li className={'flex ' + (them ? 'justify-start' : 'justify-end')}>
       <div className={'max-w-[85%] space-y-1 rounded-2xl px-3 py-2 ' + tone}>
-        <p className="text-xs font-semibold opacity-70">{them ? 'They wrote' : m.from === 'you' ? 'You' : 'Bot'}{m.at ? ` · ${timeAgo(m.at)}` : ''}</p>
+        <p className="text-xs font-semibold opacity-70">{them ? 'They wrote' : m.from === 'you' ? (m.by_name || 'You') : 'Bot'}{m.at ? ` · ${timeAgo(m.at)}` : ''}</p>
         {m.kind && KIND[m.kind] ? (
           <p className="text-sm">
             <span className="font-semibold">{KIND[m.kind]}</span>

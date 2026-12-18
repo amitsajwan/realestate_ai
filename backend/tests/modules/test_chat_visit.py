@@ -233,3 +233,9 @@ def test_every_visit_sentence_is_written_in_all_five_languages():
         assert set(phrases.P[key]) == set(phrases.LANGS), key
     assert set(phrases.QUICK["compare"]) == set(phrases.LANGS)
     assert set(phrases.QUICK_FOR["sheet_for"]) == set(phrases.LANGS)
+
+
+async def test_a_chat_keeps_the_browsers_site_id_so_its_lead_page_can_find_it():
+    s, db = await service()
+    await talk(s, ["hi", "2 BHK in Kharadi"])
+    assert (await session(s))["anon_id"] == ANON

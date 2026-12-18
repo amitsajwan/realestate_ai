@@ -1,8 +1,10 @@
-"""POST /chat/message (public): one visitor message in, one reply out. The rate limit is per browser session; leads go through the tracking module."""
+"""POST /chat/message (public): one visitor message in, one reply out. The rate limit is per browser session; leads go through the tracking module.
+GET /chat/team (public): the team's messages in this browser's chat that the widget has not shown yet (team.py)."""
 import os
+from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.auth_backend import current_active_user
@@ -12,7 +14,8 @@ from app.models.user import User
 from app.platform.llm import default_llm
 from app.modules.tracking.service import TrackingService
 
-from .service import ChatError, ChatService
+from . import team
+from .service import SESSION_RX, ChatError, ChatService
 
 router = APIRouter()
 
@@ -123,6 +126,26 @@ async def chat_nudge(body: NudgeIn, svc: ChatService = Depends(get_service)):
     except ChatError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
     return {"text": n["text"], "quick_replies": n["quick"], "link": n["link"]} if n else None
+
+
+class TeamMessage(BaseModel):
+    text: str
+    at: datetime
+
+
+class TeamOut(BaseModel):
+    messages: List[TeamMessage] = []
+
+
+@router.get("/team", response_model=TeamOut)
+async def chat_team(session_id: str, agent_slug: str = Query(..., min_length=2, max_length=60), after: Optional[datetime] = None):
+    """The widget asks this while the page is in view: messages a person on our side wrote into this chat after `after`. The session
+    id is the browser's own, so only that browser sees them. An unknown session simply has none."""
+    if not SESSION_RX.match(session_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid session")
+    if after is not None and after.tzinfo is not None:
+        after = after.astimezone(timezone.utc).replace(tzinfo=None)   # stored times are naive UTC
+    return {"messages": await team.team_messages(get_database(), session_id, agent_slug, after, datetime.utcnow())}
 
 
 @router.get("/conversations")
