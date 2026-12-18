@@ -48,6 +48,9 @@ class Store:
     async def count(self, code: str, type_: str) -> int:
         return await self.events.count_documents({"code": code, "type": type_})
 
+    async def links_for_refs(self, refs: list) -> list:
+        return await self.links.find({"ref": {"$in": list(refs)}}).to_list(None)
+
     # --- abuse log: one row per accepted public attempt, counted inside a rolling window ---
     async def attempts(self, kind: str, key: str, since: datetime) -> int:
         return await self.log.count_documents({"kind": kind, "key": key, "ts": {"$gt": since}})

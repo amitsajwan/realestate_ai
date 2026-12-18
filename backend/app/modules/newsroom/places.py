@@ -97,12 +97,15 @@ def hashtag(key: str) -> str:
 ZONES: Tuple[str, ...] = tuple(dict.fromkeys(p.zone for p in pune_places.PLACES))
 
 
-def by_zone(docs: List[dict], public_states: Tuple[str, ...] = ("approved", "scheduled", "published")) -> Dict[str, object]:
+def by_zone(docs: List[dict], public_states: Tuple[str, ...] = ("approved", "scheduled", "published"),
+            clicks: Optional[Dict[str, int]] = None) -> Dict[str, object]:
     """The stories the filter kept, counted by the zones their places are in (a story in two places of one zone counts once there),
     and how many of them went public; stories about Pune as a whole under `no_place`. Every zone is listed, so one at zero shows
-    (docs/plan/newsroom-pune-wide.md, step 8: no zone should sit at zero for two weeks running)."""
-    zones = {z: {"kept": 0, "public": 0} for z in ZONES}
-    none = {"kept": 0, "public": 0}
+    (docs/plan/newsroom-pune-wide.md, step 8: no zone should sit at zero for two weeks running). With `clicks` ({story id:
+    clicks on its links}), each row also adds up its stories' clicks."""
+    blank = {"kept": 0, "public": 0, **({"clicks": 0} if clicks is not None else {})}
+    zones = {z: dict(blank) for z in ZONES}
+    none = dict(blank)
     for d in docs:
         shown = 1 if d.get("status") in public_states else 0
         hit = {pune_places.BY_KEY[k].zone for k in keys(d)}
@@ -110,4 +113,24 @@ def by_zone(docs: List[dict], public_states: Tuple[str, ...] = ("approved", "sch
             row = zones[z] if z else none
             row["kept"] += 1
             row["public"] += shown
+            if clicks is not None:
+                row["clicks"] += clicks.get(str(d.get("_id")), 0)
     return {"zones": zones, "no_place": none}
+
+
+def zone_of(doc: dict) -> Optional[str]:
+    """The zone of the story's first (most specific) place; None for a story about Pune as a whole."""
+    ks = keys(doc)
+    return pune_places.BY_KEY[ks[0]].zone if ks else None
+
+
+def fair_order(queue: List[dict], recent: List[dict]) -> List[dict]:
+    """The stories waiting to be posted, the zone posted least in `recent` first (docs/plan/newsroom-pune-wide.md step 7): a busy
+    week in east Pune does not push out Hinjawadi's one story. Stories about Pune as a whole count as one zone of their own. Ties
+    keep the queue's order, and nothing waits for a zone that has no story: it is an order, not a quota."""
+    posted: Dict[Optional[str], int] = {}
+    for d in recent:
+        z = zone_of(d)
+        posted[z] = posted.get(z, 0) + 1
+    ranked = sorted(enumerate(queue), key=lambda t: (posted.get(zone_of(t[1]), 0), t[0]))
+    return [d for _, d in ranked]

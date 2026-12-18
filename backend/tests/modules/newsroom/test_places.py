@@ -71,3 +71,16 @@ def test_the_week_by_zone_counts_kept_and_public_stories_and_names_every_zone_ev
     assert week["zones"]["North Pune and Chakan"] == {"kept": 1, "public": 1}
     assert week["zones"]["South Pune"] == {"kept": 0, "public": 0}
     assert week["no_place"] == {"kept": 1, "public": 0}
+
+
+def test_the_week_by_zone_adds_each_story_s_link_clicks_to_its_zone_when_given():
+    docs = [
+        {"_id": "a", "status": "published", "relevance": {"areas": ["kharadi"]}},
+        {"_id": "b", "status": "published", "relevance": {"areas": ["wagholi"]}},
+        {"_id": "c", "status": "published", "relevance": {"areas": ["baner"]}},
+        {"_id": "d", "status": "published", "draft": {"title": "Pune ring road funds approved"}},
+    ]
+    week = places.by_zone(docs, clicks={"a": 4, "b": 1, "d": 2})
+    assert week["zones"]["East Pune"] == {"kept": 2, "public": 2, "clicks": 5}
+    assert week["zones"]["West Pune"] == {"kept": 1, "public": 1, "clicks": 0}
+    assert week["zones"]["South Pune"]["clicks"] == 0 and week["no_place"]["clicks"] == 2

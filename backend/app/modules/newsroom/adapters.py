@@ -123,7 +123,7 @@ async def register_hub(db, doc: dict, permalink: str = "") -> None:
         if db is None or not agent or (doc.get("draft") or {}).get("format") == "digest":
             return
         from app.modules.interest.service import interest_url, upsert_hub_item
-        ref = f"news-{doc['_id']}"
+        ref = pr.hub_ref(doc["_id"])
         title = pr.headline(doc)[:140]
         url = await interest_url(db, kind="post", ref=ref, agent_id=agent, channel="instagram", title=title, subtitle="NEWS")
         base = os.environ.get("PUBLIC_MEDIA_BASE_URL", "").rstrip("/")

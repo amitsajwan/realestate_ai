@@ -11,7 +11,7 @@ from typing import Callable, Dict, Optional
 
 from app.platform.meta_graph.publisher import sanitize
 
-from . import codec, desk, our_check, policy, register
+from . import codec, desk, our_check, places, policy, register
 from .config import NewsroomConfig, load
 from .store import Store
 from .types import Publisher
@@ -19,6 +19,7 @@ from .types import Publisher
 log = logging.getLogger(__name__)
 
 BATCH = 20
+FAIR_DAYS = 7  # the week the next post's zone is weighed against (docs/plan/newsroom-pune-wide.md step 7)
 RESEARCH_WINDOW = timedelta(days=policy.MAX_AGE_DAYS)  # other reports of a story are looked for among items collected this recently
 MIN_AHEAD = timedelta(minutes=10)  # Facebook's window for scheduled posts: 10 minutes to 30 days ahead
 MAX_AHEAD = timedelta(days=30)
@@ -321,7 +322,9 @@ async def _publish_item(store: Store, publisher, doc: dict, now: datetime, when,
 async def _publish(store: Store, publisher: Publisher, now: datetime, cfg: NewsroomConfig, counts: dict, stages: Optional[dict] = None) -> None:
     used = await store.published_since(now - timedelta(hours=24))
     multi = hasattr(publisher, "publish_item")
-    for doc in await store.next_batch("approved", BATCH):
+    # the zone posted least in the last week goes first (places.fair_order); ties keep the order the stories were collected in
+    batch = places.fair_order(await store.next_batch("approved", BATCH), await store.posted_docs_since(now - timedelta(days=FAIR_DAYS)))
+    for doc in batch:
         waited = _waited(doc, now)
         if waited is not None and waited > STALE_AFTER and doc.get("research"):
             # researched days ago: a newer report may have changed the story, so it is researched and written again first
