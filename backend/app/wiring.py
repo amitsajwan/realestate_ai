@@ -225,6 +225,16 @@ def wire() -> None:
     from app.modules.areastats.demand import searches_by_page
     from app.modules.tracking import live as tracking_live
     tracking_live.configure(search_words=searches_by_page)
+    # every AI gateway attempt leaves a row in llm_calls (ARCHITECTURE §8); the database is looked up at each call, since the
+    # API wires its routes before the database is open
+    from app.platform import llm_calls
+    llm_calls.install(_database)
+
+
+def _database():
+    """The open database, or None before startup has opened it (the AI call log then drops the row)."""
+    from app.core.database import database
+    return database
 
 
 async def _relink_merged_lead(db, old_id: str, new_id: str) -> None:

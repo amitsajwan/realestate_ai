@@ -48,3 +48,11 @@ def test_comment_replies_get_the_calendars_audience_rule():
 
     assert engage_service._audience_of["fn"] is audience
     assert engage_service._audience({"slug": "promo-agents-1"}) == "agents"
+
+
+def test_every_ai_gateway_call_is_logged_once_wired():
+    from app.platform import llm, llm_calls
+
+    current = llm.observe(None)
+    llm.observe(current)
+    assert isinstance(current, llm_calls.Recorder)
