@@ -197,6 +197,15 @@ describe('owner-only screens', () => {
     expect(screen.queryByTestId('owner-only')).toBeNull()
     expect(screen.queryByText('owner screen')).toBeNull()
   })
+
+  it("shows only the places every role shares until it knows who is signed in, never an agent's More", () => {
+    mockUnknown = true
+    mockPath = '/studio'
+    render(<AppShell><p>x</p></AppShell>)
+    expect(nav().getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads'])
+    expect(screen.queryByRole('link', { name: /Area photos/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Listings/ })).toBeNull()
+  })
 })
 
 describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {

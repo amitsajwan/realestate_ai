@@ -31,8 +31,12 @@ CREDIT_URL = "https://db-ip.com"
 
 # Networks of cloud and hosting companies: a page opened from one is a robot (crawler, preview, uptime check, headless test), not
 # a person. Not here on purpose: Cloudflare, Akamai and Fastly, which also carry people (iCloud Private Relay, WARP).
+# Facebook's own network is Meta's link checkers and previews, not a person (owner review, 18 Dec 2026: Studio's "Right now"
+# counted Linux desktops in Ashburn, Fort Worth and Eagle Mountain on the Facebook network as people); someone browsing in the
+# Facebook or Instagram app comes from their own phone network, so they stay visitors.
 DATA_CENTRES = ("amazon", "google", "microsoft", "digitalocean", "ovh", "hetzner", "linode", "vultr", "oracle", "alibaba",
-                "tencent", "contabo", "leaseweb", "scaleway", "choopa", "m247", "datacamp", "hostinger", "ionos")
+                "tencent", "contabo", "leaseweb", "scaleway", "choopa", "m247", "datacamp", "hostinger", "ionos",
+                "facebook", "meta platforms")
 # Indian networks by the names people know them by (DB-IP gives the registered company name)
 NETWORKS = (("jio", "Jio"), ("airtel", "Airtel"), ("bharti", "Airtel"), ("vodafone", "Vi"), ("idea cellular", "Vi"),
             ("bsnl", "BSNL"), ("bharat sanchar", "BSNL"), ("atria convergence", "ACT Fibernet"), ("hathway", "Hathway"),

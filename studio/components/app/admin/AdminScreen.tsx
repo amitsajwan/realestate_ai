@@ -122,6 +122,29 @@ export function agentsLine(o: AdminOverview): string {
     .filter(Boolean).join(' · ')
 }
 
+const RANK: Record<HealthRow['status'], number> = { bad: 0, warn: 1, ok: 2 }
+
+/** Problems first, red before amber, and the checks that are fine folded into one line (owner review, 18 Dec 2026: the list mixed
+ *  OK lines with problems, so "Fix now" could sit seventh). */
+function HealthList({ rows }: { rows: HealthRow[] }) {
+  const sorted = [...rows].sort((a, b) => RANK[a.status] - RANK[b.status])
+  const problems = sorted.filter((h) => h.status !== 'ok')
+  const fine = sorted.filter((h) => h.status === 'ok')
+  return (
+    <div className="space-y-2">
+      {problems.length > 0 && <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{problems.map((h) => <HealthItem key={h.key} row={h} />)}</ul>}
+      {fine.length > 0 && (
+        <details className="rounded-2xl bg-white p-3 text-sm" open={problems.length === 0}>
+          <summary className="cursor-pointer font-semibold text-gray-800" data-testid="health-ok">
+            {problems.length ? `${fine.length} more ${fine.length === 1 ? 'check is' : 'checks are'} OK` : 'Everything is OK'}: {fine.map((h) => h.label).join(', ')}
+          </summary>
+          <ul className="mt-2 space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{fine.map((h) => <HealthItem key={h.key} row={h} />)}</ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
 /** Studio > Admin (owner only): the day's numbers, the agents and the site in a line each, and the system's health and switches. */
 export function AdminScreen() {
   const { data, error, loading, reload, setData } = useAsync(() => adminApi.overview(), [])
@@ -178,7 +201,7 @@ export function AdminScreen() {
       </Section>
 
       <Section title="Health" id="health">
-        <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{o.health.map((h) => <HealthItem key={h.key} row={h} />)}</ul>
+        <HealthList rows={o.health} />
         <WhatsAppBalance onSaved={reload} />
       </Section>
 
