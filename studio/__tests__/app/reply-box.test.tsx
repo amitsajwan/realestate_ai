@@ -9,7 +9,7 @@ const reply = jest.fn()
 const suggest = jest.fn()
 jest.mock('@/lib/app/inbox', () => ({
   ...jest.requireActual('@/lib/app/inbox'),
-  inboxApi: { reply: (id: string, text: string) => reply(id, text), suggest: (id: string) => suggest(id) },
+  inboxApi: { reply: (id: string, text: string) => reply(id, text), suggest: (id: string, steer?: unknown) => (steer === undefined ? suggest(id) : suggest(id, steer)) },
 }))
 
 const NOW = new Date('2026-12-18T09:00:00Z')
@@ -47,13 +47,35 @@ describe('Replying from Studio', () => {
     const list = await screen.findByRole('list', { name: 'Suggested replies' })
     fireEvent.click(within(list).getByRole('button', { name: /Could you send all 10 digits/ }))
     expect(reply).not.toHaveBeenCalled()
-    const box = screen.getByRole('textbox')
+    const box = screen.getByRole('textbox', { name: 'Reply in the website chat' })
     expect(box).toHaveValue('Could you send all 10 digits of your mobile number?')
     fireEvent.change(box, { target: { value: 'Hi, could you send all 10 digits of your mobile number?' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(onSent).toHaveBeenCalled())
     expect(reply).toHaveBeenCalledWith('web-1', 'Hi, could you send all 10 digits of your mobile number?')
     expect(box).toHaveValue('')
+  })
+
+  it('a one-tap change and a rough note send the box to the AI, and the result only fills the box', async () => {
+    suggest.mockResolvedValue({ replies: [{ text: 'Hi Ravi, the visit is on Saturday at 11. Will your parents join?', why: 'From your note' }], about: null, language: 'en' })
+    render(<ReplyBox thread={web()} onSent={() => undefined} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reply in the website chat' }), { target: { value: 'Hi Ravi.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'More formal' }))
+    await screen.findByRole('list', { name: 'Suggested replies' })
+    expect(suggest).toHaveBeenLastCalledWith('web-1', { draft: 'Hi Ravi.', steer: 'formal' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tell the AI what to say' }), { target: { value: 'visit sat 11, ask if parents come' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Write it' }))
+    await waitFor(() => expect(suggest).toHaveBeenLastCalledWith('web-1', { draft: 'Hi Ravi.', note: 'visit sat 11, ask if parents come' }))
+    fireEvent.click(await screen.findByRole('button', { name: /the visit is on Saturday at 11/ }))
+    expect(screen.getByRole('textbox', { name: 'Reply in the website chat' })).toHaveValue('Hi Ravi, the visit is on Saturday at 11. Will your parents join?')
+    expect(reply).not.toHaveBeenCalled()
+  })
+
+  it('says so when the AI had no version that passed the checks', async () => {
+    suggest.mockResolvedValue({ replies: [], about: null, language: 'en' })
+    render(<ReplyBox thread={web()} onSent={() => undefined} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add the price' }))
+    expect(await screen.findByText(/no version that passed the fact checks/)).toBeInTheDocument()
   })
 
   it('a WhatsApp chat says the reply goes on WhatsApp', () => {

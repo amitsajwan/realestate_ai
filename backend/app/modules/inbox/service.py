@@ -260,12 +260,21 @@ class InboxService:
         data = d.get("data") or {}
         return {"id": _enc(kind, str(d["_id"])), "channel": channel, "name": (name or "").strip() or None, "phone": phone, "role": role,
                 "last_text": (last.get("text") or "")[:160], "last_from": who if msgs else None,
-                "last_at": _iso(last.get("ts") or d.get("updated_at")), "needs_you": bool(msgs) and who == "them" and not opted_out and passed != "out",
+                "last_at": _iso(last.get("ts") or d.get("updated_at")),
+                "needs_you": bool(msgs) and (who == "them" or self._handed_off(kind, d, msgs)) and not opted_out and passed != "out",
                 "passed": passed, "passed_at": _iso(d.get("passed_at")) if passed else None,
                 "lead_id": d.get("lead_id"), "lead_saved": bool(d.get("lead_id") or d.get("lead_created")),
                 "window_open": window, "opted_out": opted_out, "can_reply": (kind == "wa" and window and not opted_out) or (kind == "web" and bool(msgs)),
                 "summary": self._summary(data), "messages": len(msgs), "follow_up_sent_at": _iso(d.get("template_sent_at")),
                 "_page": paths.project_slug(str(d.get("page_path") or data.get("page_path") or "").split("?")[0]) if kind == "web" else None}
+
+    @staticmethod
+    def _handed_off(kind: str, d: dict, msgs: List[dict]) -> bool:
+        """A website chat the bot passed to a person (it could not answer, or they asked for one: needs_human) waits for us even though
+        the bot's "our team will get back to you" is its last line, until a person on our team writes in it."""
+        if kind != "web" or not d.get("needs_human"):
+            return False
+        return not any(chat_team.is_team(m) for m in msgs)
 
     @staticmethod
     def _summary(data: dict) -> str:
@@ -586,8 +595,9 @@ class InboxService:
         return list(dict.fromkeys(tids))
 
     # ---- suggested replies ------------------------------------------------------------------------------------------
-    async def suggest(self, agent_id: str, tid: str) -> dict:
-        """Two or three replies for the person to pick, change and send (suggest.py). Sends nothing."""
+    async def suggest(self, agent_id: str, tid: str, draft: str = "", steer: Optional[str] = None, note: str = "") -> dict:
+        """Two or three replies for the person to pick, change and send (suggest.py), or, with `steer` or `note`, the reply in the box
+        reworked their way. Sends nothing."""
         doc = await self.thread(agent_id, tid)
         kind, conv = await self._own(agent_id, tid)
         lead = await self.c("contacts").find_one({"_id": doc["lead_id"]}) if doc.get("lead_id") else None
@@ -605,6 +615,8 @@ class InboxService:
         if name and name.lower() in ("website visitor", "buyer"):
             name = None
         has_phone = bool(_wa_digits((lead or {}).get("phone")) or _wa_digits((conv.get("data") or {}).get("phone")) or kind == "wa")
+        if steer or (note or "").strip():
+            return await suggestions.rework(doc["thread"], g, self.llm, name, draft, steer, note)
         return await suggestions.suggest(doc["thread"], g, self.llm, doc["channel"], name, has_phone)
 
     # ---- the owner passes a buyer to an agent -----------------------------------------------------------------------

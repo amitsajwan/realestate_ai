@@ -75,3 +75,21 @@ def presence(s: dict, now: datetime) -> dict:
     team = s.get("team_at")
     return {"here": bool(seen) and now - seen < HERE_FOR, "seen_at": seen,
             "since_reply": bool(seen and team and seen >= team)}
+
+
+#: After a person on our team writes in a website chat, the bot stays quiet there this long, as on WhatsApp (inbox HUMAN_HOLD).
+HOLD = timedelta(hours=12)
+HELD_REPLY = "Thank you. Our team has your message and will reply here."
+
+
+def holding(s: dict, now: datetime) -> bool:
+    """A person on our team wrote in this chat in the last HOLD: the visitor's messages wait for them, the bot does not answer."""
+    at = s.get("team_at")
+    return bool(at and at > now - HOLD)
+
+
+def held_reply(s: dict) -> str:
+    """What the visitor is told while a person handles the chat: once after each team message, then nothing, so it is not repeated."""
+    said = s.get("held_said_at")
+    return "" if said and said >= s.get("team_at") else HELD_REPLY
+

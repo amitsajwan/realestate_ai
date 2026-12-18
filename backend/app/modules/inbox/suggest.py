@@ -11,6 +11,11 @@ Where they come from, in this order:
      never repeated (owner, 2026-12-18: "why we got wrong price").
   3. Fixed lines that fit the chat (ask for a good time to call, offer a visit, ask for a number on a website chat with none), so the
      box is never empty when the model is down or every draft failed a check.
+
+The person can also steer a draft (owner, 2026-12-18: "studio user want to update it, or say some short cut, ai can help drafting"):
+a one-tap change to what is in the box (STEERS: shorter, more formal, add the price, offer a site visit, ask a call time), or a rough
+note in their own words that the model turns into a full reply. Those drafts pass the same checks; the note's and the box's words count
+as ours for names and times, but a price still has to be on the project page. A price the person knows from elsewhere they type in.
 """
 import logging
 import re
@@ -35,10 +40,40 @@ SYSTEM = (
     "next, in {lang}. Each is 1 or 2 short, plain, friendly sentences, written as the person ('I' or 'we'). "
     "Use ONLY the FACTS for anything about a project or home: never invent prices, sizes, dates, distances, offers, discounts or "
     "approvals. If the buyer asked something the FACTS do not answer, say you will check and let them know, or offer a call. "
+    "The bot has usually spoken first and passed the chat to the person: carry on from where OUR BOT stopped, answer what the buyer "
+    "still waits for, and do not repeat what OUR BOT already said or asked. "
     "Make the replies different: one answers, one moves towards a call or a site visit, one asks what they still need. "
     "No phone numbers, links, promises, predictions, or words like best, perfect, guaranteed, dream, lowest. "
     'Reply with ONE JSON object: {"replies": ["...", "..."]}.'
 )
+
+
+#: One-tap changes to the reply in the box, and what the model is told for each.
+STEERS = {
+    "shorter": "Make it shorter: one short sentence if possible, keeping what matters.",
+    "formal": "Make it more formal and polite, as to an elder or a senior professional.",
+    "price": "Add the price from the FACTS (say it is from the builder's list and today's price can differ). If the FACTS have no price, "
+             "say we will share the latest price on a call.",
+    "visit": "Offer a site visit and ask which day and time suits them.",
+    "call_time": "Ask what time suits them for a short call.",
+}
+MAX_NOTE = 300
+
+REWORK = (
+    f"You help a person on the {brand.TEAM} write their next message to a home buyer in a chat, in {{lang}}. Write 2 versions of the "
+    "message. Start from the DRAFT if there is one and follow the INSTRUCTION. Each is 1 to 3 short, plain, friendly sentences, written "
+    "as the person ('I' or 'we'). Use ONLY the FACTS for anything about a project or home: never invent prices, sizes, dates, distances, "
+    "offers, discounts or approvals; if the instruction asks for something the FACTS do not have, leave it out. Days, times and names the "
+    "person wrote in the DRAFT or INSTRUCTION may be used. Carry on from the chat: do not repeat what OUR BOT already said. No phone numbers, links, promises, predictions, or words like best, perfect, "
+    "guaranteed, dream, lowest. "
+    'Reply with ONE JSON object: {"replies": ["...", "..."]}.'
+)
+
+
+def _shorter(draft: str) -> Optional[str]:
+    """Without the model: the draft's first sentence, when it has more than one."""
+    parts = re.split(r"(?<=[.?!])\s+", (draft or "").strip())
+    return parts[0] if len(parts) > 1 and parts[0] else None
 
 
 def _nums(text: str) -> set:
@@ -82,6 +117,47 @@ def _facts_block(g: Optional[Grounding]) -> str:
     if not g:
         return "FACTS: none (no project page is linked to this chat)"
     return f"SUBJECT: {g.subject}\nFACTS:\n" + "\n".join(f"- {f}" for f in g.facts + g.area_facts)
+
+
+async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[str], draft: str, steer: Optional[str], note: str) -> dict:
+    """The person's steer: the reply in the box changed one way (`steer`, a STEERS key), or written from their rough `note`."""
+    first = _first(name)
+    draft, note = " ".join((draft or "").split())[:1000], " ".join((note or "").split())[:MAX_NOTE]
+    facts = g.corpus() if g else ""
+    said = " ".join(m.get("text") or "" for m in msgs[-HISTORY:] if m.get("from") in ("them", "you")) + f" {first or ''} {draft} {note}"
+    last = next((m for m in reversed(msgs) if m.get("from") == "them" and (m.get("text") or "").strip()), None)
+    lang = detect_language(note or draft or (last["text"] if last else "")) if (note or draft or last) else "en"
+    out: List[dict] = []
+    why = {"shorter": "Shorter", "formal": "More formal", "price": "With the price", "visit": "Offers a visit", "call_time": "Asks a call time"}
+    label = (why.get(steer or "") or "From your note") + (", checked against the project's facts" if g else "")
+
+    def add(text: str) -> None:
+        t = " ".join((text or "").split())
+        if t and fits(t, facts, said) and len(out) < MAX_OPTIONS and all(t.lower() != o["text"].lower() for o in out):
+            out.append({"text": t, "why": label})
+
+    if llm is not None and hasattr(llm, "json") and (steer in STEERS or note):
+        ask = STEERS.get(steer or "", "") if steer else ""
+        if note:
+            ask = (ask + " " if ask else "") + f"Write the message from the person's note: \"{note}\""
+        try:
+            raw = await llm.json(REWORK.replace("{lang}", LANG_NAME.get(lang, "English")),
+                                 f"{_facts_block(g)}\n\nBUYER'S NAME: {first or 'not known'}\n\nCHAT (oldest first):\n{_transcript(msgs)}"
+                                 f"\n\nDRAFT: {draft or '(empty)'}\n\nINSTRUCTION: {ask}")
+        except Exception:
+            raw = None
+        drafts = raw.get("replies") if isinstance(raw, dict) else None
+        for d in drafts if isinstance(drafts, list) else []:
+            if isinstance(d, str):
+                add(d.strip())
+    if not out:   # the model is down, or every draft failed a check: the plain changes need no model
+        if steer == "shorter" and draft:
+            add(_shorter(draft) or "")
+        elif steer in ("visit", "call_time"):
+            line = (f"Would you like to visit the project{' ' + g.subject if g else ''}? Tell me a day and time that suits you."
+                    if steer == "visit" else "What time suits you for a short call?")
+            add(f"{draft} {line}".strip() if draft else line)
+    return {"replies": out, "about": g.subject if g else None, "language": lang}
 
 
 async def suggest(msgs: List[dict], g: Optional[Grounding], llm, channel: str, name: Optional[str], has_phone: bool) -> dict:

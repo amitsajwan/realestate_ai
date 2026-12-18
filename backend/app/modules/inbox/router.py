@@ -3,7 +3,8 @@
   GET  /conversations/{id}            one conversation in full
   POST /conversations/{id}/reply      a person's reply: WhatsApp inside the 24-hour window (the bot then stays quiet in that chat for
                                        12 h), or a website chat (the visitor's page shows it, chat/team.py); keeps who sent it
-  POST /conversations/{id}/suggest    two or three replies for the person to pick and change (suggest.py); sends nothing
+  POST /conversations/{id}/suggest    two or three replies for the person to pick and change, or the box's reply reworked by a
+                                       one-tap change or their rough note (suggest.py); sends nothing
   GET  /conversations/lead/{lead_id}            a lead's chats (WhatsApp, Messenger/Instagram, website), full threads, newest first
   POST /conversations/lead/{lead_id}/whatsapp   message a lead from our WhatsApp number: the thread id, after the approved follow-up
                                                  template when the 24-hour window is closed (once per 24 h)
@@ -206,10 +207,19 @@ async def reply(tid: str, body: ReplyIn, user: User = Depends(current_active_use
     return await _run(svc.reply(_me(user), tid, body.text, "person", by_id=str(user.id)))
 
 
+class SuggestIn(BaseModel):
+    """Empty for fresh suggestions; or the reply in the box with a one-tap change (`steer`) or the person's rough note."""
+    draft: str = Field("", max_length=1000)
+    steer: Optional[Literal["shorter", "formal", "price", "visit", "call_time"]] = None
+    note: str = Field("", max_length=300)
+
+
 @router.post("/{tid}/suggest")
-async def suggest(tid: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox_ai)) -> dict:
+async def suggest(tid: str, body: Optional[SuggestIn] = None, user: User = Depends(current_active_user),
+                  svc: InboxService = Depends(get_inbox_ai)) -> dict:
+    b = body or SuggestIn()
     llm_gateway.TASK.set("inbox_suggest")
-    return await _run(svc.suggest(_me(user), tid))
+    return await _run(svc.suggest(_me(user), tid, b.draft, b.steer, b.note))
 
 
 @router.get("/lead/{lead_id}")

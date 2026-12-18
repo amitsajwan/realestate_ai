@@ -44,4 +44,17 @@ describe("our team's replies in the website chat", () => {
     expect(screen.getByText('Avasetu team')).toBeInTheDocument()
     expect(screen.getByRole('log')).toHaveTextContent('Could you send all 10 digits?')
   })
+  it('while a person answers the chat, the bot adds no empty message', async () => {
+    window.localStorage.setItem('pp_chat_sid', SID)
+    window.localStorage.setItem('pp_chat_log', JSON.stringify([{ role: 'you', text: 'Hello' }, { role: 'bot', text: 'Hi there' }]))
+    global.fetch = jest.fn((url: string) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      String(url).includes('/chat/team') ? { messages: [] } : { reply: '', quick_replies: [], cards: [] }) })) as unknown as typeof fetch
+    render(<ChatWidget agentSlug="avasetu" />)
+    fireEvent.click(screen.getByTestId('chat-open'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your message' }), { target: { value: 'Any update?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Any update?'))
+    await waitFor(() => expect(screen.queryByLabelText('typing')).toBeNull())
+    expect(screen.getByRole('log').querySelectorAll('p.rounded-2xl')).toHaveLength(3)
+  })
 })

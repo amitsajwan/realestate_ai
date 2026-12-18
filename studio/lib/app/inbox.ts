@@ -75,6 +75,13 @@ export interface WebVisitor {
 /** One drafted reply: the words, and where they came from ("From the project page", "Drafted by AI, checked", "Ready line"). */
 export interface ReplySuggestion { text: string; why: string }
 export interface ReplySuggestions { replies: ReplySuggestion[]; about: string | null; language: string }
+/** Rework the reply in the box: a one-tap change, or the person's rough note turned into a full reply. */
+export interface ReplySteer { draft?: string; steer?: SteerKey; note?: string }
+export type SteerKey = 'shorter' | 'formal' | 'price' | 'visit' | 'call_time'
+export const STEERS: { key: SteerKey; label: string }[] = [
+  { key: 'shorter', label: 'Shorter' }, { key: 'formal', label: 'More formal' }, { key: 'price', label: 'Add the price' },
+  { key: 'visit', label: 'Offer a site visit' }, { key: 'call_time', label: 'Ask a call time' },
+]
 
 export interface InboxThreadFull extends InboxThread {
   thread: InboxMessage[]
@@ -248,8 +255,8 @@ export const inboxApi = {
   reply: (id: string, text: string) =>
     (isFixtureMode() ? fixtureInbox.reply(id, text) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/reply`, { method: 'POST', json: { text } })),
   /** Two or three drafted replies for this chat, checked against the project's facts. Nothing is sent: a person edits one and presses Send. */
-  suggest: (id: string) =>
-    (isFixtureMode() ? fixtureInbox.suggest() : call<ReplySuggestions>(`/${encodeURIComponent(id)}/suggest`, { method: 'POST' })),
+  suggest: (id: string, steer?: ReplySteer) =>
+    (isFixtureMode() ? fixtureInbox.suggest() : call<ReplySuggestions>(`/${encodeURIComponent(id)}/suggest`, { method: 'POST', json: steer ?? {} })),
   /** A comment thread was answered on Facebook/Instagram (or needs no answer). */
   done: (id: string) => (isFixtureMode() ? fixtureInbox.done(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/done`, { method: 'POST' })),
   agents: async (): Promise<PassAgent[]> => (await call<{ items: PassAgent[] }>('/agents')).items ?? [],

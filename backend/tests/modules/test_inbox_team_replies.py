@@ -192,3 +192,43 @@ def test_money_must_come_from_the_facts():
     assert suggestions.money_ok("From ₹85 L", FACTS.corpus())
     assert not suggestions.money_ok("Rs 90 lakh", FACTS.corpus())
     assert suggestions.money_ok("Visit at 11 on Sunday", "")                         # a time is no price
+
+
+async def test_a_one_tap_change_reworks_the_reply_in_the_box_and_keeps_the_price_rule():
+    llm = FakeLLM(["The 2 BHK at Pristine Aurum starts from ₹85 L on the builder's list.", "It starts at ₹79 L."])
+    out = await suggestions.rework(CHAT, FACTS, llm, "Ravi", "Thanks for asking about Pristine Aurum.", "price", "")
+    assert [r["text"] for r in out["replies"]] == ["The 2 BHK at Pristine Aurum starts from ₹85 L on the builder's list."]
+    assert out["replies"][0]["why"].startswith("With the price")
+
+
+async def test_a_rough_note_becomes_a_full_reply_using_the_persons_own_day_and_time():
+    llm = FakeLLM(["Hi Ravi, the site visit is on Saturday at 11. Will your parents join us?"])
+    out = await suggestions.rework(CHAT, FACTS, llm, "Ravi", "", None, "visit sat 11, ask if parents come")
+    assert out["replies"][0]["text"].startswith("Hi Ravi, the site visit is on Saturday at 11")
+    assert out["replies"][0]["why"].startswith("From your note")
+
+
+async def test_without_the_model_the_plain_changes_still_work_and_the_rest_says_nothing():
+    out = await suggestions.rework(CHAT, None, None, None, "Hi Ravi. Could you share your full number?", "shorter", "")
+    assert [r["text"] for r in out["replies"]] == ["Hi Ravi."]
+    out = await suggestions.rework(CHAT, None, None, None, "Hi Ravi.", "call_time", "")
+    assert out["replies"][0]["text"] == "Hi Ravi. What time suits you for a short call?"
+    assert (await suggestions.rework(CHAT, None, None, None, "Hi", "formal", ""))["replies"] == []
+
+
+async def test_studio_sends_the_box_and_the_change_and_still_sends_nothing():
+    llm = FakeLLM(["What time suits you for a short call, Ravi?"])
+    db, inbox = await make(llm=llm)
+    await db.get_collection("chat_sessions").insert_one(web_chat())
+    out = await inbox.suggest(OWNER, _enc("web", "sess1234567890"), "Hi Ravi.", "call_time", "")
+    assert out["replies"][0]["text"] == "What time suits you for a short call, Ravi?"
+    assert len((await db.get_collection("chat_sessions").find_one({"_id": "sess1234567890"}))["messages"]) == 2
+
+
+async def test_a_website_chat_the_bot_handed_to_a_person_waits_for_us_until_someone_replies():
+    db, inbox = await make()
+    await db.get_collection("chat_sessions").insert_one(web_chat(needs_human=True))
+    rows = await inbox.threads(OWNER)
+    assert rows[0]["needs_you"] is True and rows[0]["last_from"] == "bot"
+    await inbox.reply(OWNER, _enc("web", "sess1234567890"), "Hi Ravi, I am looking into it.", "person", by_id=str(AMIT))
+    assert (await inbox.threads(OWNER))[0]["needs_you"] is False
