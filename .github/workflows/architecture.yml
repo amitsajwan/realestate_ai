@@ -32,3 +32,11 @@ jobs:
 
     - name: Backend tests
       run: python -m pytest tests/ -q --tb=short
+
+    # The owner's Claude Desktop assistant (tools/studio-mcp) runs on his PC, so nothing else would notice it stop compiling
+    # (a stray comma in a tool description did that on 2026-12-17).
+    - name: Studio assistant (compile and tests)
+      working-directory: tools/studio-mcp
+      run: |
+        python -m py_compile *.py
+        python -m pytest test_server.py -q --tb=short
