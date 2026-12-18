@@ -203,3 +203,12 @@ describe('project cards and the plan link', () => {
     expect(parseChatReply({ reply: 'x', link: { label: 'Try', url: 'javascript:alert(1)' } }).link).toBeUndefined()
   })
 })
+
+describe('the chat button', () => {
+  it('is gold with navy text, so it shows on the navy hero photo', () => {
+    render(<ChatWidget agentSlug="avasetu" />)
+    const open = screen.getByTestId('chat-open')
+    expect(open.className).toContain('bg-[#f0b440]')
+    expect(open.className).not.toContain('bg-[#102340]')
+  })
+})
