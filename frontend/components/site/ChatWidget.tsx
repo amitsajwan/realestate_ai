@@ -127,7 +127,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
       })
       if (!res.ok) throw new Error(String(res.status))
       const data = parseChatReply(await res.json())
-      // an empty reply: a person on our team is answering this chat, so the bot says nothing (backend chat/team.py)
+      // an empty reply: a person on our team is answering this chat, so the bot says nothing (backend chat/team.py), or a bare 'ok' after the closing line
       const bot: Msg[] = data.reply || data.cards.length ? [{ role: 'bot', text: data.reply, ...(data.cards.length ? { cards: data.cards } : {}) }] : []
       if (data.follow_up) bot.push({ role: 'bot', text: data.follow_up })
       setMsgs((x) => [...x, ...bot])

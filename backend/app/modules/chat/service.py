@@ -445,14 +445,19 @@ class ChatService:
         """A visit or call they asked for, once we have their number: booked at the time they gave, else the next times offered as
         quick replies (chat/booking.py); a booked time goes on the lead, where the reminders read it (inbox/appointments.py)."""
         lang = engine._lang(data)
+        said = data.pop("booking_said", None)   # a visit day booked while they asked something else: said after the answer
+        if said:
+            t.reply = f"{t.reply} {said}".strip()
         kind = booking.wanted(data)
         if kind:
             w = booking.from_words(data, kind, now)
             if w:
                 line, quick = booking.book(data, kind, w, lang, now), []
+                if kind == "call":   # 'call me after 6 pm': the booking is the answer, not "our team can take it from here" before it
+                    t.reply = ""
             else:
                 line, quick = booking.offer(data, kind, lang, now)
-            t.reply, t.quick = f"{t.reply} {line}".strip(), quick
+            t.reply, t.quick = f"{t.reply} {line}".strip(), quick + [q for q in t.quick if q == engine.WHATSAPP and q not in quick]
         st = data.get("booking") or {}
         if st.get("stage") != "booked" or st.get("saved") or not data.get("phone") or not agent_id:
             return

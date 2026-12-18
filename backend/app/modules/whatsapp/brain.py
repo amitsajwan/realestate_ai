@@ -7,6 +7,7 @@ import re
 from typing import Optional
 
 from app.core import keywords
+from app.modules.engage.brain import PRICE_DOUBT
 from app.modules.engage.config import quiet_topic
 
 from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, sales, visit_flow
@@ -76,6 +77,21 @@ PERSON_WILL_ANSWER = {
     "hinglish": "Iska jawab hamari team ka koi person yahin dega.",
     "mr": "याचे उत्तर आमच्या टीममधील कोणीतरी इथेच देईल.",
     "mr_latn": "Yache uttar aamchya team madhil konitari ithech deil.",
+}
+# "the prices on the builder's site are different" (18 Dec 2026): the price is not said again; a person checks it today
+PRICE_DOUBT_REPLY = {
+    "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's price today and confirm it to you here.",
+    "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से आज का दाम जाँचकर यहीं पक्का बताने को कहा है।",
+    "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se aaj ka price check karke yahin confirm karne ko kaha hai.",
+    "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला आजची किंमत तपासून इथेच नक्की कळवायला सांगितले आहे.",
+    "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la aajchi kimmat tapasun ithech nakki kalvayla sangitle aahe.",
+}
+PRICE_DOUBT_AGAIN = {
+    "en": "I've added this to what our team is checking.",
+    "hi": "मैंने यह भी टीम की जाँच में जोड़ दिया है।",
+    "hinglish": "Maine yeh bhi team ki checking mein jod diya hai.",
+    "mr": "हेही मी टीमच्या तपासणीत जोडले आहे.",
+    "mr_latn": "Hehi mi team chya tapasnit jodle aahe.",
 }
 QUIET = {   # a topic the bot must not answer (MHADA, owner 2026-10-20): never a figure or a date, only who to ask; the team is told
     "en": "We are not MHADA and we never take any payment. For your application or payment, please check only with MHADA's official website or office. Our team will read your message.",
@@ -248,6 +264,14 @@ class ChatBrain:
         if chosen:
             conv["language"] = chosen
             return adapters.language_ok(chosen)
+        if PRICE_DOUBT.search(text):   # our price is wrong, they say: a person checks it, the price is not said again
+            data["needs_human"] = True
+            data.setdefault("questions", []).append(f"Price complaint: {text[:180]}")
+            if self.channel == "whatsapp":
+                conv.setdefault("tasks", []).append({"kind": "handoff", "text": f"Price complaint: {text[:180]}"})
+            again = conv.get("price_doubt")
+            conv["price_doubt"] = True
+            return L.pick(PRICE_DOUBT_AGAIN if again else PRICE_DOUBT_REPLY, lang)
         was_needed = bool(conv["data"].get("needs_human"))
         asked = page_ask(conv, text, lang, adapters.site_url())   # the project page's WhatsApp button
         if asked is not None:   # what we keep goes now, the rest becomes a follow-up (materials.py)

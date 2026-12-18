@@ -34,7 +34,7 @@ from typing import List, Optional
 
 from app.core import areas as area_registry
 from app.core import brand
-from app.modules.engage.brain import INSULT, TRUST_ASK
+from app.modules.engage.brain import INSULT, PRICE_DOUBT, TRUST_ASK
 from app.modules.knowledge import areas as area_kb
 from app.modules.knowledge import site, vectors
 from app.modules.knowledge.reply import LANG_NAME, _facts_block, _nums, valid_text
@@ -59,6 +59,36 @@ MAX_TURNS = 8                          # visitor messages before the bot hands t
 ASK_FOR = (("plans", re.compile(r"floor\s*plans?|layout|brochure|\bplans?\b|नक्शा|प्लान|प्लॅन", re.I)),
            ("prices", re.compile(r"price|\brates?\b|\bcost|kitne ka|kimat|kiti|कीमत|किंमत", re.I)))
 WEB = "web"                            # channel: the website chat; "message" = WhatsApp and DMs (we already have their number there)
+
+
+# a bare "ok" or thanks once the team has their number: one short close, then nothing (18 Dec 2026: "ok", "ok" each got
+# "The team has your message" again)
+BARE_ACK = re.compile(r"^\W*(?:ok(?:ay|k)?|k|kk|thanks?|thank\s*you|thx|ty|fine|sure|done|noted|hmm+|accha|achha|theek\s*hai|"
+                      r"thik\s*aahe|bara|ठीक\s*है|धन्यवाद|ओके|बरं|ठीक\s*आहे)(?:\s+(?:thanks?|thank\s*you|ji|sir|madam))?\W*$", re.I)
+PRICE_FIGURE = re.compile(r"₹|\b(?:rs\.?|inr)\s*\d|\b\d[\d.,]*\s*(?:lakh|lac|l|cr|crore)\b|\bper\s+sq", re.I)
+ASKS_SIZE = re.compile(r"\b(?:bhk|size|configuration|bedrooms?)\b", re.I)
+ASKS_BUDGET = re.compile(r"\b(?:budget|price\s+range|how\s+much\s+(?:can|do)\s+you)\b", re.I)
+_WORD = re.compile(r"[\w₹']+")
+
+
+def _words(sentence: str) -> set:
+    return {w.lower() for w in _WORD.findall(sentence) if len(w) > 2}
+
+
+def _sentences(text: str) -> List[str]:
+    return [x for x in re.split(r"(?<=[.!?।])\s+", text or "") if x.strip()]
+
+
+def _unsaid(reply: str, history: List[dict]) -> str:
+    """The reply without the sentences the bot already said in this chat (18 Dec 2026: "the prices on this page were checked on
+    14 Dec" twice, two messages apart). A sentence is a repeat when most of its words were in one of ours, in any wording."""
+    ours = [_words(x) for m in history[-HISTORY_TURNS:] if m.get("role") != "user" for x in _sentences(m.get("text") or "")]
+    ours = [w for w in ours if len(w) >= 4]
+
+    def said(sentence: str) -> bool:
+        w = _words(sentence)
+        return len(w) >= 4 and any(len(w & o) / min(len(w), len(o)) >= 0.6 for o in ours)
+    return " ".join(x for x in _sentences(reply) if not said(x)).strip()
 AREA_NAMES = sorted({a.name for a in area_registry.AREAS})
 
 UNDERSTAND = f"""You read one message from a visitor in the {brand.NAME} website chat ({{site}}) and say what it means.
@@ -223,6 +253,22 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
                history: Optional[List[dict]] = None, channel: str = WEB) -> engine.Turn:
     engine._upgrade(d)
     text = (text or "").strip()
+    if _has_number(d) and BARE_ACK.match(text) and not d.get("then_handoff"):
+        d["turn_no"] = d.get("turn_no", 0) + 1
+        if d.get("closed"):
+            return engine.Turn("", [], None, bool(d.get("needs_human")), [], False)
+        d["closed"] = True
+        return engine.Turn(say("close", engine._lang(d)), [], None, bool(d.get("needs_human")), [], False)
+    if PRICE_DOUBT.search(text) and not d.get("price_doubt"):
+        # our price is wrong, they say: not said again, and a person checks it (chat_needs_you names it a price complaint)
+        d["greeted"], d["turn_no"], d["price_doubt"] = True, d.get("turn_no", 0) + 1, True
+        d.setdefault("questions", []).append(f"Price complaint: {text[:180]}")
+        d.setdefault("missing", []).append(text[:100])
+        d["ask_for"] = "sheet"
+        t = _handoff(d, channel, say("price_doubt", engine._lang(d)))
+        t.notify_needs_you = True
+        d["needs_you_sent"] = True
+        return t
     page_ask = _page_ask(d, text) if channel == WEB else None
     ask = (page_ask or _history_ask(d, text)) if channel == WEB else None
     if ask:
@@ -235,7 +281,7 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
             said = (d.get("page") or {}).get("summary") or ""
         if said:
             d["value_given"] = True
-        if ask == "visit" and not d.get("lead_done"):
+        if ask == "visit":   # after the number too: the visit is then offered at a day and time (chat/booking.py)
             d["visit_wanted"] = d["value_given"] = True
         # the page's own 'Price sheet' button only: 'Compare them' and '<project> price sheet' come after reading two pages, and name it
         need = _missing_need(d) if page_ask == "sheet" and not d.get("handed_off") and not _has_number(d) else None
@@ -356,8 +402,10 @@ def _handoff(d: dict, channel: str, answer: str = "", cards: Optional[List[dict]
         line = say("handoff", lang, team=brand.NAME)
     elif no_number:   # never 'the team will get back': with no number it cannot
         line = say("handed_no_number", lang, team=brand.NAME)
-    elif channel == WEB or not d.get("handoff_acked"):
+    elif not d.get("handoff_acked"):
         line, d["handoff_acked"] = say("handed_ack", lang, team=brand.NAME), True
+    elif channel == WEB and not answer:   # said once already; a new message still needs a sign it landed, in other words
+        line = say("passed_on", lang)
     else:
         line = ""   # told already: the message waits for the team in the Inbox
     return engine.Turn(" ".join(x for x in (answer, line) if x), quick, None, True, cards or [], notify)
@@ -616,9 +664,10 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     if intent == "question":
         d["questions"].append(text[:200])
     needs_human = intent == "human"
-    if intent == "visit" and not d.get("lead_done"):
+    if intent == "visit":   # 18 Dec 2026: a visit asked after the number was only "the team has your message"
         d["visit_wanted"] = d["value_given"] = True
-        d["want_phone_now"] = True
+        if not d.get("lead_done"):
+            d["want_phone_now"] = True
 
     same = d.get("shown_sig") == engine._sig(d) and d.get("shown_brief")
     page_kind = (d.get("page") or {}).get("kind")
@@ -668,6 +717,17 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
         reply = " ".join(x for x in re.split(r"(?<=[.!?।])\s+", reply) if not re.search(r"\bbelow\b", x, re.I)).strip()
     if not reply:
         return None
+    if d.get("price_doubt"):   # they told us our price is wrong: a person confirms it, the chat does not say it again
+        reply = " ".join(x for x in _sentences(reply) if not PRICE_FIGURE.search(x)).strip()
+        if not reply:
+            return None
+    fresh = _unsaid(reply, history)
+    if fresh != reply:
+        log.info("chat agent reply repeated itself, said again only: %r", fresh[:200])
+    if question and ((engine.filled(d, "bhk") and ASKS_SIZE.search(question)) or (engine.filled(d, "budget") and ASKS_BUDGET.search(question))):
+        question = ""   # never ask again what they already told us ('1 bhk', then "which size?")
+    if question and _unsaid(question, history) == "":
+        question = ""
     if nxt == "none":
         question = ""
     pending = d.pop("then_handoff", None)   # we asked what they want before handing off: this message hands off
@@ -685,7 +745,7 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
         if r.get("needs_team") is True:
             d.setdefault("missing", []).append(text[:100])
             d["gaps"] = (d.get("gaps") or [])[-19:] + [{"q": text[:200], "topics": ["other"]}]
-        return _handoff(d, channel, reply, cards)
+        return _handoff(d, channel, fresh, cards)
     if r.get("needs_team") is True:
         needs_human = True
         d.setdefault("missing", []).append(text[:100])
@@ -696,6 +756,7 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     if notify:
         d["needs_you_sent"] = True
 
+    reply = fresh or reply   # a turn that is all repeats keeps its words rather than say nothing
     quick: List[str] = []
     if nxt == "phone" and question:
         first = not d.get("consent_shown")

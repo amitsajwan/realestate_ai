@@ -111,3 +111,11 @@ def test_every_offered_window_fits_a_whatsapp_button_and_reads_back_from_it():
                 assert len(b) <= 20, b
                 back = when.read(b, now, kind)
                 assert (back.start, back.end) == (w.start, w.end), b
+
+
+def test_a_time_said_after_the_day_is_read_on_that_day_and_the_days_date_lends_it_no_hour():
+    saturday = when.read("Saturday", NOW, "visit")   # Sat 19 Dec: said back as "Sat 19 Dec", whose 19 is no hour
+    assert when.read_on(saturday, "11 am", NOW, "visit") == when.Window(ist(19, 11), ist(19, 12), True, False)
+    morning = when.read_on(saturday, "Morning", NOW, "visit")
+    assert morning.start.date() == ist(19, 11).date() and morning.exact
+    assert when.read_on(saturday, "not sure yet", NOW, "visit") is None

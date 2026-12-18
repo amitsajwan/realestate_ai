@@ -287,6 +287,28 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "{team} टीम तुमच्याशी फक्त तुमच्या मोबाइल नंबरवरच संपर्क करू शकते. जेव्हा योग्य वाटेल तेव्हा इथे द्या.",
         "mr_latn": "{team} team tumchyashi fakt tumchya mobile number varach samparka karu shakte. Jevha yogya vatel tevha ithe dya.",
     },
+    # after the hand-off, said once each (18 Dec 2026: "ok", "ok" got "The team has your message" three times running)
+    "price_doubt": {
+        "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's price today and confirm it to you.",
+        "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se aaj ka price check karke aapko confirm karne ko kaha hai.",
+        "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से आज का दाम जाँचकर आपको पक्का बताने को कहा है।",
+        "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला आजची किंमत तपासून तुम्हाला नक्की कळवायला सांगितले आहे.",
+        "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la aajchi kimmat tapasun tumhala nakki kalvayla sangitle aahe.",
+    },
+    "close": {
+        "en": "Thank you! I'm here if anything else comes up.",
+        "hinglish": "Dhanyavaad! Aur kuch poochhna ho to main yahin hoon.",
+        "hi": "धन्यवाद! और कुछ पूछना हो तो मैं यहीं हूँ।",
+        "mr": "धन्यवाद! आणखी काही विचारायचे असल्यास मी इथेच आहे.",
+        "mr_latn": "Dhanyavaad! Aankhi kahi vicharayche aslyas mi ithech aahe.",
+    },
+    "passed_on": {
+        "en": "I've added this to what the team will see.",
+        "hinglish": "Maine yeh bhi team ke liye jod diya hai.",
+        "hi": "मैंने यह भी टीम के लिए जोड़ दिया है।",
+        "mr": "हेही मी टीमसाठी जोडले आहे.",
+        "mr_latn": "Hehi mi team sathi jodle aahe.",
+    },
     "handed_ack": {
         "en": "The {team} team has your message and will get back to you.",
         "hinglish": "{team} team ko aapka message mil gaya hai, woh aapse sampark karenge.",

@@ -305,7 +305,8 @@ def extract(d: dict, text: str) -> List[str]:
             d["phone"], d["pending_phone"] = phone, None
         else:  # volunteered before we showed the consent line: ask to confirm first
             d["pending_phone"] = phone
-    if d.get("callback_offer") or d.get("awaiting_callback_time"):
+    # a call asked for in so many words ("call me after 6 pm") counts whenever it comes, not only after we offered one
+    if d.get("callback_offer") or d.get("awaiting_callback_time") or CALL_REQUEST_RX.search(t):
         declined_call = bool(CALL_DECLINE_RX.search(t))
         if declined_call:
             d.update(callback_requested=False, callback_offer=False, awaiting_callback_time=False, call_time=None)
@@ -809,6 +810,8 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
         if "day and time" not in " ".join(parts):
             parts.append(say("visit_ok", lang))
         d["want_phone_now"] = True
+    elif visit:   # after the number: chat/booking.py offers its day and time
+        d["visit_wanted"] = d["value_given"] = True
     ack = _ack(new, d)
     if ack and not parts:
         parts.append(ack)

@@ -74,6 +74,20 @@ BOOKED_DAY = {
     "mr": "नोंद केली: साइट व्हिजिट{about}, {when}. आमची टीम वेळ ठरवण्यासाठी याच नंबरवर कॉल करेल.",
     "mr_latn": "Nond keli: site visit{about}, {when}. Aamchi team vel tharavnyasathi yach number var call karel.",
 }
+# "Saturday": the hour is asked once, so the visit has a time someone is reminded of (18 Dec 2026 review); any answer but a time
+# keeps the day, and a person fixes the hour as before
+ASK_HOUR = {
+    "en": "What time on {when} suits you?",
+    "hi": "{when} को कितने बजे ठीक रहेगा?",
+    "hinglish": "{when} ko kitne baje theek rahega?",
+    "mr": "{when} रोजी किती वाजता सोयीचे आहे?",
+    "mr_latn": "{when} roji kiti vajta soyiche aahe?",
+}
+PARTS_OF_DAY = [
+    {"en": "Morning", "hi": "सुबह", "hinglish": "Subah", "mr": "सकाळी", "mr_latn": "Sakali"},
+    {"en": "Afternoon", "hi": "दोपहर", "hinglish": "Dopahar", "mr": "दुपारी", "mr_latn": "Dupari"},
+    {"en": "Evening", "hi": "शाम", "hinglish": "Shaam", "mr": "संध्याकाळी", "mr_latn": "Sandhyakali"},
+]
 DROPPED = {
     "en": "No problem. Write VISIT any time to fix one.",
     "hi": "कोई बात नहीं। जब चाहें VISIT लिखें, हम विज़िट तय कर देंगे।",
@@ -119,6 +133,20 @@ def _book(conv: dict, w: Optional[W.Window], lang: str, now: datetime, channel: 
     return L.pick(BOOKED, lang, about=about, when=when) if when else L.pick(BOOKED_NO_TIME, lang, about=about)
 
 
+def _ask_hour(conv: dict, w: W.Window, lang: str, now: datetime) -> str:
+    st = conv["visit"]
+    st.update(stage="when", hour_asked=True, day={f: getattr(w, f) for f in W.Window.__dataclass_fields__})
+    conv["_buttons"] = [L.pick(part, lang) for part in PARTS_OF_DAY]
+    return L.pick(ASK_HOUR, lang, when=W.day_label(w, now))
+
+
+def _day_or_hour(conv: dict, w: W.Window, lang: str, now: datetime, channel: str) -> str:
+    """A time books it; a day alone asks its hour, once."""
+    if not w.exact and not conv["visit"].get("hour_asked"):
+        return _ask_hour(conv, w, lang, now)
+    return _book(conv, w, lang, now, channel)
+
+
 def slots(now: datetime, n: int = 2) -> List[W.Window]:
     """The visit times the buttons offer (platform.when.visit_days: a weekend day first)."""
     return W.visit_days(now, n)
@@ -141,7 +169,7 @@ def start(conv: dict, text: str, lang: str, now: datetime, channel: str = "whats
     conv["visit"] = st = {"stage": "when", "project": project_of(conv), "asks": 0}
     w = W.read(text, now, "visit")
     if w:
-        return _book(conv, w, lang, now, channel)
+        return _day_or_hour(conv, w, lang, now, channel)
     _buttons(conv, lang, now)
     return L.pick(ASK, lang, about=_about(st.get("project"), lang))
 
@@ -150,13 +178,20 @@ def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsa
     """The reply when this message asks for a visit or answers our 'which day and time?'; None when it is about something else."""
     st = conv.get("visit") or {}
     t = (text or "").strip()
+    if st.get("stage") == "when" and st.get("day"):   # we asked the hour of the day they gave
+        day = W.Window(**st["day"])
+        w = W.read_on(day, t, now, "visit")
+        if "?" in t:   # a question instead: the day is kept and the question answered as usual
+            _book(conv, day, lang, now, channel)
+            return None
+        return _book(conv, w if w and w.exact else day, lang, now, channel)
     if st.get("stage") == "when" and not asks_visit(t):
         if NOT_NOW.match(t):
             st["stage"] = "dropped"
             return L.pick(DROPPED, lang)
         w = W.read(t, now, "visit")
         if w:
-            return _book(conv, w, lang, now, channel)
+            return _day_or_hour(conv, w, lang, now, channel)
         if ANOTHER.search(t) or t.lower() == L.pick(ANOTHER_DAY, lang).lower():
             st["offered"] = False   # they want a visit: from here it is asked for like one they asked for
             return L.pick(ASK_AGAIN, lang)

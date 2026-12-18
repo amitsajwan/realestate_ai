@@ -231,6 +231,19 @@ def _range(w: Window) -> str:
     return f"{_clock(a)}-{_clock(b)}"
 
 
+def read_on(day: Window, text: str, now: datetime, kind: str = "call") -> Optional[Window]:
+    """The time the words name, on the day already agreed ("Saturday", then "11 am" or "morning"); None when they name no time.
+    Read apart from the day, because a day said back as "Sat 3 Oct" would lend its 3 to the hour."""
+    t = " ".join(str(text or "").split())
+    if not t or NOT_NOW.search(t):
+        return None
+    span, _ = _span(t)
+    if span is None:
+        return None
+    s, e, moved = _fit(_local(day.start).date(), span[0], span[1], kind, now)
+    return Window(s, e, True, moved)
+
+
 def _dayname(w: Window, now: datetime) -> str:
     d, today = _local(w.start).date(), _local(now).date()
     if d == today:
