@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from typing import Any, Callable, Optional, Protocol
 
 import httpx
@@ -54,6 +55,89 @@ def groq_api_key() -> Optional[str]:
 # only their own answers.
 UsageHook = Callable[[dict], None]
 USAGE: contextvars.ContextVar[Optional[UsageHook]] = contextvars.ContextVar("llm_usage", default=None)
+
+# The AI call log (ARCHITECTURE §8, platform/llm_calls.py): one event per HTTP attempt of a chat call, handed to the installed
+# observer. A caller may name its task (TASK.set("seo_doctor")) so the log can be read by task. The event never holds the prompt
+# or the answer. Observing changes nothing a call returns and a broken observer is logged, never raised.
+TASK: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_task", default=None)
+_CHAIN: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_chain", default=None)
+OUTCOMES = ("ok", "timeout", "quota", "http_error", "bad_output", "no_answer")
+Observer = Callable[[dict], None]
+_observer: Optional[Observer] = None
+
+
+def observe(fn: Optional[Observer]) -> Optional[Observer]:
+    """Install the call-event observer (None removes it); returns the one it replaces, so a test can put it back."""
+    global _observer
+    previous, _observer = _observer, fn
+    return previous
+
+
+def _status_outcome(status: int) -> str:
+    return "quota" if status == 429 else "http_error"
+
+
+class _Attempts:
+    """The attempts of one provider call: `wrap` times each send and labels how it ended; `settle` labels the last one once the
+    answer is read (bad_output, no_answer); `emit` hands one event per attempt to the observer."""
+
+    def __init__(self, kind: str, host: str):
+        self.kind, self.host = kind, host
+        self.call = uuid.uuid4().hex[:12]
+        self.rows: list[dict] = []
+        self.tokens: dict = {}
+
+    def wrap(self, send):
+        async def timed(model: str, timeout: float) -> httpx.Response:
+            row: dict = {"model": model, "status": None, "error": None}
+            self.rows.append(row)
+            start = time.monotonic()
+            try:
+                r = await send(model, timeout)
+            except httpx.TimeoutException as e:
+                row.update(outcome="timeout", error=type(e).__name__)
+                raise
+            except asyncio.CancelledError:
+                row.update(outcome="timeout", error="CancelledError")
+                raise
+            except Exception as e:
+                row.update(outcome="http_error", error=type(e).__name__)
+                raise
+            finally:
+                row["ms"] = int((time.monotonic() - start) * 1000)
+            row["status"] = r.status_code
+            row["outcome"] = "ok" if r.is_success else _status_outcome(r.status_code)
+            return r
+        return timed
+
+    def settle(self, outcome: str, error: Optional[str] = None) -> None:
+        if self.rows and self.rows[-1].get("outcome") == "ok":
+            self.rows[-1].update(outcome=outcome, error=error)
+
+    def read_tokens(self, r: httpx.Response) -> None:
+        try:
+            u = r.json().get("usage") or {}
+            prompt = int(u.get("prompt_tokens") or 0)
+            out = max(int(u.get("total_tokens") or 0) - prompt, int(u.get("completion_tokens") or 0))
+            self.tokens = {"prompt_tokens": prompt, "output_tokens": out}
+        except Exception:
+            self.tokens = {}
+
+    def emit(self) -> None:
+        fn = _observer
+        if fn is None:
+            return
+        for i, row in enumerate(self.rows, 1):
+            last = i == len(self.rows)
+            event = {"task": TASK.get(), "kind": self.kind, "host": self.host, "model": row["model"], "ms": row.get("ms"),
+                     "outcome": row.get("outcome") or "no_answer", "status": row.get("status"), "error": row.get("error"),
+                     "prompt_tokens": self.tokens.get("prompt_tokens") if last else None,
+                     "output_tokens": self.tokens.get("output_tokens") if last else None,
+                     "call": self.call, "chain": _CHAIN.get(), "attempt": i}
+            try:
+                fn(event)
+            except Exception:   # the log must never cost the call
+                log.exception("LLM call observer failed")
 
 
 def _report_usage(url: str, model: str, r: httpx.Response) -> None:
@@ -217,17 +301,27 @@ class GroqLLM:
             async with httpx.AsyncClient(timeout=timeout) as c:
                 return await c.post(self.url, json=body, headers=headers)
 
+        calls = _Attempts("json", self.host)
         try:
-            r = await post_with_failover(order, send, per_attempt=self.timeout / 2 if len(set(order)) > 1 else self.timeout,
+            r = await post_with_failover(order, calls.wrap(send), per_attempt=self.timeout / 2 if len(set(order)) > 1 else self.timeout,
                                          budget=self.timeout, health=self.health, url=self.health_key)
             r.raise_for_status()
             _report_usage(self.url, sent["model"], r)
-            data = json.loads(_json_text(r.json()["choices"][0]["message"]["content"]))
+            calls.read_tokens(r)
+            try:
+                data = json.loads(_json_text(r.json()["choices"][0]["message"]["content"]))
+            except Exception as e:
+                calls.settle("bad_output", type(e).__name__)
+                raise
+            if not isinstance(data, dict):
+                calls.settle("bad_output", type(data).__name__)
             return data if isinstance(data, dict) else None
         except Exception as e:  # timeout, HTTP, bad JSON: caller falls back silently
             status = getattr(getattr(e, "response", None), "status_code", None)
             log.info("LLM json call failed at %s: %s%s", self.host, type(e).__name__, f" (HTTP {status})" if status else "")
             return None
+        finally:
+            calls.emit()
 
     async def text(self, system: str, user: str, timeout: Optional[float] = None) -> Optional[str]:
         """Plain-text completion (used to polish post copy). None on any failure: the caller keeps its own text."""
@@ -245,16 +339,27 @@ class GroqLLM:
             async with httpx.AsyncClient(timeout=t) as c:
                 return await c.post(self.url, json=body, headers=headers)
 
+        calls = _Attempts("text", self.host)
         try:
-            r = await post_with_failover(order, send, per_attempt=budget / 2 if len(set(order)) > 1 else budget, budget=budget,
+            r = await post_with_failover(order, calls.wrap(send), per_attempt=budget / 2 if len(set(order)) > 1 else budget, budget=budget,
                                          health=self.health, url=self.health_key)
             r.raise_for_status()
             _report_usage(self.url, sent["model"], r)
-            return (r.json()["choices"][0]["message"]["content"] or "").strip() or None
+            calls.read_tokens(r)
+            try:
+                out = (r.json()["choices"][0]["message"]["content"] or "").strip() or None
+            except Exception as e:
+                calls.settle("bad_output", type(e).__name__)
+                raise
+            if out is None:
+                calls.settle("no_answer")
+            return out
         except Exception as e:
             status = getattr(getattr(e, "response", None), "status_code", None)
             log.info("LLM text call failed at %s: %s%s", self.host, type(e).__name__, f" (HTTP {status})" if status else "")
             return None
+        finally:
+            calls.emit()
 
     async def json(self, system: str, user: str, temperature: float = 0) -> Optional[dict[str, Any]]:
         """Public JSON-mode call (used by the comment assistant). None on any failure. `temperature` above 0 for creative work
@@ -287,17 +392,29 @@ class GroqLLM:
             async with httpx.AsyncClient(timeout=t) as c:
                 return await c.post(self.url, json=body, headers=headers)
 
+        calls = _Attempts("step", self.host)
         try:
-            r = await post_with_failover(order, send, per_attempt=budget / 2 if len(set(order)) > 1 else budget, budget=budget,
+            r = await post_with_failover(order, calls.wrap(send), per_attempt=budget / 2 if len(set(order)) > 1 else budget, budget=budget,
                                          health=self.health, url=self.health_key)
             r.raise_for_status()
             _report_usage(self.url, sent["model"], r)
-            msg = r.json()["choices"][0]["message"]
+            calls.read_tokens(r)
+            try:
+                msg = r.json()["choices"][0]["message"]
+            except Exception as e:
+                calls.settle("bad_output", type(e).__name__)
+                raise
+            if not isinstance(msg, dict):
+                calls.settle("bad_output", type(msg).__name__)
+            elif not msg.get("content") and not msg.get("tool_calls"):
+                calls.settle("no_answer")
             return msg if isinstance(msg, dict) else None
         except Exception as e:
             status = getattr(getattr(e, "response", None), "status_code", None)
             log.info("LLM step failed at %s: %s%s", self.host, type(e).__name__, f" (HTTP {status})" if status else "")
             return None
+        finally:
+            calls.emit()
 
 
 class GroqTranscriber:
@@ -393,14 +510,18 @@ class FallbackLLM:
 
     async def _first(self, method: str, *args, **kw):
         start = time.monotonic()
-        for p in self._order():
-            if time.monotonic() - start > CHAIN_BUDGET:
-                log.info("LLM %s call: no answer within %.0f s, the caller goes on without", method, CHAIN_BUDGET)
-                break
-            out = await getattr(p, method)(*args, **kw)
-            if out:
-                return out
-        return None
+        chain = _CHAIN.set(_CHAIN.get() or uuid.uuid4().hex[:12])   # the attempts of every provider tried share one chain id
+        try:
+            for p in self._order():
+                if time.monotonic() - start > CHAIN_BUDGET:
+                    log.info("LLM %s call: no answer within %.0f s, the caller goes on without", method, CHAIN_BUDGET)
+                    break
+                out = await getattr(p, method)(*args, **kw)
+                if out:
+                    return out
+            return None
+        finally:
+            _CHAIN.reset(chain)
 
     async def json(self, system: str, user: str, temperature: float = 0):
         return await self._first("json", system, user, temperature=temperature)

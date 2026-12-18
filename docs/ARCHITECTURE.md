@@ -67,7 +67,8 @@ holds them to the platform rule. They move into `app/platform/` in step 8, when 
 | `auth` | `current_active_user`, `User`, roles | `core/auth_backend.py`, `models/user.py` (moved as is; never rewritten during the refactor) |
 | `leases` | One runner per background loop | new, **done** (step 0) |
 | `jobs` | Worker entry point, heartbeats per loop | `app/worker.py`, `platform/heartbeats.py`, **done** (step 4) |
-| `llm` | AI model access: per-task model routing, schema-checked outputs, failover, call log | `ai_listing/llm.py` (gateway moved, **done** step 2; routing, schemas and call log still to come) |
+| `llm` | AI model access: per-task model routing, schema-checked outputs, failover, call log | `ai_listing/llm.py` (gateway moved, **done** step 2; call log **done** 2026-12-18 in `platform/llm_calls.py`; routing and schemas still to come) |
+| `decisions` | The decision log: which automatic choice a loop made, from what, and what came of it later (`decisions`, `decision_outcomes`, both expire after 400 days). It decides nothing | new, **done** (2026-12-18); the SEO page doctor is the first loop to write it |
 | `meta_graph` | Facebook/Instagram Graph client and settings, `sanitize`, publish errors | `social/graph.py`, `social/publisher.py`, `social/config.py`, **done** (step 2) |
 | `media` | Upload storage, public URLs | `photoquality/store.py` (URL helpers **done**, step 2), `endpoints/uploads.py` |
 | `text` | Copy guards (hype words, phone numbers), INR/lakh/crore, sq ft, BHK, Indian mobile numbers, LLM output clean-up | `marketing/polish.py`, `marketing/facts.py`, `onboarding/phone.py`, **done** (step 2) |
@@ -154,6 +155,14 @@ Its tools only read and search; its one write adds a watch that the bandit tests
 - Every call is logged to `llm_calls` (task, prompt version, model, provider, time, tokens, outcome, which guard rejected it and
   why), with old rows expiring automatically. This is our tracing.
 - A quota outage, a timeout and a bad output are reported as different outcomes, never all as `None`.
+
+  **Built (2026-12-18):** the gateway hands one event per HTTP attempt of `json`, `text` and `step` to an observer
+  (`llm.observe`), and `platform/llm_calls.py` writes it to `llm_calls` (30 days) without waiting on the call: task (`llm.TASK`,
+  which a caller sets), kind, host, model, ms, outcome (`ok`, `timeout`, `quota`, `http_error`, `bad_output`, `no_answer`), HTTP
+  status, error type, tokens, and ids that group the attempts of one call and of one round-robin chain. Never the prompt or the
+  answer. What callers get back is unchanged (still `None` on a failure); the outcome lives in the log. Still to do: callers
+  setting `llm.TASK`, prompt versions, which guard rejected an output, speech-to-text calls and the Gemini clients outside the
+  gateway (`platform/gemini.py`).
 
 **Tests:** fixed-answer AI test sets run in CI for listing extraction (exists), engage replies (EN/HI/MR), the newsroom filter and
 check (MahaRERA fixtures exist), knowledge refusing to answer beyond its facts, and the creative critic.

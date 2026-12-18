@@ -85,3 +85,30 @@ def test_exit_code_is_1_only_when_a_key_failed(monkeypatch):
     set_env(monkeypatch)
     monkeypatch.setattr(kc, "TIMEOUT", 1)
     assert kc.main() == 0                                            # all empty: nothing failed
+
+
+def test_the_air_quality_key_is_checked_with_one_free_openaq_read(monkeypatch):
+    set_env(monkeypatch, OPENAQ_API_KEY="oaq-5555")
+    asked = []
+
+    def handler(req):
+        asked.append(req)
+        assert req.url.host == "api.openaq.org" and req.url.path.startswith("/v3/")
+        assert req.headers["X-API-Key"] == "oaq-5555"
+        return httpx.Response(200, json={"results": []})
+    rows = rows_by_name(kc.run(client(handler)))
+    assert rows["OPENAQ_API_KEY"][2:4] == ("OK", "...5555") and len(asked) == 1
+
+
+def test_a_refused_air_quality_key_says_so(monkeypatch):
+    set_env(monkeypatch, OPENAQ_API_KEY="oaq-bad")
+    rows = rows_by_name(kc.run(client(lambda req: httpx.Response(401, json={"detail": "Invalid credentials"}))))
+    assert rows["OPENAQ_API_KEY"][2] == "FAILED" and "401" in rows["OPENAQ_API_KEY"][4]
+
+
+def test_every_key_the_check_knows_is_in_the_owners_key_tool():
+    from pathlib import Path
+
+    tool = (Path(__file__).resolve().parents[2] / "deploy" / "gcp" / "keys.ps1").read_text()
+    missing = [name for name, _, _ in kc.CHECKS if f'Name = "{name}"' not in tool]
+    assert not missing, f"keys.ps1 cannot set {missing}"

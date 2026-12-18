@@ -1,5 +1,6 @@
 import React from 'react'
 import Link from 'next/link'
+import TrackedLink from '@/components/site/TrackedLink'
 import { PROJECT_CTA } from '@/lib/site/strings'
 import { formatPrice } from '@/lib/site/format'
 import { monthYear, type Alternatives } from '@/lib/site/register'
@@ -7,7 +8,11 @@ import { monthYear, type Alternatives } from '@/lib/site/register'
 /** Under the hero of a project 90% or more booked: similar projects nearby that still have homes, and one WhatsApp ask for more
  *  of them. Buyers who search a sold-out project want a home in its area, not that project (VJ IndiLife Wakad, 470 of 475
  *  booked, was the most-searched project page on 2026-12-05). With no card to show, the ask stays on its own. */
-export default function SimilarOptions({ alt, whatsappUrl }: { alt: Alternatives; whatsappUrl: string | null }) {
+export default function SimilarOptions({ alt, whatsappUrl, agentSlug = 'avasetu', projectId }: {
+  alt: Alternatives; whatsappUrl: string | null
+  /** who the ask goes to and the page's project, so the tap is reported and joins the WhatsApp lead it starts */
+  agentSlug?: string; projectId?: string
+}) {
   const { cards } = alt
   const near = cards.some((c) => c.near)
   const where = alt.area ? `${near ? 'in and near ' : 'in '}${alt.area}` : 'nearby'
@@ -37,10 +42,11 @@ export default function SimilarOptions({ alt, whatsappUrl }: { alt: Alternatives
         </ul>
       )}
       {whatsappUrl && (
-        <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" data-testid="similar-whatsapp"
+        <TrackedLink href={whatsappUrl} target="_blank" rel="noopener noreferrer" data-testid="similar-whatsapp"
+          event="whatsapp_click" agentSlug={agentSlug} listingId={projectId}
           className="mt-4 inline-flex min-h-[48px] items-center rounded-full bg-[#25D366] px-6 font-bold text-[#053b1a] no-underline">
           {PROJECT_CTA.similarIn(alt.area)}<span className="sr-only"> (opens WhatsApp)</span>
-        </a>
+        </TrackedLink>
       )}
     </section>
   )

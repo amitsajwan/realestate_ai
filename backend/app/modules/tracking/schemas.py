@@ -8,7 +8,10 @@ from .origin import clip
 from .requirement import Financing, Timeline
 
 EventType = Literal["page_view", "listing_view", "share", "call_click", "whatsapp_click", "chat_open",
-                    "satellite_open", "streetview_open"]   # a tap on Google's satellite or Street View (satellite-view.md)
+                    "satellite_open", "streetview_open",   # a tap on Google's satellite or Street View (satellite-view.md)
+                    # the project page's own buttons since 17 Dec 2026 (StickyJoinBar, AskPrompt); service.STORED_AS says how
+                    # each is kept
+                    "whatsapp_price_sheet", "site_visit"]
 Stage = Literal["new", "contacted", "site_visit", "negotiating", "won", "lost"]
 
 

@@ -75,6 +75,14 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     ("area_research", [("place", ASC)], {}),
     ("schools", [("source", ASC), ("listed", ASC)], {}),
     ("schools", [("listed", ASC)], {}),
+    # the decision log (platform/decisions.py): one kind's decisions on one subject, a decision's outcomes; both expire
+    ("decisions", [("kind", ASC), ("subject", ASC), ("at", DESC)], {}),
+    ("decisions", [("at", ASC)], {"expireAfterSeconds": 400 * 86400}),
+    ("decision_outcomes", [("decision_id", ASC), ("at", ASC)], {}),
+    ("decision_outcomes", [("at", ASC)], {"expireAfterSeconds": 400 * 86400}),
+    # the AI call log (platform/llm_calls.py): read by task and time; rows go after 30 days
+    ("llm_calls", [("task", ASC), ("at", DESC)], {}),
+    ("llm_calls", [("at", ASC)], {"expireAfterSeconds": 30 * 86400}),
 ]
 
 

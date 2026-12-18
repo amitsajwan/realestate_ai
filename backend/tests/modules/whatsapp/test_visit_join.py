@@ -49,3 +49,17 @@ async def test_a_browser_that_is_already_another_leads_stays_theirs():
     await db.get_collection("events").insert_one(ev("a1", "whatsapp_click"))
     await say(svc, ASK)
     assert (await db.get_collection("events").find_one({"anon_id": "a1"}))["contact_id"] is None
+
+
+async def test_a_tap_on_the_projects_pune_address_joins_its_whatsapp_lead():
+    """Project pages live at /pune/<place>/<slug> since 4 Dec 2026; a tap there joins as one on the old /projects/<slug> does
+    (taps.py reads the page through core/paths.project_slug)."""
+    lead, joined = await run(ev("a1", ago=timedelta(minutes=6), path="/pune/kharadi/gera-island-kharadi"),
+                             ev("a1", "whatsapp_click", "/pune/kharadi/gera-island-kharadi?utm_source=google"))
+    assert joined == {"a1"} and "a1" in lead["anon_ids"]
+
+
+async def test_a_price_sheet_tap_on_the_pune_address_joins_its_whatsapp_lead():
+    """The project page's "Price sheet + plans on WhatsApp" tap is stored as its whatsapp_click (tracking/service.STORED_AS)."""
+    lead, joined = await run(ev("a1", "whatsapp_click", "/pune/kharadi/gera-island-kharadi", cta="price_sheet"))
+    assert joined == {"a1"}

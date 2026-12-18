@@ -1452,7 +1452,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               price sheet button already offers the plans */}
           {!closed && has.plans && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
-          {alt && <SimilarOptions alt={alt} whatsappUrl={ask} />}
+          {alt && <SimilarOptions alt={alt} whatsappUrl={ask} agentSlug={leadSlug} projectId={p.slug} />}
           {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
           {/* pictures after the prices and plans (spec Part 3, 2026-12-18): first they came before them, and a buyer scrolled past
               a big photo, the Maps photos and the videos to reach a price; the hero still opens on the main photo */}
@@ -1561,8 +1561,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           hero's own link; an agent's copy keeps their form first */}
       {!notActive && !seller && ask && !alt ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
         projectActions agentSlug={leadSlug} projectId={p.slug} /> : !notActive && (seller || !ask
-        ? <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller} />
-        : <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={ask} whatsappLabel={alt ? PROJECT_CTA.similar : 'WhatsApp'} whatsappOnly />)}
+        ? <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
+          agentSlug={leadSlug} projectId={p.slug} />
+        : <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={ask} whatsappLabel={alt ? PROJECT_CTA.similar : 'WhatsApp'} whatsappOnly
+          agentSlug={leadSlug} projectId={p.slug} />)}
     </div>
   )
 }

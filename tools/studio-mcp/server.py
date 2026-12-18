@@ -600,7 +600,7 @@ TOOLS: List[Dict[str, Any]] = [
      "run": lambda a: get(f"/newsroom/insights/maharera-sheets/{urllib.parse.quote(a['regno'])}")},
     {"name": "maharera_sheet_next", "description": "What to read next and why: each item's registration, project, area, MahaRERA "
      "page url and `why` (which area it brings to stars, or a new certificate); `areas` = how far each area is from stars. Tell "
-     "the owner the why. Open each url in the browser; the person types the captcha (never read, solve or type it yourself).",
+     "the owner the why. Open each url in the browser; the person types the captcha (never read, solve or type it yourself)."
      " For a batch: place = the area (kharadi), limit 30; open every url as its own tab, let the person type all the captchas, "
      "then save each tab.", "schema": S({"limit": INT, "place": STR}),
      "run": lambda a: get("/newsroom/insights/maharera-sheets", limit=a.get("limit") or 10, place=a.get("place"))},
