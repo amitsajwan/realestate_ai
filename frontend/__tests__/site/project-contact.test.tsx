@@ -55,6 +55,46 @@ describe("the project page's first screen", () => {
   })
 })
 
+describe('Call as a call back (owner 2026-12-18: "its call back")', () => {
+  it('offers Call me back at the top and Call back in the phone bar, each reporting a call_click with the project', () => {
+    render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
+    const hero = document.getElementById('project-hero')!
+    const top = within(hero).getByTestId('callback-open')
+    expect(top).toHaveTextContent('Call me back')
+    // it sits between WhatsApp and Visit
+    expect(within(hero).getByTestId('hero-whatsapp').compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(top.compareDocumentPosition(within(hero).getByTestId('hero-visit')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(top)
+    expect(trackEvent).toHaveBeenLastCalledWith('call_click', 'avasetu', 'vj-indilife-wakad')
+    expect(within(hero).getByTestId('callback-form')).toBeInTheDocument()
+
+    const bar = screen.getByTestId('sticky-join')
+    const back = within(bar).getByTestId('sticky-callback')
+    expect(back).toHaveTextContent('Call back')
+    expect(within(bar).queryByTestId('sticky-callback-panel')).toBeNull()
+    fireEvent.click(back)
+    expect(trackEvent).toHaveBeenLastCalledWith('call_click', 'avasetu', 'vj-indilife-wakad')
+    // the panel opens straight on the number, with the consent box the buyer ticks themselves
+    const panel = within(bar).getByTestId('sticky-callback-panel')
+    expect(within(panel).getByLabelText('Your mobile number')).toBeInTheDocument()
+    expect(within(panel).getByRole('checkbox')).not.toBeChecked()
+  })
+
+  it('keeps Call back on a nearly sold-out page, between the project ask and similar homes', () => {
+    render(<RegisterProjectPage p={{ ...P, alternatives: ALT }} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
+    const bar = screen.getByTestId('sticky-join')
+    const ids = Array.from(bar.querySelectorAll('[data-testid^="sticky-"]')).map((e) => e.getAttribute('data-testid'))
+    expect(ids).toEqual(['sticky-whatsapp-price-sheet', 'sticky-callback', 'sticky-similar'])
+  })
+
+  it('gives way to a real Call button once a number is set', () => {
+    process.env[NUMBER] = '98765 43210'
+    render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
+    expect(screen.queryByTestId('sticky-callback')).toBeNull()
+    expect(within(document.getElementById('project-hero')!).queryByTestId('callback-open')).toBeNull()
+  })
+})
+
 describe("the phone's bottom bar", () => {
   it('holds WhatsApp, Call and Visit once a number is set', () => {
     process.env[NUMBER] = '98765 43210'

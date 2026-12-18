@@ -433,11 +433,12 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
             {PROJECT_CTA.call}
           </TrackedLink>
         )}
+        {/* no number to ring: the owner's Call is a call back (2026-12-18, "its call back") */}
+        {callback && !callUrl && <CallbackButton tone="dark" agentSlug={callback.agentSlug} agentName={callback.agentName} topic={callback.topic} projectId={p.slug} />}
         <TrackedLink href="#visit" event="site_visit" agentSlug={tapSlug} listingId={p.slug} data-testid="hero-visit"
           className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
           {PROJECT_CTA.visit}
         </TrackedLink>
-        {callback && !callUrl && <CallbackButton tone="dark" agentSlug={callback.agentSlug} agentName={callback.agentName} topic={callback.topic} />}
         {similarAsk && (
           <TrackedLink href={similarAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-similar" event="whatsapp_click"
             agentSlug={tapSlug} listingId={p.slug} className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2">
@@ -1580,7 +1581,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* on a phone one green WhatsApp button stays at the bottom the whole time (hidden while the form is on screen), with the
           hero's own link; an agent's copy keeps their form first */}
       {!notActive && !seller && ask ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
-        projectActions callUrl={callUrl} similarUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
+        projectActions callUrl={callUrl} similarUrl={similarAsk} callbackTopic={enquiryTopic} agentName={leadName} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
         && <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
           agentSlug={leadSlug} projectId={p.slug} />}
     </div>
