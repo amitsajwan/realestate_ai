@@ -380,3 +380,66 @@ def test_base_name_strips_part_ph_bldg_and_a_dashed_tower_number():
     assert base_name("Bharat Partners Plaza") == "bharat partners plaza"
     assert base_name("Alpha Ph Residency") == "alpha ph residency"
     assert base_name("Westfield 23") == "westfield 23"
+
+
+# ---------------------------------------------------------------------------
+# same_spot: one name, one pin, one builder (owner, 2026-12-18: "we need this thing to be automated")
+# ---------------------------------------------------------------------------
+
+def _pinned(regno, name, promoter, lat, lon, pincode="411057", **more):
+    return {**_doc(regno, name, promoter, pincode), "geo": {"located_from": "google", "lat": lat, "lon": lon},
+            "enrichment": {"steps": {"places": {"ok": True}}}, **more}
+
+
+def _members(clusters):
+    return sorted(sorted(ms) for ms in clusters.values())
+
+
+def test_wings_with_no_promoter_on_record_join_when_their_pins_meet():
+    a = _pinned("P1", "Kuber Antonia A Wing", None, 18.59800, 73.76000)
+    c = _pinned("P2", "Kuber Antonia C Wing", None, 18.59820, 73.76010)   # ~25 m
+    assert _members(compute_clusters([a, c], {})) == [["P1", "P2"]]
+
+
+def test_one_brands_two_companies_join_at_one_pin():
+    g = _pinned("P1", "Ganga Altus Building G", "Goel Ganga Heights Private Limited", 18.55100, 73.94000, "411014")
+    f = _pinned("P2", "Ganga Altus Wing F", "Goel Ganga India Pvt Ltd", 18.55110, 73.94005, "411014")
+    clusters = compute_clusters([g, f], {})
+    assert _members(clusters) == [["P1", "P2"]]
+    assert next(iter(clusters)).startswith("spot:")
+
+
+def test_a_brand_word_in_front_of_the_name_still_reads_as_one_project():
+    a = _pinned("P1", "JOY ON THE TREETOPS", "Gera Developments Private Limited", 18.59000, 73.70000, "411057")
+    b = _pinned("P2", "Gera Joy On The Tree Tops", "Gera Developments Pvt Ltd", 18.59005, 73.70002, "411057")
+    assert _members(compute_clusters([a, b], {})) == [["P1", "P2"]]
+
+
+def test_pins_apart_or_missing_join_nothing():
+    a = _pinned("P1", "Kuber Antonia A Wing", None, 18.59800, 73.76000)
+    far = _pinned("P2", "Kuber Antonia C Wing", None, 18.60300, 73.76000)   # ~550 m
+    unpinned = _doc("P3", "Kuber Antonia B Wing", None, "411057")
+    assert compute_clusters([a, far, unpinned], {}) == {}
+
+
+def test_two_builders_at_one_pin_are_never_joined_even_through_a_record_with_no_promoter():
+    x = _pinned("P1", "Sai Residency Wing A", "Alpha Builders", 18.59800, 73.76000)
+    y = _pinned("P2", "Sai Residency Wing B", "Beta Constructions", 18.59801, 73.76001)
+    z = _pinned("P3", "Sai Residency Wing C", None, 18.59802, 73.76002)
+    assert compute_clusters([x, y], {}) == {}
+    assert all(not ({"P1", "P2"} <= set(ms)) for ms in compute_clusters([x, y, z], {}).values())
+
+
+def test_a_registration_split_by_hand_stays_alone_at_its_pin():
+    a = _pinned("P1", "Kuber Antonia A Wing", None, 18.59800, 73.76000)
+    c = _pinned("P2", "Kuber Antonia C Wing", None, 18.59801, 73.76001, cluster_skip=True)
+    assert compute_clusters([a, c], {}) == {}
+
+
+def test_one_builder_reads_spacing_and_brands():
+    from app.modules.areastats.brands import one_builder
+    assert one_builder([{"promoter": "SHANTI MOHAN DEVELOPERS LLP"}, {"promoter": "SHANTIMOHANDEVELOPERS LLP"}])
+    assert one_builder([{"promoter": "Goel Ganga India Pvt Ltd"}, {"promoter": "Goel Ganga Heights Private Limited"}])
+    assert one_builder([{"promoter": "Alpha Builders"}, {"promoter": None}])
+    assert not one_builder([{"promoter": "Alpha Builders"}, {"promoter": "Beta Constructions"}])
+    assert not one_builder([{"promoter": "Goel Ganga India Pvt Ltd"}, {"promoter": "Beta Constructions"}])

@@ -30,11 +30,11 @@ Dry-run entry point:
 """
 from datetime import datetime, timezone
 from itertools import combinations
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from app.core.areas import BY_KEY
 
-from . import samegroup
+from . import brands, samegroup
 from .samegroup import split_candidates  # noqa: F401  (its home until 2026-11-06; report and tests read it here)
 from .websearch import RESULTS
 
@@ -159,7 +159,79 @@ def compute_clusters(docs: List[dict], confirmed: Dict[str, List[str]],
             regs |= set(clusters.pop(ck))
         clusters[f"web:{min(regs)}"] = sorted(regs)
 
-    return same_project(clusters, by_id)
+    return same_project(same_spot(clusters, by_id), by_id)
+
+
+SAME_SPOT_KM = 0.15   # two pins measured on the projects this close are one site: towers of one project stand within a plot
+
+
+def _names(doc: dict) -> Set[str]:
+    """The names a registration is known by, without tower and phase words, a brand's leading word or spaces: "GANGA ASMI WING 2"
+    and its selling name "Goel Ganga Asmi" both read "gangaasmi"; "Gera Joy On The Tree Tops" reads as "Joy on the Treetops"."""
+    out = set()
+    for raw in (doc.get("name"), doc.get("market_name"), doc.get("marketed_name_override")):
+        base = base_name(str(raw or ""))
+        first, _, rest = base.partition(" ")
+        # the brand's word first (a pattern that matches at the start), or "goel": Goel Ganga sells under "Goel <name>" and its
+        # brand has no name_start ("Ganga" starts other builders' names too)
+        if rest and (first == "goel" or any(b.name_start and (m := b.name_start.search(base)) and m.start() == 0
+                                            for b in brands.BRANDS)):
+            base = rest
+        key = squash(base)
+        if len(key) >= samegroup.SPLIT_MIN_CHARS:
+            out.add(key)
+    return out
+
+
+def same_spot(clusters: Dict[str, List[str]], by_id: Dict[str, dict]) -> Dict[str, List[str]]:
+    """Joins registrations that share a name (any name they are known by, `_names`), a pincode or place, a pin measured within
+    SAME_SPOT_KM of each other, and one builder (brands.one_builder: one promoter however spaced, one brand's companies, or no
+    promoter on record). Owner, 2026-12-18: "manual finding this is not possible, so we need this thing to be automated". Kuber
+    Antonia's A and C wings (Wakad, no promoter on record) and Ganga Altus's towers (Kharadi, two Goel Ganga companies) were a
+    card each. Without measured pins nothing joins here: those stay in Studio's To do. Two confirmed groups are never joined,
+    and a registration split by hand (`cluster_skip`) stays alone."""
+    near: Dict[Tuple[str, str], List[str]] = {}
+    for regno, doc in by_id.items():
+        where = str(doc.get("pincode") or "").strip() or doc.get("pune_place") or doc.get("locality") or ""
+        if doc.get("cluster_skip") or not where or not samegroup.has_pin(doc):
+            continue
+        for key in _names(doc):
+            near.setdefault((key, where), []).append(regno)
+    parent: Dict[str, str] = {}
+
+    def root(r: str) -> str:
+        while parent.get(r, r) != r:
+            r = parent[r]
+        return r
+
+    for regnos in near.values():
+        for a, b in combinations(sorted(set(regnos)), 2):
+            km = samegroup.km_apart(by_id[a], by_id[b])
+            if km is not None and km <= SAME_SPOT_KM and brands.one_builder([by_id[a], by_id[b]]):
+                ra, rb = root(a), root(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+    found: Dict[str, set] = {}
+    for r in parent:
+        found.setdefault(root(r), {root(r)}).add(r)
+    of: Dict[str, str] = {r: cid for cid, ms in clusters.items() for r in ms}
+    out = {cid: list(ms) for cid, ms in clusters.items()}
+    for top in sorted(found):
+        regnos = sorted(found[top])
+        units = list(dict.fromkeys(of.get(r) or f"one:{r}" for r in regnos))
+        if len(units) < 2:
+            continue
+        confirmed = [u for u in units if u.startswith("group:")]
+        members = sorted({m for u in units for m in (out.get(u, []) if not u.startswith("one:") else [u[4:]])})
+        if len(confirmed) > 1 or not brands.one_builder([by_id[m] for m in members]):
+            continue   # a chain through a registration with no promoter must not join two builders
+        keep = confirmed[0] if confirmed else min((u for u in units if not u.startswith("one:")), default=f"spot:{regnos[0]}")
+        for u in units:
+            out.pop(u, None)
+        out[keep] = members
+        for m in members:
+            of[m] = keep
+    return out
 
 
 def identity_key(doc: dict) -> Optional[str]:
@@ -320,6 +392,8 @@ def rule_of(cid: str) -> str:
         return "web proof"
     if cid.startswith("same:"):
         return "same name and place"
+    if cid.startswith("spot:"):
+        return "same name, pin and builder"
     return "name, promoter and pincode"
 
 
