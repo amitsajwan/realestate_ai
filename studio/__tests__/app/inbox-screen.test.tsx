@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { InboxList as InboxPage } from '@/components/app/InboxList'
 import InboxThreadPage from '@/app/studio/inbox/[id]/page'
-import { QUICK_REPLIES } from '@/lib/app/inbox'
+import { QUICK_REPLIES, WEB_QUICK_REPLIES } from '@/lib/app/inbox'
 
 const threads = jest.fn()
 const thread = jest.fn()
@@ -44,6 +44,24 @@ describe('Inbox', () => {
     thread.mockResolvedValue({ ...row('t1', true), project, thread: [], bot_paused_until: null, passed_to_name: null })
     render(<InboxThreadPage />)
     expect(await screen.findByRole('link', { name: '7 Avenue ↗' })).toHaveAttribute('href', project.url)
+  })
+
+  it('a website visitor who left without a number is out of Needs you, counted, and marked under All (18 Dec 2026)', async () => {
+    const gone = { ...row('v', false), channel: 'website', name: null, last_from: 'bot', unreachable: true, last_at: new Date(Date.now() - 2 * 86400000).toISOString() }
+    threads.mockResolvedValue([row('a', true), gone])
+    render(<InboxPage />)
+    expect(await screen.findByTestId('left-note')).toHaveTextContent('1 website visitor left the site this week without a number')
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('tab', { name: /All/ }))
+    expect(screen.getByText('Left, no number')).toBeInTheDocument()
+  })
+
+  it('a website visitor with no number gets ready lines that ask for one, not a promise to call', async () => {
+    thread.mockResolvedValue({ ...row('t1', true), channel: 'website', thread: [], bot_paused_until: null, passed_to_name: null })
+    render(<InboxThreadPage />)
+    const box = await screen.findByRole('region', { name: 'Reply' })
+    expect(within(box).getByRole('button', { name: WEB_QUICK_REPLIES[0] })).toBeInTheDocument()
+    expect(within(box).queryByRole('button', { name: QUICK_REPLIES[0] })).toBeNull()
   })
 
   it('opens on All when nobody waits', async () => {

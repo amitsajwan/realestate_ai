@@ -115,6 +115,10 @@ reassign, availability.
   number (no template carries it yet: TARGET).
 - Studio Home: "This week" is now "Your pages this week", with "Your own listings and agent page only, not the whole site".
 - Inbox: a "Needs you" with no reply for 7 days moves to an Expired tab and off the badge.
+- Inbox (18 Dec 2026): a website visitor who left without a number or email (not on the site now, nothing written for an
+  hour, no lead saved) is no longer in Needs you, because nobody can reach them. The chat stays under All, marked "Left, no
+  number", and the Needs you tab says how many there were this week. A reply written there still waits in case they come back.
+  Website chats get their own quick replies (ask for the number, price sheet, visit) instead of ones that promise a call.
 - The bot's "I'm sorry, I didn't understand that!" is not in our code: our WhatsApp bot already hands a chat it cannot answer to a
   person (`brain.PERSON_WILL_ANSWER`, `inbox/waiting.py`). That line is most likely Meta's own automated reply on the Facebook Page
   or Instagram inbox. TARGET: check Meta Business Suite > Inbox > Automations and turn it off.

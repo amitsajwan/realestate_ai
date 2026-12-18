@@ -3,7 +3,7 @@ import React from 'react'
 import { Btn, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
 import { timeAgo } from '@/lib/app/format'
-import { QUICK_REPLIES, STEERS, inboxApi, type InboxThreadFull, type ReplySteer, type ReplySuggestion } from '@/lib/app/inbox'
+import { quickRepliesFor, STEERS, inboxApi, type InboxThreadFull, type ReplySteer, type ReplySuggestion } from '@/lib/app/inbox'
 
 /** Where the message goes and what happens to it, in a line the person reads before pressing Send. */
 export function replyNote(t: InboxThreadFull): string {
@@ -86,7 +86,7 @@ export function ReplyBox({ thread, onSent, label }: { thread: InboxThreadFull; o
       )}
       <div className="-mx-1 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Quick replies">
         <div className="gap-2 px-1 [display:flex]">
-          {QUICK_REPLIES.map((q) => (
+          {quickRepliesFor(thread).map((q) => (
             <button key={q} type="button" onClick={() => setText(q)}
               className="min-h-[40px] max-w-[16rem] flex-none truncate rounded-full border border-gray-300 bg-white px-3 text-sm text-gray-800 active:bg-gray-100">
               {q}

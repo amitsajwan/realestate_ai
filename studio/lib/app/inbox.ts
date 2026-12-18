@@ -20,6 +20,8 @@ export interface InboxThread {
   last_at: string | null
   /** Their message is the last one: nobody has answered it. */
   needs_you: boolean
+  /** A website visitor who left without a number or email: nobody can reach them, so it is not "Needs you" (18 Dec 2026). */
+  unreachable?: boolean
   lead_id: string | null
   lead_saved: boolean
   window_open: boolean
@@ -298,6 +300,22 @@ export const QUICK_REPLIES = [
   'Please share a good time to call you.',
   'Sharing the details and photos here shortly.',
 ]
+
+/** A website visitor with no number: we cannot call them, so the ready lines ask for one instead of promising a call (18 Dec 2026). */
+export const WEB_QUICK_REPLIES = [
+  'Could you share your 10-digit mobile number? We will send the price sheet on WhatsApp.',
+  'Sharing the price sheet and floor plans here shortly.',
+  'When would you like to visit the site?',
+]
+
+export function quickRepliesFor(t: Pick<InboxThread, 'channel' | 'lead_saved'>): string[] {
+  return t.channel === 'website' && !t.lead_saved ? WEB_QUICK_REPLIES : QUICK_REPLIES
+}
+
+/** Website visitors who left without a number in the last week: out of "Needs you", counted so the owner knows where they went. */
+export function leftWithoutNumber(ts: InboxThread[], now: number = Date.now()): InboxThread[] {
+  return ts.filter((t) => t.unreachable && t.last_at && now - Date.parse(t.last_at) <= EXPIRE_MS)
+}
 
 
 /** A week: a "Needs you" older than this with no reply from us moves to the Inbox's Expired tab (6 Dec 2026). */

@@ -54,6 +54,11 @@ def configure(ask_post) -> None:
 
 
 HUMAN_HOLD = timedelta(hours=12)
+#: A website visitor who left no number or email can be answered only in the chat window on their open page. Past this long since we last
+#: saw them (their last message, or their page asking for our replies), they have left: the chat moves out of "Needs you" to "Left, no
+#: number", and a message written there waits for them in case they come back (owner's review, 18 Dec 2026: "do I need to see Needs you
+#: for a website visitor if no contact given?").
+WEB_LEFT_AFTER = timedelta(hours=1)
 MAX_THREADS = 100
 MAX_MESSAGES = 200
 SHOWN_KINDS = ("location", "document", "image", "video")   # a message that is not plain text: Studio says what it was
@@ -161,7 +166,8 @@ class InboxService:
         web = {"$or": [{"agent_slug": slug}, {"passed_to": agent_id}]} if slug else {"passed_to": agent_id}
         for d in await self.c("chat_sessions").find(web).sort("updated_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS):
             if d.get("messages") and d.get("said", 1) > 0:   # the widget's own "hi" is no chat (chat.service.real_chat)
-                out.append(self._row("web", d, "website", (d.get("data") or {}).get("name"), "", "buyer", viewer=agent_id))
+                out.append(self._row("web", d, "website", (d.get("data") or {}).get("name"), "", "buyer", viewer=agent_id,
+                                     unreachable=self._web_left(d)))
         out += self._comment_rows(await self._comments(agent_id))
         out.sort(key=lambda r: r["last_at"] or "", reverse=True)
         out = out[:MAX_THREADS]
@@ -251,8 +257,9 @@ class InboxService:
         return bool(last) and self.now() - last < timedelta(hours=24)
 
     def _row(self, kind: str, d: dict, channel: str, name, phone: str, role: str, window: bool = False, opted_out: bool = False,
-             viewer: Optional[str] = None) -> dict:
-        """passed: "out" = this viewer passed it to an agent (no longer his to answer), "in" = passed to this viewer."""
+             viewer: Optional[str] = None, unreachable: bool = False) -> dict:
+        """passed: "out" = this viewer passed it to an agent (no longer his to answer), "in" = passed to this viewer.
+        unreachable: a website visitor who left without a number (_web_left): not "Needs you", since nobody can reach them."""
         msgs = d.get("messages") or []
         passed = "out" if d.get("passed_by") and d.get("passed_by") == viewer else "in" if d.get("passed_to") and d.get("passed_to") == viewer else None
         last = msgs[-1] if msgs else {}
@@ -261,12 +268,27 @@ class InboxService:
         return {"id": _enc(kind, str(d["_id"])), "channel": channel, "name": (name or "").strip() or None, "phone": phone, "role": role,
                 "last_text": (last.get("text") or "")[:160], "last_from": who if msgs else None,
                 "last_at": _iso(last.get("ts") or d.get("updated_at")),
-                "needs_you": bool(msgs) and (who == "them" or self._handed_off(kind, d, msgs)) and not opted_out and passed != "out",
+                "needs_you": (bool(msgs) and (who == "them" or self._handed_off(kind, d, msgs)) and not opted_out and passed != "out"
+                              and not unreachable),
+                "unreachable": unreachable,
                 "passed": passed, "passed_at": _iso(d.get("passed_at")) if passed else None,
                 "lead_id": d.get("lead_id"), "lead_saved": bool(d.get("lead_id") or d.get("lead_created")),
                 "window_open": window, "opted_out": opted_out, "can_reply": (kind == "wa" and window and not opted_out) or (kind == "web" and bool(msgs)),
                 "summary": self._summary(data), "messages": len(msgs), "follow_up_sent_at": _iso(d.get("template_sent_at")),
                 "_page": paths.project_slug(str(d.get("page_path") or data.get("page_path") or "").split("?")[0]) if kind == "web" else None}
+
+    def _web_left(self, d: dict) -> bool:
+        """A website visitor we cannot reach: no lead, number or email from them, and not seen on the site for WEB_LEFT_AFTER (their last
+        message, or the open page asking for our replies, chat/team.py presence)."""
+        data = d.get("data") or {}
+        if d.get("lead_id") or d.get("lead_created") or data.get("phone") or data.get("email"):
+            return False
+        now = self.now()
+        if chat_team.presence(d, now)["here"]:
+            return False
+        times = [m.get("ts") for m in d.get("messages") or [] if m.get("role") == "user"] + [d.get("seen_at")]
+        times = [t for t in times if isinstance(t, datetime)]
+        return not times or now - max(times) >= WEB_LEFT_AFTER
 
     @staticmethod
     def _handed_off(kind: str, d: dict, msgs: List[dict]) -> bool:

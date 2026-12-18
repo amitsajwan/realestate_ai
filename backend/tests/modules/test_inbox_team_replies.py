@@ -232,3 +232,44 @@ async def test_a_website_chat_the_bot_handed_to_a_person_waits_for_us_until_some
     assert rows[0]["needs_you"] is True and rows[0]["last_from"] == "bot"
     await inbox.reply(OWNER, _enc("web", "sess1234567890"), "Hi Ravi, I am looking into it.", "person", by_id=str(AMIT))
     assert (await inbox.threads(OWNER))[0]["needs_you"] is False
+
+
+def visitor_chat(**kw):
+    """A website visitor who never gave a number: the bot asked, they went quiet."""
+    return {"_id": "sessnonumber0001", "agent_slug": "avasetu", "updated_at": NOW - timedelta(days=2), "said": 2, "needs_human": True,
+            "data": {"bhk": 3, "locality": "moshi"},
+            "messages": [{"role": "user", "text": "3 BHK price?", "ts": NOW - timedelta(days=2)},
+                         {"role": "bot", "text": "Share your mobile number and we will send the price sheet.", "ts": NOW - timedelta(days=2)}],
+            **kw}
+
+
+async def test_a_website_visitor_who_left_without_a_number_is_not_needs_you():
+    db, inbox = await make()
+    await db.get_collection("chat_sessions").insert_one(visitor_chat())
+    row = (await inbox.threads(OWNER))[0]
+    assert row["needs_you"] is False and row["unreachable"] is True
+    assert row["can_reply"] is True   # a message still waits in the chat for them, in case they come back
+
+
+async def test_a_website_visitor_still_on_the_site_needs_you_even_without_a_number():
+    clock = Clock(NOW)
+    db, inbox = await make(clock)
+    await db.get_collection("chat_sessions").insert_one(visitor_chat())
+    await team.team_messages(db, "sessnonumber0001", "avasetu", None, NOW)   # their open page asks for our replies
+    row = (await inbox.threads(OWNER))[0]
+    assert row["needs_you"] is True and row["unreachable"] is False
+    clock.at = NOW + timedelta(minutes=30)    # page closed, but they were here half an hour ago
+    assert (await inbox.threads(OWNER))[0]["needs_you"] is True
+    clock.at = NOW + timedelta(hours=2)       # gone
+    assert (await inbox.threads(OWNER))[0]["unreachable"] is True
+
+
+async def test_a_website_visitor_who_just_wrote_needs_you_and_one_with_a_number_always_does():
+    db, inbox = await make()
+    fresh = visitor_chat(_id="sessjustwrote0001", messages=[{"role": "user", "text": "Price?", "ts": NOW - timedelta(minutes=5)}])
+    await db.get_collection("chat_sessions").insert_one(fresh)
+    await db.get_collection("chat_sessions").insert_one(visitor_chat(_id="sesswithemail0001", data={"email": "a@b.in"}))
+    rows = {r["id"]: r for r in await inbox.threads(OWNER)}
+    assert rows[_enc("web", "sessjustwrote0001")]["needs_you"] is True
+    assert rows[_enc("web", "sesswithemail0001")]["needs_you"] is True
+    assert rows[_enc("web", "sesswithemail0001")]["unreachable"] is False
