@@ -46,6 +46,7 @@ HOME = """<html><head>
 <img src="/img/kolte-patil-official.jpg" alt="Kolte-Patil Developers Ltd. Official Logo">
 <img src="/_next/image?url=%2Fimg%2Fhero-banner.jpg&amp;w=3840&amp;q=75" alt="Kolte Patil homes">
 <img src="/img/rera-logo.png" alt="MahaRERA">
+<a href="/pune/life-republic">Life Republic, Hinjawadi</a>
 </body></html>"""
 
 
@@ -150,7 +151,7 @@ async def test_a_builder_without_a_site_on_record_is_searched_once_and_only_its_
             return [{"link": "https://www.nyati-homes-pune.in/nyati", "title": "Nyati Group projects", "position": 1},
                     {"link": "https://nyatigroup.com/", "title": "Nyati Group: builders in Pune", "position": 2}]
         return [{"link": "https://www.magicbricks.com/sai", "title": "Sai Constructions", "position": 1}]
-    web = Web({"https://nyatigroup.com/": '<img src="/images/logo/logo.png" alt="Nyati Group Logo"><h1>2 and 3 BHK homes in Pune</h1>'},
+    web = Web({"https://nyatigroup.com/": '<img src="/images/logo/logo.png" alt="Nyati Group Logo"><h1>2 and 3 BHK homes in Pune</h1><a>Nyati Elysia</a>'},
               {"https://nyatigroup.com/images/logo/logo.png": png()})
     got = await logos.refresh(store, NOW, page=web.page, fetch=web.fetch, search=search, logo_dir=tmp_path)
     assert got == {"found": 1, "none": 1, "searched": 2}
@@ -206,7 +207,9 @@ def test_a_logo_found_before_the_home_page_check_is_read_once_again_and_one_foun
     earlier = {"builder_logo": {"status": "found", "site": "divyaassociates.co.in", "path": "builder_logos/divya-associates.png",
                                 "at": NOW - timedelta(days=5)}}
     assert logos.due([earlier], NOW)
-    since = {"builder_logo": {**earlier["builder_logo"], "homes_checked": True}}
+    homes_only = {"builder_logo": {**earlier["builder_logo"], "homes_checked": True}}
+    assert logos.due([homes_only], NOW)   # and once more for the project check (names_its_projects)
+    since = {"builder_logo": {**earlier["builder_logo"], "homes_checked": True, "projects_checked": True}}
     assert not logos.due([since], NOW)
 
 
@@ -214,3 +217,89 @@ def test_a_property_builders_home_page_is_told_from_another_firms_by_its_words_n
     assert logos.sells_homes("<h2>Ready possession 2 BHK flats in Wakad</h2>")
     assert logos.sells_homes('<img src="/hero.jpg" alt="Luxury residences in Baner">')
     assert not logos.sells_homes("<title>Divya Associates</title><p>LIC and health insurance</p><script>var bhk=2</script>")
+
+
+# the home pages of namesakes that gave their logos to projects they never built (2026-12-17), as their own pages read
+NAMESAKES = {
+    "https://aarkdevelopers.com/": '<img src="/logo.png" alt="Aark Developers logo"><h1>Luxury residences in Dubai</h1>'
+                                   '<p>Aark Terraces, Dubailand. Aark Residences. Gardenia Livings.</p>',
+    "https://moryalandmarks.com/": '<img src="/logo.png" alt="Morya Landmarks logo"><h1>One of the top developers in Pune</h1>'
+                                   '<p>Premium residential and commercial properties in Pune.</p><a>Ongoing Projects</a>',
+    "https://prathameshdevelopers.com/": '<img src="/logo.png" alt="Prathamesh logo"><h1>Leading real estate developers in Pune</h1>'
+                                         '<p>Premium greenland plots in Velhe, Panshet and Bhor.</p>',
+}
+
+
+async def test_a_namesakes_site_that_names_none_of_the_builders_projects_gives_no_logo(tmp_path):
+    db, store = await seeded(("P1", "Anagh Tower", {"promoter": "Aark Developers"}),
+                             ("P2", "Ranaware Icons", {"promoter": "Morya Landmarks"}),
+                             ("P3", "The City Scape", {"promoter": "Prathamesh Developers"}))
+    sites = {"Aark Developers": "aarkdevelopers.com", "Morya Landmarks": "moryalandmarks.com",
+             "Prathamesh Developers": "prathameshdevelopers.com"}
+
+    async def search(q):
+        name = next(n for n in sites if n.split()[0].lower() in q.lower())
+        return [{"link": f"https://{sites[name]}/", "title": f"{name}, Pune", "position": 1}]
+    web = Web(NAMESAKES, {f"https://{s}/logo.png": png() for s in sites.values()})
+    got = await logos.refresh(store, NOW, page=web.page, fetch=web.fetch, search=search, logo_dir=tmp_path)
+    assert got == {"found": 0, "none": 3, "searched": 3}
+    for regno in ("P1", "P2", "P3"):
+        shown = (await store.project(regno))["builder_logo"]
+        assert shown["status"] == "none" and shown["why"] == "home page names none of the builder's projects", (regno, shown)
+    assert not any(u.endswith("/logo.png") for u in web.read)   # no picture of theirs is read
+
+
+def test_a_builders_own_home_page_names_one_of_its_projects_or_prints_its_maharera_number():
+    mine = [{"_id": "P52100056021", "regno": "P52100056021", "name": "Paranjape Misty Greens Phase II & III",
+             "promoter": "Paranjape Schemes (Construction) Ltd"},
+            {"_id": "P2", "regno": "P2", "name": "Anagh Tower A", "promoter": "Paranjape Schemes (Construction) Ltd"}]
+    assert logos.names_its_projects("<li>Misty Greens, Pirangut</li>", mine)
+    assert logos.names_its_projects("<li>The Anagh Tower, Baramati</li>", mine)
+    assert logos.names_its_projects("<small>MahaRERA No. P52100056021</small>", mine)
+    # one word of a name, or the builder's own name, is not the project
+    assert not logos.names_its_projects("<h1>Paranjape: misty mornings, green homes</h1>", mine)
+    # a one-word name any page may say is not looked for; a name that is mostly the builder's keeps its whole self
+    assert logos.project_phrases([{"_id": "P3", "name": "Dream", "promoter": "Aditya Builders"}]) == []
+    assert logos.project_phrases([{"_id": "P4", "name": "Anagh Tower", "promoter": "Anagh Developers"}]) == ["anagh tower"]
+
+
+async def test_a_sales_partners_site_under_the_builders_name_gives_no_logo_and_the_site_a_person_named_is_read_first(tmp_path):
+    # paranjapedeveloper.com: "This is the website of an official CP of Paranjape Schemes" (2026-12-18); Paranjape's own is pscl.in
+    partner = {"profile": {"read": [{"site": "paranjapedeveloper.com", "official": True}]}}
+    mine = [{"_id": "P1", "regno": "P1", "name": "Paranjape Forest Trails The Cove", "promoter": "Paranjape Schemes (Construction) Ltd",
+             **partner}]
+    cp = ('<img src="/logo.png" alt="Paranjape logo"><h1>Forest Trails The Cove: 2 BHK flats</h1>'
+          '<footer>This is the website of an official CP of Paranjape Schemes.</footer>')
+    web = Web({"https://paranjapedeveloper.com/": cp}, {"https://paranjapedeveloper.com/logo.png": png()})
+    got = await logos.find_logo("paranjapedeveloper.com", "paranjape-schemes", ["Paranjape"], web.page, web.fetch, tmp_path, mine)
+    assert got["status"] == "none" and got["why"] == "home page is a sales partner's"
+
+    db, store = await seeded(("P1", "Paranjape Forest Trails The Cove", {"promoter": "Paranjape Schemes (Construction) Ltd",
+                                                                          **partner}))
+    own = ('<img src="/wp-content/uploads/2025/09/PARANJAPE-NEW-FINAL-LOGO.png" alt="PARANJAPE NEW FINAL LOGO">'
+           '<h2>Residential projects in Pune</h2><a>Trident Towers</a>')
+    web = Web({"https://pscl.in/": own, "https://paranjapedeveloper.com/": cp},
+              {"https://pscl.in/wp-content/uploads/2025/09/PARANJAPE-NEW-FINAL-LOGO.png": png()})
+    got = await logos.refresh(store, NOW, page=web.page, fetch=web.fetch, search=None, logo_dir=tmp_path)
+    assert got == {"found": 1, "none": 0, "searched": 0}
+    shown = (await store.project("P1"))["builder_logo"]
+    assert shown["site"] == "pscl.in" and shown["projects_checked"]
+    assert "https://paranjapedeveloper.com/" not in web.read
+
+
+async def test_logos_found_before_the_project_check_are_read_again_between_daily_passes_until_none_is_left(tmp_path):
+    old = {"status": "found", "site": "aarkdevelopers.com", "path": "builder_logos/aark.png", "homes_checked": True,
+           "at": NOW - timedelta(days=3)}
+    db, store = await seeded(("P1", "Anagh Tower", {"promoter": "Aark Developers", "builder_logo": old}))
+    assert logos.due([await store.project("P1")], NOW)
+    await store.status.update_one({"_id": logos.MARK}, {"$set": {"at": NOW - timedelta(hours=1)}}, upsert=True)
+    web = Web(NAMESAKES, {"https://aarkdevelopers.com/logo.png": png()})
+    got = await logos.refresh(store, NOW, page=web.page, fetch=web.fetch, search=None, logo_dir=tmp_path)
+    assert got == {"found": 0, "none": 1, "searched": 0}   # read again an hour after the daily pass, without a search
+    p1 = await store.project("P1")
+    assert p1["builder_logo"]["status"] == "none" and pages.builder_logo([p1]) is None
+    # nothing is left to read again: the next round says so once, and the rounds after it do nothing until the next day
+    assert await logos.refresh(store, NOW + timedelta(minutes=5), page=web.page, fetch=web.fetch, search=None) is None
+    web.read.clear()
+    assert await logos.refresh(store, NOW + timedelta(minutes=10), page=web.page, fetch=web.fetch, search=None) is None
+    assert (await store.status.find_one({"_id": logos.MARK}))["rechecked"] == NOW + timedelta(minutes=5)

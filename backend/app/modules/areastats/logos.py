@@ -5,7 +5,10 @@ BUILDER (its brand, else its MahaRERA promoter: pages.builder_key) and shown on 
 Once a day (inside the enrichment loop, like the map pins) for up to PER_DAY builders, those with pages but no picture first:
 1. the site: the builder's own domain as the project enrichment already found it (an `official` page in a record's profile or
    web facts), else ONE web search for the builder's name, kept only when the domain is the builder's word (webfacts.official)
-   and the result names the builder;
+   and the result names the builder; the builder's own site the owner's team named (BY_HAND) before either;
+   the home page must read as a property builder's (`sells_homes`), must not call itself a sales partner's (`partner_site`) and
+   must name one of the builder's projects in our register or print one of its MahaRERA numbers (`names_its_projects`): a
+   builder's site is found by its name, and a namesake's site passes every other test (owner 2026-12-18, "Yes, tighten it");
 2. the logo on its home page (`candidates`): the Organization logo in its structured data, then <img> tags called a logo, named
    after the builder ("Lodha", "VTP Realty") or inside an element called the logo, earliest first; the touch icon last. A home
    page also shows its projects' own logos ("Tej Navya" on tejraj.in), so the builder's name in the picture wins;
@@ -69,14 +72,85 @@ HOMES = re.compile(r"\b(?:maha)?rera\b|\bbhk\b|\bapartments?\b|\bflats\b|\breal[
 
 FetchBytes = Callable[[str], Awaitable[Optional[bytes]]]
 
+# a site run by a sales partner under the builder's name: paranjapedeveloper.com, "This is the website of an official CP of Paranjape
+# Schemes" (2026-12-18), took Paranjape's logo; the builder's own is pscl.in
+PARTNER = re.compile(r"\bofficial\s+cp\b|\bchannel\s+partner\s+(?:of|for)\b|\bauthori[sz]ed\s+(?:channel|sales|marketing)\s+partner\b|"
+                     r"\b(?:sales|marketing)\s+partner\s+(?:of|for)\b|\bnot\s+(?:the|an)\s+official\s+(?:web\s*)?site\b", re.I)
+# words left out of both a project's name and the page when one is looked for in the other ("Forest Trails The Cove")
+FILLER = {"the", "at", "of", "and", "by", "in", "a", "an", "pune", "project", "projects"}
+# what ends a registration's name and not the project's: "Misty Greens Phase II & III", "Anagh Tower A", "Golden Leaf 2"
+DESIGNATORS = {"phase", "wing", "building", "bldg", "part", "stage", "sector", "plot", "plots", "i", "ii", "iii", "iv", "v", "vi"}
+MIN_ONE_WORD = 6              # a one-word name shorter than this ("Dream", "Elite") is a word any page may say
+RECHECKS = 40                 # logos found before the project check, read again in a round of their own until none is left
+
+# the builders' own sites the owner's team named (2026-10-31; Paranjape 2026-12-18), with the names their logos carry: read there
+# first, and taken as the builder's without the project check, since a person has already checked whose site it is
+# (scripts/builder_logos_by_hand.py reads the same list)
+BY_HAND = {
+    "kolte-patil": ("koltepatil.com", ["Kolte Patil", "Kolte-Patil"]),
+    "kohinoor-group": ("iamkohinoor.com", ["Kohinoor"]),
+    "goel-ganga": ("goelgangadevelopments.com", ["Goel Ganga", "Ganga"]),
+    "vilas-javdekar": ("javdekars.com", ["Vilas Javdekar", "VJ"]),
+    "jindal-mittal-graha-nirman": ("mittalbuilders.com", ["Mittal", "Jindal Mittal"]),
+    "paranjape-schemes": ("pscl.in", ["Paranjape", "Paranjape Schemes"]),
+}
+
+
+def page_words(raw: str) -> str:
+    """The page's words, not its scripts and styles; the words inside a tag's alt, title and content count too, since a home page
+    that is all pictures says what it is there."""
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1\s*>", " ", raw or "", flags=re.I | re.S)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    said = html.unescape(" ".join(re.findall(r'(?:alt|title|content)\s*=\s*"([^"]*)"', raw or "", flags=re.I)))
+    return f"{text} {said}"
+
 
 def sells_homes(raw: str) -> bool:
     """The page's words (not its scripts and styles) read as a property builder's."""
-    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1\s*>", " ", raw or "", flags=re.I | re.S)
-    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
-    # the words inside a tag's alt and title count too: a home page that is all pictures says what it is there
-    said = " ".join(re.findall(r'(?:alt|title|content)\s*=\s*"([^"]*)"', raw or "", flags=re.I))
-    return bool(HOMES.search(text) or HOMES.search(said))
+    return bool(HOMES.search(page_words(raw)))
+
+
+def partner_site(raw: str) -> bool:
+    """The page says it is a sales or channel partner's site, not the builder's own."""
+    text = page_words(raw)
+    return bool(PARTNER.search(text) or webfacts.marketer_page(text))
+
+
+def _tokens(text: str) -> List[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if w not in FILLER]
+
+
+def project_phrases(mine: Sequence[dict]) -> List[str]:
+    """The builder's projects as a page would name them: each name without the builder's own words ("Kolte Patil Life Republic"
+    -> "life republic") and without what ends a registration's name ("Misty Greens Phase II" -> "misty greens"). A one-word name
+    shorter than MIN_ONE_WORD is left out, as any page may say it."""
+    builder = set()
+    for d in mine:
+        for n in names_of(d) + list(webfacts.builder_words(d)):
+            builder.update(re.findall(r"[a-z0-9]+", (n or "").lower()))
+    out: List[str] = []
+    for d in mine:
+        for name in [d.get("name") or "", *webfacts.project_names(d)]:
+            # without the builder's words, else (a project named after its builder, "Anagh Tower" by Anagh Developers) whole
+            for words in ([w for w in _tokens(name) if w not in builder], _tokens(name)):
+                while words and (words[-1] in DESIGNATORS or words[-1].isdigit() or len(words[-1]) == 1):
+                    words.pop()
+                if len(words) >= 2 or words and len(words[0]) >= MIN_ONE_WORD:
+                    out.append(" ".join(words))
+                    break
+    return list(dict.fromkeys(out))
+
+
+def names_its_projects(raw: str, mine: Sequence[dict]) -> bool:
+    """The home page names one of the builder's projects in our register, or prints one of their MahaRERA numbers: what a
+    namesake's site never does. Aark Developers of Dubai gave Anagh Tower (Baramati) its logo, Morya Landmarks of Pune gave
+    Ranaware Icons its own, and a plot seller named Prathamesh gave The City Scape its, though none of them names the project."""
+    text = page_words(raw)
+    regnos = {str(d.get("regno") or d.get("_id") or "").upper() for d in mine} - {""}
+    if regnos & set(webfacts.REGNO.findall(text.upper())):
+        return True
+    said = f" {' '.join(_tokens(text))} "
+    return any(f" {p} " in said for p in project_phrases(mine))
 
 
 def _attr(tag: str, name: str) -> str:
@@ -252,8 +326,10 @@ def logo_picture(body: bytes) -> Optional[Image.Image]:
 
 
 async def find_logo(site: str, key: str, names: Sequence[str], page: webfacts.Fetch, fetch: FetchBytes,
-                    logo_dir: Path = LOGO_DIR) -> dict:
-    """{status, site, page_url, image_url, path, width, height, tone, why} from the builder's home page."""
+                    logo_dir: Path = LOGO_DIR, mine: Sequence[dict] = ()) -> dict:
+    """{status, site, page_url, image_url, path, width, height, tone, why} from the builder's home page. With the builder's
+    records (`mine`), the page must also be the builder's own: not a sales partner's, and naming one of its projects; without
+    them (a site a person named, BY_HAND) that is taken as known."""
     # records keep the bare domain ("panchshil.com"), a search gives a whole address
     home = f"https://{websearch.site(site if '//' in site else 'https://' + site)}/"
     raw = await page(home)
@@ -262,6 +338,12 @@ async def find_logo(site: str, key: str, names: Sequence[str], page: webfacts.Fe
     if not sells_homes(raw):
         return {"status": "none", "site": websearch.site(home), "page_url": home, "why": "home page is not a property builder's",
                 "homes_checked": True}
+    if mine and partner_site(raw):
+        return {"status": "none", "site": websearch.site(home), "page_url": home, "why": "home page is a sales partner's",
+                "homes_checked": True, "projects_checked": True}
+    if mine and not names_its_projects(raw, mine):
+        return {"status": "none", "site": websearch.site(home), "page_url": home,
+                "why": "home page names none of the builder's projects", "homes_checked": True, "projects_checked": True}
     tried = 0
     for url in candidates(raw, home, names):
         tried += 1
@@ -275,7 +357,7 @@ async def find_logo(site: str, key: str, names: Sequence[str], page: webfacts.Fe
         rel = f.relative_to(Path("uploads")).as_posix() if f.is_relative_to(Path("uploads")) else f.as_posix()
         return {"status": "found", "site": websearch.site(home), "page_url": home, "image_url": url, "path": rel,
                 "width": im.size[0], "height": im.size[1], "tone": tone(im), "why": f"candidate {tried} of the home page",
-                "homes_checked": True}
+                "homes_checked": True, "projects_checked": True}
     return {"status": "none", "site": websearch.site(home), "page_url": home,
             "why": f"no candidate looked like a logo ({tried} tried)" if tried else "no logo on the home page"}
 
@@ -331,9 +413,18 @@ def due(mine: List[dict], now: datetime) -> bool:
     # a logo found before its home page had to read as a property builder's (sells_homes) is read once again now
     if any(x.get("status") == "found" and not x.get("homes_checked") for x in last):
         return True
+    # and one found before the home page had to name the builder's projects (names_its_projects), once again
+    if unchecked(mine):
+        return True
     if any(x.get("status") == "found" and (_aware(x.get("at")) or now) > now - timedelta(days=REFRESH_DAYS) for x in last):
         return False
     return not any((_aware(x.get("at")) or now) > now - timedelta(days=RETRY_DAYS) for x in last)
+
+
+def unchecked(mine: List[dict]) -> bool:
+    """A logo was found for the builder before its site had to name the builder's projects."""
+    return any(isinstance(x, dict) and x.get("status") == "found" and not x.get("projects_checked")
+               and not listing_portal(x.get("site")) for x in (d.get("builder_logo") for d in mine))
 
 
 def pictureless(d: dict) -> bool:
@@ -343,10 +434,13 @@ def pictureless(d: dict) -> bool:
 async def refresh(store: Store, now: datetime, per_day: int = PER_DAY, searches: int = SEARCHES, force: bool = False,
                   page: Optional[webfacts.Fetch] = None, fetch: Optional[FetchBytes] = None,
                   search: Optional[websearch.Search] = None, logo_dir: Path = LOGO_DIR) -> Optional[dict]:
-    """Read the logos of up to `per_day` builders, once a day. {found, none, searched} or None when not due."""
+    """Read the logos of up to `per_day` builders, once a day. {found, none, searched} or None when not due. Between the daily
+    passes, while logos found before the project check are left (the mark's `rechecked` not yet set), each round reads up to
+    RECHECKS of them again, with no web search, so a namesake's logo leaves the pages within the hour rather than over weeks."""
     mark = await store.status.find_one({"_id": MARK}) or {}
     last = _aware(mark.get("at"))
-    if not force and last and now - last < EVERY:
+    recheck_only = not force and last and now - last < EVERY
+    if recheck_only and mark.get("rechecked"):
         return None
     page, fetch = page or webfacts.read_page, fetch or profile.fetch_bytes
     search = search if search is not None else websearch.provider()
@@ -361,6 +455,12 @@ async def refresh(store: Store, now: datetime, per_day: int = PER_DAY, searches:
     order = sorted(((k, ds) for k, ds in by.items() if any(d["_id"] in served for d in ds)),
                    key=lambda kv: (-sum(1 for d in kv[1] if d["_id"] in served and pictureless(d)),
                                    -sum(1 for d in kv[1] if d["_id"] in served)))
+    if recheck_only:
+        order = [(k, ds) for k, ds in order if unchecked(ds)]
+        if not order:
+            await store.status.update_one({"_id": MARK}, {"$set": {"rechecked": now}}, upsert=True)
+            return None
+        per_day, searches = RECHECKS, 0
     out = {"found": 0, "none": 0, "searched": 0}
     for key, mine in order:
         if out["found"] + out["none"] >= per_day:
@@ -368,7 +468,8 @@ async def refresh(store: Store, now: datetime, per_day: int = PER_DAY, searches:
         if not due(mine, now):
             continue
         first = next(d for d in mine if d["_id"] in served)
-        site = known_site(mine)
+        by_hand = BY_HAND.get(key)
+        site = by_hand[0] if by_hand else known_site(mine)
         if not site:
             if search is None or out["searched"] >= searches:
                 continue   # no site on record and no search left today: another day
@@ -380,7 +481,16 @@ async def refresh(store: Store, now: datetime, per_day: int = PER_DAY, searches:
                 continue
         if site:
             try:
-                got = await find_logo(site, key, names_of(first), page, fetch, logo_dir)
+                got = (await find_logo(site, key, by_hand[1], page, fetch, logo_dir) if by_hand
+                       else await find_logo(site, key, names_of(first), page, fetch, logo_dir, mine))
+                if by_hand and got["status"] == "found":
+                    got["projects_checked"] = True   # a person named the site
+                elif by_hand:
+                    # a site a person named that did not answer today keeps the logo it gave before (as the script does)
+                    kept = next((x for x in (d.get("builder_logo") for d in mine) if isinstance(x, dict)
+                                 and x.get("status") == "found" and websearch.site("https://" + str(x.get("site") or ""))
+                                 == websearch.site("https://" + site)), None)
+                    got = {**kept, "homes_checked": True, "projects_checked": True} if kept else got
             except Exception as e:
                 log.exception("builder logos: %s failed", key)
                 got = {"status": "none", "site": site, "why": f"failed ({type(e).__name__})"}
@@ -388,6 +498,9 @@ async def refresh(store: Store, now: datetime, per_day: int = PER_DAY, searches:
             got = {"status": "none", "why": "no site of the builder found"}
         await store.set_projects([d["_id"] for d in mine], builder_logo={**got, "at": now})
         out[got["status"]] += 1
+    if recheck_only:
+        log.info("builder logos, read again for the project check: %s", out)
+        return out
     await store.status.update_one({"_id": MARK}, {"$set": {"at": now, "done": out}}, upsert=True)
     log.info("builder logos: %s", out)
     return out

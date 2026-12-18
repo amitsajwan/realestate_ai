@@ -23,13 +23,7 @@ from app.modules.areastats import logos, profile, webfacts  # noqa: E402
 from app.modules.areastats.pages import builder_key  # noqa: E402
 from app.modules.newsroom.store import Store  # noqa: E402
 
-SITES = {
-    "kolte-patil": ("koltepatil.com", ["Kolte Patil", "Kolte-Patil"]),
-    "kohinoor-group": ("iamkohinoor.com", ["Kohinoor"]),
-    "goel-ganga": ("goelgangadevelopments.com", ["Goel Ganga", "Ganga"]),
-    "vilas-javdekar": ("javdekars.com", ["Vilas Javdekar", "VJ"]),
-    "jindal-mittal-graha-nirman": ("mittalbuilders.com", ["Mittal", "Jindal Mittal"]),
-}
+SITES = logos.BY_HAND   # the list lives with the daily pass, which reads these sites first and trusts them
 
 
 async def main(dry_run: bool) -> None:

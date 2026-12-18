@@ -209,6 +209,21 @@ Seen in that trial: vilasjavdekar.com is a channel partner's site ("Authorized C
 facts count it as Vilas Javdekar's own (`webfacts.official` matches the domain word). OPEN: the official-site test cannot
 tell a builder from a partner using its name.
 
+**A builder's own site, not a namesake's (2026-12-18).** Owner, after a night's photo checks found other firms' logos on about
+20 pages ("Yes, tighten it"): Anagh Tower (Baramati) showed Aark Developers of Dubai, Ranaware Icons a Morya Landmarks of
+Pune that lists no such project, The City Scape a plot seller named Prathamesh, Paranjape a channel partner's
+paranjapedeveloper.com. Each site's domain was the builder's word, so `webfacts.official` passed it. A home page now gives a
+logo only when it also (`logos.find_logo`, with the builder's records):
+- does not call itself a sales or channel partner's (`partner_site`: "official CP of", "authorised channel partner", "not the
+  official website", and `webfacts.marketer_page`);
+- names one of the builder's projects in our register, or prints one of their MahaRERA numbers (`names_its_projects`). A name
+  is looked for without the builder's own words and without what ends a registration ("Paranjape Misty Greens Phase II & III"
+  is "misty greens"); a one-word name under six letters ("Dream") is not looked for, as any page may say it.
+The sites the owner's team named (`logos.BY_HAND`, which `scripts/builder_logos_by_hand.py` reads) are read first and trusted;
+Paranjape's is pscl.in. A logo found before this check is read again: between the daily passes, each enrichment round reads
+up to 40 such builders again with no web search, until none is left, so a namesake's logo leaves its pages within about an
+hour of the deploy. A builder whose site names none of its projects shows no logo, and its pages fall back to the map.
+
 ### Where it is, when there is no picture (2026-10-31)
 
 Logos reach about one page in five, so every page with a checked pin and no picture of its own also gets a street map
