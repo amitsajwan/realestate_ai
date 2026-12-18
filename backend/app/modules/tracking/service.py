@@ -47,6 +47,15 @@ def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[
     _on_materials_asked = on_materials_asked
 
 
+# A tap the browser names one way and the server keeps another: the project page's "Price sheet + plans on WhatsApp" is that
+# page's WhatsApp tap (it scores, shows in the visit's story and joins the WhatsApp lead it starts, taps.py), marked with which
+# button it was; its "Site visit" jump is kept for the story under a name of its own that scores nothing.
+STORED_AS = {
+    "whatsapp_price_sheet": ("whatsapp_click", {"cta": "price_sheet"}),
+    "site_visit": ("site_visit_tap", {}),
+}
+
+
 def lead_project_slug(c: dict) -> Optional[str]:
     """The project page a lead is about: the page the form was on, else the one they asked about on WhatsApp, else the page they
     landed on (inbox.project_of reads the same order)."""
@@ -140,8 +149,9 @@ class TrackingService:
         if await self.events.count_documents({"anon_id": e.anon_id, "ts": {"$gte": minute_ago}}) >= MAX_EVENTS_PER_ANON_PER_MINUTE:
             return False
         contact = await self.contacts.find_one({"agent_id": agent_id, "anon_ids": e.anon_id})
-        points = await self._record(agent_id, e, e.type, contact["_id"] if contact else None, origin.app_of(user_agent),
-                                    visitor.fields(user_agent, ip, e.staff, self.geo, e.referrer))
+        type_, marks = STORED_AS.get(e.type, (e.type, {}))
+        points = await self._record(agent_id, e, type_, contact["_id"] if contact else None, origin.app_of(user_agent),
+                                    {**visitor.fields(user_agent, ip, e.staff, self.geo, e.referrer), **marks})
         if contact:
             await self.contacts.update_one(
                 {"_id": contact["_id"]},
