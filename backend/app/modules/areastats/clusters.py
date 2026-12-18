@@ -28,7 +28,7 @@ Confirmed groups in agentprojects.groups override the name rule: a group documen
 Dry-run entry point:
     python -m app.modules.areastats.clusters --report
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from itertools import combinations
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -523,7 +523,37 @@ async def assign_clusters(store, docs: List[dict], now: Optional[datetime] = Non
             n += 1
     for entry in log:
         await store.db.get_collection(MERGES).insert_one(entry)
+    await _date_changed_groups(store, by_id, now)
     return n
+
+
+CHANGE_SHOWN_FOR = timedelta(days=1)
+
+
+async def _date_changed_groups(store, by_id: Dict[str, dict], now: datetime) -> None:
+    """A group whose registrations changed in the last day moves its records' `shown_changed_at`, once, so the page's date
+    moves (pages.page_updated) and the rebuild loop remakes it and the lists that show it as a card (seo.rebuild
+    names_elsewhere) within minutes. Without it a merge changed no page's date, and the area page kept both cards until its
+    copy aged out a day later (Goel Ganga Asmi on Wakad, 2026-12-18). Reading the last day's log, not only this run's, also dates
+    a group joined by a run before this rule existed."""
+    since = now - CHANGE_SHOWN_FOR
+    changed = store.db.get_collection(MERGES).find({"at": {"$gte": since}, "action": {"$in": ["merged", "split", "changed"]}})
+    stamp: Dict[str, datetime] = {}
+    for entry in await changed.to_list(None):
+        for regno in set(entry.get("before") or []) | set(entry.get("after") or []):
+            at = _aware(entry["at"])
+            stamp[regno] = max(stamp.get(regno, at), at)
+    for regno, at in stamp.items():
+        doc = by_id.get(regno)
+        shown = doc.get("shown_changed_at") if doc else None
+        if doc is None or (isinstance(shown, datetime) and _aware(shown) >= at):
+            continue
+        await store.set_project(regno, shown_changed_at=now)
+        doc["shown_changed_at"] = now
+
+
+def _aware(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
 def _changes(by_id: Dict[str, dict], clusters: Dict[str, List[str]], assignment: Dict[str, Tuple[str, str]],

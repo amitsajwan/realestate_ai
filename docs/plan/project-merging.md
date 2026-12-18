@@ -55,7 +55,10 @@ why, held, rule}; `seo.splits.doubted` makes the To do rows.
 ### The log (BUILT 2026-12-11)
 
 `project_merges`, append-only, one entry per change: {at, action (merged, split, changed, held, check), cluster_id, rule,
-before, after, primary, doubts}. A run that changes nothing writes nothing.
+before, after, primary, doubts}. A run that changes nothing writes nothing. Each record of a group logged as merged, split or changed in the last day gets
+`shown_changed_at` once (`clusters._date_changed_groups`), so its page's date moves and the rebuild loop remakes the page, the
+area list and the builder page within minutes (2026-12-18: before it, Wakad kept both Ganga Asmi cards after the merge until its
+copy aged out a day later).
 
 ## 3. How facts are said
 
