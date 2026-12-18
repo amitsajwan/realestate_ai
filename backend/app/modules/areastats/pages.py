@@ -1956,6 +1956,8 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         out["search_description"] = None
         out["paragraph"] = f"{names(doc)[0]} is a plotted layout registered with MahaRERA."
         out["sections"] = out["points"] = []
+        # the page's own web facts, read here: `web` was first set below, so every plotted page answered 500 (2026-12-18)
+        web = out["web_facts"]
         out["web_facts"] = None if not web else {**web, "facts": [f for f in web.get("facts") or [] if f.get("key") != "land_acres"]}
     out["roads"] = landview.roads(regs, sheets, out["regno"])
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)

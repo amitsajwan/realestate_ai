@@ -524,3 +524,18 @@ def test_each_point_says_which_facts_it_used():
     assert [p["facts"] for p in pages.view(doc, [])["points"]] == [["homes_per_acre", "web_land_acres"], []]
 def test_months_text_names_maharera_blanket_extension():
     assert pages._months_text(0, 4) == "builder has not moved it (MahaRERA added 4 months)"
+
+
+async def test_a_plotted_layouts_page_opens_with_and_without_web_facts():
+    # Kaleidoscope R3, R4 and R5 Misty Greens and The Glades Viva in Pirangut answered 500 (2026-12-18): the plotted branch read
+    # the page's web facts before they were set, an UnboundLocalError on every plotted page
+    for extra in ({}, {"web_facts": {"at": READ, "facts": [
+            {"key": "land_acres", "label": "Land", "value": 13, "text": "13 acres", "official": True, "sources": [{"site": "a.com"}]},
+            {"key": "clubhouse", "label": "Clubhouse", "value": None, "text": "A clubhouse", "official": True, "sources": [{"site": "a.com"}]}]}}):
+        db, store = await seeded(("P1", "Kaleidoscope R4 Misty Greens", None, {**FULL, "project_type": "Plotted Development",
+                                                                           "pune_place": "pirangut", "pune_place_name": "Pirangut", **extra}))
+        await pages.assign_all(store)
+        page = await pages.project_page(db, (await store.project("P1"))["page_slug"], LAND_NOW)
+        assert page["plotted"] is True and page["homes"] is False and page["prices"] is None
+        keys = [f["key"] for f in (page["web_facts"] or {}).get("facts", [])]
+        assert "land_acres" not in keys
