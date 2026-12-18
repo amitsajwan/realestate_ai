@@ -74,9 +74,9 @@ sources ─► filter: is it a Pune buyer's story? (unchanged gates) ─► plac
 5. **Trackers, roundup and register by place.** DONE 2026-12-18 for trackers: `/public/trackers?area=` takes any Pune place's
    key or slug and keeps the trackers whose `places` name it (Purandar airport on Saswad's page, the Sinhagad Road flyover on Karve
    Nagar's), as well as those naming one of our areas, plus the city-wide rates; the place page shows them (`PlaceNews.tsx`).
-   Tests: `test_trackers.py`, `frontend/__tests__/site/place-news.test.tsx`. STILL OPEN, the owner's call: `roundup.py` (the
-   monthly MahaRERA post) picks projects in our 8 areas only and lists every one of them in its text. Pune-wide it could list
-   hundreds of projects in a month, so it needs a limit on how many the post names before it widens.
+   Tests: `test_trackers.py`, `frontend/__tests__/site/place-news.test.tsx`. Decided 2026-12-18 (owner: "Keep our 8 areas"): `roundup.py`
+   (the monthly MahaRERA post) stays with our 8 areas and lists every project in them. Pune-wide it could list hundreds of
+   projects in a month, so widening it would first need a limit on how many the post names.
 6. **DONE 2026-12-18: news on place pages.** Every `/pune/<place>` page, not only a hub, shows "<place> news": the place's
    stories (`/public/news?area=<key>`), its trackers when one names it, and our posts (`components/area/PlaceNews.tsx`), left out
    when it has none. Test: `frontend/__tests__/site/place-news.test.tsx`.
