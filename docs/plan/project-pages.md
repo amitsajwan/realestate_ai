@@ -460,3 +460,16 @@ possession date and homes booked had to scroll the whole page to ask. Both kinds
   scrolled away and hides while the form is on screen. `MarketingShell stickyBar` lifts the chat bubble above it.
 - WhatsApp: the site's public number (`whatsappUrl`, from `NEXT_PUBLIC_CONTACT_WHATSAPP`) on register pages; the main
   agent's number on agent-listed pages, only when direct contact is shown (`NEXT_PUBLIC_SHOW_AGENT_PHONE`).
+
+## The photo tool holds every picture a page shows (2026-12-18)
+
+- A project page's pictures come from three places, in this order: the owner's photo tool (`projectphotos`), the selling agent's
+  live listing (`propertyfacts.with_sheet`; House Deal's are copied from house-deal.com by `scripts/house_deal_sync.py` as
+  `hd-<slug>-NN.jpg`), then the builder's pictures from the enrichment profile. The tool listed only its own uploads and the
+  builder's, so a listing picture could not be set, ordered or hidden: Birla EVAM opened on a pool deck and Gulmohar City on an
+  advert banner.
+- The tool now lists the listing's photos too (`source: agent_listing`, credited "<agent>'s listing"), before the builder's,
+  and takes them in with the first change the owner makes. From then on the page and the cards show them from the tool, in
+  the owner's order, and a hidden one nowhere (`projectphotos.taken_urls`, read by `with_sheet` and `areastats.cardphotos`). A
+  project the owner has not touched shows what it showed before. The site's own agent site (`avasetu`) is never listed, as
+  the page shows none of its photos.

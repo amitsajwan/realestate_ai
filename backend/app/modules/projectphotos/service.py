@@ -17,6 +17,8 @@ from typing import Optional
 from urllib.parse import urljoin, urlparse, urlunsplit
 
 import httpx
+from app.modules.agentprojects.service import indexable
+from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 from app.platform.media import PhotoError, UPLOADS, keep_photo
 
@@ -32,6 +34,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 SOURCES = {"builder_site", "builder_maps_post", "own_photo"}
 # AVIF too: builders' sites serve it (Pillow 11.3 reads it), and every upload is saved as WebP whatever it came as
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
+# the site's own agent site (the site's NEXT_PUBLIC_DEFAULT_AGENT_SLUG): a project page shows no listing photos of it
+HOUSE_AGENT = "avasetu"
 MAX_REDIRECTS = 3   # a builder's image address that forwards to its CDN (Nivaan's, 2026-12-17): each hop checked again
 
 
@@ -97,6 +101,22 @@ def _profile_pictures(project: dict) -> list[dict]:
     return [p for p in profile.get("photos") or [] if p.get("url") and p.get("source", "builder") == "builder"]
 
 
+async def _listing_pictures(db, regno: str) -> list[dict]:
+    """The photos of the selling agent's live listing, which the project page shows before the builder's
+    (propertyfacts.router.with_sheet), so the tool lists them too and the owner can set, order or hide them. They were outside it:
+    House Deal's pictures, taken from their own site (scripts/house_deal_sync.py), opened Birla EVAM on a pool deck and Gulmohar
+    City on an advert banner with no way to change either (2026-12-18)."""
+    listing = projectlive.best(await projectlive.live_for_project(db, regno))
+    if not listing:
+        return []
+    profile = await db.get_collection("agent_public_profiles").find_one({"agent_id": listing.get("agent_id"), "is_public": True})
+    if not profile or not indexable(profile) or profile.get("slug") == HOUSE_AGENT:
+        return []
+    b = profile.get("branding_data") or {}
+    agent = (b.get("business_name") or profile.get("agent_name") or profile.get("slug") or "").strip()
+    return [{"url": u, "agent": agent} for u in projectlive.photo_paths(listing)]
+
+
 def _profile_id(regno: str, url: str) -> str:
     return hashlib.sha256((regno + "\0" + url).encode()).hexdigest()[:32]
 
@@ -111,19 +131,36 @@ def _profile_item(regno: str, p: dict, order: int, main: bool) -> dict:
             "status": "live", "managed": False, "image_from": "builder_profile"}
 
 
-async def _seed_profile(coll, regno: str, pictures: list[dict], by: str, now: datetime) -> None:
+def _listing_item(regno: str, p: dict, order: int, main: bool) -> dict:
+    agent = p.get("agent") or "the selling agent"
+    return {"id": _profile_id(regno, p["url"]), "regno": regno, "url": p["url"], "small_url": None, "width": None, "height": None,
+            "order": order, "main": main, "kind": "unknown", "caption": f"Project photo from {agent}'s listing", "taken_on": None,
+            "source": "agent_listing", "source_url": None, "credit": f"Photo: {agent}'s listing", "added_at": None,
+            "added_by": "agent_listing", "status": "live", "managed": False, "image_from": "agent_listing"}
+
+
+async def _outside_items(db, project: dict, regno: str) -> list[dict]:
+    """The pictures the page shows that the tool did not add, in the page's order (RegisterProjectPage): the selling agent's
+    listing photos, then the builder's. Each once; order and main are set where they join the list."""
+    items = [_listing_item(regno, p, 0, False) for p in await _listing_pictures(db, regno)]
+    items += [_profile_item(regno, p, 0, False) for p in _profile_pictures(project)]
+    seen: set = set()
+    return [x for x in items if not (x["url"] in seen or seen.add(x["url"]))]
+
+
+async def _seed_profile(coll, regno: str, items: list[dict], by: str, now: datetime) -> None:
     rows = await _all(coll, regno)
     known_urls = {d.get("url") for d in rows}
     active = [d for d in rows if d.get("status") == "live"]
-    for p in pictures:
-        if p["url"] in known_urls or len(rows) >= MAX_PER_PROJECT:
+    for item in items:
+        if item["url"] in known_urls or len(rows) >= MAX_PER_PROJECT:
             continue
-        row = _profile_item(regno, p, len(active), not active)
-        row.update({"managed": False, "added_at": now, "added_by": "builder_profile", "updated_at": now, "updated_by": by})
+        row = {**item, "order": len(active), "main": not active}
+        row.update({"managed": False, "added_at": now, "updated_at": now, "updated_by": by})
         await coll.insert_one(row)
         rows.append(row)
         active.append(row)
-        known_urls.add(p["url"])
+        known_urls.add(item["url"])
 
 
 async def list_photos(db, regno: str) -> dict:
@@ -132,9 +169,11 @@ async def list_photos(db, regno: str) -> dict:
     rows = await _all(db.get_collection(PHOTOS), key)
     known = {d.get("url") for d in rows}
     active_count = sum(d.get("status") == "live" for d in rows)
-    for i, p in enumerate(_profile_pictures(project)):
-        if p["url"] not in known and len(rows) < MAX_PER_PROJECT:
-            rows.append(_profile_item(key, p, active_count + i, active_count + i == 0))
+    i = 0
+    for item in await _outside_items(db, project, key):
+        if item["url"] not in known and len(rows) < MAX_PER_PROJECT:
+            rows.append({**item, "order": active_count + i, "main": active_count + i == 0})
+            i += 1
     rows.sort(key=lambda d: (d.get("status") != "live", not d.get("main"), d.get("order", 0)))
     return {"regno": str(project["_id"]), "project": project.get("marketed_name_override") or project.get("name"),
             "limit_per_project": MAX_PER_PROJECT, "items": [_view(d) for d in rows]}
@@ -262,7 +301,7 @@ async def upload(db, regno: str, body: dict, by: str, now: datetime) -> dict:
     settings = db.get_collection(SETTINGS)
     setting = await settings.find_one({"_id": key})
     curated_before = bool(setting and setting.get("curated"))
-    await _seed_profile(coll, key, _profile_pictures(project), by, now)
+    await _seed_profile(coll, key, await _outside_items(db, project, key), by, now)
     rows = await _all(coll, key)
     live = [d for d in rows if d.get("status") == "live"]
     if len(rows) >= MAX_PER_PROJECT:
@@ -293,7 +332,7 @@ async def _mutate(db, regno: str, action: str, by: str, now: datetime, fn) -> di
     setting = await settings.find_one({"_id": key})
     curated_before = bool(setting and setting.get("curated"))
     before = await _all(coll, key)
-    await _seed_profile(coll, key, _profile_pictures(project), by, now)
+    await _seed_profile(coll, key, await _outside_items(db, project, key), by, now)
     result = await fn(coll, key, await _all(coll, key))
     await settings.update_one({"_id": key}, {"$set": {"curated": True, "updated_at": now, "updated_by": by}}, upsert=True)
     after = await _all(coll, key)
@@ -452,6 +491,32 @@ async def hidden_urls(db, regnos: list[str]) -> dict[str, set[str]]:
         if d.get("status") == "removed" and d.get("url") and (d["regno"], d["url"]) not in live:
             out.setdefault(d["regno"], set()).add(d["url"])
     return out
+
+
+async def taken_urls(db, regnos: list[str]) -> dict[str, set[str]]:
+    """{regno: every picture address the tool holds, shown or hidden} for the projects whose photos the owner curates. Once the
+    tool holds the selling agent's listing photos, the page and the cards show them from the tool, in the owner's order and less
+    the hidden ones, not again from the listing (propertyfacts.with_sheet, areastats.cardphotos)."""
+    wanted = [r for r in dict.fromkeys(regnos) if r]
+    if not wanted:
+        return {}
+    curated = {d["_id"] for d in await db.get_collection(SETTINGS).find({"_id": {"$in": wanted}}).to_list(len(wanted))
+               if d.get("curated")}
+    if not curated:
+        return {}
+    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}}).to_list(len(curated) * MAX_PER_PROJECT)
+    out: dict[str, set[str]] = {}
+    for d in rows:
+        if d.get("url"):
+            out.setdefault(d["regno"], set()).add(d["url"])
+    return out
+
+
+async def taken_for(db, regno: str) -> set[str]:
+    """`taken_urls` for one registration, read under its cluster's primary as the tool keeps it."""
+    doc = await Store(db).project((regno or "").strip().upper()) if REGNO.fullmatch(regno or "") else None
+    key = str((doc or {}).get("cluster_primary") or (doc or {}).get("_id") or regno)
+    return (await taken_urls(db, [key])).get(key) or set()
 
 
 async def history(db, since: datetime, limit: int = 200) -> list[dict]:

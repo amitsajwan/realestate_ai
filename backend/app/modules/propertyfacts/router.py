@@ -35,6 +35,7 @@ from app.models.user import User
 from app.modules.agentprojects.service import indexable
 from app.modules.areastats.pages import page_for
 from app.modules.listings import projectlive
+from app.modules.projectphotos.service import taken_for
 from app.platform.media import display_url, upload_path
 
 from . import agentvideos, brochure, brochure_once, jobs, mainvideo
@@ -108,7 +109,10 @@ async def with_sheet(db, out: Optional[dict], listing_id: Optional[str] = None, 
         b = profile.get("branding_data") or {}
         offer["agent"] = {"slug": profile["slug"], "name": (b.get("business_name") or profile.get("agent_name") or "").strip(),
                           "listing_id": listing["_id"]}
-        offer["photos"] = listing_photos(listing.get("media") or [])
+        # once the owner manages the project's photos, the page shows the listing's from the photo tool, in the owner's order and
+        # less the hidden ones, and not a second time from here (projectphotos.taken_urls; Birla EVAM's pool deck, 2026-12-18)
+        taken = await taken_for(db, regno)
+        offer["photos"] = [x for x in listing_photos(listing.get("media") or []) if x["url"] not in taken]
         offer["videos"] = listing_videos(listing.get("videos") or [], b.get("website"))
         own = await agentvideos.kept(db, Path(settings.upload_directory), listing["_id"])
         if own:   # the agent's videos as we keep them, played from our server (owner 2026-11-20, agentvideos.py)

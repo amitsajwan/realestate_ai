@@ -128,3 +128,38 @@ async def test_an_address_that_forwards_without_end_is_refused(monkeypatch):
     _web(monkeypatch, {"https://loop.example/a.jpg": httpx.Response(302, headers={"location": "/a.jpg"})})
     with pytest.raises(service.ProjectPhotoError, match="forwarded more than"):
         await service._image({"image_url": "https://loop.example/a.jpg"})
+
+
+def _with_house_deals_listing(db):
+    db.get_collection("listings").docs = [{"_id": "l1", "rera_no": REGNO, "status": "live", "agent_id": "hd",
+                                           "media": [{"url": f"/uploads/images/hd-sample-0{i}.jpg", "order": i} for i in (1, 2)]}]
+    db.get_collection("agent_public_profiles").docs = [{"_id": "a1", "agent_id": "hd", "slug": "house-deal", "is_public": True,
+                                                        "branding_data": {"business_name": "House Deal"}}]
+    return db
+
+
+@pytest.mark.asyncio
+async def test_the_selling_agents_listing_photos_are_in_the_tool_before_the_builders_and_can_be_set_or_hidden(setup_photos):
+    # Birla EVAM opened on House Deal's pool deck and Gulmohar City on their advert banner, neither in the tool (2026-12-18)
+    db = _with_house_deals_listing(setup_photos)
+    items = (await service.list_photos(db, REGNO))["items"]
+    assert [x["url"] for x in items] == ["/uploads/images/hd-sample-01.jpg", "/uploads/images/hd-sample-02.jpg", URL]
+    assert items[0]["source"] == "agent_listing" and items[0]["credit"] == "Photo: House Deal's listing" and items[0]["main"]
+    assert await service.taken_urls(db, [REGNO]) == {}            # untouched: the page shows the listing as before
+
+    await service.remove(db, REGNO, items[0]["id"], "owner", NOW)
+    await service.set_main(db, REGNO, items[1]["id"], "owner", NOW)
+    public = await service.public_photos(db, REGNO)
+    assert [p["url"] for p in public] == ["/uploads/images/hd-sample-02.jpg", URL]
+    assert public[0]["credit"] == "House Deal's listing"          # the page writes "Photo: " before it
+    # the tool now holds both listing photos: the page and the cards take them from it, the hidden one nowhere
+    assert (await service.taken_urls(db, [REGNO]))[REGNO] >= {"/uploads/images/hd-sample-01.jpg",
+                                                                                     "/uploads/images/hd-sample-02.jpg"}
+    assert (await service.hidden_urls(db, [REGNO]))[REGNO] == {"/uploads/images/hd-sample-01.jpg"}
+
+
+@pytest.mark.asyncio
+async def test_the_sites_own_agent_listing_is_not_offered_as_a_project_photo(setup_photos):
+    db = _with_house_deals_listing(setup_photos)
+    db.get_collection("agent_public_profiles").docs[0]["slug"] = "avasetu"
+    assert [x["url"] for x in (await service.list_photos(db, REGNO))["items"]] == [URL]

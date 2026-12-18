@@ -10,7 +10,7 @@ import logging
 from typing import Callable, Dict, Iterable, List, Optional
 
 from app.modules.listings import projectlive
-from app.modules.projectphotos.service import hidden_urls, main_photos
+from app.modules.projectphotos.service import hidden_urls, main_photos, taken_urls
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +35,7 @@ async def lead_pictures(db, regnos: Iterable[str]) -> Dict[str, List[dict]]:
     if not wanted:
         return {}
     manual = await main_photos(db, wanted)
+    taken = await taken_urls(db, wanted)
     live = await projectlive.live_for_projects(db, wanted)
     best = {r: projectlive.best(xs) for r, xs in live.items()}
     agents = sorted({str(x["agent_id"]) for x in best.values() if x and x.get("agent_id")})
@@ -48,7 +49,8 @@ async def lead_pictures(db, regnos: Iterable[str]) -> Dict[str, List[dict]]:
         pics = list(manual.get(r, []))
         listing = best.get(r)
         if listing and str(listing.get("agent_id")) in shown:
-            pics += [{"url": u, "alt": "", "source": "agent"} for u in projectlive.photo_paths(listing)]
+            # a listing photo the owner's photo tool holds is already among `manual` when shown, and left out when hidden
+            pics += [{"url": u, "alt": "", "source": "agent"} for u in projectlive.photo_paths(listing) if u not in taken.get(r, ())]
         if pics:
             out[r] = pics
     return out

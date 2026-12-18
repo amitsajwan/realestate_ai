@@ -169,3 +169,15 @@ def test_a_photo_change_dates_the_page():
     at = datetime(2026, 12, 18, 0, 20, tzinfo=timezone.utc)
     doc = {"page_text_at": datetime(2026, 12, 1, tzinfo=timezone.utc), "photos_changed_at": at}
     assert pages.page_updated(doc) == pages.page_updated({"page_text_at": at})
+
+
+async def test_a_listing_photo_the_owner_hid_or_moved_in_the_photo_tool_follows_the_tool():
+    # the tool holds House Deal's pictures once the owner manages them (projectphotos._listing_pictures, 2026-12-18)
+    hd = "/uploads/images/hd-p52100056021-0{}.jpg"
+    photos = [{"regno": KOHINOOR, "status": "live", "url": hd.format(2), "order": 0, "main": True},
+              {"regno": KOHINOOR, "status": "removed", "url": hd.format(1), "order": 1},
+              {"regno": KOHINOOR, "status": "live", "url": hd.format(3), "order": 1}]
+    db = db_with([listing(KOHINOOR, "hd")], [agent("hd", "house-deal")], curated=[KOHINOOR], photos=photos)
+    rows = [card(KOHINOOR)]
+    await cardphotos.lead_cards(db, rows)
+    assert [p["url"] for p in rows[0]["photos"]] == [hd.format(2), hd.format(3)]

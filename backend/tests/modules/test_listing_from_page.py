@@ -138,3 +138,17 @@ async def test_an_old_listing_day_is_read_from_its_update():
     db = FakeDb()
     db.get_collection("listings").docs.append(listing("L1", updated_at=NOW - timedelta(days=1)))
     assert (await with_sheet(db, None, regno=REGNO))["offer"]["read_at"] == "2026-11-05"
+
+
+async def test_once_the_owner_manages_the_photos_the_page_takes_the_listings_from_the_photo_tool_not_twice():
+    # Birla EVAM's House Deal pictures, 2026-12-18: the tool shows them in the owner's order, the hidden one nowhere
+    db = FakeDb()
+    pics = [{"url": f"/uploads/images/hd-x-0{i}.jpg", "order": i} for i in (1, 2, 3)]
+    db.get_collection("listings").docs.append(listing("L1", media=pics))
+    db.get_collection("agent_public_profiles").docs.append({"_id": "p1", "agent_id": "A1", "slug": "house-deal", "is_public": True,
+                                                            "branding_data": {"business_name": "House Deal"}})
+    assert [p["url"] for p in (await with_sheet(db, None, regno=REGNO))["offer"]["photos"]] == [p["url"] for p in pics]
+    db.get_collection("project_photo_settings").docs.append({"_id": REGNO, "curated": True})
+    db.get_collection("project_photos").docs += [{"regno": REGNO, "url": pics[0]["url"], "status": "removed"},
+                                                 {"regno": REGNO, "url": pics[1]["url"], "status": "live", "main": True}]
+    assert [p["url"] for p in (await with_sheet(db, None, regno=REGNO))["offer"]["photos"]] == [pics[2]["url"]]
