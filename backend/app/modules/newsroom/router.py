@@ -340,11 +340,16 @@ async def maharera_roundup(user: User = Depends(owner_only), store: Store = Depe
 
 
 @router.get("/project-enrichment")
-async def project_enrichment(status: Optional[str] = None, limit: int = 300, user: User = Depends(owner_only),
-                             store: Store = Depends(get_store)) -> dict:
+async def project_enrichment(status: Optional[str] = None, limit: int = 300, view: Optional[str] = None,
+                             user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     """Our project pages and what their enrichment found and checked (areastats.enrich): counts ok / partial / failed /
-    waiting, and the projects, optionally one status's."""
+    waiting, and the projects, optionally one status's. view=prices: the price check instead (where the prices our pages show
+    came from, agreement prices once told as all inclusive, sizes held back because sites disagree)."""
     from app.modules.areastats import enrich
+    if view == "prices":
+        return await enrich.price_audit(store)
+    if view:
+        raise HTTPException(422, "view is prices")
     if status and status not in enrich.STATUSES:
         raise HTTPException(422, "status is one of " + ", ".join(enrich.STATUSES))
     return await enrich.status_list(store, status, max(1, min(limit, 2000)))

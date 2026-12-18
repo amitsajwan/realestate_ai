@@ -1566,6 +1566,12 @@ async def status_list(store: Store, status: Optional[str] = None, limit: int = 3
             "budget": await budget.today(store.db, now)}
 
 
+async def price_audit(store: Store, now: Optional[datetime] = None) -> dict:
+    """The owner's check of the prices our project pages show (prices.audit), over every page in the register."""
+    now = now or datetime.now(timezone.utc)
+    return {"at": now.isoformat(), **prices.audit(await store.all_projects(), now, paths.project_path)}
+
+
 async def enrich_now(db, regno: str, by: str = "campaign") -> bool:
     """Ask for a project's enrichment at once (the loop takes it within POLL_SECONDS). False when the register lacks it."""
     store = Store(db)

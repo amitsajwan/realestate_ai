@@ -14,7 +14,8 @@ itself: no model, every number read by code from the page's own line.
   source, so a sheet is read once and every record it names takes it), and applied at once.
 - `apply`: each MahaRERA number the page prints names a register record; its group's primary record (the page buyers see)
   gets the sheet's rows in `prices` (prices.overlay: the builder's own price for a size stays first). The rows are marked
-  `all_in` (the site's prices include GST, stamp duty and registration: the page must not add them again) and `sheet` with
+  `all_in` (the site's prices include GST, stamp duty and registration: the page must not add them again; not a price that is
+  only a round rate times the size, prices.base_price) and `sheet` with
   the day read, so a later model round keeps them while they are fresh. The first site's price for a size comes first; a
   second site only fills the sizes it lacks, and only when the two agree where both price a size and the filled size sits
   in order between the first site's smaller and bigger homes (`fill`).
@@ -148,8 +149,13 @@ def parse_bw(raw: str, url: str, now: datetime) -> dict:
             continue
         seen.add((size, sqft, inr))
         shown = f"{inr / 1e7:.2f} Cr" if inr >= 10_000_000 else f"{inr / 1e5:.2f} Lakh"
+        # a price that is a round rate times the carpet area is the agreement price alone, whatever the site calls it
+        # (prices.base_price; Namrata Vasudha's 343 sq ft at ₹17.15 Lakh, 2026-12-18): it is not marked all inclusive
+        bare = prices.base_price(inr, sqft)
         homes.append({"bhk": size, "label": " ".join(name.split()), "carpet_sqft": sqft, "price_inr": inr, "sold_out": active != "true",
-                      "quote": f"{name} {sqft} sq.ft. ₹ {shown} (Total Price = Agreement Price + SDR + GST)"})
+                      "all_in": not bare,
+                      "quote": f"{name} {sqft} sq.ft. ₹ {shown} " + ("(agreement price, before GST and stamp duty)" if bare
+                                                                     else "(Total Price = Agreement Price + SDR + GST)")})
     title = BW_NAME.search(t)
     return {"_id": url, "site": BW_SITE, "name": " ".join(title.group(1).split()) if title else None,
             "regnos": list(dict.fromkeys(REGNO.findall(own.group(1)))) if own else [], "homes": homes,
@@ -184,7 +190,7 @@ def rows(sheet: dict) -> List[dict]:
             continue
         low, high = hs[0], hs[-1]
         out.append({"bhk": size, "from_inr": low["price_inr"], "to_inr": high["price_inr"] if high["price_inr"] > low["price_inr"] else None,
-                    "official": False, "all_in": True, "sheet": sheet["read_at"],
+                    "official": False, "all_in": low.get("all_in", True), "sheet": sheet["read_at"],
                     "sources": [{"site": sheet.get("site") or SITE, "url": sheet["_id"], "official": False, "quote": low["quote"]}]})
     return out
 
@@ -254,7 +260,7 @@ async def apply(store: Store, sheet: dict, now: datetime) -> int:
             # rows another site's sheet filled earlier stay only while they agree with this sheet
             others = [r for r in kept if r.get("sheet") and _site(r) != site]
             kept = [r for r in kept if r not in others] + fill(others, new)
-        merged = prices.overlay(kept, mine)
+        merged = prices.lay_checked(doc["_id"], prices.overlay(kept, mine), now)
         fields = {"prices": {**old, "at": now, "name": old.get("name") or sheet.get("name"), "rows": merged,
                              "read": old.get("read") or [], "seen": old.get("seen") or []},
                   **prices.history(doc, merged, now)}
@@ -299,6 +305,27 @@ async def cycle(db, now: datetime, fetch: Optional[Fetch] = None, fetch_xml: Opt
         got = await site_cycle(db, now, site, fetch, fetch_xml, limit)
         out = {k: out[k] + got[k] for k in out}
     return out
+
+
+async def apply_checked(store: Store, now: datetime, checked: Optional[dict] = None) -> int:
+    """The owner-checked prices (prices.checked_rows) onto their records when a record's rows differ from them: how many records
+    changed. Run each turn of the loop, so a correction shows within POLL_SECONDS of its release, with no page read or model call."""
+    changed = 0
+    for regno in (prices.CHECKED if checked is None else checked):
+        doc = await store.projects.find_one({"_id": regno})
+        if not doc:
+            continue
+        old = doc.get("prices") or {}
+        kept = (old.get("rows") or []) if prices.fresh(old.get("at"), now) else []
+        merged = prices.lay_checked(regno, kept, now, checked)
+        if merged == kept:
+            continue
+        fields = {"prices": {**old, "at": now, "name": old.get("name") or doc.get("name"), "rows": merged,
+                             "read": old.get("read") or [], "seen": old.get("seen") or []},
+                  **prices.history(doc, merged, now)}
+        await store.projects.update_one({"_id": regno}, {"$set": fields})
+        changed += 1
+    return changed
 
 
 async def site_cycle(db, now: datetime, site: Site, fetch: Optional[Fetch] = None, fetch_xml: Optional[Fetch] = None,
@@ -349,8 +376,10 @@ async def loop() -> None:
         try:
             async with heartbeat("price_sheets", get_database, on=on):
                 if on:
-                    out = await cycle(get_database(), datetime.now(timezone.utc))
-                    if out["read"] or out["failed"]:
+                    now = datetime.now(timezone.utc)
+                    out = await cycle(get_database(), now)
+                    out["checked"] = await apply_checked(Store(get_database()), now)
+                    if out["read"] or out["failed"] or out["checked"]:
                         log.info("price sheets: %s", out)
         except asyncio.CancelledError:
             raise
