@@ -74,8 +74,9 @@ sources ─► filter: is it a Pune buyer's story? (unchanged gates) ─► plac
 5. **Trackers, roundup and register by place.** `trackers.py` names a tracker's areas from the 8 only, so Purandar airport or
    Metro Line 3 show no place. `roundup.py` (the monthly MahaRERA post) covers "our areas" only, while the weekly desk story covers
    Pune. Give both pune_places keys.
-6. **News on place pages.** Area pages show their stories (`areaFeed.ts`, `/public/news?area=`, which now takes any place). Add
-   the same feed to `/pune/<place>` pages, so a Talegaon story is found from Talegaon's page.
+6. **DONE 2026-12-18: news on place pages.** Every `/pune/<place>` page, not only a hub, shows "<place> news": the place's
+   stories (`/public/news?area=<key>`), its trackers when one names it, and our posts (`components/area/PlaceNews.tsx`), left out
+   when it has none. Test: `frontend/__tests__/site/place-news.test.tsx`.
 7. **Balance.** A daily cap per zone in the review queue's order (not a quota to fill), so a busy east Pune week does not push
    out Hinjawadi's one important story. The digest picks its stories across zones the same way.
 8. **Measure** (weekly, in the newsroom status). BUILT 2026-12-18 in part: `GET /newsroom/status` has `zones_7d`, the stories
