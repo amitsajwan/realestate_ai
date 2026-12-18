@@ -176,9 +176,9 @@ def test_digest_caption_opens_with_a_hook_that_says_what_is_inside():
     n = len(doc["digest"]["items"])
     for ch, text in captions.build(doc).items():
         first = text.split("\n")[0]
-        assert len(first) <= digest.HOOK_MAX_CHARS and first.startswith(f"{n} updates from Kharadi and Wagholi this week"), first
-    assert doc["digest"]["cover"] == f"{n} updates from Kharadi and Wagholi this week"
-    assert digest.hook(1) == "1 update from Kharadi and Wagholi this week"
+        assert len(first) <= digest.HOOK_MAX_CHARS and first.startswith(f"{n} updates from Pune this week"), first
+    assert doc["digest"]["cover"] == f"{n} updates from Pune this week"
+    assert digest.hook(1) == "1 update from Pune this week"
     res = check(codec.draft(doc), codec.facts(doc), codec.raw_item(doc), now=SUNDAY_EVENING)
     assert res.ok, res.problems  # the count is backed by the digest's own source text
 

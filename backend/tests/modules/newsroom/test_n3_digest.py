@@ -71,8 +71,8 @@ def test_the_digest_is_a_pending_review_item_with_title_stories_tip_and_as_of():
     doc = digest.compose(published(SAMPLES), SUNDAY_EVENING)
     assert doc["status"] == "pending_review" and doc["_id"] == digest.week_id(SUNDAY_EVENING)
     d = doc["draft"]
-    assert d["format"] == "digest" and d["title"] == "Kharadi and Wagholi this week" and "Buyer tip:" in d["text"] and "As of 4 Oct 2026." in d["text"]
-    assert doc["digest"]["tip"] in d["text"] and doc["relevance"]["areas"] == ["kharadi", "wagholi"]
+    assert d["format"] == "digest" and d["title"] == "Pune this week" and "Buyer tip:" in d["text"] and "As of 4 Oct 2026." in d["text"]
+    assert doc["digest"]["tip"] in d["text"] and doc["relevance"]["areas"] == []
     assert all(s["source"] for s in doc["digest"]["items"]) and d["source_names"]
 
 

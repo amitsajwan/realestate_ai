@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MIN_ITEMS, MAX_ITEMS, PER_PILLAR, WINDOW_DAYS = 2, 5, 2, 7
-TITLE = "Kharadi and Wagholi this week"
+TITLE = "Pune this week"   # "Kharadi and Wagholi this week" until the newsroom covered all of Pune (2026-12-18)
 DONE_STATES = ("approved", "scheduled", "published")
 PILLAR_RANK = {p: i for i, p in enumerate(policy.PILLAR_PRIORITY)}
 
@@ -45,8 +45,8 @@ HOOK_MAX_CHARS = 125  # Instagram shows about this much of a caption before 'mor
 
 
 def hook(n: int) -> str:
-    """The cover headline and the caption's first line: says how much is inside, plainly ('4 updates from Kharadi and Wagholi this
-    week'). 'Updates', not 'things that changed': many stories are only approved or planned."""
+    """The cover headline and the caption's first line: says how much is inside, plainly ('4 updates from Pune this week').
+    'Updates', not 'things that changed': many stories are only approved or planned."""
     return f"{n} update{'s' if n != 1 else ''} from {TITLE}"
 
 
@@ -119,7 +119,7 @@ def compose(docs: List[dict], now: datetime, tip: Optional[str] = None) -> Optio
     facts = Facts([Fact(text=s["line"] or s["hook"], quote=s["hook"]) for s in stories], as_of=ist)
     draft = Draft("digest", text, TITLE, f"{site}/news", sources)
     return {"_id": wid, "status": "pending_review", "raw": codec.to_doc(raw),
-            "relevance": {"keep": True, "pillar": "digest", "areas": ["kharadi", "wagholi"], "reason": "weekly digest"},
+            "relevance": {"keep": True, "pillar": "digest", "areas": [], "reason": "weekly digest"},
             "facts": codec.to_doc(facts), "draft": codec.to_doc(draft), "check": None,
             "digest": {"title": TITLE, "cover": cover, "cover_line": "Plus one buyer tip, each story with its source", "week": wid, "as_of": ist, "tip": tip, "items": stories}}
 

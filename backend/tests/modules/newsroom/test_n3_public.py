@@ -97,7 +97,7 @@ async def test_digest_item_lists_its_stories_and_tip():
     dg = digest.sample_digest(SAMPLES)
     await put(store, dg, "approved")
     r = c.get(f"/public/news/{dg['_id']}").json()
-    assert r["kind"] == "digest" and r["headline"] == "Kharadi and Wagholi this week" and len(r["items"]) == 5
+    assert r["kind"] == "digest" and r["headline"] == "Pune this week" and len(r["items"]) == 5
     assert r["items"][0]["id"] and r["tip"].startswith("Ask for the project") and r["source_url"] is None
     assert "buyer_line" in r and r["buyer_line"] is None  # the digest carries its own tip, never a buyer line
 

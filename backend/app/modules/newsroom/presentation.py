@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-from . import policy
+from . import places, policy
 from .stages.check import COMMON
 
 URL = re.compile(r"https?://\S+|www\.\S+", re.I)
@@ -17,8 +17,6 @@ TAG = re.compile(r"#\w+")
 PHONE = re.compile(r"(?<!\w)(?!\d{4}-\d{2}-\d{2}(?!\d))\+?\d[\d\s\-]{8,}\d(?!\w)")  # a date like 2026-10-01 is not a phone
 BRAND = brand.TEAM
 SPACE = re.compile(r"\s+")
-AREA_NAMES = {"kharadi": "Kharadi", "upper_kharadi": "Upper Kharadi", "wagholi": "Wagholi"}
-AREA_SLUGS = {"kharadi": "kharadi", "upper_kharadi": "upper-kharadi", "wagholi": "wagholi"}
 PILLAR_LABELS = {"infrastructure": "Infrastructure", "new_supply": "New supply", "rules_money": "Rules and money", "market": "Market",
                  "locality_life": "Locality life", "education": "Buyer education", "digest": "This week"}
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -151,11 +149,12 @@ def is_google_redirect(url: str) -> bool:
 
 
 def areas(doc: dict) -> List[str]:
-    return [a for a in ((doc.get("relevance") or {}).get("areas") or []) if a in AREA_NAMES]
+    """The story's Pune places (places.keys): any place in Pune, not only the areas the newsroom began with."""
+    return places.keys(doc)
 
 
 def area_names(doc: dict) -> List[str]:
-    return [AREA_NAMES[a] for a in areas(doc)]
+    return places.names(doc)
 
 
 def pillar(doc: dict) -> str:
@@ -297,11 +296,10 @@ def buyer_line(doc: dict) -> str:
 HASHTAGS_BASE = ["#Pune", brand.HASHTAG]
 HASHTAG_BY_PILLAR = {"infrastructure": "#PuneInfrastructure", "new_supply": "#MahaRERA", "rules_money": "#HomeBuyerTips", "market": "#PuneRealEstate",
                      "locality_life": "#PuneLife", "education": "#HomeBuyerTips", "digest": "#PuneNews"}
-AREA_TAGS = {"kharadi": "#Kharadi", "upper_kharadi": "#UpperKharadi", "wagholi": "#Wagholi"}
 
 
 def hashtags(doc: dict, limit: int = 8) -> List[str]:
-    tags = list(HASHTAGS_BASE) + [AREA_TAGS[a] for a in areas(doc)] + [HASHTAG_BY_PILLAR.get(pillar(doc), "#PuneNews")]
+    tags = list(HASHTAGS_BASE) + [places.hashtag(a) for a in areas(doc)[:2]] + [HASHTAG_BY_PILLAR.get(pillar(doc), "#PuneNews")]
     seen: List[str] = []
     for t in tags + ["#PuneRealEstate"]:
         if t not in seen:

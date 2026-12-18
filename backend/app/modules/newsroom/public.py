@@ -27,10 +27,10 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
 
-from app.core import areas as core_areas
+from app.core import pune_places
 from app.core.database import get_database
 
-from . import policy, trackers
+from . import places, policy, trackers
 from . import presentation as pr
 from .store import Store
 
@@ -85,8 +85,9 @@ def _is_public(doc: Optional[dict]) -> bool:
 
 
 def _area_keys(doc: dict) -> List[str]:
-    """The item's areas as app.core.areas keys, in stored order, unknown ones dropped."""
-    return [a for a in dict.fromkeys((doc.get("relevance") or {}).get("areas") or []) if a in core_areas.BY_KEY]
+    """The item's Pune places (places.keys: pune_places keys, which include every app.core.areas key), decided on each read, so
+    a story stored before the newsroom covered all of Pune is placed too."""
+    return places.keys(doc)
 
 
 def _words(text: str) -> List[str]:
@@ -109,7 +110,7 @@ def slug(doc: dict) -> str:
     while len(words) > 1 and words[-1] in TAIL_WORDS:  # "...approved-for-the" reads cut off: end on a word that says something
         words.pop()
     if not words:
-        words = [core_areas.BY_KEY[a].slug for a in _area_keys(doc)[:2]] or ["pune"]
+        words = [places.entry(a)["slug"] for a in _area_keys(doc)[:2]] or ["pune"]
         words += _words(pr.pillar_label(doc).replace("Local news", "")) + ["news"]
     return "-".join(words + [str(doc["_id"])[:ID_CHARS].lower()])
 
@@ -142,7 +143,7 @@ def view(doc: dict, full: bool = True, item_ids: Optional[Dict[str, str]] = None
         "id": slug(doc), "kind": kind(doc),
         "headline": _clean(pr.headline(doc)), "summary": _clean(pr.proper_case(parts.lead, doc))[:SUMMARY_MAX],
         "pillar": pr.pillar(doc), "pillar_label": pr.pillar_label(doc),
-        "areas": [{"key": a, "slug": core_areas.BY_KEY[a].slug, "name": core_areas.BY_KEY[a].name} for a in _area_keys(doc)],
+        "areas": [places.entry(a) for a in _area_keys(doc)],
         "source_name": _clean(pr.source_name(doc)),
         "source_url": url if str(url).startswith("http") and not is_digest else None,
         "source_is_redirect": pr.is_google_redirect(url),
@@ -228,7 +229,7 @@ async def retired_path(store: Store, item_id: str) -> Optional[str]:
     if doc is None or doc.get("status") != "withdrawn" or doc.get("merged_into"):
         return None
     keys = _area_keys(doc)
-    return f"/localities/{core_areas.BY_KEY[keys[0]].slug}" if keys else "/news"
+    return f"/localities/{places.entry(keys[0])['slug']}" if keys else "/news"
 
 
 async def _story_ids(store: Store, doc: dict) -> Dict[str, str]:
@@ -243,13 +244,13 @@ async def _story_ids(store: Store, doc: dict) -> Dict[str, str]:
 
 @router.get("/news")
 async def public_news(response: Response, limit: int = 20, area: Optional[str] = None, store: Store = Depends(get_store)) -> List[dict]:
-    """The newest public items; `area=<key>` (an app.core.areas key, or its page slug) keeps the items about that area: an unknown key gives [],
+    """The newest public items; `area=<key>` (a Pune place's key, or its page slug) keeps the items about that place: an unknown key gives [],
     the weekly digest (it spans every area) is left out, a MahaRERA roundup naming the area is kept."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
     limit = max(1, min(limit, 50))
     if area is None:
         return [view(d, full=False) for d in await store.public(limit)]
-    found = core_areas.get(area)  # the key; a page slug ("upper-kharadi") is taken too
+    found = pune_places.BY_KEY.get(area) or pune_places.BY_SLUG.get(area)  # the key; a page slug ("upper-kharadi") is taken too
     if not found:
         return []
     key = found.key

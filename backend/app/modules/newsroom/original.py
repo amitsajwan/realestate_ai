@@ -129,8 +129,9 @@ def place_name(d: dict) -> str:
 
 
 def area_keys(d: dict) -> List[str]:
-    """The record's area for the item's `relevance` (app.core.areas keys): its locality when it is one of ours."""
-    return [d["locality"]] if d.get("locality") else []
+    """The record's place for the item's `relevance` (a pune_places key): its Pune place, else its locality. Only our eight areas
+    were kept until 2026-12-18, so a Talegaon launch had none and the site showed Kharadi beside it."""
+    return [k for k in (d.get("pune_place"), d.get("locality")) if k][:1]
 
 
 def page_url(slug: str, doc: Optional[dict] = None) -> str:

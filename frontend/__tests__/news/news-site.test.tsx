@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import NewsGrid from '@/components/news/NewsGrid'
 import NewsArticle from '@/components/news/NewsArticle'
 import InterestStrip from '@/components/news/InterestStrip'
+import { areaHrefs } from '@/lib/news/placeLinks'
 import NewsPage from '@/app/news/page'
 import NewsItemPage, { generateMetadata } from '@/app/news/[id]/page'
 import sitemap from '@/lib/site/sitemap'
@@ -211,6 +212,18 @@ describe('InterestStrip', () => {
     expect(within(strip).getByText('Looking in Pune?')).toBeInTheDocument()
     expect(within(strip).queryByRole('link', { name: /I am interested in/ })).not.toBeInTheDocument()
     expect(within(strip).getByRole('link', { name: /showing now/ })).toHaveAttribute('href', '/go')
+  })
+
+  it('names a place outside our areas and links its project list only when it has one', () => {
+    const talegaon = [{ key: 'talegaon', slug: 'talegaon', name: 'Talegaon' }]
+    const { unmount } = render(<InterestStrip areas={talegaon} areaHref={areaHrefs([{ slug: 'talegaon', projects: 41 }])} />)
+    expect(screen.getByText('Looking in Talegaon?')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'I am interested in Talegaon' })).toHaveAttribute('href', '/pune/talegaon')
+    expect(screen.queryByRole('link', { name: /Kharadi/ })).not.toBeInTheDocument()
+    unmount()
+    render(<InterestStrip areas={talegaon} areaHref={areaHrefs([])} />)   // no page for it: named, never a link to a 404
+    expect(screen.getByText('Looking in Talegaon?')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /I am interested in/ })).not.toBeInTheDocument()
   })
 })
 

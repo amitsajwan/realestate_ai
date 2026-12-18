@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
+from . import places
 from . import presentation as pr
 
 AS_OF = datetime(2026, 9, 29, 6, 30, tzinfo=timezone.utc)
@@ -13,7 +14,7 @@ AS_OF = datetime(2026, 9, 29, 6, 30, tzinfo=timezone.utc)
 
 def make_doc(id: str, title: str, facts: List[str], pillar: str, areas: List[str], source: str, text: Optional[str] = None,
              question: Optional[str] = None, status: str = "pending_review") -> dict:
-    where = " or ".join(pr.AREA_NAMES[a] for a in areas[:2]) or "Pune"
+    where = " or ".join(places.name_of(a) for a in areas[:2]) or "Pune"
     what = " ".join(f if f.endswith(".") else f + "." for f in facts[:2])
     body = text or "\n\n".join([
         what, f"What to check: Read the official notice for the latest status before you decide.",

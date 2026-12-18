@@ -7,8 +7,10 @@ import { NewsEmpty } from '@/components/news/NewsGrid'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString } from '@/lib/marketing/seo'
 import { fetchNewsItem, newsPath } from '@/lib/news/data'
+import { areaHrefs } from '@/lib/news/placeLinks'
 import { storyProjects } from '@/lib/news/projects'
 import { newsJsonLd, newsMetadata } from '@/lib/news/seo'
+import { getRegisterPlaces } from '@/lib/site/register'
 
 export const revalidate = 60
 
@@ -38,7 +40,7 @@ export default async function NewsItemPage({ params }: Props) {
   // an older address (the stored id that captions already posted link to, or an older slug): one permanent (308) hop to the current one
   if (res.ok && res.item.id !== decoded(id)) permanentRedirect(newsPath(res.item.id))
   const cfg = getMarketingConfig()
-  const projects = res.ok ? await storyProjects(res.item) : []
+  const [projects, places] = res.ok ? await Promise.all([storyProjects(res.item), getRegisterPlaces()]) : [[], []]
   return (
     <MarketingShell>
       {res.ok ? (
@@ -47,7 +49,7 @@ export default async function NewsItemPage({ params }: Props) {
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbJsonLd(cfg.siteUrl, [
             { name: 'Home', path: '/' }, { name: 'News', path: '/news' }, { name: res.item.headline, path: newsPath(res.item.id) },
           ])) }} />
-          <NewsArticle item={res.item} projects={projects} />
+          <NewsArticle item={res.item} projects={projects} areaHref={areaHrefs(places)} />
         </>
       ) : (
         <div className="mx-auto max-w-3xl px-4 py-12"><NewsEmpty failed /></div>

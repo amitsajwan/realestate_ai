@@ -9,6 +9,7 @@ from app.core.areas import AREAS
 
 from ..policy import (AREA_KEYWORDS, AREA_PINCODES, BANNED, CITYWIDE_HINT, CITYWIDE_PILLARS, CORRIDOR_KEYWORDS, MAX_AGE_DAYS,
                       NATIONAL_MONEY, PILLAR_KEYWORDS, PILLAR_PRIORITY, PUNE_HINT)
+from .. import places
 from ..tracker_topics import topic_of
 from ..types import RawItem, Relevance
 from . import topics
@@ -197,6 +198,10 @@ def assess(item: RawItem, now: datetime) -> Relevance:
     where = (f"tracker: {tracked[0]}" if tracked else ("areas: " + ", ".join(areas)) if areas
              else "corridor topic with Pune hint" if corridor else "Pune story" if pune_head else "city-wide buyer news")
     why = where + f"; score {score}"
+    if not areas and not corridor:
+        # the Pune place the story is about, wherever in Pune (places.py): a Talegaon or Chakan story was kept with no place
+        # until 2026-12-18, and the site then put Kharadi beside it. Tagging only: the gates above decided the story is ours
+        areas = places.named_in(title) or places.named_in(head)
     return Relevance(keep=True, pillar=pillar, areas=areas, reason=why)
 
 
