@@ -111,3 +111,21 @@ def by_zone(docs: List[dict], public_states: Tuple[str, ...] = ("approved", "sch
             row["kept"] += 1
             row["public"] += shown
     return {"zones": zones, "no_place": none}
+
+
+def zone_of(doc: dict) -> Optional[str]:
+    """The zone of the story's first (most specific) place; None for a story about Pune as a whole."""
+    ks = keys(doc)
+    return pune_places.BY_KEY[ks[0]].zone if ks else None
+
+
+def fair_order(queue: List[dict], recent: List[dict]) -> List[dict]:
+    """The stories waiting to be posted, the zone posted least in `recent` first (docs/plan/newsroom-pune-wide.md step 7): a busy
+    week in east Pune does not push out Hinjawadi's one story. Stories about Pune as a whole count as one zone of their own. Ties
+    keep the queue's order, and nothing waits for a zone that has no story: it is an order, not a quota."""
+    posted: Dict[Optional[str], int] = {}
+    for d in recent:
+        z = zone_of(d)
+        posted[z] = posted.get(z, 0) + 1
+    ranked = sorted(enumerate(queue), key=lambda t: (posted.get(zone_of(t[1]), 0), t[0]))
+    return [d for _, d in ranked]

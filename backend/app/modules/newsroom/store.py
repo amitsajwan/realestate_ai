@@ -133,6 +133,12 @@ class Store:
         q = {"created_at": {"$gte": since}, "status": {"$nin": ["new", "dropped"]}}
         return await self.items.find(q, fields).to_list(limit)
 
+    async def posted_docs_since(self, since: datetime, limit: int = 500) -> List[dict]:
+        """Items scheduled or published at or after `since`, with what places them (the fair zone order of the next post)."""
+        return await self.items.find({"status": {"$in": list(DONE)}, "published_at": {"$gte": since}},
+                                     {"relevance": 1, "draft.title": 1, "draft.format": 1, "digest.kind": 1, "facts": 1,
+                                      "raw.title": 1}).to_list(limit)
+
     async def published_since(self, since: datetime) -> int:
         """Items scheduled or published at or after `since` (for the daily cap)."""
         return await self.items.count_documents({"status": {"$in": list(DONE)}, "published_at": {"$gte": since}})

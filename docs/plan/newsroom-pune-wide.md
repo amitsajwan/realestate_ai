@@ -71,14 +71,20 @@ sources ─► filter: is it a Pune buyer's story? (unchanged gates) ─► plac
    by east Pune names. With every place ours, the subject rule becomes "the place in the headline is the story's place" (places.py
    already reads it that way). Pin today's keep and drop decisions on the filter's test set first, then move. Behaviour must not
    change in the move commit (CLAUDE.md rule 8).
-5. **Trackers, roundup and register by place.** `trackers.py` names a tracker's areas from the 8 only, so Purandar airport or
-   Metro Line 3 show no place. `roundup.py` (the monthly MahaRERA post) covers "our areas" only, while the weekly desk story covers
-   Pune. Give both pune_places keys.
+5. **Trackers, roundup and register by place.** DONE 2026-12-18 for trackers: `/public/trackers?area=` takes any Pune place's
+   key or slug and keeps the trackers whose `places` name it (Purandar airport on Saswad's page, the Sinhagad Road flyover on Karve
+   Nagar's), as well as those naming one of our areas, plus the city-wide rates; the place page shows them (`PlaceNews.tsx`).
+   Tests: `test_trackers.py`, `frontend/__tests__/site/place-news.test.tsx`. STILL OPEN, the owner's call: `roundup.py` (the
+   monthly MahaRERA post) picks projects in our 8 areas only and lists every one of them in its text. Pune-wide it could list
+   hundreds of projects in a month, so it needs a limit on how many the post names before it widens.
 6. **DONE 2026-12-18: news on place pages.** Every `/pune/<place>` page, not only a hub, shows "<place> news": the place's
    stories (`/public/news?area=<key>`), its trackers when one names it, and our posts (`components/area/PlaceNews.tsx`), left out
    when it has none. Test: `frontend/__tests__/site/place-news.test.tsx`.
-7. **Balance.** A daily cap per zone in the review queue's order (not a quota to fill), so a busy east Pune week does not push
-   out Hinjawadi's one important story. The digest picks its stories across zones the same way.
+7. **DONE 2026-12-18: balance.** The newsroom posts one story a day (`policy.DAILY_CAP`), so a per-zone daily cap would never
+   bite: instead the next post is the waiting story from the zone posted least in the last 7 days, ties in the order collected
+   (`places.fair_order`, `pipeline._publish`, `FAIR_DAYS`); a story about Pune as a whole counts as a zone of its own. It is an
+   order, not a quota: a zone with no story is not waited for. "Pune this week" takes at most `digest.PER_ZONE` (2) stories
+   from one zone; stories with no place have no limit. Test: `test_zone_balance.py`.
 8. **Measure** (weekly, in the newsroom status). BUILT 2026-12-18 in part: `GET /newsroom/status` has `zones_7d`, the stories
    the filter kept in the last 7 days by zone and how many went public, every zone listed at zero too, and `no_place`
    (`places.by_zone`). Clicks per zone are still to do. The plan: stories kept, published and clicked per zone, and stories with no place. The
