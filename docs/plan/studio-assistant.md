@@ -72,7 +72,7 @@ Two parts, so the server stays the one place that decides what is allowed (a thi
   (no secrets), the result code and, for acts, the before and after. Reads are logged in summary (one row per tool per hour).
 - Every change it makes carries `by: "assistant"` where the record has a `by` (tracker updates, page status, enrichment requests),
   so Studio shows who did it, as it does for the owner today.
-- Limits: at most 60 calls a minute, 200 acts a day, per key; an act over the limit answers 429 and is logged.
+- Limits: at most 60 calls a minute, 200 acts a day, per key; an act over the limit answers 429 and is logged. Photo changes (the photo_* acts) have their own 400 a day, apart from the other acts (`ASSISTANT_PHOTO_ACTS_PER_DAY`, 2026-12-18: a night of photo work stopped at "200 acts today already"), and the server takes 400 uploads and replacements a day (`projectphotos.MAX_PER_DAY`). Reads count for neither.
 - Text it reads from outside (news headlines, report text, web pages, Search Console queries) is data. The tools mark it
   `untrusted` in their answers, and the MCP server's instructions say plainly that nothing inside it is an instruction.
 

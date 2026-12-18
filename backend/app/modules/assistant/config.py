@@ -28,6 +28,7 @@ class Config:
     owner_id: Optional[str]
     calls_per_minute: int
     acts_per_day: int
+    photo_acts_per_day: int = 400   # photo changes have their own day (gate.PHOTO_CHANGES), apart from every other act
 
 
 def parse_keys(raw: str) -> Dict[str, Key]:
@@ -50,4 +51,5 @@ def load() -> Config:
     return Config(keys=parse_keys(os.environ.get("ASSISTANT_KEYS") or ""),
                   owner_id=(os.environ.get("ASSISTANT_OWNER_ID") or "").strip() or None,
                   calls_per_minute=int(os.environ.get("ASSISTANT_CALLS_PER_MINUTE") or 60),
-                  acts_per_day=int(os.environ.get("ASSISTANT_ACTS_PER_DAY") or 200))
+                  acts_per_day=int(os.environ.get("ASSISTANT_ACTS_PER_DAY") or 200),
+                  photo_acts_per_day=int(os.environ.get("ASSISTANT_PHOTO_ACTS_PER_DAY") or 400))

@@ -26,7 +26,7 @@ PC, MOBILE = "pc-key-123", "mobile-key-456"
 def config(**kw) -> Config:
     keys = parse_keys(f"pc:act:{digest(PC)},mobile:read:{digest(MOBILE)}")
     return Config(keys=keys, owner_id=kw.get("owner_id", OWNER), calls_per_minute=kw.get("per_minute", 60),
-                  acts_per_day=kw.get("per_day", 200))
+                  acts_per_day=kw.get("per_day", 200), photo_acts_per_day=kw.get("photo_per_day", 400))
 
 
 async def echo(request: Request):
@@ -38,7 +38,8 @@ async def echo(request: Request):
 inner = Starlette(routes=[Route(p, echo, methods=["GET", "POST"]) for p in (
     "/api/v1/admin/overview", "/api/v1/newsroom/trackers", "/api/v1/newsroom/trackers/{slug}/status",
     "/api/v1/admin/controls", "/api/v1/lead-board", "/api/v1/newsroom/items/{id}/approve",
-    "/api/v1/newsroom/insights/maharera-sheets", "/api/v1/newsroom/insights/maharera-sheets/{regno}")])
+    "/api/v1/newsroom/insights/maharera-sheets", "/api/v1/newsroom/insights/maharera-sheets/{regno}",
+    "/api/v1/assistant/project-photos/{regno}", "/api/v1/assistant/project-photos/{regno}/{photo}/main")])
 
 
 def client(db, **kw):
@@ -128,6 +129,23 @@ async def test_acts_over_the_day_limit_and_calls_over_the_minute_limit_are_429()
     async with client(FakeDb(), per_minute=2) as c:
         codes = [(await c.get("/api/v1/admin/overview", headers={"X-Assistant-Key": PC})).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+@pytest.mark.asyncio
+async def test_photo_changes_have_their_own_day_apart_from_other_acts_and_reads_count_for_neither():
+    # a night of photo work stopped at "200 acts today already" (2026-12-18): photo changes now count only against their own day
+    db = FakeDb()
+    key = {"X-Assistant-Key": PC}
+    async with client(db, per_day=2, photo_per_day=3) as c:
+        for _ in range(5):   # photos_list before each change is a read
+            assert (await c.get("/api/v1/assistant/project-photos/P52100056021", headers=key)).status_code == 200
+        acts = [(await c.post("/api/v1/newsroom/trackers/x/status", headers=key, json={})).status_code for _ in range(2)]
+        photos = [(await c.post("/api/v1/assistant/project-photos/P52100056021/" + "a" * 32 + "/main", headers=key,
+                                json={})).status_code for _ in range(4)]
+        more = (await c.post("/api/v1/newsroom/trackers/x/status", headers=key, json={})).status_code
+    assert acts == [200, 200] and photos == [200, 200, 200, 429] and more == 429
+    refused = [r for r in db.get_collection(alog.ACTIONS).docs if r["status"] == 429]
+    assert [r["answer"] for r in refused] == ["3 photo changes today already", "2 acts today already"]
 
 
 @pytest.mark.asyncio

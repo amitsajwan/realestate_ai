@@ -62,7 +62,7 @@ the preview's confirm code only after the owner's yes in this chat. Body: {to_ki
 Project photos: call photos_list first. Upload only builder_site, builder_maps_post (a photo the builder posted on its own Maps
 listing), or own_photo, with the real source and credit. Never use Google user photos or guess ownership. Label renders as render.
 Every photo change returns change_id; call photo_revert with it to undo. Removes hide photos and preserve the files. The server
-limits each project to 20 photos, uploads to 200 a day, accepts JPEG/PNG/WebP up to 10 MB and strips location metadata.
+limits each project to 20 photos, uploads to 400 a day and photo changes to 400 a day (apart from other acts), accepts JPEG/PNG/WebP up to 10 MB and strips location metadata.
 
 Area partners: partners_list shows the areas with buyers and the ones that have a partner (never offer those). Find agents on
 the web, show the owner a table (name, mobile, area, where found), partners_add only the ones they pick (body {rows: "Name,

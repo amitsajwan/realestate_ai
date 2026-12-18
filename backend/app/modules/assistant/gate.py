@@ -34,6 +34,10 @@ HEADER = b"x-assistant-key"
 NAME_HEADER = b"x-assistant-name"
 MAX_PHOTO_TOOL_BODY = 15 * 1024 * 1024
 PHOTO_TOOLS = {"photo_upload", "photo_replace"}
+# every photo change (allowlist, "project photo tools"): reversible and logged with a change id, so they get their own day,
+# photo_acts_per_day, apart from the other acts' acts_per_day. Sharing one 200 stopped a night of photo work at "200 acts
+# today already" while other acts filled the rest (owner, 2026-12-18: "increase limit so that images work can continue")
+PHOTO_CHANGES = {"photo_upload", "photo_order", "photo_set_main", "photo_label", "photo_remove", "photo_replace", "photo_revert"}
 
 
 def _logged_args(action: str, query: str, body: bytes) -> Optional[str]:
@@ -135,7 +139,10 @@ class AssistantGate:
             return await refuse(403, f"The {k.name} key may only read", k.name, rule.action)
         if self._over_minute(k.name, cfg.calls_per_minute):
             return await refuse(429, f"More than {cfg.calls_per_minute} calls a minute", k.name, rule.action)
-        if rule.tier == "act" and await alog.acts_today(db, k.name, now) >= cfg.acts_per_day:
+        if rule.tier == "act" and rule.action in PHOTO_CHANGES:
+            if await alog.acts_today(db, k.name, now, actions=PHOTO_CHANGES) >= cfg.photo_acts_per_day:
+                return await refuse(429, f"{cfg.photo_acts_per_day} photo changes today already", k.name, rule.action)
+        elif rule.tier == "act" and await alog.acts_today(db, k.name, now, besides=PHOTO_CHANGES) >= cfg.acts_per_day:
             return await refuse(429, f"{cfg.acts_per_day} acts today already", k.name, rule.action)
         owner = await self._owner(db, cfg)
         if owner is None:

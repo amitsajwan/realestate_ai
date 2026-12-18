@@ -11,7 +11,7 @@ on the owner's "Request indexing" list.
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Optional
+from typing import Any, Iterable, List, Optional
 
 log = logging.getLogger(__name__)
 
@@ -52,9 +52,15 @@ async def record(db, *, key: str, action: str, tier: str, method: str, path: str
                            "at": now, "args": trim(args), "answer": trim(answer), "count": 1})
 
 
-async def acts_today(db, key: str, now: datetime) -> int:
-    return await db.get_collection(ACTIONS).count_documents(
-        {"key": key, "tier": "act", "status": {"$lt": 400}, "at": {"$gte": _day_start(now)}})
+async def acts_today(db, key: str, now: datetime, actions: Optional[Iterable[str]] = None,
+                     besides: Optional[Iterable[str]] = None) -> int:
+    """Acts a key made today (IST), refusals and reads never counted. `actions`: only these; `besides`: all but these."""
+    flt: dict = {"key": key, "tier": "act", "status": {"$lt": 400}, "at": {"$gte": _day_start(now)}}
+    if actions is not None:
+        flt["action"] = {"$in": sorted(actions)}
+    elif besides is not None:
+        flt["action"] = {"$nin": sorted(besides)}
+    return await db.get_collection(ACTIONS).count_documents(flt)
 
 
 async def recent(db, limit: int = 100, acts_only: bool = False, action: Optional[str] = None) -> List[dict]:
