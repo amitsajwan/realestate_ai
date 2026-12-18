@@ -69,6 +69,9 @@ const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
 const STAFF_MORE: Tab[] = [LEAD_BOARD_TAB, PROFILE_TAB]
 
 export function tabsFor(role: Role | null): { bar: Tab[]; more: Tab[] } {
+  // not known yet (the first page load of a session): the four places every role shares and nothing under More, so the owner no
+  // longer sees an agent's Listings and Area photos for a moment before their own menu (owner review, 18 Dec 2026)
+  if (role === null) return { bar: AGENT_BAR, more: [] }
   if (role === 'admin') return { bar: OWNER_BAR, more: OWNER_MORE }
   if (isStaff(role)) return { bar: STAFF_BAR, more: STAFF_MORE }
   return { bar: AGENT_BAR, more: AGENT_MORE }

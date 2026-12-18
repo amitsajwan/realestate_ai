@@ -146,3 +146,15 @@ follow-up step keeps its button. It used to offer five ways to reach the buyer i
 
 A search box (shown once there are more than five leads) finds by name, phone digits (three or more), area, BHK or words they
 wrote; every word must match (`matchesSearch` in `lib/app/leads.ts`).
+
+## Owner review, 18 Dec 2026
+
+- Admin's Health lists problems first, red before amber; the checks that are fine fold into one line ("4 more checks are OK:
+  Facebook, AI, Posting, Comments"), open when nothing is wrong.
+- The owner's Home no longer asks them to "Add your first listing": the owner runs the project pages, not listings.
+- Before Studio knows who is signed in (the first page load of a session), the menu shows only Home, Act now, Inbox and Leads,
+  not an agent's More for a moment.
+- Results' "Right now" leaves out visits from Facebook's own network (Meta's link checkers), which it was counting as people
+  (`platform/geoip.DATA_CENTRES`, docs/plan/site-live-presence.md).
+- Left for later: one count of "what needs me" across Home, Act now, Inbox, Leads and the Lead board; the owner's "Call today"
+  holding 52-day-old items; tab bars that run off the edge in narrow columns (they scroll on purpose on a phone).

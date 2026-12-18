@@ -50,6 +50,11 @@ def test_cloud_networks_are_robots_and_privacy_relays_are_not():
     assert not is_data_centre("Cloudflare, Inc.") and not is_data_centre("Akamai Technologies") and not is_data_centre("Reliance Jio")
 
 
+def test_facebooks_own_network_is_a_robot_not_a_person_on_the_site():
+    assert is_data_centre("Facebook, Inc.") and is_data_centre("Meta Platforms, Inc.")
+    assert not is_data_centre("Metro Broadband")
+
+
 def test_a_lookup_gives_city_region_network_and_robot(files):
     g = GeoIP(files)
     p = g.lookup("49.36.1.1")

@@ -149,7 +149,9 @@ export function setupSteps(s: { hasLogo: boolean; hasRera: boolean; listings: nu
     { key: 'listing', done: s.listings > 0, title: 'Add your first listing', detail: 'Type it the way you would say it. It takes a minute.', href: '/studio/listings/new' },
     { key: 'share', done: s.shared, title: 'Share your website on WhatsApp', detail: 'Send it to your buyer groups. Every enquiry comes to Leads.', href: '/studio/profile' },
   ]
-  return s.owner ? steps.filter((x) => x.key !== 'rera') : steps
+  // the owner runs the project pages, not listings of their own: "Add your first listing" on the owner's Home read as a step
+  // left undone (owner review, 18 Dec 2026), so the owner's steps are the look and the share only
+  return s.owner ? steps.filter((x) => x.key !== 'rera' && x.key !== 'listing') : steps
 }
 
 const SHARED_KEY = 'app_site_shared'

@@ -216,10 +216,10 @@ describe('home rules', () => {
     expect(rows[1].text).toBe('agent asked to boost or remove their posts')
   })
 
-  it('setupSteps leaves the RERA step out for the owner', () => {
+  it('setupSteps leaves the RERA and first-listing steps out for the owner', () => {
     const s = { hasLogo: true, hasRera: false, listings: 0, shared: false }
     expect(setupSteps({ ...s, owner: false }).map((x) => x.key)).toEqual(['brand', 'rera', 'listing', 'share'])
-    expect(setupSteps({ ...s, owner: true }).map((x) => x.key)).toEqual(['brand', 'listing', 'share'])
+    expect(setupSteps({ ...s, owner: true }).map((x) => x.key)).toEqual(['brand', 'share'])
   })
 })
 

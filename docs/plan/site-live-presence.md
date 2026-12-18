@@ -94,6 +94,8 @@ privacy page's promise. What each event keeps instead:
   is sent anywhere). Shown as "Pune approx.": phones are often routed through Mumbai. Credit "IP Geolocation by DB-IP" sits
   under the list, as the CC BY licence asks. The `geoip` loop refreshes the files monthly (GEOIP_REFRESH, on in production).
 - **robot**: a visit from a cloud network (Google, Amazon, Microsoft, Hetzner...) is a robot and left out of the Live panel.
+  Facebook's own network (Facebook, Meta Platforms) joined the list on 2026-12-18: Studio's "Right now" was counting Meta's link
+  checkers (Linux desktops in Ashburn, Fort Worth, Eagle Mountain) as people. Visits before that keep their old flag.
 - **robot, on a home network** (2026-11-04): a Linux desktop outside India whose referrer is Google. From 2026-11-02 these were
   72 of 249 visitors (Virginia, Maryland, Turkey; one view, no action, no lead) and the 12 days before had 2, on networks
   `is_data_centre` cannot name. Robots are also left out of the sources table (`origins`) and the weekly report.

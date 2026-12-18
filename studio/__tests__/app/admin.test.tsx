@@ -85,12 +85,14 @@ describe('Admin home', () => {
   it('health rows are green, amber or red with the fix text', async () => {
     render(<AdminPage />)
     const rows = await screen.findAllByTestId('health-row')
-    expect(rows.map((r) => r.textContent?.split(' ')[0])).toEqual(['Facebook', 'Instagram', 'WhatsApp', 'AI', 'Posting', 'Comments', 'News'])
-    const ig = rows[1]
+    // problems first, red before amber; the fine ones folded under one line (owner review, 18 Dec 2026)
+    expect(rows.map((r) => r.textContent?.split(' ')[0])).toEqual(['Instagram', 'WhatsApp', 'News', 'Facebook', 'AI', 'Posting', 'Comments'])
+    const ig = rows[0]
     expect(ig).toHaveAttribute('data-status', 'bad')
     expect(ig).toHaveTextContent('Fix: Run deploy/gcp/meta_connect.ps1')
-    expect(rows[0]).toHaveAttribute('data-status', 'ok')
-    expect(rows[0]).not.toHaveTextContent('Fix:')
+    expect(rows[3]).toHaveAttribute('data-status', 'ok')
+    expect(rows[3]).not.toHaveTextContent('Fix:')
+    expect(screen.getByTestId('health-ok')).toHaveTextContent('4 more checks are OK: Facebook, AI, Posting, Comments')
   })
 
   it('pause switches ask for confirmation before changing anything', async () => {
