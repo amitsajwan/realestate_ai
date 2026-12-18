@@ -165,7 +165,7 @@ def _reading_sites(monkeypatch, read):
     monkeypatch.setattr(prices.webfacts, "results_for", results_for)
     monkeypatch.setattr(prices.webfacts, "sources_for", lambda *a, **k: src)
     monkeypatch.setattr(prices.webfacts, "about_project", lambda *a, **k: (True, None))
-    monkeypatch.setattr(prices.webfacts, "page_text", lambda raw: "2 BHK 69 L")
+    monkeypatch.setattr(prices.webfacts, "page_text", lambda raw, cells=False: "2 BHK 69 L")
     monkeypatch.setattr(prices, "read_prices", read_prices)
     return fetch
 

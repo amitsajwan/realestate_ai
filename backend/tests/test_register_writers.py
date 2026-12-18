@@ -73,6 +73,7 @@ DYNAMIC = {
     "app/modules/areastats/refresh.py:details": "MahaRERA project API details (the same card fields enrich's round writes)",
     "app/modules/areastats/refresh.py:relabel": "locality, locality_from and the place fields (**place, **extra)",
     "app/modules/areastats/sheets.py:apply": "price_history (prices.history), beside prices",
+    "app/modules/areastats/sheets.py:apply_checked": "the owner-checked builder prices into prices, and price_history (prices.history) beside them",
     "app/modules/areastats/sitevisits.py:add": "site_visits (through the module's FIELD constant)",
     "app/modules/areastats/sitevisits.py:withdraw": "site_visits (through the module's FIELD constant)",
     "app/modules/seo/actions.py:undo": "the undone fix's own field (search_name, seo_description or market_name) and its "

@@ -22,8 +22,10 @@ SHEET_LINE = "Share your mobile number and the Avasetu team will WhatsApp you to
 async def test_a_project_page_s_prices_reach_the_chat_as_the_page_shows_them():
     s = await service(projects=[PRICED])
     got = await area_prices.for_chat(s.db, "godrej-ivara-kharadi", NOW)
-    # the sites quoted ₹97.5 L and ₹1.2 Cr before taxes; the page and the chat say them all inclusive (2026-12-11)
-    assert got == {"lines": ["2 BHK from ₹1.09 Cr", "3 BHK from ₹1.35 Cr"], "said": "all-inclusive, checked on 27 Oct 2026"}
+    # the sites quoted ₹97.5 L and ₹1.2 Cr before taxes; the page and the chat say them all inclusive (2026-12-11), and the
+    # chat says the taxes are ours, not the site's (2026-12-18: it called a bare agreement price "all-inclusive")
+    assert got == {"lines": ["2 BHK from ₹1.09 Cr", "3 BHK from ₹1.35 Cr"],
+                   "said": "all-inclusive with GST and stamp duty added by us to the sites' prices, checked on 27 Oct 2026"}
 
 
 async def test_an_agent_s_price_sheet_for_the_project_leads_over_the_sites_prices():
@@ -52,7 +54,7 @@ async def test_the_model_is_given_the_page_s_prices_when_a_buyer_asks_what_it_co
     s = await service(llm=llm, agent=True, projects=[PRICED])
     r = (await talk(s, ["hi", "What are the prices?"], context=PAGE))[-1]
     told = llm.calls[-1][1]
-    assert "Prices shown on this page (all-inclusive, checked on 27 Oct 2026; today's price can differ): 2 BHK from ₹1.09 Cr; 3 BHK from ₹1.35 Cr." in told
+    assert "Prices shown on this page (all-inclusive with GST and stamp duty added by us to the sites' prices, checked on 27 Oct 2026; today's price can differ): 2 BHK from ₹1.09 Cr; 3 BHK from ₹1.35 Cr." in told
     assert r["reply"].startswith("2 BHK starts at ₹1.09 Cr here.")   # an answer, not "not listed here" and a hand-off
     assert "Share your mobile number" not in r["reply"]
 
@@ -60,7 +62,8 @@ async def test_the_model_is_given_the_page_s_prices_when_a_buyer_asks_what_it_co
 async def test_tapping_price_sheet_says_the_page_s_prices_and_asks_the_size_and_budget_before_the_number():
     s = await service(agent=True, projects=[PRICED])
     r = (await talk(s, ["hi", "Price sheet & floor plans"], context=PAGE))[-1]
-    assert r["reply"] == ("Godrej Ivara on this page: 2 BHK from ₹1.09 Cr; 3 BHK from ₹1.35 Cr (all-inclusive, checked on 27 Oct 2026; today's price can differ). "
+    assert r["reply"] == ("Godrej Ivara on this page: 2 BHK from ₹1.09 Cr; 3 BHK from ₹1.35 Cr "
+                          "(all-inclusive with GST and stamp duty added by us to the sites' prices, checked on 27 Oct 2026; today's price can differ). "
                           + phrases.say("need_size_budget"))
     assert "Share your mobile number" not in r["reply"]
     assert r["quick_replies"][:2] == ["1 BHK", "2 BHK"] and r["quick_replies"][-1] == "Not now"
@@ -118,3 +121,15 @@ async def test_a_page_without_plans_gets_no_link():
     s = await service(projects=[IVARA])
     r = (await talk(s, ["hi", "Please send the floor plans"], context=PAGE, path="/pune/kharadi/godrej-ivara-kharadi"))[-1]
     assert "are on this page" not in r["reply"]
+
+
+async def test_a_size_sites_price_far_apart_is_not_quoted_and_the_chat_says_the_team_will_confirm_it():
+    # Namrata Vasudha (2026-12-18): one site's 1 BHK at half another's was told to buyers as the all-inclusive price
+    disputed = {**IVARA, "prices": {**PRICED["prices"], "seen": [
+        {"bhk": "2 BHK", "from_inr": 16_500_000, "site": "another site", "url": "https://example.test/b",
+         "quote": "2 BHK ₹1.65 Cr all inclusive"}]}}
+    s = await service(projects=[disputed])
+    got = await area_prices.for_chat(s.db, "godrej-ivara-kharadi", NOW)
+    assert got["lines"] == ["3 BHK from ₹1.35 Cr"]
+    assert got["disputed"] == ["2 BHK"]
+    assert got["said"].endswith("; sites list very different prices for the 2 BHK, so the team will confirm that price")

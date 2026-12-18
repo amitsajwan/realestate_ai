@@ -29,9 +29,11 @@ show only today's price, so this is the only record of how a project's prices mo
 prices change, an old one goes. `public` is what the pages show (with `sqft`, the size the lowest price is for, when its
 line states it, and `per_sqft`, that price over that size); `price_from` the lowest, for the area lists.
 """
+import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.modules.listings import homes as listing_homes, projectlive
@@ -69,9 +71,26 @@ ALL_IN = re.compile(r"\ball[\s-]*in(?:c\.?|cl\.?|clusive)?(?![a-z])|\binc(?:l|lu
 ALL_IN_SITES = ("housiey.com", "beyondwalls.com")
 
 
-def is_all_in(quote: str, site: Optional[str] = None) -> bool:
-    """A price that already holds GST, stamp duty and registration: its line says so, or its site always quotes that way."""
-    return bool(ALL_IN.search(quote or "")) or any((site or "").endswith(s) for s in ALL_IN_SITES)
+def is_all_in(quote: str, site: Optional[str] = None, price: Optional[int] = None, sqft: Optional[int] = None) -> bool:
+    """A price that already holds GST, stamp duty and registration: its line says so, or its site always quotes that way and
+    the price is not a bare rate times the size (`base_price`: such a site's "total" is then only the agreement price)."""
+    if ALL_IN.search(quote or ""):
+        return True
+    return any((site or "").endswith(s) for s in ALL_IN_SITES) and not base_price(price, sqft)
+
+
+# a price that is exactly a round rate times the home's size is the agreement price alone: GST at 5% and stamp duty at 7% never
+# leave a whole rate. Namrata Vasudha (2026-12-18): beyondwalls.com's "Total Price" for a 343 sq ft 1 BHK was ₹17.15 Lakh,
+# 343 x ₹5,000, and the page and the chat called it all-inclusive; the builder lists ₹33.88 Lakh all-inclusive for its 1 BHK.
+BASE_RATE_STEP = 50
+
+
+def base_price(price: Optional[int], sqft: Optional[int]) -> bool:
+    """`price` is a whole rate a sq ft, in steps of BASE_RATE_STEP, times `sqft`: an agreement price with no taxes in it."""
+    if not price or not sqft:
+        return False
+    rate, rest = divmod(int(price), int(sqft))
+    return rest == 0 and rate % BASE_RATE_STEP == 0
 
 
 NOT_PRICE = re.compile(r"\b(emi|booking|token|down\s*payment|rent(?:al)?|offer|discount|cashback|stamp\s*duty|gst)\b", re.I)
@@ -348,12 +367,13 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
         if not ok:
             read.append({"site": src["site"], "url": src["url"], "official": src["official"], "ok": False, "why": not_ok})
             continue
-        got, why = await read_prices(llm, src, name, text)
+        got, why = await read_prices(llm, src, name, webfacts.page_text(raw, cells=True))
         readings += got
         read.append({"site": src["site"], "url": src["url"], "official": src["official"], "ok": bool(got), "why": why})
     old = doc.get("prices") or {}
     # a site's price sheet read by code (areastats.sheets) stays while fresh: this round's agreed prices fill the other sizes
     rows = overlay(agree(readings), [r for r in old.get("rows") or [] if isinstance(r.get("sheet"), datetime) and fresh(r["sheet"], now)])
+    rows = lay_checked(doc.get("_id"), rows, now)
     seen = [{k: r.get(k) for k in ("bhk", "from_inr", "to_inr", "site", "url", "quote")} for r in readings]
     if not rows and old.get("rows") and _fresh(old.get("at"), now):
         rows, at = old["rows"], old["at"]   # a site down for a day: keep the last good prices a while
@@ -365,6 +385,51 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     if at == now:   # read this round, not the last good prices kept while a site is down
         fields.update(history(doc, rows, now))
     return {"ok": bool(rows), "at": now, "checked": checked}, fields
+
+
+# prices the owner checked on the builder's own site, for a project the reading got wrong and the builder's page cannot be read
+# by code (a price table split over cells, a price behind a form). Each lays official rows over whatever the round or a price
+# sheet found, until CHECKED_DAYS after its check: then it goes and the normal reading takes over again (Namrata Vasudha,
+# 2026-12-18: a listing site's bare agreement price had stood as the all-inclusive price, at half the builder's).
+CHECKED_FILE = Path(__file__).parent / "data" / "checked_prices.json"
+CHECKED_DAYS = KEEP_DAYS
+
+
+def _load_checked() -> Dict[str, dict]:
+    try:
+        return {c["regno"]: c for c in json.loads(CHECKED_FILE.read_text(encoding="utf-8"))}
+    except (OSError, ValueError, KeyError, TypeError):
+        log.exception("prices: checked price file unreadable")
+        return {}
+
+
+CHECKED = _load_checked()
+
+
+def checked_rows(regno: Any, now: datetime, checked: Optional[Dict[str, dict]] = None) -> List[dict]:
+    """The owner-checked rows for one record ([] when none or past CHECKED_DAYS): official and all inclusive, the builder's
+    page as the source, stored like any other row."""
+    c = (CHECKED if checked is None else checked).get(str(regno or ""))
+    if not c:
+        return []
+    at = datetime.fromisoformat(c["checked_at"]).replace(tzinfo=timezone.utc)
+    if _aware(now) - at >= timedelta(days=CHECKED_DAYS):
+        return []
+    site = re.sub(r"^www\.", "", re.sub(r"^https?://", "", c["url"]).split("/")[0])
+    return [{"bhk": r["bhk"], "from_inr": r["from_inr"], "to_inr": r.get("to_inr"), "official": True, "all_in": True,
+             "checked": c["checked_at"],
+             "sources": [{"site": site, "url": c["url"], "official": True, "quote": r["quote"]}]} for r in c["rows"]]
+
+
+def lay_checked(regno: Any, rows: List[dict], now: datetime, checked: Optional[Dict[str, dict]] = None) -> List[dict]:
+    """`rows` with the owner-checked rows (`checked_rows`) in place of the same sizes'; unchanged when none."""
+    mine = checked_rows(regno, now, checked)
+    if not mine:
+        return rows
+    out = mine + [r for r in rows if r["bhk"] not in {m["bhk"] for m in mine}]
+    out.sort(key=lambda r: SIZES.index(r["bhk"]) if r["bhk"] in SIZES else len(SIZES))
+    sized = [r for r in out if r["bhk"] != "All homes"]
+    return sized or out
 
 
 def overlay(rows: List[dict], sheet_rows: List[dict]) -> List[dict]:
@@ -407,16 +472,72 @@ fresh = _fresh   # for areastats.sheets
 
 
 def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[dict]:
-    """What a project page shows: each size's price with its sources (a link only to the builder's own site); None when none."""
-    if not prices or not prices.get("rows") or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
-        return None
-    at = prices["at"]
-    # rows read before the size check are checked here too, on the line they were read from (no re-read needed)
-    rows = [(r, _quote(r)) for r in prices["rows"]]
-    rows = [(r, q) for r, q in rows if rate_ok(r, q)]
+    """What a project page shows: each size's price with its sources (a link only to the builder's own site); None when none.
+    A size one site alone priced that another site prices far apart (`disputes`) is not shown: the chat and the page would
+    otherwise state it as the price (Namrata Vasudha, 2026-12-18)."""
+    rows, _ = split(prices, now)
     if not rows:
         return None
-    return {"read_at": at.date().isoformat(), "rows": [_shown(r, q) for r, q in rows]}
+    return {"read_at": prices["at"].date().isoformat(), "rows": rows}
+
+
+def disputes(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
+    """[{bhk, from_inr, other_low, other_high, sites}]: the sizes left off the page because other sites price them far apart,
+    each with the price we had (all inclusive) and what the other sites ask (all inclusive). For the chat, which says the team
+    will confirm that size's price instead of quoting one, and for the owner's price check."""
+    return split(prices, now)[1]
+
+
+# one site's price for a size that another site's price for the same size is this far from (the higher over the lower, on the
+# all-inclusive footing, by the rate a sq ft when both lines state the size) is not published: one of them is wrong or old
+DISPUTE = 0.3
+
+
+def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
+    """(shown rows, disputed sizes): `public`'s rows, and the sizes held back from it (`disputes`). A row the builder's own site
+    gave, or two sites agreeing, is never held back; a row one site alone gave is, when another site's reading of the same size
+    (`seen`) is more than DISPUTE away. The price sheets (areastats.sheets) publish one site's row without a second, so this is
+    the check they did not have."""
+    if not prices or not prices.get("rows") or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
+        return [], []
+    # rows read before the size check are checked here too, on the line they were read from (no re-read needed)
+    rows = [(r, _quote(r)) for r in prices["rows"]]
+    shown, held = [], []
+    for r, q in rows:
+        if not rate_ok(r, q):
+            continue
+        row = _shown(r, q)
+        other = _other_prices(r, row, prices.get("seen") or [])
+        if other:
+            held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": min(other), "other_high": max(other),
+                         "sites": [s["site"] for s in r.get("sources") or []]})
+        else:
+            shown.append(row)
+    return shown, held
+
+
+def _other_prices(r: dict, row: dict, seen: List[dict]) -> List[int]:
+    """Other sites' all-inclusive prices for this size that are more than DISPUTE from `row`; [] when the row stands (the
+    builder's own, two sites behind it, or nothing far from it)."""
+    sites = {s.get("site") for s in r.get("sources") or []}
+    if r.get("official") or len(sites) > 1:
+        return []
+    far = []
+    for x in seen:
+        if x.get("bhk") != r["bhk"] or x.get("site") in sites or not x.get("from_inr"):
+            continue
+        q = str(x.get("quote") or "")
+        if not rate_ok(x, q):
+            continue
+        sqft = sqft_of(x, q)
+        theirs = x["from_inr"] if is_all_in(q, x.get("site"), x["from_inr"], sqft) else pagefacts.add_taxes(x["from_inr"], sqft)
+        if sqft and row.get("sqft"):
+            a, b = theirs / sqft, row["from_inr"] / row["sqft"]
+        else:
+            a, b = theirs, row["from_inr"]
+        if max(a, b) > (1 + DISPUTE) * min(a, b):
+            far.append(theirs)
+    return far
 
 
 def _shown(r: dict, q: str) -> dict:
@@ -427,7 +548,10 @@ def _shown(r: dict, q: str) -> dict:
     sites), shown about 12% under their all-inclusive neighbours."""
     sqft = sqft_of(r, q)
     plot = r["bhk"] == "Plot"
-    included = bool(r.get("all_in") or is_all_in(q, ((r.get("sources") or [{}])[0]).get("site")))
+    site = ((r.get("sources") or [{}])[0]).get("site")
+    # a line that says so is all inclusive; a sheet's row or an all-inclusive site's is, unless its price is a bare rate times the
+    # size (`base_price`): that is the agreement price, and the taxes go on it like any before-taxes quote
+    included = bool(ALL_IN.search(q)) or (bool(r.get("all_in") or is_all_in(q, site)) and not base_price(r["from_inr"], sqft))
     lo, hi = r["from_inr"], r.get("to_inr")
     if not included:
         lo, hi = pagefacts.add_taxes(lo, sqft, plot), (pagefacts.add_taxes(hi, None, plot) if hi else hi)
@@ -471,7 +595,7 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
         q = str(r.get("quote") or "")
         # each reading on the all-inclusive footing before the lowest and highest are taken, as `public` shows its rows
         low, top = r["from_inr"], r.get("to_inr") or r["from_inr"]
-        if not is_all_in(q, r.get("site")):
+        if not is_all_in(q, r.get("site"), low, sqft_of(r, q)):
             low, top = pagefacts.add_taxes(low, sqft_of(r, q)), pagefacts.add_taxes(top)
         per[r["bhk"]] = (min(lo or low, low), max(hi or top, top))
     return [{"bhk": b, "from_inr": lo, "to_inr": hi if hi > lo else None, "all_in": True} for b, (lo, hi) in per.items()]
@@ -549,8 +673,70 @@ async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[di
     day = pages._long(shown["read_at"])
     official = any(r.get("official") for r in shown["rows"])
     said = f"as listed on the builder's site on {day}" if official else f"checked on {day}"
-    # all-inclusive prices say so, or a buyer adds GST and stamp duty to them a second time
-    return {"lines": rows, "said": f"all-inclusive, {said}" if all(r.get("all_in") for r in shown["rows"]) else said}
+    # all-inclusive prices say so, or a buyer adds GST and stamp duty to them a second time; a price a site gave before taxes,
+    # raised by them here, says it is our estimate (the chat called a bare rate times the size "all-inclusive", 2026-12-18)
+    if any(r.get("quoted_inr") for r in shown["rows"]):
+        said = f"all-inclusive with GST and stamp duty added by us to the sites' prices, {said}"
+    elif all(r.get("all_in") for r in shown["rows"]):
+        said = f"all-inclusive, {said}"
+    # the sizes held back because sites price them far apart: the chat says the team confirms them, never a figure
+    held = [d["bhk"] for d in disputes(primary.get("prices"), now) if d["bhk"] != "All homes"]
+    if held:
+        said += f"; sites list very different prices for the {', '.join(held)}, so the team will confirm {'that price' if len(held) == 1 else 'those prices'}"
+    return {"lines": rows, "said": said, **({"disputed": held} if held else {})}
+
+
+AUDIT_EXAMPLES = 15
+
+
+def _source_kind(r: dict) -> str:
+    """Where a stored row's price came from, for the owner's price check."""
+    if r.get("checked"):
+        return "checked by the owner on the builder's site"
+    if r.get("official"):
+        return "builder's own site"
+    sites = list(dict.fromkeys(s.get("site") for s in r.get("sources") or []))
+    if r.get("sheet"):
+        return f"one listing site's price sheet ({sites[0] if sites else 'unknown'})"
+    return "two sites agreeing" if len(sites) > 1 else "one site, another covering it"
+
+
+def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
+    """The owner's price check over the project pages (docs): how many show a price; where each shown size's price came from;
+    the pages that told an agreement price (a round rate times the size, `base_price`) as all inclusive before 2026-12-18; and
+    the sizes held back because sites price them far apart (`disputes`), with examples. Reads stored prices only: no page read,
+    no model call."""
+    path_of = path_of or (lambda d: d.get("page_slug"))
+    priced = 0
+    by_source: Dict[str, int] = {}
+    bare, held_pages, held_rows = [], [], 0
+    for d in docs:
+        p = d.get("prices")
+        if not d.get("page_slug") or (d.get("cluster_primary") and d["cluster_primary"] != d["_id"]) or not p:
+            continue
+        shown, held = split(p, now)
+        if not shown and not held:
+            continue
+        priced += bool(shown)
+        for r in p["rows"]:
+            if not rate_ok(r, _quote(r)) or any(h["bhk"] == r["bhk"] for h in held):
+                continue
+            k = _source_kind(r)
+            by_source[k] = by_source.get(k, 0) + 1
+        said = [r for r in p["rows"] if not r.get("official") and (r.get("all_in") or is_all_in(_quote(r), ((r.get("sources") or [{}])[0]).get("site")))
+                and not ALL_IN.search(_quote(r)) and base_price(r["from_inr"], sqft_of(r, _quote(r)))]
+        name = d.get("name") or d["_id"]
+        if said:
+            bare.append({"name": name, "page": path_of(d), "sizes": [f"{r['bhk']} {money(r['from_inr'])}" for r in said],
+                         "site": ((said[0].get("sources") or [{}])[0]).get("site")})
+        if held:
+            held_rows += len(held)
+            held_pages.append({"name": name, "page": path_of(d), "sizes": [
+                f"{h['bhk']}: we had {money(h['from_inr'])}, other sites {money(h['other_low'])}"
+                + (f" to {money(h['other_high'])}" if h["other_high"] != h["other_low"] else "") for h in held]})
+    return {"pages_with_prices": priced, "sizes_by_source": dict(sorted(by_source.items(), key=lambda kv: -kv[1])),
+            "agreement_price_said_all_in": {"pages": len(bare), "examples": bare[:AUDIT_EXAMPLES]},
+            "held_back_sites_disagree": {"pages": len(held_pages), "sizes": held_rows, "examples": held_pages[:AUDIT_EXAMPLES]}}
 
 
 def _sheet_lines(listing: Optional[dict]) -> List[str]:

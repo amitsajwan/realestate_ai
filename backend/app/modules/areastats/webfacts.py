@@ -332,12 +332,18 @@ def memo(fetch: Fetch) -> Fetch:
     return once
 
 
-def page_text(raw: str) -> str:
-    """Visible text, one block per line."""
+def page_text(raw: str, cells: bool = False) -> str:
+    """Visible text, one block per line. `cells`: a table row's cells stay on one line, joined with " | ", for the price
+    reading (areastats.prices): the builder of Namrata Vasudha prints "1BHK" and "33.88 Lakh*" in two cells of one row
+    (2026-12-18), and one cell to a line left the price with no size, so the builder's own price was never read."""
     s = re.sub(r"(?is)<(script|style|noscript|svg|template)\b.*?</\1>", " ", raw or "")
+    if cells:
+        s = re.sub(r"(?i)</(td|th)>", " | ", s)
     s = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article|td|th)>", "\n", s)
     s = html.unescape(re.sub(r"<[^>]+>", " ", s))
     lines = (re.sub(r"[ \t\r\f\v ]+", " ", ln).strip() for ln in s.split("\n"))
+    if cells:
+        lines = (re.sub(r"\s*\|\s*$", "", re.sub(r"^\s*\|\s*", "", re.sub(r"(?:\s*\|\s*)+", " | ", ln))) for ln in lines)
     return "\n".join(ln for ln in lines if ln)
 
 

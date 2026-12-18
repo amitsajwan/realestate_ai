@@ -1,0 +1,149 @@
+"""Prices the page says are the price (2026-12-18). Namrata Vasudha's page and chat said the 1 BHK was ₹17.15 to ₹19.95 Lakh
+"all-inclusive": one listing site's price sheet gave 343 sq ft at ₹5,000 a sq ft, the bare agreement price, and the sheet reader
+took every price on that site to include GST and stamp duty. The builder's own site asks ₹33.88 Lakh all inclusive for its
+455 sq ft 1 BHK, but its price table puts the size and the price in two cells, so the price reader never saw them together."""
+from datetime import datetime, timedelta, timezone
+
+from app.modules.areastats import pagefacts, prices, sheets, webfacts
+from app.modules.newsroom.store import Store
+
+from ..fakes import FakeDb
+
+NOW = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+BW = "https://www.beyondwalls.com/property/pune/talegaon/namrata-vasudha"
+BUILDER = "https://www.namratagroup.com/residential-projects/talegaon/namrata-vasudha"
+
+
+def _sheet_row(bhk, low, high, quote, all_in=True):
+    return {"bhk": bhk, "from_inr": low, "to_inr": high, "official": False, "all_in": all_in, "sheet": NOW - timedelta(days=4),
+            "sources": [{"site": "beyondwalls.com", "url": BW, "official": False, "quote": quote}]}
+
+
+def _prices(rows, seen=()):
+    return {"at": NOW - timedelta(days=4), "rows": list(rows), "read": [], "seen": list(seen)}
+
+
+def test_a_price_that_is_a_round_rate_times_the_size_is_the_agreement_price_alone():
+    assert prices.base_price(1_715_000, 343)                     # 343 sq ft x ₹5,000
+    assert not prices.base_price(8_508_000, 647)                 # a sheet's total with the taxes in it
+    assert not prices.base_price(1_715_000, None)
+    assert not prices.is_all_in("1 BHK 343 sq.ft. ₹ 17.15 Lakh", "beyondwalls.com", 1_715_000, 343)
+    assert prices.is_all_in("2 BHK 647 sq.ft. ₹ 85.08 Lakh", "beyondwalls.com", 8_508_000, 647)
+    assert prices.is_all_in("₹ 17.15 Lakh all inclusive", "beyondwalls.com", 1_715_000, 343)   # the line says so
+
+
+def test_a_listing_sheet_s_agreement_price_is_not_read_as_all_inclusive():
+    page = sheets_page(carpet=343, price=1_715_000)
+    sheet = sheets.parse_bw(page, BW, NOW)
+    home = sheet["homes"][0]
+    assert home["all_in"] is False and "(agreement price, before GST and stamp duty)" in home["quote"]
+    rows = sheets.rows(sheet)
+    assert rows[0]["all_in"] is False
+
+
+def test_a_stored_sheet_row_with_a_bare_agreement_price_shows_with_the_taxes_added():
+    # rows written before the fix carry all_in True and the old quote; the page adds the taxes all the same
+    row = _sheet_row("1 BHK", 1_715_000, 1_995_000, "1 BHK 343 sq.ft. ₹ 17.15 Lakh (Total Price = Agreement Price + SDR + GST)")
+    shown = prices.public(_prices([row]), NOW)["rows"][0]
+    assert shown["quoted_inr"] == 1_715_000
+    assert shown["from_inr"] == pagefacts.add_taxes(1_715_000, 343) > 1_715_000
+
+
+def test_one_site_s_price_far_from_another_site_s_price_for_the_size_is_held_back():
+    row = _sheet_row("1 BHK", 1_715_000, None, "1 BHK 343 sq.ft. ₹ 17.15 Lakh (agreement price, before GST and stamp duty)",
+                     all_in=False)
+    two = _sheet_row("2 BHK", 3_602_500, None, "2 BHK 655 sq.ft. ₹ 36.03 Lakh (agreement price, before GST and stamp duty)",
+                     all_in=False)
+    seen = [{"bhk": "1 BHK", "from_inr": 3_388_000, "to_inr": None, "site": "squareyards.com", "url": "https://sq/x",
+             "quote": "1 BHK 455 sq ft ₹33.88 Lakh all inclusive"}]
+    shown = prices.public(_prices([row, two], seen), NOW)
+    assert [r["bhk"] for r in shown["rows"]] == ["2 BHK"]
+    held = prices.disputes(_prices([row, two], seen), NOW)
+    assert [(d["bhk"], d["other_low"]) for d in held] == [("1 BHK", 3_388_000)]
+
+
+def test_two_sites_or_the_builder_behind_a_price_are_never_held_back():
+    seen = [{"bhk": "1 BHK", "from_inr": 3_388_000, "site": "squareyards.com", "url": "https://sq/x",
+             "quote": "1 BHK 455 sq ft ₹33.88 Lakh all inclusive"}]
+    own = {"bhk": "1 BHK", "from_inr": 1_900_000, "to_inr": None, "official": True,
+           "sources": [{"site": "namratagroup.com", "url": BUILDER, "official": True, "quote": "1 BHK ₹19 Lakh all inclusive"}]}
+    assert [r["bhk"] for r in prices.public(_prices([own], seen), NOW)["rows"]] == ["1 BHK"]
+    near = _sheet_row("1 BHK", 3_100_000, None, "1 BHK 455 sq.ft. ₹ 31 Lakh all inclusive")
+    assert [r["bhk"] for r in prices.public(_prices([near], seen), NOW)["rows"]] == ["1 BHK"]
+
+
+def test_a_builder_price_table_keeps_each_row_s_size_and_price_on_one_line():
+    raw = ("<table><tr><th>Type</th><th>Price</th></tr><tr><td>1BHK</td><td><span>33.88 Lakh*</span></td></tr>"
+           "<tr><td>2BHK</td><td>57 Lakh*</td></tr></table><p>Call now</p>")
+    text = webfacts.page_text(raw, cells=True)
+    assert text.split("\n") == ["Type | Price", "1BHK | 33.88 Lakh*", "2BHK | 57 Lakh*", "Call now"]
+    assert "1BHK | 33.88 Lakh*" in prices.price_lines(text)
+    got = prices.row_ok({"size": "1 BHK", "from_inr": 3_388_000, "from_quote": "1BHK | 33.88 Lakh*"}, text)
+    assert got and got["from_inr"] == 3_388_000
+    # the other readers keep one cell to a line, as before
+    assert webfacts.page_text(raw).split("\n")[:3] == ["Type", "Price", "1BHK"]
+
+
+CHECKED = {"PR1": {"regno": "PR1", "url": BUILDER, "checked_at": "2026-12-18",
+                   "rows": [{"bhk": "1 BHK", "from_inr": 3_388_000, "quote": "1BHK | 33.88 Lakh* (all inclusive) | 1 BHK - 455 Sq.ft."}]}}
+
+
+def test_an_owner_checked_builder_price_replaces_the_sites_price_for_that_size_until_it_is_old():
+    listed = _sheet_row("1 BHK", 1_715_000, None, "1 BHK 343 sq.ft. ₹ 17.15 Lakh")
+    two = _sheet_row("2 BHK", 3_602_500, None, "2 BHK 655 sq.ft. ₹ 36.03 Lakh")
+    rows = prices.lay_checked("PR1", [listed, two], NOW, CHECKED)
+    assert [(r["bhk"], r["from_inr"], r["official"]) for r in rows] == [("1 BHK", 3_388_000, True), ("2 BHK", 3_602_500, False)]
+    shown = prices.public(_prices(rows), NOW)["rows"][0]
+    assert (shown["from_inr"], shown["sqft"], shown["sources"]) == (3_388_000, 455, [{"site": "namratagroup.com", "url": BUILDER}])
+    assert "quoted_inr" not in shown                             # all inclusive as checked: no taxes added on top
+    later = NOW + timedelta(days=prices.CHECKED_DAYS)
+    assert prices.lay_checked("PR1", [listed], later, CHECKED) == [listed]
+
+
+def test_the_shipped_checked_prices_are_namrata_vasudha_s_builder_prices():
+    rows = prices.checked_rows("PR1260002502044", NOW)
+    assert [(r["bhk"], r["from_inr"]) for r in rows] == [("1 BHK", 3_388_000), ("2 BHK", 5_700_000), ("3 BHK", 9_000_000)]
+    assert all(r["official"] and r["sources"][0]["site"] == "namratagroup.com" for r in rows)
+
+
+async def test_checked_prices_reach_their_record_once_and_a_sheet_does_not_undo_them():
+    db = FakeDb()
+    listed = _sheet_row("1 BHK", 1_715_000, None, "1 BHK 343 sq.ft. ₹ 17.15 Lakh")
+    await db.get_collection("projects").insert_one({"_id": "PR1", "name": "Namrata Vasudha", "prices": _prices([listed])})
+    store = Store(db)
+    assert await sheets.apply_checked(store, NOW, CHECKED) == 1
+    assert await sheets.apply_checked(store, NOW, CHECKED) == 0
+    doc = await db.get_collection("projects").find_one({"_id": "PR1"})
+    assert [(r["bhk"], r["from_inr"]) for r in doc["prices"]["rows"]] == [("1 BHK", 3_388_000)]
+    assert [(h["bhk"], h["from_inr"], h["official"]) for h in doc["price_history"]] == [("1 BHK", 3_388_000, True)]
+
+
+def sheets_page(carpet: int, price: int) -> str:
+    """A beyondwalls.com page with one 1 BHK, as the site prints its data."""
+    return ('<html><head><title>Namrata Vasudha Price, Floor Plans | BeyondWalls</title></head><body>'
+            '<script>self.__next_f.push([1,"{\\"project\\":{\\"id\\":77,\\"name\\":\\"Namrata Vasudha\\",\\"slug\\":\\"namrata-vasudha\\",'
+            '\\"towers\\":[{\\"configurations\\":['
+            '{\\"id\\":1,\\"name\\":\\"1 BHK\\",\\"project_id\\":77,\\"bedrooms\\":1,\\"property_type\\":\\"\\",\\"carpet\\":\\"'
+            f'{carpet}\\",\\"final_price\\":\\"{price}\\",\\"quoted_price\\":\\"{price}\\",'
+            '\\"type\\":\\"bhk\\",\\"is_active\\":true}]}]}}"])</script>'
+            '<p>MahaRERA PR1260002502044</p></body></html>')
+
+
+def test_the_price_check_counts_where_prices_came_from_and_what_was_wrong():
+    bare = _sheet_row("1 BHK", 1_715_000, None, "1 BHK 343 sq.ft. ₹ 17.15 Lakh (Total Price = Agreement Price + SDR + GST)")
+    total = _sheet_row("2 BHK", 8_508_000, None, "2 BHK 647 sq.ft. ₹ 85.08 Lakh (Total Price = Agreement Price + SDR + GST)")
+    seen = [{"bhk": "1 BHK", "from_inr": 3_388_000, "site": "squareyards.com", "url": "https://sq/x",
+             "quote": "1 BHK 455 sq ft ₹33.88 Lakh all inclusive"}]
+    own = {"bhk": "3 BHK", "from_inr": 9_000_000, "to_inr": None, "official": True,
+           "sources": [{"site": "builder.example", "url": "https://builder.example", "official": True, "quote": "3 BHK ₹90 Lakh"}]}
+    docs = [{"_id": "A", "name": "Namrata Vasudha", "page_slug": "namrata", "prices": _prices([bare, total], seen)},
+            {"_id": "B", "name": "Builder Priced", "page_slug": "builder", "prices": _prices([own])},
+            {"_id": "C", "name": "Tower of B", "page_slug": "c", "cluster_primary": "B", "prices": _prices([own])},
+            {"_id": "D", "name": "No page", "prices": _prices([own])}]
+    got = prices.audit(docs, NOW)
+    assert got["pages_with_prices"] == 2
+    assert got["sizes_by_source"] == {"one listing site's price sheet (beyondwalls.com)": 1, "builder's own site": 1}
+    assert got["agreement_price_said_all_in"]["pages"] == 1
+    assert got["agreement_price_said_all_in"]["examples"][0]["sizes"] == ["1 BHK ₹17.15 Lakh"]
+    assert got["held_back_sites_disagree"] == {"pages": 1, "sizes": 1, "examples": [
+        {"name": "Namrata Vasudha", "page": "namrata", "sizes": ["1 BHK: we had ₹18.69 Lakh, other sites ₹33.88 Lakh"]}]}

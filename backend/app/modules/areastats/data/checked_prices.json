@@ -1,0 +1,11 @@
+[
+  {"regno": "PR1260002502044", "name": "Namrata Vasudha",
+   "url": "https://www.namratagroup.com/residential-projects/talegaon/namrata-vasudha-talegaon-1-2-3-bhk-apartments",
+   "checked_from": "the builder's own project page (its price table) and its flats-for-sale page ('Starting from all inclusive ₹33.88L*'); the price table's 1 BHK figure is that all-inclusive price, so its other sizes are read the same way",
+   "checked_at": "2026-12-18",
+   "rows": [
+     {"bhk": "1 BHK", "from_inr": 3388000, "quote": "1BHK | 33.88 Lakh* (all inclusive) | 1 BHK - 455 Sq.ft."},
+     {"bhk": "2 BHK", "from_inr": 5700000, "quote": "2BHK | 57 Lakh* (all inclusive) | 2 BHK - 756 Sq.ft. - 770 Sq. ft."},
+     {"bhk": "3 BHK", "from_inr": 9000000, "quote": "3BHK | 90 Lakh* (all inclusive) | 3 BHK - 1197 Sq.ft."}
+   ]}
+]
