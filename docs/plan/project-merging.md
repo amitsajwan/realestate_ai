@@ -23,13 +23,20 @@ Code: `backend/app/modules/areastats/clusters.py` (`assign_clusters`, run by `pa
 | 3 | `name, promoter and pincode`: the name without tower and phase words (`cluster_key`) | code |
 | 4 | `web proof`: a page found for one MahaRERA number prints the other's (`samegroup`) | code |
 | 5 | `same name and place`: promoter + the name it is sold under + place (`identity_key`) | code |
+| 6 | `same name, pin and builder`: a name it is known by, one pincode, pins measured within 150 m, one builder (`same_spot`, 2026-12-18) | code |
 
-Never, whoever asks: two different promoters. Never by a rule: registrations the owner said are apart (`split_apart`,
+Never, whoever asks: two different builders (`brands.one_builder`). One promoter filed with and without spaces is one builder
+(`text.builder_id`), and so are companies whose names all say one brand (Goel Ganga India and Goel Ganga Heights); a registration
+with no promoter on record says nothing either way, but joins only by rule 6 (measured pins) or the owner's "Same project". Owner,
+2026-12-18: "manual finding this is not possible, so we need this thing to be automated". Rule 6 also reads a registration's
+selling names and drops a brand's word in front ("Gera Joy On The Tree Tops" is "Joy on the Treetops"). Before 2026-12-18: Goel Ganga Asmi's two Wakad registrations, "SHANTI MOHAN DEVELOPERS LLP" and "SHANTIMOHANDEVELOPERS LLP", were two
+cards in every list of the area page. A name group keeps the id `cluster_key` already gave it. The name without tower and phase
+words also drops "Part 2", "PART2", "Ph2", "Bldg-A" and a closing "- T4" (Pristine Allure, Raheja Vistas). Never by a rule: registrations the owner said are apart (`split_apart`,
 `respect_apart`; BUILT 2026-12-11, before which only rule 4 read it) or split by hand (`cluster_skip`).
 
 ### Doubts (BUILT 2026-12-11)
 
-`clusters.doubts` says why a group a rule made (3 to 5) may not be one project:
+`clusters.doubts` says why a group a rule made (3 to 6) may not be one project:
 - the pins measured on the projects (Google's place, checked) are more than `samegroup.FAR_KM` (1.5 km) apart;
 - where any registration has no measured pin: different pincodes, or different places.
 

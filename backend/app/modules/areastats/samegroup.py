@@ -26,6 +26,7 @@ from app.core.areas import BY_KEY
 from app.modules.newsroom.register import regnos_in
 
 from .pagefacts import km_between
+from . import brands
 from .text import BRACKETS, LABEL_WORDS, WORDS, ascii_text, cased, group_name, promoter_key, squash, words
 
 MAX_REGNOS = 8          # as webfacts.MAX_REGNOS: more numbers on one page is a list of projects
@@ -165,11 +166,11 @@ def _stem(name: str) -> str:
 
 def split_candidates(docs: List[dict], include_merged: bool = False) -> List[dict]:
     """Registrations that look like one project and have no shared page: the same name before its tower or phase label, in the
-    same pincode (or place, when MahaRERA filed none), with at most one promoter between them. The name rule merges only with a
+    same pincode (or place, when MahaRERA filed none), with one builder between them (brands.one_builder). The name rule merges only with a
     promoter (cluster_key) and only when base_name reads the tower label, so these stay split: on 2026-11-06 Sonigara The
     Unicorn in Ravet was three pages, none with the name buyers search, while a portal ranked its one page for the area
     (docs/plan/rival-housiey-ravet.md). Nothing is merged here: the owner confirms a group (agentprojects.groups), as a wrong
-    merge 301s a project's page away. Two promoters never make a candidate (the rule's own safety line), nor a record the
+    merge 301s a project's page away. Two builders never make a candidate (the rule's own safety line), nor a record the
     owner split by hand (`cluster_skip`) or said is not one project with the others (`split_apart`, seo.splits). Our areas first, then the most homes."""
     groups: Dict[Tuple[str, str], List[dict]] = {}
     for d in docs:
@@ -180,7 +181,7 @@ def split_candidates(docs: List[dict], include_merged: bool = False) -> List[dic
         groups.setdefault((stem, where), []).append(d)
     out = []
     for (_, where), members in groups.items():
-        if len(members) < 2 or len({promoter_key(m.get("promoter")) for m in members} - {""}) > 1:
+        if len(members) < 2 or not brands.one_builder(members):
             continue
         if not include_merged and len({m.get("cluster_id") for m in members}) == 1 and members[0].get("cluster_id"):
             continue   # already one page

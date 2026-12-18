@@ -327,3 +327,119 @@ def test_the_search_name_never_decides_which_project_a_registration_is():
     docs = [_at("S1", "Sky One", "Sky Builders", "411057", "hinjawadi", search_name="Sky Towers Hinjawadi"),
             _at("S2", "Sky Two", "Sky Builders", "411057", "hinjawadi", search_name="Sky Towers Hinjawadi")]
     assert compute_clusters(docs, {}) == {}
+
+
+# ---------------------------------------------------------------------------
+# One promoter spelled with and without spaces (Goel Ganga Asmi, Wakad, 2026-12-18)
+# ---------------------------------------------------------------------------
+
+def _asmi():
+    first = {**_doc("P52100027644", "GANGA ASMI", "SHANTI MOHAN DEVELOPERS LLP", "411057"), "locality": "wakad"}
+    second = {**_doc("P52100034068", "GANGA ASMI WING 2", "SHANTIMOHANDEVELOPERS LLP", "411057"), "locality": "wakad",
+              "market_name": "Goel Ganga Asmi"}
+    return first, second
+
+
+def test_one_promoter_spelled_with_and_without_spaces_is_one_project():
+    first, second = _asmi()
+    clusters = compute_clusters([first, second], {})
+    assert sorted(m for ms in clusters.values() for m in ms) == ["P52100027644", "P52100034068"]
+    assert len(clusters) == 1
+
+
+def test_a_merged_spelling_keeps_the_id_its_group_already_had():
+    # the registration filed with the spaced name was already a group of two; the third joins it under the same id
+    first, second = _asmi()
+    third = {**_doc("P52100099999", "GANGA ASMI WING 3", "SHANTI MOHAN DEVELOPERS LLP", "411057"), "locality": "wakad"}
+    alone = compute_clusters([first, third], {})
+    together = compute_clusters([first, second, third], {})
+    assert list(together) == list(alone)
+    assert sorted(next(iter(together.values()))) == ["P52100027644", "P52100034068", "P52100099999"]
+
+
+def test_two_different_promoters_are_still_never_merged():
+    d1 = _doc("P1", "Sunrise Tower 1", "Alpha Builders", "411062")
+    d2 = _doc("P2", "Sunrise Tower 2", "Alpha Builders Infra", "411062")
+    assert compute_clusters([d1, d2], {}) == {}
+
+
+def test_split_candidates_offer_a_project_whose_promoter_is_spelled_two_ways():
+    from app.modules.areastats.samegroup import split_candidates
+    first, second = _asmi()
+    first["name"], second["name"] = "Ganga Asmi Residency", "Ganga Asmi Residency Wing 2"
+    assert [c["name"] for c in split_candidates([first, second])]
+
+
+def test_base_name_strips_part_ph_bldg_and_a_dashed_tower_number():
+    # a card each in the area lists until read (Kharadi, Baner, Wagholi; 2026-12-18)
+    assert base_name("Pristine Allure Part 1") == base_name("Pristine Allure PART2") == "pristine allure"
+    assert base_name("Leela by Empyrean Landmarks Ph2") == base_name("Leela by Empyrean Landmarks - Phase I")
+    assert base_name("MARVEL CERISE Bldg-A") == base_name("Marvel Cerise BLDG B, C, D") == "marvel cerise"
+    assert base_name("Raheja Vistas - T4") == base_name("Raheja Vistas - T6 & T7") == "raheja vistas"
+    # words that only start like a label stay, and so does a bare number that is part of a name
+    assert base_name("Bharat Partners Plaza") == "bharat partners plaza"
+    assert base_name("Alpha Ph Residency") == "alpha ph residency"
+    assert base_name("Westfield 23") == "westfield 23"
+
+
+# ---------------------------------------------------------------------------
+# same_spot: one name, one pin, one builder (owner, 2026-12-18: "we need this thing to be automated")
+# ---------------------------------------------------------------------------
+
+def _pinned(regno, name, promoter, lat, lon, pincode="411057", **more):
+    return {**_doc(regno, name, promoter, pincode), "geo": {"located_from": "google", "lat": lat, "lon": lon},
+            "enrichment": {"steps": {"places": {"ok": True}}}, **more}
+
+
+def _members(clusters):
+    return sorted(sorted(ms) for ms in clusters.values())
+
+
+def test_wings_with_no_promoter_on_record_join_when_their_pins_meet():
+    a = _pinned("P1", "Kuber Antonia A Wing", None, 18.59800, 73.76000)
+    c = _pinned("P2", "Kuber Antonia C Wing", None, 18.59820, 73.76010)   # ~25 m
+    assert _members(compute_clusters([a, c], {})) == [["P1", "P2"]]
+
+
+def test_one_brands_two_companies_join_at_one_pin():
+    g = _pinned("P1", "Ganga Altus Building G", "Goel Ganga Heights Private Limited", 18.55100, 73.94000, "411014")
+    f = _pinned("P2", "Ganga Altus Wing F", "Goel Ganga India Pvt Ltd", 18.55110, 73.94005, "411014")
+    clusters = compute_clusters([g, f], {})
+    assert _members(clusters) == [["P1", "P2"]]
+    assert next(iter(clusters)).startswith("spot:")
+
+
+def test_a_brand_word_in_front_of_the_name_still_reads_as_one_project():
+    a = _pinned("P1", "JOY ON THE TREETOPS", "Gera Developments Private Limited", 18.59000, 73.70000, "411057")
+    b = _pinned("P2", "Gera Joy On The Tree Tops", "Gera Developments Pvt Ltd", 18.59005, 73.70002, "411057")
+    assert _members(compute_clusters([a, b], {})) == [["P1", "P2"]]
+
+
+def test_pins_apart_or_missing_join_nothing():
+    a = _pinned("P1", "Kuber Antonia A Wing", None, 18.59800, 73.76000)
+    far = _pinned("P2", "Kuber Antonia C Wing", None, 18.60300, 73.76000)   # ~550 m
+    unpinned = _doc("P3", "Kuber Antonia B Wing", None, "411057")
+    assert compute_clusters([a, far, unpinned], {}) == {}
+
+
+def test_two_builders_at_one_pin_are_never_joined_even_through_a_record_with_no_promoter():
+    x = _pinned("P1", "Sai Residency Wing A", "Alpha Builders", 18.59800, 73.76000)
+    y = _pinned("P2", "Sai Residency Wing B", "Beta Constructions", 18.59801, 73.76001)
+    z = _pinned("P3", "Sai Residency Wing C", None, 18.59802, 73.76002)
+    assert compute_clusters([x, y], {}) == {}
+    assert all(not ({"P1", "P2"} <= set(ms)) for ms in compute_clusters([x, y, z], {}).values())
+
+
+def test_a_registration_split_by_hand_stays_alone_at_its_pin():
+    a = _pinned("P1", "Kuber Antonia A Wing", None, 18.59800, 73.76000)
+    c = _pinned("P2", "Kuber Antonia C Wing", None, 18.59801, 73.76001, cluster_skip=True)
+    assert compute_clusters([a, c], {}) == {}
+
+
+def test_one_builder_reads_spacing_and_brands():
+    from app.modules.areastats.brands import one_builder
+    assert one_builder([{"promoter": "SHANTI MOHAN DEVELOPERS LLP"}, {"promoter": "SHANTIMOHANDEVELOPERS LLP"}])
+    assert one_builder([{"promoter": "Goel Ganga India Pvt Ltd"}, {"promoter": "Goel Ganga Heights Private Limited"}])
+    assert one_builder([{"promoter": "Alpha Builders"}, {"promoter": None}])
+    assert not one_builder([{"promoter": "Alpha Builders"}, {"promoter": "Beta Constructions"}])
+    assert not one_builder([{"promoter": "Goel Ganga India Pvt Ltd"}, {"promoter": "Beta Constructions"}])

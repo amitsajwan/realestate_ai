@@ -6,7 +6,9 @@ identifiers (numbers, roman numerals, single letters) from the project name so "
 
 Two safety rules:
   - No promoter → no merge (Gulmohar Villas: 10 registrations, different promoters or none).
-  - Different promoter_key values for the same base_name+pincode → never merged (140 such pairs on production).
+  - Different promoter_key values for the same base_name+pincode → never merged (140 such pairs on production). One promoter
+    spelled with and without spaces is one promoter (`builder_id`): "SHANTI MOHAN DEVELOPERS LLP" and "SHANTIMOHANDEVELOPERS LLP"
+    filed Goel Ganga Asmi's two registrations in Wakad, which stayed two cards in every list of the area page (2026-12-18).
 
 A record with `cluster_skip: true` is never merged by the name rule (how a wrong merge is undone), and registrations the owner
 said are apart (`split_apart`, Studio's To do) are never put on one page by any rule but the owner's own "same".
@@ -28,15 +30,15 @@ Dry-run entry point:
 """
 from datetime import datetime, timezone
 from itertools import combinations
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from app.core.areas import BY_KEY
 
-from . import samegroup
+from . import brands, samegroup
 from .samegroup import split_candidates  # noqa: F401  (its home until 2026-11-06; report and tests read it here)
 from .websearch import RESULTS
 
-from .text import base_name, group_name, promoter_key, squash
+from .text import base_name, builder_id, group_name, promoter_key, squash
 
 def cluster_key(doc: dict) -> Optional[str]:
     """The cluster key for `doc`: promoter_key + base_name + pincode, or None when there is no promoter."""
@@ -48,6 +50,17 @@ def cluster_key(doc: dict) -> Optional[str]:
         return None
     pc = str(doc.get("pincode") or "").strip()
     return f"{pk}\t{bn}\t{pc}"
+
+
+def match_key(doc: dict) -> Optional[str]:
+    """What the name rule groups on: the cluster key with the promoter read by `builder_id`, so one promoter spelled with and
+    without spaces is one promoter. A group keeps the id `cluster_key` gives it (the least of its members' keys), so the
+    groups whose promoter was always spelled alike keep the ids they have."""
+    ck = cluster_key(doc)
+    if ck is None:
+        return None
+    _, rest = ck.split("\t", 1)
+    return f"{builder_id(doc.get('promoter'))}\t{rest}"
 
 
 # ---------------------------------------------------------------------------
@@ -127,15 +140,15 @@ def compute_clusters(docs: List[dict], confirmed: Dict[str, List[str]],
     for regno, doc in by_id.items():
         if regno in assigned or doc.get("cluster_skip"):   # cluster_skip: the owner undid a wrong merge; the page stands alone
             continue
-        ck = cluster_key(doc)
-        if ck is None:
+        mk = match_key(doc)
+        if mk is None:
             continue
-        name_clusters.setdefault(ck, []).append(regno)
+        name_clusters.setdefault(mk, []).append(regno)
 
     # Only keep name-based clusters with 2+ members
-    for ck, members in name_clusters.items():
+    for members in name_clusters.values():
         if len(members) >= 2:
-            clusters[ck] = members
+            clusters[min(cluster_key(by_id[r]) for r in members)] = members
 
     # ---- groups the web proves (samegroup): joined with any name cluster they touch; a confirmed group is left as it is ----
     for link in linked or []:
@@ -146,14 +159,86 @@ def compute_clusters(docs: List[dict], confirmed: Dict[str, List[str]],
             regs |= set(clusters.pop(ck))
         clusters[f"web:{min(regs)}"] = sorted(regs)
 
-    return same_project(clusters, by_id)
+    return same_project(same_spot(clusters, by_id), by_id)
+
+
+SAME_SPOT_KM = 0.15   # two pins measured on the projects this close are one site: towers of one project stand within a plot
+
+
+def _names(doc: dict) -> Set[str]:
+    """The names a registration is known by, without tower and phase words, a brand's leading word or spaces: "GANGA ASMI WING 2"
+    and its selling name "Goel Ganga Asmi" both read "gangaasmi"; "Gera Joy On The Tree Tops" reads as "Joy on the Treetops"."""
+    out = set()
+    for raw in (doc.get("name"), doc.get("market_name"), doc.get("marketed_name_override")):
+        base = base_name(str(raw or ""))
+        first, _, rest = base.partition(" ")
+        # the brand's word first (a pattern that matches at the start), or "goel": Goel Ganga sells under "Goel <name>" and its
+        # brand has no name_start ("Ganga" starts other builders' names too)
+        if rest and (first == "goel" or any(b.name_start and (m := b.name_start.search(base)) and m.start() == 0
+                                            for b in brands.BRANDS)):
+            base = rest
+        key = squash(base)
+        if len(key) >= samegroup.SPLIT_MIN_CHARS:
+            out.add(key)
+    return out
+
+
+def same_spot(clusters: Dict[str, List[str]], by_id: Dict[str, dict]) -> Dict[str, List[str]]:
+    """Joins registrations that share a name (any name they are known by, `_names`), a pincode or place, a pin measured within
+    SAME_SPOT_KM of each other, and one builder (brands.one_builder: one promoter however spaced, one brand's companies, or no
+    promoter on record). Owner, 2026-12-18: "manual finding this is not possible, so we need this thing to be automated". Kuber
+    Antonia's A and C wings (Wakad, no promoter on record) and Ganga Altus's towers (Kharadi, two Goel Ganga companies) were a
+    card each. Without measured pins nothing joins here: those stay in Studio's To do. Two confirmed groups are never joined,
+    and a registration split by hand (`cluster_skip`) stays alone."""
+    near: Dict[Tuple[str, str], List[str]] = {}
+    for regno, doc in by_id.items():
+        where = str(doc.get("pincode") or "").strip() or doc.get("pune_place") or doc.get("locality") or ""
+        if doc.get("cluster_skip") or not where or not samegroup.has_pin(doc):
+            continue
+        for key in _names(doc):
+            near.setdefault((key, where), []).append(regno)
+    parent: Dict[str, str] = {}
+
+    def root(r: str) -> str:
+        while parent.get(r, r) != r:
+            r = parent[r]
+        return r
+
+    for regnos in near.values():
+        for a, b in combinations(sorted(set(regnos)), 2):
+            km = samegroup.km_apart(by_id[a], by_id[b])
+            if km is not None and km <= SAME_SPOT_KM and brands.one_builder([by_id[a], by_id[b]]):
+                ra, rb = root(a), root(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+    found: Dict[str, set] = {}
+    for r in parent:
+        found.setdefault(root(r), {root(r)}).add(r)
+    of: Dict[str, str] = {r: cid for cid, ms in clusters.items() for r in ms}
+    out = {cid: list(ms) for cid, ms in clusters.items()}
+    for top in sorted(found):
+        regnos = sorted(found[top])
+        units = list(dict.fromkeys(of.get(r) or f"one:{r}" for r in regnos))
+        if len(units) < 2:
+            continue
+        confirmed = [u for u in units if u.startswith("group:")]
+        members = sorted({m for u in units for m in (out.get(u, []) if not u.startswith("one:") else [u[4:]])})
+        if len(confirmed) > 1 or not brands.one_builder([by_id[m] for m in members]):
+            continue   # a chain through a registration with no promoter must not join two builders
+        keep = confirmed[0] if confirmed else min((u for u in units if not u.startswith("one:")), default=f"spot:{regnos[0]}")
+        for u in units:
+            out.pop(u, None)
+        out[keep] = members
+        for m in members:
+            of[m] = keep
+    return out
 
 
 def identity_key(doc: dict) -> Optional[str]:
     """Which project a registration belongs to by its stable name: promoter + the name it is sold under (the owner's, else the
     one sites printing its MahaRERA number use) or its registered name without tower and phase words + its place. None without
     a promoter or a name. Never the search name, which the rank loop changes (docs/plan/one-project-one-page.md)."""
-    pk = promoter_key(doc.get("promoter"))
+    pk = builder_id(doc.get("promoter"))
     name = " ".join(str(doc.get("marketed_name_override") or doc.get("market_name") or "").split()) or doc.get("name") or ""
     bn = squash(base_name(name))
     place = doc.get("locality") or doc.get("pune_place")
@@ -307,6 +392,8 @@ def rule_of(cid: str) -> str:
         return "web proof"
     if cid.startswith("same:"):
         return "same name and place"
+    if cid.startswith("spot:"):
+        return "same name, pin and builder"
     return "name, promoter and pincode"
 
 

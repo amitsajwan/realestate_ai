@@ -13,8 +13,8 @@ from typing import Dict, List
 
 from app.core.areas import BY_KEY
 
-from app.modules.areastats import clusters, pages, samegroup
-from app.modules.areastats.text import group_name, promoter_key, words
+from app.modules.areastats import brands, clusters, pages, samegroup
+from app.modules.areastats.text import group_name, words
 from app.modules.newsroom.store import Store
 from app.core import paths
 
@@ -53,7 +53,7 @@ def one_project(docs: List[dict]) -> bool:
     if len(docs) < 2 or all(d.get("split_apart") for d in docs):
         return False
     first = docs[0]
-    return (len({_where(d) for d in docs}) == 1 and len({promoter_key(d.get("promoter")) for d in docs} - {""}) <= 1
+    return (len({_where(d) for d in docs}) == 1 and brands.one_builder(docs)
             and all(_share_a_name(first.get("name") or "", d.get("name") or "") for d in docs[1:]))
 
 
@@ -182,8 +182,8 @@ async def decide(store: Store, regnos: List[str], decision: str) -> dict:
     mine = [d for d in docs if _regno(d) in wanted]
     if len(mine) != len(wanted):
         raise ValueError("A registration is not on the register")
-    if decision == "same" and len({promoter_key(d.get("promoter")) for d in mine} - {""}) > 1:
-        raise ValueError("Two different promoters are never merged")
+    if decision == "same" and not brands.one_builder(mine):
+        raise ValueError("Two different builders are never merged")
     fields = {"owner_group": wanted[0] if decision == "same" else None, "split_apart": wanted[0] if decision == "apart" else None}
     await store.set_projects(wanted, **fields)
     for d in mine:
