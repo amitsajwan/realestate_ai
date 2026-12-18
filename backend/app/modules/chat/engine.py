@@ -29,7 +29,7 @@ from app.core import brand
 from app.modules.engage.brain import INSULT, OBJECTION, TRUST_ASK
 from app.modules.knowledge import site
 from app.modules.knowledge.reply import answer as grounded_answer, detect_language, has_topic, topics_in
-from app.platform.text import normalize_indian_mobile
+from app.platform.text import made_up_mobile, normalize_indian_mobile
 from app.modules.tracking import requirement as rq
 
 from . import phrases, places
@@ -158,9 +158,10 @@ def _phone_in(text: str) -> Optional[str]:
     if not m:
         return None
     try:
-        return normalize_indian_mobile(m.group(0))
+        phone = normalize_indian_mobile(m.group(0))
     except Exception:
         return None
+    return None if made_up_mobile(phone) else phone   # 9999999999 is no lead: asked again like any number we could not read
 
 
 def _clean_name(words: List[str]) -> Optional[str]:

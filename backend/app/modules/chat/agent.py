@@ -38,6 +38,7 @@ from app.modules.engage.brain import INSULT, PRICE_DOUBT, TRUST_ASK
 from app.modules.knowledge import areas as area_kb
 from app.modules.knowledge import site, vectors
 from app.modules.knowledge.reply import LANG_NAME, _facts_block, _nums, valid_text
+from app.platform.text import made_up_mobile
 from app.modules.tracking import requirement as rq
 
 from . import engine, phrases, places, plan as home_plan
@@ -259,6 +260,11 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
             return engine.Turn("", [], None, bool(d.get("needs_human")), [], False)
         d["closed"] = True
         return engine.Turn(say("close", engine._lang(d)), [], None, bool(d.get("needs_human")), [], False)
+    typed = engine.PHONE_RX.search(text)
+    if typed and made_up_mobile(typed.group(0)) and not _has_number(d) and not d.get("made_up_asked"):
+        # 9999999999 to get past the ask: no lead, and asked once for a real one (18 Dec 2026 review)
+        d["greeted"], d["turn_no"], d["made_up_asked"] = True, d.get("turn_no", 0) + 1, True
+        return engine.Turn(say("made_up_number", engine._lang(d)), [], None, bool(d.get("needs_human")), [], False)
     if PRICE_DOUBT.search(text) and not d.get("price_doubt"):
         # our price is wrong, they say: not said again, and a person checks it (chat_needs_you names it a price complaint)
         d["greeted"], d["turn_no"], d["price_doubt"] = True, d.get("turn_no", 0) + 1, True

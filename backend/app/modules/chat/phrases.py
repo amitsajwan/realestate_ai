@@ -295,6 +295,13 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला आजची किंमत तपासून तुम्हाला नक्की कळवायला सांगितले आहे.",
         "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la aajchi kimmat tapasun tumhala nakki kalvayla sangitle aahe.",
     },
+    "made_up_number": {
+        "en": "That number doesn't look complete. Please share the 10-digit mobile number the team can call you on.",
+        "hinglish": "Yeh number poora nahi lag raha. Kripya apna 10 ank ka mobile number bhejiye jis par team aapko call kar sake.",
+        "hi": "यह नंबर पूरा नहीं लग रहा। कृपया अपना 10 अंकों का मोबाइल नंबर भेजिए जिस पर टीम आपको कॉल कर सके।",
+        "mr": "हा नंबर पूर्ण वाटत नाही. कृपया टीम ज्यावर कॉल करू शकेल तो तुमचा 10 अंकी मोबाईल नंबर पाठवा.",
+        "mr_latn": "Ha number purna vatat nahi. Krupaya team jyavar call karu shakel to tumcha 10 anki mobile number pathva.",
+    },
     "close": {
         "en": "Thank you! I'm here if anything else comes up.",
         "hinglish": "Dhanyavaad! Aur kuch poochhna ho to main yahin hoon.",

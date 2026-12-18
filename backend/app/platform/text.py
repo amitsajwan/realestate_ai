@@ -154,6 +154,15 @@ def normalize_indian_mobile(raw: str) -> str:
     return f"+91{digits}"
 
 
+_MADE_UP = re.compile(r"(\d)\1{7}")
+
+
+def made_up_mobile(number: str) -> bool:
+    """A number typed to get past the ask, not to be called: one digit eight times or more in a row (9999999999, 9000000000).
+    A real series number like 9800000001 has seven at most."""
+    return bool(_MADE_UP.search(re.sub(r"\D", "", number or "")[-10:]))
+
+
 def greeting_name(name: Optional[str]) -> Optional[str]:
     """The first name to greet someone by, or None to greet them without one ("Namaste", "Thanks"). A name needs two letters or
     more (2026-12-05: profile names like "A" or "." were greeted as "Namaste A ji"); emoji, digits and initials are no names."""
