@@ -353,16 +353,16 @@ class ChatBrain:
             return await self._agent_answer(conv, text)
         if conv.get("role") == "seller" and need not in ("homes",):
             data["needs_human"] = True
-            return L.pick(SELLER, adapters.detect_language(text))
+            return L.pick(SELLER, lang)
         if need == "spam":
             return ""
         ctx = conv.get("context") or {}
         if quiet_topic(text, ctx.get("slug"), ctx.get("came_from"), (u or {}).get("about")):
             data["needs_human"] = True
             data.setdefault("questions", []).append(text[:200])
-            return L.pick(QUIET, adapters.detect_language(text))
+            return L.pick(QUIET, lang)
         if LOAN.search(text) and need in ("question", "other", None):
-            return L.pick(LOAN_TEXT, adapters.detect_language(text))
+            return L.pick(LOAN_TEXT, lang)
         planned = await self._planned(conv, text, lang, action)
         if planned is not None:
             return planned
@@ -536,7 +536,7 @@ class ChatBrain:
         data = conv["data"]
         data["needs_human"] = True
         data.setdefault("questions", []).append(question[:200])
-        lang = adapters.detect_language(question)
+        lang = conv.get("language") or adapters.detect_language(question)   # the chat's own language, as every other reply
         if self.channel == "whatsapp":
             conv.setdefault("tasks", []).append({"kind": "handoff", "text": question[:200]})
             said = L.pick(PERSON_WILL_ANSWER, lang)
