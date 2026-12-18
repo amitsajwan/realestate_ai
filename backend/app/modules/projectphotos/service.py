@@ -14,9 +14,10 @@ import socket
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from urllib.parse import urlparse, urlunsplit
+from urllib.parse import urljoin, urlparse, urlunsplit
 
 import httpx
+from app.modules.newsroom.store import Store
 from app.platform.media import PhotoError, UPLOADS, keep_photo
 
 PHOTOS = "project_photos"
@@ -29,6 +30,9 @@ REGNO = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
 PHOTO_ID = re.compile(r"^[a-f0-9]{32}$")
 IST = timezone(timedelta(hours=5, minutes=30))
 SOURCES = {"builder_site", "builder_maps_post", "own_photo"}
+# AVIF too: builders' sites serve it (Pillow 11.3 reads it), and every upload is saved as WebP whatever it came as
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
+MAX_REDIRECTS = 3   # a builder's image address that forwards to its CDN (Nivaan's, 2026-12-17): each hop checked again
 
 
 class ProjectPhotoError(ValueError):
@@ -42,7 +46,6 @@ def _day(now: datetime) -> str:
 async def _primary(db, regno: str) -> dict:
     if not REGNO.fullmatch(regno or ""):
         raise ProjectPhotoError("Enter a valid MahaRERA registration number")
-    from app.modules.newsroom.store import Store
     doc = await Store(db).project(regno.strip().upper())
     if not doc:
         raise ProjectPhotoError("No project has this MahaRERA registration")
@@ -58,6 +61,13 @@ def _view(doc: dict) -> dict:
 
 async def _all(coll, regno: str) -> list[dict]:
     return await coll.find({"regno": regno}).sort("order", 1).sort("id", 1).to_list(MAX_PER_PROJECT)
+
+
+async def _dated(db, regno: str, now: datetime) -> None:
+    """The project's page says it changed: its sitemap date moves (areastats.pages.page_updated) and the site's kept copy, kept a
+    day, is made again within minutes (seo.rebuild). Without it a new main photo waited for the nightly remake (Vivaan Park, a
+    main photo set at 7:36 PM on 2026-12-17 still showed the clubhouse that night)."""
+    await Store(db).set_project(regno, photos_changed_at=now)
 
 
 async def _save_change(changes, regno: str, action: str, before: list, after: list, by: str, now: datetime,
@@ -143,6 +153,38 @@ async def _image(body: dict) -> tuple[bytes, str]:
     url = str(body.get("image_url") or "").strip()
     if not url:
         raise ProjectPhotoError("Provide image_base64 or image_url")
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
+            for _ in range(MAX_REDIRECTS + 1):
+                _public_https(url)
+                async with client.stream("GET", url, headers={"Accept": ", ".join(sorted(IMAGE_TYPES))}) as res:
+                    if res.status_code in (301, 302, 303, 307, 308) and res.headers.get("location"):
+                        url = urljoin(url, res.headers["location"])
+                        continue
+                    if res.status_code != 200:
+                        raise ProjectPhotoError(f"image_url returned HTTP {res.status_code}")
+                    ctype = (res.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+                    if ctype not in IMAGE_TYPES:
+                        raise ProjectPhotoError("Only JPEG, PNG, WebP and AVIF images are accepted")
+                    if int(res.headers.get("content-length") or 0) > MAX_BYTES:
+                        raise ProjectPhotoError("Image must be 10 MB or smaller")
+                    chunks, size = [], 0
+                    async for chunk in res.aiter_bytes():
+                        size += len(chunk)
+                        if size > MAX_BYTES:
+                            raise ProjectPhotoError("Image must be 10 MB or smaller")
+                        chunks.append(chunk)
+                    if not chunks:
+                        raise ProjectPhotoError("Image address returned an empty file")
+                    return b"".join(chunks), url
+        raise ProjectPhotoError(f"image_url forwarded more than {MAX_REDIRECTS} times")
+    except httpx.HTTPError as e:
+        raise ProjectPhotoError("Could not read image_url") from e
+
+
+def _public_https(url: str) -> None:
+    """Refuse an address that is not public HTTPS on the internet, or that is a Google user's photo: checked for the address
+    given and again for every address it forwards to, so a redirect cannot lead to a private or internal machine."""
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.port not in (None, 443):
         raise ProjectPhotoError("image_url must be a public HTTPS image address")
@@ -157,27 +199,6 @@ async def _image(body: dict) -> tuple[bytes, str]:
         raise ProjectPhotoError("Could not resolve image_url") from e
     if not addresses or any(not ip.is_global for ip in addresses):
         raise ProjectPhotoError("image_url must resolve only to public internet addresses")
-    try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
-            async with client.stream("GET", url, headers={"Accept": "image/jpeg,image/png,image/webp"}) as res:
-                if res.status_code != 200:
-                    raise ProjectPhotoError(f"image_url returned HTTP {res.status_code}; redirects are not followed")
-                ctype = (res.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-                if ctype not in {"image/jpeg", "image/png", "image/webp"}:
-                    raise ProjectPhotoError("Only JPEG, PNG and WebP images are accepted")
-                if int(res.headers.get("content-length") or 0) > MAX_BYTES:
-                    raise ProjectPhotoError("Image must be 10 MB or smaller")
-                chunks, size = [], 0
-                async for chunk in res.aiter_bytes():
-                    size += len(chunk)
-                    if size > MAX_BYTES:
-                        raise ProjectPhotoError("Image must be 10 MB or smaller")
-                    chunks.append(chunk)
-        if not chunks:
-            raise ProjectPhotoError("Image address returned an empty file")
-        return b"".join(chunks), url
-    except httpx.HTTPError as e:
-        raise ProjectPhotoError("Could not read image_url") from e
 
 
 def _source(source: str, source_url: Optional[str], credit: str) -> tuple[str, Optional[str], str]:
@@ -260,6 +281,7 @@ async def upload(db, regno: str, body: dict, by: str, now: datetime) -> dict:
     await settings.update_one({"_id": key}, {"$set": {"curated": True, "updated_at": now, "updated_by": by}}, upsert=True)
     after = await _all(coll, key)
     change_id = await _save_change(changes, key, "photo_upload", before, after, by, now, curated_before, True)
+    await _dated(db, key, now)
     return {"photo": _view(item), "change_id": change_id}
 
 
@@ -276,6 +298,7 @@ async def _mutate(db, regno: str, action: str, by: str, now: datetime, fn) -> di
     await settings.update_one({"_id": key}, {"$set": {"curated": True, "updated_at": now, "updated_by": by}}, upsert=True)
     after = await _all(coll, key)
     change_id = await _save_change(changes, key, action, before, after, by, now, curated_before, True)
+    await _dated(db, key, now)
     return {**result, "change_id": change_id}
 
 
@@ -367,9 +390,16 @@ async def revert(db, change_id: str, by: str, now: datetime) -> dict:
     after = await _all(coll, change["regno"])
     undo_id = await _save_change(changes, change["regno"], "photo_revert", before, after, by, now,
                                  curated_before, bool(change.get("curated_before")))
+    await _dated(db, change["regno"], now)
     await changes.update_one({"_id": change_id}, {"$set": {"reverted": True, "reverted_by": by, "reverted_at": now,
                                                                "revert_change_id": undo_id}})
     return {"undid": change_id, "undo_change_id": undo_id, "regno": change["regno"], "photos": [_view(d) for d in after]}
+
+
+def _credit(credit: Optional[str]) -> Optional[str]:
+    """Who to credit, without a "Photo:" of its own: the page writes "Photo: <credit>", and a builder's photo taken into the tool
+    is credited "Photo: <site>" (_profile_item), so The Strand's page read "Photo: Photo: abodes.thestrand.in" (2026-12-18)."""
+    return re.sub(r"^\s*photo\s*:\s*", "", credit or "", flags=re.I) or None
 
 
 async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:
@@ -380,7 +410,7 @@ async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:
     rows = [d for d in rows if d.get("status") == "live"]
     rows.sort(key=lambda d: (not d.get("main"), d.get("order", 0)))
     return [{"url": d["url"], "width": d.get("width"), "height": d.get("height"), "alt": d.get("caption") or "Project photo",
-             "site": None, "page_url": None, "source": "manual", "credit": d.get("credit"), "source_url": d.get("source_url"),
+             "site": None, "page_url": None, "source": "manual", "credit": _credit(d.get("credit")), "source_url": d.get("source_url"),
              "photo_kind": d.get("kind"), "taken_on": d.get("taken_on"), "order": d.get("order"), "id": d.get("id")}
             for d in rows]
 
@@ -401,6 +431,26 @@ async def main_photos(db, regnos: list[str]) -> dict[str, list[dict]]:
     for d in sorted(rows, key=lambda d: (not d.get("main"), d.get("order", 0))):
         if d.get("url"):
             out.setdefault(d["regno"], []).append({"url": d["url"], "alt": d.get("caption") or "", "source": "manual"})
+    return out
+
+
+async def hidden_urls(db, regnos: list[str]) -> dict[str, set[str]]:
+    """{regno: the addresses of the photos the owner hid} for the projects whose photos the owner curates. A hidden builder's
+    picture is still in the record's own profile, which pages and cards add after the owner's list, so they leave these out:
+    hiding one in the photo tool left it on the page (My Home Sanctuary's three builder photos, 2026-12-18)."""
+    wanted = [r for r in dict.fromkeys(regnos) if r]
+    if not wanted:
+        return {}
+    curated = {d["_id"] for d in await db.get_collection(SETTINGS).find({"_id": {"$in": wanted}}).to_list(len(wanted))
+               if d.get("curated")}
+    if not curated:
+        return {}
+    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}}).to_list(len(curated) * MAX_PER_PROJECT)
+    live = {(d["regno"], d.get("url")) for d in rows if d.get("status") == "live"}
+    out: dict[str, set[str]] = {}
+    for d in rows:
+        if d.get("status") == "removed" and d.get("url") and (d["regno"], d["url"]) not in live:
+            out.setdefault(d["regno"], set()).add(d["url"])
     return out
 
 

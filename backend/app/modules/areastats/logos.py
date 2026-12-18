@@ -60,7 +60,23 @@ LOGO = re.compile(r"logo", re.I)
 NOT_OURS = re.compile(r"partner|client|award|rera|bank|certif|whatsapp|payment|app[-_ ]?store|google[-_ ]?play|facebook|instagram|"
                       r"twitter|youtube|linkedin|menu|search|close|icon[-_]?\d|arrow|loader", re.I)
 
+# words a property builder's home page says somewhere and another firm's does not: a builder's site is found by its name, and the
+# MahaRERA promoter's name can be another business's too (Austin One's promoter Divya Associates took the logo of an insurance
+# agency of that name, divyaassociates.co.in, 2026-12-17)
+HOMES = re.compile(r"\b(?:maha)?rera\b|\bbhk\b|\bapartments?\b|\bflats\b|\breal[ -]?estate\b|\brealty\b|\bresiden(?:tial|ces?)\b|"
+                   r"\btownships?\b|\bvillas?\b|\bplots\b|\bhomes\b|\bconstructions?\b|\bbuilders?\b|\bdevelopers?\b|"
+                   r"\binfra(?:structure)?\b|\bpossession\b|\bsq\.? ?ft\b", re.I)
+
 FetchBytes = Callable[[str], Awaitable[Optional[bytes]]]
+
+
+def sells_homes(raw: str) -> bool:
+    """The page's words (not its scripts and styles) read as a property builder's."""
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1\s*>", " ", raw or "", flags=re.I | re.S)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    # the words inside a tag's alt and title count too: a home page that is all pictures says what it is there
+    said = " ".join(re.findall(r'(?:alt|title|content)\s*=\s*"([^"]*)"', raw or "", flags=re.I))
+    return bool(HOMES.search(text) or HOMES.search(said))
 
 
 def _attr(tag: str, name: str) -> str:
@@ -243,6 +259,9 @@ async def find_logo(site: str, key: str, names: Sequence[str], page: webfacts.Fe
     raw = await page(home)
     if not raw:
         return {"status": "none", "site": websearch.site(home), "page_url": home, "why": "home page not read"}
+    if not sells_homes(raw):
+        return {"status": "none", "site": websearch.site(home), "page_url": home, "why": "home page is not a property builder's",
+                "homes_checked": True}
     tried = 0
     for url in candidates(raw, home, names):
         tried += 1
@@ -255,7 +274,8 @@ async def find_logo(site: str, key: str, names: Sequence[str], page: webfacts.Fe
         im.save(f, "PNG", optimize=True)
         rel = f.relative_to(Path("uploads")).as_posix() if f.is_relative_to(Path("uploads")) else f.as_posix()
         return {"status": "found", "site": websearch.site(home), "page_url": home, "image_url": url, "path": rel,
-                "width": im.size[0], "height": im.size[1], "tone": tone(im), "why": f"candidate {tried} of the home page"}
+                "width": im.size[0], "height": im.size[1], "tone": tone(im), "why": f"candidate {tried} of the home page",
+                "homes_checked": True}
     return {"status": "none", "site": websearch.site(home), "page_url": home,
             "why": f"no candidate looked like a logo ({tried} tried)" if tried else "no logo on the home page"}
 
@@ -308,6 +328,9 @@ def due(mine: List[dict], now: datetime) -> bool:
     """Not read yet, a found logo older than REFRESH_DAYS, or nothing found RETRY_DAYS ago."""
     # a logo read from a listing portal (housiey.com taken as the builder's site, 2026-12-06) is not the builder's: read again now
     last = [x for x in (d.get("builder_logo") for d in mine) if isinstance(x, dict) and not listing_portal(x.get("site"))]
+    # a logo found before its home page had to read as a property builder's (sells_homes) is read once again now
+    if any(x.get("status") == "found" and not x.get("homes_checked") for x in last):
+        return True
     if any(x.get("status") == "found" and (_aware(x.get("at")) or now) > now - timedelta(days=REFRESH_DAYS) for x in last):
         return False
     return not any((_aware(x.get("at")) or now) > now - timedelta(days=RETRY_DAYS) for x in last)

@@ -10,7 +10,7 @@ import logging
 from typing import Callable, Dict, Iterable, List, Optional
 
 from app.modules.listings import projectlive
-from app.modules.projectphotos.service import main_photos
+from app.modules.projectphotos.service import hidden_urls, main_photos
 
 log = logging.getLogger(__name__)
 
@@ -65,12 +65,16 @@ def led_by(lead: List[dict], photos: Optional[List[dict]]) -> List[dict]:
 
 async def lead_cards(db, rows: List[dict], regno_of: Callable[[dict], Optional[str]] = lambda r: r.get("regno")) -> None:
     """Puts each card's page's lead pictures first in its `photos` (and its `photo`, the one-picture field, when it has one), in
-    place. A card whose page leads with the builder's pictures, or has none, is left as it was."""
-    lead = await lead_pictures(db, (regno_of(r) for r in rows))
-    for row in rows:
-        got = lead.get(str(regno_of(row) or ""))
-        if not got:
+    place, and takes out the builder's pictures the owner hid in the photo tool, as the page does (pages._unhidden). A card whose
+    page leads with the builder's pictures, and that the owner did not touch, is left as it was."""
+    regnos = [str(regno_of(r) or "") for r in rows]
+    lead = await lead_pictures(db, regnos)
+    hidden = await hidden_urls(db, regnos)
+    for row, regno in zip(rows, regnos):
+        got, gone = lead.get(regno), hidden.get(regno)
+        if not got and not gone:
             continue
-        row["photos"] = led_by(got, row.get("photos"))
+        kept = [p for p in row.get("photos") or [] if p.get("url") not in (gone or ())]
+        row["photos"] = led_by(got or [], kept)
         if "photo" in row:
-            row["photo"] = row["photos"][0]
+            row["photo"] = row["photos"][0] if row["photos"] else None

@@ -123,3 +123,49 @@ async def test_the_top_list_card_and_the_place_lists_card_show_one_picture():
         explore = [r for r in await pages.listing(db, area="kharadi") if r["regno"] == KOHINOOR]
         shared._SHARED.clear()
         assert explore[0]["photo"] == top[0]["photo"]["url"]
+
+
+async def test_a_builders_photo_the_owner_hid_leaves_the_card_and_a_card_left_with_none_draws_the_map():
+    # My Home Sanctuary's three hidden builder photos still showed (2026-12-18): the card read the record's own pictures
+    shown = {"url": "/uploads/project_media/p52100056021/b1.webp", "alt": "", "source": "builder"}
+    hidden = {"url": "/uploads/project_media/p52100056021/qr.webp", "alt": "", "source": "builder"}
+    photos = [{"regno": KOHINOOR, "status": "removed", "url": hidden["url"], "order": 0},
+              {"regno": KOHINOOR, "status": "live", "url": shown["url"], "order": 0, "main": True}]
+    db = db_with(curated=[KOHINOOR], photos=photos)
+    rows = [card(KOHINOOR, [hidden, shown])]
+    await cardphotos.lead_cards(db, rows)
+    assert [p["url"] for p in rows[0]["photos"]] == [shown["url"]] and rows[0]["photo"]["url"] == shown["url"]
+
+    db = db_with(curated=[KOHINOOR], photos=[photos[0]])
+    rows = [card(KOHINOOR, [hidden])]
+    await cardphotos.lead_cards(db, rows)
+    assert rows[0]["photos"] == [] and rows[0]["photo"] is None and rows[0]["location_picture"] == MAP
+
+
+async def test_a_hidden_photo_of_a_project_the_owner_stopped_curating_shows_again():
+    # an undone first change turns curation off: the builder's pictures are the page's again, as before it
+    hidden = {"url": "/uploads/project_media/p52100056021/qr.webp", "alt": "", "source": "builder"}
+    db = db_with(photos=[{"regno": KOHINOOR, "status": "removed", "url": hidden["url"]}])
+    rows = [card(KOHINOOR, [hidden])]
+    await cardphotos.lead_cards(db, rows)
+    assert rows[0]["photo"]["url"] == hidden["url"]
+
+
+async def test_a_builders_photo_the_owner_hid_is_not_on_the_project_page():
+    a, b = "project_media/p52100056021/0000000000000000.webp", "project_media/p52100056021/ffffffffffffffff.webp"
+    reg = {"_id": KOHINOOR, "regno": KOHINOOR, "name": "Kohinoor Riverdale",
+           "profile": {"photos": [{"path": a, "source": "builder"}, {"path": b, "source": "builder"}]}}
+    photos = [{"id": "1", "regno": KOHINOOR, "status": "live", "url": "/uploads/" + a, "order": 0, "main": True},
+              {"id": "2", "regno": KOHINOOR, "status": "removed", "url": "/uploads/" + b, "order": 1}]
+    db = db_with(curated=[KOHINOOR], photos=photos)
+    db.get_collection("projects").docs = [reg]
+    got = await pages.profile_for(db, KOHINOOR)
+    assert [p["url"] for p in got["photos"]] == ["/uploads/" + a, "/uploads/" + a]   # the owner's copy, then the record's
+    assert "/uploads/" + b not in [p["url"] for p in got["photos"]]
+
+
+def test_a_photo_change_dates_the_page():
+    from datetime import datetime, timezone
+    at = datetime(2026, 12, 18, 0, 20, tzinfo=timezone.utc)
+    doc = {"page_text_at": datetime(2026, 12, 1, tzinfo=timezone.utc), "photos_changed_at": at}
+    assert pages.page_updated(doc) == pages.page_updated({"page_text_at": at})

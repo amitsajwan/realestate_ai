@@ -83,7 +83,7 @@ than three days, the build cache and old system logs, never volumes, uploads or 
 Project photos: call photos_list first. Upload only builder_site, builder_maps_post (a photo the builder posted on its own Maps
 listing), or own_photo, with the source and credit. Never copy Google user photos or guess ownership. Label renders as render.
 Every change returns a change_id; use photo_revert with it to undo. photo_remove hides a photo and keeps its file. The server
-limits projects to 20 photos and 200 uploads a day; JPEG/PNG/WebP up to 10 MB are resized and stripped of location metadata.
+limits projects to 20 photos and 400 uploads a day; JPEG/PNG/WebP/AVIF up to 10 MB are resized and stripped of location metadata.
 
 "Ask for indexing" means ask_index: IndexNow plus the owner's hand list in Search Console (at most 10 a day). Use it only for a
 page that is ready and out of the index (index_status first)."""
@@ -611,7 +611,7 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "photos_list", "description": "Owner-managed project photos: ids, order, main, source, credit and labels; includes hidden photos.",
      "schema": S({"regno": STR}, ["regno"]),
      "run": lambda a: get("/assistant/project-photos/" + urllib.parse.quote(a["regno"], safe=""))},
-    {"name": "photo_upload", "description": "Upload one JPEG/PNG/WebP project photo (image_url or image_base64), source builder_site|builder_maps_post|own_photo, credit, kind render|real, optional caption/taken_on. Google user photos are refused. Save the returned change_id for photo_revert.",
+    {"name": "photo_upload", "description": "Upload one JPEG/PNG/WebP/AVIF project photo (image_url or image_base64), source builder_site|builder_maps_post|own_photo, credit, kind render|real, optional caption/taken_on. Google user photos are refused. Save the returned change_id for photo_revert.",
      "schema": S({"regno": STR, "image_url": STR, "image_base64": STR,
                    "source": {"type": "string", "enum": ["builder_site", "builder_maps_post", "own_photo"]},
                    "source_url": STR, "credit": STR, "kind": {"type": "string", "enum": ["render", "real"]},

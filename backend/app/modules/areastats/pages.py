@@ -24,6 +24,7 @@ from app.core.config import settings
 from app.core.areas import BY_KEY
 from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
+from app.modules.projectphotos.service import hidden_urls
 
 from app.core import definitions
 from . import alternatives, brands, cardphotos, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, sitevisits, stars
@@ -558,6 +559,8 @@ def page_updated(doc: dict) -> Optional[str]:
         stamps.append(past.get("changed_at"))
     # its MahaRERA land sheet's shown figures changed (landsheet.save); a tower's carries to its project's page (cluster_stamps)
     stamps.append(doc.get("land_sheet_at"))
+    # the owner changed its photos in the photo tool (projectphotos), 2026-12-18
+    stamps.append(doc.get("photos_changed_at"))
     return _latest(stamps)
 
 
@@ -1397,11 +1400,17 @@ async def profile_for(db, regno: str) -> Optional[dict]:
     from app.modules.projectphotos.service import public_photos as manual_project_photos
     manual = await manual_project_photos(db, str(doc["_id"]))
     if manual is not None:
-        out["photos"] = manual + (out.get("photos") or [])
+        out["photos"] = manual + await _unhidden(db, str(doc["_id"]), out.get("photos"))
     plans = planlibrary.public(doc)
     existing = {p.get("url") for p in out.get("plans") or []}
     out["plans"] = (out.get("plans") or []) + [p for p in plans if p.get("url") not in existing]
     return out if out["plans"] or out.get("photos") or out.get("highlights") else None
+
+
+async def _unhidden(db, regno: str, photos: Optional[list]) -> list:
+    """The record's own pictures less those the owner hid in the photo tool (projectphotos.hidden_urls)."""
+    hidden = (await hidden_urls(db, [regno])).get(regno) or set()
+    return [p for p in photos or [] if p.get("url") not in hidden]
 
 
 def primary_of(doc: dict, docs: List[dict], ix: Optional["LoadIndex"] = None) -> dict:
@@ -1865,7 +1874,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     manual = await manual_project_photos(db, str(group["_id"]))
     if manual is not None:
         profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
-        profile["photos"] = manual + (profile.get("photos") or [])
+        profile["photos"] = manual + await _unhidden(db, str(group["_id"]), profile.get("photos"))
         out["profile"] = profile
     approved_plans = planlibrary.public(group)
     if approved_plans:
@@ -2106,10 +2115,13 @@ async def listing(db, area: Optional[str] = None, only_indexable: bool = True, l
     # every card shares)
     regnos = [str(x.get("regno") or "") for x in items if x.get("regno")]
     lead = await cardphotos.lead_pictures(db, regnos) if regnos else {}
+    hidden = await hidden_urls(db, regnos) if regnos else {}
     for item in items:
         got = lead.get(str(item.get("regno") or ""))
         if got:
             item["photo"] = got[0]["url"]
+        elif item.get("photo") in hidden.get(str(item.get("regno") or ""), ()):
+            item["photo"] = None   # the builder's picture the owner hid: the card draws what it draws with none
     return items
 
 

@@ -150,7 +150,7 @@ async def test_a_builder_without_a_site_on_record_is_searched_once_and_only_its_
             return [{"link": "https://www.nyati-homes-pune.in/nyati", "title": "Nyati Group projects", "position": 1},
                     {"link": "https://nyatigroup.com/", "title": "Nyati Group: builders in Pune", "position": 2}]
         return [{"link": "https://www.magicbricks.com/sai", "title": "Sai Constructions", "position": 1}]
-    web = Web({"https://nyatigroup.com/": '<img src="/images/logo/logo.png" alt="Nyati Group Logo">'},
+    web = Web({"https://nyatigroup.com/": '<img src="/images/logo/logo.png" alt="Nyati Group Logo"><h1>2 and 3 BHK homes in Pune</h1>'},
               {"https://nyatigroup.com/images/logo/logo.png": png()})
     got = await logos.refresh(store, NOW, page=web.page, fetch=web.fetch, search=search, logo_dir=tmp_path)
     assert got == {"found": 1, "none": 1, "searched": 2}
@@ -184,3 +184,33 @@ def test_a_logo_read_from_a_listing_portal_is_not_shown_as_the_builders_and_is_r
     portal_read = {"profile": {"read": [{"site": "housiey.com", "official": True}]}}
     assert logos.known_site([portal_read, PORTAL_LOGO]) is None
     assert logos.due([PORTAL_LOGO], NOW)
+
+
+async def test_a_site_named_like_the_promoter_that_is_not_a_property_builders_gives_no_logo(tmp_path):
+    # Austin One's MahaRERA promoter is Divya Associates; an insurance agency's site of that name gave its logo (2026-12-17)
+    db, store = await seeded(("P1", "Austin One", {"promoter": "Divya Associates"}))
+
+    async def search(q):
+        return [{"link": "https://divyaassociates.co.in/", "title": "Divya Associates", "position": 1}]
+    web = Web({"https://divyaassociates.co.in/": '<img src="/logo.png" alt="Divya Associates logo"><h1>Life, health and motor '
+                                                 'insurance advisors</h1>'},
+              {"https://divyaassociates.co.in/logo.png": png()})
+    got = await logos.refresh(store, NOW, page=web.page, fetch=web.fetch, search=search, logo_dir=tmp_path)
+    assert got == {"found": 0, "none": 1, "searched": 1}
+    shown = (await store.project("P1"))["builder_logo"]
+    assert shown["status"] == "none" and shown["why"] == "home page is not a property builder's"
+    assert "https://divyaassociates.co.in/logo.png" not in web.read   # no picture of it is read
+
+
+def test_a_logo_found_before_the_home_page_check_is_read_once_again_and_one_found_since_is_not():
+    earlier = {"builder_logo": {"status": "found", "site": "divyaassociates.co.in", "path": "builder_logos/divya-associates.png",
+                                "at": NOW - timedelta(days=5)}}
+    assert logos.due([earlier], NOW)
+    since = {"builder_logo": {**earlier["builder_logo"], "homes_checked": True}}
+    assert not logos.due([since], NOW)
+
+
+def test_a_property_builders_home_page_is_told_from_another_firms_by_its_words_not_its_scripts():
+    assert logos.sells_homes("<h2>Ready possession 2 BHK flats in Wakad</h2>")
+    assert logos.sells_homes('<img src="/hero.jpg" alt="Luxury residences in Baner">')
+    assert not logos.sells_homes("<title>Divya Associates</title><p>LIC and health insurance</p><script>var bhk=2</script>")

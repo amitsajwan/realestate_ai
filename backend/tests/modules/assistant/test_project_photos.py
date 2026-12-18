@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+import httpx
 import pytest
 
 from app.modules.projectphotos import service
@@ -9,6 +10,7 @@ from ..fakes import FakeDb
 NOW = datetime(2026, 12, 17, tzinfo=timezone.utc)
 REGNO = "P52100012345"
 URL = "https://builder.example/project/photo.jpg"
+REAL_CLIENT = httpx.AsyncClient
 
 
 @pytest.fixture
@@ -46,7 +48,7 @@ async def test_existing_builder_photos_are_listed_then_can_be_replaced_and_rever
     changed = await service.replace_project(db, REGNO, original["id"], {"image_url": "https://builder.example/fixed.jpg"}, "owner", NOW)
     public = await service.public_photos(db, REGNO)
     assert public[0]["url"].startswith("/uploads/")
-    assert public[0]["credit"] == "Photo: builder.example"
+    assert public[0]["credit"] == "builder.example"   # the page writes "Photo: " before it
 
     await service.revert(db, changed["change_id"], "owner", NOW)
     assert await service.public_photos(db, REGNO) is None
@@ -71,3 +73,58 @@ async def test_remove_last_curated_photo_publishes_an_empty_gallery(setup_photos
     listed = await service.list_photos(db, REGNO)
     await service.remove(db, REGNO, listed["items"][0]["id"], "owner", NOW)
     assert await service.public_photos(db, REGNO) == []
+
+
+@pytest.mark.asyncio
+async def test_a_photo_change_dates_its_project_page_and_a_hidden_photo_is_named_for_the_pages(setup_photos):
+    db = setup_photos
+    db.get_collection("projects").docs = [{"_id": REGNO, "name": "Sample Homes"}]
+    listed = await service.list_photos(db, REGNO)
+    await service.remove(db, REGNO, listed["items"][0]["id"], "owner", NOW)
+    assert db.get_collection("projects").docs[0]["photos_changed_at"] == NOW
+    assert await service.hidden_urls(db, [REGNO]) == {REGNO: {URL}}
+
+
+def _web(monkeypatch, answers: dict, private=()):
+    """Image addresses answered from `answers` ({url: httpx.Response}); hosts in `private` resolve to an internal address."""
+    import socket
+
+    def resolve(host, port, type=None):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5" if host in private else "93.184.216.34", port))]
+    monkeypatch.setattr(service.socket, "getaddrinfo", resolve)
+    asked = []
+
+    def handler(request):
+        asked.append(str(request.url))
+        return answers.get(str(request.url)) or httpx.Response(404)
+    monkeypatch.setattr(service.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(handler), **kw))
+    return asked
+
+
+@pytest.mark.asyncio
+async def test_an_avif_image_behind_a_forwarding_address_is_read(monkeypatch):
+    # Nivaan's builder image address forwards to its CDN, and builders' sites serve AVIF (2026-12-17)
+    asked = _web(monkeypatch, {
+        "https://nivaan.example/img/hero.avif": httpx.Response(302, headers={"location": "https://cdn.nivaan.example/hero.avif"}),
+        "https://cdn.nivaan.example/hero.avif": httpx.Response(200, headers={"content-type": "image/avif"}, content=b"avif bytes"),
+    })
+    raw, came_from = await service._image({"image_url": "https://nivaan.example/img/hero.avif"})
+    assert raw == b"avif bytes" and came_from == "https://cdn.nivaan.example/hero.avif"
+    assert asked == ["https://nivaan.example/img/hero.avif", "https://cdn.nivaan.example/hero.avif"]
+
+
+@pytest.mark.asyncio
+async def test_a_forwarding_address_that_leads_to_a_private_machine_or_plain_http_is_refused(monkeypatch):
+    for target, why in (("https://inside.example/x.jpg", "public internet"), ("http://cdn.example/x.jpg", "public HTTPS")):
+        asked = _web(monkeypatch, {"https://builder.example/x.jpg": httpx.Response(301, headers={"location": target})},
+                     private={"inside.example"})
+        with pytest.raises(service.ProjectPhotoError, match=why):
+            await service._image({"image_url": "https://builder.example/x.jpg"})
+        assert asked == ["https://builder.example/x.jpg"]   # the forwarded address is never asked
+
+
+@pytest.mark.asyncio
+async def test_an_address_that_forwards_without_end_is_refused(monkeypatch):
+    _web(monkeypatch, {"https://loop.example/a.jpg": httpx.Response(302, headers={"location": "/a.jpg"})})
+    with pytest.raises(service.ProjectPhotoError, match="forwarded more than"):
+        await service._image({"image_url": "https://loop.example/a.jpg"})
