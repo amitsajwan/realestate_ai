@@ -12,7 +12,7 @@ import { PassedPanel } from '@/components/app/PassedPanel'
 import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
-import { displayPhone } from '@/lib/app/format'
+import { buyerText, displayPhone } from '@/lib/app/format'
 import { arrivalLine, buildWhatsappUrl, channelLabel, CONTACT_TONE, contactLine, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
@@ -37,9 +37,11 @@ function ContactLine({ lead }: { lead: Lead }) {
 
 const isOpen = (l: Lead) => l.stage !== 'won' && l.stage !== 'lost'
 
-/** "Instagram comment: “Dhanori maghe…”" -> "Dhanori maghe…": the channel is already on the row's last line. */
-function plainMessage(m: string): string {
-  return m.replace(/^(instagram|facebook|messenger|whatsapp|website chat)( comment| dm| message)?:\s*/i, '').replace(/^[“"]|[”"]$/g, '')
+/** "Instagram comment: “Dhanori maghe…”" -> "Dhanori maghe…": the channel is already on the row's last line (lib buyerText). */
+function MessageLine({ m }: { m: string }) {
+  const t = buyerText(m)
+  if (!t.text) return null
+  return <p className="mt-1 truncate text-sm text-gray-700">{t.note ? t.text : `“${t.text}”`}</p>
 }
 
 /**
@@ -77,7 +79,7 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
         {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
         <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="mt-1" />
         <p className="text-sm text-gray-500">{lead.phone_locked ? 'Claim to see the number' : displayPhone(lead.phone)}</p>
-        {lead.message && <p className="mt-1 truncate text-sm text-gray-700">“{plainMessage(lead.message)}”</p>}
+        {lead.message && <MessageLine m={lead.message} />}
         <p className="mt-1 truncate text-xs text-gray-500">
           {[originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel),
             title ?? lead.first_touch?.enquiry_page ?? '', arrivalLine(lead)].filter(Boolean).join(' · ')}

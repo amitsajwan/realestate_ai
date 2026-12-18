@@ -1,4 +1,4 @@
-import { displayPhone, formatInr, formatPrice, groupIndian, normalizePhone, parseInr, timeAgo, waDigits } from '@/lib/app/format'
+import { buyerText, displayPhone, formatInr, formatPrice, groupIndian, normalizePhone, parseInr, timeAgo, waDigits } from '@/lib/app/format'
 
 describe('formatInr', () => {
   it('formats lakh and crore per the contract', () => {
@@ -65,5 +65,19 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-01-01T11:59:40Z', now)).toBe('just now')
     expect(timeAgo('2026-01-01T09:59:00', now)).toBe('2h ago')
     expect(timeAgo('2025-12-29T12:00:00Z', now)).toBe('3d ago')
+  })
+})
+
+// owner review, 18 Dec 2026: an Act now card showed our tracking tag and a lead said "WhatsApp: [unsupported]"
+describe('buyerText', () => {
+  it('drops the channel prefix and the tracking tag a project page adds, keeping their words', () => {
+    expect(buyerText('WhatsApp: Hi, I am looking at Lodha Sylvan (page lodha-sylvan, src chatgpt, v 3)')).toEqual({ text: 'Hi, I am looking at Lodha Sylvan', note: false })
+    expect(buyerText('Instagram comment: “Dhanori maghe”')).toEqual({ text: 'Dhanori maghe', note: false })
+  })
+
+  it('says in words what a message WhatsApp could not show as text was', () => {
+    expect(buyerText('WhatsApp: [unsupported]')).toEqual({ text: "Sent something WhatsApp can't show here, such as a poll or a deleted message", note: true })
+    expect(buyerText('[sticker]')).toEqual({ text: 'Sent a sticker', note: true })
+    expect(buyerText('[audio]')).toEqual({ text: 'Sent a voice note', note: true })
   })
 })

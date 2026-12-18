@@ -135,7 +135,7 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
     <li className={`space-y-3 rounded-2xl border bg-white p-4 ${row.overdue ? 'border-red-400' : 'border-gray-200'}`} data-testid="act-card">
       {select && (
         <label className="flex items-center gap-2 text-sm text-gray-700">
-          <input type="checkbox" checked={select.checked} onChange={(e) => select.onChange(e.target.checked)} /> Select to move
+          <input type="checkbox" className="h-5 w-5" checked={select.checked} onChange={(e) => select.onChange(e.target.checked)} /> Move this one
         </label>
       )}
       <div className="flex items-start justify-between gap-3">
@@ -291,6 +291,8 @@ export function ActNow() {
   const [note, setNote] = useState<string | null>(null)
   const [asking, setAsking] = useState<DeskRow | null>(null)
   const [selected, setSelected] = useState<string[]>([])
+  // the tick boxes to move several overdue leads show only after "Move several" (owner review, 18 Dec 2026: a box on every card)
+  const [picking, setPicking] = useState(false)
   const [bulkTo, setBulkTo] = useState('')
   const load = useCallback(async () => {
     try {
@@ -350,6 +352,13 @@ export function ActNow() {
       )}
       {!q.in_hours && <p className="text-sm text-gray-600">Outside working hours (9 am to 9 pm): the clocks are paused until 9 am.</p>}
       {note && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-900">{note}</p>}
+      {q.owner && late.length > 1 && (
+        <div className="flex justify-end">
+          <Btn block={false} variant="secondary" onClick={() => { setPicking((p) => !p); setSelected([]) }}>
+            {picking ? 'Done moving' : `Move several (${late.length} overdue)`}
+          </Btn>
+        </div>
+      )}
       {q.items.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-gray-600">
           {owedCount(q) === 0 ? 'Nothing waits on you. New leads show here with a countdown.' : 'Nobody is waiting for a first call. New leads show here with a countdown.'}
@@ -358,7 +367,7 @@ export function ActNow() {
         <ul className="space-y-3">
           {q.items.map((r) => (
             <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking}
-              select={q.owner && late.length > 1 && r.overdue ? {
+              select={q.owner && picking && late.length > 1 && r.overdue ? {
                 checked: selected.includes(r.lead_id),
                 onChange: (on) => setSelected((s) => on ? [...s, r.lead_id] : s.filter((x) => x !== r.lead_id)),
               } : undefined} />

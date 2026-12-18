@@ -86,7 +86,7 @@ def why_here(lead: dict, clock: Optional[dict], source: str, claimed_by: Optiona
     if c.get("kind") == "checkin":
         return f"Told us on WhatsApp that nobody had called them ({_ist(c.get('started_at'))})"
     if c and not c.get("responded_at") and not c.get("closed_at"):
-        where = f"from {source}, " if source and source != "Not known" else ""
+        where = _came(source)
         waiting = f"{claimed_by} claimed it but has not called" if claimed_by else "nobody has called yet"
         return f"Enquired {where}{_ist(lead.get('created_at') or c.get('started_at'))}; {waiting}"
     last = next((x for x in reversed(c.get("steps") or []) if x.get("step") == "outcome"), None)
@@ -96,14 +96,26 @@ def why_here(lead: dict, clock: Optional[dict], source: str, claimed_by: Optiona
     return "Call again" + (f" ({due})" if due else "") + (f": last call was \"{said.lower()}\"" if said else "")
 
 
+def _came(source: str) -> str:
+    """'from Google search, ' for the why line; a source that is an act, not a place, reads as one (owner review, 18 Dec 2026:
+    "Enquired from Opened the link directly")."""
+    if not source or source == "Not known":
+        return ""
+    if source == handover.SOURCE_LABEL["direct"]:
+        return "after opening the link directly, "
+    return f"from {source}, "
+
+
 def buyer_words(lead: dict) -> Optional[str]:
     """What the buyer last wrote to us in their own words (the lead's `last_message` from a chat), not our form's label ("About
-    7 Avenue (MahaRERA ...)") or a message WhatsApp could not show ("[unsupported]")."""
+    7 Avenue (MahaRERA ...)") or a message WhatsApp could not show ("[unsupported]"). Nor the text a project page's WhatsApp button
+    fills in with our tracking tag ("Hi, I am looking at X (page x, src chatgpt, v 3)"), or a bare "ok" (handover.own_words): an
+    Act now card showed both on 18 Dec 2026."""
     text = str(lead.get("last_message") or "")
     if not text.startswith("WhatsApp:"):
         return None
     text = text.removeprefix("WhatsApp:").strip()
-    return text[:200] if text and not text.startswith("[") else None
+    return text[:200] if text and not text.startswith("[") and handover.own_words(text) else None
 
 
 def _step(step: str, at: datetime, **extra) -> dict:

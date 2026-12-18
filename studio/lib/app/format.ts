@@ -101,3 +101,27 @@ export function initials(name: string): string {
     .map((w) => w[0].toUpperCase())
     .join('')
 }
+
+// What WhatsApp hands us for a message that is not text ("[sticker]"), in words (owner review, 18 Dec 2026: an Act now card and
+// a lead said "WhatsApp: [unsupported]"). "unsupported" is WhatsApp's own word for a poll, a reaction to an old message or a
+// message the buyer deleted.
+const NOT_TEXT: Record<string, string> = {
+  image: 'Sent a photo', video: 'Sent a video', audio: 'Sent a voice note', voice: 'Sent a voice note', document: 'Sent a document',
+  sticker: 'Sent a sticker', location: 'Sent a location', contacts: 'Shared a contact', reaction: 'Reacted to a message',
+  unsupported: "Sent something WhatsApp can't show here, such as a poll or a deleted message",
+}
+// The tag a project page's WhatsApp button adds to the buyer's first message so we know where they came from:
+// "Hi, I am looking at X (page x, src chatgpt, v 3)". It is ours, not theirs, so it is not shown as their words.
+const PAGE_TAG = /\s*\(page\s+[\w./-]+,\s*src\b[^)]*\)/gi
+const CHANNEL = /^(instagram|facebook|messenger|whatsapp|website chat)( comment| dm| message)?:\s*/i
+
+/**
+ * A buyer's message as a person reads it: no channel prefix (the row says the channel), no tracking tag, and a message WhatsApp
+ * could not show as text said in words. `note` is true when the text is our description, not their words, so it is not quoted.
+ */
+export function buyerText(raw: string | null | undefined): { text: string; note: boolean } {
+  const m = String(raw ?? '').trim().replace(CHANNEL, '').replace(/^[“"]|[”"]$/g, '').trim()
+  const kind = /^\[([a-z_]+)\]$/i.exec(m)
+  if (kind) return { text: NOT_TEXT[kind[1].toLowerCase()] ?? 'Sent something that is not text', note: true }
+  return { text: m.replace(PAGE_TAG, '').trim(), note: false }
+}

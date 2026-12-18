@@ -59,6 +59,10 @@ describe('the rules', () => {
     expect(leftText(12)).toBe('12 min left')
     expect(leftText(-32)).toBe('Overdue 32 min')
     expect(leftText(65)).toBe('1 h 5 min left')
+    // past a day it counts days, with hours only under 3 days (owner review, 18 Dec 2026: "Overdue 163 h 15 min")
+    expect(leftText(-(43 * 60 + 10))).toBe('Overdue 1 day 19 h')
+    expect(leftText(-(163 * 60 + 15))).toBe('Overdue 6 days')
+    expect(leftText(-(48 * 60))).toBe('Overdue 2 days')
     expect([leftTone(3), leftTone(10), leftTone(40), leftTone(-1)]).toEqual(['red', 'amber', 'grey', 'red'])
     expect(withText('https://wa.me/91?text=Hi', 'Visit at 10')).toBe('https://wa.me/91?text=Visit%20at%2010')
   })
@@ -127,6 +131,18 @@ describe('Act now', () => {
     expect(await screen.findByTestId('overdue-strip')).toHaveTextContent('1 lead overdue: 1 hot (32 min)')
     expect(screen.getByTestId('countdown')).toHaveTextContent('Overdue 32 min')
     expect(screen.getAllByText(/shadow mode/).length).toBeGreaterThan(0)
+  })
+
+  it('the owner ticks overdue leads to move only after Move several, not on every card', async () => {
+    mockQueue.mockResolvedValue({ items: [row({ overdue: true, minutes_left: -40 }), row({ lead_id: 'L2', overdue: true, minutes_left: -90 })],
+      follow_ups: [], available: true, owner: true, mode: 'on', in_hours: true })
+    render(<ActNow />)
+    await screen.findAllByTestId('act-card')
+    expect(screen.queryByRole('checkbox', { name: 'Move this one' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Move several (2 overdue)' }))
+    expect(screen.getAllByRole('checkbox', { name: 'Move this one' })).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Done moving' }))
+    expect(screen.queryByRole('checkbox', { name: 'Move this one' })).toBeNull()
   })
 
   it('a lead passed to the agent shows no number, Call or WhatsApp until they claim it', async () => {
