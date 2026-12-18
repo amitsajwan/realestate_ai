@@ -157,6 +157,11 @@ def area_names(doc: dict) -> List[str]:
     return places.names(doc)
 
 
+def hub_ref(item_id: str) -> str:
+    """The interest-link ref of a published story: the hub and its links count the story's clicks under it."""
+    return f"news-{item_id}"
+
+
 def pillar(doc: dict) -> str:
     return (doc.get("relevance") or {}).get("pillar") or ("digest" if (doc.get("draft") or {}).get("format") == "digest" else "locality_life")
 

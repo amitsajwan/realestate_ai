@@ -12,7 +12,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Callable, List, Optional
 
-from . import codec, policy
+from . import codec, places, policy
 from . import presentation as pr
 from .store import Store
 from .types import Draft, Fact, Facts, RawItem
@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MIN_ITEMS, MAX_ITEMS, PER_PILLAR, WINDOW_DAYS = 2, 5, 2, 7
+PER_ZONE = 2   # stories from one zone of Pune at most, so "Pune this week" is not one zone's week (newsroom-pune-wide.md step 7)
 TITLE = "Pune this week"   # "Kharadi and Wagholi this week" until the newsroom covered all of Pune (2026-12-18)
 DONE_STATES = ("approved", "scheduled", "published")
 PILLAR_RANK = {p: i for i, p in enumerate(policy.PILLAR_PRIORITY)}
@@ -69,18 +70,20 @@ def _aware(d):
     return d if d is None or d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def pick(docs: List[dict], now: datetime) -> List[dict]:
-    """The stories for this week's digest, in digest order."""
+def pick(docs: List[dict], now: datetime, per_zone: Optional[int] = PER_ZONE) -> List[dict]:
+    """The stories for this week's digest, in digest order; `per_zone` None takes any number from one zone."""
     since = now - timedelta(days=WINDOW_DAYS)
     ok = [d for d in docs if d.get("status") in DONE_STATES and (d.get("draft") or {}).get("format") != "digest"
           and d.get("draft") and (_aware(d.get("published_at") or d.get("updated_at")) or now) >= since]
     ok.sort(key=lambda d: (PILLAR_RANK.get(pr.pillar(d), 9), -(_aware(d.get("published_at") or d.get("updated_at")) or now).timestamp()))
-    seen, out = {}, []
+    seen, zones, out = {}, {}, []
     for d in ok:
-        p = pr.pillar(d)
-        if seen.get(p, 0) >= PER_PILLAR:
+        p, z = pr.pillar(d), places.zone_of(d)
+        if seen.get(p, 0) >= PER_PILLAR or (per_zone is not None and z and zones.get(z, 0) >= per_zone):
             continue
         seen[p] = seen.get(p, 0) + 1
+        if z:
+            zones[z] = zones.get(z, 0) + 1
         out.append(d)
         if len(out) == MAX_ITEMS:
             break
@@ -92,9 +95,9 @@ def _snapshot(d: dict) -> dict:
             "as_of": pr.as_of(d), "pillar": pr.pillar(d), "areas": pr.areas(d)}
 
 
-def compose(docs: List[dict], now: datetime, tip: Optional[str] = None) -> Optional[dict]:
+def compose(docs: List[dict], now: datetime, tip: Optional[str] = None, per_zone: Optional[int] = PER_ZONE) -> Optional[dict]:
     """The digest item document (status pending_review, not yet checked), or None when fewer than MIN_ITEMS stories qualify."""
-    chosen = pick(docs, now)
+    chosen = pick(docs, now, per_zone)
     if len(chosen) < MIN_ITEMS:
         return None
     tip = tip or tip_for(now)
@@ -159,4 +162,5 @@ def sample_digest(samples: List[dict]) -> dict:
     """A digest built from the review samples (marked published), for design review and tests."""
     from .samples import AS_OF
     docs = [{**d, "status": "published"} for d in samples]
-    return compose(docs, AS_OF + timedelta(days=5, hours=12), tip=TIPS[0])
+    # the samples are all from east Pune, where the newsroom began: the design review still wants a full five-story carousel
+    return compose(docs, AS_OF + timedelta(days=5, hours=12), tip=TIPS[0], per_zone=None)

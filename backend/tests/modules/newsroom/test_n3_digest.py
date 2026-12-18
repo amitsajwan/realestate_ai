@@ -58,8 +58,10 @@ def test_only_approved_scheduled_or_published_recent_stories_count():
 
 
 def test_at_most_two_per_pillar_and_most_important_pillar_first():
-    infra = [{**make_doc(f"i{n}", f"Road work number {n} starts near Kharadi", [f"Road work {n} starts."], "infrastructure", ["kharadi"], "PMC"), "status": "published"}
-             for n in range(4)]
+    # four zones, so the per-zone limit (test_zone_balance.py) does not decide anything here
+    where = [("Hinjawadi", "hinjawadi"), ("Talegaon", "talegaon"), ("Kothrud", "kothrud"), ("Baramati", "baramati")]
+    infra = [{**make_doc(f"i{n}", f"Road work number {n} starts near {name}", [f"Road work {n} starts."], "infrastructure", [key], "PMC"),
+              "status": "published"} for n, (name, key) in enumerate(where)]
     rules = {**SAMPLES[4], "status": "published"}
     got = digest.compose(infra + [rules], SUNDAY_EVENING)["digest"]["items"]
     pillars = [i["pillar"] for i in got]

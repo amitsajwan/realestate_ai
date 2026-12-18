@@ -57,7 +57,7 @@ async def test_status_counts_the_last_weeks_kept_stories_by_zone():
     store.clock = lambda: NOW
     await seed(store)
     week = c.get("/newsroom/status").json()["zones_7d"]
-    assert week["zones"]["East Pune"] == {"kept": 1, "public": 0} and week["zones"]["West Pune"] == {"kept": 0, "public": 0}
+    assert week["zones"]["East Pune"] == {"kept": 1, "public": 0, "clicks": 0} and week["zones"]["West Pune"] == {"kept": 0, "public": 0, "clicks": 0}
 
 
 async def test_approve_unedited_then_not_pending_again():
@@ -109,3 +109,15 @@ def test_a_signed_in_user_who_is_not_the_owner_is_refused(monkeypatch):
     assert c.post("/newsroom/items/x/approve", json={}).status_code == 403
     monkeypatch.setenv("NEWSROOM_OWNER_IDS", "OWNER")
     assert c.get("/newsroom/queue").status_code == 200
+
+
+async def test_status_counts_the_week_s_link_clicks_by_zone():
+    c, store = setup()
+    store.clock = lambda: NOW
+    await seed(store)
+    links, events = store.db.get_collection("interest_links"), store.db.get_collection("interest_events")
+    await links.insert_one({"_id": "abc", "code": "abc", "kind": "post", "ref": "news-i1", "channel": "instagram"})
+    for _ in range(3):
+        await events.insert_one({"code": "abc", "type": "click", "anon_id": "x", "ts": NOW})
+    week = c.get("/newsroom/status").json()["zones_7d"]
+    assert week["zones"]["East Pune"]["clicks"] == 3 and week["zones"]["West Pune"]["clicks"] == 0

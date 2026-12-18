@@ -60,6 +60,17 @@ it('leaves the news block out when the place has no stories, posts or trackers o
   expect(screen.queryByTestId('place-news')).toBeNull()
 })
 
+it('shows the trackers when one of them names this place among its places', async () => {
+  mockNews.mockResolvedValue([])
+  mockTrackers.mockResolvedValue([
+    { slug: 'pune-ring-road', name: 'Pune Ring Road', title: 'Pune Ring Road', summary: '', kind: 'project', areas: [], places: [{ slug: 'talegaon', name: 'Talegaon' }],
+      stages: [], stage: null, status: 'Land is being bought.', status_date: '2026-12-01', as_of: '2026-12-01', status_sources: [], next: null, means: '',
+      updated: '2026-12-01', report_count: 0, newer_reports: 0, latest: null, history: [], timeline: [], reference: null },
+  ])
+  render(await PlaceProjectsPage({ params }))
+  expect(within(screen.getByTestId('place-news')).getByText('Pune Ring Road')).toBeInTheDocument()
+})
+
 it('keeps the page when the news cannot be read', async () => {
   mockNews.mockRejectedValue(new Error('down'))
   mockTrackers.mockRejectedValue(new Error('down'))
