@@ -147,3 +147,19 @@ def test_the_price_check_counts_where_prices_came_from_and_what_was_wrong():
     assert got["agreement_price_said_all_in"]["examples"][0]["sizes"] == ["1 BHK ₹17.15 Lakh"]
     assert got["held_back_sites_disagree"] == {"pages": 1, "sizes": 1, "examples": [
         {"name": "Namrata Vasudha", "page": "namrata", "sizes": ["1 BHK: we had ₹18.69 Lakh, other sites ₹33.88 Lakh"]}]}
+
+
+def test_the_held_list_names_every_held_size_with_both_sides_and_whether_the_page_keeps_a_price():
+    bare = _sheet_row("1 BHK", 1_715_000, None, "1 BHK 343 sq.ft. ₹ 17.15 Lakh (Total Price = Agreement Price + SDR + GST)")
+    total = _sheet_row("2 BHK", 8_508_000, None, "2 BHK 647 sq.ft. ₹ 85.08 Lakh (Total Price = Agreement Price + SDR + GST)")
+    seen = [{"bhk": "1 BHK", "from_inr": 3_388_000, "site": "squareyards.com", "url": "https://sq/x",
+             "quote": "1 BHK 455 sq ft ₹33.88 Lakh all inclusive"}]
+    only = _sheet_row("1 BHK", 1_715_000, None, "1 BHK 343 sq.ft. ₹ 17.15 Lakh (Total Price = Agreement Price + SDR + GST)")
+    docs = [{"_id": "A", "name": "Namrata Vasudha", "page_slug": "namrata", "prices": _prices([bare, total], seen)},
+            {"_id": "B", "name": "Nothing Left", "page_slug": "left", "prices": _prices([only], seen)},
+            {"_id": "C", "name": "Tower of A", "page_slug": "c", "cluster_primary": "A", "prices": _prices([bare], seen)}]
+    got = prices.held_list(docs, NOW)
+    assert [(i["name"], i["size"], i["page_still_shows_a_price"]) for i in got] == [
+        ("Namrata Vasudha", "1 BHK", True), ("Nothing Left", "1 BHK", False)]
+    assert got[0]["our_sites"] == ["beyondwalls.com"] and got[0]["other_sites"] == ["squareyards.com"]
+    assert got[0]["other_low_inr"] == got[0]["other_high_inr"] == 3_388_000

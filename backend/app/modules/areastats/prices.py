@@ -509,16 +509,18 @@ def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
         row = _shown(r, q)
         other = _other_prices(r, row, prices.get("seen") or [])
         if other:
-            held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": min(other), "other_high": max(other),
-                         "sites": [s["site"] for s in r.get("sources") or []]})
+            low, high = min(x for x, _ in other), max(x for x, _ in other)
+            held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": low, "other_high": high,
+                         "sites": [s["site"] for s in r.get("sources") or []],
+                         "other_sites": sorted({site for _, site in other if site})})
         else:
             shown.append(row)
     return shown, held
 
 
-def _other_prices(r: dict, row: dict, seen: List[dict]) -> List[int]:
-    """Other sites' all-inclusive prices for this size that are more than DISPUTE from `row`; [] when the row stands (the
-    builder's own, two sites behind it, or nothing far from it)."""
+def _other_prices(r: dict, row: dict, seen: List[dict]) -> List[tuple]:
+    """[(price, site)]: other sites' all-inclusive prices for this size that are more than DISPUTE from `row`, with the site
+    each came from; [] when the row stands (the builder's own, two sites behind it, or nothing far from it)."""
     sites = {s.get("site") for s in r.get("sources") or []}
     if r.get("official") or len(sites) > 1:
         return []
@@ -536,7 +538,7 @@ def _other_prices(r: dict, row: dict, seen: List[dict]) -> List[int]:
         else:
             a, b = theirs, row["from_inr"]
         if max(a, b) > (1 + DISPUTE) * min(a, b):
-            far.append(theirs)
+            far.append((theirs, x.get("site")))
     return far
 
 
@@ -737,6 +739,25 @@ def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
     return {"pages_with_prices": priced, "sizes_by_source": dict(sorted(by_source.items(), key=lambda kv: -kv[1])),
             "agreement_price_said_all_in": {"pages": len(bare), "examples": bare[:AUDIT_EXAMPLES]},
             "held_back_sites_disagree": {"pages": len(held_pages), "sizes": held_rows, "examples": held_pages[:AUDIT_EXAMPLES]}}
+
+
+def held_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
+    """Every size held back because sites price it far apart (`split`), one entry a size, for the owner's list (2026-12-18,
+    "list of pages for which now price is removed"): the project, its page, the size, the price we had and its site, the other
+    sites' prices and sites, and whether the page still shows any price. Same pages as `audit`."""
+    path_of = path_of or (lambda d: d.get("page_slug"))
+    out = []
+    for d in docs:
+        p = d.get("prices")
+        if not d.get("page_slug") or (d.get("cluster_primary") and d["cluster_primary"] != d["_id"]) or not p:
+            continue
+        shown, held = split(p, now)
+        for h in held:
+            out.append({"name": d.get("name") or d["_id"], "regno": d["_id"], "page": path_of(d), "size": h["bhk"],
+                        "our_price_inr": h["from_inr"], "our_sites": h["sites"], "other_low_inr": h["other_low"],
+                        "other_high_inr": h["other_high"], "other_sites": h["other_sites"],
+                        "page_still_shows_a_price": bool(shown)})
+    return out
 
 
 def _sheet_lines(listing: Optional[dict]) -> List[str]:
