@@ -264,8 +264,9 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
         </aside>
       )}
       {!open && (
+        // gold, not navy (the contact redesign, owner approved 2026-12-18): navy on the hero's navy photo was hard to see
         <button type="button" onClick={toggle} aria-label="Chat with us" data-testid="chat-open"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#102340] font-bold text-white shadow-xl ring-2 ring-white/80 focus:outline-none focus-visible:ring-[#f0b440] sm:h-auto sm:min-h-[52px] sm:w-auto sm:gap-2 sm:px-5">
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f0b440] font-bold text-[#102340] shadow-xl ring-2 ring-[#102340]/20 focus:outline-none focus-visible:ring-[#102340] sm:h-auto sm:min-h-[52px] sm:w-auto sm:gap-2 sm:px-5">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z" />
           </svg>

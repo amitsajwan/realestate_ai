@@ -373,6 +373,7 @@ class ChatService:
             t = await chat_agent.turn(data, text, self.llm, grounding, finder=finder, whatsapp=bool(wa_number), history=s.get("messages") or [])
         else:
             t = await engine.turn(data, text, self.llm, grounding, finder=finder, whatsapp=bool(wa_number))
+        t.quick = engine.ways_out(data, t.quick, bool(wa_number))
         plans = await plans_link.plans_line(self.db, data, text, now)   # their floor plans, when this page has them (plans_link.py)
         if plans:
             t.reply = f"{t.reply} {plans}".strip()

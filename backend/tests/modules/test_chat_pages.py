@@ -63,7 +63,8 @@ async def test_on_a_project_page_tapping_price_sheet_asks_the_size_and_budget_th
     # what the page says of the project comes first, before any question or number ask (2026-12-05 review)
     assert first["reply"] == f"{IVARA_SAYS} {phrases.say('need_size_budget')}"
     assert r["reply"].startswith("Share your mobile number and the Avasetu team will WhatsApp you today's price sheet and floor plans.")
-    assert phrases.say("consent") in r["reply"] and r["quick_replies"] == ["Not now"]
+    # the number ask is never a dead end: a site visit (and WhatsApp, when its number is set) before 'Not now' (owner 2026-12-18)
+    assert phrases.say("consent") in r["reply"] and r["quick_replies"] == ["Site visit", "Not now"]
 
 
 async def test_on_a_project_page_tapping_site_visit_hands_off_to_fix_the_visit():
@@ -72,6 +73,29 @@ async def test_on_a_project_page_tapping_site_visit_hands_off_to_fix_the_visit()
     assert r["reply"].startswith(f"{IVARA_SAYS} Share your mobile number and the Avasetu team will call you to fix your site visit.")
     session = await s.sessions.find_one({"_id": "session-pages-abcdef12"})
     assert session["data"]["visit_wanted"] and session["data"]["locality"] == "Kharadi"
+
+
+async def test_when_the_chat_asks_for_the_number_on_a_project_page_whatsapp_and_a_site_visit_come_before_not_now(monkeypatch):
+    monkeypatch.setenv("NEXT_PUBLIC_WHATSAPP_NUMBER", "98765 43210")
+    s = await service(agent=True, projects=[IVARA])
+    r = (await talk(s, ["hi", "Price sheet & floor plans", "3 BHK"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[-1]
+    assert r["reply"].startswith("Share your mobile number")
+    assert r["quick_replies"] == ["Continue on WhatsApp", "Site visit", "Not now"]
+    assert r["whatsapp_url"].startswith("https://wa.me/919876543210?text=")
+
+
+async def test_after_asking_for_a_visit_the_number_ask_offers_whatsapp_and_not_now_but_no_second_visit(monkeypatch):
+    monkeypatch.setenv("NEXT_PUBLIC_WHATSAPP_NUMBER", "98765 43210")
+    s = await service(agent=True, projects=[IVARA])
+    r = (await talk(s, ["hi", "Site visit"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[-1]
+    assert r["quick_replies"] == ["Continue on WhatsApp", "Not now"]
+
+
+def test_a_number_ask_off_a_project_page_with_no_whatsapp_number_keeps_not_now_alone():
+    d = engine.new_data()
+    d["asked"] = "phone"
+    assert engine.ways_out(d, ["Not now"], whatsapp=False) == ["Not now"]
+    assert engine.ways_out(d, ["2 BHK", "3 BHK"], whatsapp=True) == ["2 BHK", "3 BHK"]   # no number asked: left as it is
 
 
 async def test_a_project_slug_that_is_not_a_page_gets_the_general_greeting():

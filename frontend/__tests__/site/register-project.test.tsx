@@ -179,14 +179,15 @@ describe('asking about a project without scrolling to the end', () => {
 
   it('makes WhatsApp the first action, with the form after it', () => {
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} whatsappUrl="https://wa.me/919800000000" />)
-    expect(screen.queryByTestId('hero-whatsapp')).toBeNull()
+    expect(screen.getByTestId('hero-whatsapp')).toHaveAttribute('href', expect.stringContaining('wa.me'))
+    expect(screen.queryByTestId('hero-form')).toBeNull()
     expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Price sheet + plans on WhatsApp' })).toBeInTheDocument()
-    // The phone bar has the same two explicit actions from the first screen.
+    // The phone bar has the same actions from the first screen: WhatsApp and Visit, with Call only once a number is set.
     const bar = screen.getByTestId('sticky-join')
     expect(bar).toHaveClass('translate-y-0')
     expect(within(bar).getAllByRole('link', { hidden: true })).toHaveLength(2)
     expect(within(bar).getByTestId('sticky-whatsapp-price-sheet')).toHaveAttribute('href', expect.stringContaining('wa.me'))
-    expect(within(bar).getByRole('link', { name: 'Site visit' })).toHaveAttribute('href', '#visit')
+    expect(within(bar).getByRole('link', { name: 'Visit' })).toHaveAttribute('href', '#visit')
   })
 
   it("keeps an agent's form first on their listing page", () => {
@@ -520,14 +521,14 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(within(compare).getByRole('link', { name: /Kharadi Heights/ })).toHaveTextContent(/^Kharadi Heights$/)
   })
 
-  it('keeps the sections in the v3 order: prices and plans before the photos (spec Part 3, 2026-12-18)', () => {
+  it('keeps the sections in the v3 order: prices, the form and plans before the photos (spec Part 3 and the contact redesign, 2026-12-18)', () => {
     // a plans section shows only when there are plans (2026-12-17: no empty "not found yet" section)
     const profile = { ...EDEN.profile!, photos: [PHOTO('/m/a.webp', 'builder'), PHOTO('/m/b.webp', 'builder')], plans: [PHOTO('/m/plan.webp', 'builder')] }
     render(<RegisterProjectPage p={{ ...EDEN, profile, sections: [{ heading: 'The project', text: 'x' }] }} siteUrl="https://avasetu.in" facts={null} />)
     const order = [document.getElementById('project-hero')!, screen.getByTestId('project-answer'),
-      screen.getByTestId('prices-section'), screen.getByTestId('plans'), screen.getByTestId('photos'), screen.getByRole('heading', { name: 'Location' }),
-      screen.getByTestId('highlights'), screen.getByTestId('about'), screen.getByTestId('record'), screen.getByTestId('compare'),
-      screen.getByRole('heading', { name: 'FAQ' }), document.getElementById('enquire')!]
+      screen.getByTestId('prices-section'), document.getElementById('enquire')!, screen.getByTestId('plans'), screen.getByTestId('photos'),
+      screen.getByRole('heading', { name: 'Location' }), screen.getByTestId('highlights'), screen.getByTestId('about'), screen.getByTestId('record'),
+      screen.getByTestId('compare'), screen.getByRole('heading', { name: 'FAQ' })]
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy())
     expect(screen.getByTestId('plans')).toHaveTextContent('Floor plans')
   })

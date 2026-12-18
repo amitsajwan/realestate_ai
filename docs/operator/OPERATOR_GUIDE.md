@@ -317,6 +317,7 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `NEXT_PUBLIC_CONTACT_EMAIL` (build) | empty | Contact on the legal pages, shown to anyone. Use `hello@avasetu.in`, never a personal address. The automatic deploy takes it from the GitHub repository variable of the same name (images.yml); `deploy.ps1 -ContactEmail` writes it for a deploy by hand. |
 | `NEXT_PUBLIC_CONTACT_WHATSAPP` (build) | empty | Contact WhatsApp on the legal pages. |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` (build) | empty | Digits of the public WhatsApp number. Shows the "Chat on WhatsApp" button when set; the backend chat also uses it (see `WHATSAPP_PUBLIC_NUMBER`). Keep empty while on Meta's test number. |
+| `NEXT_PUBLIC_PROJECT_CALL_NUMBER` (build) | empty | The Indian mobile the project pages' Call button rings (hero and phone bar). Empty = no Call button. Set it as a GitHub repository variable; the next image build bakes it in. |
 | `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_INSTAGRAM_URL` | empty | Profile links used by the backend. The frontend reads the same names, but Compose does not pass them to the frontend build today. |
 | `HUB_FACEBOOK_URL`, `HUB_INSTAGRAM_URL` | empty | Profile links on the `/go` link-in-bio page. |
 | `INTEREST_OWNER_SLUG` | `avasetu` | Slug of the platform's own page; its agent receives interest in samples and guides when `INTEREST_OWNER_AGENT_ID` is unset. |

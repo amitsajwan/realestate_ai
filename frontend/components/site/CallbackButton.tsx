@@ -4,7 +4,7 @@ import React, { useId, useState } from 'react'
 import { BRAND_NAME } from '@/lib/brand'
 import { normalizeIndianMobile } from '@/lib/site/phone'
 import { contactName, contactNameStart } from '@/lib/site/strings'
-import { submitInquiry } from '@/lib/site/tracking'
+import { submitInquiry, trackEvent } from '@/lib/site/tracking'
 
 const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
 
@@ -21,13 +21,17 @@ type Props = {
   /** "dark" on the project hero's dark band, "light" on a white card */
   tone?: 'dark' | 'light'
   label?: string
+  /** a project page's slug: opening the form reports a call_click tap with it (the owner's Call is a call back, 2026-12-18) */
+  projectId?: string
+  /** open on the number at once (the phone bar's Call back opens a panel holding this form) */
+  startOpen?: boolean
 }
 
 /** "Call me back": a number and a tick, nothing else (a portal's one-field call back, homebazaar.com 2026-11-15). The buyer ticks
  *  consent themselves (DPDP Act: never pre-ticked). It is a form lead like any other, with no name (backend InquiryIn.callback). */
-export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentName = BRAND_NAME, tone = 'light', label = 'Call me back' }: Props) {
+export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentName = BRAND_NAME, tone = 'light', label = 'Call me back', projectId, startOpen = false }: Props) {
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const [phone, setPhone] = useState('')
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -58,7 +62,7 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
   }
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} data-testid="callback-open"
+      <button type="button" onClick={() => { setOpen(true); if (projectId) trackEvent('call_click', agentSlug, projectId) }} data-testid="callback-open"
         className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 text-sm font-semibold ${dark
           ? 'text-white ring-1 ring-inset ring-white/30 hover:bg-white/10' : 'border border-[#0f2340] text-[#0f2340]'}`}>
         <span aria-hidden>📞</span>{label}

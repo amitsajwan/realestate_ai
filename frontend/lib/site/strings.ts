@@ -38,6 +38,12 @@ export const PROJECT_CTA = {
   visitChoice: 'Site visit',
   /** under the published prices: they are the sites', the offer of the day is the builder's */
   offer: 'Ask for the current offer',
+  /** the contact redesign's buttons (owner approved 2026-12-18): short enough to sit side by side on a phone */
+  sheetOnWhatsApp: 'Price sheet on WhatsApp',
+  askThis: 'Ask about this project',
+  similarHomes: 'Similar homes',
+  call: 'Call',
+  visitShort: 'Visit',
 }
 
 /** Who the buyer is told will contact them. Enquiries to the house account are followed up by the team, and messages to leads are
