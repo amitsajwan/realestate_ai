@@ -5,13 +5,23 @@
  *   reply       a message tone: a buyer wrote and waits
  *   escalation  an alarm: a reminder, an overdue lead, a lead moved, a broken promise, a booked call due or missed, the system needing a fix
  * The tab's title shows the unread count, "(3) Studio". Quiet hours (9 pm to 9 am IST) play nothing. An agent can mute hot leads
- * or replies on this device; escalations cannot be muted.
+ * or replies on this device; escalations cannot be muted one by one.
+ * The owner's review of 18 Dec 2026: a sound rang with no way to stop it and no word of why. So every sound now says what rang
+ * (`rangFor` picks the alert, `rememberRang` keeps it for the sound control), and one switch turns every sound off on this device,
+ * escalations too, for an hour or until turned back on (`setSoundsOff`). The badges and phone alerts still carry the alerts.
  * The rules are pure and tested without a browser; `play` and the hook touch browser APIs.
  */
 export type Sound = 'hot' | 'reply' | 'escalation'
 
 export const POLL_MS = 30_000
 const MUTE_KEY = 'studio_muted_sounds'
+const OFF_KEY = 'studio_sounds_off_until'
+const LAST_KEY = 'studio_last_sound'
+/** Fired on the window when the sound settings or the last sound change, so every control shows the same state. */
+export const SOUND_EVENT = 'studio-sound'
+
+/** "Off until I turn it on" is kept as this far-off time, so one number says both ways of turning off. */
+export const OFF_FOREVER = 8.64e15
 
 const HOT = new Set(['hot_lead', 'new_lead', 'new_chat_lead', 'new_whatsapp_lead', 'new_dm_lead', 'buyer_passed', 'callback_unassigned', 'lead_asked',
   'whatsapp_visit', 'whatsapp_callback', 'chat_visit', 'chat_callback', 'visit_today'])
@@ -28,9 +38,10 @@ export function soundFor(kind: string): Sound | null {
 
 const RANK: Record<Sound, number> = { escalation: 3, hot: 2, reply: 1 }
 
-/** The one sound for a batch of new alerts: the loudest kind among them that is not muted and not in quiet hours. */
-export function pickSound(kinds: string[], muted: Sound[], at: Date = new Date()): Sound | null {
-  if (quietHours(at)) return null
+/** The one sound for a batch of new alerts: the loudest kind among them that is not muted and not in quiet hours. With every sound
+ *  turned off on this device (`offUntil` still ahead), nothing plays, escalations included. */
+export function pickSound(kinds: string[], muted: Sound[], at: Date = new Date(), offUntil = 0): Sound | null {
+  if (quietHours(at) || offUntil > at.getTime()) return null
   let best: Sound | null = null
   for (const k of kinds) {
     const s = soundFor(k)
@@ -67,7 +78,72 @@ export function setMuted(sound: 'hot' | 'reply', muted: boolean): Sound[] {
   else next.delete(sound)
   const out = Array.from(next)
   try { window.localStorage.setItem(MUTE_KEY, JSON.stringify(out)) } catch { /* ignore */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SOUND_EVENT))
   return out
+}
+
+/** The alert a sound rang for: the first new one whose kind makes the sound that played. */
+export function rangFor<T extends { kind: string }>(items: T[], sound: Sound): T | null {
+  return items.find((x) => soundFor(x.kind) === sound) ?? null
+}
+
+/** Words for each sound, so the person knows what the tone means. */
+export const SOUND_MEANS: Record<Sound, string> = {
+  hot: 'a new or hot lead',
+  reply: 'a buyer wrote and is waiting',
+  escalation: 'a reminder or an overdue lead',
+}
+
+/** Until when every sound is off on this device (ms since 1970; 0 when sounds are on). */
+export function soundsOffUntil(): number {
+  try {
+    const v = Number(window.localStorage.getItem(OFF_KEY) || 0)
+    return Number.isFinite(v) && v > 0 ? v : 0
+  } catch {
+    return 0
+  }
+}
+
+/** Every sound off until `until` (OFF_FOREVER for "until I turn it on"), or back on with 0. */
+export function setSoundsOff(until: number): number {
+  try {
+    if (until > 0) window.localStorage.setItem(OFF_KEY, String(until))
+    else window.localStorage.removeItem(OFF_KEY)
+  } catch { /* ignore */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SOUND_EVENT))
+  return until > 0 ? until : 0
+}
+
+/** "Sounds off for 42 min", "Sounds off", or null when they are on. */
+export function offText(until: number, now: Date = new Date()): string | null {
+  if (until <= now.getTime()) return null
+  if (until >= OFF_FOREVER) return 'Sounds off'
+  const min = Math.ceil((until - now.getTime()) / 60_000)
+  return min >= 60 ? `Sounds off for ${Math.floor(min / 60)} h ${min % 60} min` : `Sounds off for ${min} min`
+}
+
+/** What rang last on this device, so the sound control can say why. */
+export interface LastSound { at: string; sound: Sound; summary: string; href: string | null }
+
+export function rememberRang(last: LastSound): void {
+  try { window.localStorage.setItem(LAST_KEY, JSON.stringify(last)) } catch { /* ignore */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SOUND_EVENT))
+}
+
+export function lastRang(): LastSound | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(LAST_KEY) || 'null')
+    return v && typeof v.summary === 'string' && typeof v.at === 'string' ? v as LastSound : null
+  } catch {
+    return null
+  }
+}
+
+/** Where the alert leads: its lead, else its conversation in the Inbox. */
+export function alertHref(ref: { lead_id?: string; conversation_id?: string } | null | undefined): string | null {
+  if (ref?.lead_id) return `/studio/leads/${encodeURIComponent(ref.lead_id)}`
+  if (ref?.conversation_id) return '/studio/inbox'
+  return null
 }
 
 // ---- the browser side ------------------------------------------------------------------------------------------------------------

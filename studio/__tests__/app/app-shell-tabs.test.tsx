@@ -21,7 +21,8 @@ jest.mock('@/lib/app/newsroom', () => ({ newsroomApi: { getStatus: (...a: unknow
 jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [] }, isExpired: () => false }))
 const mockQueue = jest.fn()
 jest.mock('@/lib/app/leadDesk', () => ({ ...jest.requireActual('@/lib/app/leadDesk'), deskApi: { queue: () => mockQueue() } }))
-jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: async () => ({ items: [], unread: 0 }) }))
+const mockNotes = jest.fn()
+jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: () => mockNotes() }))
 
 const planned = (slug: string, channel = 'instagram') => ({ id: `${slug}-${channel}`, slug, channel, status: 'planned' })
 const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
@@ -39,6 +40,7 @@ beforeEach(() => {
   mockUpcoming.mockReset().mockResolvedValue([])
   mockLeads.mockReset().mockResolvedValue([])
   mockQueue.mockReset().mockResolvedValue({ items: [], follow_ups: [] })
+  mockNotes.mockReset().mockResolvedValue({ items: [], unread: 0 })
   mockStatus.mockReset().mockResolvedValue({ enabled: true, counts: { pending_review: 0 }, last_run_at: null, last_error: null })
 })
 
@@ -240,3 +242,34 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
     expect(screen.getByText('listings')).toBeInTheDocument()
   })
 })
+
+describe('AppShell sounds (18 Dec 2026: say what rang, and a switch to stop it)', () => {
+  const note = (id: string, kind: string, summary: string) => ({ id, kind, summary, ref: { lead_id: 'L1' }, created_at: '', read: false })
+
+  it('a new alert after the first read shows what rang, with the way to turn sounds off', async () => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2026-12-18T06:30:00Z'))  // noon in India, outside quiet hours
+    window.localStorage.clear()
+    mockNotes.mockResolvedValueOnce({ items: [note('n1', 'lead_overdue', 'Old alert')], unread: 1 })
+      .mockResolvedValue({ items: [note('n1', 'lead_overdue', 'Old alert'), note('n2', 'lead_overdue', 'Asha has waited 2 days for a call')], unread: 2 })
+    render(<AppShell><p>x</p></AppShell>)
+    await act(async () => { await Promise.resolve() })
+    expect(screen.queryByTestId('sound-toast')).toBeNull()   // opening Studio never rings
+    await act(async () => { jest.advanceTimersByTime(30_000) })
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByTestId('sound-toast')).toHaveTextContent('Asha has waited 2 days for a call')
+    expect(screen.getByRole('link', { name: 'Asha has waited 2 days for a call' })).toHaveAttribute('href', '/studio/leads/L1')
+    jest.useRealTimers()
+  })
+
+  it('the sidebar and the More sheet both have the sound switch', async () => {
+    mockPath = '/studio'
+    render(<AppShell><p>x</p></AppShell>)
+    expect(side().getByRole('button', { name: /Sounds on/ })).toBeInTheDocument()
+    fireEvent.click(nav().getByRole('button', { name: 'More' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'More' }))
+    expect(sheet.getByRole('button', { name: /Sounds on/ })).toBeInTheDocument()
+    await waitFor(() => expect(mockStatus).toHaveBeenCalled())
+  })
+})
+
