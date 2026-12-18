@@ -226,6 +226,8 @@ export interface LoginResult {
   is_new_user: boolean
   has_site: boolean
   site_url?: string | null
+  /** admin, pre-sales or sales: Studio opens with no website step */
+  staff?: boolean
 }
 
 export interface SiteCreateInput {

@@ -67,6 +67,17 @@ describe('JoinFlow', () => {
     expect(await screen.findByLabelText(/your name/i)).toBeInTheDocument()
     expect(window.localStorage.getItem('app_token')).toBe('tok')
   })
+
+  it('takes a team member straight into Studio, with no website step', async () => {
+    requestOtp.mockResolvedValue({ sent: true, dev_code: '654321' })
+    verifyOtp.mockResolvedValue({ access_token: 'tok', is_new_user: false, has_site: false, site_url: null, staff: true })
+    render(<JoinFlow />)
+    fireEvent.change(screen.getByLabelText(/mobile number/i), { target: { value: '9876543210' } })
+    fireEvent.click(screen.getByRole('button', { name: /send otp/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /fill it/i }))
+    await waitFor(() => expect(window.localStorage.getItem('app_token')).toBe('tok'))
+    expect(screen.queryByLabelText(/your name/i)).toBeNull()
+  })
 })
 
 describe('ReviewForm', () => {

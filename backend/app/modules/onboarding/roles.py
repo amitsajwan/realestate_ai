@@ -15,7 +15,7 @@ so they see the owner's leads and act on them, while their own login and role de
 """
 import logging
 from datetime import datetime
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
 from bson import ObjectId
 
@@ -160,8 +160,9 @@ async def stored_role(db, user_id: str) -> str:
     return _row(doc, tuple(_hooks["owner_ids"]()))["role"] if doc else AGENT
 
 
-async def team(db) -> List[dict]:
-    """The owner and everyone who was given a role other than agent; agents are the many, listed on Agents."""
+async def team(db, invite_mode: bool = False) -> List[dict]:
+    """The owner and everyone who was given a role other than agent; agents are the many, listed on Agents. `can_sign_in`: the
+    account is on and, when sign-in needs an invite (`invite_mode`), its number has one that was not revoked."""
     owners = tuple(_hooks["owner_ids"]())
     ids = []
     for o in owners:
@@ -171,8 +172,70 @@ async def team(db) -> List[dict]:
             ids.append(o)
     flt = {"$or": [{"studio_role": {"$in": [ADMIN, PRESALES, SALES]}}, {"is_superuser": True}, {"_id": {"$in": ids}}]}
     rows = [_row(d, owners) for d in await db.get_collection("users").find(flt).to_list(500)]
+    invited = set()
+    if invite_mode:
+        phones = [r["phone"] for r in rows if r["phone"]]
+        invited = {i["_id"] for i in await db.get_collection("invites").find(
+            {"_id": {"$in": phones}, "revoked": {"$ne": True}}).to_list(len(phones) or 1)}
+    for r in rows:
+        r["can_sign_in"] = r["active"] and (r["owner"] or not invite_mode or r["phone"] in invited)
     order = {ADMIN: 0, PRESALES: 1, SALES: 2, AGENT: 3}
     return sorted(rows, key=lambda r: (order[r["role"]], r["name"].lower(), r["phone"]))
+
+
+async def add_member(db, phone: str, name: str, role: str, by: str, now: datetime,
+                     create_user: Callable[[str], Awaitable[Any]]) -> dict:
+    """Add someone to the team by mobile number: their Studio account (made now when they have none, by `create_user`, so they
+    need not sign up as an agent first), their name when the account has none, the role, and switched on. Signing in is the
+    router's part (an invite in invite mode), since how a login code reaches a phone sits there."""
+    if role not in ROLES:
+        raise RoleError(f"Role must be one of {', '.join(ROLES)}")
+    try:
+        number = normalize_indian_mobile(phone)
+    except ValueError as e:
+        raise RoleError(str(e))
+    users = db.get_collection("users")
+    owners = tuple(_hooks["owner_ids"]())
+    doc = await users.find_one({"phone": number})
+    if doc and (bool(doc.get("is_superuser")) or str(doc["_id"]) in owners):
+        raise RoleError("The owner's account is always admin", 409)
+    created = doc is None
+    if created:
+        await create_user(number)
+        doc = await users.find_one({"phone": number})
+        if not doc:
+            raise RoleError("Could not make a Studio account on that number. Try again.", 500)
+    upd: Dict[str, Any] = {"studio_role": role, "studio_role_by": by, "studio_role_at": now, "is_active": True,
+                           "active_by": by, "active_at": now}
+    clean = " ".join((name or "").split())[:60]
+    if clean and not (doc.get("first_name") or doc.get("last_name")):
+        first, _, last = clean.partition(" ")
+        upd.update(first_name=first, last_name=last or None)
+    await users.update_one({"_id": doc["_id"]}, {"$set": upd})
+    log.info("team member %s added as %s by %s (new account: %s)", doc["_id"], role, by, created)
+    return {**_row({**doc, **upd}, owners), "created": created}
+
+
+async def set_active(db, user_id: str, active: bool, by: str, now: datetime) -> dict:
+    """Switch a team member's Studio account on or off. Off: every Studio screen refuses them (the login checks `is_active`) and
+    they can't sign in again; their leads and what they did stay. The owner's account, and your own, can't be switched off."""
+    users = db.get_collection("users")
+    try:
+        key: Any = ObjectId(user_id)
+    except Exception:
+        key = user_id
+    doc = await users.find_one({"_id": key})
+    owners = tuple(_hooks["owner_ids"]())
+    if not doc or _row(doc, owners)["role"] == AGENT:
+        raise RoleError("That person is not on the team", 404)
+    if bool(doc.get("is_superuser")) or str(doc["_id"]) in owners:
+        raise RoleError("The owner's account is always on", 409)
+    if str(doc["_id"]) == str(by) and not active:
+        raise RoleError("You can't switch off your own account", 409)
+    upd = {"is_active": bool(active), "active_by": by, "active_at": now}
+    await users.update_one({"_id": doc["_id"]}, {"$set": upd})
+    log.info("studio account %s switched %s by %s", doc["_id"], "on" if active else "off", by)
+    return _row({**doc, **upd}, owners)
 
 
 async def with_permission(db, permission: str) -> List[str]:

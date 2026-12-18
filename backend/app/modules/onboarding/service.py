@@ -6,12 +6,15 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, Protocol
 
 from . import branding as bd
+from . import roles
 from . import verification
-from .otp import OTPService
+from .otp import OTPError, OTPService
 from .schemas import SiteCreate
 from .slug import unique_slug
 
 logger = logging.getLogger(__name__)
+
+SWITCHED_OFF = "This Studio account is switched off. Ask the owner to switch it on in Studio > Team."
 
 # Legacy User.email is mandatory and validated (reserved TLDs like .local/.invalid are rejected).
 # Never used for delivery: phone is the real identity.
@@ -85,10 +88,18 @@ class OnboardingService:
     def site_url(self, slug: str) -> str:
         return f"{self.site_base_url}/agent/{slug}"
 
+    async def _refuse_switched_off(self, phone: str) -> None:
+        """A team member the owner switched off (Studio > Team) gets told so, not sent a code they could not use."""
+        user = await self.users.get_by_phone(phone)
+        if user is not None and getattr(user, "is_active", True) is False:
+            raise OTPError(SWITCHED_OFF, 403)
+
     async def request_code(self, phone: str) -> str:
+        await self._refuse_switched_off(phone)
         return await self.otp.request(phone)
 
     async def verify_and_login(self, phone: str, code: str) -> dict:
+        await self._refuse_switched_off(phone)
         await self.otp.verify(phone, code)
         user = await self.users.get_by_phone(phone)
         is_new = user is None
@@ -100,6 +111,8 @@ class OnboardingService:
             "is_new_user": is_new,
             "has_site": profile is not None,
             "site_url": self.site_url(profile["slug"]) if profile else None,
+            # admin, presales and sales go straight into Studio: they have no website of their own to make
+            "staff": roles.role_of(user) != roles.AGENT,
         }
 
     async def create_site(self, user, data: SiteCreate) -> dict:

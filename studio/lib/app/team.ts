@@ -51,6 +51,16 @@ export interface Member {
   role: Role
   active: boolean
   role_set_at: string | null
+  /** on, and (where sign-in needs an invite) their number has one */
+  can_sign_in?: boolean
+}
+
+/** What adding or switching on a team member returns: their row, and their personal sign-in code once, when one was made. */
+export interface MemberAccess extends Member {
+  created?: boolean
+  code: string | null
+  whatsapp_message: string | null
+  whatsapp_url: string | null
 }
 
 export function isRole(v: unknown): v is Role {
@@ -102,4 +112,7 @@ export const teamApi = {
   me: () => call<Me>('/me'),
   list: async (): Promise<Member[]> => (await call<{ items: Member[] }>('')).items ?? [],
   setRole: (phone: string, role: Role) => call<Member>('/role', { method: 'PUT', json: { phone, role } }),
+  addMember: (phone: string, name: string, role: Role) => call<MemberAccess>('/member', { method: 'POST', json: { phone, name, role } }),
+  setActive: (userId: string, active: boolean) =>
+    call<MemberAccess>(`/member/${encodeURIComponent(userId)}/active`, { method: 'PUT', json: { active } }),
 }

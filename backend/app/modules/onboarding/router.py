@@ -4,14 +4,19 @@ Studio roles, mounted at /team (roles.py):
   GET /team/me      the signed-in user's role and what it may open
   GET /team         (admin) the owner and everyone with a role other than agent
   PUT /team/role    (admin) {phone, role}: give the Studio account on that number a role (admin | presales | sales | agent)
+  POST /team/member (admin) {phone, name, role}: add someone to the team, with an account and sign-in made for them when they
+                    have none (docs/plan/studio-roles.md). Returns their personal code once, in invite mode, to send them
+  PUT /team/member/{user_id}/active (admin) {active}: switch a team member's Studio account on or off
 """
 from datetime import datetime, timezone
+import urllib.parse
 from typing import Awaitable, Callable, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from fastapi_users.authentication import JWTStrategy
 
+from app.core import brand
 from app.core.auth_backend import current_active_user
 from app.core.config import settings
 from app.core.database import get_database
@@ -113,7 +118,7 @@ async def team_me(user: User = Depends(current_active_user)) -> dict:
 
 @team_router.get("")
 async def team_list(user: User = Depends(admin_only)) -> dict:
-    return {"items": await roles.team(get_database()), "roles": list(roles.ROLES)}
+    return {"items": await roles.team(get_database(), invite_mode=_invite_mode()), "roles": list(roles.ROLES)}
 
 
 @team_router.put("/role")
@@ -122,3 +127,63 @@ async def team_set_role(body: RoleIn, user: User = Depends(admin_only)) -> dict:
         return await roles.set_role(get_database(), body.phone, body.role, str(user.id), datetime.now(timezone.utc))
     except roles.RoleError as e:
         raise HTTPException(e.status_code, str(e))
+
+
+class MemberIn(BaseModel):
+    phone: str = Field(..., min_length=10, max_length=20)
+    name: str = Field("", max_length=60)
+    role: str = Field(..., min_length=1, max_length=16)
+
+
+class ActiveIn(BaseModel):
+    active: bool
+
+
+def _invite_mode() -> bool:
+    return settings.join_mode == "invite"
+
+
+async def _sign_in_access(db, row: dict) -> dict:
+    """In invite mode a number signs in only with an invite: make sure an on member has one (a personal code, returned once with
+    a WhatsApp message to send them), and take it back when they are switched off. Each sign-in still sends a one-time code on
+    WhatsApp too, so the personal code is the fallback."""
+    out = {"code": None, "whatsapp_message": None, "whatsapp_url": None}
+    if not _invite_mode() or not row["phone"]:
+        return out
+    invites = InviteService(db, settings.jwt_secret_key)
+    if not row["active"]:
+        await invites.revoke(row["phone"])
+        return out
+    inv = await db.get_collection("invites").find_one({"_id": row["phone"]})
+    if inv and not inv.get("revoked"):
+        return out
+    code = await invites.issue(row["phone"], f"team {row['role']}")
+    first = (row["name"].split() or ["there"])[0]
+    site = settings.public_site_url.rstrip("/")
+    msg = (f"Hi {first}, you are on the {brand.NAME} team. Open {site}/join, enter {row['phone'][3:]} and your code {code} "
+           f"(or the code we send on WhatsApp). Please don't share it.")
+    return {"code": code, "whatsapp_message": msg,
+            "whatsapp_url": f"https://wa.me/{row['phone'].lstrip('+')}?text={urllib.parse.quote(msg)}"}
+
+
+@team_router.post("/member")
+async def team_add_member(body: MemberIn, user: User = Depends(admin_only)) -> dict:
+    db = get_database()
+    try:
+        row = await roles.add_member(db, body.phone, body.name, body.role, str(user.id), datetime.now(timezone.utc),
+                                     BeanieUserStore().create)
+    except roles.RoleError as e:
+        raise HTTPException(e.status_code, str(e))
+    access = await _sign_in_access(db, row)
+    return {**row, "can_sign_in": True, **access}
+
+
+@team_router.put("/member/{user_id}/active")
+async def team_set_active(user_id: str, body: ActiveIn, user: User = Depends(admin_only)) -> dict:
+    db = get_database()
+    try:
+        row = await roles.set_active(db, user_id, body.active, str(user.id), datetime.now(timezone.utc))
+    except roles.RoleError as e:
+        raise HTTPException(e.status_code, str(e))
+    access = await _sign_in_access(db, row)
+    return {**row, "can_sign_in": row["active"], **access}

@@ -6,10 +6,13 @@ import { agentBusinessPath, isStaff, managesLeads } from '@/lib/app/team'
 let mockAdmin = true
 const mockList = jest.fn()
 const mockSet = jest.fn()
+const mockAdd = jest.fn()
+const mockActive = jest.fn()
 jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => mockAdmin }))
 jest.mock('@/lib/app/team', () => {
   const real = jest.requireActual('@/lib/app/team')
-  return { ...real, teamApi: { list: () => mockList(), setRole: (...a: unknown[]) => mockSet(...a) } }
+  return { ...real, teamApi: { list: () => mockList(), setRole: (...a: unknown[]) => mockSet(...a),
+    addMember: (...a: unknown[]) => mockAdd(...a), setActive: (...a: unknown[]) => mockActive(...a) } }
 })
 
 const OWNER = { user_id: 'o', phone: '+919800000000', name: 'Owner', owner: true, role: 'admin', active: true, role_set_at: null }
@@ -19,6 +22,9 @@ beforeEach(() => {
   mockAdmin = true
   mockList.mockReset().mockResolvedValue([OWNER, RIYA])
   mockSet.mockReset().mockImplementation(async (phone: string, role: string) => ({ ...RIYA, phone, role }))
+  mockAdd.mockReset().mockImplementation(async (phone: string, name: string, role: string) => (
+    { ...RIYA, phone, role, code: null, whatsapp_message: null, whatsapp_url: null }))
+  mockActive.mockReset()
 })
 
 describe('Team screen', () => {
@@ -30,24 +36,58 @@ describe('Team screen', () => {
     expect(screen.getAllByRole('combobox')).toHaveLength(2)
   })
 
-  it('gives a role to a mobile number and reads the team again', async () => {
+  it('adds a team member by mobile number, name and role, and reads the team again', async () => {
     render(<TeamScreen />)
     await screen.findByText('Riya')
     fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '98765 43210' } })
+    fireEvent.change(screen.getByLabelText('Their name'), { target: { value: ' Riya ' } })
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'sales' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Give role' })) })
-    expect(mockSet).toHaveBeenCalledWith('98765 43210', 'sales')
-    expect(await screen.findByRole('status')).toHaveTextContent('Riya is now Sales.')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to the team' })) })
+    expect(mockAdd).toHaveBeenCalledWith('98765 43210', 'Riya', 'sales')
+    expect(await screen.findByRole('status')).toHaveTextContent('Riya is on the team as Sales.')
+    expect(screen.queryByTestId('team-code')).toBeNull()
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
   })
 
-  it('says why a role could not be given', async () => {
-    mockSet.mockRejectedValue(new Error('No Studio account on +919123456789 yet.'))
+  it('shows a new member their personal sign-in code once, with a WhatsApp link to send it', async () => {
+    mockAdd.mockResolvedValue({ ...RIYA, code: '123456', whatsapp_message: 'Hi Riya, open /join and your code 123456.',
+      whatsapp_url: 'https://wa.me/919876543210?text=hi' })
     render(<TeamScreen />)
     await screen.findByText('Riya')
-    fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '9123456789' } })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Give role' })) })
-    expect(await screen.findByRole('alert')).toHaveTextContent('No Studio account')
+    fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '9876543210' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to the team' })) })
+    expect(await screen.findByTestId('team-code')).toHaveTextContent('123456')
+    expect(screen.getByRole('link', { name: 'Send it to them on WhatsApp' })).toHaveAttribute('href', 'https://wa.me/919876543210?text=hi')
+  })
+
+  it('says why someone could not be added', async () => {
+    mockAdd.mockRejectedValue(new Error("The owner's account is always admin"))
+    render(<TeamScreen />)
+    await screen.findByText('Riya')
+    fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '9800000000' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to the team' })) })
+    expect(await screen.findByRole('alert')).toHaveTextContent("always admin")
+  })
+
+  it('switches a member off and on; the owner has no switch', async () => {
+    const off = { ...RIYA, active: false, can_sign_in: false }
+    mockList.mockResolvedValue([OWNER, off])
+    mockActive.mockResolvedValue({ ...RIYA, code: '654321', whatsapp_message: 'Hi Riya', whatsapp_url: 'https://wa.me/919876543210?text=x' })
+    render(<TeamScreen />)
+    await screen.findByText('Riya')
+    expect(screen.getByText(/switched off: they can't sign in/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Switch off Owner/ })).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Switch on Riya' })) })
+    expect(mockActive).toHaveBeenCalledWith('r', true)
+    expect(await screen.findByTestId('team-code')).toHaveTextContent('654321')
+  })
+
+  it('says when an on member has no sign-in yet', async () => {
+    mockList.mockResolvedValue([OWNER, { ...RIYA, can_sign_in: false }])
+    render(<TeamScreen />)
+    expect(await screen.findByText(/Can't sign in yet/)).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Switch off Riya' })) })
+    expect(mockActive).toHaveBeenCalledWith('r', false)
   })
 
   it('is shut to anyone but an admin', () => {
