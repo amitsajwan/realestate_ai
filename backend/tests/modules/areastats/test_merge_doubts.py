@@ -112,3 +112,30 @@ async def test_a_held_merge_comes_first_in_the_owners_to_do_with_its_reason():
     assert (first["state"], first["why"], first["homes"]) == ("held", "pins 3.3 km apart", 180)
     assert [m["regno"] for m in first["members"]] == ["P1", "P2"] and view["held"] == 1
     assert sum(1 for r in view["items"] if {m["regno"] for m in r["members"]} & {"P1", "P2"}) == 1   # one row, not two
+
+
+async def test_a_merge_moves_the_pages_date_once_so_the_area_list_is_remade():
+    db, store = await run(tower("P1", "Sunrise Phase 1"), tower("P2", "Sunrise Phase 2"))
+    assert (await store.project("P1"))["shown_changed_at"] == NOW and (await store.project("P2"))["shown_changed_at"] == NOW
+    later = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+    await clusters.assign_clusters(store, await store.all_projects(), later)   # nothing new: the date stays
+    assert (await store.project("P1"))["shown_changed_at"] == NOW
+
+
+async def test_a_group_joined_before_the_rule_existed_is_dated_by_the_next_run():
+    db, store = await run(tower("P1", "Sunrise Phase 1", shown_changed_at=datetime(2026, 12, 1, tzinfo=timezone.utc)),
+                          tower("P2", "Sunrise Phase 2"))
+    for regno in ("P1", "P2"):   # as a run before this rule left them: joined, logged, with no new date
+        await store.projects.update_one({"_id": regno}, {"$set": {"shown_changed_at": datetime(2026, 12, 1, tzinfo=timezone.utc)}})
+    later = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+    await clusters.assign_clusters(store, await store.all_projects(), later)
+    assert (await store.project("P1"))["shown_changed_at"] == later
+
+
+async def test_a_group_unchanged_for_more_than_a_day_keeps_its_date():
+    old = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    db, store = await run(tower("P1", "Sunrise Phase 1"), tower("P2", "Sunrise Phase 2"))
+    for regno in ("P1", "P2"):
+        await store.projects.update_one({"_id": regno}, {"$set": {"shown_changed_at": old}})
+    await clusters.assign_clusters(store, await store.all_projects(), datetime(2026, 12, 13, tzinfo=timezone.utc))
+    assert (await store.project("P1"))["shown_changed_at"] == old
