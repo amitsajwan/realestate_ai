@@ -3,8 +3,9 @@ while our site has 132 active Kharadi project pages).
 
 Two sources, in this order:
   agent_projects   projects an agent brought with their own price sheet: a size that fits the BHK and budget shows its price
-  the register     our MahaRERA project pages in the buyer's area (active, homes still open, not finished long ago): those that fit
-                   their size and budget on a published price first, then the owner's banner picks, then the hottest (areastats.hot).
+  the register     our MahaRERA project pages in the buyer's area (active, homes still open, not finished long ago, never lapsed,
+                   in abeyance or deregistered): those that fit their size and budget on a published price first, then those on
+                   MahaRERA's time (date not passed, not moved 2 years later), then the owner's banner picks, then the hottest.
                    Same rule as the home plan: a published price for that size above the budget, or a sheet with only other sizes,
                    leaves the project out. A project with no published price stays, with no price and no claim that it fits.
 
@@ -91,8 +92,8 @@ async def _agent_project_cards(db, area: Where, req: dict) -> List[dict]:
         if not fit or not p.get("rera_no"):
             continue
         page = await pages.page_for(db, p["rera_no"])
-        if not page:
-            continue
+        if not page or pages.status_flag(await pages.Store(db).project(p["rera_no"].strip().upper()) or {}):
+            continue   # lapsed, in abeyance or deregistered on MahaRERA: never suggested, whoever brought it
         best = min(fit, key=lambda c: c.get("price_inr") or 10 ** 12)
         price = best.get("price_inr")
         when = _month(f"{p['possession_target']}-01") if (p.get("possession_target") or "")[:7].count("-") == 1 else None
@@ -102,6 +103,16 @@ async def _agent_project_cards(db, area: Where, req: dict) -> List[dict]:
                     "price_text": money(price) if isinstance(price, int) else None, "price_inr": price if isinstance(price, int) else None,
                     "sample": False, "url": page["path"], "image_url": None, "priced": isinstance(price, int)})
     return out
+
+
+LATE_MONTHS = 24   # a builder who moved the filed completion date two years or more later is shown after those on time
+
+
+def _sound(d: dict, now: datetime) -> bool:
+    """Shown ahead of the rest: on MahaRERA's time so far, its filed date not yet passed and not moved two years or more later
+    (18 Dec 2026 review: the chat ranked only by fit, banner and heat, so a long-late project could lead)."""
+    later = pages.months_later(d)
+    return not pages.completion_passed(d, now.date()) and not (later is not None and later >= LATE_MONTHS)
 
 
 def _has_homes(d: dict) -> bool:
@@ -139,7 +150,7 @@ async def _register_cards(db, area: Where, req: dict, skip: set, now: datetime) 
     every = await pages.Store(db).shared_projects()   # through areastats: chat may not import newsroom (.importlinter)
     served = {d["_id"] for d in every if pages.can_host(d)}
     docs = [d for d in every if d.get(area.field) == area.key and pages.can_host(d) and d.get("cluster_primary") not in served
-            and not pages.is_old(d) and _has_homes(d) and _open(d) and (d.get("regno") or d["_id"]) not in skip
+            and not pages.is_old(d) and not pages.status_flag(d) and _has_homes(d) and _open(d) and (d.get("regno") or d["_id"]) not in skip
             and not any(MHADA.search(n or "") for n in (d.get("name"), pages.names(d)[0]))]
     floors = prices.overall_floors(docs, now)
     # the owner's picks lead only for a buyer who has said nothing: a banner note is no fit for a size or budget
@@ -151,7 +162,7 @@ async def _register_cards(db, area: Where, req: dict, skip: set, now: datetime) 
         if ok:
             found.append((d, price))
     wanted = bool(req.get("bhk") or req.get("budget_max_inr"))
-    found.sort(key=lambda x: (bool(wanted and x[1]), x[0].get("page_slug") in live, x[0].get("hot_score") or 0,
+    found.sort(key=lambda x: (bool(wanted and x[1]), _sound(x[0], now), x[0].get("page_slug") in live, x[0].get("hot_score") or 0,
                               pages._count(x[0].get("units_total")) or 0), reverse=True)
     out = []
     for d, price in found[:MAX_CARDS]:
