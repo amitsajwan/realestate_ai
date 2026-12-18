@@ -1572,6 +1572,13 @@ async def price_audit(store: Store, now: Optional[datetime] = None) -> dict:
     return {"at": now.isoformat(), **prices.audit(await store.all_projects(), now, paths.project_path)}
 
 
+async def held_prices(store: Store, now: Optional[datetime] = None) -> dict:
+    """Every size our project pages hold back because sites price it far apart (prices.held_list), over the whole register."""
+    now = now or datetime.now(timezone.utc)
+    items = prices.held_list(await store.all_projects(), now, paths.project_path)
+    return {"at": now.isoformat(), "sizes": len(items), "pages": len({i["page"] for i in items}), "items": items}
+
+
 async def enrich_now(db, regno: str, by: str = "campaign") -> bool:
     """Ask for a project's enrichment at once (the loop takes it within POLL_SECONDS). False when the register lacks it."""
     store = Store(db)
