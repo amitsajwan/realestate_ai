@@ -10,8 +10,11 @@ Sources (read only, except the WhatsApp reply)
 
 A thread id is "<kind>-<base64url of the stored _id>" (kind: wa, dm, web; cm: "<channel>|<commenter id>"), so ids never carry a raw phone number.
 "Needs you" = the last message is theirs: nobody (bot or person) has answered it.
-A person's reply goes out only on WhatsApp, only inside the 24-hour window, through WhatsAppService._send (same caps, dry run and
-records); the bot then stays quiet in that chat for HUMAN_HOLD, so it does not talk over the person. Outside the window a person can
+A person's reply goes out on WhatsApp only inside the 24-hour window, through WhatsAppService._send (same caps, dry run and
+records); the bot then stays quiet in that chat for HUMAN_HOLD, so it does not talk over the person. On a website chat it is kept on
+the chat (chat/team.py) and the visitor's page shows it, now or when they next open the site in that browser (owner, 2026-12-18: a
+website buyer who left a half-written number could not be answered at all). Every message a person sends keeps who sent it (by_id),
+and Studio shows their name on it. suggest.py drafts replies for the person to pick, change and send; it sends nothing. Outside the window a person can
 start (or restart) a chat from a lead with the approved follow-up template, once per 24 hours (start). The template alone does not
 hold the bot back: their answer to it gets the bot's reply at once (2026-10-23: Rahul's "Hi" sat unanswered for hours because the
 template started the 12-hour hold and nobody was watching). The template's questions go once: after that, or after any reply, the
@@ -27,7 +30,10 @@ from urllib.parse import quote
 
 from app.core import brand
 from app.modules.areastats import pages as project_pages
+from app.modules.chat import team as chat_team
+from app.modules.chat.service import page_grounding, project_page, real_chat as chat_real
 from app.modules.listings import freshness_of
+from app.modules.onboarding import roles
 from app.modules.tracking.due import lock_phone, phone_hidden
 from app.modules.whatsapp import agentreport as wa_report
 from app.modules.whatsapp import checkin as wa_checkin
@@ -36,6 +42,7 @@ from app.platform.text import greeting_name, money
 from app.core import paths
 
 from . import handover
+from . import suggest as suggestions
 
 log = logging.getLogger(__name__)
 _ask_post = None   # app.wiring: the boost, keep or remove question (propertyfacts.run_news), a domain above this one
@@ -130,8 +137,8 @@ def _who(role: str, sent_by: Optional[str] = None) -> str:
 
 
 class InboxService:
-    def __init__(self, db, whatsapp=None, now: Callable[[], datetime] = datetime.utcnow):
-        self.db, self.whatsapp, self.now = db, whatsapp, now
+    def __init__(self, db, whatsapp=None, now: Callable[[], datetime] = datetime.utcnow, llm=None):
+        self.db, self.whatsapp, self.now, self.llm = db, whatsapp, now, llm
 
     def c(self, name: str):
         return self.db.get_collection(name)
@@ -253,12 +260,21 @@ class InboxService:
         data = d.get("data") or {}
         return {"id": _enc(kind, str(d["_id"])), "channel": channel, "name": (name or "").strip() or None, "phone": phone, "role": role,
                 "last_text": (last.get("text") or "")[:160], "last_from": who if msgs else None,
-                "last_at": _iso(last.get("ts") or d.get("updated_at")), "needs_you": bool(msgs) and who == "them" and not opted_out and passed != "out",
+                "last_at": _iso(last.get("ts") or d.get("updated_at")),
+                "needs_you": bool(msgs) and (who == "them" or self._handed_off(kind, d, msgs)) and not opted_out and passed != "out",
                 "passed": passed, "passed_at": _iso(d.get("passed_at")) if passed else None,
                 "lead_id": d.get("lead_id"), "lead_saved": bool(d.get("lead_id") or d.get("lead_created")),
-                "window_open": window, "opted_out": opted_out, "can_reply": kind == "wa" and window and not opted_out,
+                "window_open": window, "opted_out": opted_out, "can_reply": (kind == "wa" and window and not opted_out) or (kind == "web" and bool(msgs)),
                 "summary": self._summary(data), "messages": len(msgs), "follow_up_sent_at": _iso(d.get("template_sent_at")),
                 "_page": paths.project_slug(str(d.get("page_path") or data.get("page_path") or "").split("?")[0]) if kind == "web" else None}
+
+    @staticmethod
+    def _handed_off(kind: str, d: dict, msgs: List[dict]) -> bool:
+        """A website chat the bot passed to a person (it could not answer, or they asked for one: needs_human) waits for us even though
+        the bot's "our team will get back to you" is its last line, until a person on our team writes in it."""
+        if kind != "web" or not d.get("needs_human"):
+            return False
+        return not any(chat_team.is_team(m) for m in msgs)
 
     @staticmethod
     def _summary(data: dict) -> str:
@@ -326,6 +342,7 @@ class InboxService:
             msgs = [{"from": _who(m.get("direction", ""), m.get("sent_by")), "text": m.get("text") or f"[{m.get('type') or 'message'}]",
                      "at": _iso(m.get("ts")), "status": m.get("status") if m.get("direction") == "out" else None,
                      "error": m.get("error") if m.get("direction") == "out" and m.get("status") in ("failed", "refused") else None,
+                     "_by": m.get("by_id"),
                      **({"buttons": [str(b) for b in m["buttons"]]} if m.get("buttons") else {}),
                      **({"kind": m["type"]} if m.get("type") in SHOWN_KINDS else {}),
                      **({"map": MAP_URL.format(**m["location"])} if m.get("type") == "location" and isinstance(m.get("location"), dict)
@@ -335,26 +352,43 @@ class InboxService:
             channel = (doc.get("platform") or "messenger") if kind == "dm" else "website"
             head = self._row(kind, doc, channel, (doc.get("data") or {}).get("name"), "", "buyer", opted_out=bool(doc.get("opted_out")), viewer=agent_id)
             msgs = [{"from": _who(m.get("role", ""), m.get("sent_by")), "text": m.get("text") or "", "at": _iso(m.get("ts")),
-                     "status": m.get("status"), "error": None, "cards": m.get("cards") or []} for m in (doc.get("messages") or [])][-MAX_MESSAGES:]
+                     "status": m.get("status"), "error": None, "cards": m.get("cards") or [], "_by": m.get("by_id")}
+                    for m in (doc.get("messages") or [])][-MAX_MESSAGES:]
             named = await self._cards({c for m in msgs for c in m["cards"]}, doc.get("agent_slug"))
             for m in msgs:
                 m["cards"] = [named[c] for c in m["cards"] if c in named]
+        names = await roles.names(self.db, {m["_by"] for m in msgs if m.get("_by")})
+        for m in msgs:
+            by = m.pop("_by", None)
+            if m["from"] == "you" and by and names.get(str(by)):
+                m["by_name"] = names[str(by)]
+        if kind == "web":
+            # whether a message from us can reach them, and when (chat/team.py presence)
+            seen = chat_team.presence(doc, self.now())
+            head["visitor"] = {"here": seen["here"], "seen_at": _iso(seen["seen_at"]), "since_reply": seen["since_reply"]}
         other = doc.get("passed_to") if head["passed"] == "out" else None
         prof = await self.c("agent_public_profiles").find_one({"agent_id": other}) if other else None
         head["passed_to_name"] = self._agent_name(prof) if prof else None
         await self._with_projects([head])
         return {**head, "thread": msgs, "bot_paused_until": _iso(doc.get("human_until")) if (doc.get("human_until") or datetime.min) > self.now() else None}
 
-    # ---- a person replies (WhatsApp) --------------------------------------------------------------------------------
-    async def reply(self, agent_id: str, tid: str, text: str, by: str) -> dict:
+    # ---- a person replies (WhatsApp, website chat) ------------------------------------------------------------------
+    async def reply(self, agent_id: str, tid: str, text: str, by: str, by_id: Optional[str] = None) -> dict:
+        """`by_id`: the person signed in, kept on the message so Studio can say who sent it."""
         text = (text or "").strip()
         if not text:
             raise InboxError("Write a message first", 422)
         if len(text) > MAX_REPLY:
             raise InboxError(f"Keep it under {MAX_REPLY} characters", 422)
         kind, conv = await self._own(agent_id, tid)
+        if kind == "web":
+            try:
+                await chat_team.post_team_reply(self.db, conv["_id"], text, by_id, self.now())
+            except chat_team.TeamReplyError as e:
+                raise InboxError(str(e), e.status_code)
+            return await self.thread(agent_id, tid)
         if kind != "wa":
-            raise InboxError("You can reply here only to WhatsApp chats", 409)
+            raise InboxError("Reply to Messenger and Instagram chats from the Facebook or Instagram inbox", 409)
         if conv.get("opted_out"):
             raise InboxError("They replied STOP. Do not message them on WhatsApp.", 409)
         if not self._window(conv):
@@ -363,10 +397,10 @@ class InboxService:
             raise InboxError("WhatsApp is not connected", 503)
         now = self.now()
         rec = await self.whatsapp._send(conv, text, now)
-        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": by}})
+        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": by, "by_id": by_id}})
         if rec["status"] not in ("sent", "dry_run"):
             raise InboxError(f"Not sent: {rec.get('error') or rec['status']}", 502)
-        msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "text": text, "ts": now, "status": rec["status"]}]
+        msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "by_id": by_id, "text": text, "ts": now, "status": rec["status"]}]
         await self.c("whatsapp_conversations").update_one({"_id": conv["_id"]}, {"$set": {
             "messages": msgs[-20:], "replies": conv.get("replies", []), "human_until": now + HUMAN_HOLD, "updated_at": now}})
         return await self.thread(agent_id, tid)
@@ -387,7 +421,7 @@ class InboxService:
     # Our number is on the Cloud API, so nobody can open it in the WhatsApp app (owner, 2026-10-21: "we need a way to send a
     # WhatsApp message"). Inside the 24-hour window the person just writes in the thread; outside it the only thing WhatsApp allows is
     # an approved template, sent at most once per TEMPLATE_GAP so a quiet buyer is not chased.
-    async def start(self, agent_id: str, lead_id: str, by: str) -> dict:
+    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None) -> dict:
         lead = await self.c("contacts").find_one({"_id": lead_id, "agent_id": agent_id})
         if not lead:
             raise InboxError("Lead not found", 404)
@@ -426,10 +460,10 @@ class InboxService:
             rec = await self.whatsapp.send_template(conv, name, "en", params, text, now)
             if rec["status"] != "failed":
                 break
-        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": by}})
+        await self.c("whatsapp_messages").update_one({"_id": rec["_id"]}, {"$set": {"sent_by": by, "by_id": by_id}})
         if rec["status"] not in ("sent", "dry_run"):
             raise InboxError(f"Not sent: {rec.get('error') or rec['status']}", 502)
-        msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "text": text, "ts": now, "status": rec["status"]}]
+        msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "by_id": by_id, "text": text, "ts": now, "status": rec["status"]}]
         changes = {"messages": msgs[-20:], "lead_id": conv.get("lead_id") or lead_id, "template_sent_at": now, "updated_at": now}
         if project and project.get("slug"):
             # the reply to this message is about the project it names (7 Dec 2026: a Baner enquiry's "what is the project name?" got
@@ -547,10 +581,43 @@ class InboxService:
         for d in await self.c("dm_conversations").find({"lead_id": lead_id}).to_list(20):
             tids.append(_enc("dm", str(d["_id"])))
         slug = await self._slug(agent_id)
-        if slug and lead.get("phone"):
-            for d in await self.c("chat_sessions").find({"agent_slug": slug, "data.phone": lead["phone"]}).to_list(20):
-                tids.append(_enc("web", str(d["_id"])))
+        if slug:
+            # the number they gave in the chat, or the browser the chat was in: a lead made from a chat keeps it as "chat-<session>" or as
+            # the site's browser id (chat.service), so a chat whose number did not match still opens from its lead (owner, 2026-12-18)
+            anon = [a for a in lead.get("anon_ids") or [] if isinstance(a, str)]
+            ways = [{"_id": {"$in": [a[5:] for a in anon if a.startswith("chat-")]}}, {"anon_id": {"$in": anon}}] if anon else []
+            if lead.get("phone"):
+                ways.append({"data.phone": lead["phone"]})
+            for way in ways:
+                for d in await self.c("chat_sessions").find({"agent_slug": slug, **way}).to_list(20):
+                    if chat_real(d):
+                        tids.append(_enc("web", str(d["_id"])))
         return list(dict.fromkeys(tids))
+
+    # ---- suggested replies ------------------------------------------------------------------------------------------
+    async def suggest(self, agent_id: str, tid: str, draft: str = "", steer: Optional[str] = None, note: str = "") -> dict:
+        """Two or three replies for the person to pick, change and send (suggest.py), or, with `steer` or `note`, the reply in the box
+        reworked their way. Sends nothing."""
+        doc = await self.thread(agent_id, tid)
+        kind, conv = await self._own(agent_id, tid)
+        lead = await self.c("contacts").find_one({"_id": doc["lead_id"]}) if doc.get("lead_id") else None
+        slug = None
+        if kind == "web":
+            slug = paths.project_slug(str(conv.get("page_path") or "").split("?")[0])
+        if not slug and kind == "wa":
+            slug = ((conv.get("context") or {}).get("slug")) or None
+        slug = slug or lead_slug(lead)
+        g = None
+        page = await project_page(self.db, slug) if slug else None
+        if page:
+            g = await page_grounding(self.db, page, self.now(), "The buyer asked about")
+        name = (doc.get("name") or (lead or {}).get("name") or "").strip() or None
+        if name and name.lower() in ("website visitor", "buyer"):
+            name = None
+        has_phone = bool(_wa_digits((lead or {}).get("phone")) or _wa_digits((conv.get("data") or {}).get("phone")) or kind == "wa")
+        if steer or (note or "").strip():
+            return await suggestions.rework(doc["thread"], g, self.llm, name, draft, steer, note)
+        return await suggestions.suggest(doc["thread"], g, self.llm, doc["channel"], name, has_phone)
 
     # ---- the owner passes a buyer to an agent -----------------------------------------------------------------------
     # The lead and every chat with them move to the agent (his Inbox and Leads; WhatsApp routing keeps them with him, since

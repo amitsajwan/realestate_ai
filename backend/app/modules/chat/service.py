@@ -19,7 +19,7 @@ from app.modules.tracking.schemas import InquiryIn
 from app.modules.tracking.due import book_time
 from app.modules.tracking.service import TrackingError
 
-from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, visit as visit_pages
+from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, team, visit as visit_pages
 from .projects import project_cards
 from .visit import place_name
 
@@ -331,6 +331,21 @@ class ChatService:
         await self._save(s)
         return n
 
+    async def _held(self, s: dict, agent_id: Optional[str], text: str, now: datetime) -> dict:
+        """A person on our team is answering this chat from Studio (chat/team.py): the bot stays quiet, as it does on WhatsApp after a
+        person replies. The visitor's message is kept and the team is told; the visitor hears once that the team has it."""
+        reply = team.held_reply(s)
+        s["messages"] = (s.get("messages", []) + [{"role": "user", "text": text, "ts": now}]
+                         + ([{"role": "bot", "text": reply, "ts": now}] if reply else []))[-MAX_MESSAGES_KEPT:]
+        if reply:
+            s["held_said_at"] = now
+        s["updated_at"] = now
+        await self._save(s)
+        who = (s.get("data") or {}).get("name") or "A website visitor"
+        await self._notify(agent_id, "chat_needs_you", f"{who} wrote in the website chat you are answering: \"{text[:120]}\"",
+                           {"conversation_id": s["_id"][-8:], "channel": "chat"}, now)
+        return {"reply": reply, "quick_replies": [], "lead_created": False, "cards": [], "follow_up": None, "whatsapp_url": None}
+
     async def message(self, session_id: str, agent_slug: str, text: str, source: Optional[str] = None, context: Optional[dict] = None,
                       visit: Optional[dict] = None) -> dict:
         """`visit`: {anon_id, path, landing, referrer} from the site's tracking, so a chat lead knows where the visitor came from."""
@@ -351,6 +366,8 @@ class ChatService:
             s["messages"] = (s.get("messages") or []) + [{"role": "bot", "text": waiting, "ts": now}]
         if visit.get("path"):
             s["page_path"] = visit["path"]  # the page of the latest message
+        if visit.get("anon_id"):
+            s["anon_id"] = visit["anon_id"]  # the browser's site id: the lead page finds this chat by it (inbox _lead_tids)
         s["hits"] = [h for h in s.get("hits", []) if h > now - timedelta(hours=1)]
         if len(s["hits"]) >= MAX_PER_HOUR:
             return {"reply": "You have sent a lot of messages in a short time. Please try again a little later.", "quick_replies": [], "lead_created": False,
@@ -358,6 +375,8 @@ class ChatService:
         s["hits"].append(now)
         if not engine.GREETING.match(text):
             s["said"] = s.get("said", 0) + 1   # what the visitor typed, not the widget's own "hi" (real_chat)
+        if team.holding(s, now):
+            return await self._held(s, profile.get("agent_id"), text, now)
 
         grounding = await self.grounding_for(context)
         data = s["data"]

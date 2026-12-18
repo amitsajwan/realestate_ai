@@ -3,19 +3,19 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import React from 'react'
 import { Bubble } from '@/components/app/ChatBubble'
-import { Btn, ErrorBox, PageTitle, Spinner, inputCls } from '@/components/app/ui'
+import { Btn, ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
+import { ReplyBox } from '@/components/app/ReplyBox'
 import { errorMessage } from '@/lib/app/client'
 import { BRAND_NAME } from '@shared/brand'
 import { timeAgo } from '@/lib/app/format'
 import { PassBox, PassedNote } from '@/components/app/PassBox'
-import { CHANNEL_CHIP, CHANNEL_LABEL, QUICK_REPLIES, inboxApi, isComment, type InboxThreadFull, type PassResult } from '@/lib/app/inbox'
+import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, type InboxThreadFull, type PassResult } from '@/lib/app/inbox'
 
-/** One conversation in full, oldest first, with a reply box for WhatsApp while the 24-hour window is open. */
+/** One conversation in full, oldest first, with a reply box: WhatsApp while the 24-hour window is open, and website chats. */
 export default function InboxThreadPage() {
   const { id } = useParams<{ id: string }>()
   const [doc, setDoc] = React.useState<InboxThreadFull | null>(null)
   const [error, setError] = React.useState<string | null>(null)
-  const [text, setText] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [passed, setPassed] = React.useState<PassResult | null>(null)  // keeps the WhatsApp link on screen after the reload
   const end = React.useRef<HTMLDivElement>(null)
@@ -34,20 +34,6 @@ export default function InboxThreadPage() {
     setError(null)
     try {
       setDoc(await inboxApi.done(id))
-    } catch (e) {
-      setError(errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function send() {
-    if (!text.trim()) return
-    setBusy(true)
-    setError(null)
-    try {
-      setDoc(await inboxApi.reply(id, text.trim()))
-      setText('')
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -132,23 +118,7 @@ export default function InboxThreadPage() {
           <Btn disabled={busy} onClick={askPost}>{busy ? 'Sending...' : 'Ask: boost, keep or remove?'}</Btn>
         </section>
       ) : doc.can_reply ? (
-        <section aria-label="Reply" className="space-y-2 rounded-2xl border border-gray-200 bg-white p-3">
-          <label htmlFor="inbox-reply" className="text-sm font-semibold text-gray-800">Reply on WhatsApp</label>
-          <div className="-mx-1 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Quick replies">
-            <div className="gap-2 px-1 [display:flex]">
-              {QUICK_REPLIES.map((q) => (
-                <button key={q} type="button" onClick={() => setText(q)}
-                  className="min-h-[40px] max-w-[16rem] flex-none truncate rounded-full border border-gray-300 bg-white px-3 text-sm text-gray-800 active:bg-gray-100">
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-          <textarea id="inbox-reply" rows={4} maxLength={1000} className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your message" />
-          {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-          <Btn disabled={busy || !text.trim()} onClick={send}>{busy ? 'Sending...' : 'Send'}</Btn>
-          <p className="text-xs text-gray-500">{doc.bot_paused_until ? 'The bot is quiet in this chat while you handle it.' : 'After you reply, the bot stays quiet in this chat for 12 hours.'}</p>
-        </section>
+        <ReplyBox thread={doc} onSent={setDoc} />
       ) : doc.channel === 'whatsapp' ? (
         <section aria-label="Follow-up" className="space-y-2 rounded-2xl border border-gray-200 bg-gray-50 p-3">
           <p className="text-sm text-gray-700">
@@ -162,7 +132,7 @@ export default function InboxThreadPage() {
           )}
         </section>
       ) : (
-        <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-700">{doc.channel === 'website' ? 'Website chats are answered by the bot. If they leave a number, it is in Leads.' : 'Reply to this one from the Facebook or Instagram inbox.'}</p>
+        <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-700">{doc.channel === 'website' ? 'They have not written in this chat yet. If they leave a number, it is in Leads.' : 'Reply to this one from the Facebook or Instagram inbox.'}</p>
       )}
     </div>
   )

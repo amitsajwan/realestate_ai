@@ -59,7 +59,29 @@ export interface InboxMessage {
   kind?: 'location' | 'document' | 'image' | 'video'
   /** A map pin's place on Google Maps. */
   map?: string
+  /** Who on our team sent a 'you' message (first and last name), when we know. */
+  by_name?: string | null
 }
+
+/** A website visitor's page asks for our team's messages while it is open; this is when it last asked. */
+export interface WebVisitor {
+  /** Their page asked in the last two minutes: a reply shows in their chat within a minute. */
+  here: boolean
+  seen_at: string | null
+  /** Their page has asked since our last reply, so they have it on screen. */
+  since_reply: boolean
+}
+
+/** One drafted reply: the words, and where they came from ("From the project page", "Drafted by AI, checked", "Ready line"). */
+export interface ReplySuggestion { text: string; why: string }
+export interface ReplySuggestions { replies: ReplySuggestion[]; about: string | null; language: string }
+/** Rework the reply in the box: a one-tap change, or the person's rough note turned into a full reply. */
+export interface ReplySteer { draft?: string; steer?: SteerKey; note?: string }
+export type SteerKey = 'shorter' | 'formal' | 'price' | 'visit' | 'call_time'
+export const STEERS: { key: SteerKey; label: string }[] = [
+  { key: 'shorter', label: 'Shorter' }, { key: 'formal', label: 'More formal' }, { key: 'price', label: 'Add the price' },
+  { key: 'visit', label: 'Offer a site visit' }, { key: 'call_time', label: 'Ask a call time' },
+]
 
 export interface InboxThreadFull extends InboxThread {
   thread: InboxMessage[]
@@ -67,6 +89,8 @@ export interface InboxThreadFull extends InboxThread {
   /** The owner may pass this buyer to an agent. */
   can_pass?: boolean
   passed_to_name: string | null
+  /** Website chats: whether the visitor is still on the site. */
+  visitor?: WebVisitor
 }
 
 export interface PassAgent {
@@ -180,7 +204,8 @@ function fixtureThreads(): InboxThreadFull[] {
     { ...base, id: 'fx-ig-1', channel: 'instagram_comment', name: 'pune.homes.hunt', needs_you: true, reason: 'they asked for the price',
       post_url: 'https://instagram.com/', last_from: 'them', last_text: 'Price please?', last_at: minsAgo(90), messages: 1,
       thread: [{ from: 'them', text: 'Price please?', at: minsAgo(90), status: null, error: null }] },
-    { ...base, id: 'fx-web-1', channel: 'website', name: null, needs_you: false, last_from: 'bot', summary: '1 BHK in Hinjewadi',
+    { ...base, id: 'fx-web-1', channel: 'website', name: null, needs_you: false, can_reply: true,
+      visitor: { here: false, seen_at: minsAgo(290), since_reply: false }, last_from: 'bot', summary: '1 BHK in Hinjewadi',
       last_text: 'Sure, I have noted 1 BHK in Hinjewadi under 50 L. Can I take your number so the agent can call you?', last_at: minsAgo(300), messages: 4,
       thread: [
         { from: 'them', text: 'Looking for 1 BHK in Hinjewadi', at: minsAgo(305), status: null, error: null },
@@ -204,6 +229,9 @@ const fixtureInbox = {
     return t
   },
   done: async (id: string): Promise<InboxThreadFull> => Object.assign(fxFind(id), { needs_you: false }),
+  suggest: async (): Promise<ReplySuggestions> => ({
+    replies: QUICK_REPLIES.slice(0, 3).map((text) => ({ text, why: 'Ready line' })), about: null, language: 'en',
+  }),
 }
 
 /** A chat waiting for a person (backend inbox/waiting.py open_waits). */
@@ -226,6 +254,9 @@ export const inboxApi = {
     (isFixtureMode() ? fixtureInbox.thread(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/ask-post`, { method: 'POST' })),
   reply: (id: string, text: string) =>
     (isFixtureMode() ? fixtureInbox.reply(id, text) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/reply`, { method: 'POST', json: { text } })),
+  /** Two or three drafted replies for this chat, checked against the project's facts. Nothing is sent: a person edits one and presses Send. */
+  suggest: (id: string, steer?: ReplySteer) =>
+    (isFixtureMode() ? fixtureInbox.suggest() : call<ReplySuggestions>(`/${encodeURIComponent(id)}/suggest`, { method: 'POST', json: steer ?? {} })),
   /** A comment thread was answered on Facebook/Instagram (or needs no answer). */
   done: (id: string) => (isFixtureMode() ? fixtureInbox.done(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/done`, { method: 'POST' })),
   agents: async (): Promise<PassAgent[]> => (await call<{ items: PassAgent[] }>('/agents')).items ?? [],

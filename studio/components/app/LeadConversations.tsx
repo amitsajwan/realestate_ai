@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import React from 'react'
 import { Bubble } from '@/components/app/ChatBubble'
+import { ReplyBox } from '@/components/app/ReplyBox'
 import { timeAgo } from '@/lib/app/format'
 import { CHANNEL_CHIP, CHANNEL_LABEL, type InboxThreadFull } from '@/lib/app/inbox'
 
@@ -19,14 +20,25 @@ function windowUntil(t: InboxThreadFull): string | null {
 
 /**
  * The lead page's "what was said": every chat with this person (WhatsApp, Messenger/Instagram, website chat), last messages of each,
- * whether the bot is holding back, and how long we can still write on WhatsApp for free. Replying happens in the Inbox thread.
+ * whether the bot is holding back, and how long we can still write on WhatsApp for free. A chat we can answer (WhatsApp inside the
+ * 24-hour window, a website chat) has its reply box right here. `whatsapp` is whether the lead's number is a full mobile number;
+ * when it is not and no chat can be answered, the page says plainly that Studio cannot reach them.
  */
-export function LeadConversations({ threads }: { threads: InboxThreadFull[] }) {
+export function LeadConversations({ threads: given, whatsapp = true }: { threads: InboxThreadFull[]; whatsapp?: boolean }) {
   const [all, setAll] = React.useState(false)
+  const [threads, setThreads] = React.useState(given)
+  React.useEffect(() => setThreads(given), [given])
+  const sent = (t: InboxThreadFull) => setThreads((xs) => xs.map((x) => (x.id === t.id ? t : x)))
+  const unreachable = !whatsapp && !threads.some((t) => t.can_reply)
   return (
     <section aria-label="Messages" className="space-y-3">
       <h2 className="font-semibold">Messages</h2>
-      {threads.length === 0 && (
+      {unreachable && (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900" data-testid="unreachable">
+          Studio cannot message them: the number they left is not a full 10-digit mobile number, and they have no website chat to answer.
+        </p>
+      )}
+      {threads.length === 0 && !unreachable && (
         <p className="rounded-xl bg-white p-3 text-sm text-gray-600">No messages with them yet. Call them, or send the WhatsApp follow-up from Avasetu.</p>
       )}
       {threads.map((t) => {
@@ -52,9 +64,10 @@ export function LeadConversations({ threads }: { threads: InboxThreadFull[] }) {
                       : 'More than 24 hours since they wrote: only the approved follow-up message can go out.'}
               </p>
             )}
+            {t.can_reply && !t.opted_out && <ReplyBox thread={t} onSent={sent} />}
             <Link href={`/studio/inbox/${encodeURIComponent(t.id)}`}
               className="flex min-h-[44px] items-center justify-center rounded-xl border border-gray-300 bg-white text-sm font-semibold text-[#0f2340]">
-              {t.can_reply ? 'Reply in this chat' : 'Open this chat'}
+              Open this chat
             </Link>
           </div>
         )

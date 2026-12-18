@@ -57,6 +57,6 @@ describe('Inbox', () => {
     render(<InboxThreadPage />)
     const box = await screen.findByRole('region', { name: 'Reply' })
     fireEvent.click(within(box).getByRole('button', { name: QUICK_REPLIES[1] }))
-    expect(within(box).getByRole('textbox')).toHaveValue(QUICK_REPLIES[1])
+    expect(within(box).getByRole('textbox', { name: 'Reply on WhatsApp' })).toHaveValue(QUICK_REPLIES[1])
   })
 })

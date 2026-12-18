@@ -1,7 +1,10 @@
 """Inbox API, mounted at /conversations (/inbox is the leads API) (signed-in agent, scoped to his own chats)
   GET  /conversations                 every conversation: WhatsApp, Messenger/Instagram DMs, website chat; newest first
   GET  /conversations/{id}            one conversation in full
-  POST /conversations/{id}/reply      a person's WhatsApp reply (inside the 24-hour window); the bot then stays quiet in that chat for 12 h
+  POST /conversations/{id}/reply      a person's reply: WhatsApp inside the 24-hour window (the bot then stays quiet in that chat for
+                                       12 h), or a website chat (the visitor's page shows it, chat/team.py); keeps who sent it
+  POST /conversations/{id}/suggest    two or three replies for the person to pick and change, or the box's reply reworked by a
+                                       one-tap change or their rough note (suggest.py); sends nothing
   GET  /conversations/lead/{lead_id}            a lead's chats (WhatsApp, Messenger/Instagram, website), full threads, newest first
   POST /conversations/lead/{lead_id}/whatsapp   message a lead from our WhatsApp number: the thread id, after the approved follow-up
                                                  template when the 24-hour window is closed (once per 24 h)
@@ -46,6 +49,7 @@ from app.models.user import User
 from app.modules.concierge import config as concierge_config
 from app.modules.concierge.router import owner_only   # admin only (partner invites); lead routes use lead_manager
 from app.modules.onboarding import roles
+from app.platform import llm as llm_gateway
 from app.modules.whatsapp.router import build_service
 
 from . import waiting
@@ -112,6 +116,12 @@ def _me(user: User) -> str:
 def get_inbox() -> InboxService:
     db = get_database()
     return InboxService(db, build_service(db=db))
+
+
+def get_inbox_ai() -> InboxService:
+    """The Inbox with the text model, for suggested replies only."""
+    db = get_database()
+    return InboxService(db, build_service(db=db), llm=llm_gateway.default_llm())
 
 
 def get_board() -> LeadBoard:
@@ -194,7 +204,22 @@ async def ask_post(tid: str, user: User = Depends(lead_manager), svc: InboxServi
 
 @router.post("/{tid}/reply")
 async def reply(tid: str, body: ReplyIn, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.reply(_me(user), tid, body.text, "person"))
+    return await _run(svc.reply(_me(user), tid, body.text, "person", by_id=str(user.id)))
+
+
+class SuggestIn(BaseModel):
+    """Empty for fresh suggestions; or the reply in the box with a one-tap change (`steer`) or the person's rough note."""
+    draft: str = Field("", max_length=1000)
+    steer: Optional[Literal["shorter", "formal", "price", "visit", "call_time"]] = None
+    note: str = Field("", max_length=300)
+
+
+@router.post("/{tid}/suggest")
+async def suggest(tid: str, body: Optional[SuggestIn] = None, user: User = Depends(current_active_user),
+                  svc: InboxService = Depends(get_inbox_ai)) -> dict:
+    b = body or SuggestIn()
+    llm_gateway.TASK.set("inbox_suggest")
+    return await _run(svc.suggest(_me(user), tid, b.draft, b.steer, b.note))
 
 
 @router.get("/lead/{lead_id}")
@@ -204,7 +229,7 @@ async def for_lead(lead_id: str, user: User = Depends(current_active_user), svc:
 
 @router.post("/lead/{lead_id}/whatsapp")
 async def start(lead_id: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.start(_me(user), lead_id, "person"))
+    return await _run(svc.start(_me(user), lead_id, "person", by_id=str(user.id)))
 
 
 @board_router.get("")
