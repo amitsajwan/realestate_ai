@@ -25,10 +25,20 @@ Since 18 Dec 2026 every check asks for a permission (`roles.CAN`: see_numbers, a
 whatsapp_templates and the rest), not a role's name, and buyer numbers follow `docs/plan/studio-numbers.md`: admin and presales see
 them; sales and agents see a lead's number once an approver shows it.
 
-## How the owner gives a role
+## How the owner adds someone to the team
 
-Studio > More > Team: the person's mobile number and a role. They must have signed in to Studio once (`/join`), so an account
-exists on that number. The change is stamped `studio_role_by` / `studio_role_at` on the user.
+Studio > More > Team > Add a team member: their mobile number, name and role (`POST /team/member`). Since 18 Dec 2026 they need
+not have signed in before: the server makes their Studio account when the number has none, and in invite mode
+(`JOIN_MODE=invite`, production) their sign-in invite, returning their personal code once with a WhatsApp message for the owner
+to send. They sign in at `/join` with their number (a code also comes on WhatsApp each time) and go straight into Studio, with
+no website step (`LoginResult.staff`). Adding a number already on the team changes its role and keeps its sign-in.
+
+Each member has a switch (`PUT /team/member/{id}/active`). Off: `users.is_active` false, so every Studio route refuses them and
+the sign-in screen says the account is switched off; in invite mode their invite is revoked. On again: a fresh invite and code.
+The owner's account, and your own, can't be switched off. The list says when an on member can't sign in yet (no invite), which
+adding them again fixes. Changes are stamped `studio_role_by/_at` and `active_by/_at` on the user.
+
+A role change on a member's row still uses `PUT /team/role`.
 
 ## Not done yet
 

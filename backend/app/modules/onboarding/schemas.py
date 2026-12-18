@@ -31,6 +31,7 @@ class LoginResult(BaseModel):
     is_new_user: bool
     has_site: bool
     site_url: Optional[str] = None
+    staff: bool = False
 
 
 _IG = re.compile(r"^[A-Za-z0-9._]{1,30}$")

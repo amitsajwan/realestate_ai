@@ -89,7 +89,8 @@ export function JoinFlow() {
     try {
       const r = await api.verifyOtp(phone, c)
       saveSession({ token: r.access_token, siteUrl: r.site_url ?? null, phone })
-      if (r.has_site) router.replace(nextAfterLogin())
+      // a team member (admin, pre-sales, sales) has no website of their own to make: straight into Studio
+      if (r.has_site || r.staff) router.replace(nextAfterLogin())
       else setStep('profile')
     } catch (err) {
       setError(errorMessage(err))
