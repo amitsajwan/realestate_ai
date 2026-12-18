@@ -307,6 +307,15 @@ def test_the_buyers_words_are_their_chat_message_not_our_form_label_or_an_unread
     assert deskmod.buyer_words(lead(last_message="WhatsApp: I am keen to know the layout")) == "I am keen to know the layout"
     assert deskmod.buyer_words(lead(last_message="About 7 Avenue (MahaRERA PR1260002500123)")) is None
     assert deskmod.buyer_words(lead(last_message="WhatsApp: [unsupported]")) is None
+    # our tracking tag and a bare "ok" are not their words (owner review, 18 Dec 2026)
+    assert deskmod.buyer_words(lead(last_message="WhatsApp: Hi, I am looking at Lodha Sylvan (page lodha-sylvan, src chatgpt, v 3)")) is None
+    assert deskmod.buyer_words(lead(last_message="WhatsApp: ok")) is None
+
+
+def test_a_lead_who_opened_the_link_directly_reads_as_an_act_not_a_place():
+    at = NOW - timedelta(days=1)
+    assert deskmod.why_here(lead(), {"kind": "lead", "started_at": at}, "Opened the link directly") == \
+        "Enquired after opening the link directly, 6 Dec, 11:00 am; nobody has called yet"
 
 
 async def test_an_agents_own_lead_stays_with_them_and_the_owner_is_told_once():
@@ -349,3 +358,9 @@ async def test_the_owner_gets_one_paid_card_a_day_per_lead_however_many_steps_fa
     assert [(to, name) for to, name, _ in wa.cards] == [("919767971656", "lead_passed_v2")]
     c = await db.get_collection("lead_clocks").find_one({"_id": "L1"})
     assert c["wa_cards"] == {OWNER: NOW}
+
+
+def test_a_lead_with_no_number_says_where_they_came_from_not_that_they_reached_us_there():
+    from app.modules.inbox import board
+    quiet = {"days": 0, "enquiries": 0, "projects_seen": 0, "page_count": 0, "taps": []}
+    assert board.signals(lead(phone=None, source="whatsapp"), [], quiet)[-1] == "No number yet (came from WhatsApp)"

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import React from 'react'
 import { TabBar, useUrlTab } from '@/components/app/list'
 import { ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
-import { timeAgo } from '@/lib/app/format'
+import { buyerText, timeAgo } from '@/lib/app/format'
 import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, isExpired, leftWithoutNumber, type InboxThread } from '@/lib/app/inbox'
 import { useAsync } from '@/lib/app/useAsync'
 import { getNotifications, markNotificationRead } from '@/lib/app/whatsapp'
@@ -32,7 +32,7 @@ function ThreadRow({ t, on }: { t: InboxThread; on?: boolean }) {
         </div>
         {t.project && <p className="truncate text-sm font-semibold text-gray-900" data-testid="inbox-project">{t.project.name}</p>}
         {t.summary && <p className="text-sm text-gray-700">{t.summary}</p>}
-        <p className="line-clamp-2 text-sm text-gray-600"><span className="font-semibold">{t.last_from ? `${FROM[t.last_from]}: ` : ''}</span>{t.last_text}</p>
+        <p className="line-clamp-2 text-sm text-gray-600"><span className="font-semibold">{t.last_from ? `${FROM[t.last_from]}: ` : ''}</span>{t.last_from === 'them' ? buyerText(t.last_text).text : t.last_text}</p>
       </Link>
     </li>
   )

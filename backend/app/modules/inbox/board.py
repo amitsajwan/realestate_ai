@@ -230,8 +230,10 @@ def signals(lead: dict, convs: List[dict], act: dict) -> List[str]:
         out.append(f"Read {act['page_count']} pages on the site")
     if act["taps"]:
         out.append(", ".join(act["taps"]))
-    out.append("Left a mobile number" if contactmod.wa_digits(lead.get("phone")) else "No number yet: reached us on "
-               + (handover.source_text(lead) if lead.get("source") else "the website"))
+    # "No number yet: reached us on WhatsApp" read as a contradiction (owner review, 18 Dec 2026): the source is where they came
+    # from, often a shared WhatsApp link, not where they wrote to us
+    out.append("Left a mobile number" if contactmod.wa_digits(lead.get("phone")) else "No number yet (came from "
+               + (handover.source_text(lead) if lead.get("source") else "the website") + ")")
     return out
 
 

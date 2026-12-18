@@ -14,7 +14,7 @@ import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeSummary } from
 import { ProjectLine } from '@/components/app/ProjectLine'
 import { ABOVE_TAB_BAR, Btn, ErrorBox, LinkBtn, STAGES, Spinner, TempChip, inputCls } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
-import { displayPhone, normalizePhone, timeAgo, waDigits } from '@/lib/app/format'
+import { buyerText, displayPhone, normalizePhone, timeAgo, waDigits } from '@/lib/app/format'
 import { aboutLine } from '@/lib/app/live'
 import { cameFromLine, CONTACT_TONE, contactLine, eventLabel, pagesReadLine, sourceLabel } from '@/lib/app/leads'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
@@ -267,7 +267,7 @@ export function LeadDetailView({ id }: { id: string }) {
         )}
       </section>
 
-      {lead.message && <p className="rounded-xl bg-white p-3 text-gray-800">“{lead.message}”</p>}
+      {lead.message && <TheirMessage raw={lead.message} />}
 
       {lead.outcome && (lead.stage === 'won' || lead.stage === 'lost') && (
         <OutcomeSummary
@@ -442,4 +442,11 @@ function ClaimFirst({ lead, threads, onClaimed }: { lead: LeadDetail; threads: I
       <LeadConversations threads={threads} />
     </div>
   )
+}
+
+/** The lead's message as they wrote it, without our tracking tag; a sticker or voice note said in words, not quoted. */
+function TheirMessage({ raw }: { raw: string }) {
+  const t = buyerText(raw)
+  if (!t.text) return null
+  return <p className="rounded-xl bg-white p-3 text-gray-800">{t.note ? t.text : `“${t.text}”`}</p>
 }

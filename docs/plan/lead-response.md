@@ -119,6 +119,12 @@ reassign, availability.
   hour, no lead saved) is no longer in Needs you, because nobody can reach them. The chat stays under All, marked "Left, no
   number", and the Needs you tab says how many there were this week. A reply written there still waits in case they come back.
   Website chats get their own quick replies (ask for the number, price sheet, visit) instead of ones that promise a call.
+- Act now and lead cards (18 Dec 2026): a countdown past a day says days ("Overdue 6 days", "Overdue 1 day 19 h"), not
+  "163 h 15 min". The owner's tick boxes for moving overdue leads show only after "Move several". A buyer's message shows without
+  the "(page x, src chatgpt, v 3)" tag a project page adds, and a sticker, voice note or "[unsupported]" is said in words, on
+  cards, lead pages, Inbox rows and chat bubbles. "They wrote" on Act now leaves out that tag and a bare "ok". "Enquired from
+  Opened the link directly" reads "Enquired after opening the link directly", and "No number yet: reached us on WhatsApp" reads
+  "No number yet (came from WhatsApp)".
 - The bot's "I'm sorry, I didn't understand that!" is not in our code: our WhatsApp bot already hands a chat it cannot answer to a
   person (`brain.PERSON_WILL_ANSWER`, `inbox/waiting.py`). That line is most likely Meta's own automated reply on the Facebook Page
   or Instagram inbox. TARGET: check Meta Business Suite > Inbox > Automations and turn it off.

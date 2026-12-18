@@ -1,6 +1,6 @@
 'use client'
 import React from 'react'
-import { timeAgo } from '@/lib/app/format'
+import { buyerText, timeAgo } from '@/lib/app/format'
 import type { InboxMessage } from '@/lib/app/inbox'
 
 const STATUS: Record<string, string> = { failed: 'Not delivered', refused: 'Not sent', dry_run: 'Test mode, not sent' }
@@ -12,6 +12,8 @@ export function Bubble({ m }: { m: InboxMessage }) {
   const them = m.from === 'them'
   const tone = them ? 'bg-white border border-gray-200 text-gray-900' : m.from === 'you' ? 'bg-green-100 text-green-950' : 'bg-blue-50 text-blue-950'
   const bad = m.status && STATUS[m.status]
+  // their words without our tracking tag, and "[sticker]" said in words (lib buyerText)
+  const said = them ? buyerText(m.text) : { text: m.text, note: false }
   return (
     <li className={'flex ' + (them ? 'justify-start' : 'justify-end')}>
       <div className={'max-w-[85%] space-y-1 rounded-2xl px-3 py-2 ' + tone}>
@@ -23,7 +25,7 @@ export function Bubble({ m }: { m: InboxMessage }) {
             {m.map ? <a href={m.map} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{m.text || 'open the map'}</a> : m.text}
           </p>
         ) : (
-          <p className="whitespace-pre-wrap break-words text-sm">{m.text}</p>
+          <p className={'whitespace-pre-wrap break-words text-sm' + (said.note ? ' italic text-gray-600' : '')}>{said.text}</p>
         )}
         {!!m.buttons?.length && (
           // the buttons WhatsApp showed under this message; the buyer taps one and its words come back as their reply

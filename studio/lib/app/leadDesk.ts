@@ -189,11 +189,19 @@ export const QUICK_REPLIES: { label: string; text: (project: string | null) => s
   { label: 'Call later', text: () => 'I tried calling you. When is a good time for a 2-minute call today?' },
 ]
 
-/** "12 min left", "Overdue 8 min", "1 h 5 min left": what the card's countdown says. */
+/**
+ * "12 min left", "Overdue 8 min", "1 h 5 min left", "Overdue 1 day 19 h", "Overdue 6 days": what the card's countdown says. Past
+ * a day it counts days (owner review, 18 Dec 2026: "Overdue 163 h 15 min" had to be worked out), with hours only under 3 days.
+ */
 export function leftText(minutes: number | null): string {
   if (minutes === null) return ''
   const m = Math.abs(Math.round(minutes))
-  const words = m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+  const days = Math.floor(m / 1440)
+  const hours = Math.floor((m % 1440) / 60)
+  const words = m < 60 ? `${m} min`
+    : days === 0 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+    : days < 3 ? `${days} day${days > 1 ? 's' : ''}${hours ? ` ${hours} h` : ''}`
+    : `${days} days`
   return minutes < 0 ? `Overdue ${words}` : `${words} left`
 }
 

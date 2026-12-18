@@ -35,3 +35,14 @@ test('a plain message shows no buttons', () => {
   render(<ul><Bubble m={{ from: 'them', text: '2 BHK', at: null, status: null, error: null }} /></ul>)
   expect(screen.queryByRole('list', { name: 'Buttons shown' })).toBeNull()
 })
+
+// owner review, 18 Dec 2026: the buyer's bubble showed "[unsupported]" and our "(page x, src chatgpt, v 3)" tag
+test("a buyer's bubble leaves out our tracking tag and says a sticker in words", () => {
+  render(<ul>
+    <Bubble m={{ from: 'them', text: 'Hi, I am looking at AMCO Equa (page amco-equa, src chatgpt, v 3)', at: null, status: null, error: null }} />
+    <Bubble m={{ from: 'them', text: '[sticker]', at: null, status: null, error: null }} />
+  </ul>)
+  expect(screen.getByText('Hi, I am looking at AMCO Equa')).toBeInTheDocument()
+  expect(screen.queryByText(/src chatgpt/)).toBeNull()
+  expect(screen.getByText('Sent a sticker')).toBeInTheDocument()
+})
