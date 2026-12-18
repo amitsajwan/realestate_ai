@@ -308,11 +308,14 @@ def _alert_text(c: dict, state: str, waited: timedelta) -> str:
     about = f" ({what[:80]})" if what else ""
     if state == "waiting_you":
         return f"{c.get('name') or 'A buyer'} replied {took} ago and is waiting for an answer{about}."
+    if state == "not_delivered":
+        return f"WhatsApp could not reach {c.get('name') or 'a new lead'}, so nobody has reached them yet. Call them instead{about}."
     return f"{c.get('name') or 'A new lead'} came in {took} ago and nobody has contacted them yet{about}."
 
 
 async def waiting_alerts(db, now: datetime, notify: Optional[Callable] = None) -> int:
-    """One alert per wait for leads nobody has reached or answered in ALERT_AFTER. Returns how many alerts."""
+    """One alert per wait for leads nobody has reached or answered in ALERT_AFTER, and at once for a lead our WhatsApp did not
+    reach. Returns how many alerts."""
     if notify is None:
         from app.modules.notifications.service import notify
     leads = await db.get_collection("contacts").find({
@@ -324,7 +327,9 @@ async def waiting_alerts(db, now: datetime, notify: Optional[Callable] = None) -
     for c in leads:
         try:
             s = contactmod.state_of(c, convs[c["_id"]])
-            if s["state"] not in ("not_contacted", "waiting_you") or not s["at"] or now - s["at"] < ALERT_AFTER:
+            # an undelivered WhatsApp is told at once: waiting longer only means nobody calls (18 Dec 2026)
+            wait = timedelta(0) if s["state"] == "not_delivered" else ALERT_AFTER
+            if s["state"] not in ("not_contacted", "waiting_you", "not_delivered") or not s["at"] or now - s["at"] < wait:
                 continue
             if c.get("waiting_alert_for") == s["at"]:
                 continue

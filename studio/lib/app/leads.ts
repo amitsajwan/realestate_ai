@@ -227,11 +227,18 @@ export function contactLine(c: ContactStatus | null | undefined, now: Date = new
       return { text: `${c.by === 'bot' ? 'Bot' : 'You'} messaged on ${via} ${ago} · no reply yet`, tone: 'wait' }
     case 'no_answer':
       return { text: `Called ${ago} · no answer`, tone: 'wait' }
+    case 'not_delivered':
+      return { text: `${via || 'WhatsApp'} did not reach them ${ago}${c.error ? ` (${c.error.split(':')[0]})` : ''} · call instead`, tone: 'bad' }
     case 'in_touch':
       return { text: c.channel === 'call' ? `Spoke on the phone ${ago}` : `In touch on ${via} · last word ${c.by === 'bot' ? 'from the bot' : 'from you'} ${ago}`, tone: 'ok' }
     default:
       return { text: 'Contacted', tone: 'ok' }
   }
+}
+
+/** Someone on our side has to act: nobody reached them, their message waits, or our WhatsApp did not reach them (18 Dec 2026). */
+export function needsYou(c: ContactStatus | null | undefined): boolean {
+  return c?.state === 'not_contacted' || c?.state === 'waiting_you' || c?.state === 'not_delivered'
 }
 
 /** Search by name, phone digits, what they want or what they wrote: "kharadi", "9822", "3 bhk". */

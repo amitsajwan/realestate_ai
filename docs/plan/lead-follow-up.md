@@ -61,6 +61,9 @@ TARGET, in this order:
 5. **Contact status on every lead**, worked out by code, shown on the list row and the lead page:
    "Not contacted · 14 h" (red after 2 h) / "Follow-up sent 7:45, no reply" / "Replied 9:08 · waiting for you" / "Bot is talking".
    Leads list gets a "Not contacted" tab first. Stage moves New -> Contacted by itself when we message or log a call.
+   LIVE 2026-12-18: a WhatsApp message Meta reports undelivered (status webhook "failed", e.g. 131026 not on WhatsApp) is marked
+   failed in the chat, reads "WhatsApp did not reach them (131026 ...) · call instead" (state `not_delivered`, red, in "needs you"),
+   puts back to New a lead that message had moved to Contacted (tracking/delivery.py), and alerts the owner at once to call.
 6. **Conversation on the lead page**: the WhatsApp/DM/web chat messages (ours, the bot's, theirs, held ones) inline, with the
    24-hour window ("free replies until 9:08 tomorrow") and a reply box; the timeline mixes page visits and messages.
 7. **Log a call** button: Answered / No answer / Call back at..., saved as a timeline entry, so calls made outside the app count.

@@ -19,12 +19,16 @@ Rules
   - Replies only inside 24 hours of the buyer's last message; otherwise refused and logged. Outside it a person can only start a chat
     from Studio with an approved template (send_template; InboxService.start, 2026-10-21).
   - Dry run records the reply and sends nothing. Tokens never reach logs or stored errors.
+  - A message Meta reports undelivered is marked failed in the chat too, and a lead it moved to Contacted goes back to New
+    (tracking/delivery.py), so Studio says WhatsApp did not reach them.
 """
 import logging
 import re
 import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
+
+from app.modules.tracking import delivery
 
 from . import adapters, agentreport, alerts, checkin, intents, lang as L
 from .brain import ChatBrain
@@ -145,6 +149,24 @@ class WhatsAppService(ChatBrain):
             if price:
                 changes["pricing"] = price
             await self.messages.update_one({"_id": mid}, {"$set": changes})
+            if changes["delivery"] == "failed" and isinstance(rec.get("ts"), datetime):
+                await self._undelivered(rec, changes.get("error") or "not delivered")
+
+    async def _undelivered(self, rec: dict, error: str) -> None:
+        """The chat's copy of a message Meta could not deliver says so, and a lead it moved to Contacted goes back to New
+        (tracking/delivery.py). Studio reads the contact status from the chat's copy, which still said "sent" (18 Dec 2026)."""
+        conv = await self.convs.find_one({"_id": f"{rec.get('phone_number_id')}:{rec.get('wa_id')}"})
+        if not conv:
+            return
+        msgs = conv.get("messages") or []
+        ours = [m for m in msgs if m.get("role") != "user" and isinstance(m.get("ts"), datetime)
+                and abs(m["ts"] - rec["ts"]) <= delivery.SAME_SEND]
+        if ours:
+            m = min(ours, key=lambda m: abs(m["ts"] - rec["ts"]))
+            m["status"], m["error"] = "failed", error[:160]
+            await self.convs.update_one({"_id": conv["_id"]}, {"$set": {"messages": msgs}})
+        if conv.get("lead_id"):
+            await delivery.undelivered(self.db, conv["lead_id"], rec["ts"], error, self.now())
 
     @staticmethod
     def _text_of(msg: dict) -> str:

@@ -372,14 +372,17 @@ export interface Lead {
 /**
  * not_contacted: nothing sent, no call (at = when the lead came in) · waiting_you: their message is the last one ·
  * no_reply: we wrote, they never answered · no_answer: last call not picked up · in_touch: talking ·
- * contacted: moved on by hand · closed: won or lost
+ * contacted: moved on by hand · closed: won or lost ·
+ * not_delivered: our last WhatsApp never reached them (Meta's reason in `error`), so nobody has: call them
  */
-export type ContactState = 'not_contacted' | 'waiting_you' | 'no_reply' | 'no_answer' | 'in_touch' | 'contacted' | 'closed'
+export type ContactState = 'not_contacted' | 'waiting_you' | 'no_reply' | 'no_answer' | 'in_touch' | 'contacted' | 'closed' | 'not_delivered'
 export interface ContactStatus {
   state: ContactState
   at: string | null
   by: 'them' | 'bot' | 'you' | null
   channel: string | null
+  /** not_delivered only: Meta's reason, e.g. "131026 Message undeliverable" */
+  error?: string | null
 }
 
 export type Timeline = 'now' | '1_3_months' | '3_6_months' | 'exploring'

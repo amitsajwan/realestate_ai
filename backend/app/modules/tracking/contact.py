@@ -13,6 +13,7 @@ States, from the latest thing that happened:
   no_reply       we wrote (bot, person or follow-up template) and they never wrote back
   no_answer      the last thing is a call nobody picked up
   in_touch       they wrote and the last word is ours (by = bot or you), or a call was answered
+  not_delivered  the last thing is our WhatsApp message that Meta could not deliver (status failed, `error` says why): call them
   contacted      moved past New by hand, with nothing here to show how
   closed         won or lost
 """
@@ -42,9 +43,15 @@ def _who(m: dict) -> str:
     return "you" if role in PERSON or m.get("sent_by") in ("owner", "agent", "person") else "bot"
 
 
+def _failed(m: dict) -> bool:
+    return m.get("status") == "failed" and _who(m) != "them"
+
+
 def _touches(convs: List[dict], calls: List[dict]) -> List[dict]:
+    """What reached someone, oldest first. A message of ours that failed reached nobody (18 Dec 2026: an undelivered welcome
+    read "You messaged on WhatsApp"); undelivered() lists those."""
     out = [{"who": _who(m), "at": m["ts"], "channel": c["channel"]}
-           for c in convs for m in (c["doc"].get("messages") or []) if isinstance(m.get("ts"), datetime)]
+           for c in convs for m in (c["doc"].get("messages") or []) if isinstance(m.get("ts"), datetime) and not _failed(m)]
     out += [{"who": "call", "at": k["ts"], "answered": k.get("outcome") == "answered", "channel": "call"}
             for k in calls if isinstance(k.get("ts"), datetime)]
     return sorted(out, key=lambda t: t["at"])
@@ -55,6 +62,9 @@ def state_of(contact: dict, convs: List[dict]) -> dict:
     if stage in CLOSED:
         return {"state": "closed", "at": None, "by": None, "channel": None}
     touches = _touches(convs, contact.get("calls") or [])
+    lost = undelivered(convs)
+    if lost and (not touches or lost["at"] > touches[-1]["at"]):
+        return {"state": "not_delivered", "at": lost["at"], "by": lost["who"], "channel": lost["channel"], "error": lost["error"]}
     if not touches:
         if stage == "new":
             return {"state": "not_contacted", "at": contact.get("created_at"), "by": None, "channel": None}
@@ -66,6 +76,13 @@ def state_of(contact: dict, convs: List[dict]) -> dict:
         return {"state": "in_touch" if last["answered"] else "no_answer", "at": last["at"], "by": "you", "channel": "call"}
     heard = any(t["who"] == "them" or (t["who"] == "call" and t["answered"]) for t in touches)
     return {"state": "in_touch" if heard else "no_reply", "at": last["at"], "by": last["who"], "channel": last["channel"]}
+
+
+def undelivered(convs: List[dict]) -> Optional[dict]:
+    """Our latest message that failed to arrive: {who, at, channel, error}, or None."""
+    lost = [{"who": _who(m), "at": m["ts"], "channel": c["channel"], "error": m.get("error") or ""}
+            for c in convs for m in (c["doc"].get("messages") or []) if isinstance(m.get("ts"), datetime) and _failed(m)]
+    return max(lost, key=lambda t: t["at"]) if lost else None
 
 
 def last_heard(convs: List[dict]) -> Optional[datetime]:

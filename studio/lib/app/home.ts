@@ -6,7 +6,7 @@
  * scrolled past seven blue cards to reach this week's numbers. Now there is one call list (each person once, with Call and
  * WhatsApp on the row) and one to-do list (everything else, one row each, the per-listing marketing nudges folded into one row).
  */
-import { contactLine } from './leads'
+import { contactLine, needsYou } from './leads'
 import type { BusinessToday, Lead, RecommendedAction } from './types'
 
 /** Notification kinds that become to-do rows. */
@@ -56,7 +56,7 @@ export function callList(today: Pick<BusinessToday, 'follow_ups' | 'hot_buyers' 
     add(a.lead_id, lead?.name ?? a.title.replace(/^(Call|Follow up with)\s+/i, ''), lead?.phone, a.detail || a.title, a.type === 'call' ? 'hot' : 'bad')
   }
   const waiting = leads
-    .filter((l) => l.contact?.state === 'not_contacted' || l.contact?.state === 'waiting_you')
+    .filter((l) => needsYou(l.contact))
     .sort((a, b) => (a.contact?.at ?? '').localeCompare(b.contact?.at ?? ''))
   for (const l of waiting) {
     const c = contactLine(l.contact, now)

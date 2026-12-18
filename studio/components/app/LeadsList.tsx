@@ -13,7 +13,7 @@ import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { buyerText, displayPhone } from '@/lib/app/format'
-import { arrivalLine, buildWhatsappUrl, channelLabel, CONTACT_TONE, contactLine, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
+import { arrivalLine, buildWhatsappUrl, channelLabel, CONTACT_TONE, contactLine, needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, TodayFollowUp } from '@/lib/app/types'
@@ -27,7 +27,7 @@ const LEGACY: Record<string, { tab: string; hot?: boolean }> = {
 const SHORT: Record<string, string> = { site_visit: 'Visit', negotiating: 'Talks' }
 const EMPTY: Record<string, string> = { needs: 'Everyone has been contacted, and nobody is waiting for a reply.', recent: `No new leads in the last ${RECENT_DAYS} days.`, today: 'No follow-ups due today.', all: t('noLeads') }
 /** Nobody reached them yet, or their message is unanswered (2026-10-23: two form leads sat for 10 hours and 3 days). */
-const needsYou = (l: Lead) => l.contact?.state === 'not_contacted' || l.contact?.state === 'waiting_you'
+const needsYou = (l: Lead) => contactNeedsYou(l.contact)
 
 function ContactLine({ lead }: { lead: Lead }) {
   const c = contactLine(lead.contact)
