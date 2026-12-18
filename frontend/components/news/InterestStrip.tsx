@@ -4,10 +4,11 @@ import { NEWS_TEXT, type NewsArea } from '@/lib/news/data'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 
 /** 'Looking in this area? I am interested': one button per area, to that area's page, plus the link-in-bio page where each post has its own
- *  interest button. No form here and nothing collected on this page. */
+ *  interest button. No form here and nothing collected on this page. A story outside our areas (a Talegaon or Chakan registration)
+ *  has none, and then the strip names Pune, not an area the story is not about. */
 export default function InterestStrip({ areas }: { areas: NewsArea[] }) {
-  const list = areas.length ? areas : [{ slug: 'kharadi', name: 'Kharadi' }]
-  const where = list.map((a) => a.name).join(' or ')
+  const list = areas
+  const where = list.length ? list.map((a) => a.name).join(' or ') : 'Pune'
   return (
     <aside aria-label="Interested in this area" data-testid="interest-strip" className="mt-10 rounded-2xl bg-[#0f2340] p-5 text-white sm:p-6">
       <p className="text-lg font-extrabold">{NEWS_TEXT.interestTitle(where)}</p>

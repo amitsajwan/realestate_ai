@@ -205,9 +205,12 @@ describe('InterestStrip', () => {
     expect(within(strip).getByRole('link', { name: /showing now/ })).toHaveAttribute('href', '/go')
   })
 
-  it('falls back to Kharadi when the item names no area', () => {
+  it('names Pune and no area when the story is outside our areas (a Talegaon registration showed Kharadi)', () => {
     render(<InterestStrip areas={[]} />)
-    expect(screen.getByRole('link', { name: 'I am interested in Kharadi' })).toBeInTheDocument()
+    const strip = screen.getByTestId('interest-strip')
+    expect(within(strip).getByText('Looking in Pune?')).toBeInTheDocument()
+    expect(within(strip).queryByRole('link', { name: /I am interested in/ })).not.toBeInTheDocument()
+    expect(within(strip).getByRole('link', { name: /showing now/ })).toHaveAttribute('href', '/go')
   })
 })
 
