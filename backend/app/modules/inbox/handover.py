@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from app.core import brand
-from app.modules.tracking import origin
+from app.modules.tracking import numbers, origin
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
@@ -146,15 +146,14 @@ def page_links(page: Optional[str], pages: Optional[List[str]], site: str = bran
     return [f"{site}{p}" for p in dict.fromkeys(paths) if not p.startswith(SKIP_PAGES + AGENT_PAGES)]
 
 
-LOCKED_PHONE = "Tap Claim in Studio > Act now to see it"
+LOCKED_PHONE = "Hidden. Message them in Avasetu Studio"   # within the template's 45 characters
 
 
 def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]] = None, pages: Optional[List[str]] = None,
          site: str = brand.SITE, hide_phone: bool = False) -> dict:
     """{lines: [(label, value)], text, missing}. `chats` are inbox threads (thread() shape), `pages` the paths they opened,
     oldest first. Empty facts are left out of the lines and named in `missing` instead. `hide_phone`: the number is not on the
-    card; the agent sees it in Studio once they claim the lead (owner, 6 Dec 2026: "we should not share the phone number unless
-    the agent claims it")."""
+    card, nor in what they wrote; the holder sees it in Studio once the team approves it (owner, 18 Dec 2026; tracking/numbers.py)."""
     chats = chats or []
     req = lead.get("requirement") or {}
     ask = ask_of(lead.get("message"))
@@ -168,6 +167,8 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     areas = ", ".join(req.get("localities") or []) or (str(data["locality"]).replace("_", " ").title() if data.get("locality") else "")
     said = [ask["said"]] if ask["said"] else []
     said += [m["text"] for c in chats for m in c.get("thread") or [] if m.get("from") == "them" and own_words(m.get("text"))][-3:]
+    if hide_phone:
+        said = [numbers.redact(x) for x in said]
     wants = ask["want"] or ("Price sheet and floor plans" if paths.project_slug(page or "") else None)
     links = page_links(page, pages, site)
     lines = [

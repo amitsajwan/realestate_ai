@@ -145,11 +145,12 @@ describe('Act now', () => {
     expect(screen.queryByRole('checkbox', { name: 'Move this one' })).toBeNull()
   })
 
-  it('a lead passed to the agent shows no number, Call or WhatsApp until they claim it', async () => {
+  it('a lead passed to the agent shows no number, Call or WhatsApp: they message from the lead until the team shows it', async () => {
     mockQueue.mockResolvedValue({ items: [row({ phone: null, tel: null, whatsapp_url: null, phone_locked: true })], follow_ups: [],
       available: true, owner: false, mode: 'on', in_hours: true })
     render(<ActNow />)
-    expect(await screen.findByRole('button', { name: 'Claim to see the number' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Claim' })).toBeInTheDocument()
+    expect(screen.getByTestId('act-number-hidden')).toHaveTextContent('ask the team for the number')
     expect(screen.queryByRole('link', { name: /Call/ })).toBeNull()
     expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
   })

@@ -80,7 +80,7 @@ async def pipeline_totals(passed: bool = False, user: User = Depends(current_act
 async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
                       svc: TrackingService = Depends(get_service)):
     try:
-        detail = await svc.lead_detail(roles.desk_id(user), lead_id)
+        detail = await svc.lead_detail(roles.desk_id(user), lead_id, person=str(user.id))
         detail["visits"] = await build_lead_visits(svc, detail["id"])   # a merged-away id opens the lead it became
         return detail
     except TrackingError as e:

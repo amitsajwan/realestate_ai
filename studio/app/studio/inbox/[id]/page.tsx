@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import React from 'react'
 import { Bubble } from '@/components/app/ChatBubble'
 import { Btn, ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
@@ -19,6 +19,7 @@ export default function InboxThreadPage() {
   const [busy, setBusy] = React.useState(false)
   const [passed, setPassed] = React.useState<PassResult | null>(null)  // keeps the WhatsApp link on screen after the reload
   const end = React.useRef<HTMLDivElement>(null)
+  const router = useRouter()
 
   const load = React.useCallback(() => {
     setError(null)
@@ -51,6 +52,21 @@ export default function InboxThreadPage() {
     } catch (e) {
       setError(errorMessage(e))
     } finally {
+      setBusy(false)
+    }
+  }
+
+  // A website chat whose buyer left a WhatsApp number: carry on on WhatsApp from our number. The server sends our approved
+  // message when they have not written there in 24 hours, so nobody needs to see the number (owner, 18 Dec 2026)
+  async function toWhatsapp() {
+    if (!doc?.lead_id) return
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await inboxApi.startWithLead(doc.lead_id)
+      router.push(`/studio/inbox/${encodeURIComponent(r.id)}`)
+    } catch (e) {
+      setError(errorMessage(e))
       setBusy(false)
     }
   }
@@ -133,6 +149,16 @@ export default function InboxThreadPage() {
         </section>
       ) : (
         <p className="rounded-xl bg-gray-50 p-3 text-sm text-gray-700">{doc.channel === 'website' ? 'They have not written in this chat yet. If they leave a number, it is in Leads.' : 'Reply to this one from the Facebook or Instagram inbox.'}</p>
+      )}
+      {doc.lead_whatsapp && doc.channel !== 'whatsapp' && !isComment(doc.channel) && (
+        <section aria-label="Message on WhatsApp" data-testid="to-whatsapp" className="space-y-2 rounded-2xl border border-green-200 bg-green-50 p-3">
+          <p className="text-sm text-green-900">
+            They left a WhatsApp number{doc.number_hidden ? ' (hidden from you)' : ''}. This messages them from our WhatsApp number. If they have
+            not written there in 24 hours, WhatsApp allows only our approved message first; you can write freely once they reply.
+          </p>
+          {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+          <Btn variant="whatsapp" disabled={busy} onClick={toWhatsapp}>{busy ? 'Sending...' : 'Message them on WhatsApp'}</Btn>
+        </section>
       )}
     </div>
   )

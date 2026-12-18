@@ -78,7 +78,7 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
         <ContactLine lead={lead} />
         {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
         <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="mt-1" />
-        <p className="text-sm text-gray-500">{lead.phone_locked ? 'Claim to see the number' : displayPhone(lead.phone)}</p>
+        <p className="text-sm text-gray-500">{lead.phone_locked ? 'Number hidden: message them in Studio' : displayPhone(lead.phone)}</p>
         {lead.message && <MessageLine m={lead.message} />}
         <p className="mt-1 truncate text-xs text-gray-500">
           {[originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel),

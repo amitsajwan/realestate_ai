@@ -26,12 +26,25 @@ log = logging.getLogger(__name__)
 ADMIN, PRESALES, SALES, AGENT = "admin", "presales", "sales", "agent"
 ROLES = (ADMIN, PRESALES, SALES, AGENT)
 
-# what each role may open in Studio; the screens read this from /team/me, the server checks the same rules on its routes
+# What each role may do. Every check in the code asks for a permission (`can(user, "see_numbers")`), never for a role's name, so a
+# new role is one more row here and nothing else changes (owner, 18 Dec 2026: "think for future also, when we have more agents and
+# roles"). The screens read this from /team/me; the server checks the same rules on its routes.
+#   all_leads           every lead of the house, not only the ones given to them
+#   assign_leads        pass leads to agents and sales
+#   see_numbers         a buyer's number on every lead they can open, anytime. Without it, the number of a lead the house gave them
+#                       stays hidden until someone with approve_numbers shows it to them (docs/plan/studio-numbers.md)
+#   approve_numbers     show a hidden number to the person holding the lead, say no, or hide it again; read who saw which number
+#   whatsapp_reply      write to a buyer in Studio inside WhatsApp's 24 hours, and in the website chat
+#   whatsapp_templates  send our approved WhatsApp templates from Studio (the only messages WhatsApp allows after 24 hours)
+PERMISSIONS = ("all_leads", "assign_leads", "see_numbers", "approve_numbers", "whatsapp_reply", "whatsapp_templates",
+               "listings", "marketing", "owner_screens", "team")
+_LEAD_DESK = {"all_leads": True, "assign_leads": True, "see_numbers": True, "approve_numbers": True}
+_WORKS_LEADS = {"whatsapp_reply": True, "whatsapp_templates": True}
 CAN: Dict[str, Dict[str, bool]] = {
-    ADMIN: {"all_leads": True, "assign_leads": True, "listings": True, "marketing": True, "owner_screens": True, "team": True},
-    PRESALES: {"all_leads": True, "assign_leads": True, "listings": False, "marketing": False, "owner_screens": False, "team": False},
-    SALES: {"all_leads": False, "assign_leads": False, "listings": False, "marketing": False, "owner_screens": False, "team": False},
-    AGENT: {"all_leads": False, "assign_leads": False, "listings": True, "marketing": True, "owner_screens": False, "team": False},
+    ADMIN: {p: True for p in PERMISSIONS},
+    PRESALES: {**dict.fromkeys(PERMISSIONS, False), **_LEAD_DESK, **_WORKS_LEADS},
+    SALES: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS},
+    AGENT: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS, "listings": True, "marketing": True},
 }
 
 _hooks: Dict[str, Callable[[], Any]] = {"owner_ids": lambda: (), "house_id": lambda: ""}
@@ -64,9 +77,19 @@ def is_admin(user: Any) -> bool:
     return role_of(user) == ADMIN
 
 
+def can(user: Any, permission: str) -> bool:
+    """Whether this person's role has the permission (PERMISSIONS). An unknown permission is no."""
+    return bool(CAN[role_of(user)].get(permission, False))
+
+
+def role_can(role: Optional[str], permission: str) -> bool:
+    """The same for a role read from a stored user (`studio_role`), for a person who is not the one signed in."""
+    return bool(CAN.get(role or AGENT, CAN[AGENT]).get(permission, False))
+
+
 def manages_leads(user: Any) -> bool:
     """Admin and presales: every lead of the house, and passing them on."""
-    return CAN[role_of(user)]["assign_leads"]
+    return can(user, "assign_leads")
 
 
 def desk_id(user: Any) -> str:
@@ -75,6 +98,12 @@ def desk_id(user: Any) -> str:
     if is_owner_account(user) or not manages_leads(user):
         return _uid(user)
     return str(_hooks["house_id"]() or "") or _uid(user)
+
+
+def house_accounts() -> List[str]:
+    """The accounts that hold and give out the house's leads: the house account and the owner's logins. A lead passed by one of
+    them is the team's to decide about (who may see its number, tracking.numbers)."""
+    return [x for x in dict.fromkeys([str(_hooks["house_id"]() or ""), *map(str, _hooks["owner_ids"]())]) if x]
 
 
 def me(user: Any) -> dict:
@@ -119,6 +148,18 @@ async def names(db, user_ids: Iterable[str]) -> Dict[str, str]:
     return out
 
 
+async def stored_role(db, user_id: str) -> str:
+    """The role of the Studio account with this id (an agent's `agent_id` is their account's id), for a person who is not the one
+    signed in: a lead's holder when the lead is passed to them. An id that is no account is an agent."""
+    try:
+        key: Any = ObjectId(str(user_id))
+    except Exception:
+        key = str(user_id)
+    doc = await db.get_collection("users").find_one({"_id": key}) or (
+        await db.get_collection("users").find_one({"_id": str(user_id)}) if key != str(user_id) else None)
+    return _row(doc, tuple(_hooks["owner_ids"]()))["role"] if doc else AGENT
+
+
 async def team(db) -> List[dict]:
     """The owner and everyone who was given a role other than agent; agents are the many, listed on Agents."""
     owners = tuple(_hooks["owner_ids"]())
@@ -132,6 +173,12 @@ async def team(db) -> List[dict]:
     rows = [_row(d, owners) for d in await db.get_collection("users").find(flt).to_list(500)]
     order = {ADMIN: 0, PRESALES: 1, SALES: 2, AGENT: 3}
     return sorted(rows, key=lambda r: (order[r["role"]], r["name"].lower(), r["phone"]))
+
+
+async def with_permission(db, permission: str) -> List[str]:
+    """The ids of the team accounts whose role has this permission (an agent's never does for the team's permissions), so an
+    alert reaches each person who can act on it: who approves numbers, for one."""
+    return [r["user_id"] for r in await team(db) if r["active"] and role_can(r["role"], permission)]
 
 
 async def set_role(db, phone: str, role: str, by: str, now: datetime) -> dict:

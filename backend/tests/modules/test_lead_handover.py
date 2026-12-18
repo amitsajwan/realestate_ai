@@ -191,7 +191,7 @@ async def test_a_pass_moves_the_lead_and_its_chat_and_sends_the_card_to_the_agen
     r = await InboxService(db, wa, now=lambda: NOW).pass_lead(OWNER, "saket", HD)
     assert r["passed_to"] == "House Deal" and r["whatsapp_status"] == "sent"
     assert wa.sent[0][:2] == ("919921900001", handover.AGENT_TEMPLATE)
-    # the number is not on the card: the agent sees it in Studio once they claim the lead (owner, 6 Dec 2026)
+    # the number is not on the card: the agent sees it in Studio once the team approves it (owner, 18 Dec 2026; tracking/numbers.py)
     assert wa.sent[0][2][:3] == ["Saket Patil", handover.LOCKED_PHONE, "Mansha Phase-II, Wagholi (MahaRERA P52100028315)"]
     lead = await db.get_collection("contacts").find_one({"_id": "saket"})
     assert lead["agent_id"] == HD and lead["passed_to"] == HD and "Mansha Phase-II" in lead["handover"]["text"]
@@ -332,24 +332,29 @@ async def test_a_website_chat_in_the_inbox_shows_the_cards_the_visitor_saw():
     assert t["thread"][1]["cards"] == [{"title": "Mansha Phase-II", "url": "/pune/wagholi/mansha-phase-ii-wagholi", "price": None}]
 
 
-async def test_the_agent_sees_the_number_only_after_claiming_the_lead():
-    """Owner, 6 Dec 2026: "we should not share the phone number unless the agent claims it"."""
+async def test_the_agent_sees_the_number_only_once_the_team_approves_it_and_claiming_does_not_show_it():
+    """Owner, 18 Dec 2026: agents chat through Studio until admin or presales approve the number (tracking/numbers.py). Before,
+    claiming the lead showed it (6 Dec 2026)."""
     from app.modules.inbox.desk import Desk
     from app.modules.inbox.config import ClockConfig
+    from app.modules.tracking import numbers
     from app.modules.tracking.service import TrackingService
     db = await setup(form_lead())
     inbox = InboxService(db, FakeWhatsApp(), now=lambda: NOW)
     await inbox.pass_lead(OWNER, "saket", HD)
     tracking = TrackingService(db, now=lambda: NOW)
     [row] = await tracking.list_leads(HD)
-    assert row["phone"] is None and row["phone_locked"]
+    assert row["phone"] is None and row["phone_locked"] and row["can_whatsapp"]
     detail = await tracking.lead_detail(HD, "saket")
     assert detail["phone"] is None and "89753" not in detail["handover"]["text"]
+    assert detail["number"]["hidden"] and detail["number"]["hidden_from"] == HD
     desk = Desk(db, inbox, OWNER, {OWNER}, now=lambda: NOW, cfg=ClockConfig(mode="shadow"))
     out = await desk.claim(HD, "saket")
-    assert out["phone"] == "+918975300001"
-    assert (await tracking.lead_detail(HD, "saket"))["phone"] == "+918975300001"
+    assert out["phone"] is None and out["phone_locked"]
+    assert (await tracking.lead_detail(HD, "saket"))["phone"] is None
     assert (await tracking.lead_detail(OWNER, "saket"))["phone"] == "+918975300001"   # the owner always sees it
+    await numbers.approve(db, "saket", "presales-1", NOW, "visit on Sunday")
+    assert (await tracking.lead_detail(HD, "saket"))["phone"] == "+918975300001"
 
 
 # 15 Dec 2026, a card to House Deal: They wrote: ", area Upper Kharadi." / "I want to talk with broker" / "Yes please" / "Alright"

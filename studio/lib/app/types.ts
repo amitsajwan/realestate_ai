@@ -332,8 +332,11 @@ export interface Lead {
   name: string
   /** Empty while `phone_locked`. */
   phone: string
-  /** Passed to this agent and not claimed yet: the number shows after Claim (6 Dec 2026). */
+  /** Given to this person by the team and not approved for them yet: the number shows once someone who approves numbers shows it
+   *  (backend tracking/numbers.py, 18 Dec 2026). They still message the buyer from Studio. */
   phone_locked?: boolean
+  /** The lead has a WhatsApp number: Studio can message them from our number even while the number is hidden. */
+  can_whatsapp?: boolean
   stage: Stage
   source?: string | null
   message?: string | null
@@ -647,6 +650,8 @@ export interface LeadDetail extends Lead {
   other_phones?: string[]
   /** Set when the owner opens a lead he passed: the agent's name. The page is then read only. */
   passed_to?: string | null
+  /** Who may see this lead's number, and the request for it (backend tracking/numbers.py). */
+  number?: import('./inbox').NumberState
   timeline: LeadEvent[]
   /** Only in the PATCH response, when the lead was marked won with a listing. The app offers to call setListingStatus. */
   suggest_listing_status?: { listing_id: string; status: 'sold' | 'rented' } | null

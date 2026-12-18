@@ -11,14 +11,35 @@ export const ROLES: Role[] = ['admin', 'presales', 'sales', 'agent']
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', presales: 'Pre-sales', sales: 'Sales', agent: 'Agent' }
 export const ROLE_NOTE: Record<Role, string> = {
   admin: 'Everything in Studio, the team included.',
-  presales: 'Every lead: answers buyers and assigns leads to agents and sales. No SEO, site, content or settings.',
-  sales: 'The leads given to them: calls, visits, follow-ups.',
-  agent: 'A partner agent: their own leads and listings.',
+  presales: 'Every lead and every buyer number: answers buyers, assigns leads and approves numbers. No SEO, site, content or settings.',
+  sales: 'The leads given to them: chats, calls, visits, follow-ups. A buyer number shows once the team approves it.',
+  agent: 'A partner agent: their own leads and listings. A buyer number the team gives them shows once approved.',
+}
+
+/** What a role may do (backend onboarding/roles.py CAN). The server checks every route; screens ask `roleCan` to decide what to
+ *  show. A new role is one more row here and there, never a new `if role ===` (owner, 18 Dec 2026: "think for future also"). */
+export type Permission = 'all_leads' | 'assign_leads' | 'see_numbers' | 'approve_numbers' | 'whatsapp_reply' | 'whatsapp_templates'
+  | 'listings' | 'marketing' | 'owner_screens' | 'team'
+const NONE: Record<Permission, boolean> = {
+  all_leads: false, assign_leads: false, see_numbers: false, approve_numbers: false, whatsapp_reply: false, whatsapp_templates: false,
+  listings: false, marketing: false, owner_screens: false, team: false,
+}
+const LEAD_DESK = { all_leads: true, assign_leads: true, see_numbers: true, approve_numbers: true }
+const WORKS_LEADS = { whatsapp_reply: true, whatsapp_templates: true }
+export const ROLE_CAN: Record<Role, Record<Permission, boolean>> = {
+  admin: Object.fromEntries(Object.keys(NONE).map((k) => [k, true])) as Record<Permission, boolean>,
+  presales: { ...NONE, ...LEAD_DESK, ...WORKS_LEADS },
+  sales: { ...NONE, ...WORKS_LEADS },
+  agent: { ...NONE, ...WORKS_LEADS, listings: true, marketing: true },
+}
+
+export function roleCan(role: Role | null, permission: Permission): boolean {
+  return role !== null && !!ROLE_CAN[role]?.[permission]
 }
 
 export interface Me {
   role: Role
-  can: { all_leads: boolean; assign_leads: boolean; listings: boolean; marketing: boolean; owner_screens: boolean; team: boolean }
+  can: Partial<Record<Permission, boolean>>
   owner: boolean
 }
 
@@ -38,7 +59,7 @@ export function isRole(v: unknown): v is Role {
 
 /** Admin and presales work every lead and pass them on. */
 export function managesLeads(role: Role | null): boolean {
-  return role === 'admin' || role === 'presales'
+  return roleCan(role, 'assign_leads')
 }
 
 /** Presales and sales are the house's own staff: no listings, marketing or own website of theirs in Studio. */

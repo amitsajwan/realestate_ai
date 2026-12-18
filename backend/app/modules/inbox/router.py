@@ -8,6 +8,13 @@
   GET  /conversations/lead/{lead_id}            a lead's chats (WhatsApp, Messenger/Instagram, website), full threads, newest first
   POST /conversations/lead/{lead_id}/whatsapp   message a lead from our WhatsApp number: the thread id, after the approved follow-up
                                                  template when the 24-hour window is closed (once per 24 h)
+  GET  /conversations/numbers                   (approve_numbers) hidden numbers waiting for a decision: asked for by the holder, or
+                                                 the buyer asked for a call or a visit (numberdesk.py, tracking/numbers.py)
+  GET  /conversations/lead/{lead_id}/number     (approve_numbers) one lead's number: hidden from whom, the request, who saw it
+  POST /conversations/lead/{lead_id}/number/ask       (the holder) ask for the hidden number: {note}
+  POST /conversations/lead/{lead_id}/number/approve   (approve_numbers) show it to the holder: {note}
+  POST /conversations/lead/{lead_id}/number/decline   (approve_numbers) keep it hidden: {note}
+  POST /conversations/lead/{lead_id}/number/hide      (approve_numbers) hide it again from the holder: {note}
   POST /conversations/{id}/done       a comment thread was handled on Facebook/Instagram: it no longer needs you
   GET  /conversations/agents          (owner) the agents a buyer can be passed to
   GET  /conversations/waiting         buyers waiting for a person, longest first (waiting.py; the owner: everyone's)
@@ -48,13 +55,16 @@ from app.core.database import get_database
 from app.models.user import User
 from app.modules.concierge import config as concierge_config
 from app.modules.concierge.router import owner_only   # admin only (partner invites); lead routes use lead_manager
+from app.modules.notifications.service import notify
 from app.modules.onboarding import roles
+from app.modules.tracking.numbers import NumberError
 from app.platform import llm as llm_gateway
 from app.modules.whatsapp.router import build_service
 
 from . import waiting
 from .board import PREVIEW, LeadBoard
 from .desk import Desk
+from .numberdesk import NumberDesk
 from .partners import Partners
 from .followups import _owner as followups_owner
 from .service import InboxError, InboxService
@@ -131,8 +141,22 @@ def get_board() -> LeadBoard:
 async def _run(coro):
     try:
         return await coro
-    except InboxError as e:
+    except (InboxError, NumberError) as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
+
+
+def _allowed(user: User, permission: str, what: str) -> None:
+    """A role without the permission (onboarding.roles) can't do this, whatever the screen showed."""
+    if not roles.can(user, permission):
+        raise HTTPException(403, f"Your role in Studio can't {what}. Ask the owner.")
+
+
+class NumberNote(BaseModel):
+    note: str = Field("", max_length=300)
+
+
+def get_numbers() -> NumberDesk:
+    return NumberDesk(get_database(), notify=notify)
 
 
 @router.get("")
@@ -171,6 +195,28 @@ async def remove_route(rid: str, user: User = Depends(lead_manager), svc: InboxS
     return await svc.remove_route(_me(user), rid)
 
 
+@router.get("/numbers")
+async def numbers_waiting(user: User = Depends(current_active_user), nd: NumberDesk = Depends(get_numbers)) -> dict:
+    return await _run(nd.waiting(user))
+
+
+@router.get("/lead/{lead_id}/number")
+async def number_detail(lead_id: str, user: User = Depends(current_active_user), nd: NumberDesk = Depends(get_numbers)) -> dict:
+    return await _run(nd.detail(user, lead_id))
+
+
+@router.post("/lead/{lead_id}/number/ask")
+async def number_ask(lead_id: str, body: Optional[NumberNote] = None, user: User = Depends(current_active_user),
+                     nd: NumberDesk = Depends(get_numbers)) -> dict:
+    return await _run(nd.ask(user, lead_id, (body or NumberNote()).note))
+
+
+@router.post("/lead/{lead_id}/number/{action}")
+async def number_decide(lead_id: str, action: Literal["approve", "decline", "hide"], body: Optional[NumberNote] = None,
+                        user: User = Depends(current_active_user), nd: NumberDesk = Depends(get_numbers)) -> dict:
+    return await _run(nd.decide(user, lead_id, action, (body or NumberNote()).note))
+
+
 @router.get("/{tid}")
 async def thread(tid: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
     doc = await _run(svc.thread(_me(user), tid))
@@ -204,6 +250,7 @@ async def ask_post(tid: str, user: User = Depends(lead_manager), svc: InboxServi
 
 @router.post("/{tid}/reply")
 async def reply(tid: str, body: ReplyIn, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
+    _allowed(user, "whatsapp_reply", "write to buyers")
     return await _run(svc.reply(_me(user), tid, body.text, "person", by_id=str(user.id)))
 
 
@@ -229,6 +276,7 @@ async def for_lead(lead_id: str, user: User = Depends(current_active_user), svc:
 
 @router.post("/lead/{lead_id}/whatsapp")
 async def start(lead_id: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
+    _allowed(user, "whatsapp_templates", "send our WhatsApp templates")
     return await _run(svc.start(_me(user), lead_id, "person", by_id=str(user.id)))
 
 

@@ -62,7 +62,8 @@ def test_presales_works_the_house_account_and_sales_and_agents_their_own():
 
 def test_what_each_role_may_open():
     assert roles.me(PRESALES)["can"] == {"all_leads": True, "assign_leads": True, "listings": False, "marketing": False,
-                                         "owner_screens": False, "team": False}
+                                         "owner_screens": False, "team": False, "see_numbers": True, "approve_numbers": True,
+                                         "whatsapp_reply": True, "whatsapp_templates": True}
     assert roles.me(SALES)["can"]["all_leads"] is False and roles.me(SALES)["can"]["listings"] is False
     assert roles.me(AGENT)["can"]["listings"] is True and roles.me(AGENT)["can"]["assign_leads"] is False
     assert all(roles.me(OWNER)["can"].values())

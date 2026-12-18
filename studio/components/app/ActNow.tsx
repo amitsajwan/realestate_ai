@@ -6,6 +6,8 @@ import { errorMessage } from '@/lib/app/client'
 import { inboxApi, type PassAgent } from '@/lib/app/inbox'
 import { SoundPanel } from '@/components/app/SoundControl'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
+import { NumbersToApprove } from '@/components/app/NumberPanels'
+import { useCan } from '@/components/app/agents/useIsOwner'
 import { deskApi, leftText, owedCount, leftTone, OUTCOMES, QUICK_REPLIES, withText, type DeskOverview, type DeskOwe, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
 
 /**
@@ -163,6 +165,11 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <span className={`shrink-0 text-right text-sm font-bold tabular-nums ${TONE[tone]}`} data-testid="countdown">{leftText(row.minutes_left)}</span>
         )}
       </div>
+      {row.phone_locked && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="act-number-hidden">
+          The number is hidden. Open the lead to message them in Studio, or to ask the team for the number.
+        </p>
+      )}
       {row.said && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="act-said">They wrote: &ldquo;{row.said}&rdquo;</p>}
       {row.signals.length > 0 && <p className="text-xs text-gray-600">{row.signals.join(' · ')}</p>}
       <div className="flex flex-wrap gap-x-4 text-sm font-semibold">
@@ -176,10 +183,11 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
         )}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {(row.phone_locked || (!row.claimed_at && mine)) && (
+        {!row.claimed_at && (mine || row.phone_locked) && (
           <Btn variant={row.phone_locked ? 'primary' : 'secondary'} disabled={!!busy}
-            onClick={() => act('claim', () => deskApi.claim(row.lead_id), 'Claimed. The clock runs until your first call.')}>
-            {row.phone_locked ? 'Claim to see the number' : 'Claim'}
+            onClick={() => act('claim', () => deskApi.claim(row.lead_id), row.phone_locked
+              ? 'Claimed. The team knows you are on it. Message them from the lead.' : 'Claimed. The clock runs until your first call.')}>
+            Claim
           </Btn>
         )}
         {row.tel && (
@@ -294,6 +302,7 @@ export function ActNow() {
   // the tick boxes to move several overdue leads show only after "Move several" (owner review, 18 Dec 2026: a box on every card)
   const [picking, setPicking] = useState(false)
   const [bulkTo, setBulkTo] = useState('')
+  const approves = useCan('approve_numbers')
   const load = useCallback(async () => {
     try {
       const q = await deskApi.queue()
@@ -334,6 +343,7 @@ export function ActNow() {
     <div className="space-y-4">
       <PageTitle>Act now</PageTitle>
       {q.owner && <DeskStrip view={view} link={false} />}
+      {approves && <NumbersToApprove />}
       {!q.owner && (
         <div className="flex items-center justify-between rounded-2xl bg-white p-4">
           <div>

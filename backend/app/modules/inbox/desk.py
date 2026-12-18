@@ -32,7 +32,8 @@ from urllib.parse import quote
 from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import roles, verification
 from app.modules.tracking import contact as contactmod
-from app.modules.tracking.due import credit_asks, phone_hidden, unlock_phone
+from app.modules.tracking import numbers
+from app.modules.tracking.due import credit_asks, phone_hidden
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
 from app.modules.whatsapp import adapters as wa_adapters
@@ -335,7 +336,10 @@ class Desk:
             await self._record(lead, step, now, backlog=True)
             return
         if step == "remind":
-            text = f"{who} has waited {waited} for a call ({about}). Tap Claim and call them now."
+            if phone_hidden(lead, holder):   # they can't call a number they can't see yet (tracking.numbers)
+                text = f"{who} has waited {waited} ({about}). Tap Claim and message them from the lead, or ask there for their number."
+            else:
+                text = f"{who} has waited {waited} for a call ({about}). Tap Claim and call them now."
             await self._record(lead, step, now, to=holder, would=text)
             if self.cfg.live:
                 await self.notify(self.db, holder, KINDS["remind"], text, self._ref(lead, now), now)
@@ -496,19 +500,18 @@ class Desk:
         return lead
 
     async def claim(self, viewer: str, lead_id: str) -> dict:
-        """'I have seen it and I am on it'. The clock keeps running until the first contact. A lead passed to this agent shows its
-        number only from here (owner, 6 Dec 2026: "we should not share the phone number unless the agent claims it")."""
+        """'I have seen it and I am on it'. The clock keeps running until the first contact. Claiming no longer shows a hidden number
+        (owner, 18 Dec 2026: agents chat through Studio until admin or presales approve the number; tracking/numbers.py)."""
         lead = await self._lead_for(viewer, lead_id)
         now = self.now()
         if lead.get("agent_id") != viewer and not self.is_owner(viewer):
             raise InboxError("This lead is with another agent", 409)
-        if phone_hidden(lead, viewer):
-            await unlock_phone(self.db, lead["_id"], viewer, now)
         clock = await self.c(CLOCKS).find_one({"_id": lead["_id"]})
         if clock and not (clock.get("claimed_at") and clock.get("claimed_by") == viewer):
             await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {"claimed_at": now, "claimed_by": viewer},
                                                                   "$push": {"steps": _step("claimed", now, by=viewer)}})
-        return {"ok": True, "claimed_at": now, "phone": lead.get("phone")}
+        return {"ok": True, "claimed_at": now, "phone": None if phone_hidden(lead, viewer) else lead.get("phone"),
+                "phone_locked": phone_hidden(lead, viewer)}
 
     async def outcome(self, viewer: str, lead_id: str, outcome: str, note: str = "", visit_at: Optional[datetime] = None,
                       tracking: Optional[TrackingService] = None, person: Optional[str] = None) -> dict:
@@ -522,7 +525,7 @@ class Desk:
         if holder != viewer:
             raise InboxError("This lead is with another agent: take it over first", 409)
         if phone_hidden(lead, viewer):
-            raise InboxError("Tap Claim first", 409)
+            raise InboxError("You can log a call once the team shows you this buyer's number. Ask for it on the lead.", 409)
         now = self.now()
         words = OUTCOMES[outcome] + (f": {note.strip()}" if note and note.strip() else "")
         project = await self.inbox.project_of(lead)
@@ -670,7 +673,7 @@ class Desk:
         agent_name = "Avasetu" if viewer in self.owners else names.get(viewer, "Avasetu")
         msg = ready_message(agent_name, lead.get("name"), (project or {}).get("name"))
         mine = lead.get("agent_id") == viewer
-        locked = phone_hidden(lead, viewer)   # passed to them and not claimed yet: Claim shows the number
+        locked = phone_hidden(lead, viewer)   # given to them and not approved yet (tracking/numbers.py)
         digits = None if locked else contactmod.wa_digits(lead.get("phone"))
         return {
             "lead_id": lead["_id"], "name": lead.get("name") if mine or viewer in self.owners else None,
@@ -679,7 +682,7 @@ class Desk:
             "wants": ask["want"] or (self._about(lead) or None), "budget": budget, "bhk": req.get("bhk"),
             "source": handover.source_text(lead), "signals": boardmod.signals(lead, convs, act)[:3],
             "why": why_here(lead, clock, handover.source_text(lead), names.get((clock or {}).get("claimed_by") or "")),
-            "said": buyer_words(lead) if mine or viewer in self.owners else None, "project_url": (project or {}).get("url"),
+            "said": (numbers.redact(buyer_words(lead)) if locked else buyer_words(lead)) if mine or viewer in self.owners else None, "project_url": (project or {}).get("url"),
             "heat": (clock or {}).get("heat") or ck.heat_of(lead, now, convs), "kind": (clock or {}).get("kind"),
             "started_at": (clock or {}).get("started_at"), "assigned_at": (clock or {}).get("assigned_at"),
             "minutes_left": round(left) if left is not None else None, "overdue": left is not None and left < 0,

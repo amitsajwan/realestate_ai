@@ -34,6 +34,7 @@ from app.modules.chat import team as chat_team
 from app.modules.chat.service import page_grounding, project_page, real_chat as chat_real
 from app.modules.listings import freshness_of
 from app.modules.onboarding import roles
+from app.modules.tracking import numbers
 from app.modules.tracking.due import lock_phone, phone_hidden
 from app.modules.whatsapp import agentreport as wa_report
 from app.modules.whatsapp import checkin as wa_checkin
@@ -171,6 +172,12 @@ class InboxService:
         out += self._comment_rows(await self._comments(agent_id))
         out.sort(key=lambda r: r["last_at"] or "", reverse=True)
         out = out[:MAX_THREADS]
+        ids = [r["lead_id"] for r in out if r.get("lead_id")]
+        hidden = {d["_id"] for d in await self.c("contacts").find(
+            {"_id": {"$in": ids}, "phone_locked.for": agent_id}).to_list(len(ids) + 1)} if ids else set()
+        for r in out:   # the number is hidden from this person (tracking/numbers.py): not even what they typed shows it
+            if r.get("lead_id") in hidden:
+                r["phone"], r["last_text"] = "", numbers.redact(r["last_text"])
         await self._with_projects(out)
         return out
 
@@ -391,10 +398,31 @@ class InboxService:
         other = doc.get("passed_to") if head["passed"] == "out" else None
         prof = await self.c("agent_public_profiles").find_one({"agent_id": other}) if other else None
         head["passed_to_name"] = self._agent_name(prof) if prof else None
+        lead = await self._thread_lead(kind, doc)
+        if lead and phone_hidden(lead, agent_id):
+            # the number is hidden from this person (tracking/numbers.py): not in the head, nor in what the buyer typed in the chat
+            head["phone"] = ""
+            head["summary"] = numbers.redact(head["summary"])
+            for m in msgs:
+                m["text"] = numbers.redact(m["text"])
+        head["number_hidden"] = bool(lead) and phone_hidden(lead, agent_id)
+        # our WhatsApp can reach them through their lead's number (a website chat whose buyer left one): Studio offers the approved
+        # templates there, sent by the server, so nobody needs to see the number (owner, 18 Dec 2026)
+        head["lead_whatsapp"] = bool(lead) and lead.get("agent_id") == agent_id and bool(_wa_digits(lead.get("phone")))
         await self._with_projects([head])
         return {**head, "thread": msgs, "bot_paused_until": _iso(doc.get("human_until")) if (doc.get("human_until") or datetime.min) > self.now() else None}
 
     # ---- a person replies (WhatsApp, website chat) ------------------------------------------------------------------
+    async def _thread_lead(self, kind: str, doc: dict) -> Optional[dict]:
+        """The lead a chat belongs to: by its lead id, else (WhatsApp) by the number it is with."""
+        if doc.get("lead_id"):
+            lead = await self.c("contacts").find_one({"_id": doc["lead_id"]})
+            if lead:
+                return lead
+        if kind == "wa" and doc.get("wa_id"):
+            return await self.c("contacts").find_one({"phone": "+" + str(doc["wa_id"]), "agent_id": doc.get("agent_id")})
+        return None
+
     async def reply(self, agent_id: str, tid: str, text: str, by: str, by_id: Optional[str] = None) -> dict:
         """`by_id`: the person signed in, kept on the message so Studio can say who sent it."""
         text = (text or "").strip()
@@ -603,17 +631,19 @@ class InboxService:
         for d in await self.c("dm_conversations").find({"lead_id": lead_id}).to_list(20):
             tids.append(_enc("dm", str(d["_id"])))
         slug = await self._slug(agent_id)
-        if slug:
-            # the number they gave in the chat, or the browser the chat was in: a lead made from a chat keeps it as "chat-<session>" or as
-            # the site's browser id (chat.service), so a chat whose number did not match still opens from its lead (owner, 2026-12-18)
-            anon = [a for a in lead.get("anon_ids") or [] if isinstance(a, str)]
-            ways = [{"_id": {"$in": [a[5:] for a in anon if a.startswith("chat-")]}}, {"anon_id": {"$in": anon}}] if anon else []
-            if lead.get("phone"):
-                ways.append({"data.phone": lead["phone"]})
-            for way in ways:
-                for d in await self.c("chat_sessions").find({"agent_slug": slug, **way}).to_list(20):
-                    if chat_real(d):
-                        tids.append(_enc("web", str(d["_id"])))
+        # the website chats on this account's pages, and the ones passed to it with the lead (an agent given a house lead has the
+        # house's chat, on the house's pages: 18 Dec 2026)
+        whose = {"$or": [{"agent_slug": slug}, {"passed_to": agent_id}]} if slug else {"passed_to": agent_id}
+        # the number they gave in the chat, or the browser the chat was in: a lead made from a chat keeps it as "chat-<session>" or as
+        # the site's browser id (chat.service), so a chat whose number did not match still opens from its lead (owner, 2026-12-18)
+        anon = [a for a in lead.get("anon_ids") or [] if isinstance(a, str)]
+        ways = [{"_id": {"$in": [a[5:] for a in anon if a.startswith("chat-")]}}, {"anon_id": {"$in": anon}}] if anon else []
+        if lead.get("phone"):
+            ways.append({"data.phone": lead["phone"]})
+        for way in ways:
+            for d in await self.c("chat_sessions").find({**whose, **way}).to_list(20):
+                if chat_real(d):
+                    tids.append(_enc("web", str(d["_id"])))
         return list(dict.fromkeys(tids))
 
     # ---- suggested replies ------------------------------------------------------------------------------------------
@@ -802,9 +832,9 @@ class InboxService:
                         always: Optional[str] = None) -> dict:
         """Pass a lead and every chat with them. `always` ('area' or 'project') also adds the rule that sends the next lead about
         this one's area or project page to the same agent by itself.
-        The buyer's number is not on the card and stays hidden in the agent's Studio until they tap Claim (owner, 6 Dec 2026:
-        "we should not share the phone number unless the agent claims it"); a lead given from the lead board was already asked
-        for, which is the claim (by="board")."""
+        The buyer's number is not on the card and stays hidden in the holder's Studio until someone who approves numbers shows it
+        to them, however the lead was given, the lead board included (owner, 18 Dec 2026; tracking/numbers.py). A holder whose role
+        sees every number (onboarding.roles `see_numbers`) gets it at once."""
         lead = await self.c("contacts").find_one({"_id": lead_id, "agent_id": owner_id})
         if not lead:
             raise InboxError("Lead not found", 404)
@@ -816,7 +846,7 @@ class InboxService:
         candidates = await self.agent_shortlist(owner_id, lead, project, include_unmatched=True)
         shown_agent_ids = [a["agent_id"] for a in candidates if a["evidence_count"] > 0][:5]
         tids = await self._lead_tids(owner_id, lead)
-        lock = by != "board"
+        lock = not roles.role_can(await roles.stored_role(self.db, to_agent), "see_numbers")
         card = await self._card(owner_id, lead, project, tids, hide_phone=lock)   # read before anything moves: the chats are still the owner's
         mark = {"passed_by": owner_id, "passed_to": to_agent, "passed_at": now}
         for tid in tids:
@@ -840,7 +870,8 @@ class InboxService:
         about = next((x["value"] for x in card["lines"] if x["label"] == "Project"), "")
         from app.modules.notifications.service import notify
         await notify(self.db, to_agent, "buyer_passed", f"{who} was passed to you{': ' + about if about else ''}. "
-                     + ("Tap Claim in Act now to see their number and call them." if lock else "Call them today."),
+                     + ("Tap Claim, then message them from the lead in Studio. Ask there for their number when they want a call or a visit."
+                        if lock else "Call them today."),
                      {"screen": "/studio/act" if lock else f"/studio/leads/{kept}", "lead_id": kept}, now)
         added = None
         if always == "project" and project:

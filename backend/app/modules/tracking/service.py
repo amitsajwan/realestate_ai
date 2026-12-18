@@ -9,6 +9,7 @@ from app.core import areas, brand, pune_places
 from app.core import paths
 from app.modules.onboarding import roles
 
+from . import numbers
 from .due import phone_hidden
 from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
@@ -333,6 +334,9 @@ class TrackingService:
         if not contact:
             raise TrackingError("Lead not found", 404)
         sent = e.model_fields_set
+        if phone_hidden(contact, agent_id) and ({"phone", "other_phones"} & sent):
+            # a holder who can't see the number can't read it back by changing it either (numbers.py)
+            raise TrackingError("This buyer's number is hidden from you, so you can't change it. Ask the team for it on the lead.", 403)
         changes: dict = {}
         if e.name is not None and e.name != contact.get("name"):
             changes["name"] = e.name
@@ -376,6 +380,9 @@ class TrackingService:
         other = await self.contacts.find_one({"_id": m.other_id, "agent_id": agent_id})
         if not keep or not other:
             raise TrackingError("Lead not found", 404)
+        if phone_hidden(keep, agent_id) or phone_hidden(other, agent_id):
+            # merging would put the hidden number on a lead the agent can see, or the other way round
+            raise TrackingError("One of these buyers' numbers is hidden from you. Ask the team to merge them.", 403)
         now = self.now()
         await self.contacts.update_one({"_id": keep_id}, {"$set": merging.combine(keep, other, now, by)})
         await self.events.update_many({"contact_id": other["_id"]}, {"$set": {"contact_id": keep_id}})
@@ -475,11 +482,14 @@ class TrackingService:
 
     def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None) -> dict:
         now = self.now()
-        locked = bool(viewer) and phone_hidden(c, viewer)   # passed to them, not claimed yet (inbox/desk.py claim)
+        locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
         value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
         return {
             "id": c["_id"], "name": c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
-            "source": c.get("source"), "message": c.get("last_message") or c.get("message"),
+            # our WhatsApp can reach them: Studio offers the approved templates, which the server sends without showing the number
+            "can_whatsapp": bool(contactmod.wa_digits(c.get("phone"))),
+            "source": c.get("source"),
+            "message": numbers.redact(c.get("last_message") or c.get("message")) if locked else (c.get("last_message") or c.get("message")),
             "callback_time": c.get("callback_time"),
             "score": value, "temperature": scoring.temperature(value),
             "first_listing_id": c.get("first_listing_id"),
@@ -580,7 +590,8 @@ class TrackingService:
         due = c.get("follow_up_due_at")
         return {"due_at": due, "overdue": bool(due and due < self.now() and c["stage"] not in summary.CLOSED)}
 
-    async def lead_detail(self, agent_id: str, contact_id: str) -> dict:
+    async def lead_detail(self, agent_id: str, contact_id: str, person: Optional[str] = None) -> dict:
+        """`person`: who is signed in (presales work the house's leads), for the record of who saw which number (numbers.py)."""
         contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
         # the owner who passed a buyer still opens the lead to see it went (2026-10-26: Saket's link said "not found" after the pass);
         # it is read only for them: every change goes through the agent's own lead (update_stage reads agent_id)
@@ -593,7 +604,7 @@ class TrackingService:
             # a lead merged into another: its old links and alerts open the one it became (tracking.merging)
             gone = await self.db.get_collection(merging.MERGES).find_one({"_id": contact_id, "agent_id": agent_id})
             if gone and gone.get("into") != contact_id:
-                return await self.lead_detail(agent_id, gone["into"])
+                return await self.lead_detail(agent_id, gone["into"], person)
             raise TrackingError("Lead not found", 404)
         events = await self.events.find({"contact_id": contact_id}).sort("ts", 1).to_list(500)
         listings = await self._agent_listings(agent_id)
@@ -603,12 +614,20 @@ class TrackingService:
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)
+        locked = view["phone_locked"]
+        notes = await self._named_notes(contact.get("notes", []))
+        if locked:   # the number is hidden from them: not in anyone's words on the lead either (numbers.py)
+            notes = [{**n, "text": numbers.redact(n.get("text"))} for n in notes]
+        else:
+            await numbers.shown(self.db, contact, person or agent_id, self.now(), "lead_page")
         return {
-            **view, "notes": await self._named_notes(contact.get("notes", [])),
+            **view, "notes": notes,
             "consent": contact.get("consent"),
-            "other_phones": [] if view["phone_locked"] else list(contact.get("other_phones") or []),
+            "other_phones": [] if locked else list(contact.get("other_phones") or []),
             # the card the agent got when this buyer was passed to them (inbox/handover.py): everything known at the time
-            "handover": {"text": h["text"], "at": h.get("at")} if (h := contact.get("handover") or {}).get("text") else None,
+            "handover": {"text": numbers.redact(h["text"]) if locked else h["text"], "at": h.get("at")}
+            if (h := contact.get("handover") or {}).get("text") else None,
+            "number": await numbers.state(self.db, contact, agent_id),
             "passed_to": await self._agent_name(contact["agent_id"]) if passed_away else None,
             "timeline": sorted([{"type": e["type"], "listing_id": e.get("listing_id"), "source": e.get("source"),
                                  "path": e.get("path"), "ts": e["ts"]} for e in events]
@@ -716,7 +735,7 @@ class TrackingService:
                             (body.language if body else "en"), self.now())
         message = await polish_safely(draft, self.polish)
         if phone_hidden(contact, agent_id):
-            raise TrackingError("Tap Claim in Act now to see this buyer's number first", 409)
+            raise TrackingError("This buyer's number is hidden from you. Message them from Studio, or ask the team for the number.", 409)
         return {"message": message, "whatsapp_url": whatsapp_url(contact["phone"], message),
                 "language": draft["language"], "based_on": draft["based_on"]}
 

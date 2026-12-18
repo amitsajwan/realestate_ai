@@ -8,7 +8,8 @@ import { LeadConversations } from '@/components/app/LeadConversations'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { Trail } from '@/components/app/LiveNow'
 import { PassBox } from '@/components/app/PassBox'
-import { useManagesLeads } from '@/components/app/agents/useIsOwner'
+import { useCan, useManagesLeads } from '@/components/app/agents/useIsOwner'
+import { NumberApprovePanel, NumberHiddenPanel } from '@/components/app/NumberPanels'
 import { AiSummaryCard, DraftPanel, FollowUpDue, MatchesList, RequirementChips } from '@/components/app/LeadPanels'
 import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeSummary } from '@/components/app/OutcomeSheets'
 import { ProjectLine } from '@/components/app/ProjectLine'
@@ -108,6 +109,8 @@ export function LeadDetailView({ id }: { id: string }) {
   const [pending, setPending] = useState<{ call: 'answered' | 'no_answer' } | { stage: Stage } | null>(null)
   const router = useRouter()
   const owner = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
+  const approves = useCan('approve_numbers')
+  const [claimed, setClaimed] = useState(false)
 
   if (loading && !data) return <Spinner />
   if (error || !data) return <ErrorBox message={error ?? t('notFound')} />
@@ -190,7 +193,24 @@ export function LeadDetailView({ id }: { id: string }) {
     }
   }
 
+  async function claim() {
+    setBusy(true)
+    setErr(null)
+    try {
+      await deskApi.claim(lead.id)
+      setClaimed(true)
+    } catch (e) {
+      setErr(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const firstName = lead.name.split(' ')[0]
+  // given to this person and not approved for them: everything but the number, and they message the buyer from Studio
+  // (owner, 18 Dec 2026; backend tracking/numbers.py). The server sends "" for the number; the page only follows it.
+  const hidden = !!lead.phone_locked
+  const brandWhatsapp = hidden ? !!lead.can_whatsapp : !!normalizePhone(lead.phone)
   if (lead.passed_to) {
     // the owner's look at a buyer he passed: the agent works the lead now, so nothing here changes it
     return (
@@ -200,8 +220,9 @@ export function LeadDetailView({ id }: { id: string }) {
           <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
         </div>
         <p className="rounded-xl bg-sky-50 p-3 text-sm font-semibold text-sky-900">Passed to {lead.passed_to}. They work this lead now; you see it here as it was passed.</p>
-        <p className="text-gray-600">{displayPhone(lead.phone)}</p>
-      <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
+        {lead.phone && <p className="text-gray-600">{displayPhone(lead.phone)}</p>}
+        <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
+        {approves && <NumberApprovePanel leadId={lead.id} />}
         {lead.handover && (
           <section aria-label="What the agent got" className="space-y-1 rounded-2xl border border-gray-200 bg-white p-3">
             <h2 className="font-semibold">What {lead.passed_to} got{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
@@ -212,10 +233,6 @@ export function LeadDetailView({ id }: { id: string }) {
       </div>
     )
   }
-  if (lead.phone_locked) {
-    // passed to this agent and not claimed yet: the number shows once they tap Claim (owner, 6 Dec 2026)
-    return <ClaimFirst lead={lead} threads={threads} onClaimed={reload} />
-  }
   // Top to bottom (2026-11-19): who they are; Call and WhatsApp, kept in reach while scrolling; how the call went; what they
   // said; the stage and the next follow-up, which change most; then the assistant and the rest. The page used to give five ways
   // to reach the buyer in five places and put the stage below two screens of cards.
@@ -225,10 +242,26 @@ export function LeadDetailView({ id }: { id: string }) {
         <Link href="/studio/leads" className="flex min-h-[44px] min-w-[44px] items-center text-xl" aria-label={t('back')}>←</Link>
         <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
         <TempChip temperature={lead.temperature} score={lead.score} />
-        <button type="button" onClick={() => { setSaved(null); setEditing(true) }}
-          className="min-h-[44px] rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-800">Edit</button>
+        {!hidden && (
+          <button type="button" onClick={() => { setSaved(null); setEditing(true) }}
+            className="min-h-[44px] rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-800">Edit</button>
+        )}
       </div>
-      <p className="text-gray-600">{displayPhone(lead.phone)}</p>
+      {hidden ? (
+        <>
+          <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
+          {lead.number && (
+            <NumberHiddenPanel leadId={lead.id} state={lead.number} onChanged={(number) => setData({ ...data!, lead: { ...lead, number } })} />
+          )}
+          {claimed ? (
+            <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">Claimed. The team knows you are on it.</p>
+          ) : (
+            <Btn variant="secondary" disabled={busy} onClick={claim}>Claim: tell the team you are on it</Btn>
+          )}
+        </>
+      ) : (
+        <p className="text-gray-600">{displayPhone(lead.phone)}</p>
+      )}
       {!!lead.other_phones?.length && (
         <p className="text-sm text-gray-600" data-testid="other-phones">
           Also: {lead.other_phones.map((p, i) => <React.Fragment key={p}>{i > 0 && ', '}<a className="underline" href={`tel:${p}`}>{displayPhone(p)}</a></React.Fragment>)}
@@ -241,6 +274,7 @@ export function LeadDetailView({ id }: { id: string }) {
       {cameFromLine(lead) && <p className="break-words text-sm text-gray-600"><PageLinks text={cameFromLine(lead)} /></p>}
       {pagesReadLine(lead) && <p data-testid="pages-read" className="break-words text-sm text-gray-600">{pagesReadLine(lead)}</p>}
 
+      {!hidden && (<>
       <div data-testid="contact-bar" className="sticky top-0 z-10 -mx-4 grid grid-cols-2 gap-3 border-b border-gray-200 bg-gray-50/95 px-4 py-2 backdrop-blur">
         <LinkBtn href={`tel:${lead.phone}`}>📞 {t('call')}</LinkBtn>
         <LinkBtn variant="whatsapp" href={whatsappChatUrl(waDigits(lead.phone), `Hi ${firstName}, this is regarding your property enquiry.`)} target="_blank" rel="noopener noreferrer">
@@ -266,6 +300,7 @@ export function LeadDetailView({ id }: { id: string }) {
           <p className="text-xs text-gray-500">No answer sets a follow-up for tomorrow. Each call is saved with a note.</p>
         )}
       </section>
+      </>)}
 
       {lead.message && <TheirMessage raw={lead.message} />}
 
@@ -309,12 +344,12 @@ export function LeadDetailView({ id }: { id: string }) {
       </section>
 
       <FollowUpDue followUp={lead.follow_up} busy={busy} onSet={(iso) => patch({ follow_up_at: iso })} />
-      {showDraft ? (
+      {hidden ? null : showDraft ? (
         <DraftPanel leadId={lead.id} phone={lead.phone} />
       ) : (
         <Btn variant="secondary" onClick={() => setShowDraft(true)}>{t('draftFollowUp')}</Btn>
       )}
-      {normalizePhone(lead.phone) && (
+      {brandWhatsapp && (
         <div className="space-y-1">
           <Btn variant="whatsapp" disabled={busy} onClick={messageFromBrand}>{busy ? t('sending') : t('whatsappFromBrand')}</Btn>
           <p className="text-xs text-gray-500">{t('whatsappFromBrandHint')}</p>
@@ -324,13 +359,13 @@ export function LeadDetailView({ id }: { id: string }) {
       <AiSummaryCard
         lead={lead}
         busy={busy}
-        contactShown
+        contactShown={!hidden}
         onSchedule={() => update('site_visit')}
-        onFollowUp={() => setShowDraft(true)}
+        onFollowUp={() => { if (!hidden) setShowDraft(true); else if (brandWhatsapp) void messageFromBrand() }}
       />
-      <BuyerBrief leadId={lead.id} phone={lead.phone} />
+      {!hidden && <BuyerBrief leadId={lead.id} phone={lead.phone} />}
 
-      <LeadConversations threads={threads} whatsapp={!!normalizePhone(lead.phone)} />
+      <LeadConversations threads={threads} whatsapp={brandWhatsapp} />
 
       {lead.handover && (
         <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
@@ -400,50 +435,6 @@ export function LeadDetailView({ id }: { id: string }) {
     </div>
   )
 }
-
-
-/** A lead passed to this agent that they have not claimed: everything about the buyer except the number, and Claim, which shows
- *  it (owner, 6 Dec 2026: "we should not share the phone number unless the agent claims it"; backend inbox/desk.py claim). */
-function ClaimFirst({ lead, threads, onClaimed }: { lead: LeadDetail; threads: InboxThreadFull[]; onClaimed: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const claim = async () => {
-    setBusy(true)
-    setErr(null)
-    try {
-      await deskApi.claim(lead.id)
-      onClaimed()
-    } catch (e) {
-      setErr(errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="space-y-4 pb-4" data-testid="claim-first">
-      <div className="flex items-center gap-2">
-        <Link href="/studio/leads" className="flex min-h-[44px] min-w-[44px] items-center text-xl" aria-label={t('back')}>←</Link>
-        <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
-        <TempChip temperature={lead.temperature} score={lead.score} />
-      </div>
-      <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
-      <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
-        <p className="font-semibold text-amber-900">Claim this lead to see the buyer&apos;s number and call them.</p>
-        <p className="text-sm text-amber-900">Claiming tells the team you are on it. The clock keeps running until your first call.</p>
-        <Btn disabled={busy} onClick={claim}>{busy ? t('loading') : 'Claim and show the number'}</Btn>
-        {err && <ErrorBox message={err} />}
-      </div>
-      {lead.handover && (
-        <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
-          <h2 className="font-semibold text-sky-900">Passed to you{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
-          <p className="whitespace-pre-line break-words text-sm text-gray-900">{lead.handover.text}</p>
-        </section>
-      )}
-      <LeadConversations threads={threads} />
-    </div>
-  )
-}
-
 /** The lead's message as they wrote it, without our tracking tag; a sticker or voice note said in words, not quoted. */
 function TheirMessage({ raw }: { raw: string }) {
   const t = buyerText(raw)
