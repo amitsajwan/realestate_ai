@@ -214,6 +214,8 @@ async def test_page_for_and_the_public_api():
     assert page["area"] == {"key": "wagholi", "slug": "wagholi", "name": "Wagholi"} and page["units_booked"] == 244
     assert page["details_read_at"] == "2026-10-03" and page["indexable"] and page["maharera_url"].endswith("/80076")
     assert [s["slug"] for s in page["same_area"]] == ["kesnand-greens-wagholi"]   # thin pages are not suggested
+    # each one links its own page, not /projects/<slug>, which only forwards (Karve Nagar's lists, 2026-12-18)
+    assert [s["path"] for s in page["same_area"]] == ["/pune/wagholi/kesnand-greens-wagholi"]
     assert c.get("/public/register/projects/thin-one-wagholi").json()["indexable"] is False
     assert c.get("/public/register/projects/nope").status_code == 404
     assert c.get("/public/register/by-regno/GULM").json() == {"slug": "gulmohar-city-pune", "path": "/projects/gulmohar-city-pune", "indexable": False}

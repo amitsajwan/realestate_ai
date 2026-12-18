@@ -139,6 +139,8 @@ async def test_a_size_without_a_live_page_is_shown_without_a_link():
     assert [(s["bhk"], s["path"]) for s in get()] == [(2, None)] and "key" not in get()[0]
     await db.get_collection(grow.PAGES).insert_one({"_id": "lohegaon|all|bhk=2", "status": "live"})
     assert get()[0]["path"] == "/pune/lohegaon/2-bhk"
+    # the cheapest project links its own page, not /projects/<slug> (Karve Nagar's price table, 2026-12-18)
+    assert get()[0]["cheapest"]["path"].startswith("/pune/lohegaon/")
 
 
 def test_phases_of_one_project_are_one_row_with_the_cheapest_price():

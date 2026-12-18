@@ -41,6 +41,7 @@ export interface FromAboveSeason {
 
 export interface FromAbove {
   slug: string
+  path?: string | null // the project page's own address, so the timeline link is never the old /projects/<slug> that only forwards
   pin: { lat: number; lon: number }
   story: string
   where: string
@@ -91,7 +92,7 @@ function cleanVideo(raw: unknown): FromAboveVideo | null {
 }
 
 /** The register API's `from_above`, for the page of `slug`. */
-export function fromRecord(raw: unknown, slug: string): FromAbove | null {
+export function fromRecord(raw: unknown, slug: string, path?: string | null): FromAbove | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const pin = r.pin as Record<string, unknown> | undefined
@@ -113,7 +114,7 @@ export function fromRecord(raw: unknown, slug: string): FromAbove | null {
     : []
   const updated = typeof r.updated === 'string' && shortMonth(r.updated) ? r.updated : null
   const registered = typeof r.registered === 'string' && DAY.test(r.registered) ? r.registered : null
-  return { slug, pin: { lat: pin.lat, lon: pin.lon }, story: r.story.trim(), where: r.where.trim(), credit: r.credit.trim(), frames,
+  return { slug, path: path ?? null, pin: { lat: pin.lat, lon: pin.lon }, story: r.story.trim(), where: r.where.trim(), credit: r.credit.trim(), frames,
     seasons, video: cleanVideo(r.video), registered, updated }
 }
 

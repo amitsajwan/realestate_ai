@@ -14,7 +14,7 @@ What follows `/pune/<place>/` is a list (a facet: "top", "2-bhk", "possession-20
 page ("schools", "commute", "rent") or a project slug. A project slug always ends in a name or place word, never matches LIST_SEGMENT.
 """
 import re
-from typing import Optional, Tuple
+from typing import Any, Mapping, Optional, Tuple
 
 ROOT = "/pune"
 OLD_PLACE_ROOT = "/projects/area"
@@ -89,3 +89,25 @@ def is_place_page(path: str) -> bool:
 
 def is_project_page(path: str) -> bool:
     return project_slug(path) is not None
+
+
+def fill_project_paths(data: Any, path_of: Mapping[str, str]) -> Any:
+    """Every project named in a page's data by its slug alone (a dict with "slug" and no "path") gets its address, `path_of[slug]`.
+
+    The site links a project by the "path" it is sent, else by its place, else by /projects/<slug>, which only forwards (308) to the
+    page. Lists that sent the slug alone (a place's price table, "Other projects in", "Being built around it") so linked the old
+    addresses from every project and area page (Karve Nagar's price table, 2026-12-18). Filled here, once, for whole answers, so a
+    list added later is covered too. A dict that already has "path" (even None: a list page left unlinked) is kept as it is, and a
+    slug that is not a project page's (a builder's, a place's) is not in `path_of`. The answer's own top-level "slug" is the page's
+    own id (an area's, a builder's) and is left alone. Changes `data` in place and returns it."""
+    stack = list(data.values()) if isinstance(data, dict) else [data]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            slug = x.get("slug")
+            if isinstance(slug, str) and "path" not in x and slug in path_of:
+                x["path"] = path_of[slug]
+            stack.extend(v for v in x.values() if isinstance(v, (dict, list)))
+        elif isinstance(x, list):
+            stack.extend(v for v in x if isinstance(v, (dict, list)))
+    return data

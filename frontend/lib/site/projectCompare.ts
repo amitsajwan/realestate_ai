@@ -98,7 +98,7 @@ function builderRecord(p: RegisterProject): Cell | null {
 
 /** The newest look from space (backend areastats/fromabove.py), with its season line, when the page has the section. */
 function fromSpace(p: RegisterProject): Cell | null {
-  const v = forPin(fromRecord(p.from_above, p.slug), p.map)
+  const v = forPin(fromRecord(p.from_above, p.slug, projectPath(p)), p.map)
   if (!v) return null
   const last = v.seasons[v.seasons.length - 1]
   return { text: last ? last.label : v.updated ? `Seen ${monthYear(v.updated)}` : 'Seen from space', sub: last?.line, href: `${projectPath(p)}/from-space` }

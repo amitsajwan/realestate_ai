@@ -1215,7 +1215,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
    *  project before this one (2026-12-05) */
   afterHero?: React.ReactNode }) {
   // the site from above (the daily pass, areastats.fromabove), only while the checked pin is where the pictures were taken
-  const fromAboveView = forPin(fromRecord(p.from_above, p.slug), p.map)
+  const fromAboveView = forPin(fromRecord(p.from_above, p.slug, projectPath(p)), p.map)
   // Esri's sharp past pictures at the checked pin (areastats.esripast): in the from-space section, else under the location map
   const esriPast = p.map ? esriPastFrom(p.esri_past) : null
   const url = `${siteUrl}${projectPath(p)}`

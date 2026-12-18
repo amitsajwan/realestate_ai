@@ -26,6 +26,8 @@ from fastapi import Depends, Response  # noqa: E402
 
 from app.core.database import get_database  # noqa: E402
 
+from app.modules.areastats import pages as project_pages  # noqa: E402
+
 from . import facets, grow, placesearch  # noqa: E402
 
 CACHE_SECONDS = 300
@@ -77,7 +79,7 @@ async def public_place_prices(place: str, response: Response, db=Depends(get_db)
     for s in out["sizes"]:   # a size with no live page is shown unlinked: its /<n>-bhk URL is a 404 (crawl of 2026-10-30)
         if await grow.status(db, s.pop("key")) not in ("live", "held"):
             s["path"] = None
-    return out
+    return await project_pages.with_paths(db, out)
 
 
 @public_router.get("/facets/{place}/{rest:path}")
@@ -93,7 +95,7 @@ async def public_facet(place: str, rest: str, response: Response, db=Depends(get
             raise HTTPException(status_code=404, detail="No such page")
         out["indexable"] = out["indexable"] and state == "live"
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return out
+    return await project_pages.with_paths(db, out)
 
 
 # ---- internal: the frontend proxy's AI visit log (seo.aivisits) -----------------------------------------------------------------

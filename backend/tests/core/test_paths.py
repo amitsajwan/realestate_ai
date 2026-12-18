@@ -81,3 +81,17 @@ def test_the_index_check_and_the_ai_visit_log_tell_project_pages_from_lists_at_t
     assert aivisits.page_kind("/pune/wagholi/tranquil-wagholi") == "project"
     assert aivisits.page_kind("/pune/wagholi/top") == "area list"
     assert pageaudit.kind_of("/pune/wagholi") == "area" and pageaudit.kind_of("/pune/wagholi/tranquil-wagholi") == "project"
+
+
+def test_projects_named_by_slug_alone_get_their_address_and_the_rest_is_left():
+    path_of = {"asya-karve-nagar": "/pune/karve-nagar/asya-karve-nagar", "old-asya": "/pune/karve-nagar/asya-karve-nagar"}
+    data = {"slug": "asya-karve-nagar",                                    # the page's own id stays as it is
+            "same_area": [{"slug": "old-asya", "name": "Asya"}, {"slug": "unknown", "name": "Gone"}],
+            "rows": [{"bhk": 2, "cheapest": {"slug": "asya-karve-nagar"}}],
+            "kept": {"slug": "asya-karve-nagar", "path": None}}              # a row that says it has no page keeps that
+    paths.fill_project_paths(data, path_of)
+    assert "path" not in data
+    assert data["same_area"][0]["path"] == "/pune/karve-nagar/asya-karve-nagar" and "path" not in data["same_area"][1]
+    assert data["rows"][0]["cheapest"]["path"] == "/pune/karve-nagar/asya-karve-nagar"
+    assert data["kept"]["path"] is None
+    assert paths.fill_project_paths([{"slug": "asya-karve-nagar"}], path_of) == [{"slug": "asya-karve-nagar", "path": "/pune/karve-nagar/asya-karve-nagar"}]

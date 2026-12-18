@@ -31,7 +31,7 @@ async function load(slug: string): Promise<{ p: RegisterProject; view: FromAbove
   if (!SLUG.test(slug)) return null
   const p = await getPageRegister(slug)
   if (!p) return null
-  const view = forPin(fromRecord(p.from_above, p.slug), p.map)
+  const view = forPin(fromRecord(p.from_above, p.slug, projectPath(p)), p.map)
   return view?.video ? { p, view, name: displayName(p) } : null
 }
 

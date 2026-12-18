@@ -42,7 +42,7 @@ async def public_area_stats(slug: str, response: Response, db=Depends(get_db)) -
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown area")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return out
+    return await pages.with_paths(db, out)
 
 
 # ---- our own project pages (docs/plan/project-pages.md) -------------------------------------------------------------------
@@ -57,7 +57,7 @@ async def public_project_page(slug: str, response: Response, db=Depends(get_db))
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown project")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return out
+    return await pages.with_paths(db, out)
 
 
 @public_router.get("/register/addresses")
@@ -115,7 +115,7 @@ async def public_sheet(slug: str, db=Depends(get_db)) -> FileResponse:
 async def public_project_list(response: Response, area: Optional[str] = None, all: bool = False, limit: int = 2000,
                               place: Optional[str] = None, db=Depends(get_db)) -> list:
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await pages.listing(db, area=area, only_indexable=not all, limit=max(1, min(limit, 20000)), place=place)
+    return await pages.with_paths(db, await pages.listing(db, area=area, only_indexable=not all, limit=max(1, min(limit, 20000)), place=place))
 
 
 @public_router.get("/register/search")
@@ -123,14 +123,14 @@ async def public_project_search(response: Response, q: str = "", limit: int = 20
     """Projects by what a buyer typed: {slug, name, marketed_name, regno, promoter, area, place_name, completion_now, units_total,
     units_booked, checked, checks_total, active, months_later}, best match first."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await pages.search(db, q, limit=max(1, min(limit, 50)))
+    return await pages.with_paths(db, await pages.search(db, q, limit=max(1, min(limit, 50))))
 
 
 @public_router.get("/register/from-space")
 async def public_from_space(response: Response, db=Depends(get_db)) -> list:
     """Every project page showing its site from space: the video sitemap and the hub page read it (pages.from_space)."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await pages.from_space(db)
+    return await pages.with_paths(db, await pages.from_space(db))
 
 
 @public_router.get("/register/places")
@@ -149,7 +149,7 @@ async def public_active(response: Response, area: Optional[str] = None, place: O
                         db=Depends(get_db)) -> list:
     """"Most active projects" for an area (key or slug) or a Pune place: [{slug, name, fact, source}]; never a score."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await hubs.active(db, area=area, place=place, limit=max(1, min(limit, 20)))
+    return await pages.with_paths(db, await hubs.active(db, area=area, place=place, limit=max(1, min(limit, 20))))
 
 
 @public_router.get("/register/map")
@@ -161,7 +161,7 @@ async def public_area_map(area: str, response: Response, db=Depends(get_db)) -> 
     # the landmarks and metro stations inside the map's frame, drawn as small icons apart from the numbered pins
     out["landmarks"] = landmarks.on_map(tuple(out["box"]))
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return out
+    return await pages.with_paths(db, out)
 
 
 @public_router.get("/areas/{slug}/landmarks")
@@ -229,14 +229,14 @@ async def public_area_from_space(slug: str, response: Response, db=Depends(get_d
     if out is None:
         raise HTTPException(status_code=404, detail="Nothing from space for this area")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return out
+    return await pages.with_paths(db, out)
 
 
 @public_router.get("/register/near/{area_slug}/{slug}")
 async def public_near_guide(area_slug: str, slug: str, response: Response, db=Depends(get_db)) -> list:
     """Project pages near a neighbourhood guide: [{slug, name, km, fact, source}], nearest first."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await hubs.near_projects(db, area_slug, slug)
+    return await pages.with_paths(db, await hubs.near_projects(db, area_slug, slug))
 
 
 @public_router.get("/register/near-reference/{slug}")
@@ -244,7 +244,7 @@ async def public_near_reference(slug: str, response: Response, db=Depends(get_db
     """Project pages near a tracker's reference places (ring road villages, Line 3's open stations, the airport site):
     [{slug, path, name, km, near, fact, source}], nearest first; [] for a tracker with none."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await hubs.near_reference(db, slug)
+    return await pages.with_paths(db, await hubs.near_reference(db, slug))
 
 
 @public_router.get("/builders")
@@ -260,7 +260,7 @@ async def public_builder(slug: str, response: Response, db=Depends(get_db)) -> d
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown builder")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return out
+    return await pages.with_paths(db, out)
 
 
 # ---- the hot projects banner on every public page (spotlight.py) -------------------------------------------------------------
@@ -271,7 +271,7 @@ from . import spotlight  # noqa: E402
 async def public_spotlight(response: Response, area: Optional[str] = None, db=Depends(get_db)) -> list:
     """The banner for a page (on an area's pages, that area first): [{slug, name, area, area_slug, note, fact, source, picked}]."""
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
-    return await spotlight.public(db, area=area)
+    return await pages.with_paths(db, await spotlight.public(db, area=area))
 
 
 # ---- an upcoming project MahaRERA has not registered yet (upcoming.py): its own noindex page --------------------------------------

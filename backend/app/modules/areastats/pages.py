@@ -1558,6 +1558,18 @@ def per_load(docs: List[dict], key: Tuple, build: Callable[[], Any]) -> Any:
     return memo[key]
 
 
+def path_index(docs: List[dict]) -> Dict[str, str]:
+    """{page slug: its final address} for every project page in the load, old slugs too (`addresses`, once per load):
+    core.paths.fill_project_paths gives lists their links from it."""
+    return per_load(docs, ("path_index",), lambda: addresses(docs))
+
+
+async def with_paths(db, data: Any) -> Any:
+    """`data` with every project it names by slug alone given its address, so the site links /pune/<place>/<slug> and never the
+    /projects/<slug> that only forwards (core.paths.fill_project_paths)."""
+    return paths.fill_project_paths(data, path_index(await Store(db).shared_projects()))
+
+
 @dataclass
 class LoadIndex:
     """The shared load looked up by what project pages ask of it, each list in the load's own order (the scans it replaces)."""

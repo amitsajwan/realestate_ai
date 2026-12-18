@@ -31,6 +31,14 @@ describe('the site from above', () => {
     expect(fromRecord(null, SLUG)).toBeNull()
   })
 
+  it('links the timeline under the project page’s own address, not the /projects/<slug> that only forwards', () => {
+    const page = '/pune/kharadi/kohinoor-riverdale-kharadi'
+    const { container } = render(<ProjectFromAbove view={fromRecord(raw, SLUG, page)!} shown="Kohinoor Riverdale" siteUrl="https://avasetu.in" />)
+    const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+    expect(hrefs).toContain(`${page}/from-space`)
+    expect(hrefs.filter((h) => h?.startsWith(`/projects/${SLUG}`))).toEqual([])
+  })
+
   it('shows nothing once the checked pin has moved away from where the pictures were taken', () => {
     const view = fromRecord(raw, SLUG)
     expect(forPin(view, { lat: 18.5448, lon: 73.9686 })).not.toBeNull()   // a few metres
