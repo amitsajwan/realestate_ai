@@ -327,3 +327,56 @@ def test_the_search_name_never_decides_which_project_a_registration_is():
     docs = [_at("S1", "Sky One", "Sky Builders", "411057", "hinjawadi", search_name="Sky Towers Hinjawadi"),
             _at("S2", "Sky Two", "Sky Builders", "411057", "hinjawadi", search_name="Sky Towers Hinjawadi")]
     assert compute_clusters(docs, {}) == {}
+
+
+# ---------------------------------------------------------------------------
+# One promoter spelled with and without spaces (Goel Ganga Asmi, Wakad, 2026-12-18)
+# ---------------------------------------------------------------------------
+
+def _asmi():
+    first = {**_doc("P52100027644", "GANGA ASMI", "SHANTI MOHAN DEVELOPERS LLP", "411057"), "locality": "wakad"}
+    second = {**_doc("P52100034068", "GANGA ASMI WING 2", "SHANTIMOHANDEVELOPERS LLP", "411057"), "locality": "wakad",
+              "market_name": "Goel Ganga Asmi"}
+    return first, second
+
+
+def test_one_promoter_spelled_with_and_without_spaces_is_one_project():
+    first, second = _asmi()
+    clusters = compute_clusters([first, second], {})
+    assert sorted(m for ms in clusters.values() for m in ms) == ["P52100027644", "P52100034068"]
+    assert len(clusters) == 1
+
+
+def test_a_merged_spelling_keeps_the_id_its_group_already_had():
+    # the registration filed with the spaced name was already a group of two; the third joins it under the same id
+    first, second = _asmi()
+    third = {**_doc("P52100099999", "GANGA ASMI WING 3", "SHANTI MOHAN DEVELOPERS LLP", "411057"), "locality": "wakad"}
+    alone = compute_clusters([first, third], {})
+    together = compute_clusters([first, second, third], {})
+    assert list(together) == list(alone)
+    assert sorted(next(iter(together.values()))) == ["P52100027644", "P52100034068", "P52100099999"]
+
+
+def test_two_different_promoters_are_still_never_merged():
+    d1 = _doc("P1", "Sunrise Tower 1", "Alpha Builders", "411062")
+    d2 = _doc("P2", "Sunrise Tower 2", "Alpha Builders Infra", "411062")
+    assert compute_clusters([d1, d2], {}) == {}
+
+
+def test_split_candidates_offer_a_project_whose_promoter_is_spelled_two_ways():
+    from app.modules.areastats.samegroup import split_candidates
+    first, second = _asmi()
+    first["name"], second["name"] = "Ganga Asmi Residency", "Ganga Asmi Residency Wing 2"
+    assert [c["name"] for c in split_candidates([first, second])]
+
+
+def test_base_name_strips_part_ph_bldg_and_a_dashed_tower_number():
+    # a card each in the area lists until read (Kharadi, Baner, Wagholi; 2026-12-18)
+    assert base_name("Pristine Allure Part 1") == base_name("Pristine Allure PART2") == "pristine allure"
+    assert base_name("Leela by Empyrean Landmarks Ph2") == base_name("Leela by Empyrean Landmarks - Phase I")
+    assert base_name("MARVEL CERISE Bldg-A") == base_name("Marvel Cerise BLDG B, C, D") == "marvel cerise"
+    assert base_name("Raheja Vistas - T4") == base_name("Raheja Vistas - T6 & T7") == "raheja vistas"
+    # words that only start like a label stay, and so does a bare number that is part of a name
+    assert base_name("Bharat Partners Plaza") == "bharat partners plaza"
+    assert base_name("Alpha Ph Residency") == "alpha ph residency"
+    assert base_name("Westfield 23") == "westfield 23"

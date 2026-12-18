@@ -6,7 +6,9 @@ identifiers (numbers, roman numerals, single letters) from the project name so "
 
 Two safety rules:
   - No promoter → no merge (Gulmohar Villas: 10 registrations, different promoters or none).
-  - Different promoter_key values for the same base_name+pincode → never merged (140 such pairs on production).
+  - Different promoter_key values for the same base_name+pincode → never merged (140 such pairs on production). One promoter
+    spelled with and without spaces is one promoter (`builder_id`): "SHANTI MOHAN DEVELOPERS LLP" and "SHANTIMOHANDEVELOPERS LLP"
+    filed Goel Ganga Asmi's two registrations in Wakad, which stayed two cards in every list of the area page (2026-12-18).
 
 A record with `cluster_skip: true` is never merged by the name rule (how a wrong merge is undone), and registrations the owner
 said are apart (`split_apart`, Studio's To do) are never put on one page by any rule but the owner's own "same".
@@ -36,7 +38,7 @@ from . import samegroup
 from .samegroup import split_candidates  # noqa: F401  (its home until 2026-11-06; report and tests read it here)
 from .websearch import RESULTS
 
-from .text import base_name, group_name, promoter_key, squash
+from .text import base_name, builder_id, group_name, promoter_key, squash
 
 def cluster_key(doc: dict) -> Optional[str]:
     """The cluster key for `doc`: promoter_key + base_name + pincode, or None when there is no promoter."""
@@ -48,6 +50,17 @@ def cluster_key(doc: dict) -> Optional[str]:
         return None
     pc = str(doc.get("pincode") or "").strip()
     return f"{pk}\t{bn}\t{pc}"
+
+
+def match_key(doc: dict) -> Optional[str]:
+    """What the name rule groups on: the cluster key with the promoter read by `builder_id`, so one promoter spelled with and
+    without spaces is one promoter. A group keeps the id `cluster_key` gives it (the least of its members' keys), so the
+    groups whose promoter was always spelled alike keep the ids they have."""
+    ck = cluster_key(doc)
+    if ck is None:
+        return None
+    _, rest = ck.split("\t", 1)
+    return f"{builder_id(doc.get('promoter'))}\t{rest}"
 
 
 # ---------------------------------------------------------------------------
@@ -127,15 +140,15 @@ def compute_clusters(docs: List[dict], confirmed: Dict[str, List[str]],
     for regno, doc in by_id.items():
         if regno in assigned or doc.get("cluster_skip"):   # cluster_skip: the owner undid a wrong merge; the page stands alone
             continue
-        ck = cluster_key(doc)
-        if ck is None:
+        mk = match_key(doc)
+        if mk is None:
             continue
-        name_clusters.setdefault(ck, []).append(regno)
+        name_clusters.setdefault(mk, []).append(regno)
 
     # Only keep name-based clusters with 2+ members
-    for ck, members in name_clusters.items():
+    for members in name_clusters.values():
         if len(members) >= 2:
-            clusters[ck] = members
+            clusters[min(cluster_key(by_id[r]) for r in members)] = members
 
     # ---- groups the web proves (samegroup): joined with any name cluster they touch; a confirmed group is left as it is ----
     for link in linked or []:
@@ -153,7 +166,7 @@ def identity_key(doc: dict) -> Optional[str]:
     """Which project a registration belongs to by its stable name: promoter + the name it is sold under (the owner's, else the
     one sites printing its MahaRERA number use) or its registered name without tower and phase words + its place. None without
     a promoter or a name. Never the search name, which the rank loop changes (docs/plan/one-project-one-page.md)."""
-    pk = promoter_key(doc.get("promoter"))
+    pk = builder_id(doc.get("promoter"))
     name = " ".join(str(doc.get("marketed_name_override") or doc.get("market_name") or "").split()) or doc.get("name") or ""
     bn = squash(base_name(name))
     place = doc.get("locality") or doc.get("pune_place")

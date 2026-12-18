@@ -26,7 +26,7 @@ from app.core.areas import BY_KEY
 from app.modules.newsroom.register import regnos_in
 
 from .pagefacts import km_between
-from .text import BRACKETS, LABEL_WORDS, WORDS, ascii_text, cased, group_name, promoter_key, squash, words
+from .text import BRACKETS, LABEL_WORDS, WORDS, ascii_text, builder_id, cased, group_name, promoter_key, squash, words
 
 MAX_REGNOS = 8          # as webfacts.MAX_REGNOS: more numbers on one page is a list of projects
 FAR_KM = 1.5            # two pins measured on the projects this far apart are two places
@@ -180,7 +180,7 @@ def split_candidates(docs: List[dict], include_merged: bool = False) -> List[dic
         groups.setdefault((stem, where), []).append(d)
     out = []
     for (_, where), members in groups.items():
-        if len(members) < 2 or len({promoter_key(m.get("promoter")) for m in members} - {""}) > 1:
+        if len(members) < 2 or len({builder_id(m.get("promoter")) for m in members} - {""}) > 1:
             continue
         if not include_merged and len({m.get("cluster_id") for m in members}) == 1 and members[0].get("cluster_id"):
             continue   # already one page

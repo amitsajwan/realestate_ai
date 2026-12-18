@@ -24,7 +24,10 @@ Code: `backend/app/modules/areastats/clusters.py` (`assign_clusters`, run by `pa
 | 4 | `web proof`: a page found for one MahaRERA number prints the other's (`samegroup`) | code |
 | 5 | `same name and place`: promoter + the name it is sold under + place (`identity_key`) | code |
 
-Never, whoever asks: two different promoters. Never by a rule: registrations the owner said are apart (`split_apart`,
+Never, whoever asks: two different promoters. One promoter filed with and without spaces is one promoter (`text.builder_id`,
+2026-12-18): Goel Ganga Asmi's two Wakad registrations, "SHANTI MOHAN DEVELOPERS LLP" and "SHANTIMOHANDEVELOPERS LLP", were two
+cards in every list of the area page. A name group keeps the id `cluster_key` already gave it. The name without tower and phase
+words also drops "Part 2", "PART2", "Ph2", "Bldg-A" and a closing "- T4" (Pristine Allure, Raheja Vistas). Never by a rule: registrations the owner said are apart (`split_apart`,
 `respect_apart`; BUILT 2026-12-11, before which only rule 4 read it) or split by hand (`cluster_skip`).
 
 ### Doubts (BUILT 2026-12-11)

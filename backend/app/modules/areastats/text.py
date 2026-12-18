@@ -23,9 +23,11 @@ LEGAL = re.compile(r"\b(m s|private|pvt|limited|ltd|llp|the|and|co|company|corpo
 # "wing c1 c2" in its base name and never met its sibling towers (docs/plan/rival-housiey-ravet.md L3, 2026-11-06).
 # A number may also be glued to the label ("R2 Tower4", "PHASE2"): unread, VTP Beaumonde Nation's towers 4 and 5 (one promoter,
 # one pincode) stayed on separate pages (2026-11-23). Only a number: a glued letter would read "Grand Wings" as wing "s".
+# MahaRERA also files towers as "Part 2", "PART2", "Ph2" and "Bldg-A", and "- T4" at the end: unread, Pristine Allure Parts 1-3
+# (Kharadi) and Raheja Vistas with its towers T4 and T6 & T7 (Baner) were a card each in the area's lists (2026-12-18).
 _ID = r"(?:[a-z]-?[0-9]+[a-z]?|[0-9]+[a-z]?|[ivxlcdm]+|[a-z])"
 TOWER_LABEL = re.compile(
-    r"\b(towers?|wings?|buildings?|phases?)(?:[\s\-–]+" + _ID + r"|[0-9]+[a-z]?)(?:\s*[&,/]\s*" + _ID + r")*\b",
+    r"\b(towers?|wings?|buildings?|bldgs?|phases?|ph|parts?)(?:[\s\-–]+" + _ID + r"|[0-9]+[a-z]?)(?:\s*[&,/]\s*" + _ID + r")*\b",
     re.IGNORECASE,
 )
 # A note in brackets is not part of the name: "(MHADA)", "(Commercial)"
@@ -35,6 +37,8 @@ REVERSE_LABEL = re.compile(
     r"\b([a-z])\s+(towers|tower|wings|wing|buildings|building)\b",
     re.IGNORECASE,
 )
+# A tower named by its number after a dash, at the end: "Raheja Vistas - T4", "Raheja Vistas - T6 & T7"
+TAIL_TOWER = re.compile(r"\s+[-–]\s*t-?[0-9]+[a-z]?(?:\s*[&,/]\s*t-?[0-9]+[a-z]?)*\s*$", re.IGNORECASE)
 # A lone identifier at the end of the name: "Phase I", "Block C", "– II"
 TAIL_ROMAN = re.compile(r"\s+[-–]?\s*([ivxlcdm]+)\s*$", re.IGNORECASE)
 TAIL_LETTER = re.compile(r"\s+[-–]?\s*([a-z])\s*$", re.IGNORECASE)
@@ -79,6 +83,14 @@ def _promoter_key(name: str) -> str:
     return " ".join(LEGAL.sub(" ", text).split())
 
 
+def builder_id(name: Optional[str]) -> str:
+    """One builder however MahaRERA spaced its name: 'SHANTIMOHANDEVELOPERS LLP' and 'Shanti Mohan Developers LLP' ->
+    'shantimohandevelopers'. For telling whether two registrations have the same promoter, never for showing or linking one
+    (promoter_key keeps the words). Unread, Goel Ganga Asmi's two registrations in Wakad stayed two cards and two pages, the
+    second filed with the promoter's name run together (2026-12-18)."""
+    return re.sub(r"[^a-z0-9]", "", promoter_key(name))
+
+
 def builder_slug(promoter: Optional[str]) -> str:
     """The builder page's slug (/builders/<slug>, pages.hubs): "M/s. Rohan Builders Pvt. Ltd." -> "rohan-builders"."""
     return "-".join(words(promoter_key(promoter)))[:80].strip("-")
@@ -97,6 +109,7 @@ def base_name(name: str) -> str:
     s = BRACKETS.sub(" ", ascii_text(re.sub(r"[‐-―−]", "-", name or "")))
     s = TOWER_LABEL.sub(" ", s)
     s = REVERSE_LABEL.sub(" ", s)
+    s = TAIL_TOWER.sub("", s)
     s = TAIL_ROMAN.sub("", s)
     s = TAIL_LETTER.sub("", s)
     s = NOISE.sub("", s).strip()
