@@ -49,7 +49,11 @@ Nothing says "shortly". A buyer who asks for a call or a visit picks a time from
 8. **The website chat** (`chat/booking.py`): once a visitor who asked for a visit or a call has left their number, the next two
    visit days or call windows are offered as quick replies (a call time they already wrote is booked at once); the booked time goes
    on the lead (`tracking.due.book_time`), where steps 4-6 pick it up (the person is told to call: a website lead has no WhatsApp
-   chat with us).
+   chat with us). Since 18 Dec 2026: a lead who asked for neither is asked when to call, with "Any time" to skip (a question or
+   anything else lets the offer go); a call time said later ("call me after 6 pm") is booked; a visit asked for after the number
+   is offered its days.
+9. **A day with no time** ("Saturday"), on the website and WhatsApp: its hour is asked once, with Morning / Afternoon / Evening;
+   the answer is read on that day (`when.read_on`), and anything else books the day, as before, for a person to fix the hour.
 
 Templates (UTILITY, English, submitted to Meta 14 Dec 2026, PENDING at submit): `callback_missed_v1` (id 1030447030139428; buttons
 Call me today / Call me tomorrow), `visit_reminder_v1` (4723632747892674; Confirmed / Change time), `visit_feedback_v1`

@@ -23,6 +23,14 @@ from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, 
 from .projects import project_cards
 from .visit import place_name
 
+_brief_facts = None   # app.wiring: buyermind.chat_facts (db, lead_id) -> lines; the buyer mind sits above this module
+
+
+def configure(brief_facts=None) -> None:
+    """What the buyer mind checked for a lead, which the website chat may say once the visitor is a lead (WhatsApp has it too)."""
+    global _brief_facts
+    _brief_facts = brief_facts
+
 log = logging.getLogger(__name__)
 SESSION_RX = re.compile(r"^[A-Za-z0-9_-]{12,64}$")
 ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -273,6 +281,20 @@ class ChatService:
             msg = f"{msg} (chat {ref})"
         return f"https://wa.me/{number}?text={urllib.parse.quote(msg, safe='')}"
 
+    async def _checked_for_them(self, data: dict, agent_id: Optional[str]) -> None:
+        """The buyer mind's checked facts for this lead, for the reply to say (18 Dec 2026 review: only WhatsApp had them, so a website
+        lead who asked again got less than the same buyer on WhatsApp). Nothing before the number, and a failure costs only the facts."""
+        data.pop("checked_for_them", None)
+        if _brief_facts is None or not data.get("phone") or not agent_id:
+            return
+        try:
+            found = list(await _brief_facts(self.db, await self._contact_id(agent_id, data["phone"])))
+        except Exception:
+            log.exception("chat: buyer mind facts not read")
+            return
+        if found:
+            data["checked_for_them"] = found
+
     async def _contact_id(self, agent_id: str, phone: str) -> Optional[str]:
         doc = await self.db.get_collection("contacts").find_one({"agent_id": agent_id, "phone": phone})
         return doc["_id"] if doc else None
@@ -385,6 +407,7 @@ class ChatService:
         wa_number = platform_whatsapp_number()
         had_name = bool(data.get("name"))
         finder = self.finder(homes_agent, homes_slug)
+        await self._checked_for_them(data, profile.get("agent_id"))
         booked = booking.turn(data, text, engine._lang(data), now)   # the day or time for the visit or call we offered
         if booked:
             t = engine.Turn(booked[0], booked[1])
@@ -459,6 +482,15 @@ class ChatService:
                 line, quick = booking.offer(data, kind, lang, now)
             t.reply, t.quick = f"{t.reply} {line}".strip(), quick + [q for q in t.quick if q == engine.WHATSAPP and q not in quick]
         st = data.get("booking") or {}
+        day = booking.day_waiting(data, now)
+        if day and data.get("phone") and agent_id:
+            lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
+            try:
+                if lead_id:
+                    await book_time(self.db, lead_id, "visit", day[0], day[1], day[2], booking.project_of(data), now)
+                    st["day_saved"] = True
+            except Exception:
+                log.exception("chat visit day not kept on the lead")
         if st.get("stage") != "booked" or st.get("saved") or not data.get("phone") or not agent_id:
             return
         lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])

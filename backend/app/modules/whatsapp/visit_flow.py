@@ -133,8 +133,9 @@ def _book(conv: dict, w: Optional[W.Window], lang: str, now: datetime, channel: 
     return L.pick(BOOKED, lang, about=about, when=when) if when else L.pick(BOOKED_NO_TIME, lang, about=about)
 
 
-def _ask_hour(conv: dict, w: W.Window, lang: str, now: datetime) -> str:
+def _ask_hour(conv: dict, w: W.Window, lang: str, now: datetime, channel: str) -> str:
     st = conv["visit"]
+    _book(conv, w, lang, now, channel)   # the day goes on the lead now, so a buyer who never answers the hour keeps it
     st.update(stage="when", hour_asked=True, day={f: getattr(w, f) for f in W.Window.__dataclass_fields__})
     conv["_buttons"] = [L.pick(part, lang) for part in PARTS_OF_DAY]
     return L.pick(ASK_HOUR, lang, when=W.day_label(w, now))
@@ -143,7 +144,7 @@ def _ask_hour(conv: dict, w: W.Window, lang: str, now: datetime) -> str:
 def _day_or_hour(conv: dict, w: W.Window, lang: str, now: datetime, channel: str) -> str:
     """A time books it; a day alone asks its hour, once."""
     if not w.exact and not conv["visit"].get("hour_asked"):
-        return _ask_hour(conv, w, lang, now)
+        return _ask_hour(conv, w, lang, now, channel)
     return _book(conv, w, lang, now, channel)
 
 

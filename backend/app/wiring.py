@@ -41,6 +41,8 @@ def wire() -> None:
     from app.modules.buyermind import chat_facts as buyer_mind_facts
     from app.modules.whatsapp import adapters as whatsapp_adapters
     whatsapp_adapters.configure(brief_facts=buyer_mind_facts)
+    from app.modules.chat import service as chat_service
+    chat_service.configure(brief_facts=buyer_mind_facts)
     # an agent's Boost / Keep / Remove tap on the post results is answered by the module that asked it
     whatsapp_adapters.configure_buttons(answer=run_news.answered)
     # an agent we invited to be an area partner is answered by the Inbox, which sent the invitation (inbox/partners.py)

@@ -40,6 +40,7 @@ async def test_another_day_asks_for_words_and_a_typed_day_without_a_time_is_kept
     assert r["reply"].startswith("Please write the day and time")
     r = (await talk(s, ["next tuesday"], context=PAGE))[0]   # a day alone: its hour is asked once (18 Dec 2026)
     assert r["reply"] == "What time on Tue 3 Nov suits you?" and r["quick_replies"] == ["Morning", "Afternoon", "Evening"]
+    assert (await lead(s))["visit_request"]["when"] == "Tue 3 Nov"   # the day is on the lead while the hour is asked
     r = (await talk(s, ["not sure yet"], context=PAGE))[0]
     assert r["reply"] == "Noted: a site visit to Godrej Ivara on Tue 3 Nov. Our team will call you to fix the time."
 

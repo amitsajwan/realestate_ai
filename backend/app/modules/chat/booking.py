@@ -159,6 +159,16 @@ def book(d: dict, kind: str, w: W.Window, lang: str, now: datetime) -> str:
     return _pick(BOOKED["visit" if exact else "visit_day"], lang, about=about, when=said)
 
 
+def day_waiting(d: dict, now: datetime) -> Optional[Tuple[datetime, datetime, str]]:
+    """(start, end, said) of a visit day whose hour we asked and they have not given yet: kept on the lead meanwhile, so a buyer
+    who never answers the hour still has the day they chose."""
+    st = d.get("booking") or {}
+    if st.get("stage") != "when" or not st.get("day") or st.get("day_saved"):
+        return None
+    w = W.Window(**st["day"])
+    return w.start, w.end, W.day_label(w, now)
+
+
 def turn(d: dict, text: str, lang: str, now: datetime) -> Optional[Tuple[str, List[str]]]:
     """The answer to our 'which day / when?': (reply, quick replies) when it booked or asks again; None when the message is about
     something else (the offer is dropped, and the message is answered as usual)."""
@@ -176,6 +186,9 @@ def turn(d: dict, text: str, lang: str, now: datetime) -> Optional[Tuple[str, Li
             return None
         w = W.read_on(W.Window(**day), t, now, kind)
         return book(d, kind, w if w and w.exact else W.Window(**day), lang, now), []
+    if st.get("unasked") and is_question(t):   # "what is the price now?" after our offer is a question, not a call time
+        st["stage"] = "dropped"
+        return None
     w = W.read(t, now, kind)
     if w and kind == "visit" and not w.exact and not st.get("hour_asked"):
         # 'Saturday': the hour, asked once, so the visit has a time someone is reminded of (18 Dec 2026 review)
