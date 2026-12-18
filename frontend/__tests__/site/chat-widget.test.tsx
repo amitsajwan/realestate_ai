@@ -102,7 +102,8 @@ describe('ChatWidget bubble', () => {
 
   it('sits above the agent site bar by default, in the corner without one, clear of the phone home bar', () => {
     const { unmount } = render(<ChatWidget agentSlug="rahul" />)
-    expect(screen.getByTestId('chat-widget').className).toContain('bottom-[calc(5rem+env(safe-area-inset-bottom,0px))]')
+    // 6.5rem, not 5rem: the project page's bar is up to 69 px tall, and at 5rem the bubble sat 11 px over its WhatsApp button
+    expect(screen.getByTestId('chat-widget').className).toContain('bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))]')
     unmount()
     render(<ChatWidget agentSlug="rahul" bottomBar={false} />)
     expect(screen.getByTestId('chat-widget').className).toContain('bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]')

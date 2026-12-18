@@ -531,7 +531,7 @@ function PlotRoadsRow({ p }: { p: RegisterProject }) {
 }
 
 /** "<name> location": the map around the position we checked against the pincode (without one, a map search by name and area,
- *  marked as not checked), the straight-line distance to the work hubs people commute to, then what is nearby. */
+ *  marked as not checked), then what is nearby. */
 function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: RegisterProject; shown: string; nearby: Near[]; sources: { name: string; url: string }[]; esriPast?: EsriPast | null }) {
   const m = p.map
   const where = [p.name, p.area?.name ?? p.place, 'Pune', p.pincode].filter(Boolean).join(', ')
@@ -545,8 +545,8 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
     src = `https://maps.google.com/maps?q=${encodeURIComponent(where)}&z=14&output=embed`
     link = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`
   }
-  // the hubs are measured from the checked position only (backend): without one the list is empty
-  const commute = m ? (p.commute ?? []).filter((c) => c.name && c.km != null).slice(0, 4) : []
+  // no straight-line "Work hubs" list (spec Part 3, 2026-12-18): it measured from the pin while Commute's road times measure from the
+  // place's centre, so the two disagreed on the same page; Commute and "Work nearby" below keep the hubs
   return (
     <section aria-labelledby="map-title">
       {/* a tag only for a position we checked: without one the map below says it is a search by name, and a "?" badge on every
@@ -567,23 +567,10 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
       <PlotRoadsRow p={p} />
       {/* a page with no timeline from space still gets the sharp past pictures at its checked pin (areastats.esripast) */}
       {m && esriPast && <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} />}
-      {(commute.length > 0 || nearby.length > 0) && (
+      {nearby.length > 0 && (
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {/* min-w-0 on both columns: a grid item is otherwise as wide as its longest unbroken line, and one long place name
               pushed the distances off a phone's screen and widened the whole page (with it the fixed WhatsApp bar), 2026-12-06 */}
-          {commute.length > 0 && (
-            <div className="min-w-0" data-testid="commute-col">
-              <h3 className="text-base font-semibold text-slate-900">Work hubs</h3>
-              <ul className="mt-2 list-none space-y-2 p-0" data-testid="commute">
-                {commute.map((c) => (
-                  <li key={c.name} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                    <span className="min-w-0 break-words font-semibold text-slate-900">{c.name}</span>
-                    <span className="whitespace-nowrap font-semibold text-slate-900">{km(c.km)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {nearby.length > 0 && (
             <div className="min-w-0" data-testid="nearby-col">
               <h3 className="text-base font-semibold text-slate-900">Nearby</h3>
@@ -599,10 +586,10 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
           )}
         </div>
       )}
-      {(commute.length > 0 || nearby.length > 0) && (
+      {nearby.length > 0 && (
         <p className="mt-2 text-xs text-slate-500" data-testid="distance-note">
           Straight-line distances; the drive is longer.
-          {nearby.length > 0 && sources.length > 0 && <> Places:{' '}
+          {sources.length > 0 && <> Places:{' '}
             {sources.map((s, i) => (
               <React.Fragment key={s.url}>
                 {i > 0 && ' and '}
@@ -1371,10 +1358,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   ) : null
   const sectionNav = [
     { id: 'project-hero', label: 'Overview' },
-    ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
-    ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
+    // in the page's own order (spec Part 3): the summary, then prices and plans, then pictures
     ...(points.length || answer ? [{ id: 'project-insights', label: 'Insights' }] : []),
+    ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
     ...(!closed && has.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
+    ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
     { id: 'project-location', label: 'Location' },
     ...(compares ? [{ id: 'how-it-compares', label: 'How it compares' }] : []),
     { id: 'project-record', label: 'RERA & checks' },
@@ -1420,10 +1408,6 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
         </p>
       )}
 
-      {alt && <SimilarOptions alt={alt} whatsappUrl={ask} />}
-
-      {afterHero && <div className="-mx-4 mt-6 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
-
       <StickySubNav items={sectionNav} />
 
       {/* the one answer, written by code from the facts below: what AI search quotes (the model's old summary is not shown) */}
@@ -1459,30 +1443,32 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {closed && <div className="mt-8 max-w-4xl">{others}</div>}
 
-      {/* pictures next: what a buyer looks for before reading (owner 2026-10-20) */}
-      <div id="project-photos" className="mt-8 scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} /></div>
-      {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
-      <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
-
-      {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
-      <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
-        paths={videoPaths(projectPath(p), shown, offer)} />
-
-      {/* our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
-      {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
-        watchHref={`${projectPath(p)}/video`} />}
-
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
+          {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
           {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} /></div>}
-          {/* the site from above comes right after the prices: Google's sharp view, the latest reading, the Sentinel video in the
-              open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
-          {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
-            building={!p.finished} />}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
           {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the
               price sheet button already offers the plans */}
           {!closed && has.plans && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
+          {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
+          {alt && <SimilarOptions alt={alt} whatsappUrl={ask} />}
+          {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
+          {/* pictures after the prices and plans (spec Part 3, 2026-12-18): first they came before them, and a buyer scrolled past
+              a big photo, the Maps photos and the videos to reach a price; the hero still opens on the main photo */}
+          <div id="project-photos" className="scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} /></div>
+          {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
+          <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
+          {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
+          <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
+            paths={videoPaths(projectPath(p), shown, offer)} />
+          {/* our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
+          {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
+            watchHref={`${projectPath(p)}/video`} />}
+          {/* the site from above after the pictures and videos: Google's sharp view, the latest reading, the Sentinel video in the
+              open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
+          {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
+            building={!p.finished} />}
           <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}

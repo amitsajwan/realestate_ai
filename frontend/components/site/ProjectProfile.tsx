@@ -116,9 +116,11 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
       {photos.length > 0 && (
         <section aria-labelledby="photos-title" data-testid="photos">
           <h2 id="photos-title" className="text-xl font-bold">{drawn ? 'What it could look like' : 'Pictures'}</h2>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {/* the project page's preview is one row of four on a desktop, no full-width first photo, so the prices above it and
+              the sections under it stay near the top (spec Part 3, 2026-12-18); a phone keeps its large first photo */}
+          <div className={`mt-3 grid grid-cols-2 gap-2 ${photoPreview ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`} data-testid="photo-grid">
             {photos.slice(0, photoPreview ? 4 : undefined).map((p, i) => (
-              <div key={p.url} className={i === 0 ? 'col-span-2 aspect-[16/9] sm:col-span-3' : 'aspect-[4/3]'}>
+              <div key={p.url} className={i === 0 ? (photoPreview ? 'col-span-2 aspect-[16/9] sm:col-span-1 sm:aspect-[4/3]' : 'col-span-2 aspect-[16/9] sm:col-span-3') : 'aspect-[4/3]'}>
                 <Picture pic={p} eager={i === 0} fallback={`${name} – project photo ${i + 1}`} />
               </div>
             ))}

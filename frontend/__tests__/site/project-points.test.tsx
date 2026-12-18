@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import ProjectPoints, { HomeSizes } from '@/components/site/ProjectPoints'
+import ProjectPoints, { HomeSizes, shownPoints } from '@/components/site/ProjectPoints'
 
 describe('the points and the sizes', () => {
   it('opens with a dated line and each point', () => {
@@ -42,6 +42,27 @@ describe("Avasetu's read", () => {
   it('says it comes from MahaRERA data and when', () => {
     render(<ProjectPoints p={{ regno: 'P1', details_read_at: null, read: { text: 'Half the homes are gone.', on: '2026-11-03' }, points: [{ label: 'One', text: 'Two.' }] }} />)
     expect(screen.getByTestId('avasetu-read').textContent).toContain('from MahaRERA data, 3 Nov 2026')
-    expect(screen.getByText('Half the homes are gone.')).toBeTruthy()
+    expect(screen.getByTestId('avasetu-read')).toHaveTextContent(/Half the homes are gone\.$/)
+  })
+
+  // spec Part 3 (2026-12-18): one block, the read leading it, under the one heading, instead of a box over a second list
+  it('leads the one points block, under its heading', () => {
+    render(<ProjectPoints p={{ regno: 'P1', details_read_at: null, read: { text: 'Half the homes are gone.', on: '2026-11-03' }, points: [{ label: 'One', text: 'Two.' }] }} />)
+    const heading = screen.getByRole('heading', { name: 'What stands out' })
+    expect(heading.compareDocumentPosition(screen.getByTestId('avasetu-read')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByRole('heading')).toHaveLength(1)
+  })
+})
+
+describe('at most three points', () => {
+  const pt = (label: string, land = false) => ({ label, text: label + '.', ...(land ? { land: true } : {}) })
+  it('keeps the first three', () => {
+    expect(shownPoints([pt('a'), pt('b'), pt('c'), pt('d')]).map((x) => x.label)).toEqual(['a', 'b', 'c'])
+  })
+  it("keeps the land sheet's point, last, when it would fall off", () => {
+    expect(shownPoints([pt('a'), pt('b'), pt('c'), pt('d'), pt('land', true)]).map((x) => x.label)).toEqual(['a', 'b', 'land'])
+  })
+  it('leaves three or fewer as they are', () => {
+    expect(shownPoints([pt('a'), pt('land', true)]).map((x) => x.label)).toEqual(['a', 'land'])
   })
 })

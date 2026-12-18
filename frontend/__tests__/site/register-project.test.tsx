@@ -454,21 +454,21 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(screen.getByTestId('project-answer')).toHaveTextContent('Homes from ₹1.99 Cr')
   })
 
-  it('gives the location its work hubs (straight line, said so) before what is nearby', () => {
+  // spec Part 3 (2026-12-18): the straight-line work hubs disagreed with Commute's road times, so Location keeps only what is nearby
+  it('gives the location what is nearby, with no straight-line work hubs list', () => {
     const facts = { nearby: [{ label: 'Hospital', name: 'Columbia Asia', km: 1.4 }], nearby_sources: [{ name: 'OpenStreetMap', url: 'https://osm.org' }] } as never
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={facts} />)
-    const commute = screen.getByTestId('commute')
-    expect(commute).toHaveTextContent('EON IT Park3.2 km')
-    expect(commute.compareDocumentPosition(screen.getByTestId('nearby')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('commute')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Work hubs' })).toBeNull()
+    expect(screen.getByTestId('nearby')).toHaveTextContent('Columbia Asia')
     expect(screen.getByTestId('distance-note')).toHaveTextContent(/Straight-line distances/)
   })
 
-  it('keeps the work hubs and nearby places inside a phone screen, long names wrapping rather than widening the page', () => {
+  it('keeps the nearby places inside a phone screen, long names wrapping rather than widening the page', () => {
     // a grid item is as wide as its longest unbroken line unless min-w-0; a one-line (truncate) name widened the whole page
     // on a phone, pushed the distances off screen and stretched the fixed WhatsApp bar past the edge
     const facts = { nearby: [{ label: 'College', name: 'G.H. Raisoni College of Engineering & Management', km: 1.4 }] } as never
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={facts} />)
-    expect(screen.getByTestId('commute-col')).toHaveClass('min-w-0')
     expect(screen.getByTestId('nearby-col')).toHaveClass('min-w-0')
     const name = screen.getByText('G.H. Raisoni College of Engineering & Management')
     expect(name).not.toHaveClass('truncate')
@@ -520,12 +520,12 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(within(compare).getByRole('link', { name: /Kharadi Heights/ })).toHaveTextContent(/^Kharadi Heights$/)
   })
 
-  it('keeps the sections in the v2 order', () => {
+  it('keeps the sections in the v3 order: prices and plans before the photos (spec Part 3, 2026-12-18)', () => {
     // a plans section shows only when there are plans (2026-12-17: no empty "not found yet" section)
     const profile = { ...EDEN.profile!, photos: [PHOTO('/m/a.webp', 'builder'), PHOTO('/m/b.webp', 'builder')], plans: [PHOTO('/m/plan.webp', 'builder')] }
     render(<RegisterProjectPage p={{ ...EDEN, profile, sections: [{ heading: 'The project', text: 'x' }] }} siteUrl="https://avasetu.in" facts={null} />)
-    const order = [document.getElementById('project-hero')!, screen.getByTestId('project-answer'), screen.getByTestId('photos'),
-      screen.getByTestId('prices-section'), screen.getByTestId('plans'), screen.getByRole('heading', { name: 'Location' }),
+    const order = [document.getElementById('project-hero')!, screen.getByTestId('project-answer'),
+      screen.getByTestId('prices-section'), screen.getByTestId('plans'), screen.getByTestId('photos'), screen.getByRole('heading', { name: 'Location' }),
       screen.getByTestId('highlights'), screen.getByTestId('about'), screen.getByTestId('record'), screen.getByTestId('compare'),
       screen.getByRole('heading', { name: 'FAQ' }), document.getElementById('enquire')!]
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy())
@@ -681,5 +681,55 @@ describe('chatWhatsAppUrl', () => {
     expect(chatWhatsAppUrl()).toBe('https://wa.me/919834256406')
     process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = ''
     expect(chatWhatsAppUrl()).toBeNull()
+  })
+})
+
+// spec Part 3 (2026-12-18): a buyer reaches the price before the pictures, videos and long reads, on a phone and a desktop alike
+describe('the order of a project page', () => {
+  const pic = (n: number) => ({ url: `/uploads/eden-${n}.jpg`, width: 800, height: 600, alt: `Eden ${n}`, site: 'eden.example', page_url: null, source: 'builder' as const })
+  const PICTURED: RegisterProject = { ...EDEN,
+    read: { text: 'A quarter of the homes are booked.', on: '2026-11-03' },
+    points: [{ label: 'One', text: 'First point.' }, { label: 'Two', text: 'Second point.' }, { label: 'Three', text: 'Third point.' },
+      { label: 'Four', text: 'Fourth point.' }, { label: 'Five', text: 'Fifth point.' }],
+    profile: { ...EDEN.profile!, photos: [1, 2, 3, 4, 5, 6].map(pic), plans: [{ ...pic(9), alt: 'Eden 3 BHK plan' }] } }
+  const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('puts the summary, then prices, sizes and floor plans, before the photos', () => {
+    const { container } = render(<RegisterProjectPage p={PICTURED} siteUrl="https://avasetu.in" facts={null} />)
+    const at = (id: string) => container.querySelector(`#${id}`)!
+    expect(before(at('project-insights'), at('project-prices'))).toBe(true)
+    expect(before(at('project-prices'), at('project-floor-plans'))).toBe(true)
+    expect(before(at('project-floor-plans'), at('project-photos'))).toBe(true)
+    expect(before(at('project-photos'), at('project-location'))).toBe(true)
+    expect(before(at('project-location'), at('project-record'))).toBe(true)
+    expect(before(at('project-record'), at('project-faq'))).toBe(true)
+  })
+
+  it('opens with one summary block of at most three points, Avasetu\'s read leading it', () => {
+    render(<RegisterProjectPage p={PICTURED} siteUrl="https://avasetu.in" facts={null} />)
+    expect(screen.getAllByTestId('project-points')).toHaveLength(1)
+    const block = screen.getByTestId('project-points')
+    expect(within(block).getByTestId('avasetu-read')).toHaveTextContent("Avasetu's read (from MahaRERA data, 3 Nov 2026): A quarter of the homes are booked.")
+    expect(within(block).getAllByRole('listitem')).toHaveLength(3)
+    expect(block).not.toHaveTextContent('Fourth point.')
+    expect(screen.getAllByText(/Avasetu.s read/)).toHaveLength(1)
+  })
+
+  it('names the sections in the bar in the page\'s own order', () => {
+    render(<RegisterProjectPage p={PICTURED} siteUrl="https://avasetu.in" facts={null} />)
+    const nav = screen.getAllByRole('navigation').find((n) => /Insights/.test(n.textContent ?? ''))!
+    const labels = within(nav).getAllByRole('link').map((a) => a.textContent)
+    expect(labels.indexOf('Prices')).toBeLessThan(labels.indexOf('Photos'))
+    expect(labels.indexOf('Insights')).toBeLessThan(labels.indexOf('Prices'))
+  })
+
+  it('previews the photos in one row on a desktop, with no full-width first photo, and keeps every photo in the page', () => {
+    const { container } = render(<RegisterProjectPage p={PICTURED} siteUrl="https://avasetu.in" facts={null} />)
+    const grid = within(container.querySelector('#project-photos')!).getByTestId('photo-grid')
+    expect(grid).toHaveClass('sm:grid-cols-4')
+    expect(grid.firstElementChild).toHaveClass('sm:col-span-1')
+    expect(grid.firstElementChild).not.toHaveClass('sm:col-span-3')
+    // the rest wait in the page's own HTML behind "See all", so search engines still read them
+    expect(container.querySelector('#project-photos')!.querySelectorAll('img').length).toBeGreaterThanOrEqual(5)
   })
 })

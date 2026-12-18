@@ -61,9 +61,11 @@ export function ChatHomeCard({ card }: { card: ChatCard }) {
   )
 }
 
-/** Where the bubble sits: above the agent site's mobile StickyBar (in the corner from md up), or in the corner; both clear the iPhone home bar. */
-const CHAT_BOTTOM = {
-  withBar: 'bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:bottom-6',
+/** Where the bubble sits: above a page's mobile bottom bar (in the corner from md up), or in the corner; both clear the iPhone home bar.
+ *  Above the bar it keeps a clear gap: the project page's bar is up to 69 px tall plus the home bar, and at 5rem the bubble sat
+ *  11 px over its WhatsApp button, touching it once the text grew (spec Part 3, 2026-12-18). */
+export const CHAT_BOTTOM = {
+  withBar: 'bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6',
   withoutBar: 'bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:bottom-6',
 }
 

@@ -26,27 +26,40 @@ export function pointsAsOf(read: string | null | undefined, booked?: BookedDated
     + 'their last filing are not in it yet.'
 }
 
-/** What stands out, the points picked from the stored fact sheet, under one dated line. Both kinds of project page open with it.
- *  `booked`: the whole project's booked-count date (homesOf(p).dated, rule 11). */
-/** `compareLink`: the page shows "How it compares", so the land sheet's point ends with a link to it. */
+/** The most points the opening block shows (spec Part 3, 2026-12-18): two blocks of up to six points ("Avasetu's read" over "What
+ *  stands out") pushed the prices below the photos and videos, so one block keeps three, the land sheet's point among them when
+ *  there is one. */
+export const POINTS_SHOWN = 3
+
+/** The points the opening block keeps: the first ones, with the land sheet's point in place of the last when it would fall off. */
+export function shownPoints<T extends { land?: boolean }>(all: T[]): T[] {
+  if (all.length <= POINTS_SHOWN) return all
+  const land = all.find((x) => x.land)
+  const rest = all.filter((x) => x !== land)
+  return land ? [...rest.slice(0, POINTS_SHOWN - 1), land] : rest.slice(0, POINTS_SHOWN)
+}
+
+/** The one opening block: Avasetu's read as its lead line, then at most three points picked from the stored fact sheet, under one
+ *  dated line. Both kinds of project page open with it. `booked`: the whole project's booked-count date (homesOf(p).dated, rule 11).
+ *  `compareLink`: the page shows "How it compares", so the land sheet's point ends with a link to it. */
 export default function ProjectPoints({ p, updated, booked, compareLink = false }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read' | 'maharera_land'>; updated?: string | null; booked?: BookedDated | null; compareLink?: boolean }) {
   // the model's points, and the land sheet's in place of any of theirs on land or open space (lib/site/register pointsOf)
-  const points = pointsOf(p)
+  const points = shownPoints(pointsOf(p))
   if (!points.length) return null
   return (
     <section className="max-w-4xl" aria-labelledby="points-title" data-testid="project-points">
-      {p.read?.text && (
-        <div className="mb-4 rounded-2xl bg-slate-50 p-4" data-testid="avasetu-read">
-          <p className="text-sm font-semibold text-slate-900">Avasetu&apos;s read <span className="font-normal text-slate-600">(from MahaRERA data{p.read.on ? `, ${longDay(p.read.on)}` : ''})</span></p>
-          <p className="mt-1 text-lg leading-relaxed text-slate-900">{p.read.text}</p>
-        </div>
-      )}
       {/* a plain heading and a dated line under it: the registration number is on the hero's badge, and a heading made of a
           date and a number read as a template (2026-11-20) */}
       <h2 id="points-title" className="text-lg font-semibold text-slate-900">What stands out</h2>
       <p className="text-sm text-slate-600" data-testid="points-asof">
         {pointsAsOf(p.details_read_at, booked)}
       </p>
+      {p.read?.text && (
+        <p className="mt-2 text-lg leading-relaxed text-slate-900" data-testid="avasetu-read">
+          <strong className="font-semibold">Avasetu&apos;s read</strong>
+          <span className="text-base font-normal text-slate-600"> (from MahaRERA data{p.read.on ? `, ${longDay(p.read.on)}` : ''})</span>: {p.read.text}
+        </p>
+      )}
       <ul className="mt-2 list-none space-y-2 p-0">
         {points.map((x) => (
           <li key={x.label} className="text-lg leading-relaxed text-slate-900">
