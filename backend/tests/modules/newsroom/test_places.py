@@ -56,3 +56,18 @@ def test_a_new_story_from_our_records_stores_its_pune_place():
     assert original.area_keys({"pune_place": "talegaon"}) == ["talegaon"]
     assert original.area_keys({"pune_place": "kharadi", "locality": "kharadi"}) == ["kharadi"]
     assert original.area_keys({}) == []
+
+
+def test_the_week_by_zone_counts_kept_and_public_stories_and_names_every_zone_even_at_zero():
+    docs = [
+        {"status": "published", "relevance": {"areas": ["kharadi"]}},
+        {"status": "pending_review", "relevance": {"areas": ["hinjawadi", "wakad"]}},   # one story, one zone, counted once
+        {"status": "approved", "draft": {"title": "Talegaon MIDC water line approved"}},
+        {"status": "rejected", "draft": {"title": "Pune ring road funds approved"}},    # about Pune as a whole
+    ]
+    week = places.by_zone(docs)
+    assert week["zones"]["East Pune"] == {"kept": 1, "public": 1}
+    assert week["zones"]["West Pune"] == {"kept": 1, "public": 0}
+    assert week["zones"]["North Pune and Chakan"] == {"kept": 1, "public": 1}
+    assert week["zones"]["South Pune"] == {"kept": 0, "public": 0}
+    assert week["no_place"] == {"kept": 1, "public": 0}

@@ -126,6 +126,13 @@ class Store:
     async def counts(self) -> Dict[str, int]:
         return {s: await self.items.count_documents({"status": s}) for s in STATUSES}
 
+    async def kept_since(self, since: datetime, limit: int = 3000) -> List[dict]:
+        """Items collected at or after `since` that the filter kept (any status past it), with what places.keys reads, for the
+        newsroom status's count by zone."""
+        fields = {"status": 1, "relevance": 1, "draft.title": 1, "draft.format": 1, "digest.kind": 1, "facts": 1, "raw.title": 1}
+        q = {"created_at": {"$gte": since}, "status": {"$nin": ["new", "dropped"]}}
+        return await self.items.find(q, fields).to_list(limit)
+
     async def published_since(self, since: datetime) -> int:
         """Items scheduled or published at or after `since` (for the daily cap)."""
         return await self.items.count_documents({"status": {"$in": list(DONE)}, "published_at": {"$gte": since}})

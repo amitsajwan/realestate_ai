@@ -92,3 +92,22 @@ def hashtag(key: str) -> str:
     """'#UpperKharadi', '#Talegaon': the place's name, its words joined."""
     words = re.findall(r"[A-Za-z0-9]+", name_of(key))
     return "#" + "".join(w[:1].upper() + w[1:] for w in words) if words else ""
+
+
+ZONES: Tuple[str, ...] = tuple(dict.fromkeys(p.zone for p in pune_places.PLACES))
+
+
+def by_zone(docs: List[dict], public_states: Tuple[str, ...] = ("approved", "scheduled", "published")) -> Dict[str, object]:
+    """The stories the filter kept, counted by the zones their places are in (a story in two places of one zone counts once there),
+    and how many of them went public; stories about Pune as a whole under `no_place`. Every zone is listed, so one at zero shows
+    (docs/plan/newsroom-pune-wide.md, step 8: no zone should sit at zero for two weeks running)."""
+    zones = {z: {"kept": 0, "public": 0} for z in ZONES}
+    none = {"kept": 0, "public": 0}
+    for d in docs:
+        shown = 1 if d.get("status") in public_states else 0
+        hit = {pune_places.BY_KEY[k].zone for k in keys(d)}
+        for z in hit or [None]:
+            row = zones[z] if z else none
+            row["kept"] += 1
+            row["public"] += shown
+    return {"zones": zones, "no_place": none}

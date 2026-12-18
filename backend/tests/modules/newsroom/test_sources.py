@@ -30,14 +30,12 @@ def test_strip_html_handles_escaped_markup():
     assert strip_html(None) == ""
 
 
-def test_queries_come_from_policy_and_are_unique():
+def test_queries_search_our_east_places_among_all_of_pune_and_are_unique():
+    # east Pune was searched by its own keywords (EON IT Park, WTC, "Pune metro Kharadi") until 2026-12-18; now by place like every
+    # zone (test_zone_searches.py)
     qs = build_queries()
-    assert "kharadi" in [q.lower() for q in qs] and "wagholi" in [q.lower() for q in qs]
+    assert '"Kharadi" Pune' in qs and '"Wagholi" Pune' in qs
     assert len({q.lower() for q in qs}) == len(qs)
-    assert "Pune metro Kharadi" in qs
-    for words in policy.AREA_KEYWORDS.values():
-        for w in words:
-            assert w in qs
     url = feed_url("Pune ring road")
     assert url.startswith("https://news.google.com/rss/search?q=") and "hl=en-IN&gl=IN&ceid=IN:en" in url
     assert "%22Pune+ring+road%22" in url and f"when%3A{policy.MAX_AGE_DAYS}d" in url
