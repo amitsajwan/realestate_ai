@@ -259,7 +259,8 @@ export default async function SharedProjectPage({ params }: Props) {
           title={PROJECT_CTA.formTitle(p.name)} submitLabel={PROJECT_CTA.full} />
       </div>
       {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={comingSoon} bottomBar />}
-      <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={wa} whatsappLabel="WhatsApp" />
+      <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={wa} whatsappLabel="WhatsApp"
+        agentSlug={lead.slug} projectId={p.slug} />
     </MarketingShell>
   )
 }

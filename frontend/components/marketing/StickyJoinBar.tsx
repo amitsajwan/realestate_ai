@@ -37,6 +37,9 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
   }, [watchId, formId])
 
   const single = whatsappOnly && !!whatsappUrl
+  // a project page's WhatsApp tap is reported with the project (backend tracking/taps.py joins it to the WhatsApp lead it
+  // starts); a bar on a page with no project (the agents' page) reports nothing
+  const tap = () => { if (projectId) trackEvent('whatsapp_click', agentSlug, projectId) }
   const show = (single || projectActions || heroGone) && !formSeen
   const chatFirst = whatsappFirst && !!whatsappUrl
   return (
@@ -60,7 +63,7 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
           </a>
         </div>
       ) : single ? (
-        <a href={whatsappUrl!} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} data-testid="sticky-whatsapp" data-placement="sticky"
+        <a href={whatsappUrl!} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} onClick={tap} data-testid="sticky-whatsapp" data-placement="sticky"
           className="flex h-14 w-full items-center justify-center rounded-xl bg-[#25D366] px-4 text-lg font-extrabold text-[#053b1a] no-underline">
           {whatsappLabel}<span className="sr-only"> (opens WhatsApp)</span>
         </a>
@@ -77,7 +80,7 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
         </div>
       ) : chatFirst ? (
         <div className="flex gap-2">
-          <a href={whatsappUrl!} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} data-testid="sticky-whatsapp"
+          <a href={whatsappUrl!} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} onClick={tap} data-testid="sticky-whatsapp"
             className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl bg-[#25D366] px-4 text-base font-extrabold text-[#053b1a] no-underline">
             {whatsappLabel}<span className="sr-only"> (opens WhatsApp)</span>
           </a>
@@ -93,7 +96,7 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
           {label}
         </a>
         {whatsappUrl && (
-          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1}
+          <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} onClick={tap}
             className="flex min-h-[48px] items-center justify-center rounded-xl border-2 border-white/70 px-4 font-bold text-white no-underline">
             {whatsappLabel}<span className="sr-only"> (opens in a new tab)</span>
           </a>
