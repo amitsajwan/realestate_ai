@@ -8,13 +8,11 @@ import re
 import asyncio
 from typing import List, Optional, Tuple
 
-from .. import policy
+from .. import places, policy
 from ..types import Draft, Facts, Llm, RawItem, Relevance, Research
 from .research import _aware, readable_chars
 
 BRAND = brand.TEAM
-AREA_NAMES = {"kharadi": "Kharadi", "upper_kharadi": "Upper Kharadi", "wagholi": "Wagholi"}
-AREA_TAGS = {"kharadi": "#Kharadi", "upper_kharadi": "#UpperKharadi", "wagholi": "#Wagholi"}
 URL = re.compile(r"https?://\S+", re.I)
 
 SYSTEM = (
@@ -99,15 +97,15 @@ def _as_of(facts: Facts, item: RawItem) -> str:
 
 
 def _areas(rel: Relevance) -> List[str]:
-    return [a for a in (rel.areas or []) if a in AREA_NAMES]
+    return [a for a in (rel.areas or []) if places.known(a)]   # any Pune place (places.py)
 
 
 def _tags(rel: Relevance) -> str:
-    return " ".join(["#Pune", brand.HASHTAG] + [AREA_TAGS[a] for a in _areas(rel)])
+    return " ".join(["#Pune", brand.HASHTAG] + [places.hashtag(a) for a in _areas(rel)[:2]])
 
 
 def _question(rel: Relevance) -> str:
-    names = [AREA_NAMES[a] for a in _areas(rel)]
+    names = [places.name_of(a) for a in _areas(rel)]
     where = " or ".join(names[:2]) if names else "Pune"
     return f"Does this change how you look at homes in {where}? Tell us in the comments."
 
@@ -291,7 +289,7 @@ async def write_article(item: RawItem, facts: Facts, relevance: Relevance, llm: 
     """The researched article (see SYSTEM_ARTICLE); the deterministic one when the model fails or returns too little."""
     if llm is None:
         return template_article(item, facts, relevance, research)
-    where = ", ".join(AREA_NAMES[a] for a in _areas(relevance)) or "Pune"
+    where = ", ".join(places.name_of(a) for a in _areas(relevance)) or "Pune"
     bg = research.background if research else []
     user = (f"Area: {where}\nTopic: {relevance.pillar or 'general'}\nAs of: {_as_of(facts, item) or 'unknown'}\n"
             f"Sources read: {', '.join(n for n, _ in _sources(item, facts, research))}\n" + _report_dates(research)
@@ -315,7 +313,7 @@ async def draft(item: RawItem, facts: Facts, relevance: Relevance, fmt: str, llm
         fmt = "post"  # too little reporting behind it for an honest article
     if llm is None:
         return template_draft(item, facts, relevance, fmt)
-    where = ", ".join(AREA_NAMES[a] for a in _areas(relevance)) or "Pune"
+    where = ", ".join(places.name_of(a) for a in _areas(relevance)) or "Pune"
     thin = headline_only(item)
     if thin:
         fmt = "post"  # a headline alone never supports an article

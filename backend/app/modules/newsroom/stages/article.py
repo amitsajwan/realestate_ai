@@ -8,7 +8,8 @@ import logging
 from typing import Callable, List, Optional
 
 from ..types import Draft, Facts, Llm, RawItem, Relevance
-from .draft import AREA_NAMES, BRAND, _as_of, _clean, _source_name, headline_only, is_maharera
+from .. import places
+from .draft import BRAND, _as_of, _clean, _source_name, headline_only, is_maharera
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ async def write(item: RawItem, facts: Facts, rel: Relevance, llm: Optional[Llm],
     """{'sections': [{'heading', 'paragraphs'}], 'words': n} or None (too little to say, no LLM, or it did not pass the checks)."""
     if llm is None or checker is None or is_maharera(item) or headline_only(item) or len(facts.facts) < MIN_FACTS:
         return None
-    where = " and ".join(AREA_NAMES[a] for a in (rel.areas or []) if a in AREA_NAMES) or "Pune"
+    where = " and ".join(places.name_of(a) for a in (rel.areas or []) if places.known(a)) or "Pune"
     user = (f"Area: {where}\nTopic: {rel.pillar or 'general'}\nAs of: {_as_of(facts, item) or 'unknown'}\n"
             "Facts:\n" + "\n".join(f"- {_clean(f.text)}" for f in facts.facts))
     src = _source_line(item, facts)

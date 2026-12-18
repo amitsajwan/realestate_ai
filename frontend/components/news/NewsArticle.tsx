@@ -7,14 +7,14 @@ import { policyDisclaimer } from '@/lib/news/disclaimer'
 import BuyerLine from './BuyerLine'
 import InterestStrip from './InterestStrip'
 import { TEAM } from '@/lib/brand'
-import { areaGuidePath } from '@/lib/site/areaGuide'
+import { ourAreasOnly, type AreaHref } from '@/lib/news/placeLinks'
 import { projectPath } from '@/lib/site/paths'
 
 const CHANNEL = { facebook: 'Facebook', instagram: 'Instagram' } as const
 
 /** The detail view of one news item: headline, our summary, the full story in sections when there is one and its 'Worth checking' line, our labelled view, what to check, the source (as a named link, never a bare URL),
  *  the projects it names (each linked to its page), the standing disclaimer and the interest strip. */
-export default function NewsArticle({ item, projects = [] }: { item: NewsItem; projects?: StoryProject[] }) {
+export default function NewsArticle({ item, projects = [], areaHref = ourAreasOnly }: { item: NewsItem; projects?: StoryProject[]; areaHref?: AreaHref }) {
   const date = formatNewsDate(item.as_of)
   const digest = item.kind === 'digest'
   // a researched article has paragraphs after its standfirst and may be written from several reports
@@ -31,7 +31,11 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
       <p className="text-sm"><Link href="/news" className="text-[#0f2340] underline underline-offset-2">{NEWS_TEXT.all}</Link></p>
       <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className="rounded-full bg-[#f0b440] px-2.5 py-1 font-bold uppercase tracking-wide text-[#0f2340]">News &middot; {item.pillar_label}</span>
-        {item.areas.map((a) => <Link key={a.slug} href={areaGuidePath(a.slug)} className="font-semibold uppercase tracking-wide text-slate-700 underline-offset-2 hover:underline">{a.name}</Link>)}
+        {item.areas.map((a) => {
+          const href = areaHref(a.slug)
+          const cls = 'font-semibold uppercase tracking-wide text-slate-700'
+          return href ? <Link key={a.slug} href={href} className={`${cls} underline-offset-2 hover:underline`}>{a.name}</Link> : <span key={a.slug} className={cls}>{a.name}</span>
+        })}
       </p>
       <h1 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-[#0f2340] sm:text-4xl">{item.headline}</h1>
       <p className="mt-3 text-sm text-slate-700">
@@ -216,10 +220,10 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
         </section>
       )}
 
-      {item.areas.length > 0 && (
+      {item.areas.some((a) => areaHref(a.slug)) && (
         <nav aria-label="Areas in this story" data-testid="news-areas" className="mt-6 flex flex-wrap gap-x-5 text-sm">
-          {item.areas.map((a) => (
-            <Link key={a.slug} href={areaGuidePath(a.slug)} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">
+          {item.areas.filter((a) => areaHref(a.slug)).map((a) => (
+            <Link key={a.slug} href={areaHref(a.slug) as string} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-4">
               {NEWS_TEXT.moreAbout(a.name)}
             </Link>
           ))}
@@ -251,7 +255,7 @@ export default function NewsArticle({ item, projects = [] }: { item: NewsItem; p
       </aside>
 
       <p data-testid="news-disclaimer" className="mt-8 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">{item.disclaimer || policyDisclaimer}</p>
-      <InterestStrip areas={item.areas} />
+      <InterestStrip areas={item.areas} areaHref={areaHref} />
     </article>
   )
 }

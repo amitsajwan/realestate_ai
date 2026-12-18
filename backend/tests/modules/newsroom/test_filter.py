@@ -134,11 +134,13 @@ def test_a_maharera_ruling_is_city_wide_rules_news():
     assert r.keep and r.pillar == "rules_money" and r.reason.startswith(("city-wide buyer news", "Pune story"))
 
 
-def test_a_story_about_any_pune_place_is_ours_but_its_area_is_not_borrowed():
-    # 2026-11-12 to 11-19: 177 of 231 items dropped as "no target area" while the site covered all of Pune
-    for title in ("Bus depot and flyover approved for Wakad", "Water supply scheme for Hadapsar gets Rs 120 crore",
-                  "PMC widens Sinhagad Road: work starts next month"):
+def test_a_story_about_any_pune_place_is_ours_and_carries_that_place_not_a_borrowed_one():
+    # 2026-11-12 to 11-19: 177 of 231 items dropped as "no target area" while the site covered all of Pune; and until 2026-12-18
+    # a kept one had no place at all, so the site put Kharadi beside a Talegaon story
+    for title, place in (("Bus depot and flyover approved for Wakad", "wakad"),
+                         ("Water supply scheme for Hadapsar gets Rs 120 crore", "hadapsar"),
+                         ("PMC widens Sinhagad Road: work starts next month", "sinhagad_road")):
         r = assess(item(title=title, text=""), NOW)
-        assert r.keep and r.areas == [] and r.reason.startswith("Pune story"), title
+        assert r.keep and r.areas == [place] and r.reason.startswith("Pune story"), title
     assert not assess(item(title="Pune Dengue Death: First Fatality of 2026 Reported", text=""), NOW).keep   # no buyer pillar
     assert not assess(item(title="Nagpur metro extension approved", text=""), NOW).keep                     # another city

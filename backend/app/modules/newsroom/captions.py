@@ -86,7 +86,7 @@ def digest(doc: dict, channel: str) -> str:
     url = pr.site_url() + path if path.startswith("/") else path
     link = f"Read more: {url}" if channel == "facebook" else "Read more: link in our bio."
     last = "#MahaRERA" if dg.get("kind") == "maharera" else "#PuneNews"
-    tags = ["#Pune", brand.HASHTAG, "#Kharadi", "#Wagholi", last][:FB_TAGS if channel == "facebook" else IG_TAGS]
+    tags = ["#Pune", brand.HASHTAG, "#PuneRealEstate", last][:FB_TAGS if channel == "facebook" else IG_TAGS]
     return _assemble([text, link], tags, channel, DIGEST_MAX) or _assemble([text], [], channel, DIGEST_MAX) or ""
 
 

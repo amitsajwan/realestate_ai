@@ -65,7 +65,7 @@ async def test_list_and_detail_carry_the_slug_and_both_addresses_work():
     by_old = c.get(f"/public/news/{HASH}")  # what captions already posted on Facebook and Instagram link to
     assert by_slug.status_code == by_old.status_code == 200
     assert by_slug.json() == by_old.json() and by_old.json()["id"] == listed[0]["id"]
-    assert by_old.json()["areas"] == [{"key": "lohegaon", "slug": "lohegaon", "name": "Lohegaon"}]  # every area, not only the first three
+    assert by_old.json()["areas"] == [{"key": "lohegaon", "slug": "lohegaon", "name": "Lohegaon", "zone": "East Pune"}]  # every area, not only the first three
 
 
 async def test_an_older_slug_still_finds_the_story_after_a_headline_edit():

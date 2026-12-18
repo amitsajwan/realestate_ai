@@ -220,7 +220,8 @@ class Store:
         return await self.projects.find_one({"_id": regno})
 
     async def projects_in(self, areas: List[str], limit: int = 500) -> List[dict]:
-        return await self.projects.find({"locality": {"$in": list(areas)}}).to_list(limit)
+        # a story's areas are Pune places (places.py): an area of ours matches by locality, any other place by pune_place
+        return await self.projects.find({"$or": [{"locality": {"$in": list(areas)}}, {"pune_place": {"$in": list(areas)}}]}).to_list(limit)
 
     async def projects_at(self, place: str, limit: int = 1000) -> List[dict]:
         """The records of one Pune place (`pune_place`), for places outside our areas."""

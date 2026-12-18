@@ -177,6 +177,8 @@ fixed text (`desk.written_by`), and corrections.
 
 ## Next (TARGET, in order)
 
+- **All of Pune** (2026-12-18): a story's place is any Pune place, one answer in `newsroom/places.py`; the rest of the plan (sources per
+  zone, trackers and roundup by place, news on place pages, balance across zones) is [newsroom-pune-wide.md](newsroom-pune-wide.md).
 - ~~N2b~~ BUILT 2026-10-26 (`trackers.suggest_due`, at most 3 model calls a newsroom cycle, checked by `stages.check.check_status_line`): a model *suggests* a new status line when new reports arrive (shown in the Trackers tab with the headlines it read; the owner
   accepts or edits). Rules first, the copy guards on the suggestion, and no suggestion when the model fails.
 - N2c: a status change makes one social post (through `social.distribution.send`, dry run outside production).

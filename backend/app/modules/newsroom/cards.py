@@ -313,7 +313,7 @@ def _story_doc(it: dict) -> dict:
             "relevance": {"pillar": it.get("pillar"), "areas": it.get("areas", [])}, "raw": {"source": it.get("source", "")}}
 
 
-def _digest_over(kicker: str, place: str = "KHARADI · WAGHOLI, PUNE", pal: str = "navy_gold", meta: str = "", cue: Optional[str] = None, **extra) -> dict:
+def _digest_over(kicker: str, place: str = "PUNE", pal: str = "navy_gold", meta: str = "", cue: Optional[str] = None, **extra) -> dict:
     d = {"kicker": kicker, "place": place, "pal": pal, "meta": meta, **extra}
     if cue is not None:
         d["cue"] = cue
@@ -332,10 +332,10 @@ def _digest_cover(dg: dict) -> Tuple[dict, str, str, str, str]:
     when = dg.get("as_of")
     as_of = f"{when.day} {pr.MONTHS[when.month - 1]} {when.year}" if when else ""
     meta = dg.get("meta") or "Our summaries of local reports" + (f" · As of {as_of}" if as_of else "")
-    base = {"_id": "digest", "relevance": {"pillar": "digest", "areas": ["kharadi", "wagholi"]}, "draft": {"format": "digest"}}
+    base = {"_id": "digest", "relevance": {"pillar": "digest", "areas": []}, "draft": {"format": "digest"}}
     n = len(dg.get("items", []))
     cover_sup = dg.get("cover_line") or f"{n} local updates and one buyer tip"
-    return base, dg.get("cover") or dg.get("title", "Kharadi and Wagholi this week"), cover_sup, dg.get("kicker") or "NEWS · THIS WEEK", meta
+    return base, dg.get("cover") or dg.get("title", "Pune this week"), cover_sup, dg.get("kicker") or "NEWS · THIS WEEK", meta
 
 
 def digest_cover_wide(dg: dict) -> Image.Image:
