@@ -167,3 +167,19 @@ def test_waiting_to_be_inaugurated_never_backs_an_inaugurated_claim():
     assert check_status_line("The hospital was inaugurated.", evidence)
     assert check_status_line("It is still waiting to be inaugurated.", evidence) == []
     assert check_status_line("The OPD has opened to patients.", ["Built.", "Lohegaon Hospital OPD Opened to Patients on Monday"]) == []
+
+
+def test_a_place_outside_our_areas_gets_the_trackers_that_name_it_plus_the_city_wide_rates():
+    """Any Pune place's page asks for its trackers (docs/plan/newsroom-pune-wide.md step 5): a tracker counts for a place when
+    its `places` name it, not only when one of our 8 areas does."""
+    c = apps(Store(FakeDb()))
+    saswad = {t["slug"] for t in c.get("/public/trackers?area=saswad").json()}
+    assert "purandar-airport" in saswad and "home-loan-rates" in saswad and "pune-metro-line-3" not in saswad
+    karve = {t["slug"] for t in c.get("/public/trackers?area=karve_nagar").json()}      # a key is taken as well as a page slug
+    assert {"suncity-karvenagar-flyover", "pmc-bridges-2027"} <= karve and "hcmtr" not in karve
+    assert {t["slug"] for t in c.get("/public/trackers?area=karve-nagar").json()} == karve
+    # a place no tracker names gets only the rates every buyer has
+    assert {t["kind"] for t in c.get("/public/trackers?area=talegaon").json()} == {"rate"}
+    # one of our areas keeps what it had, and gains a tracker whose places name it
+    hadapsar = {t["slug"] for t in c.get("/public/trackers?area=hadapsar").json()}
+    assert {"pune-metro-phase-2", "purandar-airport"} <= hadapsar

@@ -9,7 +9,8 @@ export interface PlaceNewsData { trackers: Tracker[]; posts: AreaPost[]; news: A
 
 /** A place's news, trackers and our posts (docs/plan/newsroom-pune-wide.md step 6). The newsroom places a story anywhere in Pune,
  *  and `/public/news?area=` takes any place's key, so every place page asks; an outage gives empty lists and the page stays. The
- *  trackers count only when one of them names this place: the city-wide ones alone are not this place's news. */
+ *  trackers count only when one of them names this place, as one of our areas or among its places: the city-wide ones alone are
+ *  not this place's news. */
 export async function getPlaceNews(place: { key: string; slug: string }): Promise<PlaceNewsData> {
   const ref = { key: place.key, slug: place.slug }
   const [trackers, posts, news] = await Promise.all([
@@ -17,7 +18,7 @@ export async function getPlaceNews(place: { key: string; slug: string }): Promis
     getAreaPosts(ref, 4).catch(() => [] as AreaPost[]),
     getAreaNews(ref, 5).catch(() => [] as AreaNews[]),
   ])
-  const own = trackers.some((t) => (t.areas ?? []).some((a) => a.slug === place.slug))
+  const own = trackers.some((t) => (t.areas ?? []).some((a) => a.slug === place.slug) || (t.places ?? []).some((p) => p.slug === place.slug))
   return { trackers: own ? trackers : [], posts, news }
 }
 

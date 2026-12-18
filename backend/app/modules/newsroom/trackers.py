@@ -284,19 +284,24 @@ def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = Tr
 
 
 async def all_views(store: Store, area: Optional[str] = None, full: bool = False) -> List[dict]:
-    """Every tracker, most recently changed first; `area` (a key or page slug) keeps the trackers that name that area plus the
-    city-wide rates and rules (a home-loan rate touches every buyer)."""
-    key = None
+    """Every tracker, most recently changed first; `area` (any Pune place's key or page slug) keeps the trackers that name that
+    place, as one of our areas or in their `places`, plus the city-wide rates (a home-loan rate touches every buyer). The
+    newsroom places stories anywhere in Pune (docs/plan/newsroom-pune-wide.md step 5), so every place page asks. An unknown
+    place gives []."""
+    key = place = None
     if area is not None:
         found = core_areas.get(area)
-        if not found:
+        known = pune_places.BY_SLUG.get(area) or pune_places.BY_KEY.get(area)
+        if not found and not known:
             return []
-        key = found.key
+        key = found.key if found else None
+        place = known.slug if known else None
     await refresh(store)
     states = {d["_id"]: d for d in await store.tracker_states()}
     out = []
     for slug, defn in definitions().items():
-        if key and key not in defn.get("areas", []) and not (defn["kind"] == "rate"):
+        if area is not None and defn["kind"] != "rate" and not (
+                (key and key in defn.get("areas", [])) or (place and place in place_slugs(defn))):
             continue
         out.append(view(defn, states.get(slug), await store.tracker_reports(slug), full=full))
     return sorted(out, key=lambda v: v["updated"], reverse=True)
