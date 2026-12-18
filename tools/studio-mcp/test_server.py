@@ -103,8 +103,10 @@ def test_the_maharera_sheet_tools_list_the_work_and_send_the_page_text(monkeypat
     monkeypatch.setattr(server, "get", lambda path, **p: calls.append(("GET", path, p)) or {"next": []})
     monkeypatch.setattr(server, "post", lambda path, body=None: calls.append(("POST", path, body)) or {})
     server.BY_NAME["maharera_sheet_next"]["run"]({"limit": 20})
+    server.BY_NAME["maharera_sheet_next"]["run"]({"limit": 30, "place": "kharadi"})   # an area batch
     server.BY_NAME["maharera_sheet_save"]["run"]({"regno": "PR1260002502426", "text": "Registration Number : PR1260002502426"})
-    assert calls == [("GET", "/newsroom/insights/maharera-sheets", {"limit": 20}),
+    assert calls == [("GET", "/newsroom/insights/maharera-sheets", {"limit": 20, "place": None}),   # api() drops a None
+                     ("GET", "/newsroom/insights/maharera-sheets", {"limit": 30, "place": "kharadi"}),
                      ("POST", "/newsroom/insights/maharera-sheets",
                       {"regno": "PR1260002502426", "text": "Registration Number : PR1260002502426"})]
 
