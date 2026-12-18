@@ -11,7 +11,7 @@ import logging
 import os
 import uuid
 from datetime import datetime
-from typing import Callable, Optional
+from typing import Callable, Dict, List, Optional
 
 from app.modules.tracking import limits
 from app.modules.tracking import requirement as reqmod
@@ -292,3 +292,16 @@ async def upsert_hub_item(db, kind: str, ref: str, title: str, image_url: str = 
         await col.update_one({"_id": _id}, {"$set": fields})
     else:
         await col.insert_one({"_id": _id, **fields})
+
+
+async def clicks_by_ref(db, refs: List[str]) -> Dict[str, int]:
+    """Clicks on every link of each ref, all channels together ({ref: clicks}, 0 for a ref with no link or no click): the read
+    other modules use, as the newsroom does for its stories' clicks by zone (docs/plan/newsroom-pune-wide.md step 8). Interest
+    taps are not clicks."""
+    if not refs:
+        return {}
+    store = Store(db)
+    out = {r: 0 for r in refs}
+    for link in await store.links_for_refs(refs):
+        out[link["ref"]] = out.get(link["ref"], 0) + await store.count(link["code"], "click")
+    return out

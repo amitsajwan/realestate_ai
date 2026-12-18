@@ -87,7 +87,9 @@ sources ─► filter: is it a Pune buyer's story? (unchanged gates) ─► plac
    from one zone; stories with no place have no limit. Test: `test_zone_balance.py`.
 8. **Measure** (weekly, in the newsroom status). BUILT 2026-12-18 in part: `GET /newsroom/status` has `zones_7d`, the stories
    the filter kept in the last 7 days by zone and how many went public, every zone listed at zero too, and `no_place`
-   (`places.by_zone`). Clicks per zone are still to do. The plan: stories kept, published and clicked per zone, and stories with no place. The
+   (`places.by_zone`). DONE 2026-12-18 too: each zone's `clicks`, the clicks on the links of those stories (our posts' links and
+   the hub's, `interest.service.clicks_by_ref` under `presentation.hub_ref`); a visit that comes from Google to a story's page is
+   not a link click and is not counted here. The plan: stories kept, published and clicked per zone, and stories with no place. The
    target is no zone at zero for two weeks running while it had reports.
 
 ## Risks

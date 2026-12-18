@@ -12,9 +12,11 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.platform.text import PHONE
+from app.modules.interest.service import clicks_by_ref
 from app.modules.onboarding import roles
 
 from . import codec, places, preview, public, topic_finder, trackers
+from . import presentation as pr
 from .config import load
 from .store import Store
 
@@ -177,7 +179,9 @@ async def preview_item(id: str, body: PreviewBody, user: User = Depends(owner_on
 @router.get("/status")
 async def status(user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     run = await store.get_run()
-    week = places.by_zone(await store.kept_since(store.clock() - timedelta(days=7)), public.PUBLIC_STATES)
+    kept = await store.kept_since(store.clock() - timedelta(days=7))
+    hits = await clicks_by_ref(store.db, [pr.hub_ref(d["_id"]) for d in kept])   # the links in our posts and on the hub
+    week = places.by_zone(kept, public.PUBLIC_STATES, {d["_id"]: hits.get(pr.hub_ref(d["_id"]), 0) for d in kept})
     return {"enabled": load().enabled, "counts": await store.counts(), "last_run_at": run.get("last_run_at"), "last_error": run.get("last_error"),
             "zones_7d": week}
 
