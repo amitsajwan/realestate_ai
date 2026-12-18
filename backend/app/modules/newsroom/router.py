@@ -14,7 +14,7 @@ from app.models.user import User
 from app.platform.text import PHONE
 from app.modules.onboarding import roles
 
-from . import codec, preview, public, topic_finder, trackers
+from . import codec, places, preview, public, topic_finder, trackers
 from .config import load
 from .store import Store
 
@@ -177,7 +177,9 @@ async def preview_item(id: str, body: PreviewBody, user: User = Depends(owner_on
 @router.get("/status")
 async def status(user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     run = await store.get_run()
-    return {"enabled": load().enabled, "counts": await store.counts(), "last_run_at": run.get("last_run_at"), "last_error": run.get("last_error")}
+    week = places.by_zone(await store.kept_since(store.clock() - timedelta(days=7)), public.PUBLIC_STATES)
+    return {"enabled": load().enabled, "counts": await store.counts(), "last_run_at": run.get("last_run_at"), "last_error": run.get("last_error"),
+            "zones_7d": week}
 
 
 async def _pending(store: Store, id: str) -> dict:

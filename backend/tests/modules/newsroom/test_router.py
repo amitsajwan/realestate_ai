@@ -52,6 +52,14 @@ async def test_queue_and_status():
     assert st["enabled"] is False and st["counts"]["pending_review"] == 1 and st["last_error"] is None
 
 
+async def test_status_counts_the_last_weeks_kept_stories_by_zone():
+    c, store = setup()
+    store.clock = lambda: NOW
+    await seed(store)
+    week = c.get("/newsroom/status").json()["zones_7d"]
+    assert week["zones"]["East Pune"] == {"kept": 1, "public": 0} and week["zones"]["West Pune"] == {"kept": 0, "public": 0}
+
+
 async def test_approve_unedited_then_not_pending_again():
     c, store = setup()
     await seed(store)

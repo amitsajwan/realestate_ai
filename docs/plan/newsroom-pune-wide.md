@@ -59,10 +59,14 @@ sources ─► filter: is it a Pune buyer's story? (unchanged gates) ─► plac
 2. **Old stories: check after deploy.** Nothing to migrate (step 1 reads them afresh). After the deploy, count the public stories
    with no place and read 20 of them: each should be about Pune as a whole. A story placed wrongly by its headline is corrected
    with the newsroom's correction tool (`news_correct`), which leaves a public note, never silently.
-3. **Sources for every zone.** `google_news.build_queries` searches the east by name (Kharadi, Wagholi, Upper Kharadi) and the rest
-   of Pune only through trackers and city-wide buyer searches. Plan: one search per zone hub (Hinjawadi, Wakad, Baner, Hadapsar,
-   Kharadi, Wagholi, PCMC, Talegaon-Chakan, Undri-Kondhwa, Sinhagad Road), the rest by rotation, at most the round's current
-   length (Google slows a long round, see the note in `build_queries`). Measure: kept stories per zone per week.
+3. **DONE 2026-12-18: sources for every zone.** `google_news.build_queries(now)`: the trackers' searches first, then 15 zone hubs every
+   round (Kharadi, Wagholi, Hadapsar, Kondhwa; Hinjawadi, Wakad, Baner; Pimpri Chinchwad, Moshi; Talegaon, Chakan; Sinhagad Road,
+   Kothrud; Shivajinagar; Baramati), the city-wide buyer searches, then every other place by turns, zone after zone, filling the
+   round to 83 searches, its length before (13 a round today, so each place about every 18 hours). A place is searched as
+   `"<name>" Pune` (`search_term`, news spellings like Hinjewadi; Camp, Deccan, Sus and Airport Road are too common to search
+   alone). The east-only searches went: EON IT Park, WTC, Nagar Road, Kharadi bypass, "Pune metro Kharadi", Kharadi traffic,
+   Lohegaon and Wagholi water supply. The filter is unchanged (a Pune place in the headline with a buyer pillar is kept).
+   Tests: `tests/modules/newsroom/test_zone_searches.py`.
 4. **Retire "other localities".** `topics.OTHER_LOCALITIES` and `policy.AREA_KEYWORDS` decide whether a story is "ours"
    by east Pune names. With every place ours, the subject rule becomes "the place in the headline is the story's place" (places.py
    already reads it that way). Pin today's keep and drop decisions on the filter's test set first, then move. Behaviour must not
@@ -74,7 +78,9 @@ sources ─► filter: is it a Pune buyer's story? (unchanged gates) ─► plac
    the same feed to `/pune/<place>` pages, so a Talegaon story is found from Talegaon's page.
 7. **Balance.** A daily cap per zone in the review queue's order (not a quota to fill), so a busy east Pune week does not push
    out Hinjawadi's one important story. The digest picks its stories across zones the same way.
-8. **Measure** (weekly, in the newsroom status): stories kept, published and clicked per zone, and stories with no place. The
+8. **Measure** (weekly, in the newsroom status). BUILT 2026-12-18 in part: `GET /newsroom/status` has `zones_7d`, the stories
+   the filter kept in the last 7 days by zone and how many went public, every zone listed at zero too, and `no_place`
+   (`places.by_zone`). Clicks per zone are still to do. The plan: stories kept, published and clicked per zone, and stories with no place. The
    target is no zone at zero for two weeks running while it had reports.
 
 ## Risks
