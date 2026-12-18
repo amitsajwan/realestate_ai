@@ -47,12 +47,15 @@ def gain(action: dict) -> Optional[float]:
 
 
 async def log_fix(store: Store, doc: dict, fix: str, now: datetime, old=None, new=None, phrase: Optional[str] = None,
-                  note: str = "") -> None:
-    """One line in the log: what changed on which page, and the page's Search Console numbers before it."""
-    await store.db.get_collection(ACTIONS).insert_one({
-        "path": paths.project_path(doc), "regno": doc.get("regno") or doc["_id"], "fix": fix, "at": now,
-        "phrase": phrase or (doc.get("seo_target") or {}).get("phrase"), "before": numbers(doc), "old": old, "new": new,
-        "note": note, "after14": None, "after28": None, "reverted": False})
+                  note: str = "", decision_id: Optional[str] = None) -> None:
+    """One line in the log: what changed on which page, and the page's Search Console numbers before it. `decision_id` ties
+    the line to its row in the platform's decision log (the doctor's fixes), so its readings can be written there too."""
+    row = {"path": paths.project_path(doc), "regno": doc.get("regno") or doc["_id"], "fix": fix, "at": now,
+           "phrase": phrase or (doc.get("seo_target") or {}).get("phrase"), "before": numbers(doc), "old": old, "new": new,
+           "note": note, "after14": None, "after28": None, "reverted": False}
+    if decision_id:
+        row["decision_id"] = decision_id
+    await store.db.get_collection(ACTIONS).insert_one(row)
 
 
 async def stamp(store: Store, doc_id: str, now: datetime, fix: Optional[str] = None) -> None:

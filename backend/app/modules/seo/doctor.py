@@ -35,6 +35,7 @@ from app.modules.areastats.pages import _long, _served, booked, can_host, names,
 from app.modules.areastats.service import _count, _day
 from app.modules.newsroom.store import Store
 from app.core import paths
+from app.platform import decisions
 
 from . import coverage, questions, rival
 from .actions import ACTIONS, FIELD, REST_DAYS, blocked, gain, log_fix, numbers, on_hold, stamp, undo
@@ -51,6 +52,7 @@ WORSE_BY = 5.0                 # positions lost after 28 days that undo a title 
 FIXES = ("faq", "links", "refresh", "description", "rival")
 DEMAND = "search_demand"
 RIVAL = "MagicBricks just above"   # pick reason: these pages try the rival fix, then refresh (for a price), first
+DECISION = "seo_fix"               # each applied fix in the platform's decision log (platform/decisions.py)
 
 
 def _aware(d) -> Optional[datetime]:
@@ -90,11 +92,15 @@ async def measure(store: Store, now: datetime) -> dict:
             continue
         await coll.update_one({"_id": a["_id"]}, {"$set": upd})
         filled += 1
+        for metric in ("after14", "after28"):   # the same readings as the decision's outcomes (a fix logged before has none)
+            if metric in upd:
+                await decisions.outcome(store.db, a.get("decision_id"), metric, numbers(doc), now=now)
         after = upd.get("after28")
         before = (a.get("before") or {}).get("position")
         if after and a.get("fix") in FIELD and before is not None and after.get("position") is not None \
                 and float(after["position"]) - float(before) > WORSE_BY and await undo(store, doc, a, now):
             undone += 1
+            await decisions.outcome(store.db, a.get("decision_id"), "undone", True, now=now)
     return {"measured": filled, "undone": undone}
 
 
@@ -215,20 +221,28 @@ async def applicable(store: Store, doc: dict, docs: List[dict], now: datetime, s
     return out
 
 
-async def treat(store: Store, doc: dict, fix: str, info: dict, now: datetime, reason: str) -> None:
+async def treat(store: Store, doc: dict, fix: str, info: dict, now: datetime, reason: str,
+                options: Optional[List[str]] = None, menu: Optional[List[str]] = None) -> None:
+    """Apply one fix and log it. `options` are the fixes this page could have had today and `menu` the order they were tried
+    in (run_once passes both); the choice goes into the decision log with them, never changing which fix is applied."""
     note = f"{reason}; {info.get('note', '')}".strip("; ")
+    tried = list(menu or options or [])
+    choices = [f for f in tried if f in (options or tried)]
+    did = await decisions.record(store.db, DECISION, _path(doc), fix, options=choices or None,
+                                 inputs={**numbers(doc), "reason": reason}, version="menu:" + ",".join(tried) if tried else None,
+                                 now=now)
     if fix == "faq":
-        await log_fix(store, doc, "faq", now, old=doc.get("seo_faq"), new=info["new"], note=note)
+        await log_fix(store, doc, "faq", now, old=doc.get("seo_faq"), new=info["new"], note=note, decision_id=did)
         await store.set_project(doc["_id"], seo_faq=info["new"], seo_faq_at=now)
     elif fix == "links":
         until = now + timedelta(days=LINK_DAYS)
-        await log_fix(store, doc, "links", now, new=until.isoformat(), note=note)
+        await log_fix(store, doc, "links", now, new=until.isoformat(), note=note, decision_id=did)
         await store.set_project(doc["_id"], seo_link_slot_until=until)
     elif fix == "refresh":
-        await log_fix(store, doc, "refresh", now, note=note)
+        await log_fix(store, doc, "refresh", now, note=note, decision_id=did)
         await enrich.enrich_now(store.db, doc.get("regno") or doc["_id"], by="doctor")
     elif fix in ("description", "rival"):
-        await log_fix(store, doc, fix, now, old=doc.get("seo_description"), new=info["new"], note=note)
+        await log_fix(store, doc, fix, now, old=doc.get("seo_description"), new=info["new"], note=note, decision_id=did)
         await store.set_project(doc["_id"], seo_description=info["new"])
     await stamp(store, doc["_id"], now, fix)
 
@@ -287,7 +301,7 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
         if fix is None:
             await stamp(store, doc["_id"], now)
             continue
-        await treat(store, doc, fix, fixes[fix], now, reason)
+        await treat(store, doc, fix, fixes[fix], now, reason, options=[f for f in here if f in fixes], menu=here)
         treated.append({"path": _path(doc), "fix": fix, "reason": reason})
         by_fix[fix] = by_fix.get(fix, 0) + 1
     await store.set_mark(MARK, at=now, treated=treated, menu=menu)
