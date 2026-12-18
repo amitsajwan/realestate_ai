@@ -100,7 +100,8 @@ size and possession (`lib/app/listingHints.ts`; hints, never a block). Voice is 
 
 ## Inbox
 
-Opens on Needs you while anyone waits. A WhatsApp reply has quick replies that fill the box (sent by hand). Demo mode
+Opens on Needs you while anyone waits. A WhatsApp reply has quick replies that fill the box (sent by hand). A website visitor
+who left without a number is not in Needs you; their chat sits under All as "Left, no number". Demo mode
 (`app_fixtures`) has three conversations.
 
 ## On your phone (2026-11-03)

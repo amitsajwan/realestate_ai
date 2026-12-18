@@ -4,7 +4,7 @@ import React from 'react'
 import { TabBar, useUrlTab } from '@/components/app/list'
 import { ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
 import { timeAgo } from '@/lib/app/format'
-import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, isExpired, type InboxThread } from '@/lib/app/inbox'
+import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, isExpired, leftWithoutNumber, type InboxThread } from '@/lib/app/inbox'
 import { useAsync } from '@/lib/app/useAsync'
 import { getNotifications, markNotificationRead } from '@/lib/app/whatsapp'
 
@@ -25,6 +25,7 @@ function ThreadRow({ t, on }: { t: InboxThread; on?: boolean }) {
           <span className={'rounded-full px-2 py-0.5 text-xs font-semibold ' + (t.role === 'agent' ? 'bg-sky-100 text-sky-800' : 'bg-orange-100 text-orange-800')}>{t.role === 'agent' ? 'Agent' : 'Buyer'}</span>
           {t.needs_you && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Needs you</span>}
           {t.lead_saved && <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">Lead saved</span>}
+          {t.unreachable && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Left, no number</span>}
           {t.passed === 'out' && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Passed to agent</span>}
           {t.passed === 'in' && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">Passed to you</span>}
           {t.opted_out && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Said STOP</span>}
@@ -51,6 +52,7 @@ export function InboxList({ selected }: { selected?: string | null }) {
   // a "Needs you" nobody answered in a week is Expired (6 Dec 2026: three month-old items kept the queue from meaning "act now")
   const expired = all.filter((t) => isExpired(t, now))
   const needs = all.filter((t) => t.needs_you && !isExpired(t, now))
+  const left = leftWithoutNumber(all, now)
   // opens on Needs you while anyone waits for an answer (2026-10-27: it opened on All, with the waiting ones mixed in)
   const [tab, setTab] = useUrlTab('tab', needs.length ? 'needs' : 'all', TABS)
   // opening the inbox is seeing the new messages: the WhatsApp alerts on Studio home are cleared
@@ -78,6 +80,12 @@ export function InboxList({ selected }: { selected?: string | null }) {
         ...(agents.length ? [{ key: 'agents', label: 'Agents', count: agents.length }] : []),
         ...(expired.length ? [{ key: 'expired', label: 'Expired', count: expired.length }] : []),
       ]} />
+      {tab === 'needs' && left.length > 0 && (
+        <p className="text-sm text-gray-600" data-testid="left-note">
+          {left.length === 1 ? '1 website visitor' : `${left.length} website visitors`} left the site this week without a number, so nobody can
+          reach them. Their chats are under All, marked Left, no number. A message you write there waits in case they come back.
+        </p>
+      )}
       {tab === 'expired' && <p className="text-sm text-gray-600">Waited over 7 days with no reply from us. Answer one if it still matters, or leave it here.</p>}
       {shown.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-gray-600">
