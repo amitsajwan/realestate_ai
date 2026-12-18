@@ -468,6 +468,21 @@ def _phone_ask(d: dict) -> tuple:
     return say("ask_phone_again", lang), [qr("not_now", lang)]
 
 
+def ways_out(d: dict, quick: List[str], whatsapp: bool) -> List[str]:
+    """When we ask for the number, 'Not now' is never the only way on (owner 2026-12-18: a buyer who would rather not give it was
+    left with nothing to tap). WhatsApp comes first when the platform number is set, then a site visit on a project page they have
+    not asked to visit yet, then the rest, and 'Not now' stays, last, so saying no is still one tap."""
+    lang = _lang(d)
+    no = qr("not_now", lang)
+    if no not in quick or d.get("asked") != "phone":   # a 'Not now' beside the size question stays as it is
+        return quick
+    first = [WHATSAPP] if whatsapp or WHATSAPP in quick else []
+    visit = qr("visit", lang)
+    if (d.get("page") or {}).get("kind") == "project" and not d.get("visit_wanted") and not d.get("lead_done"):
+        first.append(visit)
+    return first + [q for q in quick if q not in first and q != no] + [no]
+
+
 def _prompt(d: dict, f: str) -> tuple:
     lang = _lang(d)
     d.setdefault("asks", {})[f] = d.get("asks", {}).get(f, 0) + 1
