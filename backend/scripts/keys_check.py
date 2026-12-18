@@ -5,7 +5,7 @@
 
 Each key is OK (the service accepted it), FAILED (refused, or the service could not be reached: the reason is shown), EMPTY (not
 set) or SKIP (set, but nothing to check it against, e.g. a base URL is missing). Only the last 4 characters of a key are printed.
-Every check is a cheap read: a model or voice list, one 1-unit YouTube lookup, one Serper search (1 credit), one free Places search, a Google token for the
+Every check is a cheap read: a model or voice list, one 1-unit YouTube lookup, one Serper search (1 credit), one free Places search, one OpenAQ read, a Google token for the
 Search Console key, the Facebook page / WhatsApp number the token belongs to. Exit code 1 when any key FAILED.
 """
 import base64
@@ -96,6 +96,12 @@ def gemini_brochure(c: httpx.Client, key: str) -> Result:
     return ("SKIP", f"Gemini busy ({r.status_code}) three times: key not judged, try -Verify later")
 
 
+def openaq(c: httpx.Client, key: str) -> Result:
+    """The air-quality key (neighbourhood/researchers/air.py): one small read of OpenAQ v3, free within its rate limit."""
+    return _ok(c.get("https://api.openaq.org/v3/parameters", params={"limit": 1},
+                     headers={"X-API-Key": key, "Accept": "application/json"}), "air quality on area and project pages")
+
+
 def search_console(c: httpx.Client, raw: str) -> Result:
     """The base64 service-account file: it must decode, and Google must give it a token for Search Console (read-only)."""
     try:
@@ -159,6 +165,7 @@ CHECKS: List[Tuple[str, str, Check]] = [
     ("GEMINI_API_KEY", "Gemini (voice, fallback AI)", gemini),
     ("BROCHURE_GEMINI_KEY", "Brochure reading (Gemini, one read per PDF)", gemini_brochure),
     ("GOOGLE_MAPS_API_KEY", "Project pins on Google Maps", google_maps),
+    ("OPENAQ_API_KEY", "Air quality on area and project pages (OpenAQ)", openaq),
     ("GSC_SA_KEY_B64", "Search Console reader", search_console),
     ("AI_LLM_API_KEY", "Text AI", openai_compatible(("AI_LLM_BASE_URL",), GROQ)),
     ("GROQ_API_KEY", "Text AI (Groq)", openai_compatible((), GROQ)),

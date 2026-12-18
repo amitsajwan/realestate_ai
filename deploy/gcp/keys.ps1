@@ -80,6 +80,10 @@ $Catalog = @(
   # no Check here: the key is restricted to the server's IP, so it is checked on the VM after saving (keys_check.py, free call)
   @{ Name = "GOOGLE_MAPS_API_KEY"; For = "Each project's own pin on Google Maps, so nearby distances are measured from the project"
      Get = "https://console.cloud.google.com/apis/credentials -> API key restricted to 'Places API (New)' and the server's IP" }
+  # the air block on area and project pages (neighbourhood/researchers/air.py): off until this is set, read again every 30 days
+  @{ Name = "OPENAQ_API_KEY"; For = "Air quality on area and project pages (official CPCB/MPCB stations, via OpenAQ)"
+     Get = "https://explore.openaq.org -> sign up (free) -> Account -> API Key"
+     Check = { param($v) $null = Invoke-RestMethod -Uri "https://api.openaq.org/v3/parameters?limit=1" -Headers @{ "X-API-Key" = $v } -TimeoutSec 30 } }
   # the areas' pictures from above, by hand once a year (backend/scripts/area_from_above.py, docs/plan/area-pictures.md step 3)
   @{ Name = "COPERNICUS_CLIENT_ID"; For = "Sentinel-2 pictures of each area from above (Copernicus Data Space OAuth client)"
      Get = "https://dataspace.copernicus.eu -> sign up (free) -> Sentinel Hub dashboard -> User settings -> OAuth clients -> Create" }
