@@ -20,6 +20,17 @@ NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 INTERESTED = re.compile(r"\b(interested|intrested|info|details|dm|price\??|rate\??|contact|available)\b|इंटरेस्टेड|रुचि|आवड|डिटेल|किंमत|कीमत", re.I)
 SPAM = re.compile(r"(whatsapp me|dm me|click here|earn money|crypto|forex|loan offer|followers|http|www\.|t\.me/|bit\.ly)", re.I)
 ABUSE = re.compile(r"\b(fraud|scam|cheat|fake|liar|stupid|idiot|bloody)\b", re.I)
+# the two halves of ABUSE for the buyer chat (18 Dec 2026 review): an insult, and a buyer asking whether a project is a fraud or fake,
+# which deserves an answer about its MahaRERA record rather than the line for rude messages
+INSULT = re.compile(r"\b(liars?|stupid|idiots?|bloody)\b", re.I)
+TRUST_ASK = re.compile(r"\b(fraud|scam|cheat(?:ing)?|fake|genuine|legit(?:imate)?)\b|फ्रॉड|धोखा|फसवणूक", re.I)
+# "the costing shown by you is wrong", "on their official website the prices are different" (18 Dec 2026): a buyer telling us our
+# price is wrong. The price is not said again; a person checks it (website chat and WhatsApp alike)
+_PRICE_WORD = r"(?:price|prices|prize|prizes|pricing|cost|costs|costing|rate|rates)"
+_DOUBT = (r"(?:wrong|incorrect|not\s+correct|not\s+right|mismatch\w*|galat|"
+          r"(?:is|are|was|were|seems?|looks?|showing|shows?|quite|very|totally|completely)\s+diff?er\w*|diff?er\w*\s+(?:from|than|on|in)\b)")
+PRICE_DOUBT = re.compile(rf"\b{_PRICE_WORD}\b[^.?!]{{0,60}}?\b{_DOUBT}|\b(?:wrong|incorrect|galat)\b[^.?!]{{0,40}}?\b{_PRICE_WORD}\b|"
+                         r"(?:कीमत|किंमत|भाव|दर)[^.?!]{0,30}?(?:गलत|चुकीच|वेगळ)", re.I)
 # Spam without the "whatsapp me" / "dm me" wording: a buyer writing "whatsapp me on 98765 43210" is a lead, not a spammer
 SPAM_HARD = re.compile(r"(click here|earn money|work from home|crypto|forex|loan offer|followers|http|www\.|t\.me/|bit\.ly)", re.I)
 COMMENT_PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)")  # as people type it: "98765 43210", "+91-98765-43210"

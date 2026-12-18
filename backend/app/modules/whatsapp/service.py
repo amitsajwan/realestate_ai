@@ -46,7 +46,11 @@ AUTO_MIN_CHARS = 12                   # "ok" three times is a person
 AUTO_BURST = 8                        # ... or this many messages within BURST_SPAN: a bot, not a person
 AUTO_SPAN = timedelta(minutes=15)
 BURST_SPAN = timedelta(minutes=1)
-STOP_RX = re.compile(r"^\W*(stop|stop all|unsubscribe|opt ?out|cancel|end|quit|band karo|बंद करो|बंद|थांबवा)\W*$", re.I)
+STOP_RX = re.compile(r"^\W*(stop|stop all|unsubscribe|opt ?out|band karo|बंद करो|बंद|थांबवा)\W*$", re.I)
+# "cancel", "end" and "quit" stop us only when nothing is being booked: while a visit or a call is being fixed or is booked they answer
+# that booking (18 Dec 2026 review: a buyer's "cancel" to the visit question, which visit_flow reads as not now, opted them out for good)
+PREFILLED_RX = re.compile(r"\((?:page|chat|ref)\s+[\w-]+|\bHi Avasetu, please send\b", re.I)
+SOFT_STOP_RX = re.compile(r"^\W*(cancel|end|quit)\W*$", re.I)
 START_RX = re.compile(r"^\W*(start|unstop|resume|subscribe)\W*$", re.I)
 # An agent claiming the free trial ("TRIAL", "free trial", "claim my free trial", ट्रायल): answered with his sign-up code, never as a buyer
 TRIAL_RX = re.compile(r"^\W*(?:i\s+want\s+(?:a|the|my)?\s*|claim\s+(?:my\s+|your\s+|the\s+|a\s+)?)?(?:free\s+)?trial\b[\w\s.!]{0,40}$|^\W*(?:फ्री\s+)?ट्रायल", re.I)
@@ -63,6 +67,11 @@ def _ts(value) -> Optional[datetime]:
 def mask(phone: str) -> str:
     digits = "".join(ch for ch in phone or "" if ch.isdigit())
     return f"+{digits[:2]} {digits[2:4]}******{digits[-2:]}" if len(digits) >= 8 else "******"
+
+
+def _booking_open(conv: dict) -> bool:
+    """A visit or a call being fixed, or booked, in this chat (visit_flow, callback_flow): its "cancel" answers that booking."""
+    return any((conv.get(k) or {}).get("stage") in ("when", "booked") for k in ("visit", "callback"))
 
 
 # an agent who is not signed up yet joins right here, free, by sending TRIAL (the word stays: old posts and QR codes say it)
@@ -215,7 +224,7 @@ class WhatsAppService(ChatBrain):
         conv["language"] = lang
 
         # STOP / START first: respected even before anything else
-        if text and STOP_RX.match(text):
+        if text and (STOP_RX.match(text) or (SOFT_STOP_RX.match(text) and not _booking_open(conv))):
             conv["opted_out"], conv["opted_out_at"] = True, now
             await adapters.mark_lead_opt_out(self.db, conv.get("lead_id"), True, now)
             await self._mark_read(pid, mid)
@@ -324,7 +333,8 @@ class WhatsAppService(ChatBrain):
         within AUTO_SPAN, or AUTO_BURST messages within BURST_SPAN. A person saying 'ok' again and again is not one."""
         said = [m for m in conv.get("messages") or [] if m.get("role") == "user" and m.get("ts") and m["ts"] > now - AUTO_SPAN]
         norm = lambda t: re.sub(r"\W+", " ", (t or "").lower()).strip()
-        if len(norm(text)) >= AUTO_MIN_CHARS and sum(1 for m in said if norm(m.get("text")) == norm(text)) + 1 >= AUTO_SAME:
+        # the site's own pre-filled WhatsApp text, sent again by a buyer tapping the page's button again, is a person (18 Dec 2026 review)
+        if len(norm(text)) >= AUTO_MIN_CHARS and not PREFILLED_RX.search(text or "") and sum(1 for m in said if norm(m.get("text")) == norm(text)) + 1 >= AUTO_SAME:
             return True
         return sum(1 for m in said if m["ts"] > now - BURST_SPAN) + 1 >= AUTO_BURST
 

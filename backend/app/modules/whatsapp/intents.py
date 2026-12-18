@@ -31,8 +31,13 @@ WRONG_NUMBER = re.compile(r"\bwrong\s+(?:number|no\b|num|person|contact)|\bgalat
                           r"गलत\s+(?:नंबर|नम्बर)|चुकीचा\s+नंबर", re.I)
 NOT_INTERESTED = re.compile(r"\bnot\s+interest(?:ed)?\b|\bno\s+interest\b|\b(?:interest(?:ed)?)\s+nahi\b|\bnahi\s+chahiye\b|"
                             r"\bdo\s*n[o']?t\s+(?:message|msg|disturb|call|contact|send)\b|\bstop\s+(?:messaging|sending|calling)\b|"
-                            r"\balready\s+(?:bought|purchased|booked)\b|\bnot\s+looking\s+(?:for|to)\s+(?:a\s+)?(?:home|flat|house|buy)|"
+                            r"\balready\s+(?:bought|purchased|booked)\b(?!\s+(?:a\s+|the\s+|my\s+|our\s+)?(?:site\s+)?(?:visit|slot|appointment|call|time|meeting))|"
+                            r"\bnot\s+looking\s+(?:for|to)\s+(?:a\s+)?(?:home|flat|house|buy)|"
                             r"नहीं\s+चाहिए|रुचि\s+नहीं|इंटरेस्ट\s+नहीं|नको\s+आहे|इंटरेस्ट\s+नाही", re.I)
+# "don't call, WhatsApp me" or "already booked a visit for Sunday" is a buyer saying how, not that they are done (18 Dec 2026 review):
+# a "don't call" that names another way to reach them is not an ending
+ANOTHER_WAY = re.compile(r"\b(?:do\s*n[o']?t|no)\s+call\w*\b.*\b(?:whats\s*app|wa|message|msg|text|chat|mail|email)\b|"
+                         r"\b(?:whats\s*app|wa|message|msg|text|chat|mail|email)\b.*\b(?:do\s*n[o']?t|no)\s+call\w*\b", re.I)
 
 # a pitch to a business: each pattern is one kind of selling word; PROMO_MIN of them, or PROMO_WITH_LINK with a link, is a pitch
 PROMO_SIGNS = [re.compile(p, re.I) for p in (
@@ -114,7 +119,7 @@ def not_a_lead(text: str, states_requirement: bool = False) -> Optional[str]:
         return None
     if WRONG_NUMBER.search(t):
         return "wrong_number"
-    if NOT_INTERESTED.search(t):
+    if NOT_INTERESTED.search(t) and not ANOTHER_WAY.search(t):
         return "not_interested"
     return None
 

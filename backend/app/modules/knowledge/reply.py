@@ -47,7 +47,7 @@ def detect_language(text: str) -> str:
     hi = sum(0.5 if w in HI_WEAK else 1 for w in hi_words)
     if mr and mr > hi:
         return "mr_latn"
-    return "hinglish" if hi_words else "en"
+    return "hinglish" if hi >= 1 else "en"   # weak words alone ("near the door", "Kharadi ka") are no Hinglish sentence
 
 
 LANG_NAME = {"en": "English", "hi": "Hindi in Devanagari script", "mr": "Marathi in Devanagari script",

@@ -26,10 +26,10 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable, List, Optional
 
 from app.core import brand
-from app.modules.engage.brain import ABUSE, OBJECTION
+from app.modules.engage.brain import INSULT, OBJECTION, TRUST_ASK
 from app.modules.knowledge import site
 from app.modules.knowledge.reply import answer as grounded_answer, detect_language, has_topic, topics_in
-from app.platform.text import normalize_indian_mobile
+from app.platform.text import made_up_mobile, normalize_indian_mobile
 from app.modules.tracking import requirement as rq
 
 from . import phrases, places
@@ -158,9 +158,10 @@ def _phone_in(text: str) -> Optional[str]:
     if not m:
         return None
     try:
-        return normalize_indian_mobile(m.group(0))
+        phone = normalize_indian_mobile(m.group(0))
     except Exception:
         return None
+    return None if made_up_mobile(phone) else phone   # 9999999999 is no lead: asked again like any number we could not read
 
 
 def _clean_name(words: List[str]) -> Optional[str]:
@@ -305,7 +306,8 @@ def extract(d: dict, text: str) -> List[str]:
             d["phone"], d["pending_phone"] = phone, None
         else:  # volunteered before we showed the consent line: ask to confirm first
             d["pending_phone"] = phone
-    if d.get("callback_offer") or d.get("awaiting_callback_time"):
+    # a call asked for in so many words ("call me after 6 pm") counts whenever it comes, not only after we offered one
+    if d.get("callback_offer") or d.get("awaiting_callback_time") or CALL_REQUEST_RX.search(t):
         declined_call = bool(CALL_DECLINE_RX.search(t))
         if declined_call:
             d.update(callback_requested=False, callback_offer=False, awaiting_callback_time=False, call_time=None)
@@ -711,8 +713,10 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
     d["turn_no"] = d.get("turn_no", 0) + 1
     _update_lang(d, text)
     lang = _lang(d)
-    if ABUSE.search(text):
+    if INSULT.search(text):
         return Turn(say("abuse", lang), needs_human=True)
+    if TRUST_ASK.search(text):   # "is this project fake?": what we check, and a person looks at it (it got the line for rude messages)
+        return Turn(say("trust", lang), needs_human=True)
     chosen = asked_language(text) if d.get("localise") else None
     if chosen:
         d["lang"] = chosen
@@ -807,6 +811,8 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
         if "day and time" not in " ".join(parts):
             parts.append(say("visit_ok", lang))
         d["want_phone_now"] = True
+    elif visit:   # after the number: chat/booking.py offers its day and time
+        d["visit_wanted"] = d["value_given"] = True
     ack = _ack(new, d)
     if ack and not parts:
         parts.append(ack)

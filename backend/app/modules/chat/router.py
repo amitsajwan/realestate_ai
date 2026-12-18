@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.auth_backend import current_active_user
@@ -12,7 +12,7 @@ from app.modules.tracking.origin import clip
 from app.core.database import get_database
 from app.models.user import User
 from app.platform.llm import default_llm
-from app.modules.tracking.service import TrackingService
+from app.modules.tracking.service import TrackingService, is_bot
 
 from . import team
 from .service import SESSION_RX, ChatError, ChatService
@@ -109,7 +109,11 @@ def get_service() -> ChatService:
 
 
 @router.post("/message", response_model=MessageOut)
-async def chat_message(body: MessageIn, svc: ChatService = Depends(get_service)):
+async def chat_message(body: MessageIn, request: Request, svc: ChatService = Depends(get_service)):
+    ua = request.headers.get("user-agent")
+    if ua and is_bot(ua):   # a named crawler only: a browser that sends no agent still gets its answer
+        # a crawler or link preview (facebookexternalhit, 18 Dec 2026) is no buyer: no session, no model call, no lead
+        return {"reply": ""}
     try:
         return await svc.message(body.session_id, body.agent_slug, body.message, body.source, body.context.model_dump(exclude_none=True) if body.context else None,
                                body.visit())

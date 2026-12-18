@@ -261,6 +261,19 @@ async def test_no_mhada_project_goes_on_a_card_however_hot():
     assert [c["title"] for c in await project_cards(db, {"localities": ["Kharadi"]}, NOW)] == ["Godrej Ivara"]
 
 
+async def test_a_lapsed_or_deregistered_project_is_never_suggested_however_hot():
+    s, db = await service(project(3, "lapsed", "LAPSED ONE", hot_score=90, maharera_status="Lapsed"),
+                          project(4, "gone", "STRUCK OFF", hot_score=80, maharera_deregistered=True), IVARA)
+    assert [c["title"] for c in await project_cards(db, {"localities": ["Kharadi"]}, NOW)] == ["Godrej Ivara"]
+
+
+async def test_a_project_on_time_is_suggested_before_a_hotter_one_whose_date_passed_or_moved_years_later():
+    s, db = await service(project(3, "late", "MOVED LATER", hot_score=90, completion_at_registration="2025-06-30"),
+                          project(4, "passed", "DATE PASSED", hot_score=80, completion_now="2026-06-30"), IVARA)
+    titles = [c["title"] for c in await project_cards(db, {"localities": ["Kharadi"]}, NOW)]
+    assert titles[0] == "Godrej Ivara" and set(titles[1:]) == {"Moved Later", "Date Passed"}
+
+
 async def test_a_sold_out_or_nearly_sold_project_is_not_suggested():
     s, db = await service(project(3, "gone", "ALL BOOKED", hot_score=90, units_booked=400), project(4, "few", "NINE LEFT", hot_score=80, units_booked=391), IVARA)
     assert [c["title"] for c in await project_cards(db, {"localities": ["Kharadi"]}, NOW)] == ["Godrej Ivara"]

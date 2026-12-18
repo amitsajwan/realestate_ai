@@ -219,3 +219,15 @@ async def test_a_promised_price_sheet_goes_to_the_buyer_by_itself_once_the_page_
     _, conv = await lead_of(db)
     assert conv["promise"] is None and conv["promise_kept"]["kept_at"] == datetime(2026, 10, 1, 10, 40)
     assert (await appointments.run(db, inbox, OWNER, datetime(2026, 10, 1, 12, 31), notify=told))["late"] == 0
+
+
+async def test_a_visit_day_without_a_time_is_asked_its_hour_once_and_the_answer_books_it():
+    svc, db, inbox, clock = await setup()
+    await say(svc, OPENER)
+    await say(svc, "site visit")
+    r = await say(svc, "Saturday")
+    assert r["reply"].startswith("What time on Sat 3 Oct suits you?")
+    r = await say(svc, "11 am")
+    assert r["reply"].startswith("Noted: a site visit to Euphoric Blossom, Sat 3 Oct at 11 am.")
+    lead, _ = await lead_of(db)
+    assert lead["visit_request"]["start"] == datetime(2026, 10, 3, 5, 30)

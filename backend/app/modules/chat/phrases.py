@@ -287,6 +287,35 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "{team} टीम तुमच्याशी फक्त तुमच्या मोबाइल नंबरवरच संपर्क करू शकते. जेव्हा योग्य वाटेल तेव्हा इथे द्या.",
         "mr_latn": "{team} team tumchyashi fakt tumchya mobile number varach samparka karu shakte. Jevha yogya vatel tevha ithe dya.",
     },
+    # after the hand-off, said once each (18 Dec 2026: "ok", "ok" got "The team has your message" three times running)
+    "price_doubt": {
+        "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's price today and confirm it to you.",
+        "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se aaj ka price check karke aapko confirm karne ko kaha hai.",
+        "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से आज का दाम जाँचकर आपको पक्का बताने को कहा है।",
+        "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला आजची किंमत तपासून तुम्हाला नक्की कळवायला सांगितले आहे.",
+        "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la aajchi kimmat tapasun tumhala nakki kalvayla sangitle aahe.",
+    },
+    "made_up_number": {
+        "en": "That number doesn't look complete. Please share the 10-digit mobile number the team can call you on.",
+        "hinglish": "Yeh number poora nahi lag raha. Kripya apna 10 ank ka mobile number bhejiye jis par team aapko call kar sake.",
+        "hi": "यह नंबर पूरा नहीं लग रहा। कृपया अपना 10 अंकों का मोबाइल नंबर भेजिए जिस पर टीम आपको कॉल कर सके।",
+        "mr": "हा नंबर पूर्ण वाटत नाही. कृपया टीम ज्यावर कॉल करू शकेल तो तुमचा 10 अंकी मोबाईल नंबर पाठवा.",
+        "mr_latn": "Ha number purna vatat nahi. Krupaya team jyavar call karu shakel to tumcha 10 anki mobile number pathva.",
+    },
+    "close": {
+        "en": "Thank you! I'm here if anything else comes up.",
+        "hinglish": "Dhanyavaad! Aur kuch poochhna ho to main yahin hoon.",
+        "hi": "धन्यवाद! और कुछ पूछना हो तो मैं यहीं हूँ।",
+        "mr": "धन्यवाद! आणखी काही विचारायचे असल्यास मी इथेच आहे.",
+        "mr_latn": "Dhanyavaad! Aankhi kahi vicharayche aslyas mi ithech aahe.",
+    },
+    "passed_on": {
+        "en": "I've added this to what the team will see.",
+        "hinglish": "Maine yeh bhi team ke liye jod diya hai.",
+        "hi": "मैंने यह भी टीम के लिए जोड़ दिया है।",
+        "mr": "हेही मी टीमसाठी जोडले आहे.",
+        "mr_latn": "Hehi mi team sathi jodle aahe.",
+    },
     "handed_ack": {
         "en": "The {team} team has your message and will get back to you.",
         "hinglish": "{team} team ko aapka message mil gaya hai, woh aapse sampark karenge.",
@@ -441,6 +470,12 @@ P: Dict[str, Dict[str, str]] = {
         "hi": "मैं यह हमारी टीम तक पहुँचा दूँगा। अगर आपको घर ढूँढने में मदद चाहिए, तो बस बताइए।",
         "mr": "मी हे आमच्या टीमपर्यंत पोहोचवतो. घर शोधायला मदत हवी असल्यास सांगा.",
         "mr_latn": "Mi he aamchya team paryant pohochavto. Ghar shodhayla madat havi aslyas sanga."},
+    "trust": {
+        "en": "Good question to ask. Every project here is checked against its MahaRERA registration: the page shows its number, the completion date filed and any change to it. I have asked our team to look at this project for you too.",
+        "hinglish": "Yeh poochna sahi hai. Yahan har project uske MahaRERA registration se check hota hai: page par number, filed completion date aur usme koi badlav dikhta hai. Maine hamari team ko bhi yeh project check karne ko kaha hai.",
+        "hi": "यह पूछना सही है। यहाँ हर प्रोजेक्ट उसके MahaRERA रजिस्ट्रेशन से जाँचा जाता है: पेज पर नंबर, दर्ज पूरा होने की तारीख और उसमें कोई बदलाव दिखता है। मैंने हमारी टीम से भी यह प्रोजेक्ट देखने को कहा है।",
+        "mr": "हे विचारणं योग्य आहे. इथे प्रत्येक प्रोजेक्ट त्याच्या MahaRERA नोंदणीशी तपासला जातो: पेजवर नंबर, नोंदवलेली पूर्णत्वाची तारीख आणि त्यातील बदल दिसतो. आमच्या टीमलाही हा प्रोजेक्ट तपासायला सांगितलं आहे.",
+        "mr_latn": "He vicharna yogya aahe. Ithe pratyek project tyachya MahaRERA nondanishi tapasla jato: page var number, nondavleli purnatvachi tareekh aani tyatil badal disto. Aamchya teamlahi ha project tapasayla sangitla aahe."},
     "got_it": {"en": "Got it: ", "hinglish": "Theek hai: ", "hi": "ठीक है: ", "mr": "ठीक आहे: ", "mr_latn": "Theek aahe: "},
     # 'not sure, how much will I get?' in answer to the budget question: the prices of what we have, then the homes
     "price_from": {

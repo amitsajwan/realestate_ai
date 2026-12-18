@@ -90,6 +90,25 @@ describe('ChatWidget', () => {
   })
 })
 
+describe('ChatWidget after the closing line', () => {
+  it('shows no empty bubble when a bare "ok" gets no reply', async () => {
+    global.fetch = jest.fn()
+      .mockImplementationOnce(() => reply({ reply: 'Thank you! I am here if anything else comes up.', quick_replies: [] }))
+      .mockImplementationOnce(() => reply({ reply: '', quick_replies: [] })) as unknown as typeof fetch
+    render(<ChatWidget agentSlug="rahul" />)
+    fireEvent.click(screen.getByRole('button', { name: /chat with us/i }))
+    await screen.findByText(/Thank you!/)
+    const input = screen.getByRole('textbox', { name: 'Your message' })
+    fireEvent.change(input, { target: { value: 'ok' } })
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    await screen.findByText('ok')
+    await waitFor(() => expect((global.fetch as jest.Mock).mock.calls).toHaveLength(2))
+    await act(async () => { await Promise.resolve() })
+    const said = Array.from(screen.getByRole('log').querySelectorAll('p')).map((p) => (p.textContent || '').trim())
+    expect(said).not.toContain('')
+  })
+})
+
 describe('ChatWidget bubble', () => {
   it('is a small round icon button on phones, named "Chat with us", with the words only from 640 px up', () => {
     render(<ChatWidget agentSlug="rahul" />)
