@@ -61,6 +61,18 @@ it("an agent's homes with a price come before 'price on request', and MahaRERA's
   expect(fromRegister(reg, new Map())[0].builder).toBe('Intofinity Promoters')
 })
 
+it("a project's card in the list shows the register's picture, the one its page and every other card lead with", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fromRegister } = require('@/lib/site/finderItems')
+  const r = { slug: 'kohinoor-riverdale-kharadi', regno: 'P52100056021', name: 'Kohinoor Riverdale', area: 'kharadi', completion_now: null,
+    listed_or_updated: null, indexable: true, promoter: null, photo: '/uploads/project_photos/main.jpg' }
+  const listing = { id: 'l1', title: 'Kohinoor Riverdale', price_inr: 15_000_000, property_type: 'apartment', locality: 'Kharadi',
+    media: [{ kind: 'image', order: 1, url: '/uploads/images/hd-kohinoor-riverdale-01.jpg' }] }
+  const offers = new Map([['P52100056021', { agentName: 'House Deal', listing }]])
+  expect(fromRegister([r], offers)[0].image).toBe('/uploads/project_photos/main.jpg')
+  expect(fromRegister([{ ...r, photo: null }], offers)[0].image).toBe('/uploads/images/hd-kohinoor-riverdale-01.jpg')
+})
+
 it('writes the WhatsApp message an agent sends: what was asked, the home that fits with its price, and the link', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { shareText } = require('@/lib/site/finder')

@@ -26,7 +26,7 @@ from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 
 from app.core import definitions
-from . import alternatives, brands, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, sitevisits, stars
+from . import alternatives, brands, cardphotos, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, sitevisits, stars
 from .service import _count, _day
 from .text import ascii_text, builder_slug, listing_portal, promoter_key, readable_alt, words
 
@@ -2101,16 +2101,15 @@ async def listing(db, area: Optional[str] = None, only_indexable: bool = True, l
     # `now` dates the prices (45 days, prices.KEEP_DAYS); the clock by default, a fixed day in tests
     items = [dict(x) for x in per_load(every, ("listing", area, only_indexable, limit, place, now),
                                        lambda: _listing(every, area, only_indexable, limit, place, now))]
-    # The owner's selected image wins on every public list/card too, and this read is outside the per-load register cache so a
-    # photo correction appears on the next request without waiting for a MahaRERA refresh.
+    # The owner's selected image wins on every public list/card too, then the selling agent's, as on the project page; this read
+    # is outside the per-load register cache so a photo correction appears on the next request (cardphotos, the one picture source
+    # every card shares)
     regnos = [str(x.get("regno") or "") for x in items if x.get("regno")]
-    if regnos:
-        manual = await db.get_collection("project_photos").find({"regno": {"$in": regnos}, "status": "live", "main": True}) \
-            .to_list(min(len(regnos), 20000))
-        chosen = {d["regno"]: d.get("url") for d in manual if d.get("url")}
-        for item in items:
-            if str(item.get("regno") or "") in chosen:
-                item["photo"] = chosen[str(item["regno"])]
+    lead = await cardphotos.lead_pictures(db, regnos) if regnos else {}
+    for item in items:
+        got = lead.get(str(item.get("regno") or ""))
+        if got:
+            item["photo"] = got[0]["url"]
     return items
 
 

@@ -65,7 +65,10 @@ export function fromRegister(items: RegisterListItem[], offers: Map<string, Agen
       area: areaName(r.area, r.place_name), type: agent?.type ?? null,
       homes: agent?.homes ?? ((r.homes ?? []).length ? r.homes!.map((h) => ({ bhk: bhkOf(h.bhk), price: h.from_inr, allIn: !!h.all_in })) : [{ bhk: null, price: r.price_from ?? null }]),
       possession: r.completion_now, monthsLater: r.months_later ?? null, booked: r.units_booked ?? null, total: r.units_total ?? null,
-      video: agent?.video ?? false, image: agent?.image ?? r.photo ?? null, map: r.map ?? null, listedBy: own?.agentName ?? null,
+      video: agent?.video ?? false,
+      // the register's picture first: the backend gives it in the project page's order (the owner's chosen photo, the selling
+      // agent's, the builder's; areastats.cardphotos), the one every other card shows; the listing's own photo only without it
+      image: r.photo ?? agent?.image ?? null, map: r.map ?? null, listedBy: own?.agentName ?? null,
     }
   })
   const score = (i: FinderItem) => (i.listedBy ? 1e9 : 0) + (i.homes.some((h) => h.price != null) ? 1e8 : 0) + (i.booked ?? 0)

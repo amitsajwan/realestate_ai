@@ -24,6 +24,7 @@ from typing import Dict, List, Optional, Tuple
 from app.core import pune_places
 from app.core.areas import AREAS
 from app.modules.areastats import brands, hot, pagefacts, priceidea, prices
+from app.modules.areastats import cardphotos
 from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps,
@@ -804,7 +805,10 @@ async def view(db, place: str, segments: List[str], now: Optional[datetime] = No
     docs = await Store(db).shared_projects()
     if not any(d.get("pune_place") == f.place for d in docs):
         return None
-    return facet_view(f, docs, now)
+    out = facet_view(f, docs, now)
+    # each card leads with its project page's picture: the owner's chosen photo, else the selling agent's (cardphotos)
+    await cardphotos.lead_cards(db, out["rows"] + out["sold_out"])
+    return out
 
 
 def place_prices(place: str, docs: List[dict], now: datetime) -> dict:

@@ -24,7 +24,7 @@ from app.core import paths
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 
-from . import hot, upcoming
+from . import cardphotos, hot, upcoming
 from .areamap import card_pictures
 from .hubs import _primaries, fact_line, link_name
 from .pages import indexable, is_old
@@ -156,4 +156,7 @@ async def public(db, area: Optional[str] = None, now: Optional[datetime] = None,
         hot_docs = sorted((d for d in docs.values() if "upcoming" not in d and (d.get("hot_score") or 0) >= hot.HOT_MIN and d["page_slug"] not in seen),
                           key=lambda d: (not (key and d.get("locality") == key), -(d.get("hot_score") or 0), d.get("name", "")))
         out += [_entry(d, now, own(d)) for d in hot_docs[:limit - len(out)]]
-    return out[:limit]
+    out = out[:limit]
+    # the home page's cards lead with each project page's picture (cardphotos); the page's own registration comes first
+    await cardphotos.lead_cards(db, out, lambda e: (e.get("regnos") or [None])[0])
+    return out

@@ -22,6 +22,7 @@ from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 from app.core import paths
 
+from .cardphotos import CARD_PHOTOS
 from .hubs import _primaries, _slot, link_name
 from .pages import _served, booked, builder_logo, indexable, is_old, location_picture, shown_pictures, stage
 from .prices import overall_floors, price_from
@@ -105,7 +106,6 @@ def _google(d: dict) -> Optional[Tuple[float, float]]:
     return None
 
 
-CARD_PHOTOS = 5   # pictures a card steps through: enough to see the project, few enough to stay a card
 
 
 def _photos(docs: List[dict], limit: int = CARD_PHOTOS) -> List[dict]:

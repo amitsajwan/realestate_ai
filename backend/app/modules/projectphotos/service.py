@@ -385,6 +385,25 @@ async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:
             for d in rows]
 
 
+async def main_photos(db, regnos: list[str]) -> dict[str, list[dict]]:
+    """{regno: its owner-chosen photos as its page shows them, main first} for the projects whose photos the owner curates: the
+    cards of a list lead with the same picture as each project's page (public_photos), read in two queries, not two per card."""
+    wanted = [r for r in dict.fromkeys(regnos) if r]
+    if not wanted:
+        return {}
+    curated = {d["_id"] for d in await db.get_collection(SETTINGS).find({"_id": {"$in": wanted}}).to_list(len(wanted))
+               if d.get("curated")}
+    if not curated:
+        return {}
+    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}, "status": "live"}) \
+        .to_list(len(curated) * MAX_PER_PROJECT)
+    out: dict[str, list[dict]] = {}
+    for d in sorted(rows, key=lambda d: (not d.get("main"), d.get("order", 0))):
+        if d.get("url"):
+            out.setdefault(d["regno"], []).append({"url": d["url"], "alt": d.get("caption") or "", "source": "manual"})
+    return out
+
+
 async def history(db, since: datetime, limit: int = 200) -> list[dict]:
     rows = await db.get_collection(CHANGES).find({"at": {"$gte": since}}).sort("at", -1).limit(limit).to_list(limit)
     return [{"change_id": d["_id"], "regno": d["regno"], "action": d["action"], "by": d.get("by"), "at": d.get("at"),

@@ -2,6 +2,8 @@
 of who edited last (owner, 2026-11-06, docs/plan/listing-flow.md): the most complete listing leads, and the newest breaks a tie."""
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from app.platform.media import display_url, upload_path
+
 from . import homes
 
 LIVE_STATES = ("live", "under_offer")
@@ -43,3 +45,11 @@ def card_price(listing: Optional[dict]) -> Tuple[Optional[int], Optional[str]]:
         return None, None
     nums = list(dict.fromkeys(r["label"][:-4] for r in homes.rows(listing) if r["label"].endswith(" BHK")))
     return int(low), (", ".join(nums) + " BHK") if nums else None
+
+
+def photo_paths(listing: Optional[dict]) -> List[str]:
+    """A listing's photos as our own /uploads paths, in the agent's order: what its project page shows first when the agent sells
+    it (propertyfacts.router.listing_photos), and so what the project's cards lead with."""
+    media = [m for m in (listing or {}).get("media") or [] if isinstance(m, dict) and (m.get("kind") or "image") == "image"]
+    paths = (upload_path(display_url(m)) for m in sorted(media, key=lambda m: m.get("order") or 0))
+    return [p for p in paths if p]

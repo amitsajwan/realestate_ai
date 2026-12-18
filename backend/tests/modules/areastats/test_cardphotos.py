@@ -1,0 +1,125 @@
+"""A project card leads with the picture its project page leads with: the owner's chosen photo, then the selling agent's listing
+photos, then the builder's; the map only when the page has no picture at all.
+
+Kohinoor Riverdale's page opened on House Deal's seven pictures while its card in Kharadi's "Top 5 you can still buy" drew the
+street map (owner, 2026-12-18: "Still don't have card image")."""
+from app.modules.areastats import cardphotos, pages
+from app.modules.newsroom import store as shared
+
+from ..fakes import FakeDb
+
+KOHINOOR = "P52100056021"
+ZEN = "P52100033357"
+MAP = {"url": "/uploads/project_maps/p52100056021.webp", "width": 640, "height": 400}
+
+
+def listing(regno: str, agent: str, n: int = 3, **extra) -> dict:
+    return {"_id": f"l-{regno}-{agent}", "rera_no": regno, "status": "live", "agent_id": agent, "price_inr": 15_000_000,
+            "media": [{"url": f"/uploads/images/hd-{regno.lower()}-{i:02d}.jpg", "order": i} for i in range(1, n + 1)], **extra}
+
+
+def agent(agent_id: str, slug: str, **branding) -> dict:
+    return {"_id": f"a-{agent_id}", "agent_id": agent_id, "slug": slug, "is_public": True, "branding_data": branding}
+
+
+def card(regno: str, photos=None) -> dict:
+    """A list card as seo.facets._row sends it: its builder's pictures, else the page's stand-ins."""
+    photos = photos or []
+    return {"regno": regno, "photos": photos, "photo": photos[0] if photos else None,
+            "location_picture": MAP, "logo": None}
+
+
+def db_with(listings=(), agents=(), curated=(), photos=()) -> FakeDb:
+    db = FakeDb()
+    db.get_collection("listings").docs = list(listings)
+    db.get_collection("agent_public_profiles").docs = list(agents)
+    db.get_collection("project_photo_settings").docs = [{"_id": r, "curated": True} for r in curated]
+    db.get_collection("project_photos").docs = list(photos)
+    return db
+
+
+async def test_a_card_leads_with_the_selling_agents_photo_its_page_shows():
+    db = db_with([listing(KOHINOOR, "hd")], [agent("hd", "house-deal", business_name="House Deal")])
+    rows = [card(KOHINOOR)]
+    await cardphotos.lead_cards(db, rows)
+    assert rows[0]["photo"]["url"] == "/uploads/images/hd-p52100056021-01.jpg"
+    assert [p["url"] for p in rows[0]["photos"]] == [f"/uploads/images/hd-p52100056021-0{i}.jpg" for i in (1, 2, 3)]
+
+
+async def test_a_card_with_no_picture_anywhere_keeps_the_map():
+    db = db_with([listing(KOHINOOR, "hd")], [agent("hd", "house-deal")])
+    rows = [card(ZEN)]
+    await cardphotos.lead_cards(db, rows)
+    assert rows[0]["photos"] == [] and rows[0]["photo"] is None and rows[0]["location_picture"] == MAP
+
+
+async def test_the_owners_chosen_photo_comes_before_the_agents_and_the_builders_after():
+    builder = [{"url": "/uploads/project_media/p52100056021/b1.webp", "alt": "", "source": "builder"}]
+    photos = [{"regno": KOHINOOR, "status": "live", "url": "/uploads/project_photos/x2.jpg", "order": 2},
+              {"regno": KOHINOOR, "status": "live", "url": "/uploads/project_photos/main.jpg", "order": 5, "main": True},
+              {"regno": KOHINOOR, "status": "removed", "url": "/uploads/project_photos/gone.jpg", "order": 1}]
+    db = db_with([listing(KOHINOOR, "hd", n=1)], [agent("hd", "house-deal")], curated=[KOHINOOR], photos=photos)
+    rows = [card(KOHINOOR, builder)]
+    await cardphotos.lead_cards(db, rows)
+    assert [p["url"] for p in rows[0]["photos"]] == [
+        "/uploads/project_photos/main.jpg", "/uploads/project_photos/x2.jpg", "/uploads/images/hd-p52100056021-01.jpg",
+        "/uploads/project_media/p52100056021/b1.webp"]
+    assert rows[0]["photo"]["url"] == "/uploads/project_photos/main.jpg"
+
+
+async def test_photos_of_a_project_the_owner_has_not_curated_are_not_its_pages():
+    photos = [{"regno": KOHINOOR, "status": "live", "url": "/uploads/project_photos/draft.jpg", "main": True}]
+    db = db_with(photos=photos)
+    rows = [card(KOHINOOR)]
+    await cardphotos.lead_cards(db, rows)
+    assert rows[0]["photo"] is None
+
+
+async def test_the_house_sites_listing_and_a_private_or_demo_agent_lend_no_photo():
+    # the project page shows listing photos only of a public agent site other than the house's own (RegisterProjectPage, with_sheet)
+    db = db_with([listing(KOHINOOR, "house"), listing(ZEN, "demo"), listing("P52100000003", "private")],
+                 [agent("house", cardphotos.HOUSE_AGENT), agent("demo", "demo-homes", demo=True),
+                  {**agent("private", "someone"), "is_public": False}])
+    rows = [card(KOHINOOR), card(ZEN), card("P52100000003")]
+    await cardphotos.lead_cards(db, rows)
+    assert [r["photo"] for r in rows] == [None, None, None]
+
+
+async def test_the_most_complete_listing_lends_its_photos_as_on_the_page():
+    db = db_with([listing(KOHINOOR, "a", n=1), listing(KOHINOOR, "b", n=4)], [agent("a", "agent-a"), agent("b", "agent-b")])
+    rows = [card(KOHINOOR)]
+    await cardphotos.lead_cards(db, rows)
+    assert len(rows[0]["photos"]) == 4
+
+
+def test_a_cards_pictures_are_each_once_never_ai_and_at_most_five():
+    lead = [{"url": f"/u/{i}.jpg", "source": "agent"} for i in range(4)]
+    rest = [{"url": "/u/0.jpg", "source": "builder"}, {"url": "/u/ai.jpg", "source": "ai"},
+            {"url": "/u/b1.jpg", "source": "builder"}, {"url": "/u/b2.jpg", "source": "builder"}]
+    assert [p["url"] for p in cardphotos.led_by(lead, rest)] == ["/u/0.jpg", "/u/1.jpg", "/u/2.jpg", "/u/3.jpg", "/u/b1.jpg"]
+
+
+async def test_the_place_lists_one_picture_field_takes_the_agents_photo_when_the_owner_chose_none():
+    reg = {"_id": KOHINOOR, "regno": KOHINOOR, "name": "Kohinoor Riverdale", "locality": "kharadi", "page_slug": "kohinoor-riverdale",
+           "completion_now": "2029-06-30", "promoter": "Intofinity Promoters", "pincode": "411014", "last_modified": "2026-12-01"}
+    db = db_with([listing(KOHINOOR, "hd")], [agent("hd", "house-deal")])
+    db.get_collection("projects").docs = [reg]
+    shared._SHARED.clear()
+    rows = await pages.listing(db, area="kharadi")
+    shared._SHARED.clear()
+    assert [r["photo"] for r in rows if r["regno"] == KOHINOOR] == ["/uploads/images/hd-p52100056021-01.jpg"]
+
+
+async def test_the_top_list_card_and_the_place_lists_card_show_one_picture():
+    # Kharadi showed Kohinoor Riverdale twice, the Top 5 card on the map and the Explore card on House Deal's photo (2026-12-18)
+    reg = {"_id": KOHINOOR, "regno": KOHINOOR, "name": "Kohinoor Riverdale", "locality": "kharadi", "page_slug": "kohinoor-riverdale",
+           "completion_now": "2029-06-30", "promoter": "Intofinity Promoters", "pincode": "411014", "last_modified": "2026-12-01"}
+    for photos in ([], [{"regno": KOHINOOR, "status": "live", "url": "/uploads/project_photos/main.jpg", "main": True}]):
+        db = db_with([listing(KOHINOOR, "hd")], [agent("hd", "house-deal")], curated=[KOHINOOR] if photos else [], photos=photos)
+        db.get_collection("projects").docs = [reg]
+        top = [card(KOHINOOR)]
+        await cardphotos.lead_cards(db, top)
+        shared._SHARED.clear()
+        explore = [r for r in await pages.listing(db, area="kharadi") if r["regno"] == KOHINOOR]
+        shared._SHARED.clear()
+        assert explore[0]["photo"] == top[0]["photo"]["url"]
