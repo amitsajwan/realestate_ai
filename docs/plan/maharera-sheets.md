@@ -136,3 +136,30 @@ Step 2 BUILT the same day: extensions (every date move since registration) and c
 read by `refresh.details` from the open endpoints, at most `EXTRAS_PER_STEP` records a step. Aggregate complaint counts and
 statuses are shown on project pages; names and complaint text remain private. Step 3 BUILT: `landview.py` (sheets cached a minute, project scope, roads, medians),
 the project view's `maharera_land`, `roads`, `compare_stars`, the page blocks, `land_sheet_at` in `page_updated`.
+
+## 8. Reading desk and sheet checks (2026-12-19; BUILT, desk OFF until `MAHARERA_DESK=on`, not deployed)
+
+A person still passes every captcha in their own browser, on MahaRERA's own page. We never solve it by code, never show it from our
+server and never call MahaRERA's sign-in (section 6 stands). What is code now:
+
+- **Checks on what a page says** (`areastats/sheetchecks.py`, read by `landsheet.parse`): a sheet carries `flags` and, beside the
+  old `problems`, a plain sentence for each. `footprint_land` (over 400 homes an acre: the land is the towers' footprint, so no
+  density or open-space share), `abeyance` (status abeyance, lapsed, deregistered, revoked), `commercial` (project type, or a PC
+  number), `same_land_as` (another registration of the same project filed exactly these figures), `map_point_zero` and
+  `map_point_far` (the map point is dropped). `abeyance`, `commercial` and `same_land_as` keep the project's open-space and room
+  rows off "How it compares" (they say "no figure"); a flag a page reads moves the page's date like any other sheet change.
+- **Read from the page:** the planning authority also when the page has no "Full Name" line (PMRDA), the village only when the
+  value is a name (a plot text that mentions a village is not one), and the status, project type and MahaRERA's map point
+  (`lat`, `lon`; the location finder will use them).
+- **Reading the saved pages again:** `scripts/maharera_reparse.py` (dry run; `--apply` saves). The kept page text is never changed,
+  so any later parser fix can be applied to every sheet without a captcha. A sheet keeps its capture time; a page's date moves only
+  when what it shows changed.
+- **The day's list** (`areastats/reads.py`, collection `maharera_reads`): `MAHARERA_READS_PER_DAY` (100) registrations from
+  `worklist`, a claim per person that lapses after 2 hours, each result kept (saved, refused with its reason, skipped), and a stop
+  after 3 refusals in a row for a person to look at. It fills itself when the desk asks for today's list; no background loop.
+  Routes beside the sheet routes in `seo/router.py` (owner only): `GET /insights/maharera-reads/today`, `POST .../claim`,
+  `.../skip`, `.../release`; the existing sheet save now records its result on the list.
+- **Not built yet:** the Studio desk screen, the browser extension (needs a scoped device key, not Studio's cookie), looking up a page
+  address for registrations that have none (Alapshree Kothrud), the change log for re-reads (1.6) and the health row (1.7).
+- **Rollback:** `MAHARERA_DESK=off` stops the list filling; sheets already saved stay. The re-parse is undone by running the older
+  parser again over the same kept text.

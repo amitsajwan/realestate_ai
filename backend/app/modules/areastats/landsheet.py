@@ -375,7 +375,8 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
 
 
-async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Optional[datetime] = None) -> dict:
+async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Optional[datetime] = None,
+                   skip: Optional[set] = None, cap: int = 50) -> dict:
     """What to read next and why (owner, 2026-12-16: "MCP should be able to tell which projects we should work on next").
 
     The TOP hot registrations with possession from AI_FROM, a project's registrations together (whole-project land needs every
@@ -383,8 +384,10 @@ async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Option
     gives the most pages their open-space stars per read: an area at TARGET already (the page gets its own stars at once), an area
     short by one (TARGET pages at once), and so on; then the rest by hot score. Each item says why, and `areas` says where each
     area stands. `place` ("kharadi") keeps one area, every hot project there (not only the TOP): a batch of 30 tabs at a time,
-    and the next call gives the next ones. A sheet read 3 months ago comes back (REREAD_AFTER)."""
+    and the next call gives the next ones. A sheet read 3 months ago comes back (REREAD_AFTER). `skip` is a set of registrations
+    to leave out (the desk's queue already holds them); `cap` is the most `limit` may ask for (the desk asks for more than a tab batch)."""
     now = now or datetime.now(timezone.utc)
+    skip = skip or set()
     want = _norm(place) if place else ""
     fields = {"_id": 1, "regno": 1, "name": 1, "source_url": 1, "hot_score": 1, "completion_now": 1, "cluster_id": 1,
               "cluster_primary": 1, "units_total": 1, "maharera_certificate_at": 1, "pune_place": 1, "pune_place_name": 1,
@@ -445,7 +448,7 @@ async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Option
         u["place"], u["place_name"] = _place(u["primary"])
         if u["place"]:
             names.setdefault(u["place"], u["place_name"])
-        u["due"] = [r for r in u["regs"] if _stale(r, held.get(r["_id"]), now)]
+        u["due"] = [r for r in u["regs"] if r["_id"] not in skip and _stale(r, held.get(r["_id"]), now)]
         if u["due"] and u["place"] and u["key"] not in read_by_area.get(u["place"], set()):
             open_by_area[u["place"]] = open_by_area.get(u["place"], 0) + 1
 
@@ -480,7 +483,7 @@ async def worklist(db, limit: int = 10, place: Optional[str] = None, now: Option
                 f"and open space (hot score {u['hot']}){parts}.")
 
     todo = sorted((u for u in units if u["due"]), key=worth)
-    limit = max(1, min(int(limit or 10), 50))
+    limit = max(1, min(int(limit or 10), cap))
     nxt: List[dict] = []
     for u in todo:
         reason = why(u)

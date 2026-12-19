@@ -233,7 +233,7 @@ async def index_state(paths: str = "", user: User = Depends(owner_only), db=Depe
 
 # ---- the names buyers use for pages that carry MahaRERA placeholder names (Studio -> SEO -> Names; areastats/names.py) ------------
 from app.modules.areastats import names as project_names  # noqa: E402
-from app.modules.areastats import landsheet  # noqa: E402
+from app.modules.areastats import landsheet, reads as sheet_reads  # noqa: E402
 from app.modules.onboarding import roles  # noqa: E402
 
 
@@ -292,11 +292,48 @@ async def maharera_sheets_next(limit: int = 10, place: Optional[str] = None, use
 async def maharera_sheets_save(body: SheetIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
     """One registration's page text after the captcha: its land, open space, built-up area and roads, and what they come to."""
     try:
-        return await landsheet.save(db, body.regno, body.text, str(user.id), datetime.now(timezone.utc))
+        return await sheet_reads.save_through(db, body.regno, body.text, str(user.id), datetime.now(timezone.utc))
     except landsheet.SheetError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except KeyError:
         raise HTTPException(status_code=404, detail="No such registration in the register")
+
+
+# ---- the reading desk (areastats/reads.py): a fixed day's list of registrations; a person opens each page and passes its captcha
+class ClaimIn(BaseModel):
+    n: int = Field(10, ge=1, le=50)
+
+
+class SkipIn(BaseModel):
+    regno: str
+    reason: str = Field("", max_length=200)
+
+
+@owner_router.get("/insights/maharera-reads/today")
+async def maharera_reads_today(user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """Today's list for the desk: the budget, what is saved, refused, skipped and waiting, and every item with why it is on it."""
+    return await sheet_reads.today(db, datetime.now(timezone.utc))
+
+
+@owner_router.post("/insights/maharera-reads/claim")
+async def maharera_reads_claim(body: ClaimIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """The next `n` waiting registrations, marked as taken by this person, with their MahaRERA page addresses to open."""
+    now = datetime.now(timezone.utc)
+    items = await sheet_reads.claim(db, str(user.id), body.n, now)
+    return {"items": items, "open_gap_s": sheet_reads.config.load().open_gap_s}
+
+
+@owner_router.post("/insights/maharera-reads/skip")
+async def maharera_reads_skip(body: SkipIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """A tab whose land details did not show: skipped for today, back on tomorrow's list."""
+    return {"skipped": await sheet_reads.skip(db, body.regno, body.reason, datetime.now(timezone.utc))}
+
+
+@owner_router.post("/insights/maharera-reads/release")
+async def maharera_reads_release(body: SkipIn, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """A registration stopped after three refusals, put back on the list once a person has looked at it."""
+    await sheet_reads.release(db, body.regno)
+    return {"released": True}
 
 
 @owner_router.get("/insights/maharera-sheets/{regno}")
