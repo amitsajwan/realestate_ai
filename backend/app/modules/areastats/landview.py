@@ -16,6 +16,7 @@ from typing import Dict, Iterable, List, Optional
 
 from app.core import definitions
 
+from . import sheetchecks
 from .service import _day
 
 log = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ SQM_PER_ACRE = 4046.8564224
 SQFT_PER_SQM = 10.7639
 SHARED_SECONDS = 60
 # what a page shows of a sheet: a change to any of them is a change a reader sees (landsheet.save stamps the record)
-SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings")
+SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings", "flags")
 _KEEP = SHOWN + ("captured_at", "url")
 _SIDES = ("East", "West", "South", "North")
 
@@ -49,6 +50,8 @@ def figures(sheet: dict, homes: Optional[int] = None) -> dict:
         out["homes_per_acre"] = round(homes / (land / SQM_PER_ACRE))
     if land and sheet.get("sanctioned_sqm"):
         out["built_over_land"] = round(sheet["sanctioned_sqm"] / land, 2)
+    if "footprint_land" in (sheet.get("flags") or []):   # the land is not the plot: nothing measured against it means anything
+        out["open_space_pct"] = out["homes_per_acre"] = out["built_over_land"] = None
     return out
 
 
@@ -65,7 +68,7 @@ def _open_space(sheet: dict) -> Optional[float]:
 def shown(sheet: Optional[dict]) -> Optional[dict]:
     """The fields of a sheet a page shows; None for no sheet. landsheet.save compares the old and new to decide whether the
     page changed (a re-capture with the same figures leaves its date alone)."""
-    return {k: sheet.get(k) for k in SHOWN} if sheet else None
+    return {k: (sheet.get(k) or []) if k == "flags" else sheet.get(k) for k in SHOWN} if sheet else None
 
 
 async def all_sheets(db) -> Dict[str, dict]:
@@ -175,8 +178,11 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     blds = [s.get("buildings") or {} for _, s in read]
     towers = sum(b.get("towers") or 0 for b in blds) or None
     floors = max((b.get("floors_max") or 0 for b in blds), default=0) or None
+    flags = {fl for _, s in read for fl in s.get("flags") or []}
     f = figures({"land_sqm": land, "open_space_sqm": open_space, "open_space_phase_sqm": open_space,
-                 "sanctioned_sqm": built_up}, total_homes)
+                 "sanctioned_sqm": built_up, "flags": sorted(flags)}, total_homes)
+    if flags & sheetchecks.NOT_COMPARABLE:   # abeyance, commercial, a copied sheet: kept off "How it compares" (the row says no figure)
+        f["open_space_per_home_sqm"] = f["open_space_per_home_sqft"] = f["homes_per_acre"] = None
     main = read[0]
     authority = next((s.get("authority") for r, s in read if _regno(r) == main_regno and s.get("authority")), None) \
         or next((s.get("authority") for _, s in read if s.get("authority")), None)

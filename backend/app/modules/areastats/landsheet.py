@@ -23,7 +23,7 @@ from app.core import definitions
 from app.modules.newsroom import register
 from app.modules.newsroom.store import Store
 
-from . import landview
+from . import landview, sheetchecks
 from .enrich import AI_FROM
 from .landview import SHEETS, SQFT_PER_SQM, SQM_PER_ACRE, figures  # noqa: F401  (moved to landview; kept here for callers)
 from .pages import area_of, project_page as page_view
@@ -50,6 +50,9 @@ LABELS: Dict[str, str] = {
 REGNO = re.compile(r"Registration\s+Number\s*:?\s*([A-Z]{1,3}\d{8,14})")
 AUTHORITY = re.compile(r"Full\s+Name\s+of\s+(?:the\s+)?Planning\s+Authority[ \t]*:?[ \t]*(?:\r?\n[ \t]*\r?\n?[ \t]*)?([^\r\n]{3,120})", re.I)
 VILLAGE = re.compile(r"\bVillage\b[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?([^\r\n]{2,100})", re.I)
+# the authority when the page has no "Full Name of the Planning Authority" line: the value printed under "Planning Authority" itself
+AUTHORITY_VALUE = re.compile(r"^[ \t]*Planning\s+Authority[ \t]*:?[ \t]*\n+[ \t]*([^\n]{3,120})", re.I | re.M)
+VILLAGE_NAME = re.compile(r"^[A-Za-z][A-Za-z .\-]{1,38}$")   # a village is a name: plot text has numbers, commas and "Gat No"
 BOUNDARY = re.compile(r"Boundaries\s+(East|West|South|North)\s*:?\s*\n?\s*([^\n]*)", re.I)
 ROAD = re.compile(r"\broad\b|\brd\.?\b", re.I)
 ROAD_WIDTH = re.compile(r"(\d+(?:\.\d+)?)\s*[- ]*\s*(m(?:eters?|etres?)?|metres?|mts?|mtrs?|mt|feet|foot|ft)\b", re.I)
@@ -154,18 +157,43 @@ def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
         problems.append(f"open space {open_phase:g} m2 is not smaller than the land {land:g} m2")
         open_phase = None
     fields["open_space_phase_sqm"] = open_phase
-    a = AUTHORITY.search(text)
-    fields["authority"] = " ".join(a.group(1).split()) if a else None
-    village = VILLAGE.search(text)
-    fields["village"] = village.group(1).strip() if village else None
+    fields["authority"] = _authority(text)
+    fields["village"] = _village(text)
     fields["roads"] = _roads(text)
     b = _buildings(text)
     if b and units_total and abs(b["homes"] - units_total) > HOMES_TOLERANCE * units_total:
         problems.append(f"the page's {b['homes']} homes differ from the register's {units_total}")
         b = None
     fields["buildings"] = b
-    fields["problems"] = problems
+    fields.update(sheetchecks.read_extras(text))
+    fields["lat"], fields["lon"], point_flag = sheetchecks.map_point(fields["lat"], fields["lon"])
+    flags, more = sheetchecks.flags_for(fields, regno, (b or {}).get("homes") or units_total)
+    fields["flags"] = ([point_flag] if point_flag else []) + flags
+    fields["problems"] = problems + more
     return fields
+
+
+def _authority(text: str) -> Optional[str]:
+    """The planning authority's name: its "Full Name" line, else the value under "Planning Authority" (unless that says Others, which
+    only points at the Full Name line). PMRDA pages were saved with none."""
+    a = AUTHORITY.search(text)
+    if a:
+        return " ".join(a.group(1).split())
+    for m in AUTHORITY_VALUE.finditer(text):
+        value = " ".join(m.group(1).split())
+        if value.lower() not in {"others", "other", "select"} and not value.lower().startswith("full name"):
+            return value
+    return None
+
+
+def _village(text: str) -> Optional[str]:
+    """The village from the first "Village" label whose value is a name. A plot description that mentions a village (Geras Avive
+    Phase I) came out as the village before, and the register then kept it as the project's village."""
+    for m in VILLAGE.finditer(text):
+        value = m.group(1).strip()
+        if VILLAGE_NAME.match(value):
+            return value
+    return None
 
 
 def _kept_text(text: str) -> str:
@@ -183,6 +211,7 @@ async def save(db, regno: str, text: str, by: str, now: datetime) -> dict:
     if doc is None:
         raise KeyError(regno)
     fields = parse(text, regno, doc.get("units_total"))
+    await _check_duplicate(db, doc, regno, fields)
     mid = register.maharera_id(doc.get("source_url", ""))
     old = await db.get_collection(SHEETS).find_one({"_id": regno})
     sheet = {"_id": regno, **fields, "text": _kept_text(text), "maharera_id": mid, "url": doc.get("source_url"), "captured_at": now, "captured_by": by,
@@ -197,6 +226,71 @@ async def save(db, regno: str, text: str, by: str, now: datetime) -> dict:
     landview.forget()   # the page shows the sheet at once, not after the minute the sheets are kept
     log.info("maharera sheet %s saved by %s (%d problems)", regno, by, len(fields["problems"]))
     return {**{k: v for k, v in sheet.items() if k not in {"_id", "text"}}, "regno": regno, "figures": figures(sheet)}
+
+
+async def _siblings(db, doc: dict) -> Dict[str, dict]:
+    """{registration number: sheet} of the other registrations of this record's project (its cluster), as saved."""
+    cid = doc.get("cluster_id")
+    if not cid:
+        return {}
+    ids = [d["_id"] async for d in db.get_collection(PROJECTS).find({"cluster_id": cid}, {"_id": 1}) if d["_id"] != doc["_id"]]
+    return await sheets_for(db, ids)
+
+
+def _flag_duplicate(fields: dict, regno: str, siblings: Dict[str, dict]) -> None:
+    other = sheetchecks.duplicate_of(regno, fields, siblings)
+    if other and "same_land_as" not in fields["flags"]:
+        fields["flags"] = fields["flags"] + ["same_land_as"]
+        fields["same_land_as"] = other
+        fields["problems"] = fields["problems"] + [f"{other} of the same project filed exactly these land figures: one of the two is wrong"]
+
+
+async def _check_duplicate(db, doc: dict, regno: str, fields: dict) -> None:
+    _flag_duplicate(fields, regno, await _siblings(db, doc))
+
+
+REPARSE_KEYS = ("village", "authority", "status", "project_type", "lat", "lon", "flags", "problems", "same_land_as") + landview.SHOWN
+
+
+async def reparse(db, apply: bool = False, now: Optional[datetime] = None) -> List[dict]:
+    """Read every saved sheet's kept page again with today's parser (scripts/maharera_reparse.py): [{regno, changes: {field: [old,
+    new]}}] for the sheets whose reading changed. Nothing is written unless `apply`; then a changed sheet keeps its capture time,
+    and a change a page shows moves the page's date, as a fresh save does. A sheet whose text no longer parses is listed with
+    `error` and left as it was."""
+    now = now or datetime.now(timezone.utc)
+    sheets = {s["_id"]: s async for s in db.get_collection(SHEETS).find({})}
+    out: List[dict] = []
+    parsed: Dict[str, dict] = {}
+    for regno, old in sorted(sheets.items()):
+        doc = await db.get_collection(PROJECTS).find_one({"_id": regno})
+        try:
+            fields = parse(old.get("text") or "", regno, (doc or {}).get("units_total"))
+        except SheetError as e:
+            out.append({"regno": regno, "error": str(e)})
+            continue
+        parsed[regno] = fields
+    # a copy is judged against the sheets as they will stand, not as they were saved
+    for regno, fields in parsed.items():
+        doc = await db.get_collection(PROJECTS).find_one({"_id": regno}) or {}
+        cid = doc.get("cluster_id")
+        mates = [d["_id"] async for d in db.get_collection(PROJECTS).find({"cluster_id": cid}, {"_id": 1})] if cid else []
+        _flag_duplicate(fields, regno, {r: parsed.get(r) or sheets[r] for r in mates if r != regno and r in sheets})
+    for regno, fields in parsed.items():
+        old = sheets[regno]
+        changes = {k: [old.get(k), fields.get(k)] for k in REPARSE_KEYS if (old.get(k) or None) != (fields.get(k) or None)}
+        if not changes:
+            continue
+        out.append({"regno": regno, "changes": changes})
+        if apply:
+            new = {**old, **{k: fields.get(k) for k in REPARSE_KEYS}}
+            await db.get_collection(SHEETS).replace_one({"_id": regno}, new)
+            if fields.get("village"):
+                await Store(db).set_project(regno, village=fields["village"])
+            if landview.shown(old) != landview.shown(new):
+                await Store(db).set_project(regno, land_sheet_at=now)
+    if apply:
+        landview.forget()
+    return out
 
 
 async def stamp_existing(db) -> int:
