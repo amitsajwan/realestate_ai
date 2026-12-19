@@ -93,6 +93,28 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   return `${Math.floor(d / 30)}mo ago`
 }
 
+const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' })
+const IST_CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+const IST_WEEKDAY = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' })
+const IST_DATE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })
+
+/**
+ * The clock time in India, for when something happened (owner, 2026-12-19: "can we show correct time"; "1h ago" read the same
+ * for a message 61 minutes and 1 h 59 min old): "10:02 AM" today, "7:42 PM yesterday", "Tue 7:42 PM" this week, else
+ * "16 Dec, 7:42 PM". Naive server times are UTC, like timeAgo. '' when unparsable.
+ */
+export function clockTime(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return ''
+  const at = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
+  if (isNaN(at.getTime())) return ''
+  const clock = IST_CLOCK.format(at)
+  const day = IST_DAY.format(at)
+  if (day === IST_DAY.format(now)) return clock
+  if (day === IST_DAY.format(new Date(now.getTime() - 24 * 3600 * 1000))) return `${clock} yesterday`
+  if (now.getTime() - at.getTime() < 6 * 24 * 3600 * 1000 && at.getTime() <= now.getTime()) return `${IST_WEEKDAY.format(at)} ${clock}`
+  return `${IST_DATE.format(at)}, ${clock}`
+}
+
 export function initials(name: string): string {
   return name
     .split(/\s+/)

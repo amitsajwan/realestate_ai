@@ -359,6 +359,8 @@ export interface Lead {
   deal_value_inr?: number | null
   /** Has anyone reached them, and who is waiting for whom; worked out by the server. Absent on older backends. */
   contact?: ContactStatus | null
+  /** What the buyer last did and whether they are on the site now (backend tracking/seen.py); null when we never saw them. */
+  buyer?: BuyerSeen | null
   /** The project page the lead is about: name, full address and its price range. Null when no project page is known. */
   project?: ProjectLink | null
   /** Where they want to buy: the first area they named, else the area of the project they asked about. */
@@ -376,6 +378,18 @@ export interface Lead {
  * not_delivered: our last WhatsApp never reached them (Meta's reason in `error`), so nobody has: call them
  */
 export type ContactState = 'not_contacted' | 'waiting_you' | 'no_reply' | 'no_answer' | 'in_touch' | 'contacted' | 'closed' | 'not_delivered'
+/**
+ * The buyer's own last activity as Avasetu saw it (WhatsApp shares no "last seen"): their latest message to us, their latest
+ * moment on the site and the page, and active_now while a page of theirs was open in the last 5 minutes (as Right now).
+ */
+export interface BuyerSeen {
+  wrote_at: string | null
+  wrote_on: string | null
+  viewed_at: string | null
+  page: string | null
+  active_now: boolean
+}
+
 export interface ContactStatus {
   state: ContactState
   at: string | null

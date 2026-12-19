@@ -17,7 +17,7 @@ import { ABOVE_TAB_BAR, Btn, ErrorBox, LinkBtn, STAGES, Spinner, TempChip, input
 import { api, errorMessage } from '@/lib/app/client'
 import { buyerText, displayPhone, normalizePhone, timeAgo, waDigits } from '@/lib/app/format'
 import { aboutLine } from '@/lib/app/live'
-import { cameFromLine, CONTACT_TONE, contactLine, eventLabel, pagesReadLine, sourceLabel } from '@/lib/app/leads'
+import { buyerLine, cameFromLine, CONTACT_TONE, contactLine, eventLabel, pagesReadLine, sourceLabel } from '@/lib/app/leads'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
 import { deskApi } from '@/lib/app/leadDesk'
 import { dealListings } from '@/lib/app/outcomes'
@@ -116,6 +116,7 @@ export function LeadDetailView({ id }: { id: string }) {
   if (error || !data) return <ErrorBox message={error ?? t('notFound')} />
   const { lead, titles, listings, threads } = data
   const contact = contactLine(lead.contact)
+  const buyer = buyerLine(lead.buyer, undefined, true)
 
   /** Returns the updated lead, or null when the request failed (the message is in `err`). */
   async function patch(p: LeadPatch, clearNote = false): Promise<LeadDetail | null> {
@@ -271,6 +272,12 @@ export function LeadDetailView({ id }: { id: string }) {
       {editing && <EditBuyerSheet lead={lead} onDismiss={() => setEditing(false)} onSaved={(msg) => { setEditing(false); setSaved(msg); reload() }} />}
       {lead.callback_time && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Requested call time: {lead.callback_time}</p>}
       {contact && <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${CONTACT_TONE[contact.tone]}`}>{contact.text}</p>}
+      {buyer && (
+        <p data-testid="buyer-line" className={`items-center gap-2 px-1 text-sm ${buyer.live ? 'font-semibold text-green-700' : 'text-gray-700'} [display:flex]`}>
+          {buyer.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
+          <span>{buyer.text}</span>
+        </p>
+      )}
       {cameFromLine(lead) && <p className="break-words text-sm text-gray-600"><PageLinks text={cameFromLine(lead)} /></p>}
       {pagesReadLine(lead) && <p data-testid="pages-read" className="break-words text-sm text-gray-600">{pagesReadLine(lead)}</p>}
 
