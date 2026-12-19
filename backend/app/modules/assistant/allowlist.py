@@ -66,7 +66,7 @@ RULES: Tuple[Rule, ...] = (
     Rule("GET", "/newsroom/queue", "news_queue", "read"),
     Rule("POST", f"/newsroom/items/{SEG}/corrections", "news_correct", "act"),
     Rule("GET", "/newsroom/project-enrichment", "enrichment_status", "read"),
-    # MahaRERA land sheets: the worklist, and a page's text after the PERSON passed the captcha (docs/plan/maharera-sheets.md)
+    # MahaRERA land sheets: the worklist, and a page's text after its captcha was passed (by the owner, or by the assistant on the owner's allow) (docs/plan/maharera-sheets.md)
     Rule("GET", "/newsroom/insights/maharera-sheets", "maharera_sheet_next", "read"),
     Rule("POST", "/newsroom/insights/maharera-sheets", "maharera_sheet_save", "act"),
     Rule("GET", f"/newsroom/insights/maharera-sheets/{SEG}", "maharera_sheet_get", "read"),

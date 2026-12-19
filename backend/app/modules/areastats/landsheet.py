@@ -2,8 +2,9 @@
 MahaRERA page by a person (docs/plan/maharera-sheets.md).
 
 The land section of MahaRERA's public page loads only after a captcha that the page checks in the browser before signing in
-with a shared account. We neither solve the captcha by code nor use that sign-in from here (owner, 2026-12-16). A person opens
-the page in their own browser and types the captcha; the assistant (Claude in Chrome) then sends the page's text, and this
+with a shared account. We neither solve the captcha by code nor use that sign-in from here (owner, 2026-12-16). The page is
+opened in a browser and its captcha typed there, by the owner or by the assistant once the owner allows that check (owner,
+2026-12-19); the assistant then sends the page's text, and this
 module reads the figures out of it by their labels. No model reads the page: every figure is a number printed under its label.
 
 The figures barely change after registration, so one read per registration is enough; a newer MahaRERA certificate on the
@@ -265,7 +266,8 @@ async def preview(db, regno: str) -> dict:
 
 
 TARGET = definitions.COMPARE_MIN + 1   # projects read in an area before every one of them has COMPARE_MIN others to compare with
-HOW = ("Open each url in the browser. The person types the captcha; never read or solve it. Then send the page's text with "
+HOW = ("Open each url in the browser. The owner types the captcha, or you complete it only after the owner allows that check "
+       "on your captcha card; never by code. Then send the page's text with "
        "maharera_sheet_save {regno, text}, and say what came back.")
 
 
