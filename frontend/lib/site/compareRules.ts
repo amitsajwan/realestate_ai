@@ -1,6 +1,6 @@
 /** How "How it compares" on a project page is worked out, in the words the About page says it once (/about#how-we-compare); each
  *  project page carries one line and a link here, not its own copy (2026-12-16). Mirrors backend areastats/stars.py. */
-import { COMPARE_MIN, PACE_MIN_MONTHS } from '@shared/site/definitions'
+import { COMPARE_MIN, COMPARE_MIN_HOMES, PACE_MIN_MONTHS } from '@shared/site/definitions'
 
 export const COMPARE_PATH = '/about#how-we-compare'
 
@@ -17,7 +17,8 @@ export const COMPARE_MEASURES: { name: string; how: string }[] = [
   { name: 'Date kept', how: "How many months the builder moved the completion date filed at registration, net of MahaRERA's August 2026 "
     + 'order for most projects. Fewer is ahead. Projects registered under a year ago are not compared.' },
   { name: 'Selling pace', how: "The share of homes booked a year since registration, from the builder's own quarterly counts; a project "
-    + `registered under ${PACE_MIN_MONTHS} months counts as ${PACE_MIN_MONTHS} months old. Faster is ahead.` },
+    + `registered under ${PACE_MIN_MONTHS} months counts as ${PACE_MIN_MONTHS} months old. Faster is ahead. A project of fewer than `
+    + `${COMPARE_MIN_HOMES} homes shows its count and is not compared: one sale would move its share too far.` },
   { name: "Builder's record", how: "The share of the builder's Pune projects with both dates that kept their completion date, beside the "
     + 'other builders with projects in the same place. More is ahead.' },
 ]

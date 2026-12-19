@@ -140,3 +140,18 @@ def test_the_areas_measures_are_worked_out_once_per_load(monkeypatch):
 def test_a_figure_too_new_to_compare_is_still_said_without_stars():
     r = stars.row("date_kept", None, [0] * 9, None, "too_new", figure_text="Moved 4 months later since registration")
     assert (r["stars"], r["reason"], r["value_text"]) == (None, "too_new", "Moved 4 months later since registration")
+
+
+def test_a_project_of_three_homes_says_its_count_and_gets_no_selling_pace_stars():
+    # Alapshree, Kothrud (2026-12-19): 1 of 3 homes booked read as "17% a year, faster than 170 of 201 projects"
+    docs = [proj(0, total=3, booked=1)] + [proj(i, booked=10 * i) for i in range(1, PEERS + 2)]
+    r = rows(compare(docs[0], docs))["selling_pace"]
+    assert (r["stars"], r["value"], r["reason"]) == (None, None, "few_homes")
+    assert r["value_text"] == "1 of 3 homes booked so far" and r["better_than"] == 0
+
+
+def test_small_projects_are_left_out_of_the_others_selling_pace():
+    small = [proj(i, total=definitions.COMPARE_MIN_HOMES - 1, booked=i) for i in range(10, 14)]
+    docs = [proj(0)] + [proj(i) for i in range(1, PEERS + 1)] + small
+    r = rows(compare(docs[0], docs))["selling_pace"]
+    assert r["peers"] == PEERS and r["stars"] is not None

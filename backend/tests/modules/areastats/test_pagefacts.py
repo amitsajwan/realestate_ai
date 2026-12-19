@@ -2,6 +2,7 @@
 bookings, distance to work hubs, the scope of a web count, the compare list's prices and sizes, and the extension-only date."""
 from datetime import datetime, timedelta, timezone
 
+from app.core import definitions
 from app.modules.areastats import pagefacts, pages, priceidea, prices
 from app.modules.newsroom.store import Store
 
@@ -338,6 +339,20 @@ def test_a_comparison_needs_eight_projects_and_is_none_when_nothing_can_be_said(
     assert pages.area_compare(mine, seven, "Wagholi", today=TODAY) is None
     assert pages.area_compare(mine, seven + [project("N7")], "Wagholi", today=TODAY)["booked"]["projects"] == 8
     assert pages.area_compare(mine, seven + [project("N7")], None, today=TODAY) is None
+
+
+def test_a_project_of_three_homes_is_not_set_beside_its_area_by_share_booked():
+    # Alapshree, Kothrud (2026-12-19): 1 of 3 homes booked read as "33% booked, against 7% for the middle of 86 projects"
+    peers = [project(f"N{i}") for i in range(8)]
+    got = pages.area_compare(project("P0", total=3, booked=1), peers, "Wagholi", today=TODAY)
+    assert got["booked"] is None and got["moved"] is not None   # its date is still the builder's to keep, whatever its size
+
+
+def test_small_projects_are_left_out_of_the_areas_middle():
+    small = [project(f"S{i}", total=definitions.COMPARE_MIN_HOMES - 1, booked=1) for i in range(8)]
+    assert pages.area_compare(project("P0"), small, "Wagholi", today=TODAY)["booked"] is None
+    got = pages.area_compare(project("P0"), small + [project(f"N{i}") for i in range(8)], "Wagholi", today=TODAY)
+    assert got["booked"]["projects"] == 8
 
 
 def test_finished_projects_and_offices_are_left_out_of_the_area():

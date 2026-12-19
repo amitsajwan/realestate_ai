@@ -121,7 +121,7 @@ the project's place among the other projects in the same place (Pune place, else
 | Open space a home | recreational open space / homes, from the land sheets | more |
 | Room | homes an acre, from the land sheets | fewer |
 | Date kept | months the filed date moved since registration (net of MahaRERA's 2026 order) | fewer |
-| Selling pace | share of homes booked a year since registration (at least `PACE_MIN_MONTHS`) | faster |
+| Selling pace | share of homes booked a year since registration (at least `PACE_MIN_MONTHS`); under `COMPARE_MIN_HOMES` = 20 homes the count alone, "Too few homes to compare" | faster |
 | Builder's record | share of the builder's Pune projects that kept their date (`delivery`) | more |
 
 Stars = the fifth it falls in (`areastats/stars.py`: top fifth 5, bottom fifth 1; ties share the better place). Under
