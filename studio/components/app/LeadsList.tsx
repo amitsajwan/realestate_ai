@@ -13,7 +13,7 @@ import { useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { buyerText, displayPhone } from '@/lib/app/format'
-import { arrivalLine, buildWhatsappUrl, channelLabel, CONTACT_TONE, contactLine, needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
+import { arrivalLine, buildWhatsappUrl, buyerLine, channelLabel, CONTACT_TONE, contactLine, needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, TodayFollowUp } from '@/lib/app/types'
@@ -33,6 +33,18 @@ function ContactLine({ lead }: { lead: Lead }) {
   const c = contactLine(lead.contact)
   if (!c) return null
   return <p className={`mt-1 truncate rounded-lg px-2 py-0.5 text-xs font-semibold ${CONTACT_TONE[c.tone]}`}>{c.text}</p>
+}
+
+/** "Active now · on Alapshree Kothrud" with a green dot, or "Buyer last active 7:42 PM yesterday · on Elitas Kothrud". */
+function BuyerLine({ lead }: { lead: Lead }) {
+  const b = buyerLine(lead.buyer)
+  if (!b) return null
+  return (
+    <p data-testid="buyer-line" className={`mt-1 items-center gap-1.5 truncate text-xs ${b.live ? 'font-semibold text-green-700' : 'text-gray-600'} [display:flex]`}>
+      {b.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
+      <span className="truncate">{b.text}</span>
+    </p>
+  )
 }
 
 const isOpen = (l: Lead) => l.stage !== 'won' && l.stage !== 'lost'
@@ -76,13 +88,14 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
           </p>
         )}
         <ContactLine lead={lead} />
+        <BuyerLine lead={lead} />
         {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
         <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="mt-1" />
         <p className="text-sm text-gray-500">{lead.phone_locked ? 'Number hidden: message them in Studio' : displayPhone(lead.phone)}</p>
         {lead.message && <MessageLine m={lead.message} />}
         <p className="mt-1 truncate text-xs text-gray-500">
           {[originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel),
-            title ?? lead.first_touch?.enquiry_page ?? '', arrivalLine(lead)].filter(Boolean).join(' · ')}
+            title ?? lead.first_touch?.enquiry_page ?? '', lead.buyer ? arrivalLine(lead).split(' · ')[0] : arrivalLine(lead)].filter(Boolean).join(' · ')}
         </p>
       </Link>
       {lead.phone && (
@@ -124,6 +137,12 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
       followUps: today,
     }
   }, [])
+
+  // "Active now" and the clock times stay true while the list is open: read again every minute the tab is in view (2026-12-19)
+  React.useEffect(() => {
+    const id = setInterval(() => { if (document.visibilityState === 'visible') reload() }, 60_000)
+    return () => clearInterval(id)
+  }, [reload])
 
   // The default (Follow up today when something is due, else All) is fixed once the list loads.
   const [initial, setInitial] = useState<string | null>(null)

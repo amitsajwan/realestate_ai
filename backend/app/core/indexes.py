@@ -28,6 +28,8 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     # tracking: events per visitor / per lead / per listing, leads per agent
     ("events", [("agent_id", ASC), ("anon_id", ASC), ("ts", DESC)], {}),
     ("events", [("agent_id", ASC), ("contact_id", ASC), ("ts", ASC)], {}),
+    # a lead card's "Buyer last active" reads its leads' newest views by lead, whichever site they read (tracking.seen)
+    ("events", [("contact_id", ASC), ("ts", DESC)], {}),
     ("events", [("agent_id", ASC), ("type", ASC), ("listing_id", ASC)], {}),
     # the Live panel (who is here now, today's reading) and the origins report read an agent's views by time
     ("events", [("agent_id", ASC), ("type", ASC), ("ts", DESC)], {}),

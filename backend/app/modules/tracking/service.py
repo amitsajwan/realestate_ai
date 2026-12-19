@@ -11,7 +11,7 @@ from app.modules.onboarding import roles
 
 from . import numbers
 from .due import phone_hidden
-from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, summary, visitor
+from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, seen, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
 
@@ -480,7 +480,8 @@ class TrackingService:
         site = brand.site()
         return {cid: found.get(s) or {"name": None, "url": f"{site}/projects/{s}"} for cid, s in slugs.items() if s}
 
-    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None) -> dict:
+    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None,
+              buyer: Optional[dict] = None) -> dict:
         now = self.now()
         locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
         value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
@@ -499,6 +500,8 @@ class TrackingService:
             "deal_value_inr": c.get("deal_value_inr"),
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
             "contact": contact,
+            # what the buyer last did and when, and whether they are on the site now (seen.py); never their number
+            "buyer": buyer,
             "project": project,
             # where they want to buy: the first area they named, else the area of the project they asked about
             "area": next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area"),
@@ -519,9 +522,12 @@ class TrackingService:
         convs = await contactmod.conversations_by_lead(self.db, docs)
         links = await self._links(docs)
         holders = await self._people(d["agent_id"] for d in docs if d["agent_id"] != agent_id)
+        now = self.now()
+        last = await seen.last_views(self.db, [d["_id"] for d in docs], now)
         views = []
         for d in docs:   # most-recent first
-            v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id)
+            v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id,
+                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now))
             if d["agent_id"] != agent_id:   # passed on: theirs to work, shown so the desk sees who has it
                 v["holder"] = {"id": d["agent_id"], "name": holders.get(d["agent_id"]) or "an agent"}
             views.append(v)
@@ -609,8 +615,9 @@ class TrackingService:
         events = await self.events.find({"contact_id": contact_id}).sort("ts", 1).to_list(500)
         listings = await self._agent_listings(agent_id)
         convs = await contactmod.conversations_by_lead(self.db, [contact])
+        last = await seen.last_views(self.db, [contact_id], self.now())
         view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id),
-                          viewer=agent_id)
+                          viewer=agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()))
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)

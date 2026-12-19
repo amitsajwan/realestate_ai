@@ -162,3 +162,14 @@ browser ...), what kind it is, its reads, when it last came and the last page it
 (`seo/aivisits.robots_today`, `GET /newsroom/robots`, owner only; the log's day starts at 5:30 IST), not from browser events:
 most robots never run the page's tracking script. `studio/components/app/LiveNow.tsx` `RobotsTodayList`.
 
+
+## The buyer's last activity on lead cards (2026-12-19)
+
+Owner, on a card that said only "In touch on WhatsApp · last word from you 1h ago": "Last seen. Is it important, can we show
+correct time, and may be active". WhatsApp gives a business no "last seen" or online status, so the card shows only what Avasetu
+saw (`tracking/seen.py`, sent on every lead as `buyer`): the buyer's latest message on any channel, their latest page view by a
+browser that belongs to the lead (moved on by its reading pings), and "Active now" while such a view was seen in the last 5 minutes,
+the same window as Right now. Robot views (data centres, Meta's link checkers) and Studio's own browsers never count. The card reads
+"Active now · on Alapshree Kothrud" or "Buyer last active 7:42 PM yesterday · on Elitas Kothrud"; the lead page adds their last
+message or visit. The contact line now gives India clock times ("last word from you 10:02 AM · their move"), because "1h ago"
+rounded down and read the same for 61 minutes and 1 h 59 min. The leads list reads itself again every minute while it is in view.

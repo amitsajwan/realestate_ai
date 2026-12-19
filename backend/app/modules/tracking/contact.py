@@ -87,8 +87,14 @@ def undelivered(convs: List[dict]) -> Optional[dict]:
 
 def last_heard(convs: List[dict]) -> Optional[datetime]:
     """When the buyer last wrote on any channel; None when they never have."""
-    heard = [t["at"] for t in _touches(convs, []) if t["who"] == "them"]
-    return heard[-1] if heard else None
+    h = heard(convs)
+    return h["at"] if h else None
+
+
+def heard(convs: List[dict]) -> Optional[dict]:
+    """The buyer's latest message on any channel: {at, channel}, or None when they never wrote."""
+    them = [t for t in _touches(convs, []) if t["who"] == "them"]
+    return {"at": them[-1]["at"], "channel": them[-1]["channel"]} if them else None
 
 
 async def conversations_by_lead(db, contacts: List[dict]) -> Dict[str, List[dict]]:

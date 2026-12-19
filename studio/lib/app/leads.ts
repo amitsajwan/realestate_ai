@@ -1,7 +1,7 @@
-import { formatInr, timeAgo, waDigits } from './format'
+import { clockTime, formatInr, timeAgo, waDigits } from './format'
 import { whatsappChatUrl } from './share'
 import { t } from '@shared/strings'
-import type { ContactStatus, Financing, Lead, LeadChannel, LeadDetail, LeadEvent, NextActionType, Requirement, Timeline } from './types'
+import type { BuyerSeen, ContactStatus, Financing, Lead, LeadChannel, LeadDetail, LeadEvent, NextActionType, Requirement, Timeline } from './types'
 
 const VERBS: Record<string, string> = {
   page_view: 'Visited your website',
@@ -211,29 +211,50 @@ export const CONTACT_TONE = { bad: 'bg-red-50 text-red-700', action: 'bg-[#f0b44
 /**
  * One line for "who is waiting for whom", and how loud to show it: bad = someone is waiting on us (a new lead nobody reached in
  * 2 hours, or their message unanswered), action = waiting on us but fresh, wait = we are waiting on them, ok = talking.
+ * Times are India clock times (owner, 2026-12-19: "1h ago" read the same for a message 61 minutes and 1 h 59 min old), and a line
+ * where the last word is ours says the next move is the buyer's.
  */
 export function contactLine(c: ContactStatus | null | undefined, now: Date = new Date()): { text: string; tone: 'bad' | 'action' | 'wait' | 'ok' } | null {
   if (!c || c.state === 'closed') return null
-  const ago = c.at ? timeAgo(c.at, now) : ''
+  const at = c.at ? clockTime(c.at, now) : ''
   // naive UTC from the server, like timeAgo
   const late = !!c.at && now.getTime() - Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(c.at) ? c.at : c.at + 'Z') > HOURS_BEFORE_LATE * 3600 * 1000
   const via = c.channel ? VIA[c.channel] ?? c.channel : ''
   switch (c.state) {
     case 'not_contacted':
-      return { text: `Not contacted yet · came in ${ago}`, tone: late ? 'bad' : 'action' }
+      return { text: `Not contacted yet · came in ${at}`, tone: late ? 'bad' : 'action' }
     case 'waiting_you':
-      return { text: `They replied on ${via} ${ago} · waiting for you`, tone: late ? 'bad' : 'action' }
+      return { text: `They wrote on ${via} ${at} · your move`, tone: late ? 'bad' : 'action' }
     case 'no_reply':
-      return { text: `${c.by === 'bot' ? 'Bot' : 'You'} messaged on ${via} ${ago} · no reply yet`, tone: 'wait' }
+      return { text: `${c.by === 'bot' ? 'Bot' : 'You'} messaged on ${via} ${at} · no reply yet, their move`, tone: 'wait' }
     case 'no_answer':
-      return { text: `Called ${ago} · no answer`, tone: 'wait' }
+      return { text: `Called ${at} · no answer`, tone: 'wait' }
     case 'not_delivered':
-      return { text: `${via || 'WhatsApp'} did not reach them ${ago}${c.error ? ` (${c.error.split(':')[0]})` : ''} · call instead`, tone: 'bad' }
+      return { text: `${via || 'WhatsApp'} did not reach them ${at}${c.error ? ` (${c.error.split(':')[0]})` : ''} · call instead`, tone: 'bad' }
     case 'in_touch':
-      return { text: c.channel === 'call' ? `Spoke on the phone ${ago}` : `In touch on ${via} · last word ${c.by === 'bot' ? 'from the bot' : 'from you'} ${ago}`, tone: 'ok' }
+      return { text: c.channel === 'call' ? `Spoke on the phone ${at}` : `In touch on ${via} · last word from ${c.by === 'bot' ? 'the bot' : 'you'} ${at} · their move`, tone: 'ok' }
     default:
       return { text: 'Contacted', tone: 'ok' }
   }
+}
+
+/**
+ * What the buyer themselves last did, with its India clock time (owner, 2026-12-19: "Last seen ... show correct time, and may be
+ * active"): "Active now · on Alapshree Kothrud", or "Buyer last active 7:42 PM yesterday · on Elitas Kothrud". With `both`
+ * (the lead page) the other of their last message and their last visit follows: "· wrote on WhatsApp 7:28 PM yesterday".
+ * WhatsApp gives businesses no "last seen", so this is only what Avasetu saw. null when we never saw them write or read.
+ */
+export function buyerLine(b: BuyerSeen | null | undefined, now: Date = new Date(), both = false): { text: string; live: boolean } | null {
+  if (!b || (!b.wrote_at && !b.viewed_at)) return null
+  const on = b.page ? ` · on ${b.page}` : ' · on the site'
+  const via = b.wrote_on ? VIA[b.wrote_on] ?? b.wrote_on : ''
+  const wrote = b.wrote_at ? `wrote${via ? ` on ${via}` : ''} ${clockTime(b.wrote_at, now)}` : ''
+  const visit = b.viewed_at ? `visited the site ${clockTime(b.viewed_at, now)}` : ''
+  if (b.active_now) return { text: `Active now${on}${both && wrote ? ` · ${wrote}` : ''}`, live: true }
+  const viewedLast = !!b.viewed_at && (!b.wrote_at || utcMs(b.viewed_at) >= utcMs(b.wrote_at))
+  const first = viewedLast ? `Buyer last active ${clockTime(b.viewed_at, now)}${on}` : `Buyer last active ${clockTime(b.wrote_at, now)} · wrote${via ? ` on ${via}` : ''}`
+  const other = viewedLast ? wrote : visit
+  return { text: both && other ? `${first} · ${other}` : first, live: false }
 }
 
 /** Someone on our side has to act: nobody reached them, their message waits, or our WhatsApp did not reach them (18 Dec 2026). */
