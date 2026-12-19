@@ -39,7 +39,9 @@ from PIL import Image
 
 from app.core.areas import AREAS, BY_KEY
 
-from . import hot, pages, webfacts, websearch
+from app.modules.photoquality import checks as picture_checks
+
+from . import config, hot, pages, webfacts, websearch
 from .text import home_sizes, readable_alt
 
 log = logging.getLogger(__name__)
@@ -306,6 +308,19 @@ def flat(im: Image.Image) -> bool:
     return sum(n for _, n in counts.most_common(2)) / 4096 >= FLAT_SHARE
 
 
+def drawn_plan(body: bytes) -> bool:
+    """The picture is a floor plan by what it shows (white paper, thin walls, no colour), whatever its file name says. Off with
+    PLAN_DETECT=off. Suyog Sweet Home's two 3D plans had hashed file names and were saved as photos."""
+    if not config.load().plan_detect:
+        return False
+    try:
+        with Image.open(io.BytesIO(body)) as im:
+            im.load()
+            return picture_checks.plan_like(im)
+    except Exception:
+        return False
+
+
 def picture(body: bytes, kind: str) -> Optional[tuple]:
     """(RGB image at most KEEP_SIDE, hash) when it is big enough and of a picture's shape, else None."""
     try:
@@ -500,6 +515,10 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
                 continue
             tried += 1
             body = await fetch(c["url"])
+            if body and kind == "photo" and drawn_plan(body):   # named like a photo (a hashed file name), drawn like a floor plan
+                kind, room = "plan", plans
+                if len(plans) >= MAX_PLANS:
+                    continue
             got = picture(body, kind) if body else None
             if got is None:
                 continue

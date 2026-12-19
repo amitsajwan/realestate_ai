@@ -23,3 +23,10 @@ def test_the_daily_budget_and_gap_have_defaults_and_can_be_set(monkeypatch):
 def test_a_bad_number_falls_back_to_the_default(monkeypatch):
     monkeypatch.setenv("MAHARERA_READS_PER_DAY", "lots")
     assert config.load().reads_per_day == 100
+
+
+def test_plan_detection_is_on_unless_turned_off(monkeypatch):
+    monkeypatch.delenv("PLAN_DETECT", raising=False)
+    assert config.load().plan_detect is True
+    monkeypatch.setenv("PLAN_DETECT", "off")
+    assert config.load().plan_detect is False

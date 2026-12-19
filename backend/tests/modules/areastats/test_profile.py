@@ -319,3 +319,44 @@ def test_a_home_societys_amenities_from_a_property_site_are_not_shown_on_offices
     assert not profile.contradicts(line, homes)
     assert not profile.contradicts(line, offices, official=True)    # the builder's own word stands
     assert not profile.contradicts("Food court and business lounge", offices)
+
+
+def _drawn_plan() -> bytes:
+    """Rooms as thin dark walls on white, as a builder's floor plan arrives."""
+    from PIL import ImageDraw
+    im = Image.new("RGB", (900, 700), "white")
+    d = ImageDraw.Draw(im)
+    for box in [(40, 40, 440, 330), (440, 40, 860, 330), (40, 330, 300, 660), (300, 330, 860, 660), (150, 100, 300, 200)]:
+        d.rectangle(box, outline=(20, 20, 20), width=3)
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=92)
+    return out.getvalue()
+
+
+async def test_a_floor_plan_with_a_hashed_file_name_goes_to_the_plans_not_the_photos(tmp_path):
+    """Suyog Sweet Home's two plans were saved as photos: their file names said nothing."""
+    base = "https://www.suyog.example/sweet-home"
+    files = {f"{base}/a8f3c20d91.jpg": _drawn_plan(), f"{base}/tower.jpg": _jpeg("tower", (1600, 900))}
+    raw = "<h1>Suyog Sweet Home</h1><p>MahaRERA PR1260002502999</p>" + "".join(f'<img src="{u}" alt="">' for u in files)
+
+    async def fetch(url):
+        return files.get(url)
+
+    photos, plans, _ = await profile.pictures([{"url": base, "official": True, "site": "suyog.example"}], {base: raw},
+                                              "Suyog Sweet Home", "PR1260002502999", fetch, tmp_path / "project_media")
+    assert [p["image_url"].rsplit("/", 1)[-1] for p in plans] == ["a8f3c20d91.jpg"]
+    assert [p["image_url"].rsplit("/", 1)[-1] for p in photos] == ["tower.jpg"]
+
+
+async def test_plan_detection_can_be_turned_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAN_DETECT", "off")
+    base = "https://www.suyog.example/sweet-home"
+    files = {f"{base}/a8f3c20d91.jpg": _drawn_plan()}
+
+    async def fetch(url):
+        return files.get(url)
+
+    photos, plans, _ = await profile.pictures([{"url": base, "official": True, "site": "suyog.example"}],
+                                              {base: f'<h1>Suyog Sweet Home</h1><p>MahaRERA PR1260002502999</p><img src="{base}/a8f3c20d91.jpg" alt="">'}, "Suyog Sweet Home",
+                                              "PR1260002502999", fetch, tmp_path / "project_media")
+    assert not plans and not photos       # the old reading: named like a photo, drawn flat, so no photo at all
