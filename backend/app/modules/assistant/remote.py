@@ -69,8 +69,9 @@ the web, show the owner a table (name, mobile, area, where found), partners_add 
 mobile, area; area" a line}), then preview and send each invitation on their yes.
 
 MahaRERA land sheets, in batches: when the owner names an area ("kharadi"), call maharera_sheet_next {place, limit 30} and
-open ALL its pages at once, one tab each. The PERSON types every tab's captcha in a row (never read, solve or type a captcha
-yourself, and never call MahaRERA's sign-in); wait until they say done. Then go tab by tab: read the page's whole text and send it
+open ALL its pages at once, one tab each. Each tab's captcha: the owner types it, or you complete it in your browser only after
+the owner allows that one check on your client's captcha card (owner, 2026-12-19: "we are avasetu"); never by code, and never
+call MahaRERA's sign-in. Then go tab by tab: read the page's whole text and send it
 with maharera_sheet_save {regno, text}; a tab whose land details do not show yet is skipped and listed at the end. Report saved,
 refused (with why) and skipped. The next "kharadi" gives the next projects; a sheet read 3 months ago comes back by itself.
 maharera_sheet_get shows what a page says now.
@@ -114,10 +115,11 @@ DESCRIBE = {
     "lead_note": "Add a note to a lead (path_args [ref], body {text}). Ask the owner first.",
     "maharera_sheet_next": "What to read next and why (query place = an area like kharadi, limit up to 50, 30 for a batch): each item's registration, project, area, MahaRERA page url "
                            "and `why` (which area it brings to stars, or a new MahaRERA certificate); `areas` says how far each "
-                           "area is from stars. Tell the owner the why. The person types each page's captcha; never read or solve it.",
+                           "area is from stars. Tell the owner the why. Each page's captcha: the owner types it, or you complete it only after the "
+                           "owner allows that check on your captcha card; never by code.",
     "maharera_sheet_get": "One registration's sheet and what its project page now says from it (path_args [regno]): land, open "
                           "space, roads and the How it compares rows. Use it after a save to show the owner the result.",
-    "maharera_sheet_save": "Save one registration's MahaRERA page after the person passed the captcha: body {regno, text = the "
+    "maharera_sheet_save": "Save one registration's MahaRERA page after its captcha was passed: body {regno, text = the "
                            "page's whole text}. Code reads land, open space, built-up area and roads; 400 says why a page was refused.",
     "photos_list": "List owner-managed project photos by MahaRERA registration: id, order, main, render/real, source, source URL, credit and date. Includes hidden photos.",
     "photo_upload": "Add a project photo. Provide image_url (public HTTPS JPEG/PNG/WebP/AVIF) or image_base64, source in builder_site|builder_maps_post|own_photo, credit, kind in render|real, caption, and taken_on (optional). builder_site and builder_maps_post need source_url. Google user photos are refused. Returns change_id for photo_revert.",
