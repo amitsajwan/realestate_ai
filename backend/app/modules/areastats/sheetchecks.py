@@ -1,4 +1,4 @@
-"""What a MahaRERA page's own words say about whether its land figures can be compared (docs/plan/sheet-and-page-fixes-2026-12-16.md, 1.1).
+"""What a MahaRERA page's own words say about whether its land figures can be compared (docs/plan/maharera-photo-upkeep-2026-12-19.md, 1.1).
 
 Plain functions over a parsed sheet: no database, no clock. `landsheet.parse` reads the figures by their labels; these checks decide,
 from what it read, whether a figure is safe to set beside another project's. A check never changes a figure it doubts: it adds a

@@ -159,7 +159,16 @@ server and never call MahaRERA's sign-in (section 6 stands). What is code now:
   after 3 refusals in a row for a person to look at. It fills itself when the desk asks for today's list; no background loop.
   Routes beside the sheet routes in `seo/router.py` (owner only): `GET /insights/maharera-reads/today`, `POST .../claim`,
   `.../skip`, `.../release`; the existing sheet save now records its result on the list.
+- **What a re-read found different** (`areastats/sheetchanges.py`, collection `maharera_sheet_changes`): homes, towers, land, layout,
+  open space and built-up area, saved only when a figure read both times moved; a move over 5% of a figure, or any change in homes,
+  is `big`. Owner route `GET /insights/maharera-changes` (`big_only=true`). Turning a big change into a tracker or story draft is
+  not wired: a person makes it from the list (rule 6).
+- **Health:** a "MahaRERA desk" row (`admin/health.desk_row`, read from `reads.summary`): warns when nothing was read for 3 days while
+  the list waits, or when over a fifth of the last 3 days' pages were refused; not an alarm (it is a person's work).
+- **Floor plans by what they show** (`photoquality/checks.plan_like`, used by `profile.pictures`; `PLAN_DETECT=off` to stop): a
+  picture the file name calls a photo that is white paper with long straight walls and no colour goes to the plans. Tested on
+  drawn pictures only, not on Suyog's real plans: look at the first project round's plans before trusting it.
 - **Not built yet:** the Studio desk screen, the browser extension (needs a scoped device key, not Studio's cookie), looking up a page
-  address for registrations that have none (Alapshree Kothrud), the change log for re-reads (1.6) and the health row (1.7).
+  address for registrations that have none (Alapshree Kothrud), the location finder, and the nightly photo audit with its list.
 - **Rollback:** `MAHARERA_DESK=off` stops the list filling; sheets already saved stay. The re-parse is undone by running the older
   parser again over the same kept text.

@@ -165,3 +165,16 @@ def test_today_counts_the_days_work(monkeypatch):
     assert (out["budget"], out["saved"], out["refused"], out["skipped"], out["waiting"]) == (4, 1, 1, 1, 1)
     assert [i["regno"] for i in out["items"]] == [regno(1), regno(2), regno(3), regno(4)]
     assert out["open_gap_s"] == 20
+
+
+def test_the_summary_counts_the_last_three_days(monkeypatch):
+    db = desk(8, per_day=5, monkeypatch=monkeypatch)
+    run(reads.fill(db, NOW))
+    run(reads.save_through(db, regno(1), page(1), "amit", NOW))
+    run(reads.save_through(db, regno(2), page(2), "amit", NOW))
+    with pytest.raises(landsheet.SheetError):
+        run(reads.save_through(db, regno(3), "no page", "amit", NOW))
+    s = run(reads.summary(db, NOW + timedelta(days=1)))
+    assert (s["saved_today"], s["saved_3d"], s["refused_3d"], s["waiting"]) == (0, 2, 1, 2)
+    assert s["on"] and s["budget"] == 5 and s["oldest_waiting_days"] == 1
+    assert run(reads.summary(db, NOW + timedelta(days=5)))["saved_3d"] == 0

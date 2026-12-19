@@ -1,4 +1,4 @@
-"""The MahaRERA reading desk's daily list (docs/plan/sheet-and-page-fixes-2026-12-16.md, 1.3).
+"""The MahaRERA reading desk's daily list (docs/plan/maharera-photo-upkeep-2026-12-19.md, 1.3).
 
 A person passes each MahaRERA captcha in their own browser; everything else is here: which registrations to read today and why, who
 has taken which, what came of each, and when to stop asking about one. `landsheet.worklist` still decides what is worth reading;
@@ -129,3 +129,27 @@ async def today(db, now: datetime) -> dict:
             "skipped": count.get("skipped", 0), "stopped": count.get("stopped", 0),
             "items": [{"regno": d["_id"], **{k: d.get(k) for k in ("why", "project", "place", "url", "result", "reason", "tries",
                                                                   "claimed_by", "day")}} for d in items]}
+
+
+async def summary(db, now: datetime) -> dict:
+    """The numbers Studio's Health row reads: the day's progress, the last 3 days' saves and refusals (by the time each registration
+    was last settled), what waits and for how long, and what is stopped."""
+    cfg = config.load()
+    col = db.get_collection(COLLECTION)
+    since = now - timedelta(days=3)
+    docs = [d async for d in col.find({})]
+
+    def settled_since(d: dict, moment: datetime) -> bool:
+        at = d.get("done_at")
+        if not isinstance(at, datetime):
+            return False
+        return (at if at.tzinfo else at.replace(tzinfo=now.tzinfo)) >= moment
+
+    waiting = [d for d in docs if d.get("result") is None]
+    days = sorted(d["day"] for d in waiting if d.get("day"))
+    oldest = (now.date() - datetime.fromisoformat(days[0]).date()).days if days else 0
+    return {"on": cfg.desk, "budget": cfg.reads_per_day, "waiting": len(waiting), "oldest_waiting_days": oldest,
+            "stopped": sum(1 for d in docs if d.get("result") == "stopped"),
+            "saved_today": sum(1 for d in docs if d.get("result") == "saved" and settled_since(d, now.replace(hour=0, minute=0, second=0, microsecond=0))),
+            "saved_3d": sum(1 for d in docs if d.get("result") == "saved" and settled_since(d, since)),
+            "refused_3d": sum(1 for d in docs if d.get("result") in ("refused", "stopped") and settled_since(d, since))}

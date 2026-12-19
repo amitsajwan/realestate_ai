@@ -23,7 +23,7 @@ from app.core import definitions
 from app.modules.newsroom import register
 from app.modules.newsroom.store import Store
 
-from . import landview, sheetchecks
+from . import landview, sheetchanges, sheetchecks
 from .enrich import AI_FROM
 from .landview import SHEETS, SQFT_PER_SQM, SQM_PER_ACRE, figures  # noqa: F401  (moved to landview; kept here for callers)
 from .pages import area_of, project_page as page_view
@@ -32,6 +32,7 @@ from .service import _day
 log = logging.getLogger(__name__)
 
 PROJECTS = "projects"
+CHANGES = "maharera_sheet_changes"   # what a re-read found different (sheetchanges); only this module writes it
 TOP = 300                    # the registrations we sell most: the worklist's size (owner, 2026-12-16)
 HOMES_TOLERANCE = 0.10       # the page's homes may differ this much from the register's count before we doubt the page
 MIN_ROAD_M, MAX_ROAD_M = 3.0, 100.0
@@ -218,6 +219,10 @@ async def save(db, regno: str, text: str, by: str, now: datetime) -> dict:
              "first_captured_at": (old or {}).get("first_captured_at") or now,
              "certificate_at": doc.get("maharera_certificate_at")}
     await db.get_collection(SHEETS).replace_one({"_id": regno}, sheet, upsert=True)
+    changes = sheetchanges.diff(old, sheet)
+    if changes:   # a re-read that found something new: kept for the owner's list (a first reading is not a change)
+        await db.get_collection(CHANGES).insert_one({"regno": regno, "at": now, "by": by, "changes": changes,
+                                                     "big": any(c["big"] for c in changes), "say": [sheetchanges.say(c) for c in changes]})
     if fields.get("village"):
         await Store(db).set_project(regno, village=fields["village"])
     if landview.shown(old) != landview.shown(sheet):

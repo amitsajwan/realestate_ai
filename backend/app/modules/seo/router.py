@@ -336,6 +336,16 @@ async def maharera_reads_release(body: SkipIn, user: User = Depends(owner_only),
     return {"released": True}
 
 
+@owner_router.get("/insights/maharera-changes")
+async def maharera_changes(limit: int = 50, big_only: bool = False, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+    """What re-reads of MahaRERA pages found different, newest first (more homes filed, land or open space moved); `big_only` keeps
+    the ones a tracker or story may be made from, by a person."""
+    flt = {"big": True} if big_only else {}
+    rows = [d async for d in db.get_collection(landsheet.CHANGES).find(flt, {"_id": 0})]
+    rows.sort(key=lambda d: str(d.get("at")), reverse=True)
+    return {"changes": rows[:max(1, min(limit, 200))]}
+
+
 @owner_router.get("/insights/maharera-sheets/{regno}")
 async def maharera_sheet_get(regno: str, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
     """One registration's sheet and what its page says from it (land, roads, how it compares)."""

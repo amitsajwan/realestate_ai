@@ -1,4 +1,4 @@
-"""Settings for the MahaRERA reading desk and the picture reader (docs/plan/sheet-and-page-fixes-2026-12-16.md), read from the environment
+"""Settings for the MahaRERA reading desk and the picture reader (docs/plan/maharera-photo-upkeep-2026-12-19.md), read from the environment
 in one place per rule 5 of CLAUDE.md. The desk is off until MAHARERA_DESK=on: it only fills a daily list of registrations for a person
 to read. PLAN_DETECT is on unless PLAN_DETECT=off: the builder-site reader then tells floor plans by what they show, not only by name."""
 import os

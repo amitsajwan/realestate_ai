@@ -1,4 +1,4 @@
-"""What is wrong with a project picture, judged without a model (docs/plan/sheet-and-page-fixes-2026-12-16.md, 2.1 and 2.2).
+"""What is wrong with a project picture, judged without a model (docs/plan/maharera-photo-upkeep-2026-12-19.md, 2.1 and 2.2).
 
 Pure functions over one picture or one alt text: no database, no network, no clock. Each says what it saw and never changes the
 picture; the caller decides whether that means a floor plan, a note for a person or nothing. They are cheap enough to run on every

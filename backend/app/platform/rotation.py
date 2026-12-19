@@ -1,4 +1,4 @@
-"""Which items of a long list to look at next, when each one is looked at again only after months (docs/plan/sheet-and-page-fixes-2026-12-16.md).
+"""Which items of a long list to look at next, when each one is looked at again only after months (docs/plan/maharera-photo-upkeep-2026-12-19.md).
 
 MahaRERA sheets, project photos and builder domains all work the same way: an item is checked, left alone for a long time, and comes
 back early only when it changed. `pick_due` takes the items that are due and returns the `budget` highest-scored ones, so a night's

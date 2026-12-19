@@ -172,3 +172,17 @@ async def test_the_morning_report_leads_with_the_leads_summary():
     db, told = FakeDb(), Told()
     await watch.watch_once(db, MORNING, [FINE], told, brief="Yesterday: 2 new leads (1 hot).")
     assert told.said == [("system_daily", "Yesterday: 2 new leads (1 hot). Health: All 1 checks fine. Google search (Serper): 2499 searches left")]
+
+
+def test_the_maharera_desk_row_says_when_nobody_reads_and_when_pages_are_refused():
+    base = {"on": True, "budget": 100, "waiting": 40, "oldest_waiting_days": 0, "stopped": 0, "saved_today": 30, "saved_3d": 60,
+            "refused_3d": 4}
+    assert health.desk_row({**base, "on": False}) is None and health.desk_row(None) is None
+    assert health.desk_row(base)["status"] == "ok"
+    quiet = health.desk_row({**base, "saved_today": 0, "saved_3d": 0, "refused_3d": 0, "oldest_waiting_days": 3})
+    assert quiet["status"] == "warn" and "Nothing read" in quiet["text"]
+    assert health.desk_row({**base, "saved_3d": 0, "refused_3d": 0, "oldest_waiting_days": 1})["status"] == "ok"   # a new list is not quiet yet
+    refused = health.desk_row({**base, "saved_3d": 20, "refused_3d": 10})
+    assert refused["status"] == "warn" and "10 of 30" in refused["text"]
+    assert health.desk_row({**base, "saved_3d": 1, "refused_3d": 3})["status"] == "ok"                              # too few to judge
+    assert "2 stopped" in health.desk_row({**base, "stopped": 2})["text"]

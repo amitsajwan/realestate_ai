@@ -264,6 +264,28 @@ def reading_row(on: bool, r: Optional[Dict]) -> Optional[Dict]:
     return _row("reading", label, OK, f"{reads} read in 24 hours{tail}")
 
 
+DESK_QUIET_DAYS = 3                   # waiting this long with nothing read: nobody is at the desk
+DESK_REFUSED_WARN, DESK_REFUSED_MIN = 0.20, 5   # refusals past a fifth of the last 3 days' pages, once there are 5 to judge by
+
+
+def desk_row(d: Optional[Dict]) -> Optional[Dict]:
+    """The MahaRERA reading desk (areastats.reads): a person types each captcha, so the row says when nobody has, and when too many
+    pages are refused (the wrong page open, or the land section not loaded). None with the desk off."""
+    if not d or not d.get("on"):
+        return None
+    label, fix = "MahaRERA desk", "Open Studio's MahaRERA desk and read the day's list; a refusal's reason is on its row"
+    done = d.get("saved_3d", 0) + d.get("refused_3d", 0)
+    tail = f"{d.get('saved_today', 0)} read today of {d.get('budget', 0)}; {d.get('waiting', 0)} waiting"
+    if d.get("stopped"):
+        tail += f"; {d['stopped']} stopped after repeated refusals"
+    if d.get("saved_3d", 0) == 0 and d.get("oldest_waiting_days", 0) >= DESK_QUIET_DAYS:
+        return _row("maharera_desk", label, WARN, f"Nothing read for {DESK_QUIET_DAYS} days while the list waits ({tail})", fix)
+    if done >= DESK_REFUSED_MIN and d.get("refused_3d", 0) / done > DESK_REFUSED_WARN:
+        return _row("maharera_desk", label, WARN,
+                    f"{d['refused_3d']} of {done} pages refused in 3 days: the wrong page, or the land section had not loaded ({tail})", fix)
+    return _row("maharera_desk", label, OK, tail)
+
+
 SEARCH_LOW = 500                      # searches left: about a batch of 150 projects
 
 

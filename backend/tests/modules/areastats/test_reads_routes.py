@@ -63,3 +63,13 @@ def test_a_tab_that_did_not_load_can_be_skipped(monkeypatch):
     out = client.post("/insights-test/insights/maharera-reads/skip", json={"regno": REGNO, "reason": "land did not load"})
     assert out.json() == {"skipped": True}
     assert client.get("/insights-test/insights/maharera-reads/today").json()["skipped"] == 1
+
+
+def test_the_owner_can_list_what_re_reads_found_different(monkeypatch):
+    client, db = make(monkeypatch)
+    for regno, big, day in (("A", True, 1), ("B", False, 2)):
+        asyncio.run(db.get_collection("maharera_sheet_changes").insert_one(
+            {"regno": regno, "at": f"2026-12-0{day}", "big": big, "say": ["homes: 100 to 120"], "changes": []}))
+    everything = client.get("/insights-test/insights/maharera-changes").json()["changes"]
+    assert [c["regno"] for c in everything] == ["B", "A"]
+    assert [c["regno"] for c in client.get("/insights-test/insights/maharera-changes?big_only=true").json()["changes"]] == ["A"]

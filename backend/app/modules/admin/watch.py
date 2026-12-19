@@ -25,6 +25,7 @@ import httpx
 from app.core import brand, pune_infra
 from app.core.database import get_database
 from app.modules.areastats import owner as areastats_owner
+from app.modules.areastats import reads as sheet_reads
 from app.modules.areastats.enrich import load as enrich_cfg
 from app.modules.engage.config import load as engage_cfg
 from app.modules.inbox import clockloop, desk as lead_desk
@@ -86,6 +87,10 @@ async def lead_rows(db, now: datetime) -> List[dict]:
         rows += [wa_health.funds_row(st), wa_health.delivery_row(st, await login_code_failures(db, utc - timedelta(hours=24)))]
     except Exception:
         log.exception("health: WhatsApp rows not read")
+    try:
+        rows.append(health.desk_row(await sheet_reads.summary(db, now)))
+    except Exception:
+        log.exception("health: MahaRERA desk row not read")
     for name, fn in (("impressions", _impressions_row), ("robots", _robots_row), ("memory", _memory_row)):
         try:
             rows.append(await fn(db, now))
