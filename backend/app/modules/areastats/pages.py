@@ -1018,11 +1018,15 @@ def area_compare(doc: dict, others: List[dict], place: Optional[str], today: Opt
         total, b = home_count(d), booked_homes(d)
         return 100 * b / total if total and b is not None and b <= total else None
 
+    def few(d: dict) -> bool:
+        # one sale in a handful of homes is a big share and says nothing about demand (definitions.COMPARE_MIN_HOMES)
+        return home_count(d) < definitions.COMPARE_MIN_HOMES
+
     booked_part = None
     mine, reg = pct(doc), _day(doc.get("registered_on"))
-    if mine is not None and reg:
+    if mine is not None and reg and not few(doc):
         r = date.fromisoformat(reg)
-        near = [p for d in building if (p := pct(d)) is not None and _day(d.get("registered_on"))
+        near = [p for d in building if not few(d) and (p := pct(d)) is not None and _day(d.get("registered_on"))
                 and abs((date.fromisoformat(_day(d.get("registered_on"))) - r).days) <= COMPARE_AGE_DAYS]
         if len(near) >= COMPARE_MIN:
             booked_part = {"pct": round(mine), "area_pct": round(median(near)), "projects": len(near)}
@@ -1692,8 +1696,11 @@ def project_measures(d: dict, docs: List[dict], ix: Optional["LoadIndex"], sheet
         space = (land["open_space_per_home_sqm"], None if land["open_space_per_home_sqm"] is not None else "no_figure")
         room = (land["homes_per_acre"], None if land["homes_per_acre"] is not None else "no_figure")
     p = pace(regs, today)
+    # a project of few homes says its count and is not ranked: one sale in 3 homes is no pace (definitions.COMPARE_MIN_HOMES)
+    selling = ((None, "few_homes") if p["of"] < definitions.COMPARE_MIN_HOMES else (round(100 * p["per_year"]), None)) if p \
+        else (None, "no_figure")
     return {"open_space": space, "room": room, "date_kept": date_kept(regs, today),
-            "selling_pace": (round(100 * p["per_year"]), None) if p else (None, "no_figure"), "pace": p,
+            "selling_pace": selling, "pace": p,
             "land": land if landview.whole(land) else None, "builder": builder_key(d), "cluster": d.get("cluster_id")}
 
 
@@ -1775,7 +1782,8 @@ def compare_stars(doc: dict, scope: Optional[dict], docs: List[dict], ix: Option
     p = mine["pace"] or {}
     rows.append(stars.row("selling_pace", v, values("selling_pace", others),
                           f"{v}% of its homes booked a year ({p.get('booked')} of {p.get('of')} so far)" if v is not None else None,
-                          why, f"The middle {place} project: {round(med)}% a year" if med is not None else None))
+                          why, f"The middle {place} project: {round(med)}% a year" if med is not None else None,
+                          figure_text=f"{p.get('booked')} of {p.get('of')} homes booked so far" if why == "few_homes" else None))
     key = mine["builder"]
     rec = builder_kept(key, docs, ix) if key else {}
     v = _kept_share(rec) if key else None

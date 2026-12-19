@@ -33,6 +33,8 @@ export const PRICE_BASIS_NOTE = 'Prices are all inclusive: GST, stamp duty and r
 export const COMPARE_MIN = 8
 /** selling pace counts a project at least this many months old */
 export const PACE_MIN_MONTHS = 6
+/** homes (the whole project's) before its share booked and selling pace are set beside other projects; fewer says the count alone */
+export const COMPARE_MIN_HOMES = 20
 
 // --- MahaRERA records shown
 /** show MahaRERA's public complaint counts; names and complaint text are never read or shown */

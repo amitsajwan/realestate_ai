@@ -38,6 +38,9 @@ PRICE_BASIS_NOTE = ("Prices are all inclusive: GST, stamp duty and registration 
 COMPARE_MIN = 8            # other projects in the area with a figure before a project is set beside them: with 5 the middle swung
                            # with one project (Upper Kharadi has few); fewer gives the figure alone, never 0 stars
 PACE_MIN_MONTHS = 6        # selling pace counts a project at least this old: a launch's first weeks would read as a race
+COMPARE_MIN_HOMES = 20     # homes (the whole project's) before its share booked and selling pace are set beside other projects: with
+                           # 3 homes one sale read as 33% booked and "faster than 170 of 201 Kothrud projects" (Alapshree, 2026-12-19),
+                           # so a smaller project says its count alone and is left out of the others' comparisons too
 
 # --- MahaRERA records shown --------------------------------------------------------------------------------------------------
 

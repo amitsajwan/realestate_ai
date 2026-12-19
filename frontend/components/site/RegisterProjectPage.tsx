@@ -654,7 +654,10 @@ function Checks({ p, offer }: { p: RegisterProject; offer: Offer | null }) {
     const fromRera = key === 'maharera_general' || key === 'buildings'
     // the date only: the check's own note ("regno matches", "within 15 km of the pincode") is our working, the same words on
     // every page, and told a buyer nothing (own-text measure 2026-11-19)
-    if (!c) rows.push({ label, kind: 'unchecked', note: 'Still checking' })
+    // dates and bookings the page already shows from MahaRERA's record, before our own check reached the page: said as MahaRERA's
+    // with the day we read it, not "Not checked yet" beside the dates it states (Alapshree, 2026-12-19)
+    if (!c && key === 'maharera_general' && p.details_read_at) rows.push({ label, kind: 'rera', note: `MahaRERA record, read ${longDay(p.details_read_at)}` })
+    else if (!c) rows.push({ label, kind: 'unchecked', note: 'Still checking' })
     else rows.push({ label, kind: c.ok ? (fromRera ? 'rera' : 'checked') : 'unchecked',
       note: c.ok ? (c.at ? `Checked ${longDay(c.at)}` : 'Checked') : 'Still checking' })
   }
@@ -1286,7 +1289,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
   // the FAQ's nearest school is the board school the schools table on the page lists first, so the two never disagree
-  const boardSchool = around?.project?.blocks.schools?.schools?.[0]
+  // only when measured from the project's own pin: from the place's centre it is the school nearest the middle of the area, not
+  // the project (Alapshree's "0.8 km from the map position" was from Kothrud's centre, 2026-12-19)
+  const boardSchool = around?.project?.pinned ? around.project.blocks.schools?.schools?.[0] : undefined
   const faqNearby = boardSchool ? [...nearby.filter((n) => n.label !== 'School'), { label: 'School', name: boardSchool.name, km: boardSchool.km }] : nearby
   const faq = projectFaq(p, faqNearby, !p.plotted && offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read

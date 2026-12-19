@@ -201,7 +201,7 @@ export interface CompareStar {
   better_than: number
   same_as: number
   area_median_text: string | null
-  reason: null | 'few_projects' | 'no_figure' | 'too_new' | 'not_every_registration_read' | 'builder_few_projects'
+  reason: null | 'few_projects' | 'no_figure' | 'too_new' | 'not_every_registration_read' | 'builder_few_projects' | 'few_homes'
 }
 
 export interface CompareStars {
@@ -481,6 +481,7 @@ export function starPill(r: CompareStar): string | null {
   if (r.reason === 'too_new') return 'Registered under a year ago'
   if (r.reason === 'builder_few_projects') return "Too few of the builder's projects to compare"
   if (r.reason === 'few_projects') return 'Not enough projects to compare yet'
+  if (r.reason === 'few_homes') return 'Too few homes to compare'
   return null
 }
 
@@ -692,8 +693,10 @@ export function distanceFaq(p: Pick<RegisterProject, 'commute'>, shown: string,
 /** How far a project is through the time from MahaRERA registration to its filed completion date (backend areastats/pages.stage):
  *  by dates, not a site check (MahaRERA's progress reports need its login). */
 export type Stage = 'new' | 'early' | 'mid' | 'advanced' | 'passed'
+// 'advanced' says the filed date is near, never that the building is: "Near completion" sat on Alapshree (registered Dec 2024,
+// due Mar 2027) while every listing said under construction, 2026-12-19
 export const STAGES: Stage[] = ['new', 'early', 'mid', 'advanced', 'passed']
-export const STAGE_LABEL: Record<Stage, string> = { new: 'New launch', early: 'Early stage', mid: 'Mid stage', advanced: 'Near completion',
+export const STAGE_LABEL: Record<Stage, string> = { new: 'New launch', early: 'Early stage', mid: 'Mid stage', advanced: 'Completion date near',
   passed: 'Completion date passed' }
 export const STAGE_NOTE = 'Stage by dates: how much of the time between MahaRERA registration and the completion date the builder filed has gone. '
   + 'Not a site check: MahaRERA’s construction progress reports are behind its login.'
