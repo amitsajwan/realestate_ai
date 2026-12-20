@@ -85,6 +85,16 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
       .filter(Boolean).join(' · ')
     : [o.bhk ? `${o.bhk} BHK` : null, o.property_type, o.plot_sqft ? `plot ${o.plot_sqft.toLocaleString('en-IN')} sq ft` : null,
       o.carpet_sqft ? `${o.carpet_sqft.toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ')
+  // a size priced far above the others per sq ft is most often a typo in the agent's sheet (Pristine O2 World: the 3.5 BHK at
+  // ₹2.8 Cr above the 4 BHK's ₹2.49 Cr). The price stays as the agent listed it, with a note to confirm it, never silently changed.
+  const rates = (sheet ?? []).map((h) => (h.price_inr && h.carpet_sqft ? h.price_inr / h.carpet_sqft : null))
+  const oddRate = (i: number) => {
+    const mine = rates[i]
+    const rest = rates.filter((r, j): r is number => j !== i && r != null).sort((a, b) => a - b)
+    if (mine == null || rest.length < 2) return false
+    const mid = rest.length % 2 ? rest[(rest.length - 1) / 2] : (rest[rest.length / 2 - 1] + rest[rest.length / 2]) / 2
+    return mine > 1.3 * mid
+  }
   const n = numbers || {}
   const shop = isCommercial(o.property_type)
   // an all-inclusive quote holds the taxes already: the loan, the EMI and the own cash are worked on the agreement value inside it
@@ -122,12 +132,13 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
             {/* under sm each size is one row: size, carpet and rate on the left, the price on the right (the same cells, laid out by CSS, so the page holds each price once) */}
             <tbody className="block sm:table-row-group">
               {sheet.map((h, i) => (
-                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:py-2.5">
+                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:py-2.5 max-sm:pr-11">
                   <td className="py-1.5 pr-3 font-semibold text-slate-900 max-sm:col-start-1 max-sm:row-start-1 max-sm:py-0 max-sm:pr-0">
                     {h.label}
                     <a href="#enquire" data-enquiry-note={`Please send the cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}.`}
                       aria-label={`Request a cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} square feet` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}`}
                       className="mt-0.5 block min-h-8 text-xs font-semibold text-[#0f2340] underline underline-offset-2">Request cost breakup</a>
+                    {oddRate(i) && <span className="block text-xs font-normal text-amber-800" data-testid="price-odd">Priced well above the other sizes per sq ft: ask the agent to confirm it.</span>}
                   </td>
                   <td className="py-1.5 pr-3 text-slate-800 max-sm:col-start-1 max-sm:row-start-2 max-sm:py-0 max-sm:pr-0 max-sm:text-[13px] max-sm:text-slate-600">{h.carpet_sqft ? `${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : '—'}</td>
                   <td className="py-1.5 pr-3 font-semibold text-slate-900 max-sm:col-start-2 max-sm:row-span-3 max-sm:row-start-1 max-sm:self-center max-sm:py-0 max-sm:pr-0 max-sm:text-right max-sm:text-lg">{h.price_inr ? formatPrice(h.price_inr) : '—'}</td>
@@ -327,7 +338,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         <figure className="order-0 relative m-0 aspect-[39/20] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photo.small_url || photo.url} srcSet={photo.small_url ? `${photo.small_url} 640w, ${photo.url} 1600w` : undefined}
-            sizes="(min-width: 1024px) 40vw, 100vw" alt={photo.alt || shown} width={photo.width ?? 1600} height={photo.height ?? 1000}
+            sizes="(max-width: 639px) 100vw, 1600px" alt={photo.alt || shown} width={photo.width ?? 1600} height={photo.height ?? 1000}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
           <figcaption className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
             {photo.credit ? `Photo: ${photo.credit}` : photo.source === 'agent' ? `From ${photo.site}'s listing` : photo.source === 'manual' ? 'Project photo' : <>The builder&apos;s picture</>}
@@ -397,7 +408,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       </div>
       <h1 className="order-1 text-3xl font-bold tracking-tight sm:text-4xl md:mt-4">{heading}{area && !shown.toLowerCase().includes(area.toLowerCase()) ? `, ${area}` : ''}</h1>
       {sizesLine && <p className="order-2 mt-2 text-base text-slate-200" data-testid="hero-sizes">{sizesLine}</p>}
-      {keyFacts && <p className="order-2 mt-2 text-base font-semibold text-amber-200 md:hidden" data-testid="hero-key-facts">{keyFacts}</p>}
+      {keyFacts && <p className="order-2 mt-2 text-base font-semibold text-amber-200" data-testid="hero-key-facts">{keyFacts}</p>}
       <div className="order-5">
       <ListThisProject regno={p.regno} />
       {legal && <p className="mt-2 text-sm text-slate-300" data-testid="legal-name">Filed on MahaRERA as {p.name}</p>}
@@ -947,19 +958,20 @@ function Videos({ videos, kept, paths, name, agent }: {
   const shown = sampleVideos(videos, kept)
   if (!shown.length) return null
   return (
-    <section aria-labelledby="videos-title" className="mt-4" data-testid="videos">
-      <h3 id="videos-title" className="text-lg font-semibold text-slate-900">{shown.length > 1 ? 'Sample flat videos' : 'Sample flat video'}</h3>
-      <ul className="mt-3 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+    <section aria-labelledby="videos-title" className="mt-4 max-sm:contents" data-testid="videos">
+      {/* on a phone the sample videos and the project video are one swipe row (the Video section's wrapper), each card a narrow player: two full-height players were two screens */}
+      <h3 id="videos-title" className="text-lg font-semibold text-slate-900 max-sm:sr-only">{shown.length > 1 ? 'Sample flat videos' : 'Sample flat video'}</h3>
+      <ul className="mt-3 grid list-none gap-4 p-0 max-sm:contents sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((v) => (
-          <li key={v.own?.url ?? v.site}>
+          <li key={v.own?.url ?? v.site} className="max-sm:w-[62%] max-sm:shrink-0 max-sm:snap-start">
             <figure className="m-0">
               {v.own ? (
                 // eslint-disable-next-line jsx-a11y/media-has-caption
                 <video controls playsInline preload="none" poster={v.own.poster ?? undefined} src={v.own.url}
-                  className="aspect-[9/16] max-h-[70vh] w-full rounded-2xl bg-black object-contain sm:aspect-video" />
+                  className="aspect-[9/16] max-h-[55vh] w-full rounded-2xl bg-black object-contain sm:aspect-video sm:max-h-[70vh]" />
               ) : (
                 // eslint-disable-next-line jsx-a11y/media-has-caption
-                <video controls playsInline preload="metadata" src={v.site + '#t=0.1'} className="aspect-[9/16] max-h-[70vh] w-full rounded-2xl bg-black object-contain sm:aspect-video" />
+                <video controls playsInline preload="metadata" src={v.site + '#t=0.1'} className="aspect-[9/16] max-h-[55vh] w-full rounded-2xl bg-black object-contain sm:aspect-video sm:max-h-[70vh]" />
               )}
               <figcaption className="mt-1 text-sm text-slate-700">{v.label || 'Video'}{agent ? <span className="text-slate-500"> · from {agent}</span> : null}
                 {v.own && paths[v.own.key] ? <> · <a href={paths[v.own.key]} className="font-semibold text-[#0f2340] underline underline-offset-2">Watch</a></> : null}
@@ -1552,10 +1564,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           {(sampleVideos(offer?.videos ?? [], offer?.agent_videos ?? []).length > 0 || (!closed && !!offer?.main_video)) && (
             <section aria-labelledby="video-title" data-testid="video-section">
               <h2 id="video-title" className={H2}>Video</h2>
+              <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:block sm:overflow-visible sm:px-0" data-testid="video-row">
               <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
                 paths={videoPaths(projectPath(p), shown, offer)} />
               {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
                 watchHref={`${projectPath(p)}/video`} sub />}
+              </div>
             </section>
           )}
           {/* the site from above after the pictures and videos: Google's sharp view, the latest reading, the Sentinel video in the

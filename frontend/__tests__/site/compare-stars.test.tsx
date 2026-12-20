@@ -141,7 +141,7 @@ describe('Land and open space', () => {
 
   it('gives the land point for Ivara in place of the model\'s density point', () => {
     expect(landPoint(P)?.text).toBe('1.9 m² (21 sq ft) of recreational open space a home and 217 homes an acre, 2,792 homes on 12.88 acres.')
-    expect(pointsOf(P).map((x) => x.label)).toEqual(['Bookings', 'Land, as filed on MahaRERA'])
+    expect(pointsOf(P).map((x) => x.label)).toEqual(['18% of homes booked', 'Land, as filed on MahaRERA'])
     page()
     const points = screen.getByTestId('project-points')
     expect(points).toHaveTextContent('Land, as filed on MahaRERA: 1.9 m² (21 sq ft)')

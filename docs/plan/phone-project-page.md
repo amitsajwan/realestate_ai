@@ -73,3 +73,21 @@ brief's "no bigger" is not met by that much; the gate's code is the only client 
 Not checked from here: the three live pages on a phone and a desktop (Pristine O2 World, Zen Elite, Goel Ganga Asmi): the
 price list on the second phone screen and the first desktop screen. Amit looks after the deploy.
 
+
+## Follow-up after the first look at the live pages (2026-12-20)
+
+Fixed in `frontend/` only (no backend change):
+
+- **Hero photo:** `sizes` is `(max-width: 639px) 100vw, 1600px`, so a desktop takes the 1,600 px copy and only a phone takes the 640 px one
+  (the old `40vw` value picked the small copy for a 1x desktop screen and stretched it).
+- **Hero line:** the price and possession line shows on every screen size, not only phones.
+- **Chat button:** the price column of the phone rows keeps a gutter on the right, so the floating chat button never covers a price.
+- **Booked count in "In short":** a stored point that says how many homes are booked is said again from `homesOf(p)` (the whole project's count,
+  rule 11), or left out when the page has no count. Pristine O2 World said 548 of 778 in the box and 1,136 of 2,072 in the tile.
+- **A price out of line:** a size priced over 1.3 times the middle per sq ft of the others carries "ask the agent to confirm it". The agent's
+  price is not changed or hidden: the 3.5 BHK at ₹2.8 Cr above the 4 BHK's ₹2.49 Cr has to be corrected in the agent's listing.
+- **Videos:** the sample videos and the project video are one swipe row of narrow players on a phone (two full-height players were two screens).
+- **From above:** the film, the story and the season lines fold behind one line ("N seasons from Sentinel-2, ..."); the picture box with its
+  year buttons and the latest reading stay open. All of it is in the HTML.
+
+Page JavaScript for `projects/[slug]` is unchanged by these: 190,653 bytes (66,055 gzipped).

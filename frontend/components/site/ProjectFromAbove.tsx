@@ -9,6 +9,7 @@ import { mapsEmbedKey, satelliteSrc } from '@/components/site/mapsEmbed'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { shortMonth, videoPace, type FromAbove } from '@/lib/site/fromAbove'
 import { projectPath } from '@/lib/site/paths'
+import Fold from '@/components/site/Fold'
 
 const SHOWN_SEASONS = 3   // the newest seasons as the current reading; the rest sit in the proof badge, still page text
 
@@ -69,6 +70,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
       </figcaption>
     </figure>
   )
+  const foldSummary = `${seasons.length} seasons from Sentinel-2, ${span}${latest ? `; latest ${latest.label.replace('-', '–')}` : ''}`
   const media = (
     <>
       {!openVideo && film}
@@ -111,13 +113,17 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
           {latestCard}
           <FromAboveViewer pairs={pairs} past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown}
             googleSrc={key ? satelliteSrc(key, view.pin.lat, view.pin.lon, 17) : null} />
-          <div className={openVideo ? 'mt-2 grid gap-x-6 lg:grid-cols-[320px_1fr] lg:items-start' : 'mt-2'}>
-            {openVideo && film}
-            <div>
-              <p className="mt-3 text-sm text-slate-700">{view.story}</p>
-              {before}
+          {/* the picture box and the latest reading stay open; the film and the season lines fold behind a one-line summary (step 3
+              follow-up of docs/plan/phone-project-page.md: this block was the page's longest), their text still in the HTML */}
+          <Fold level={3} className="mt-3" testId="from-above-fold" title="How the site changed, season by season" summary={foldSummary}>
+            <div className={openVideo ? 'grid gap-x-6 lg:grid-cols-[320px_1fr] lg:items-start' : ''}>
+              {openVideo && film}
+              <div>
+                <p className="text-sm text-slate-700">{view.story}</p>
+                {before}
+              </div>
             </div>
-          </div>
+          </Fold>
         </>
       ) : (
         <>
@@ -136,9 +142,11 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
           {esriPast ? <EsriPastPictures past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} centredOn="the project's map pin" ringM={100} />
             : <EsriWaybackOnTap lat={view.pin.lat} lon={view.pin.lon} label={shown} />}
           {latestCard}
-          {openVideo && film}
-          <p className="mt-3 text-sm text-slate-700">{view.story}</p>
-          {before}
+          <Fold level={3} className="mt-3" testId="from-above-fold" title="How the site changed, season by season" summary={foldSummary}>
+            {openVideo && film}
+            <p className="mt-3 text-sm text-slate-700">{view.story}</p>
+            {before}
+          </Fold>
         </>
       )}
       <FromAboveProof media={media} summary={

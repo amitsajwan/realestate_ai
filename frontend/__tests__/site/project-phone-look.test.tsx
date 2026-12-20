@@ -74,3 +74,54 @@ test('the photo preview is one swipe row on a phone with every photo a real imag
   expect(grid.querySelectorAll('img').length).toBeGreaterThanOrEqual(3)
   expect(container.querySelector('#project-photos')!.querySelectorAll('img').length).toBeGreaterThanOrEqual(5)
 })
+
+// ---- the owner's review of the live pages after the first push (2026-12-20) ----
+
+const WHOLE = { registrations: 4, regnos: ['A', 'B', 'C', 'D'], units_total: 2072, units_counted: 4, units_booked: 1136, booked_of: 2072, booked_counted: 4,
+  booked_dated: { on: '2026-12-11', changed: true }, completion_first: '2029-04-30', completion_last: '2031-04-30', completion_passed: false }
+
+test('"In short" says the whole project\'s booked count the tile says, not a stored part\'s', () => {
+  const p = { ...P, project: WHOLE, units_total: 778, units_booked: 548,
+    points: [{ label: 'Bookings', text: 'MahaRERA shows 548 of 778 homes booked', facts: ['booked'] },
+      { label: 'Possession', text: 'The builder has not moved the date since 2024.', facts: ['filed'] }] } as unknown as RegisterProject
+  render(<RegisterProjectPage p={p} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const box = screen.getByTestId('project-points')
+  expect(box).toHaveTextContent('1,136 of 2,072 homes booked')
+  expect(box).not.toHaveTextContent('548 of 778')
+  expect(screen.getByTestId('chip-booked')).toHaveTextContent('1,136 of 2,072')
+})
+
+test('a size priced far above the others per sq ft carries a note to confirm it, and the price stays', () => {
+  const homes = [{ bhk: 2, label: '2 BHK', carpet_sqft: 811, price_inr: 11_300_000 }, { bhk: 3, label: '3 BHK', carpet_sqft: 1103, price_inr: 16_400_000 },
+    { bhk: 3.5, label: '3.5 BHK', carpet_sqft: 1300, price_inr: 28_000_000 }, { bhk: 4, label: '4 BHK', carpet_sqft: 1688, price_inr: 24_900_000 }]
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={{ offer: { ...OFFER, homes } } as never} />)
+  const rows = screen.getByTestId('price-sheet').querySelectorAll('tbody tr')
+  expect(rows[2]).toHaveTextContent('₹2.8 Cr')
+  expect(within(rows[2] as HTMLElement).getByTestId('price-odd')).toBeInTheDocument()
+  expect(screen.getAllByTestId('price-odd')).toHaveLength(1)
+})
+
+test('the hero photo asks for the full copy from a desktop and the small one only on a phone', () => {
+  const { container } = render(<RegisterProjectPage p={{ ...P, profile: { read_at: null, highlights: [], plans: [], photos: [pic(1)] } } as never} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const img = container.querySelector('[data-testid="hero-photo"] img')!
+  expect(img.getAttribute('srcset')).toBe('/uploads/p1-small.webp 640w, /uploads/p1.webp 1600w')
+  expect(img.getAttribute('sizes')).toBe('(max-width: 639px) 100vw, 1600px')
+})
+
+test('the price and possession line is on every screen size', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const line = screen.getByTestId('hero-key-facts')
+  expect(line).toHaveTextContent(/from ₹1\.13 Cr/)
+  expect(line).not.toHaveClass('md:hidden')
+})
+
+test('the sample videos and the project video are one swipe row on a phone, with their text in the page', () => {
+  const offer = { ...OFFER, videos: [{ url: 'https://agent.example/tour.mp4', label: 'Sample 2 BHK' }],
+    main_video: { url: '/uploads/v.mp4', poster: '/uploads/v.jpg', uploaded_at: '2026-12-01', seconds: 24, headline: 'Pristine O2 World tour' } }
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={{ offer } as never} />)
+  const row = screen.getByTestId('video-row')
+  expect(row).toHaveClass('snap-x', 'overflow-x-auto')
+  expect(within(row).getByTestId('videos')).toBeInTheDocument()
+  expect(within(row).getByTestId('project-video')).toBeInTheDocument()
+  expect(row.querySelectorAll('video')).toHaveLength(2)
+})

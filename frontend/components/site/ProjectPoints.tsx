@@ -42,7 +42,7 @@ export function shownPoints<T extends { land?: boolean }>(all: T[]): T[] {
 /** The one opening block: Avasetu's read as its lead line, then at most three points picked from the stored fact sheet, under one
  *  dated line. Both kinds of project page open with it. `booked`: the whole project's booked-count date (homesOf(p).dated, rule 11).
  *  `compareLink`: the page shows "How it compares", so the land sheet's point ends with a link to it. */
-export default function ProjectPoints({ p, updated, booked, compareLink = false }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read' | 'maharera_land'>; updated?: string | null; booked?: BookedDated | null; compareLink?: boolean }) {
+export default function ProjectPoints({ p, updated, booked, compareLink = false }: { p: Pick<RegisterProject, 'points' | 'regno' | 'details_read_at' | 'read' | 'maharera_land'> & Partial<RegisterProject>; updated?: string | null; booked?: BookedDated | null; compareLink?: boolean }) {
   // the model's points, and the land sheet's in place of any of theirs on land or open space (lib/site/register pointsOf)
   const points = shownPoints(pointsOf(p))
   if (!points.length) return null
