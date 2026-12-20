@@ -98,3 +98,10 @@ async def test_upload_hook_adds_quality(dark_upload, monkeypatch):
     assert res["quality"]["score"] < res["quality"]["enhanced_score"]
     monkeypatch.setenv("PHOTO_QUALITY", "off")
     assert await uploads._photo_quality(dark_upload) == {}
+
+
+def test_a_new_upload_gets_its_640_px_copy_for_the_enhanced_picture_too(dark_upload):
+    store.process_file(dark_upload)
+    assert media.small_path(dark_upload).is_file()
+    assert media.small_path(dark_upload.with_name("abc123-enh.jpg")).is_file()
+    assert media.small_url_of("/uploads/images/abc123.jpg", root=dark_upload.parent.parent) == "/uploads/images/abc123-small.webp"

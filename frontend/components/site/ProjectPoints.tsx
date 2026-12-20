@@ -47,28 +47,28 @@ export default function ProjectPoints({ p, updated, booked, compareLink = false 
   const points = shownPoints(pointsOf(p))
   if (!points.length) return null
   return (
-    <section className="max-w-4xl" aria-labelledby="points-title" data-testid="project-points">
-      {/* a plain heading and a dated line under it: the registration number is on the hero's badge, and a heading made of a
-          date and a number read as a template (2026-11-20) */}
-      <h2 id="points-title" className="text-lg font-semibold text-slate-900">What stands out</h2>
-      <p className="text-sm text-slate-600" data-testid="points-asof">
-        {pointsAsOf(p.details_read_at, booked)}
-      </p>
+    <section className="max-w-4xl rounded-2xl bg-[#0f2340] px-4 py-4 text-white sm:px-5" aria-labelledby="points-title" data-testid="project-points">
+      {/* the navy "In short" box of the phone page (step 3): at most three points, a sentence each with its number; the dated
+          line under it says how old the figures are */}
+      <h2 id="points-title" className="text-lg font-semibold text-amber-300">In short</h2>
       {p.read?.text && (
-        <p className="mt-2 text-lg leading-relaxed text-slate-900" data-testid="avasetu-read">
+        <p className="mt-2 text-base leading-relaxed text-white" data-testid="avasetu-read">
           <strong className="font-semibold">Avasetu&apos;s read</strong>
-          <span className="text-base font-normal text-slate-600"> (from MahaRERA data{p.read.on ? `, ${longDay(p.read.on)}` : ''})</span>: {p.read.text}
+          <span className="text-sm font-normal text-slate-300"> (from MahaRERA data{p.read.on ? `, ${longDay(p.read.on)}` : ''})</span>: {p.read.text}
         </p>
       )}
-      <ul className="mt-2 list-none space-y-2 p-0">
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 marker:text-amber-300">
         {points.map((x) => (
-          <li key={x.label} className="text-lg leading-relaxed text-slate-900">
+          <li key={x.label} className="text-[15px] leading-relaxed text-white">
             {labelRepeats(x.label, x.text) ? x.text : <><strong className="font-semibold">{x.label}:</strong> {x.text}</>}
-            {compareLink && x.land && <> <a href="#how-it-compares" className="font-semibold text-[#0f2340] underline underline-offset-2">How it compares</a></>}
+            {compareLink && x.land && <> <a href="#how-it-compares" className="font-semibold text-amber-300 underline underline-offset-2">How it compares</a></>}
           </li>
         ))}
       </ul>
-      {updated && <p className="mt-2 text-sm text-slate-600" data-testid="updated">Updated {longDay(updated)}</p>}
+      <p className="mt-3 text-xs text-slate-300" data-testid="points-asof">
+        {pointsAsOf(p.details_read_at, booked)}
+      </p>
+      {updated && <p className="mt-1 text-xs text-slate-300" data-testid="updated">Updated {longDay(updated)}</p>}
     </section>
   )
 }

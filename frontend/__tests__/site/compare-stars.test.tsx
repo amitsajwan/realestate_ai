@@ -52,11 +52,15 @@ describe('How it compares', () => {
   it('leads the MahaRERA record in place of the area comparison, and the nav links to it', () => {
     const { container } = page()
     const block = screen.getByTestId('compare-stars')
-    expect(within(block).getByRole('heading', { level: 3 })).toHaveTextContent('How it compares with other Upper Kharadi projects')
+    expect(within(block).getByRole('heading', { level: 2 })).toHaveTextContent('How it compares with other Upper Kharadi projects')
     expect(screen.queryByTestId('area-compare')).toBeNull()
     const record = screen.getByTestId('record')
-    expect(record.firstElementChild?.nextElementSibling?.firstElementChild).toBe(block)
-    expect(container.querySelector('nav[aria-label="Project sections"] a[href="#how-it-compares"]')).not.toBeNull()
+    // a fold of its own, right before the record's (step 2 of the phone page): its one-line summary shows while it is closed
+    expect(block.nextElementSibling).toBe(record)
+    expect(block.tagName).toBe('DETAILS')
+    expect(within(block).getByTestId('fold-summary')).toHaveTextContent(/\S/)
+    // the section bar is five items at most (step 3): the comparison is reached from the "In short" box and sits right before the record
+    expect(container.querySelector('nav[aria-label="Project sections"] a[href="#project-record"]')).not.toBeNull()
     expect(within(block).getByRole('link', { name: 'How we compare' }).getAttribute('href')).toBe('/about#how-we-compare')
     expect(block).toHaveTextContent('Compared on 15 Dec 2026 among Upper Kharadi projects in our MahaRERA register.')
   })
@@ -116,10 +120,11 @@ describe('How it compares', () => {
 })
 
 describe('Land and open space', () => {
-  it('sits after the record and before the cautions, with MahaRERA figures', () => {
+  it('sits inside the record, which now follows the cautions (they are never folded), with MahaRERA figures', () => {
     page({ cautions: [{ key: 'dense', text: 'Dense.', source: 'rera' }] })
     const land = screen.getByTestId('land-open-space')
-    expect(land.compareDocumentPosition(screen.getByTestId('cautions')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('cautions').compareDocumentPosition(land) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('cautions').closest('details')).toBeNull()
     expect(land).toHaveTextContent('52,104.74 m² (12.88 acres)')
     expect(land).toHaveTextContent('Part of an approved layout of 53,171 m².')
     expect(land).toHaveTextContent('10.2% of the land; 1.9 m² (21 sq ft) a home.')

@@ -1141,7 +1141,7 @@ export interface Offer {
   /** the agent who lists it: the page names them, never with their number (owner 2026-10-31: enquiries come through us) */
   agent?: { slug: string; name: string; listing_id: string } | null
   /** the listing's photos (our /uploads copies), shown before the builder's */
-  photos?: { url: string; width?: number | null; height?: number | null }[] | null
+  photos?: { url: string; small_url?: string | null; width?: number | null; height?: number | null }[] | null
   /** the agent's sample-flat videos, played from their own website (only https .mp4 on it; propertyfacts listing_videos) */
   videos?: { url: string; label: string }[] | null
   /** our own marketing video of the listing (propertyfacts mainvideo.py), kept on our server and served with byte ranges */

@@ -118,9 +118,12 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
           <h2 id="photos-title" className="text-xl font-bold">{drawn ? 'What it could look like' : 'Pictures'}</h2>
           {/* the project page's preview is one row of four on a desktop, no full-width first photo, so the prices above it and
               the sections under it stay near the top (spec Part 3, 2026-12-18); a phone keeps its large first photo */}
-          <div className={`mt-3 grid grid-cols-2 gap-2 ${photoPreview ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`} data-testid="photo-grid">
+          <div className={photoPreview
+            // a phone swipes one row (CSS scroll-snap, no slider script, every photo a real <img> in the HTML); a desktop shows four across
+            ? 'mt-3 -mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-4 sm:overflow-visible sm:px-0'
+            : 'mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3'} data-testid="photo-grid">
             {photos.slice(0, photoPreview ? 4 : undefined).map((p, i) => (
-              <div key={p.url} className={i === 0 ? (photoPreview ? 'col-span-2 aspect-[16/9] sm:col-span-1 sm:aspect-[4/3]' : 'col-span-2 aspect-[16/9] sm:col-span-3') : 'aspect-[4/3]'}>
+              <div key={p.url} className={photoPreview ? 'aspect-[4/3] w-[72%] max-w-[300px] shrink-0 snap-start sm:w-auto sm:max-w-none' : i === 0 ? 'col-span-2 aspect-[16/9] sm:col-span-3' : 'aspect-[4/3]'}>
                 <Picture pic={p} eager={i === 0} fallback={`${name} – project photo ${i + 1}`} />
               </div>
             ))}
@@ -128,7 +131,7 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
           {photoPreview && photos.length > 4 && (
             <details className="mt-3">
               <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-slate-300 px-4 font-semibold text-[#0f2340]">
-                See all {count ?? photos.length} photos
+                All {count ?? photos.length} photos
               </summary>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {photos.slice(4).map((p, i) => <div key={p.url} className="aspect-[4/3]"><Picture pic={p} fallback={`${name} – project photo ${i + 5}`} /></div>)}

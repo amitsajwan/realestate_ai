@@ -123,6 +123,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
     from app.modules.propertyfacts.daily import loop as listing_daily_loop
     from app.modules.neighbourhood.runner import loop as neighbourhood_loop
     from app.modules.areastats.sheets import loop as price_sheets_loop
+    from app.modules.projectphotos.sizes import loop as photo_sizes_loop
     table = worker.loops()
     watch = table.pop("system_watch")         # made with the worker's own intervals, so a new function each time
     assert callable(watch) and watch.__qualname__.startswith("loop_with")
@@ -139,7 +140,7 @@ def test_the_worker_runs_the_fifteen_loops_under_the_api_lease_names():
                               "press": press_loop, "area_pictures": area_pictures_loop,
                               "area_photo_scout": area_photo_scout_loop, "whatsapp_alerts": whatsapp_alerts_loop,
                               "listing_daily": listing_daily_loop, "neighbourhood": neighbourhood_loop,
-                              "price_sheets": price_sheets_loop}
+                              "price_sheets": price_sheets_loop, "photo_sizes": photo_sizes_loop}
 
 
 def test_worker_roles_partition_every_loop_once():

@@ -105,18 +105,24 @@ describe('Around <project>', () => {
   test('shows the blocks in order, says where it measures from, and links only the place pages worth indexing', () => {
     render(<AroundProject research={PROJECT} name="X Towers" placeName="Wagholi" pages={PLACE.pages} />)
     const box = screen.getByTestId('around')
+    expect(screen.queryByTestId('research-commute')).toBeNull()
+    expect(screen.queryByTestId('research-jobs')).toBeNull()
     expect(within(box).getByRole('heading', { level: 2 })).toHaveTextContent('Around X Towers')
-    const order = ['research-commute', 'research-changes', 'research-schools', 'research-rent', 'research-jobs']
+    // the road distances are in Location now (project-distances.test.tsx); "Work nearby" stays only without them (below)
+    const order = ['research-changes', 'research-schools', 'research-rent']
       .map((id) => box.innerHTML.indexOf(`data-testid="${id}"`))
     expect(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]))).toBe(true)
     expect(box.textContent).toContain("from the project's pin")
-    expect(screen.getByRole('link', { name: 'Commute from Wagholi' })).toHaveAttribute('href', '/pune/wagholi/commute')
     expect(screen.getByRole('link', { name: 'All schools in Wagholi' })).toHaveAttribute('href', '/pune/wagholi/schools')
     expect(screen.queryByRole('link', { name: 'Rent in Wagholi' })).toBeNull()   // pages.rent is false
     expect(screen.getByRole('link', { name: 'Wagholi elevated road' })).toHaveAttribute('href', '/news/track/wagholi-flyover')
-    expect(screen.getAllByRole('link', { name: 'EON IT Park' })[0]).toHaveAttribute('href', '/work-hubs/eon-it-park')
     expect(screen.getByTestId('rent-label')).toHaveTextContent('Asked rent, from 77 listings, Nov 2026')
-    expect(screen.getByTestId('commute-print')).toHaveTextContent('measured 20 Nov 2026')
+  })
+
+  test('a project with no road distances keeps its "Work nearby" list', () => {
+    render(<AroundProject research={{ ...PROJECT, blocks: { ...PROJECT.blocks, commute: undefined } }} name="X" placeName="Wagholi" />)
+    expect(screen.getByTestId('research-jobs')).toHaveTextContent('EON IT Park')
+    expect(screen.getAllByRole('link', { name: 'EON IT Park' })[0]).toHaveAttribute('href', '/work-hubs/eon-it-park')
   })
 
   test('says "from the <place> centre" without a pin', () => {

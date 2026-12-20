@@ -27,8 +27,10 @@ export function projectVideoJsonLd(video: MainVideo, shown: string, siteUrl: str
 /** Our marketing video of the listing, played from our own server (owner 2026-11-20: stored by us rather than a YouTube or
  *  Facebook embed, so Google credits this page). Nothing loads until the buyer presses play: the poster stands in.
  *  `ld`: the page is the project's own (an agent's copy of it carries no structured data). */
-export default function ProjectVideo({ video, shown, siteUrl, pageUrl, ld = true, watchHref, title, about, portrait = true }: {
+export default function ProjectVideo({ video, shown, siteUrl, pageUrl, ld = true, watchHref, title, about, portrait = true, sub = false }: {
   video: MainVideo; shown: string; siteUrl: string; pageUrl: string; ld?: boolean
+  /** shown under a "Video" heading of the page's own (the phone page's one video section): its heading is a level lower */
+  sub?: boolean
   /** the video's own page (/projects/<slug>/video), linked from the project page so Google finds it */
   watchHref?: string
   /** an agent's video (propertyfacts agentvideos.py): its own name and words, and its shape (a landscape walk-through) */
@@ -38,7 +40,8 @@ export default function ProjectVideo({ video, shown, siteUrl, pageUrl, ld = true
   return (
     <section aria-labelledby="project-video-title" className={`mt-8 ${portrait ? 'max-w-md' : 'max-w-3xl'}`} data-testid="project-video">
       {data && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(data) }} />}
-      <h2 id="project-video-title" className="text-xl font-bold text-slate-900">{title ? 'The video' : `${shown} in a short video`}</h2>
+      {sub ? <h3 id="project-video-title" className="text-lg font-semibold text-slate-900">{title ? 'The video' : `${shown} in a short video`}</h3>
+        : <h2 id="project-video-title" className="text-xl font-bold text-slate-900">{title ? 'The video' : `${shown} in a short video`}</h2>}
       <figure className="m-0 mt-3">
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
         <video controls playsInline preload="none" poster={video.poster ?? undefined} src={video.url}

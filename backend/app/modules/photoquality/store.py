@@ -16,7 +16,7 @@ from typing import Any, Dict, Optional
 
 import cv2
 
-from app.platform.media import enhanced_name, is_enhanced_name
+from app.platform.media import enhanced_name, is_enhanced_name, make_small
 
 from .analysis import analyze, load_bgr
 from .enhance import enhance
@@ -53,10 +53,12 @@ def process_file(path: Path, url_prefix: str = "/uploads/images") -> Dict[str, A
             return {}
         side = _sidecar(path)
         enh = path.with_name(enhanced_name(path.name))
+        make_small(path)   # the 640 px copy a phone is sent, for every new upload and every re-run over an old one
         if side.is_file():
             try:
                 cached = json.loads(side.read_text("utf8"))
                 if cached.get("version") == VERSION and (not cached.get("enhanced_url") or enh.is_file()):
+                    make_small(enh)
                     return {k: cached[k] for k in ("quality", "enhanced_url", "use_enhanced")}
             except (ValueError, KeyError):
                 pass
@@ -70,6 +72,8 @@ def process_file(path: Path, url_prefix: str = "/uploads/images") -> Dict[str, A
         after = analyze(out_img, original_size=(out_img.shape[1] * w // img.shape[1], out_img.shape[0] * h // img.shape[0]))
         ok = cv2.imwrite(str(enh), out_img, [cv2.IMWRITE_JPEG_QUALITY, 88])
         enhanced_url = f"{url_prefix.rstrip('/')}/{enh.name}" if ok else None
+        if ok:
+            make_small(enh)
         use = bool(ok and after["score"] - q["score"] >= IMPROVE_THRESHOLD)
         res = {"quality": public_quality(q, after), "enhanced_url": enhanced_url, "use_enhanced": use}
         try:

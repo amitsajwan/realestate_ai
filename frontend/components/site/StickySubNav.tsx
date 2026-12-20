@@ -9,14 +9,13 @@ export default function StickySubNav({ items }: { items: Item[] }) {
   const [active, setActive] = useState(items[0]?.id ?? '')
 
   useEffect(() => {
-    const targets = items.map(({ id }) => document.getElementById(id)).filter((x): x is HTMLElement => !!x)
-    if (!targets.length || typeof IntersectionObserver === 'undefined') return
+    if (typeof IntersectionObserver === 'undefined') return
+    // the topmost section in the band under the bar is the current one
     const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-      if (visible[0]) setActive(visible[0].target.id)
+      const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+      if (top) setActive(top.target.id)
     }, { rootMargin: '-20% 0px -68% 0px', threshold: 0 })
-    targets.forEach((target) => observer.observe(target))
+    items.forEach(({ id }) => { const el = document.getElementById(id); if (el) observer.observe(el) })
     return () => observer.disconnect()
   }, [items])
 

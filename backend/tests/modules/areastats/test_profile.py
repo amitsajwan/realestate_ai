@@ -76,8 +76,10 @@ async def test_the_builders_site_showing_one_render_small_and_large_saves_only_t
                                               "Godrej Ivara", "PR1260002502426", fetch, tmp_path / "project_media")
     assert [p["image_url"].rsplit("/", 1)[-1] for p in photos] == ["pool-large.jpg", "tower.jpg"]
     assert photos[0]["width"] == 1600 and not plans
+    # each kept picture sits beside its 640 px copy (a phone is sent that one); the small render that was dropped left nothing
+    kept = sorted(p["path"].rsplit("/", 1)[-1] for p in photos)
     assert sorted(f.name for f in (tmp_path / "project_media" / "pr1260002502426").iterdir()) == \
-        sorted(p["path"].rsplit("/", 1)[-1] for p in photos)
+        sorted(kept + [k[:-len(".webp")] + "-small.webp" for k in kept])
 
 
 def test_a_stored_profile_with_both_copies_shows_one_on_the_page_and_keeps_its_plans():

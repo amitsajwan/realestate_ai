@@ -29,11 +29,16 @@ import PriceBox from '@/components/site/PriceBox'
 import PriceIdea from '@/components/site/PriceIdea'
 import LocationMapSwitch from '@/components/site/LocationMapSwitch'
 import AroundProject from '@/components/site/research/AroundProject'
+import Fold from '@/components/site/Fold'
+import { compareSummary, recordSummary } from '@/lib/site/foldSummaries'
+import { CommuteTable } from '@/components/site/research/ResearchBlocks'
+import { researchPath } from '@/lib/site/research'
+import { measuredFrom } from '@/lib/site/researchPages'
 import type { PlaceResearch, ProjectResearch } from '@/lib/site/research'
 import { withoutPlacesOfWorship } from '@/lib/site/researchPages'
 import ProjectFromAbove from '@/components/site/ProjectFromAbove'
 import EsriPastPictures from '@/components/site/EsriPastPictures'
-import { esriPastFrom, type EsriPast } from '@/lib/site/esriPast'
+import { datesSaid, esriPastFrom, type EsriPast } from '@/lib/site/esriPast'
 import ProjectVideo from '@/components/site/ProjectVideo'
 import { forPin, fromRecord } from '@/lib/site/fromAbove'
 import ProjectHistory from '@/components/site/ProjectHistory'
@@ -105,8 +110,8 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
       ) : null}
       {sheet ? (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[16rem] text-left text-sm" data-testid="price-sheet">
-            <thead>
+          <table className="block w-full text-left text-sm sm:table sm:min-w-[16rem]" data-testid="price-sheet">
+            <thead className="hidden sm:table-header-group">
               <tr className="border-b border-amber-200 text-slate-600">
                 <th className="py-1.5 pr-3 font-medium">Home</th>
                 <th className="py-1.5 pr-3 font-medium">Carpet area</th>
@@ -114,18 +119,19 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
                 <th className="py-1.5 font-medium">Per sq ft</th>
               </tr>
             </thead>
-            <tbody>
+            {/* under sm each size is one row: size, carpet and rate on the left, the price on the right (the same cells, laid out by CSS, so the page holds each price once) */}
+            <tbody className="block sm:table-row-group">
               {sheet.map((h, i) => (
-                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0">
-                  <td className="py-1.5 pr-3 font-semibold text-slate-900">
+                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:py-2.5">
+                  <td className="py-1.5 pr-3 font-semibold text-slate-900 max-sm:col-start-1 max-sm:row-start-1 max-sm:py-0 max-sm:pr-0">
                     {h.label}
                     <a href="#enquire" data-enquiry-note={`Please send the cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}.`}
                       aria-label={`Request a cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} square feet` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}`}
                       className="mt-0.5 block min-h-8 text-xs font-semibold text-[#0f2340] underline underline-offset-2">Request cost breakup</a>
                   </td>
-                  <td className="py-1.5 pr-3 text-slate-800">{h.carpet_sqft ? `${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : '—'}</td>
-                  <td className="py-1.5 pr-3 font-semibold text-slate-900">{h.price_inr ? formatPrice(h.price_inr) : '—'}</td>
-                  <td className="py-1.5 text-slate-800">{h.price_inr && h.carpet_sqft ? perSqft(Math.round(h.price_inr / h.carpet_sqft)) : '—'}</td>
+                  <td className="py-1.5 pr-3 text-slate-800 max-sm:col-start-1 max-sm:row-start-2 max-sm:py-0 max-sm:pr-0 max-sm:text-[13px] max-sm:text-slate-600">{h.carpet_sqft ? `${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : '—'}</td>
+                  <td className="py-1.5 pr-3 font-semibold text-slate-900 max-sm:col-start-2 max-sm:row-span-3 max-sm:row-start-1 max-sm:self-center max-sm:py-0 max-sm:pr-0 max-sm:text-right max-sm:text-lg">{h.price_inr ? formatPrice(h.price_inr) : '—'}</td>
+                  <td className="py-1.5 text-slate-800 max-sm:col-start-1 max-sm:row-start-3 max-sm:py-0 max-sm:text-[13px] max-sm:text-slate-600">{h.price_inr && h.carpet_sqft ? perSqft(Math.round(h.price_inr / h.carpet_sqft)) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -246,7 +252,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -258,12 +264,15 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   /** the project is 90% or more booked: the WhatsApp ask for similar options nearby, offered beside this project's own ask */
   similarAsk?: string | null
   /** the project pages' Call number as a tel link (lib/site/links projectCallUrl), or null: no Call button */
-  callUrl?: string | null }) {
+  callUrl?: string | null
+  /** this page's lowest all-in price per sq ft of carpet, and the area's middle one, for the fourth tile (step 3 of docs/plan/phone-project-page.md) */
+  /** "2 to 4 BHK · 811 to 1,688 sq ft carpet", from the live price sheet: the sizes the old Homes tile said */
+  sizesLine?: string | null
+  sqft?: { mine: number; area: { place: string; per_sqft: number } | null } | null }) {
   const tapSlug = callback?.agentSlug ?? HOUSE_AGENT
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = p.plotted ? null : price ?? askedPrices(p)
-  if (asked?.bhks) stats.push({ id: 'chip-bhk', label: 'Homes', value: asked.bhks })
   if (asked) stats.push({ id: 'chip-price', label: asked?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
   // the whole project's possession and homes (one registration's only when the page is one registration's)
@@ -293,8 +302,14 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       sub: p.sales && p.sales.booked > 0 ? `${n(p.sales.booked)} booked in the last ${p.sales.days} days`
         : homes.across ? homes.across : bookedAge(homes.dated, true) ?? undefined })
   } else if (homes.total) stats.push({ id: 'chip-homes', label: 'Homes', value: `${n(homes.total)} homes`, sub: homes.across ?? undefined })
+  // the fourth tile: this page's rate against the area's middle one, said as the difference only when the area has a rate
+  if (sqft && sqft.mine > 0) {
+    const a = sqft.area
+    stats.push({ id: 'chip-sqft', label: 'Per sq ft', value: `₹${groupIndian(sqft.mine)}`,
+      sub: a ? `${a.place}: ₹${groupIndian(a.per_sqft)}` : 'all inclusive, on carpet' })
+  }
   // the phone's one line of facts under the name: what the price, sizes and possession chips say, before the buttons
-  const keyFacts = [asked?.bhks || null, asked ? `from ${asked.from}` : null,
+  const keyFacts = [sizesLine ? null : asked?.bhks || null, asked ? `from ${asked.from}` : null,
     due ? `possession ${due.value.replace(/^Was/, 'was')}` : possession.date || possession.from ? `possession ${possessionLabel(p)}` : null].filter(Boolean).join(' · ')
   const stage = stageOf(p)
   const where = p.area ? `${p.area.name}, Pune` : [p.pune_place?.name ?? p.place, p.taluka, 'Pune district'].filter(Boolean).join(', ')
@@ -311,7 +326,8 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       {photo && (
         <figure className="order-0 relative m-0 aspect-[39/20] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.url} alt={photo.alt || shown} width={photo.width ?? undefined} height={photo.height ?? undefined}
+          <img src={photo.small_url || photo.url} srcSet={photo.small_url ? `${photo.small_url} 640w, ${photo.url} 1600w` : undefined}
+            sizes="(min-width: 1024px) 40vw, 100vw" alt={photo.alt || shown} width={photo.width ?? 1600} height={photo.height ?? 1000}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
           <figcaption className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
             {photo.credit ? `Photo: ${photo.credit}` : photo.source === 'agent' ? `From ${photo.site}'s listing` : photo.source === 'manual' ? 'Project photo' : <>The builder&apos;s picture</>}
@@ -380,6 +396,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         {soldOutOf(p) && <span className="rounded-full bg-rose-400/20 px-3 py-1 text-xs font-semibold text-rose-100">Sold out on MahaRERA</span>}
       </div>
       <h1 className="order-1 text-3xl font-bold tracking-tight sm:text-4xl md:mt-4">{heading}{area && !shown.toLowerCase().includes(area.toLowerCase()) ? `, ${area}` : ''}</h1>
+      {sizesLine && <p className="order-2 mt-2 text-base text-slate-200" data-testid="hero-sizes">{sizesLine}</p>}
       {keyFacts && <p className="order-2 mt-2 text-base font-semibold text-amber-200 md:hidden" data-testid="hero-key-facts">{keyFacts}</p>}
       <div className="order-5">
       <ListThisProject regno={p.regno} />
@@ -532,6 +549,9 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
 
 type Near = { label: string; name: string; km: number }
 
+/** A place's name as comparable text, so "EON IT Park" in Nearby and "EON IT Park, Kharadi" in the commute table are one place. */
+const hubKey = (name: string) => name.toLowerCase().replace(/,.*$/, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+
 /** The roads on the plot's boundaries as the builder filed them with MahaRERA, widest first. Never called the approach road: a
  *  boundary road is what the sheet says, not how you reach the gate. */
 function PlotRoadsRow({ p }: { p: RegisterProject }) {
@@ -547,8 +567,15 @@ function PlotRoadsRow({ p }: { p: RegisterProject }) {
 
 /** "<name> location": the map around the position we checked against the pincode (without one, a map search by name and area,
  *  marked as not checked), then what is nearby. */
-function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: RegisterProject; shown: string; nearby: Near[]; sources: { name: string; url: string }[]; esriPast?: EsriPast | null }) {
+function LocationSection({ p, shown, nearby, sources, esriPast = null, around = null, placeName = 'Pune' }: { p: RegisterProject; shown: string; nearby: Near[]; sources: { name: string; url: string }[]; esriPast?: EsriPast | null; around?: Around | null; placeName?: string }) {
   const m = p.map
+  // one list of distances: the road times to the work hubs (research's commute block) sit under the map, and the straight-line
+  // "Nearby" list keeps only what the table does not name (hospital, college, station). On Pristine O2 World EON IT Park read 1.6, 4
+  // and 1.7 km in three lists (2026-12-20). A project with no commute research keeps its Nearby list whole.
+  const research = around?.project ?? null
+  const commute = research?.blocks?.commute?.rows?.length ? research.blocks.commute : null
+  const hubs = (commute?.rows ?? []).map((r) => hubKey(r.hub))
+  if (commute) nearby = nearby.filter((x) => !hubs.some((h) => h && (hubKey(x.name).includes(h) || h.includes(hubKey(x.name)))) && !/industrial|\bit park\b|work/i.test(x.label))
   const where = [p.name, p.area?.name ?? p.place, 'Pune', p.pincode].filter(Boolean).join(', ')
   let src: string, link: string
   if (m) {
@@ -568,7 +595,7 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
           such page read as an unfinished template (2026-11-20) */}
       <SectionHead id="map-title" title="Location" kind={m ? 'checked' : undefined} tag={m ? 'Position checked' : undefined} />
       {m ? (
-        <LocationMapSwitch lat={m.lat} lon={m.lon} shown={shown} osmSrc={src} osmLink={link} />
+        <LocationMapSwitch lat={m.lat} lon={m.lon} shown={shown} osmSrc={src} osmLink={link} picture={p.location_picture ?? null} />
       ) : (
         <iframe title={`Map around ${p.name}`} src={src} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
           className="mt-3 h-64 w-full rounded-xl border border-slate-200 sm:h-80" />
@@ -580,15 +607,25 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
         <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">Open the map<span className="sr-only"> (opens in a new tab)</span></a>
       </p>
       <PlotRoadsRow p={p} />
+      {commute && research && (
+        <div className="mt-4">
+          <CommuteTable b={commute} from={measuredFrom(research.pinned, placeName)} heading="By road, 9 am"
+            more={around?.pages?.commute ? { href: researchPath(research.place, 'commute'), label: `Commute from ${placeName}` } : null} />
+        </div>
+      )}
       {/* a page with no timeline from space still gets the sharp past pictures at its checked pin (areastats.esripast) */}
-      {m && esriPast && <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} />}
+      {m && esriPast && (
+        <Fold level={3} testId="esri-fold" className="mt-4" title="Satellite pictures, year by year" summary={`Taken in ${datesSaid(esriPast.shots)}, up close at the map pin`}>
+          <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} className="" />
+        </Fold>
+      )}
       {nearby.length > 0 && (
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {/* min-w-0 on both columns: a grid item is otherwise as wide as its longest unbroken line, and one long place name
               pushed the distances off a phone's screen and widened the whole page (with it the fixed WhatsApp bar), 2026-12-06 */}
           {nearby.length > 0 && (
             <div className="min-w-0" data-testid="nearby-col">
-              <h3 className="text-base font-semibold text-slate-900">Nearby</h3>
+              <h3 className="text-base font-semibold text-slate-900">Nearby{commute ? <span className="font-normal text-slate-500"> (straight line)</span> : null}</h3>
               <ul className="mt-2 list-none space-y-2 p-0" data-testid="nearby">
                 {nearby.slice(0, 8).map((x) => (
                   <li key={x.label + x.name} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
@@ -895,18 +932,23 @@ function videoPaths(page: string, shown: string, offer?: Offer | null): Record<s
  *  2026-11-20: so Google credits this page), with its poster and a link to its watch page; else straight from the agent's website,
  *  where nothing downloads until a buyer presses play beyond the first frame (#t=0.1 with preload=metadata). Videos the agent
  *  uploaded in Studio show once we keep them. */
-function Videos({ videos, kept, paths, name, agent }: {
-  videos: { url: string; label: string }[]; kept: AgentVideo[]; paths: Record<string, string>; name: string; agent: string | null
-}) {
+/** The agent's sample-flat videos the page plays: from their website (https .mp4 only), then the ones uploaded to us. */
+function sampleVideos(videos: { url: string; label: string }[], kept: AgentVideo[]) {
   const bySource = new Map(kept.map((k) => [k.source, k]))
   const fromSite = videos.filter((v) => /^https:\/\/[^/\s]+\/\S+\.mp4$/i.test(v.url)).slice(0, 6)
     .map((v) => ({ label: v.label, site: v.url, own: bySource.get(v.url) }))
   const uploaded = kept.filter((k) => !fromSite.some((v) => v.site === k.source)).map((k) => ({ label: k.label, site: null, own: k }))
-  const shown = [...fromSite, ...uploaded]
+  return [...fromSite, ...uploaded]
+}
+
+function Videos({ videos, kept, paths, name, agent }: {
+  videos: { url: string; label: string }[]; kept: AgentVideo[]; paths: Record<string, string>; name: string; agent: string | null
+}) {
+  const shown = sampleVideos(videos, kept)
   if (!shown.length) return null
   return (
-    <section aria-labelledby="videos-title" className="mt-8" data-testid="videos">
-      <h2 id="videos-title" className={H2}>{shown.length > 1 ? 'Sample flat videos' : 'Sample flat video'}</h2>
+    <section aria-labelledby="videos-title" className="mt-4" data-testid="videos">
+      <h3 id="videos-title" className="text-lg font-semibold text-slate-900">{shown.length > 1 ? 'Sample flat videos' : 'Sample flat video'}</h3>
       <ul className="mt-3 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((v) => (
           <li key={v.own?.url ?? v.site}>
@@ -1025,9 +1067,9 @@ function CompareStarsBlock({ p }: { p: RegisterProject }) {
   // a row with no figure to show (no sheet, not every registration read) is left out
   const rows = c.rows.filter((r) => r.value_text)
   return (
-    <div role="group" aria-labelledby="how-it-compares" data-testid="compare-stars"
-      className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 [&_h3]:scroll-mt-32">
-      <SectionHead id="how-it-compares" title={`How it compares with other ${c.place} projects`} kind="checked" tag="Worked out by Avasetu" level={3} />
+    <Fold testId="compare-stars" headingId="how-it-compares" title={`How it compares with other ${c.place} projects`} summary={compareSummary({ ...c, rows })}
+      className="scroll-mt-32">
+      <p><SourceTag kind="checked">Worked out by Avasetu</SourceTag></p>
       {c.scope === 'registration' && c.regno && <p className="mt-1 text-sm text-slate-600">For registration {c.regno}.</p>}
       <dl className="mt-2">
         {rows.map((r) => <CompareRow key={r.key} r={r} place={c.place} />)}
@@ -1036,7 +1078,7 @@ function CompareStarsBlock({ p }: { p: RegisterProject }) {
         Compared on {longDay(c.read_on)} among {c.place} projects in our MahaRERA register.{' '}
         <a href={COMPARE_PATH} className={LINK}>How we compare</a>
       </p>
-    </div>
+    </Fold>
   )
 }
 
@@ -1120,11 +1162,14 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
   const projectType = facts?.maharera?.project_type
   const registeredOn = d?.registered_on ?? facts?.maharera?.registered_on
   return (
-    <section aria-labelledby="facts-title" data-testid="record">
-      <SectionHead id="facts-title" title="MahaRERA record" kind="rera" tag={p.details_read_at ? `From MahaRERA, read ${longDay(p.details_read_at)}` : 'From MahaRERA'} />
+    <div className="space-y-4">
+      {/* never folded: what a buyer is told to check before booking stays open, as the status warnings at the top do */}
+      <Cautions p={p} />
+      {/* "How it compares" leads the record when a row has stars, in place of the area comparison it covers; a fold of its own */}
+      {stars && <CompareStarsBlock p={p} />}
+      <Fold testId="record" headingId="facts-title" title="MahaRERA record" summary={recordSummary(p, facts)}>
+      <p><SourceTag kind="rera">{p.details_read_at ? `From MahaRERA, read ${longDay(p.details_read_at)}` : 'From MahaRERA'}</SourceTag></p>
       <div className="mt-3 space-y-8">
-        {/* "How it compares" leads the record when a row has stars, in place of the area comparison it covers */}
-        {stars && <CompareStarsBlock p={p} />}
         <Possession p={p} shown={shown} />
         <ProjectHistory p={p} shown={shown} />
         {!stars && <AreaCompare p={p} shown={shown} />}
@@ -1166,7 +1211,6 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
           )}
         </div>
         <LandOpenSpace p={p} />
-        <Cautions p={p} />
         <TowerByTower p={p} />
         {rest.length > 0 && (
           <div role="group" aria-labelledby="web-facts-title" data-testid="web-facts">
@@ -1185,7 +1229,8 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
         )}
         <BuilderRecord p={p} linkless={linkless} />
       </div>
-    </section>
+      </Fold>
+    </div>
   )
 }
 
@@ -1254,8 +1299,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const offer = (facts as unknown as { offer?: Offer } | null)?.offer
   // the listing agent's photos come first (owner 2026-10-30: the agent sells it), then the builder's
   const kept = offer?.agent && offer.agent.slug !== HOUSE_AGENT ? (offer.photos ?? []) : []
-  const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, width: null, height: null }))
-  const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
+  const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, small_url: null as string | null, width: null, height: null }))
+  const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, small_url: x.small_url ?? null, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
     site: (kept.length ? offer?.agent?.name : seller?.name) ?? null, page_url: null, source: 'agent' as const }))
   const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url)
   const ownPhotos = seller ? [...listed, ...profilePhotos] : [...profilePhotos.filter((x) => x.source === 'manual'), ...listed,
@@ -1287,6 +1332,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, isCommercial(offer?.property_type))?.lines[0]?.amount ?? null : myLow
   // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
+  // the fourth hero tile: the lowest all-in price over its carpet area, beside the area's middle rate (never on a plot or shop, whose area is not carpet)
+  const heroRate = myCmp && lowSqft && lowSqft > 0 && p.homes !== false && !isCommercial(offer?.property_type) && !p.plotted
+    ? { mine: Math.round(myCmp / lowSqft), area: p.area_rate && p.area_rate.per_sqft > 0 ? { place: p.area_rate.place, per_sqft: p.area_rate.per_sqft } : null } : null
+  const sheetHomes = offer?.homes && offer.homes.length > 1 ? offer.homes : null
+  const carpets = (sheetHomes ?? []).map((h) => h.carpet_sqft || 0).filter(Boolean)
+  const sizesLine = sheetHomes ? [bhkRange(sheetHomes), carpets.length ? `${Math.min(...carpets).toLocaleString('en-IN')} to ${Math.max(...carpets).toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ') || null : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
   // the FAQ's nearest school is the board school the schools table on the page lists first, so the two never disagree
   // only when measured from the project's own pin: from the place's centre it is the school nearest the middle of the area, not
@@ -1381,18 +1432,14 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               </div>
             </section>
   ) : null
+  // five items at most, in the page's order (docs/plan/phone-project-page.md step 3); a section the page lacks is not listed. The
+  // rest of the page is one scroll away, and a longer bar scrolled sideways on a phone.
   const sectionNav = [
-    { id: 'project-hero', label: 'Overview' },
-    // in the page's own order (spec Part 3): the summary, then prices and plans, then pictures
-    ...(points.length || answer ? [{ id: 'project-insights', label: 'Insights' }] : []),
     ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
-    ...(!closed && has.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
     ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
     { id: 'project-location', label: 'Location' },
-    ...(compares ? [{ id: 'how-it-compares', label: 'How it compares' }] : []),
-    { id: 'project-record', label: 'RERA & checks' },
-    ...(others ? [{ id: 'project-compare', label: 'Compare' }] : []),
-    { id: 'project-faq', label: 'FAQs' },
+    { id: 'project-record', label: 'MahaRERA' },
+    ...(faq.length ? [{ id: 'project-faq', label: 'FAQ' }] : []),
   ]
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:pb-8 sm:pt-8" style={seller ? undefined : AVASETU_SITE_VARS}>
@@ -1417,7 +1464,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl} sqft={heroRate} sizesLine={sizesLine}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1500,17 +1547,22 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           <div id="project-photos" className="scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} /></div>
           {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
           <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
-          {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
-          <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
-            paths={videoPaths(projectPath(p), shown, offer)} />
-          {/* our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
-          {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
-            watchHref={`${projectPath(p)}/video`} />}
+          {/* one "Video" section for both: the listing agent's sample-flat videos (our kept copies, else from their website; owners
+              2026-10-30, 2026-11-20) and our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
+          {(sampleVideos(offer?.videos ?? [], offer?.agent_videos ?? []).length > 0 || (!closed && !!offer?.main_video)) && (
+            <section aria-labelledby="video-title" data-testid="video-section">
+              <h2 id="video-title" className={H2}>Video</h2>
+              <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
+                paths={videoPaths(projectPath(p), shown, offer)} />
+              {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
+                watchHref={`${projectPath(p)}/video`} sub />}
+            </section>
+          )}
           {/* the site from above after the pictures and videos: Google's sharp view, the latest reading, the Sentinel video in the
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
-          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
+          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} around={around} placeName={placeName ?? p.area?.name ?? 'Pune'} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}
           <ProjectProfile profile={p.profile} name={shown} part="highlights" omit={heroBhks ? ['homes'] : []} />
@@ -1565,9 +1617,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             </section>
           )}
 
-          <div id="project-faq" className="scroll-mt-32"><FaqBox faq={faq} /></div>
-
           <Checks p={p} offer={liveOffer(facts)} />
+
+          {/* the FAQ is the last block of the main column (phone page, step 2): its questions were already folds */}
+          <div id="project-faq" className="scroll-mt-32"><FaqBox faq={faq} /></div>
         </div>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:self-start">

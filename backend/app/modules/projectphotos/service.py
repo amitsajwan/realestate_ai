@@ -448,8 +448,8 @@ async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:
     rows = await _all(db.get_collection(PHOTOS), primary_regno)
     rows = [d for d in rows if d.get("status") == "live"]
     rows.sort(key=lambda d: (not d.get("main"), d.get("order", 0)))
-    return [{"url": d["url"], "width": d.get("width"), "height": d.get("height"), "alt": d.get("caption") or "Project photo",
-             "site": None, "page_url": None, "source": "manual", "credit": _credit(d.get("credit")), "source_url": d.get("source_url"),
+    return [{"url": d["url"], "small_url": d.get("small_url"), "width": d.get("width"), "height": d.get("height"),
+             "alt": d.get("caption") or "Project photo", "site": None, "page_url": None, "source": "manual", "credit": _credit(d.get("credit")), "source_url": d.get("source_url"),
              "photo_kind": d.get("kind"), "taken_on": d.get("taken_on"), "order": d.get("order"), "id": d.get("id")}
             for d in rows]
 

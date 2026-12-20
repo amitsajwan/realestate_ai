@@ -394,7 +394,8 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Park Eden Phase I, Kharadi')
     expect(screen.getByTestId('regno')).toHaveTextContent('P52100055555')
-    expect(screen.getByTestId('chip-bhk')).toHaveTextContent('3, 4 BHK')
+    expect(screen.queryByTestId('chip-bhk')).toBeNull()   // the sizes are in the line under the name now, not a tile
+    expect(screen.getByTestId('hero-key-facts')).toHaveTextContent('3, 4 BHK')
     expect(screen.getByTestId('chip-price')).toHaveTextContent('from ₹1.99 Cr')
     expect(screen.getByTestId('chip-possession')).toHaveTextContent('Feb 2031')
     expect(screen.getByTestId('chip-booked')).toHaveTextContent('Booked27 of 249')
@@ -501,7 +502,10 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={facts} />)
     const record = screen.getByTestId('record')
     expect(within(record).getByRole('heading', { level: 2 })).toHaveTextContent(/^MahaRERA record/)
-    for (const id of ['possession', 'cautions', 'tower-by-tower', 'web-facts']) expect(record).toContainElement(screen.getByTestId(id))
+    for (const id of ['possession', 'tower-by-tower', 'web-facts']) expect(record).toContainElement(screen.getByTestId(id))
+    // "Check before you book" is never folded: it sits open beside the record, not in it
+    expect(record).not.toContainElement(screen.getByTestId('cautions'))
+    expect(screen.getByTestId('cautions').closest('details')).toBeNull()
     expect(within(record).getByText('2 in this registration')).toBeInTheDocument()
     expect(record).toHaveTextContent("5 in the whole project (builder's site)")
     expect(within(screen.getByTestId('web-facts')).queryByText('Towers')).toBeNull()   // said once, beside MahaRERA's count
@@ -718,17 +722,25 @@ describe('the order of a project page', () => {
 
   it('names the sections in the bar in the page\'s own order', () => {
     render(<RegisterProjectPage p={PICTURED} siteUrl="https://avasetu.in" facts={null} />)
-    const nav = screen.getAllByRole('navigation').find((n) => /Insights/.test(n.textContent ?? ''))!
+    const nav = screen.getByRole('navigation', { name: 'Project sections' })
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent)
+    // five items at most, in the page's order; a section the page lacks is not listed (step 3 of the phone page)
+    expect(labels.length).toBeLessThanOrEqual(5)
     expect(labels.indexOf('Prices')).toBeLessThan(labels.indexOf('Photos'))
-    expect(labels.indexOf('Insights')).toBeLessThan(labels.indexOf('Prices'))
+    expect(labels.indexOf('Photos')).toBeLessThan(labels.indexOf('Location'))
+    expect(labels.indexOf('Location')).toBeLessThan(labels.indexOf('MahaRERA'))
+    // and the sections stand in the same order in the HTML: prices before the photos
+    const at = (id: string) => document.getElementById(id)!
+    expect(at('project-prices').compareDocumentPosition(at('project-photos')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('previews the photos in one row on a desktop, with no full-width first photo, and keeps every photo in the page', () => {
     const { container } = render(<RegisterProjectPage p={PICTURED} siteUrl="https://avasetu.in" facts={null} />)
     const grid = within(container.querySelector('#project-photos')!).getByTestId('photo-grid')
     expect(grid).toHaveClass('sm:grid-cols-4')
-    expect(grid.firstElementChild).toHaveClass('sm:col-span-1')
+    // a phone swipes the same row with CSS scroll-snap, no slider script
+    expect(grid).toHaveClass('snap-x', 'overflow-x-auto')
+    expect(grid.firstElementChild).toHaveClass('snap-start')
     expect(grid.firstElementChild).not.toHaveClass('sm:col-span-3')
     // the rest wait in the page's own HTML behind "See all", so search engines still read them
     expect(container.querySelector('#project-photos')!.querySelectorAll('img').length).toBeGreaterThanOrEqual(5)
