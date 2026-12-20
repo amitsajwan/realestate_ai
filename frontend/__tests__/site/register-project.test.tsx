@@ -501,7 +501,10 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={facts} />)
     const record = screen.getByTestId('record')
     expect(within(record).getByRole('heading', { level: 2 })).toHaveTextContent(/^MahaRERA record/)
-    for (const id of ['possession', 'cautions', 'tower-by-tower', 'web-facts']) expect(record).toContainElement(screen.getByTestId(id))
+    for (const id of ['possession', 'tower-by-tower', 'web-facts']) expect(record).toContainElement(screen.getByTestId(id))
+    // "Check before you book" is never folded: it sits open beside the record, not in it
+    expect(record).not.toContainElement(screen.getByTestId('cautions'))
+    expect(screen.getByTestId('cautions').closest('details')).toBeNull()
     expect(within(record).getByText('2 in this registration')).toBeInTheDocument()
     expect(record).toHaveTextContent("5 in the whole project (builder's site)")
     expect(within(screen.getByTestId('web-facts')).queryByText('Towers')).toBeNull()   // said once, beside MahaRERA's count

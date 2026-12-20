@@ -1,7 +1,9 @@
 import React from 'react'
 import { researchPath } from '@/lib/site/research'
 import type { PlaceResearch, ProjectResearch } from '@/lib/site/research'
-import { measuredFrom } from '@/lib/site/researchPages'
+import { measuredFrom, monthLabel } from '@/lib/site/researchPages'
+import Fold from '@/components/site/Fold'
+import { airSummary, beingBuiltSummary, changesSummary, rentSummary, schoolsSummary } from '@/lib/site/foldSummaries'
 import { AirNearby, BeingBuilt, ChangesList, RentTable, SchoolsList, WorkNearby } from './ResearchBlocks'
 
 /** "Around <project>" after Location on a project page (docs/plan/pune-intelligence.md C): what is changing nearby, being built,
@@ -24,13 +26,28 @@ export default function AroundProject({ research, name, placeName, pages = null 
     <section aria-labelledby="around-title" data-testid="around">
       <h2 id="around-title" className="text-xl font-semibold text-slate-900">Around {name}</h2>
       <p className="mt-1 text-sm text-slate-600">Measured {from}, each with its source and date.</p>
-      <div className="mt-4 space-y-8">
-        <ChangesList changes={changes} />
-        <BeingBuilt b={b.being_built} />
-        <SchoolsList b={b.schools} from={from} more={more('schools', `All schools in ${placeName}`)} />
-        <RentTable b={b.rent} more={more('rent', `Rent in ${placeName}`)} />
+      {/* each measure is a fold with its count in one line; the lists, dates and sources are inside it, in the server's HTML */}
+      <div className="mt-4 space-y-3">
+        {changes.length > 0 && (
+          <Fold level={3} title="What's changing nearby" summary={changesSummary(changes)}><ChangesList changes={changes} bare /></Fold>
+        )}
+        {!!b.being_built?.projects && (
+          <Fold level={3} title="Being built around it" summary={beingBuiltSummary(b.being_built)}><BeingBuilt b={b.being_built} bare /></Fold>
+        )}
+        {!!b.schools?.schools?.length && (
+          <Fold level={3} title="Schools" summary={schoolsSummary(b.schools)}>
+            <SchoolsList b={b.schools} from={from} more={more('schools', `All schools in ${placeName}`)} bare />
+          </Fold>
+        )}
+        {!!b.rent?.rows?.length && (
+          <Fold level={3} title="Asked rent" summary={rentSummary(b.rent)}>
+            <RentTable b={b.rent} more={more('rent', `Rent in ${placeName}`)} bare />
+          </Fold>
+        )}
         {!roads && <WorkNearby b={b.jobs} />}
-        <AirNearby b={b.air} />
+        {!!(b.air?.station && b.air.pm25) && (
+          <Fold level={3} title={`Air in ${monthLabel(b.air.month)}`} summary={airSummary(b.air)}><AirNearby b={b.air} bare /></Fold>
+        )}
       </div>
     </section>
   )

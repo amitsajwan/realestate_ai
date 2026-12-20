@@ -34,10 +34,11 @@ export function SmallPrint({ sources, updated, note, testId }: { sources: Source
   )
 }
 
-function Head({ id, title, more }: { id: string; title: string; more?: { href: string; label: string } | null }) {
+function Head({ id, title, more, quiet = false }: { id: string; title: string; more?: { href: string; label: string } | null; quiet?: boolean }) {
+  // `quiet`: a fold above this block already carries the heading, so only the link to the place's page is left
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-      <h3 id={id} className={H3}>{title}</h3>
+      {!quiet && <h3 id={id} className={H3}>{title}</h3>}
       {more && <Link href={more.href} className={LINK}>{more.label}</Link>}
     </div>
   )
@@ -72,11 +73,11 @@ export function CommuteTable({ b, from, more = null, heading = 'Commute', level 
   )
 }
 
-export function ChangesList({ changes, heading = "What's changing nearby" }: { changes?: ChangeLine[]; heading?: string }) {
+export function ChangesList({ changes, heading = "What's changing nearby", bare = false }: { changes?: ChangeLine[]; heading?: string; bare?: boolean }) {
   if (!changes?.length) return null
   return (
     <section aria-labelledby="changes-near-title" data-testid="research-changes">
-      <Head id="changes-near-title" title={heading} />
+      {!bare && <Head id="changes-near-title" title={heading} />}
       <ul className="mt-2 list-none space-y-2 p-0">
         {changes.map((c) => (
           <li key={c.slug} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
@@ -90,12 +91,13 @@ export function ChangesList({ changes, heading = "What's changing nearby" }: { c
   )
 }
 
-export function BeingBuilt({ b }: { b?: BeingBuiltBlock }) {
+/** `bare`: no heading of its own, for a fold that carries it (the phone project page's folds, 2026-12-20). */
+export function BeingBuilt({ b, bare = false }: { b?: BeingBuiltBlock; bare?: boolean }) {
   if (!b || !b.projects) return null
   const due = b.due_from && b.due_to ? (b.due_from === b.due_to ? `, due ${b.due_from}` : `, due ${b.due_from} to ${b.due_to}`) : ''
   return (
     <section aria-labelledby="being-built-title" data-testid="research-being-built">
-      <Head id="being-built-title" title="Being built around it" />
+      {!bare && <Head id="being-built-title" title="Being built around it" />}
       <p className="mt-1 text-slate-800">
         {b.projects.toLocaleString('en-IN')} project{b.projects === 1 ? '' : 's'} with {b.homes.toLocaleString('en-IN')} homes being built within {kmText(b.within_km)}{due}.
       </p>
@@ -116,7 +118,7 @@ export function BeingBuilt({ b }: { b?: BeingBuiltBlock }) {
   )
 }
 
-export function SchoolsList({ b, from, limit = 8, more = null, level = 3, addresses = false }: { b?: SchoolsBlock; from: string; limit?: number; more?: More; level?: 2 | 3; addresses?: boolean }) {
+export function SchoolsList({ b, from, limit = 8, more = null, level = 3, addresses = false, bare = false }: { b?: SchoolsBlock; from: string; limit?: number; more?: More; level?: 2 | 3; addresses?: boolean; bare?: boolean }) {
   if (!b?.schools?.length) return null
   const t = b.total_within_km
   const schools = [...b.schools].sort((a, c) => a.km - c.km).slice(0, limit)
@@ -127,7 +129,7 @@ export function SchoolsList({ b, from, limit = 8, more = null, level = 3, addres
   }).filter(Boolean)
   return (
     <section aria-labelledby={level === 3 ? 'schools-title' : undefined} data-testid="research-schools">
-      {level === 3 ? <Head id="schools-title" title="Schools" more={more} /> : null}
+      {level === 3 ? <Head id="schools-title" title="Schools" more={more} quiet={bare} /> : null}
       {t?.count ? <p className="mt-1 text-slate-800">{t.count} school{t.count === 1 ? '' : 's'} within {kmText(t.km)}{counts.length ? `: ${counts.join(', ')}` : ''}.</p> : null}
       <ul className="mt-2 list-none space-y-2 p-0">
         {schools.map((s) => (
@@ -149,13 +151,13 @@ export function SchoolsList({ b, from, limit = 8, more = null, level = 3, addres
   )
 }
 
-export function RentTable({ b, more = null, level = 3 }: { b?: RentBlock; more?: More; level?: 2 | 3 }) {
+export function RentTable({ b, more = null, level = 3, bare = false }: { b?: RentBlock; more?: More; level?: 2 | 3; bare?: boolean }) {
   if (!b?.rows?.length) return null
   const yields = b.rows.some((r) => r.yield_pct != null)
   const label = `Asked rent, from ${rentListings(b)} listings${b.within_km ? ` within ${kmText(b.within_km)}` : ''}, ${monthLabel(b.month, true)}`
   return (
     <section aria-labelledby={level === 3 ? 'rent-title' : undefined} data-testid="research-rent">
-      {level === 3 ? <Head id="rent-title" title="Asked rent" more={more} /> : null}
+      {level === 3 ? <Head id="rent-title" title="Asked rent" more={more} quiet={bare} /> : null}
       <p className="mt-1 text-sm text-slate-600" data-testid="rent-label">{label}</p>
       <div className="mt-2 overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[420px] text-left text-sm">
@@ -206,7 +208,7 @@ export function WorkNearby({ b }: { b?: JobsBlock }) {
 
 /** The month's air at the nearest official station: the figure and India's 24-hour standard beside it, never a word of ours
  *  ("clean", "polluted"). Hidden when no station is within 5 km or the month had too few readings (backend air.py). */
-export function AirNearby({ b }: { b?: AirBlock }) {
+export function AirNearby({ b, bare = false }: { b?: AirBlock; bare?: boolean }) {
   if (!b?.station || !b.pm25) return null
   const row = (label: string, r?: AirBlock['pm25']) => r && (
     <li className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -219,7 +221,7 @@ export function AirNearby({ b }: { b?: AirBlock }) {
   )
   return (
     <section aria-labelledby="air-title" data-testid="research-air">
-      <Head id="air-title" title={`Air in ${monthLabel(b.month)}`} />
+      {!bare && <Head id="air-title" title={`Air in ${monthLabel(b.month)}`} />}
       <p className="mt-1 text-sm text-slate-700">
         At the {b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-2">{b.station}</a> : b.station} monitoring
         station{b.provider ? ` (${b.provider})` : ''}, {kmText(b.km)} away.

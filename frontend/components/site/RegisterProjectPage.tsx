@@ -29,6 +29,8 @@ import PriceBox from '@/components/site/PriceBox'
 import PriceIdea from '@/components/site/PriceIdea'
 import LocationMapSwitch from '@/components/site/LocationMapSwitch'
 import AroundProject from '@/components/site/research/AroundProject'
+import Fold from '@/components/site/Fold'
+import { compareSummary, recordSummary } from '@/lib/site/foldSummaries'
 import { CommuteTable } from '@/components/site/research/ResearchBlocks'
 import { researchPath } from '@/lib/site/research'
 import { measuredFrom } from '@/lib/site/researchPages'
@@ -36,7 +38,7 @@ import type { PlaceResearch, ProjectResearch } from '@/lib/site/research'
 import { withoutPlacesOfWorship } from '@/lib/site/researchPages'
 import ProjectFromAbove from '@/components/site/ProjectFromAbove'
 import EsriPastPictures from '@/components/site/EsriPastPictures'
-import { esriPastFrom, type EsriPast } from '@/lib/site/esriPast'
+import { datesSaid, esriPastFrom, type EsriPast } from '@/lib/site/esriPast'
 import ProjectVideo from '@/components/site/ProjectVideo'
 import { forPin, fromRecord } from '@/lib/site/fromAbove'
 import ProjectHistory from '@/components/site/ProjectHistory'
@@ -601,7 +603,11 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null, around = 
         </div>
       )}
       {/* a page with no timeline from space still gets the sharp past pictures at its checked pin (areastats.esripast) */}
-      {m && esriPast && <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} />}
+      {m && esriPast && (
+        <Fold level={3} testId="esri-fold" className="mt-4" title="Satellite pictures, year by year" summary={`Taken in ${datesSaid(esriPast.shots)}, up close at the map pin`}>
+          <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} className="" />
+        </Fold>
+      )}
       {nearby.length > 0 && (
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {/* min-w-0 on both columns: a grid item is otherwise as wide as its longest unbroken line, and one long place name
@@ -915,18 +921,23 @@ function videoPaths(page: string, shown: string, offer?: Offer | null): Record<s
  *  2026-11-20: so Google credits this page), with its poster and a link to its watch page; else straight from the agent's website,
  *  where nothing downloads until a buyer presses play beyond the first frame (#t=0.1 with preload=metadata). Videos the agent
  *  uploaded in Studio show once we keep them. */
-function Videos({ videos, kept, paths, name, agent }: {
-  videos: { url: string; label: string }[]; kept: AgentVideo[]; paths: Record<string, string>; name: string; agent: string | null
-}) {
+/** The agent's sample-flat videos the page plays: from their website (https .mp4 only), then the ones uploaded to us. */
+function sampleVideos(videos: { url: string; label: string }[], kept: AgentVideo[]) {
   const bySource = new Map(kept.map((k) => [k.source, k]))
   const fromSite = videos.filter((v) => /^https:\/\/[^/\s]+\/\S+\.mp4$/i.test(v.url)).slice(0, 6)
     .map((v) => ({ label: v.label, site: v.url, own: bySource.get(v.url) }))
   const uploaded = kept.filter((k) => !fromSite.some((v) => v.site === k.source)).map((k) => ({ label: k.label, site: null, own: k }))
-  const shown = [...fromSite, ...uploaded]
+  return [...fromSite, ...uploaded]
+}
+
+function Videos({ videos, kept, paths, name, agent }: {
+  videos: { url: string; label: string }[]; kept: AgentVideo[]; paths: Record<string, string>; name: string; agent: string | null
+}) {
+  const shown = sampleVideos(videos, kept)
   if (!shown.length) return null
   return (
-    <section aria-labelledby="videos-title" className="mt-8" data-testid="videos">
-      <h2 id="videos-title" className={H2}>{shown.length > 1 ? 'Sample flat videos' : 'Sample flat video'}</h2>
+    <section aria-labelledby="videos-title" className="mt-4" data-testid="videos">
+      <h3 id="videos-title" className="text-lg font-semibold text-slate-900">{shown.length > 1 ? 'Sample flat videos' : 'Sample flat video'}</h3>
       <ul className="mt-3 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((v) => (
           <li key={v.own?.url ?? v.site}>
@@ -1045,9 +1056,9 @@ function CompareStarsBlock({ p }: { p: RegisterProject }) {
   // a row with no figure to show (no sheet, not every registration read) is left out
   const rows = c.rows.filter((r) => r.value_text)
   return (
-    <div role="group" aria-labelledby="how-it-compares" data-testid="compare-stars"
-      className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 [&_h3]:scroll-mt-32">
-      <SectionHead id="how-it-compares" title={`How it compares with other ${c.place} projects`} kind="checked" tag="Worked out by Avasetu" level={3} />
+    <Fold testId="compare-stars" headingId="how-it-compares" title={`How it compares with other ${c.place} projects`} summary={compareSummary({ ...c, rows })}
+      className="scroll-mt-32">
+      <p><SourceTag kind="checked">Worked out by Avasetu</SourceTag></p>
       {c.scope === 'registration' && c.regno && <p className="mt-1 text-sm text-slate-600">For registration {c.regno}.</p>}
       <dl className="mt-2">
         {rows.map((r) => <CompareRow key={r.key} r={r} place={c.place} />)}
@@ -1056,7 +1067,7 @@ function CompareStarsBlock({ p }: { p: RegisterProject }) {
         Compared on {longDay(c.read_on)} among {c.place} projects in our MahaRERA register.{' '}
         <a href={COMPARE_PATH} className={LINK}>How we compare</a>
       </p>
-    </div>
+    </Fold>
   )
 }
 
@@ -1140,11 +1151,14 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
   const projectType = facts?.maharera?.project_type
   const registeredOn = d?.registered_on ?? facts?.maharera?.registered_on
   return (
-    <section aria-labelledby="facts-title" data-testid="record">
-      <SectionHead id="facts-title" title="MahaRERA record" kind="rera" tag={p.details_read_at ? `From MahaRERA, read ${longDay(p.details_read_at)}` : 'From MahaRERA'} />
+    <div className="space-y-4">
+      {/* never folded: what a buyer is told to check before booking stays open, as the status warnings at the top do */}
+      <Cautions p={p} />
+      {/* "How it compares" leads the record when a row has stars, in place of the area comparison it covers; a fold of its own */}
+      {stars && <CompareStarsBlock p={p} />}
+      <Fold testId="record" headingId="facts-title" title="MahaRERA record" summary={recordSummary(p, facts)}>
+      <p><SourceTag kind="rera">{p.details_read_at ? `From MahaRERA, read ${longDay(p.details_read_at)}` : 'From MahaRERA'}</SourceTag></p>
       <div className="mt-3 space-y-8">
-        {/* "How it compares" leads the record when a row has stars, in place of the area comparison it covers */}
-        {stars && <CompareStarsBlock p={p} />}
         <Possession p={p} shown={shown} />
         <ProjectHistory p={p} shown={shown} />
         {!stars && <AreaCompare p={p} shown={shown} />}
@@ -1186,7 +1200,6 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
           )}
         </div>
         <LandOpenSpace p={p} />
-        <Cautions p={p} />
         <TowerByTower p={p} />
         {rest.length > 0 && (
           <div role="group" aria-labelledby="web-facts-title" data-testid="web-facts">
@@ -1205,7 +1218,8 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
         )}
         <BuilderRecord p={p} linkless={linkless} />
       </div>
-    </section>
+      </Fold>
+    </div>
   )
 }
 
@@ -1520,12 +1534,17 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           <div id="project-photos" className="scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} /></div>
           {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
           <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
-          {/* the listing agent's sample-flat videos: our kept copies, else from their website (owners 2026-10-30, 2026-11-20) */}
-          <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
-            paths={videoPaths(projectPath(p), shown, offer)} />
-          {/* our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
-          {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
-            watchHref={`${projectPath(p)}/video`} />}
+          {/* one "Video" section for both: the listing agent's sample-flat videos (our kept copies, else from their website; owners
+              2026-10-30, 2026-11-20) and our own marketing video of the listing, kept on our server (owner 2026-11-20) */}
+          {(sampleVideos(offer?.videos ?? [], offer?.agent_videos ?? []).length > 0 || (!closed && !!offer?.main_video)) && (
+            <section aria-labelledby="video-title" data-testid="video-section">
+              <h2 id="video-title" className={H2}>Video</h2>
+              <Videos videos={offer?.videos ?? []} kept={offer?.agent_videos ?? []} name={shown} agent={offer?.agent?.name ?? null}
+                paths={videoPaths(projectPath(p), shown, offer)} />
+              {!closed && offer?.main_video && <ProjectVideo video={offer.main_video} shown={shown} siteUrl={siteUrl} pageUrl={url} ld={!seller}
+                watchHref={`${projectPath(p)}/video`} sub />}
+            </section>
+          )}
           {/* the site from above after the pictures and videos: Google's sharp view, the latest reading, the Sentinel video in the
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
@@ -1585,9 +1604,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             </section>
           )}
 
-          <div id="project-faq" className="scroll-mt-32"><FaqBox faq={faq} /></div>
-
           <Checks p={p} offer={liveOffer(facts)} />
+
+          {/* the FAQ is the last block of the main column (phone page, step 2): its questions were already folds */}
+          <div id="project-faq" className="scroll-mt-32"><FaqBox faq={faq} /></div>
         </div>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:self-start">
