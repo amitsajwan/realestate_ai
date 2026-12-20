@@ -157,4 +157,16 @@ describe('the site from above', () => {
     expect(videoPace(seasonal)).toEqual({ by: 'season by season', title: 'Season by season', count: '15 seasons' })
     expect(videoPace(fromRecord(raw, SLUG)!.video!).count).toBe('17 clear months')
   })
+
+  it('folds the film and the season lines behind one line, the latest reading and the picture box staying open, all in the HTML', () => {
+    render(<ProjectFromAbove view={fromRecord(raw, SLUG)!} shown="Kohinoor Riverdale" siteUrl="https://avasetu.in" building />)
+    const fold = screen.getByTestId('from-above-fold')
+    expect(fold.tagName).toBe('DETAILS')
+    expect(fold).not.toHaveAttribute('open')
+    expect(fold.querySelector('[data-testid="fold-summary"]')).toHaveTextContent(/seasons from Sentinel-2/)
+    expect(fold).toContainElement(screen.getByTestId('from-above-seasons'))
+    expect(fold).toHaveTextContent(STORY)
+    expect(fold).toContainElement(screen.getByTestId('from-above-film'))
+    expect(fold).not.toContainElement(screen.getByTestId('from-above-latest'))
+  })
 })

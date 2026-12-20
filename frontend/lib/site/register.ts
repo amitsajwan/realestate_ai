@@ -530,11 +530,24 @@ const LAND_WORDS = /\bhomes (?:per|an|a) acre\b|\bopen space\b|\bacres? of land\
 
 /** The points "What stands out" shows: the model's, then the land sheet's point in place of any model point on land or open
  *  space. */
-export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'>): { label: string; text: string; land?: boolean }[] {
+export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'> & Partial<RegisterProject>): { label: string; text: string; land?: boolean }[] {
   const land = landPoint(p)
+  // a stored point that says how many homes are booked is the writer's, from a fact sheet that may be older than the page's counts
+  // (Pristine O2 World: "548 of 778" in the box, 1,136 of 2,072 in the tile); it is said again from the whole project's counts
+  // the tile reads (CLAUDE.md rule 11), or left out when the page holds no count to say it from
+  const homes = p.units_total !== undefined || p.project ? homesOf(p as RegisterProject) : null
+  const bookedPoint = (x: { text: string; facts?: string[] }) => (x.facts ?? []).some((f) => f === 'booked' || f === 'project_homes')
+    || /\b\d[\d,]*\s+of\s+(?:the\s+)?\d[\d,]*\b[^.]{0,40}\bbooked\b/i.test(x.text)
+  let said = false
   const model = (p.points ?? []).filter((x) => x.label && x.text)
     .filter((x) => !land || !((x.facts ?? []).some((f) => LAND_FACTS.has(f)) || LAND_WORDS.test(`${x.label} ${x.text}`)))
-    .map(({ label, text }) => ({ label, text }))
+    .flatMap((x) => {
+      if (!homes || !bookedPoint(x)) return [{ label: x.label, text: x.text }]
+      if (said || homes.booked == null || !homes.of) return []
+      said = true
+      return [{ label: `${Math.round((100 * homes.booked) / homes.of)}% of homes booked`,
+        text: `MahaRERA shows ${homes.booked.toLocaleString('en-IN')} of ${homes.of.toLocaleString('en-IN')} homes booked${homes.across ? ` ${homes.across}` : ''}.` }]
+    })
   return land ? [...model, { ...land, land: true }] : model
 }
 

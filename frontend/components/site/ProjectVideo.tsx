@@ -38,15 +38,15 @@ export default function ProjectVideo({ video, shown, siteUrl, pageUrl, ld = true
 }) {
   const data = ld ? projectVideoJsonLd(video, shown, siteUrl, pageUrl, title, about) : null
   return (
-    <section aria-labelledby="project-video-title" className={`mt-8 ${portrait ? 'max-w-md' : 'max-w-3xl'}`} data-testid="project-video">
+    <section aria-labelledby="project-video-title" className={`mt-8 ${portrait ? 'max-w-md' : 'max-w-3xl'}${sub ? ' max-sm:mt-0 max-sm:w-[62%] max-sm:shrink-0 max-sm:snap-start' : ''}`} data-testid="project-video">
       {data && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(data) }} />}
-      {sub ? <h3 id="project-video-title" className="text-lg font-semibold text-slate-900">{title ? 'The video' : `${shown} in a short video`}</h3>
+      {sub ? <h3 id="project-video-title" className="text-lg font-semibold text-slate-900 max-sm:sr-only">{title ? 'The video' : `${shown} in a short video`}</h3>
         : <h2 id="project-video-title" className="text-xl font-bold text-slate-900">{title ? 'The video' : `${shown} in a short video`}</h2>}
       <figure className="m-0 mt-3">
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
         <video controls playsInline preload="none" poster={video.poster ?? undefined} src={video.url}
           aria-label={title || `${shown}: homes, prices and MahaRERA details`}
-          className={`${portrait ? 'aspect-[9/16]' : 'aspect-video'} max-h-[75vh] w-full rounded-2xl bg-black object-contain`} />
+          className={`${portrait ? 'aspect-[9/16]' : 'aspect-video'} max-h-[55vh] w-full rounded-2xl bg-black object-contain sm:max-h-[75vh]`} />
         <figcaption className="mt-1 text-sm text-slate-700">
           {video.headline || `${shown}: the homes, prices and MahaRERA number`}
           {video.seconds ? <span className="text-slate-500"> · {video.seconds} seconds</span> : null}

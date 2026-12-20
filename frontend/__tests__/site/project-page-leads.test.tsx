@@ -68,7 +68,8 @@ describe("a phone's first screen", () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveClass('order-1')
     const facts = screen.getByTestId('hero-key-facts')
     expect(facts).toHaveTextContent('2 BHK · from ₹80 L · possession Jun 2027')
-    expect(facts).toHaveClass('order-2', 'md:hidden')
+    expect(facts).toHaveClass('order-2')
+    expect(facts).not.toHaveClass('md:hidden')   // the desktop hero says it too (no gap under the name)
     // the asks are back in the first screen after the facts (contact redesign, 2026-12-18), and in the phone bar
     expect(screen.getByTestId('hero-whatsapp').parentElement).toHaveClass('order-3')
     expect(screen.getByTestId('sticky-whatsapp-price-sheet')).toBeInTheDocument()
