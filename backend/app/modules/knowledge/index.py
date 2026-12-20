@@ -246,8 +246,10 @@ async def loop() -> None:
     """Worker loop (app/worker.py, role newsroom). Off when QDRANT_URL / EMBEDDER_URL are not set."""
     from app.core.database import get_database
     from app.platform.heartbeats import heartbeat
+    from app.platform.startup import after_boot
 
     log.info("knowledge index: loop started (%s)", "on" if vectors.enabled() else "off: QDRANT_URL or EMBEDDER_URL not set")
+    await after_boot("knowledge_index")   # the index is rebuilt after the site is up, not while it starts
     while True:
         started = datetime.now()
         try:

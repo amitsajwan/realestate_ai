@@ -297,8 +297,10 @@ def confirmed_since(pages: Snapshot, since: Optional[datetime]) -> set:
 async def loop() -> None:
     from app.core.database import get_database
     from app.platform.heartbeats import heartbeat
+    from app.platform.startup import after_boot
 
     log.info("page_rebuild: loop started")
+    await after_boot("page_rebuild")   # a new container remakes every page: not while it is getting its first visitors
     while True:
         try:
             async with heartbeat(MARK, get_database, on=enabled()) as hb:
