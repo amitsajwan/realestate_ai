@@ -36,7 +36,7 @@ from app.modules.agentprojects.service import indexable
 from app.modules.areastats.pages import page_for
 from app.modules.listings import projectlive
 from app.modules.projectphotos.service import taken_for
-from app.platform.media import display_url, upload_path
+from app.platform.media import display_url, small_url_of, upload_path
 
 from . import agentvideos, brochure, brochure_once, jobs, mainvideo
 from .public import view
@@ -61,7 +61,11 @@ def listing_photos(media: list) -> list:
         path = upload_path(display_url(m))
         if path:
             q = m.get("quality") or {}
-            out.append({"url": path, "width": q.get("width"), "height": q.get("height")})
+            photo = {"url": path, "width": q.get("width"), "height": q.get("height")}
+            small = small_url_of(path)
+            if small:
+                photo["small_url"] = small
+            out.append(photo)
     return out
 
 

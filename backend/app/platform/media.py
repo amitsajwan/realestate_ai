@@ -59,7 +59,11 @@ def public_media(media: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if hasattr(m, "model_dump"):
             m = m.model_dump()
         if isinstance(m, dict) and (m.get("kind") or "image") == "image":
-            out.append({"url": display_url(m), "kind": m.get("kind") or "image", "order": m.get("order") or 0})
+            item = {"url": display_url(m), "kind": m.get("kind") or "image", "order": m.get("order") or 0}
+            small = small_url_of(item["url"])   # only once the small copy exists: a page never points at a file that is not there
+            if small:
+                item["small_url"] = small
+            out.append(item)
     return out
 
 
@@ -126,6 +130,52 @@ def keep_picture(im: Image.Image, folder: str, name: str, root: Path = UPLOADS) 
     rel = (root / folder).relative_to(root).as_posix()
     im.save(out_dir / f"{name}.webp", "WEBP", quality=82, method=6)
     return {"url": f"/uploads/{rel}/{name}.webp", "width": im.width, "height": im.height}
+
+
+def small_path(path: Path) -> Path:
+    """Where the 640 px copy of a stored picture sits: beside it, same stem, "-small.webp" (images/a.jpg -> images/a-small.webp;
+    the same name keep_photo gives its own small copy)."""
+    path = Path(path)
+    return path.with_name(f"{path.stem}{PHOTO_SIZES[1][0]}.webp")
+
+
+def make_small(path: Path) -> Optional[Path]:
+    """Make the 640 px WebP copy of a picture already on disk, for pictures kept before keep_photo's two sizes (agent listing
+    photos, the builder's pictures) and for the ones that still arrive as one file. Idempotent: a copy at least as new as its
+    original is left alone, so a backfill pass over every file costs a stat each once it is done. Never raises: None when the
+    original is missing, is itself a small copy, or cannot be read (the page then uses the full file)."""
+    path = Path(path)
+    try:
+        if not path.is_file() or path.stem.endswith(PHOTO_SIZES[1][0]):
+            return None
+        small = small_path(path)
+        if small.is_file() and small.stat().st_mtime >= path.stat().st_mtime:
+            return small
+        with Image.open(path) as im:
+            if im.width * im.height > MAX_PHOTO_PIXELS:
+                return None
+            im.load()
+            im = ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail((PHOTO_SIZES[1][1], PHOTO_SIZES[1][1]), Image.LANCZOS)
+        tmp = small.with_name(small.name + ".part")
+        im.save(tmp, "WEBP", quality=82, method=4)
+        tmp.replace(small)   # a reader never meets half a file
+        return small
+    except Exception:   # a damaged file is skipped, not allowed to stop a pass over thousands
+        return None
+
+
+def small_url_of(url: Optional[str], root: Path = UPLOADS) -> Optional[str]:
+    """The site-relative address of the small copy of one of our /uploads pictures, when that copy exists on disk; else None.
+    A page asks this per picture, so it only looks (one stat), never makes."""
+    path = urlparse(url or "").path
+    if not path.startswith("/uploads/") or ".." in path:
+        return None
+    original = root / path[len("/uploads/"):]
+    if original.stem.endswith(PHOTO_SIZES[1][0]):
+        return None
+    small = small_path(original)
+    return "/uploads/" + small.relative_to(root).as_posix() if small.is_file() else None
 
 
 def drop_photo(folder: str, name: str, root: Path = UPLOADS) -> None:

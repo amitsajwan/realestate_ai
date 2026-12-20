@@ -40,6 +40,7 @@ from PIL import Image
 from app.core.areas import AREAS, BY_KEY
 
 from app.modules.photoquality import checks as picture_checks
+from app.platform.media import make_small, small_url_of
 
 from . import config, hot, pages, webfacts, websearch
 from .text import home_sizes, readable_alt
@@ -548,6 +549,8 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
     rel = folder.relative_to(Path("uploads")).as_posix() if folder.is_relative_to(Path("uploads")) else folder.as_posix()
     for p in photos + plans:
         p["path"] = f"{rel}/{p.pop('file')}"
+    for p in photos:   # the 640 px copy a phone is sent (the plans are not shown small)
+        make_small(folder / Path(p["path"]).name)
     return photos, plans, f"{len(photos)} photos, {len(plans)} floor plans ({tried} tried)"
 
 
@@ -589,6 +592,8 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
             out.mkdir(parents=True, exist_ok=True)
             file = f"{_safe(im.get('id'))}.webp"
             pic.save(out / file, "WEBP", quality=82, method=4)
+            if room is photos:
+                make_small(out / file)
             configs = " / ".join(im.get("configs") or [])
             alt = (f"{name} {configs} floor plan" if configs and kind == "floor_plan" else f"{name} master plan" if kind == "master_plan"
                    else f"{name} floor plan" if kind == "floor_plan" else f"{name}, artist's impression")
@@ -1074,7 +1079,8 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
     at = profile.get("at")
 
     def pic(p: dict) -> dict:
-        return {"url": "/uploads/" + p["path"], "width": p.get("width"), "height": p.get("height"), "alt": p.get("alt") or "",
+        small = small_url_of("/uploads/" + p["path"])   # the 640 px copy, once made (projectphotos.sizes backfills the old ones)
+        return {"url": "/uploads/" + p["path"], **({"small_url": small} if small else {}), "width": p.get("width"), "height": p.get("height"), "alt": p.get("alt") or "",
                 "site": p.get("site"), "page_url": p.get("page_url"), "source": p.get("source") or "builder"}
     return {"read_at": at.date().isoformat() if isinstance(at, datetime) else None,
             "highlights": [{"topic": h["topic"], "text": h["text"], "official": h.get("official", False),
