@@ -6,8 +6,10 @@ import { MapTypeSwitch, mapsEmbedKey, satelliteSrc, sendFeature, type MapMode } 
 /** Map / Satellite tab switch shown when the project has a checked position and the Maps Embed key is set.
  *  The satellite frame is never created until the user first taps Satellite, so non-tappers pay no Google cost. */
 export default function LocationMapSwitch({
-  lat, lon, shown, osmSrc, osmLink,
+  lat, lon, shown, osmSrc, osmLink, picture = null,
 }: {
+  /** the street-map picture of the pin (backend areastats/locmap.py), the first state: a picture, not a frame */
+  picture?: { url: string; width?: number | null; height?: number | null } | null
   lat: number
   lon: number
   shown: string
@@ -15,22 +17,26 @@ export default function LocationMapSwitch({
   osmLink: string
 }) {
   const embedKey = mapsEmbedKey()
-  const [mode, setMode] = useState<MapMode>('map')
+  // null until the visitor taps: the live map is not created before, its frame and tiles were the page's heaviest request
+  const [mode, setMode] = useState<MapMode | null>(null)
   const [satCreated, setSatCreated] = useState(false)
 
-  const iframeClass = 'mt-3 h-64 w-full rounded-xl border border-slate-200 sm:h-80'
+  const frame = (title: string, src: string, hide: boolean, testId?: string) => (
+    <iframe title={title} src={src} loading="lazy" referrerPolicy="no-referrer-when-downgrade" data-testid={testId}
+      className={'mt-3 h-64 w-full rounded-xl border border-slate-200 sm:h-80' + (hide ? ' hidden' : '')} />
+  )
 
-  if (!embedKey) {
+  if (!mode) {
     return (
-      <iframe
-        title={`Map around ${shown}`}
-        src={osmSrc}
-        loading="lazy"
-        referrerPolicy="no-referrer-when-downgrade"
-        className={iframeClass}
-      />
+      <button type="button" onClick={() => setMode('map')} data-testid="map-tap" className="relative mt-3 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl bg-slate-200 sm:h-56">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {picture && <img src={picture.url} alt="" width={picture.width ?? 640} height={picture.height ?? 360} className="absolute inset-0 h-full w-full object-cover" />}
+        <span className="relative rounded-full bg-white px-4 py-2 text-sm font-bold text-[#0f2340] shadow">Tap to open the map</span>
+      </button>
     )
   }
+
+  if (!embedKey) return frame(`Map around ${shown}`, osmSrc, false)
 
   const satSrc = satelliteSrc(embedKey, lat, lon, 17)
 
@@ -43,23 +49,8 @@ export default function LocationMapSwitch({
   return (
     <>
       <MapTypeSwitch mode={mode} onMap={() => setMode('map')} onSatellite={switchToSat} />
-      <iframe
-        title={`Map around ${shown}`}
-        src={osmSrc}
-        loading="lazy"
-        referrerPolicy="no-referrer-when-downgrade"
-        className={iframeClass + (mode === 'satellite' ? ' hidden' : '')}
-      />
-      {satCreated && (
-        <iframe
-          title={`Satellite view of ${shown}`}
-          src={satSrc}
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-          className={iframeClass + (mode === 'map' ? ' hidden' : '')}
-          data-testid="satellite-frame"
-        />
-      )}
+      {frame(`Map around ${shown}`, osmSrc, mode === 'satellite')}
+      {satCreated && frame(`Satellite view of ${shown}`, satSrc, mode === 'map', 'satellite-frame')}
       {mode === 'satellite' && (
         <p className="mt-2 text-xs text-slate-500" data-testid="satellite-note">
           {"Google’s satellite picture of the checked position. It can be months or years old, so a site being built may look emptier than it is today."}

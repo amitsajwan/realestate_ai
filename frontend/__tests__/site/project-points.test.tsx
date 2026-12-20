@@ -4,7 +4,7 @@ import ProjectPoints, { HomeSizes, shownPoints } from '@/components/site/Project
 describe('the points and the sizes', () => {
   it('opens with a dated line and each point', () => {
     render(<ProjectPoints p={{ regno: 'P1', details_read_at: '2026-11-03', points: [{ label: '99% of 832 homes booked', text: 'Almost all are sold.' }] }} />)
-    expect(screen.getByRole('heading', { name: 'What stands out' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'In short' })).toBeTruthy()
     expect(screen.getByTestId('points-asof')).toHaveTextContent('Read on MahaRERA on 3 Nov 2026, with the sources below.')
     expect(screen.getByText('99% of 832 homes booked:')).toBeTruthy()
   })
@@ -48,7 +48,7 @@ describe("Avasetu's read", () => {
   // spec Part 3 (2026-12-18): one block, the read leading it, under the one heading, instead of a box over a second list
   it('leads the one points block, under its heading', () => {
     render(<ProjectPoints p={{ regno: 'P1', details_read_at: null, read: { text: 'Half the homes are gone.', on: '2026-11-03' }, points: [{ label: 'One', text: 'Two.' }] }} />)
-    const heading = screen.getByRole('heading', { name: 'What stands out' })
+    const heading = screen.getByRole('heading', { name: 'In short' })
     expect(heading.compareDocumentPosition(screen.getByTestId('avasetu-read')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getAllByRole('heading')).toHaveLength(1)
   })

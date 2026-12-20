@@ -51,4 +51,25 @@ once this is deployed (the brief's "Done when").
 Open links to a folded block: `#how-it-compares` and the section bar's MahaRERA item land on the fold's heading with its summary
 showing; a buyer taps to open it (Chrome also opens the fold itself when the link points at something inside it).
 
-## Step 3: the new look (not built)
+## Step 3: the new look (BUILT 2026-12-20)
+
+What changed, all in `frontend/` (no backend change):
+
+- **Hero tiles:** four in a 2x2 grid: Price all in (with EMI), Possession, Homes booked, and Per sq ft against the area's middle (`chip-sqft`,
+  from the lowest all-in price over its carpet area; absent on plots, shops and pages with no size). The old "Homes" tile is gone: the
+  sizes and carpet range are one line under the name (`hero-sizes`, from the live price sheet), else the phone's key-facts line keeps the sizes.
+- **Section bar:** Prices, Photos, Location, MahaRERA, FAQ, in page order; a section the page lacks is not listed (Photos needs photos,
+  FAQ needs questions, Prices needs a priced home page).
+- **"In short" box:** `ProjectPoints` is a navy card, at most three points, same text, same server render. The dated line sits under the points.
+- **Prices on a phone:** the price sheet's table cells are laid out by CSS under `sm` as one row per size (size, carpet and rate on the left, the price
+  on the right), a table from `sm` up. One set of cells, so each price is in the HTML once. "Request cost breakup" stays a small link on each row.
+- **Photos:** one swipe row (CSS scroll-snap, no script) on a phone, four across on a desktop, "All N photos" for the rest. Every photo is a real `<img>`.
+- **Map:** `LocationMapSwitch` shows the street-map picture with "Tap to open the map"; the frame (and the Satellite switch) is created on the tap.
+
+Checks: jest 1341 pass, `npm run build` passes. Page JavaScript for `projects/[slug]` (`node scripts/page-js-size.mjs`): before step 3
+190,361 bytes (65,930 gzipped), after 190,653 (66,055 gzipped), **292 bytes (125 gzipped) more**: the tap gate is client code. The
+brief's "no bigger" is not met by that much; the gate's code is the only client change.
+
+Not checked from here: the three live pages on a phone and a desktop (Pristine O2 World, Zen Elite, Goel Ganga Asmi): the
+price list on the second phone screen and the first desktop screen. Amit looks after the deploy.
+

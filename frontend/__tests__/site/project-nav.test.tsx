@@ -35,5 +35,5 @@ test('the hero and the gallery say the same photo count', () => {
   const photos = [1, 2, 3, 4, 5, 6, 7, 8].map(pic)
   render(<RegisterProjectPage p={{ ...P, profile: { read_at: null, highlights: [], plans: [], photos } } as never} siteUrl="https://avasetu.in" facts={null} />)
   expect(screen.getByText(/1 \/ 8 photos/)).toBeInTheDocument()
-  expect(screen.getByText('See all 8 photos')).toBeInTheDocument()
+  expect(screen.getByText('All 8 photos')).toBeInTheDocument()
 })

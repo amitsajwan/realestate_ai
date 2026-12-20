@@ -59,7 +59,8 @@ describe('How it compares', () => {
     expect(block.nextElementSibling).toBe(record)
     expect(block.tagName).toBe('DETAILS')
     expect(within(block).getByTestId('fold-summary')).toHaveTextContent(/\S/)
-    expect(container.querySelector('nav[aria-label="Project sections"] a[href="#how-it-compares"]')).not.toBeNull()
+    // the section bar is five items at most (step 3): the comparison is reached from the "In short" box and sits right before the record
+    expect(container.querySelector('nav[aria-label="Project sections"] a[href="#project-record"]')).not.toBeNull()
     expect(within(block).getByRole('link', { name: 'How we compare' }).getAttribute('href')).toBe('/about#how-we-compare')
     expect(block).toHaveTextContent('Compared on 15 Dec 2026 among Upper Kharadi projects in our MahaRERA register.')
   })

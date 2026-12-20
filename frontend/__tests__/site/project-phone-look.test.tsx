@@ -1,0 +1,76 @@
+// Step 3 of docs/plan/phone-project-page.md: the hero's four tiles and size line, the section bar, the price rows, the photo row.
+import { render, screen, within } from '@testing-library/react'
+import React from 'react'
+import RegisterProjectPage from '@/components/site/RegisterProjectPage'
+import type { RegisterProject } from '@/lib/site/register'
+
+jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: () => <div data-testid="enquiry-form" /> }))
+
+const P = {
+  slug: 'pristine-o2-world-upper-kharadi', name: 'Pristine O2 World', regno: 'P52100054937', promoter: 'Logipark Warehousing', pincode: '411014',
+  area: { key: 'upper-kharadi', slug: 'upper-kharadi', name: 'Upper Kharadi' }, completion_now: '2029-04-30', completion_at_registration: '2029-04-30',
+  units_total: 2072, units_booked: 1136, details_read_at: '2026-12-11', listed_or_updated: '2026-12-11',
+  maharera_url: 'https://maharerait.maharashtra.gov.in/public/project/view/54937', indexable: true, source: 'MahaRERA public records',
+  area_rate: { place: 'Upper Kharadi', per_sqft: 13866, projects: 17 }, same_area: [],
+} as unknown as RegisterProject
+const OFFER = { property_type: 'apartment', price_inr: 11_300_000, all_in: true, source: 'House Deal', read_at: '2026-12-11',
+  homes: [{ bhk: 2, label: '2 BHK', carpet_sqft: 811, price_inr: 11_300_000 }, { bhk: 3, label: '3 BHK', carpet_sqft: 1103, price_inr: 16_400_000 },
+    { bhk: 4, label: '4 BHK', carpet_sqft: 1688, price_inr: 24_900_000 }] }
+const SHEET = { offer: OFFER } as never
+const pic = (i: number) => ({ url: `/uploads/p${i}.webp`, small_url: `/uploads/p${i}-small.webp`, alt: `photo ${i}`, width: 1600, height: 1000, source: 'builder' })
+
+test('the hero has four tiles: price, possession, homes booked and the rate per sq ft against the area', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
+  expect(screen.queryByTestId('chip-bhk')).toBeNull()
+  expect(screen.getByTestId('chip-price')).toHaveTextContent('from ₹1.13 Cr')
+  expect(screen.getByTestId('chip-possession')).toBeInTheDocument()
+  expect(screen.getByTestId('chip-booked')).toHaveTextContent('1,136 of 2,072')
+  // ₹1.13 Cr over 811 sq ft; the area's middle rate beside it
+  expect(screen.getByTestId('chip-sqft')).toHaveTextContent('₹13,933')
+  expect(screen.getByTestId('chip-sqft')).toHaveTextContent('Upper Kharadi: ₹13,866')
+})
+
+test('the sizes and carpet range are one line under the name', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
+  expect(screen.getByTestId('hero-sizes')).toHaveTextContent('2, 3 & 4 BHK · 811 to 1,688 sq ft carpet')
+})
+
+test('the section bar is five items at most, in the page order, and names only sections the page has', () => {
+  const { container } = render(<RegisterProjectPage p={{ ...P, profile: { read_at: null, highlights: [], plans: [], photos: [pic(1), pic(2)] } } as never} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const labels = within(screen.getByRole('navigation', { name: 'Project sections' })).getAllByRole('link').map((a) => a.textContent)
+  expect(labels.length).toBeLessThanOrEqual(5)
+  expect(labels.slice(0, 4)).toEqual(['Prices', 'Photos', 'Location', 'MahaRERA'])
+  const order = ['project-prices', 'project-photos', 'project-location', 'project-record']
+  const els = order.map((id) => container.querySelector('#' + id)!)
+  els.forEach((e, i) => { if (i) expect(els[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy() })
+})
+
+test('a page with no photos has no Photos item', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const labels = within(screen.getByRole('navigation', { name: 'Project sections' })).getAllByRole('link').map((a) => a.textContent)
+  expect(labels).not.toContain('Photos')
+})
+
+test('each size is one row on a phone and a table row from sm up, from the same cells (each price once in the HTML)', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const table = screen.getByTestId('price-sheet')
+  expect(table).toHaveClass('block', 'sm:table')
+  expect(table.querySelector('thead')).toHaveClass('hidden', 'sm:table-header-group')
+  const row = table.querySelector('tbody tr')!
+  expect(row).toHaveClass('max-sm:grid')
+  expect(row).toHaveTextContent('2 BHK')
+  expect(row).toHaveTextContent('811 sq ft')
+  expect(row).toHaveTextContent('₹13,933/sq ft')
+  // "Request cost breakup" stays a small link on each row
+  expect(within(row as HTMLElement).getByRole('link', { name: /cost breakup/i })).toBeInTheDocument()
+  expect(table.textContent!.match(/₹1\.13 Cr/g)).toHaveLength(1)
+})
+
+test('the photo preview is one swipe row on a phone with every photo a real image, and four across on a desktop', () => {
+  const photos = [1, 2, 3, 4, 5, 6].map(pic)
+  const { container } = render(<RegisterProjectPage p={{ ...P, profile: { read_at: null, highlights: [], plans: [], photos } } as never} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const grid = within(container.querySelector('#project-photos')!).getByTestId('photo-grid')
+  expect(grid).toHaveClass('snap-x', 'snap-mandatory', 'overflow-x-auto', 'sm:grid-cols-4')
+  expect(grid.querySelectorAll('img').length).toBeGreaterThanOrEqual(3)
+  expect(container.querySelector('#project-photos')!.querySelectorAll('img').length).toBeGreaterThanOrEqual(5)
+})

@@ -110,8 +110,8 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
       ) : null}
       {sheet ? (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[16rem] text-left text-sm" data-testid="price-sheet">
-            <thead>
+          <table className="block w-full text-left text-sm sm:table sm:min-w-[16rem]" data-testid="price-sheet">
+            <thead className="hidden sm:table-header-group">
               <tr className="border-b border-amber-200 text-slate-600">
                 <th className="py-1.5 pr-3 font-medium">Home</th>
                 <th className="py-1.5 pr-3 font-medium">Carpet area</th>
@@ -119,18 +119,19 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
                 <th className="py-1.5 font-medium">Per sq ft</th>
               </tr>
             </thead>
-            <tbody>
+            {/* under sm each size is one row: size, carpet and rate on the left, the price on the right (the same cells, laid out by CSS, so the page holds each price once) */}
+            <tbody className="block sm:table-row-group">
               {sheet.map((h, i) => (
-                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0">
-                  <td className="py-1.5 pr-3 font-semibold text-slate-900">
+                <tr key={i} className="border-b border-amber-100 transition-colors hover:bg-amber-50/70 last:border-0 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:gap-x-3 max-sm:py-2.5">
+                  <td className="py-1.5 pr-3 font-semibold text-slate-900 max-sm:col-start-1 max-sm:row-start-1 max-sm:py-0 max-sm:pr-0">
                     {h.label}
                     <a href="#enquire" data-enquiry-note={`Please send the cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}.`}
                       aria-label={`Request a cost breakup for ${h.label}${h.carpet_sqft ? `, ${h.carpet_sqft.toLocaleString('en-IN')} square feet` : ''}${h.price_inr ? ` at ${formatPrice(h.price_inr)}` : ''}`}
                       className="mt-0.5 block min-h-8 text-xs font-semibold text-[#0f2340] underline underline-offset-2">Request cost breakup</a>
                   </td>
-                  <td className="py-1.5 pr-3 text-slate-800">{h.carpet_sqft ? `${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : '—'}</td>
-                  <td className="py-1.5 pr-3 font-semibold text-slate-900">{h.price_inr ? formatPrice(h.price_inr) : '—'}</td>
-                  <td className="py-1.5 text-slate-800">{h.price_inr && h.carpet_sqft ? perSqft(Math.round(h.price_inr / h.carpet_sqft)) : '—'}</td>
+                  <td className="py-1.5 pr-3 text-slate-800 max-sm:col-start-1 max-sm:row-start-2 max-sm:py-0 max-sm:pr-0 max-sm:text-[13px] max-sm:text-slate-600">{h.carpet_sqft ? `${h.carpet_sqft.toLocaleString('en-IN')} sq ft` : '—'}</td>
+                  <td className="py-1.5 pr-3 font-semibold text-slate-900 max-sm:col-start-2 max-sm:row-span-3 max-sm:row-start-1 max-sm:self-center max-sm:py-0 max-sm:pr-0 max-sm:text-right max-sm:text-lg">{h.price_inr ? formatPrice(h.price_inr) : '—'}</td>
+                  <td className="py-1.5 text-slate-800 max-sm:col-start-1 max-sm:row-start-3 max-sm:py-0 max-sm:text-[13px] max-sm:text-slate-600">{h.price_inr && h.carpet_sqft ? perSqft(Math.round(h.price_inr / h.carpet_sqft)) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -251,7 +252,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -263,12 +264,15 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   /** the project is 90% or more booked: the WhatsApp ask for similar options nearby, offered beside this project's own ask */
   similarAsk?: string | null
   /** the project pages' Call number as a tel link (lib/site/links projectCallUrl), or null: no Call button */
-  callUrl?: string | null }) {
+  callUrl?: string | null
+  /** this page's lowest all-in price per sq ft of carpet, and the area's middle one, for the fourth tile (step 3 of docs/plan/phone-project-page.md) */
+  /** "2 to 4 BHK · 811 to 1,688 sq ft carpet", from the live price sheet: the sizes the old Homes tile said */
+  sizesLine?: string | null
+  sqft?: { mine: number; area: { place: string; per_sqft: number } | null } | null }) {
   const tapSlug = callback?.agentSlug ?? HOUSE_AGENT
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
   // the agent's live sheet when there is one, else the portals' prices: one price on the page, never both
   const asked = p.plotted ? null : price ?? askedPrices(p)
-  if (asked?.bhks) stats.push({ id: 'chip-bhk', label: 'Homes', value: asked.bhks })
   if (asked) stats.push({ id: 'chip-price', label: asked?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
   // the whole project's possession and homes (one registration's only when the page is one registration's)
@@ -298,8 +302,14 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       sub: p.sales && p.sales.booked > 0 ? `${n(p.sales.booked)} booked in the last ${p.sales.days} days`
         : homes.across ? homes.across : bookedAge(homes.dated, true) ?? undefined })
   } else if (homes.total) stats.push({ id: 'chip-homes', label: 'Homes', value: `${n(homes.total)} homes`, sub: homes.across ?? undefined })
+  // the fourth tile: this page's rate against the area's middle one, said as the difference only when the area has a rate
+  if (sqft && sqft.mine > 0) {
+    const a = sqft.area
+    stats.push({ id: 'chip-sqft', label: 'Per sq ft', value: `₹${groupIndian(sqft.mine)}`,
+      sub: a ? `${a.place}: ₹${groupIndian(a.per_sqft)}` : 'all inclusive, on carpet' })
+  }
   // the phone's one line of facts under the name: what the price, sizes and possession chips say, before the buttons
-  const keyFacts = [asked?.bhks || null, asked ? `from ${asked.from}` : null,
+  const keyFacts = [sizesLine ? null : asked?.bhks || null, asked ? `from ${asked.from}` : null,
     due ? `possession ${due.value.replace(/^Was/, 'was')}` : possession.date || possession.from ? `possession ${possessionLabel(p)}` : null].filter(Boolean).join(' · ')
   const stage = stageOf(p)
   const where = p.area ? `${p.area.name}, Pune` : [p.pune_place?.name ?? p.place, p.taluka, 'Pune district'].filter(Boolean).join(', ')
@@ -386,6 +396,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         {soldOutOf(p) && <span className="rounded-full bg-rose-400/20 px-3 py-1 text-xs font-semibold text-rose-100">Sold out on MahaRERA</span>}
       </div>
       <h1 className="order-1 text-3xl font-bold tracking-tight sm:text-4xl md:mt-4">{heading}{area && !shown.toLowerCase().includes(area.toLowerCase()) ? `, ${area}` : ''}</h1>
+      {sizesLine && <p className="order-2 mt-2 text-base text-slate-200" data-testid="hero-sizes">{sizesLine}</p>}
       {keyFacts && <p className="order-2 mt-2 text-base font-semibold text-amber-200 md:hidden" data-testid="hero-key-facts">{keyFacts}</p>}
       <div className="order-5">
       <ListThisProject regno={p.regno} />
@@ -584,7 +595,7 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null, around = 
           such page read as an unfinished template (2026-11-20) */}
       <SectionHead id="map-title" title="Location" kind={m ? 'checked' : undefined} tag={m ? 'Position checked' : undefined} />
       {m ? (
-        <LocationMapSwitch lat={m.lat} lon={m.lon} shown={shown} osmSrc={src} osmLink={link} />
+        <LocationMapSwitch lat={m.lat} lon={m.lon} shown={shown} osmSrc={src} osmLink={link} picture={p.location_picture ?? null} />
       ) : (
         <iframe title={`Map around ${p.name}`} src={src} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
           className="mt-3 h-64 w-full rounded-xl border border-slate-200 sm:h-80" />
@@ -1321,6 +1332,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, isCommercial(offer?.property_type))?.lines[0]?.amount ?? null : myLow
   // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
+  // the fourth hero tile: the lowest all-in price over its carpet area, beside the area's middle rate (never on a plot or shop, whose area is not carpet)
+  const heroRate = myCmp && lowSqft && lowSqft > 0 && p.homes !== false && !isCommercial(offer?.property_type) && !p.plotted
+    ? { mine: Math.round(myCmp / lowSqft), area: p.area_rate && p.area_rate.per_sqft > 0 ? { place: p.area_rate.place, per_sqft: p.area_rate.per_sqft } : null } : null
+  const sheetHomes = offer?.homes && offer.homes.length > 1 ? offer.homes : null
+  const carpets = (sheetHomes ?? []).map((h) => h.carpet_sqft || 0).filter(Boolean)
+  const sizesLine = sheetHomes ? [bhkRange(sheetHomes), carpets.length ? `${Math.min(...carpets).toLocaleString('en-IN')} to ${Math.max(...carpets).toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ') || null : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
   // the FAQ's nearest school is the board school the schools table on the page lists first, so the two never disagree
   // only when measured from the project's own pin: from the place's centre it is the school nearest the middle of the area, not
@@ -1415,18 +1432,14 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               </div>
             </section>
   ) : null
+  // five items at most, in the page's order (docs/plan/phone-project-page.md step 3); a section the page lacks is not listed. The
+  // rest of the page is one scroll away, and a longer bar scrolled sideways on a phone.
   const sectionNav = [
-    { id: 'project-hero', label: 'Overview' },
-    // in the page's own order (spec Part 3): the summary, then prices and plans, then pictures
-    ...(points.length || answer ? [{ id: 'project-insights', label: 'Insights' }] : []),
     ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
-    ...(!closed && has.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
     ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
     { id: 'project-location', label: 'Location' },
-    ...(compares ? [{ id: 'how-it-compares', label: 'How it compares' }] : []),
-    { id: 'project-record', label: 'RERA & checks' },
-    ...(others ? [{ id: 'project-compare', label: 'Compare' }] : []),
-    { id: 'project-faq', label: 'FAQs' },
+    { id: 'project-record', label: 'MahaRERA' },
+    ...(faq.length ? [{ id: 'project-faq', label: 'FAQ' }] : []),
   ]
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:pb-8 sm:pt-8" style={seller ? undefined : AVASETU_SITE_VARS}>
@@ -1451,7 +1464,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl} sqft={heroRate} sizesLine={sizesLine}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
