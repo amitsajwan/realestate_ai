@@ -134,7 +134,7 @@ async def auto_passes(db, inbox, owner: str, now: datetime, notify: Optional[Cal
     """Pass the owner's fresh leads that a rule names to that rule's agent. Returns how many were passed."""
     if notify is None:
         from app.modules.notifications.service import notify
-    if not await db.get_collection("lead_routes").find_one({"owner_id": owner}):
+    if not await db.get_collection("lead_routes").find_one({"owner_id": owner}) and not await inbox.has_coverage_rules():
         return 0
     leads = await db.get_collection("contacts").find({
         "agent_id": owner, "created_at": {"$gte": now - AUTO_WINDOW}, "stage": {"$nin": ["won", "lost"]},
@@ -150,6 +150,7 @@ async def auto_passes(db, inbox, owner: str, now: datetime, notify: Optional[Cal
             await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"auto_pass_at": now}})
             r = await inbox.pass_lead(owner, c["_id"], rule["agent_id"], by="auto", rule=rule)
             await db.get_collection("lead_routes").update_one({"_id": rule["id"]}, {"$inc": {"passed": 1}})
+            await inbox.rule_used(rule)
             wa = ("WhatsApp to them sent" if r["whatsapp_status"] in ("sent", "dry_run") else
                   f"WhatsApp to them not sent ({r.get('whatsapp_error') or r['whatsapp_status']}): send it from Studio > Leads > Passed")
             await notify(db, owner, PASSED_KIND, f"{c.get('name') or 'A lead'} went to {r['passed_to']} by your {rule['label']} rule. {wa}.",

@@ -61,7 +61,8 @@ from app.modules.tracking.numbers import NumberError
 from app.platform import llm as llm_gateway
 from app.modules.whatsapp.router import build_service
 
-from . import waiting
+from . import coverage as coveragemod
+from . import summary, waiting
 from .board import PREVIEW, LeadBoard
 from .desk import Desk
 from .numberdesk import NumberDesk
@@ -461,3 +462,117 @@ async def desk_request_done(lead_id: str, body: NoteBody, user: User = Depends(c
 @desk_router.post("/{lead_id}/take-over")
 async def desk_take_over(lead_id: str, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
     return await _run(d.take_over(_me(user), lead_id))
+
+
+# ---- team summary (presales and admin) ------------------------------------------------------------------------------------------
+#   GET /lead-desk/summary?group_by=agent|area|zone&days=7|30|90&areas=id,id   the house's leads by whose turn it is, per agent, area or zone
+#   GET /lead-desk/summary/leads?group_by&key&bucket&days&areas                the leads behind one cell, longest waiting first
+def _ids(text: str) -> List[str]:
+    return [t for t in (x.strip() for x in (text or "").split(",")) if t][:40]
+
+
+def _owners() -> List[str]:
+    return list(concierge_config.owner_ids())
+
+
+@desk_router.get("/summary")
+async def desk_summary(group_by: str = "agent", days: int = 30, areas: str = "", user: User = Depends(lead_manager)) -> dict:
+    return await summary.team_summary(get_database(), get_inbox(), _owners(), datetime.utcnow(), group_by, days, _ids(areas))
+
+
+@desk_router.get("/summary/leads")
+async def desk_summary_leads(key: str = "", group_by: str = "agent", bucket: str = "", days: int = 30, areas: str = "",
+                             user: User = Depends(lead_manager)) -> dict:
+    return await summary.team_leads(get_database(), get_inbox(), _owners(), _me(user), datetime.utcnow(), group_by, key, bucket, days, _ids(areas))
+
+
+# ---- coverage: which agents get the leads of which place (coverage.py); the admin changes it, presales read it -----------------
+#   GET    /coverage                      zones, areas, rules, buyers per place, unsorted places, who is next
+#   POST   /coverage/zones                {name}                       PATCH /coverage/zones/{id} {name}      DELETE retires a zone you added
+#   POST   /coverage/areas                {name, zone_id, places[]}    PATCH /coverage/areas/{id} {name?, zone_id?, places?}
+#   POST   /coverage/areas/{id}/merge     {into}                       DELETE /coverage/areas/{id}  retire an area with no places
+#   PUT    /coverage/rules/{level}/{id}   {mode, agents[]}             level is area or zone
+coverage_router = APIRouter()
+
+
+class ZoneIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=coveragemod.MAX_NAME)
+
+
+class AreaIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=coveragemod.MAX_NAME)
+    zone_id: str = Field(..., min_length=1, max_length=60)
+    places: List[str] = Field(default_factory=list, max_length=coveragemod.MAX_PLACES)
+
+
+class AreaPatch(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=coveragemod.MAX_NAME)
+    zone_id: Optional[str] = Field(None, max_length=60)
+    places: Optional[List[str]] = Field(None, max_length=coveragemod.MAX_PLACES)
+
+
+class MergeIn(BaseModel):
+    into: str = Field(..., min_length=1, max_length=60)
+
+
+class RuleIn(BaseModel):
+    mode: Literal["inherit", "partner", "turns", "presales"]
+    agents: List[str] = Field(default_factory=list, max_length=coveragemod.MAX_AGENTS)
+
+
+def get_coverage() -> coveragemod.Coverage:
+    return coveragemod.Coverage(get_database())
+
+
+async def _cover(coro):
+    try:
+        return await coro
+    except coveragemod.CoverageError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+
+
+@coverage_router.get("")
+async def coverage_view(user: User = Depends(lead_manager)) -> dict:
+    return await summary.coverage_overview(get_database(), get_inbox(), _owners(), _me(user), datetime.utcnow(), str(user.id))
+
+
+@coverage_router.post("/zones")
+async def coverage_zone_add(body: ZoneIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.create_zone(body.name, str(user.id)))
+
+
+@coverage_router.patch("/zones/{zid}")
+async def coverage_zone_rename(zid: str, body: ZoneIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.rename_zone(zid, body.name, str(user.id)))
+
+
+@coverage_router.delete("/zones/{zid}")
+async def coverage_zone_retire(zid: str, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.retire_zone(zid, str(user.id)))
+
+
+@coverage_router.post("/areas")
+async def coverage_area_add(body: AreaIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.create_area(body.name, body.zone_id, body.places, str(user.id)))
+
+
+@coverage_router.patch("/areas/{aid}")
+async def coverage_area_change(aid: str, body: AreaPatch, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.update_area(aid, str(user.id), body.name, body.zone_id, body.places))
+
+
+@coverage_router.post("/areas/{aid}/merge")
+async def coverage_area_merge(aid: str, body: MergeIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.merge_areas(aid, body.into, str(user.id)))
+
+
+@coverage_router.delete("/areas/{aid}")
+async def coverage_area_retire(aid: str, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.retire_area(aid, str(user.id)))
+
+
+@coverage_router.put("/rules/{level}/{rid}")
+async def coverage_rule(level: str, rid: str, body: RuleIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage),
+                        inbox: InboxService = Depends(get_inbox)) -> dict:
+    can_take = await inbox.takers(_me(user)) if body.mode in coveragemod.AGENT_MODES else None
+    return await _cover(c.set_rule(level, rid, body.mode, body.agents, str(user.id), allowed=can_take))

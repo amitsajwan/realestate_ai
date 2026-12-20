@@ -80,6 +80,11 @@ export function isStaff(role: Role | null): boolean {
 /** Screens of an agent's own business, shut for staff (they would show an empty, confusing page). */
 export const AGENT_BUSINESS_PATHS = ['/studio/listings', '/studio/content', '/studio/results', '/studio/radar', '/studio/area-photos']
 
+/** The Desk (team summary and Coverage) is for the people who manage leads: admin and pre-sales. */
+export function deskPath(path: string): boolean {
+  return path === '/studio/desk' || path.startsWith('/studio/desk/')
+}
+
 export function agentBusinessPath(path: string): boolean {
   return AGENT_BUSINESS_PATHS.some((p) => path === p || path.startsWith(p + '/'))
 }

@@ -45,3 +45,5 @@ A role change on a member's row still uses `PUT /team/role`.
 - Who passed which lead is still recorded as the house (a pass's `by`). Notes, calls, stage changes, Act now's call outcomes and
   Mark done record the person since 15 Dec 2026 (docs/plan/studio-crm.md step 6).
 - The owner's Claude Desktop assistant (`modules/assistant`) still only answers the owner's device key.
+
+**Desk (admin and pre-sales).** Studio > More > Desk shows the team summary (leads by whose turn it is, per agent, area or zone) and Coverage (which agents get which area). Pre-sales read both; only an admin changes Coverage. See docs/plan/studio-coverage.md.

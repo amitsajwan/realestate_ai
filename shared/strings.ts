@@ -72,6 +72,7 @@ const en = {
   actNow: 'Act now',
   site: 'Site',
   team: 'Team',
+  desk: 'Desk',
   voicePremium: 'Voice listing',
   voicePremiumBadge: 'Premium',
   voicePremiumSub: 'Speak in Hindi, Marathi or English and we write the listing. Coming with Premium. For now, type the details.',

@@ -42,6 +42,7 @@ from app.modules.whatsapp.service import mask
 from app.platform.text import greeting_name, money
 from app.core import paths
 
+from . import coverage as coveragemod
 from . import handover
 from . import suggest as suggestions
 
@@ -1045,13 +1046,44 @@ class InboxService:
         return {"removed": rid}
 
     async def route_for(self, owner_id: str, lead: dict, project: Optional[dict]) -> Optional[dict]:
-        """The rule that picks this lead: its project page first, then the project's area, then an area they named."""
-        keys = ([("project", project["slug"])] if project else []) + [("area", a.lower()) for a in self._areas(lead, project)]
-        for kind, key in keys:
-            r = await self.c("lead_routes").find_one({"_id": f"{owner_id}:{kind}:{key}"})
+        """The rule that picks this lead: its project page first, then Coverage (the lead's area, else its zone: coverage.py), then
+        the owner's older per-area rules, which still apply wherever Coverage has no rule. A Coverage rule that says "presales
+        decide", or whose agents cannot take a lead now, leaves it with the house."""
+        if project:
+            r = await self.c("lead_routes").find_one({"_id": f"{owner_id}:project:{project['slug']}"})
             if r:
-                return {"id": r["_id"], "agent_id": r["agent_id"], "kind": kind, "label": r.get("label") or key}
+                return {"id": r["_id"], "agent_id": r["agent_id"], "kind": "project", "label": r.get("label") or project["slug"]}
+        cov = await coveragemod.Coverage(self.db, self.now).resolve(self._areas(lead, project))
+        if cov:
+            got = coveragemod.pick(cov, await self.takers(owner_id))
+            if cov["mode"] == "presales" or not got:
+                return None
+            word = "one partner" if cov["mode"] == "partner" else "in turns"
+            return {"id": f"coverage:{cov['level']}:{cov['id']}", "agent_id": got[0], "kind": "area",
+                    "label": f"{cov['name']} ({word})", "coverage": {"level": cov["level"], "id": cov["id"], "cursor": got[1]}}
+        for a in self._areas(lead, project):
+            r = await self.c("lead_routes").find_one({"_id": f"{owner_id}:area:{a.lower()}"})
+            if r:
+                return {"id": r["_id"], "agent_id": r["agent_id"], "kind": "area", "label": r.get("label") or a.lower()}
         return None
+
+    async def takers(self, owner_id: str = "") -> List[str]:
+        """The agents who can be given a lead now: live accounts with a WhatsApp number who have not set themselves Away."""
+        away = {d["_id"] for d in await self.c("lead_desk").find({"available": False}).to_list(500)}
+        return [a["agent_id"] for a in await self.agents(owner_id) if a["has_whatsapp"] and a["agent_id"] not in away]
+
+    async def rule_used(self, rule: Optional[dict]) -> None:
+        """A Coverage rule gave a lead: the next lead in turns starts after that agent."""
+        cov = (rule or {}).get("coverage")
+        if cov:
+            await coveragemod.Coverage(self.db, self.now).used(cov["level"], cov["id"], cov["cursor"])
+
+    async def has_coverage_rules(self) -> bool:
+        return await coveragemod.Coverage(self.db, self.now).has_rules()
+
+    async def coverage_pool(self, lead: dict, project: Optional[dict]) -> Optional[dict]:
+        """The Coverage rule for this lead, or None when Coverage says nothing about it (the lead desk then uses its old way)."""
+        return await coveragemod.Coverage(self.db, self.now).resolve(self._areas(lead, project))
 
     async def _move_lead(self, lead_id: Optional[str], owner_id: str, to_agent: str, phone: str, now: datetime) -> Optional[str]:
         """The owner's lead becomes the agent's; if the agent already has this phone as a lead, that one is kept (and the owner's

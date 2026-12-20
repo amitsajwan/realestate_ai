@@ -68,8 +68,8 @@ describe('AppShell tabs', () => {
     fireEvent.click(more)
     const sheet = screen.getByRole('dialog', { name: 'More' })
     const rows = within(sheet).getAllByRole('link')
-    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/content', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/team', '/studio/press', '/studio/profile'])
-    expect(rows[9]).toHaveAttribute('aria-current', 'page')
+    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/content', '/studio/desk', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/team', '/studio/press', '/studio/profile'])
+    expect(rows[10]).toHaveAttribute('aria-current', 'page')
     expect(rows[0].className).toContain('min-h-[56px]')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -218,7 +218,8 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
       expect(nav().getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads'])
       fireEvent.click(nav().getByRole('button', { name: 'More' }))
       const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
-      expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/lead-board', '/studio/profile'])
+      // pre-sales also open the Desk (team summary and Coverage); sales do not
+      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/desk', '/studio/lead-board', '/studio/profile'] : ['/studio/lead-board', '/studio/profile'])
       expect(side().queryByRole('link', { name: /SEO/ })).toBeNull()
       expect(side().queryByRole('link', { name: /Content/ })).toBeNull()
       unmount()
@@ -236,7 +237,7 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
       expect(screen.queryByText('screen')).toBeNull()
       unmount()
     }
-    for (const path of ['/studio/leads', '/studio/inbox', '/studio/act', '/studio/lead-board']) {
+    for (const path of ['/studio/leads', '/studio/inbox', '/studio/act', '/studio/lead-board', '/studio/desk']) {
       mockPath = path
       const { unmount } = render(<AppShell><p>lead screen</p></AppShell>)
       expect(screen.getByText('lead screen')).toBeInTheDocument()
@@ -282,3 +283,16 @@ describe('AppShell sounds (18 Dec 2026: say what rang, and a switch to stop it)'
   })
 })
 
+describe('the Desk is for admin and pre-sales only', () => {
+  it('is shut to sales and agents, who are told so', () => {
+    mockPath = '/studio/desk'
+    for (const [role, owner] of [['sales', false], ['agent', false]] as const) {
+      mockRole = role
+      mockOwner = owner
+      const { unmount } = render(<AppShell><p>desk screen</p></AppShell>)
+      expect(screen.getByTestId('owner-only')).toBeInTheDocument()
+      expect(screen.queryByText('desk screen')).toBeNull()
+      unmount()
+    }
+  })
+})

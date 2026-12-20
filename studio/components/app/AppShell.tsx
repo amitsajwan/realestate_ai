@@ -12,7 +12,7 @@ import { newsroomApi } from '@/lib/app/newsroom'
 import { t, type StringKey } from '@shared/strings'
 import { ownerOnlyPath } from '@/lib/app/owner'
 import { useRole } from './agents/useIsOwner'
-import { agentBusinessPath, isStaff, type Role } from '@/lib/app/team'
+import { agentBusinessPath, deskPath, isStaff, managesLeads, type Role } from '@/lib/app/team'
 import { SoundButton, SoundToast } from './SoundControl'
 import { Spinner } from './ui'
 import { needsYou } from '@/lib/app/leads'
@@ -43,6 +43,8 @@ const AREA_PHOTOS_TAB: Tab = { href: '/studio/area-photos', label: 'areaPhotos',
 const SITE_TAB: Tab = { href: '/studio/site', label: 'site', icon: 'M3 12a9 9 0 1018 0 9 9 0 10-18 0M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18' }
 /** Admin: who is admin, pre-sales and sales (lib/app/team.ts). */
 const TEAM_TAB: Tab = { href: '/studio/team', label: 'team', icon: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75' }
+/** Admin and pre-sales: how the leads and agents are doing, and which agents get which area (components/app/desk/). */
+const DESK_TAB: Tab = { href: '/studio/desk', label: 'desk', icon: 'M3 3v18h18M7 14l4-4 3 3 5-6' }
 const PROFILE_TAB: Tab = { href: '/studio/profile', label: 'profile', icon: 'M20 21a8 8 0 00-16 0M12 13a4 4 0 100-8 4 4 0 000 8z' }
 const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01M19 12h.01' }
 
@@ -60,7 +62,7 @@ const AGENT_MORE: Tab[] = [LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TA
  */
 // 6 Dec 2026: Act now took Content's place on the bar (Content is first under More, its count on More's badge)
 const OWNER_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const OWNER_MORE: Tab[] = [CONTENT_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
+const OWNER_MORE: Tab[] = [CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
 /**
  * Pre-sales and sales (15 Dec 2026): the house's own staff work leads only, so they get the lead places and nothing of the
  * owner's site, SEO or content, nor an agent's listings and marketing. Pre-sales see every lead and assign them; sales the ones
@@ -68,12 +70,15 @@ const OWNER_MORE: Tab[] = [CONTENT_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, L
  */
 const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
 const STAFF_MORE: Tab[] = [LEAD_BOARD_TAB, PROFILE_TAB]
+// pre-sales also open the Desk (sales do not: they work the leads given to them)
+const PRESALES_MORE: Tab[] = [DESK_TAB, ...STAFF_MORE]
 
 export function tabsFor(role: Role | null): { bar: Tab[]; more: Tab[] } {
   // not known yet (the first page load of a session): the four places every role shares and nothing under More, so the owner no
   // longer sees an agent's Listings and Area photos for a moment before their own menu (owner review, 18 Dec 2026)
   if (role === null) return { bar: AGENT_BAR, more: [] }
   if (role === 'admin') return { bar: OWNER_BAR, more: OWNER_MORE }
+  if (role === 'presales') return { bar: STAFF_BAR, more: PRESALES_MORE }
   if (isStaff(role)) return { bar: STAFF_BAR, more: STAFF_MORE }
   return { bar: AGENT_BAR, more: AGENT_MORE }
 }
@@ -286,7 +291,7 @@ function OwnerOnlyNote({ staff }: { staff: boolean }) {
 
 /** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
  *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
-const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline']
+const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline', '/studio/desk']
 // dashboards: two or three columns of cards on a computer, not a table's width
 const MEDIUM_PATHS = ['/studio', '/studio/admin', '/studio/results']
 
@@ -314,7 +319,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const who = role === null ? null : role === 'admin' ? 'owner' : 'agent'
   const owner = who === 'owner'
   // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales
-  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path))
+  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path)) || (deskPath(path) && !managesLeads(role))
   const badges = useNavBadges(!hideTabs, owner)
   const alerts = useAlertSounds(who !== null)
   const [moreOpen, setMoreOpen] = useState(false)

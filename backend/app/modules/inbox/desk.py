@@ -362,7 +362,16 @@ class Desk:
         project = await self.inbox.project_of(lead)
         away = await self._away()
         picks = []
-        for a in await self.inbox.agent_shortlist(self.owner, lead, project):
+        cov = await self.inbox.coverage_pool(lead, project)
+        if cov and cov["mode"] == "presales":
+            return None   # Coverage says presales decide this area: a lead is never moved on by itself
+        if cov:
+            # Coverage names who covers it (docs/plan/studio-coverage.md): only those agents, and nobody else when none can take it
+            pool = set(cov["agents"])
+            candidates = [a for a in await self.inbox.agents(self.owner) if a["agent_id"] in pool]
+        else:
+            candidates = await self.inbox.agent_shortlist(self.owner, lead, project)
+        for a in candidates:
             if a["agent_id"] in exclude or a["agent_id"] in away or not a.get("has_whatsapp"):
                 continue
             prof = await self.c("agent_public_profiles").find_one({"agent_id": a["agent_id"]})
