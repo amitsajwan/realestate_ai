@@ -29,6 +29,9 @@ import PriceBox from '@/components/site/PriceBox'
 import PriceIdea from '@/components/site/PriceIdea'
 import LocationMapSwitch from '@/components/site/LocationMapSwitch'
 import AroundProject from '@/components/site/research/AroundProject'
+import { CommuteTable } from '@/components/site/research/ResearchBlocks'
+import { researchPath } from '@/lib/site/research'
+import { measuredFrom } from '@/lib/site/researchPages'
 import type { PlaceResearch, ProjectResearch } from '@/lib/site/research'
 import { withoutPlacesOfWorship } from '@/lib/site/researchPages'
 import ProjectFromAbove from '@/components/site/ProjectFromAbove'
@@ -311,7 +314,8 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       {photo && (
         <figure className="order-0 relative m-0 aspect-[39/20] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.url} alt={photo.alt || shown} width={photo.width ?? undefined} height={photo.height ?? undefined}
+          <img src={photo.small_url || photo.url} srcSet={photo.small_url ? `${photo.small_url} 640w, ${photo.url} 1600w` : undefined}
+            sizes="(min-width: 1024px) 40vw, 100vw" alt={photo.alt || shown} width={photo.width ?? 1600} height={photo.height ?? 1000}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
           <figcaption className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
             {photo.credit ? `Photo: ${photo.credit}` : photo.source === 'agent' ? `From ${photo.site}'s listing` : photo.source === 'manual' ? 'Project photo' : <>The builder&apos;s picture</>}
@@ -532,6 +536,9 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
 
 type Near = { label: string; name: string; km: number }
 
+/** A place's name as comparable text, so "EON IT Park" in Nearby and "EON IT Park, Kharadi" in the commute table are one place. */
+const hubKey = (name: string) => name.toLowerCase().replace(/,.*$/, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+
 /** The roads on the plot's boundaries as the builder filed them with MahaRERA, widest first. Never called the approach road: a
  *  boundary road is what the sheet says, not how you reach the gate. */
 function PlotRoadsRow({ p }: { p: RegisterProject }) {
@@ -547,8 +554,15 @@ function PlotRoadsRow({ p }: { p: RegisterProject }) {
 
 /** "<name> location": the map around the position we checked against the pincode (without one, a map search by name and area,
  *  marked as not checked), then what is nearby. */
-function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: RegisterProject; shown: string; nearby: Near[]; sources: { name: string; url: string }[]; esriPast?: EsriPast | null }) {
+function LocationSection({ p, shown, nearby, sources, esriPast = null, around = null, placeName = 'Pune' }: { p: RegisterProject; shown: string; nearby: Near[]; sources: { name: string; url: string }[]; esriPast?: EsriPast | null; around?: Around | null; placeName?: string }) {
   const m = p.map
+  // one list of distances: the road times to the work hubs (research's commute block) sit under the map, and the straight-line
+  // "Nearby" list keeps only what the table does not name (hospital, college, station). On Pristine O2 World EON IT Park read 1.6, 4
+  // and 1.7 km in three lists (2026-12-20). A project with no commute research keeps its Nearby list whole.
+  const research = around?.project ?? null
+  const commute = research?.blocks?.commute?.rows?.length ? research.blocks.commute : null
+  const hubs = (commute?.rows ?? []).map((r) => hubKey(r.hub))
+  if (commute) nearby = nearby.filter((x) => !hubs.some((h) => h && (hubKey(x.name).includes(h) || h.includes(hubKey(x.name)))) && !/industrial|\bit park\b|work/i.test(x.label))
   const where = [p.name, p.area?.name ?? p.place, 'Pune', p.pincode].filter(Boolean).join(', ')
   let src: string, link: string
   if (m) {
@@ -580,6 +594,12 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
         <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">Open the map<span className="sr-only"> (opens in a new tab)</span></a>
       </p>
       <PlotRoadsRow p={p} />
+      {commute && research && (
+        <div className="mt-4">
+          <CommuteTable b={commute} from={measuredFrom(research.pinned, placeName)} heading="By road, 9 am"
+            more={around?.pages?.commute ? { href: researchPath(research.place, 'commute'), label: `Commute from ${placeName}` } : null} />
+        </div>
+      )}
       {/* a page with no timeline from space still gets the sharp past pictures at its checked pin (areastats.esripast) */}
       {m && esriPast && <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} />}
       {nearby.length > 0 && (
@@ -588,7 +608,7 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null }: { p: Re
               pushed the distances off a phone's screen and widened the whole page (with it the fixed WhatsApp bar), 2026-12-06 */}
           {nearby.length > 0 && (
             <div className="min-w-0" data-testid="nearby-col">
-              <h3 className="text-base font-semibold text-slate-900">Nearby</h3>
+              <h3 className="text-base font-semibold text-slate-900">Nearby{commute ? <span className="font-normal text-slate-500"> (straight line)</span> : null}</h3>
               <ul className="mt-2 list-none space-y-2 p-0" data-testid="nearby">
                 {nearby.slice(0, 8).map((x) => (
                   <li key={x.label + x.name} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
@@ -1254,8 +1274,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const offer = (facts as unknown as { offer?: Offer } | null)?.offer
   // the listing agent's photos come first (owner 2026-10-30: the agent sells it), then the builder's
   const kept = offer?.agent && offer.agent.slug !== HOUSE_AGENT ? (offer.photos ?? []) : []
-  const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, width: null, height: null }))
-  const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
+  const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, small_url: null as string | null, width: null, height: null }))
+  const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, small_url: x.small_url ?? null, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
     site: (kept.length ? offer?.agent?.name : seller?.name) ?? null, page_url: null, source: 'agent' as const }))
   const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url)
   const ownPhotos = seller ? [...listed, ...profilePhotos] : [...profilePhotos.filter((x) => x.source === 'manual'), ...listed,
@@ -1510,7 +1530,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
-          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} /></div>
+          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} around={around} placeName={placeName ?? p.area?.name ?? 'Pune'} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}
           <ProjectProfile profile={p.profile} name={shown} part="highlights" omit={heroBhks ? ['homes'] : []} />

@@ -35,7 +35,9 @@ export function Picture({ pic, eager, fallback }: { pic: ProfilePicture; eager?:
     <figure className="m-0">
     <a href={pic.url} target="_blank" rel="noopener" className="relative block h-full min-h-32 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={pic.url} alt={pic.alt?.trim() || fallback || ''} width={pic.width ?? undefined} height={pic.height ?? undefined}
+      <img src={pic.small_url || pic.url} srcSet={pic.small_url ? `${pic.small_url} 640w, ${pic.url} 1600w` : undefined}
+        sizes={pic.small_url ? '(min-width: 1024px) 320px, (min-width: 640px) 50vw, 100vw' : undefined}
+        alt={pic.alt?.trim() || fallback || ''} width={pic.width ?? (pic.small_url ? 1600 : undefined)} height={pic.height ?? (pic.small_url ? 1000 : undefined)}
         loading={eager ? 'eager' : 'lazy'} decoding="async" className="h-full w-full object-cover" />
       {(sourceOf(pic) === 'manual' && pic.photo_kind === 'render' || sourceOf(pic) !== 'builder' && sourceOf(pic) !== 'agent' && sourceOf(pic) !== 'manual' && !(sourceOf(pic) === 'brochure' && !/artist/i.test(pic.alt))) && (
         <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">

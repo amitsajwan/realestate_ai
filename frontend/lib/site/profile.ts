@@ -5,6 +5,8 @@ import { serverApiBase, fixturesForced, KEEP_S } from './api'
 export interface ProfilePicture {
   /** our copy, served from /uploads */
   url: string
+  /** the 640 px copy a phone is sent, once the backend has made it (platform.media.make_small); absent before then */
+  small_url?: string | null
   width: number | null
   height: number | null
   alt: string
