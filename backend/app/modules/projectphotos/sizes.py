@@ -77,7 +77,9 @@ async def cycle(db, root: Path = UPLOADS, limit: int = PER_CYCLE) -> dict:
 async def loop() -> None:
     from app.core.database import get_database
     from app.platform.heartbeats import heartbeat
+    from app.platform.startup import after_boot
     log.info("photo sizes: loop started")
+    await after_boot("photo_sizes")   # a decode and a save per picture: after the site is up, not with it
     while True:
         left = False
         try:
