@@ -49,6 +49,11 @@ const nextConfig = {
       { source: '/dashboard', destination: '/studio', permanent: false },
       { source: '/onboarding', destination: '/studio', permanent: false },
       { source: '/profile', destination: '/studio', permanent: false },
+      // the old app's listing and analytics screens left the site (2026-12-21): agents' work is Studio's, buyers browse projects
+      { source: '/properties/create', destination: '/studio/listings/new', permanent: false },
+      { source: '/properties', destination: '/projects', permanent: false },
+      { source: '/properties/:path*', destination: '/projects', permanent: false },
+      { source: '/analytics', destination: '/studio', permanent: false },
     ]
   },
   // Proxy API requests to backend

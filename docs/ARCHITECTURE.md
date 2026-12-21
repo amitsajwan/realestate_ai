@@ -183,6 +183,12 @@ check (MahaRERA fixtures exist), knowledge refusing to answer beyond its facts, 
   `/studio/*` and its sign-in `/join`. Caddy sends those paths and `/studio-static/*` (Studio's assets, its `assetPrefix`) to
   the studio container and everything else to the site (`deploy/gcp/Caddyfile`). One origin keeps one login: the token in
   localStorage. Next.js calls this multi-zones.
+- **They test, ship and roll back apart** (owner, 2026-12-21). Each has its own CI run (`site.yml`, `studio.yml`), its own image
+  tag on the VM (`FRONTEND_TAG`, `STUDIO_TAG`; `IMAGE_TAG` is the backend), and the deploy gates, restarts, checks and rolls
+  back each one alone (`deploy/gcp/vm_update.sh`, `ci_deploy.sh`); an app whose code a commit left as it was, the backend
+  included, keeps running. Only the backend's tests can stop the others, since both
+  stand on its API. Studio serves its own icons and service worker under `/studio`, so it needs nothing from the site's
+  container at run time; the site carries no agent screens and no login code (the old app's pages left it the same day).
 - **Links between the two apps are plain `<a>` tags**, never `<Link>`: Next's client-side navigation stays inside one app.
   A link to a page of the same app stays `<Link>`.
 - **`shared/`** at the repo root holds the plain TypeScript both apps use (brand, API base, site types, format, presets, theme,

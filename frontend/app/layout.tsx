@@ -1,5 +1,4 @@
 import { ErrorBoundary } from '@/components/ErrorBoundary'
-import Navigation from '@/components/Navigation'
 import { SkipLink } from '@/lib/accessibility'
 import type { Metadata } from 'next'
 import { ThemeProvider } from 'next-themes'
@@ -74,7 +73,6 @@ export default function RootLayout({
           <ErrorBoundary>
             <SkipLink href="#main-content">Skip to main content</SkipLink>
             <SkipLink href="#navigation">Skip to navigation</SkipLink>
-            <Navigation />
             <main id="main-content" className="min-h-screen bg-gray-50 dark:bg-gray-900">
               {children}
             </main>
