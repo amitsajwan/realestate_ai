@@ -57,6 +57,21 @@ screens (`frontend/public/guide/`). It must stay true: change it in the same com
 Limits: on 2026-11-06 only 241 of 871 pages in our five main East Pune areas had photos and 184 had prices, so on most pages the agent still
 adds those. Carpet areas are not pre-filled: the page's sizes may be saleable area. A brochure or video is added from the listing afterwards.
 
+## Floor plans apart from photos (2026-12-21, LIVE)
+
+Owner: "the project should have a different section for photos and for floor plans". The project page had them apart, but a listing
+did not: an agent's plan image could only go in as a photo and showed in the page's gallery, and plans reached the Floor plans section
+only from a brochure PDF with the MahaRERA number printed in it.
+
+- **Listing:** `floor_plans` = [{url, label, order}], our own image uploads only, at most 12. Studio's Files tab has a **Floor plans**
+  section apart from Photos (`FloorPlans.tsx`): each plan says which home it draws (the price table's BHKs and "Master plan" are
+  offered), and is uploaded at 2400 px, not a photo's 1280, so its small print stays legible.
+- **Owner approves each one:** the plans of live listings wait in Studio Admin's floor-plan review beside the ones found on the web
+  (`areastats/planlibrary.py`, source `agent`, read through `listings.projectlive.with_floor_plans`). A listing on one tower's number
+  waits under the project page. Nothing is checked by a model: the owner looks at each plan.
+- **Approved:** it is in the page's Floor plans section and the buyer-chat plans (`planlibrary.public`), credited "From <agent>'s
+  listing". It stays when the listing goes off, as a brochure's plans do; the owner can reject it later.
+
 ## Not taken
 
 - Sales asked for Post = market in one tap with auto-scheduling. Kept as one deliberate tap: the owner decided on 2026-10-14

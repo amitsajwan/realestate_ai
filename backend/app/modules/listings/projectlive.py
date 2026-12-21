@@ -53,3 +53,22 @@ def photo_paths(listing: Optional[dict]) -> List[str]:
     media = [m for m in (listing or {}).get("media") or [] if isinstance(m, dict) and (m.get("kind") or "image") == "image"]
     paths = (upload_path(display_url(m)) for m in sorted(media, key=lambda m: m.get("order") or 0))
     return [p for p in paths if p]
+
+
+def floor_plans(listing: Optional[dict]) -> List[dict]:
+    """A listing's floor plans as {path, label, order}: `path` under /uploads/ ("images/x.jpg"), what the plan library keeps."""
+    out = []
+    for p in sorted((p for p in (listing or {}).get("floor_plans") or [] if isinstance(p, dict)), key=lambda p: p.get("order") or 0):
+        path = upload_path(p.get("url"))
+        if path:
+            out.append({"path": path[len("/uploads/"):], "label": (p.get("label") or "").strip(), "order": p.get("order") or 0})
+    return out
+
+
+async def with_floor_plans(db, regnos: Optional[Iterable[str]] = None, limit: int = 500) -> List[dict]:
+    """Live listings that carry floor plans, of these MahaRERA numbers or of any project: the plans waiting for the owner."""
+    flt: dict = {"floor_plans.0": {"$exists": True}, "status": {"$in": list(LIVE_STATES)}, "rera_no": {"$ne": None}}
+    if regnos is not None:
+        flt["rera_no"] = {"$in": [r for r in regnos if r]}
+    docs = await db.get_collection("listings").find(flt).to_list(limit)
+    return [d for d in docs if d.get("rera_no") and floor_plans(d)]

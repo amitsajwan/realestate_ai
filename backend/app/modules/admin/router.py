@@ -187,7 +187,8 @@ async def decide_map_pin(regno: str, body: MapPinDecisionIn, user: User = Depend
 
 @router.get("/floor-plans")
 async def get_floor_plans(user: User = Depends(owner_only), svc: AdminService = Depends(get_service)) -> dict:
-    """Floor plans found during project enrichment, waiting for the owner to approve or reject."""
+    """Floor plans found during project enrichment, and those agents uploaded with their live listings, waiting for the owner to
+    approve or reject."""
     return {"items": await planlibrary.pending(svc.db)}
 
 

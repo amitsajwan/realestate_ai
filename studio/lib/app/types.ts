@@ -18,6 +18,14 @@ export interface Media {
   use_enhanced?: boolean | null
 }
 
+/** A floor plan the agent uploaded with the listing, apart from its photos. `label`: which home it draws ("2 BHK", "Master
+ *  plan"). It shows on the project page once the owner approves it (backend areastats/planlibrary.py). */
+export interface FloorPlan {
+  url: string
+  label: string
+  order: number
+}
+
 export interface Description {
   en: string
   hi?: string
@@ -97,6 +105,8 @@ export interface Listing {
   price_all_in?: boolean | null
   amenities: string[]
   media: Media[]
+  /** The builder's floor plans, kept apart from the photos. */
+  floor_plans?: FloorPlan[] | null
   about?: About | null
   /** Selling points read from the brochure; only confirmed ones are used in posts. */
   selling_points?: SellingPoint[]

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react'
 import { AskAiPanel } from '@/components/app/AskAiPanel'
 import { BadgeBox } from '@/components/app/BadgeBox'
 import { BrochureCheck } from '@/components/app/BrochureCheck'
+import { FloorPlans } from '@/components/app/FloorPlans'
 import { FreshnessSection } from '@/components/app/FreshnessPrompt'
 import { ListingFacts } from '@/components/app/ListingFacts'
 import { MahareraCheck } from '@/components/app/MahareraCheck'
@@ -27,7 +28,7 @@ import { listingLink } from '@/lib/app/share'
 import { MAX_BROCHURE_MB, MAX_VIDEO_MB, uploadBrochure, uploadVideo } from '@/lib/app/video'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
-import type { Listing, ListingInput, ListingStatus, PerformanceItem } from '@/lib/app/types'
+import type { FloorPlan, Listing, ListingInput, ListingStatus, PerformanceItem } from '@/lib/app/types'
 import { FIELD_LABELS, missingFields } from '@/lib/app/validate'
 
 /** A marketing run still working on this listing (its worker steps; "asking" waits for the agent's answers). */
@@ -160,6 +161,18 @@ export default function ListingDetailPage() {
     await run(() => api.updateListing(listing.id, { media }), saved)
     setNewPhotos([])
   }
+  const plans = listing.floor_plans ?? []
+  // a plan is read for its small print: kept larger and sharper than a photo (2400 px, not 1280)
+  async function addPlans(files: File[]) {
+    await run(async () => {
+      const uploaded = await api.uploadImages(await Promise.all(files.map((f) => compressImage(f, 2400, 0.85))))
+      const added = uploaded.map((u, i) => ({ url: u.url, label: '', order: plans.length + i }))
+      return api.updateListing(listing.id, { floor_plans: [...plans, ...added] })
+    }, saved)
+  }
+  function savePlans(next: FloorPlan[]) {
+    return run(() => api.updateListing(listing.id, { floor_plans: next.map((p) => ({ ...p, label: p.label.trim() })) }), saved)
+  }
   const videos = listing.media.filter((m) => m.kind === 'video')
   async function addVideo(file: File) {
     await run(async () => {
@@ -181,7 +194,8 @@ export default function ListingDetailPage() {
   const shareable = listing.status === 'live' || listing.status === 'under_offer'
   // until the effect copies the listing into the form (one render), read the listing itself: no "add: title, price…" flash
   const values = Object.keys(form).length ? form : inputOf(listing)
-  const { media: _media, ...editable } = values
+  // photos and floor plans are saved by their own sections, never by the details form
+  const { media: _media, floor_plans: _plans, ...editable } = values
   const missing = listing.status === 'draft' ? missingFields({ ...values, media: listing.media }) : []
   const needs = [
     ...missingFields({ ...values, media: listing.media }).map((m) => (FIELD_LABELS[m] ?? m).toLowerCase()),
@@ -384,6 +398,8 @@ export default function ListingDetailPage() {
             <PhotoPicker files={newPhotos} onChange={setNewPhotos} />
             {newPhotos.length > 0 && <Btn disabled={busy} onClick={addPhotos}>Add {newPhotos.length} photo{newPhotos.length > 1 ? 's' : ''}</Btn>}
           </section>
+
+          <FloorPlans plans={plans} configurations={listing.configurations} busy={busy} onAdd={(f) => void addPlans(f)} onSave={(p) => void savePlans(p)} />
 
           <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4" aria-label="Project files">
             <p className="font-semibold">Project files</p>

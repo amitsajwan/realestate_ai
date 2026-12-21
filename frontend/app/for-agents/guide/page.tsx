@@ -183,6 +183,7 @@ export default function AgentGuidePage() {
             <li>Untick any photo you do not want, add your own, and tap to post.</li>
           </ol>
           <p>It goes live at once on your page, and Avasetu’s project page shows your name, prices and photos.</p>
+          <p>Have the builder’s floor plans as pictures? Open the listing’s <b>Files</b> tab and add them under <b>Floor plans</b>, not with the photos, and say which home each one shows (2 BHK, 3 BHK, master plan). We check each plan, then it shows in the Floor plans section of the project page with your name on it.</p>
           <p className={note}>On a project page, signed in? Tap <b>List this project</b> under its name and you land on the same check screen.</p>
         </Step>
 

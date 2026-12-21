@@ -561,6 +561,8 @@ def page_updated(doc: dict) -> Optional[str]:
     stamps.append(doc.get("land_sheet_at"))
     # the owner changed its photos in the photo tool (projectphotos), 2026-12-18
     stamps.append(doc.get("photos_changed_at"))
+    # the owner approved or rejected a floor plan in the plan library (planlibrary.decide), 2026-12-21
+    stamps.append((doc.get("approved_plan_sources") or {}).get("updated_at"))
     return _latest(stamps)
 
 

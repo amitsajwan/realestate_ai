@@ -4,6 +4,8 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
+from app.platform.media import upload_path as own_upload
+
 from .about import About, PublicAbout
 from .claims import clean_claims
 from .points import BANNED, clean_facts, parse_inr
@@ -161,6 +163,33 @@ class Configuration(BaseModel):
     price_inr: Optional[StrictInt] = Field(None, gt=0)
 
 
+MAX_FLOOR_PLANS = 12
+
+
+class FloorPlan(BaseModel):
+    """A floor plan the agent uploaded with the listing, kept apart from its photos: a photo upload put a plan in the page's
+    gallery (owner, 2026-12-21). `label` says which home it draws ("2 BHK", "Master plan"). It reaches the project page only
+    when the owner approves it (areastats.planlibrary), so the agent's word on what it shows is not taken alone."""
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(..., min_length=1, max_length=2000)
+    label: str = Field("", max_length=40)
+    order: StrictInt = Field(0, ge=0)
+
+    @field_validator("url")
+    @classmethod
+    def _own_upload(cls, v: str) -> str:
+        """Only our own image uploads: the plan library publishes the file it points at."""
+        v = v.strip()
+        if not own_upload(v):
+            raise ValueError("a floor plan must be one of our image uploads")
+        return v
+
+    @field_validator("label", mode="before")
+    @classmethod
+    def _label(cls, v):
+        return " ".join(v.split()) if isinstance(v, str) else v
+
+
 class _Fields(BaseModel):
     """Agent-editable fields, shared by create/update/read. Everything optional so drafts can be sparse."""
     model_config = ConfigDict(extra="forbid")
@@ -194,6 +223,7 @@ class _Fields(BaseModel):
     # 2026-11-30), so pages say so and never add those taxes a second time
     price_all_in: Optional[bool] = None
     media: List[Media] = Field(default_factory=list, max_length=MAX_PHOTOS)
+    floor_plans: Optional[List[FloorPlan]] = Field(None, max_length=MAX_FLOOR_PLANS)
     about: Optional[About] = None  # project and area knowledge (docs/contracts/engagement.md); optional, never migrated
     selling_points: Optional[List[SellingPoint]] = Field(None, max_length=MAX_SELLING_POINTS)
     picture_plan: Optional[List[PictureSlot]] = Field(None, max_length=MAX_PLAN)

@@ -110,6 +110,8 @@ export interface MapPinWaiting {
 export interface FloorPlanWaiting {
   regno: string; name: string; path: string; url: string; label: string; site: string | null
   source_url: string | null; source: string | null; found_at: string | null
+  /** an agent's plan (source "agent"): the listing it was uploaded with */
+  listing_id?: string | null
 }
 
 /** A person's note from a project's site (backend areastats/sitevisits.py), as the owner's list shows it. */
