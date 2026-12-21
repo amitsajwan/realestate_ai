@@ -40,13 +40,16 @@ describe('what the phone card offers', () => {
 })
 
 describe('the manifest and the server key', () => {
-  it('installs Studio on its own scope, opening on Studio home, with icons the site serves', () => {
+  it('installs Studio on its own scope, opening on Studio home, with icons Studio serves itself', () => {
     const m = studioManifest()
     expect(m.id).toBe('/studio')
     expect(m.scope).toBe('/studio')
     expect(m.start_url!.startsWith('/studio')).toBe(true)
     expect(m.display).toBe('standalone')
-    for (const icon of m.icons!) expect(fs.existsSync(path.join(__dirname, '../../../frontend/public', icon.src))).toBe(true)
+    for (const icon of m.icons!) {
+      expect(icon.src.startsWith('/studio/')).toBe(true)   // Caddy sends /studio to this app, never to the site
+      expect(fs.existsSync(path.join(__dirname, '../../public', icon.src))).toBe(true)
+    }
     for (const s of m.shortcuts!) expect(s.url.startsWith('/studio/')).toBe(true)
   })
   it('decodes the server key from base64url for pushManager.subscribe', () => {

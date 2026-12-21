@@ -1,6 +1,6 @@
 name: Architecture and backend tests
 
-# Runs on every pull request and on pushes to the main line, so work is checked as it lands (the frontend: ci.yml).
+# Runs on every pull request and on pushes to the main line, so work is checked as it lands (the site: site.yml, Studio: studio.yml).
 # See docs/ARCHITECTURE.md (the rules) and docs/MODERNIZATION.md (the plan).
 on:
   pull_request:

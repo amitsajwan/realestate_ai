@@ -7,7 +7,7 @@ description: Diagnose and fix a failing backend or frontend test, or a red CI jo
 
 ## 1. Reproduce first
 
-Run the exact failing command locally, as CI runs it (`.github/workflows/architecture.yml`, `ci.yml`):
+Run the exact failing command locally, as CI runs it (`.github/workflows/architecture.yml`, `site.yml`, `studio.yml`):
 
 ```bash
 cd backend && python -m pytest <path>::<test> -q --tb=long     # or: PYTHONPATH=. lint-imports

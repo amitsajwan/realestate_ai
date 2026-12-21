@@ -158,7 +158,8 @@ services:
     cpu_shares: ${MEDIA_CPU_SHARES:-128}
 
   frontend:
-    # FRONTEND_TAG: vm_update.sh keeps the running site's image when a commit leaves its code as it was, so its kept pages stay
+    # FRONTEND_TAG: the site ships on its own (vm_update.sh), and keeps its running image when a commit leaves its code as it
+    # was, so its kept pages stay
     image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/frontend:${FRONTEND_TAG:-${IMAGE_TAG:-latest}}
     build:
       context: ../../frontend
@@ -197,7 +198,8 @@ services:
   # Studio (/studio and its sign-in /join): its own Next.js app and image (studio/), so it ships apart from the site.
   # Caddy sends /studio, /join and /studio-static here. Everything runs in the browser, so it needs little memory.
   studio:
-    image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/studio:${IMAGE_TAG:-latest}
+    # STUDIO_TAG: Studio ships on its own (vm_update.sh), and keeps its running image when a commit leaves its code as it was
+    image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/studio:${STUDIO_TAG:-${IMAGE_TAG:-latest}}
     build:
       context: ../../studio
       additional_contexts:

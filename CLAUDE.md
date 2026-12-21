@@ -7,7 +7,7 @@ SEO and AI search (what runs, the owner's upkeep, the plan): `docs/plan/seo-syst
 
 ## Commands
 
-CI runs exactly these (`.github/workflows/architecture.yml`, `ci.yml`). Run them before calling work done.
+CI runs exactly these (`.github/workflows/architecture.yml`, `site.yml`, `studio.yml`). Run them before calling work done.
 
 Backend, from `backend/` (Python 3.11):
 ```bash
@@ -105,7 +105,7 @@ Don't touch:
 ## Skills
 
 The procedures live in `.claude/skills/`: `add-module` (a new domain module or endpoint), `add-background-loop` (a worker
-loop), `fix-failing-test`, `deploy` (a push to `main` goes live by itself once its images and both test runs are green;
+loop), `fix-failing-test`, `deploy` (a push to `main` goes live by itself once its images and the backend tests are green, each app gated by its own tests;
 deploying or rolling back by hand; checking a release), `seo-upkeep` (SEO and AI-search health, a ranking drop, any SEO
 change).
 `studio-assistant` (the owner's Claude Desktop assistant: its key, allowlist and tools in `tools/studio-mcp/`).

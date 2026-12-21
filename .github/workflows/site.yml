@@ -1,0 +1,42 @@
+name: Site tests and build
+
+# The public site (frontend/): its tests and build, on every pull request and on pushes to main. Studio has its own run
+# (studio.yml) and the backend its own (architecture.yml): the deploy gates each app on its own run, so a red Studio test holds
+# back Studio alone and never the site (.github/workflows/deploy.yml). Both apps use shared/, so both runs go on every push.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      CYPRESS_INSTALL_BINARY: '0'   # not needed for unit tests or the build
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Install
+      run: npm ci --no-audit --no-fund
+
+    - name: Check editorial page dates
+      env:
+        PAGE_FRESHNESS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: npm run check:page-freshness
+
+    - name: Unit tests
+      run: npx jest --ci --silent
+
+    - name: Build
+      run: npm run build

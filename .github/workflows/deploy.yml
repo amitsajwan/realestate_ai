@@ -1,16 +1,21 @@
 name: Deploy
 
-# Puts each commit on main live once its images are built (images.yml) AND both test runs passed (ci.yml, architecture.yml):
-# the same steps as deploy/gcp/deploy.ps1, run on GitHub's machine by deploy/gcp/ci_deploy.sh, and the previous commit is put
-# back if the site's health check does not pass. The three runs finish in any order; each one wakes this workflow, and the
-# gate deploys only when all three are green for the commit and it is still the newest on main (so a red commit never goes
-# live, and an older commit whose runs finish late never replaces a newer one).
+# Puts each commit on main live once its images are built (images.yml) and its tests have run: the same steps as
+# deploy/gcp/deploy.ps1, run on GitHub's machine by deploy/gcp/ci_deploy.sh. The three apps ship apart (owner, 2026-12-21):
+#   backend   needs architecture.yml green; red, nothing ships (the site and Studio both stand on the API)
+#   frontend  the public site, needs site.yml green; red, the site stays on what it runs and the rest ships
+#   studio    needs studio.yml green; red, Studio stays on what it runs and the rest ships
+# An app whose code the commit did not change keeps its running container (vm_update.sh). Each app the deploy moved is checked,
+# and one that fails is put back alone (all of them when the API fails).
+# The four runs finish in any order; each one wakes this workflow, and the gate goes on only when all have finished for the
+# commit and it is still the newest on main (an older commit whose runs finish late never replaces a newer one).
 # Off until the owner turns it on once with deploy/gcp/ci_deploy_setup.ps1 (repository variable AUTO_DEPLOY=true, the ssh
 # key secret DEPLOY_SSH_KEY and the variables DEPLOY_SSH_USER, DEPLOY_SSH_HOST, DEPLOY_KNOWN_HOSTS).
-# Run it by hand (Actions > Deploy > Run workflow) to redeploy, or to roll back to the images of an older commit.
+# Run it by hand (Actions > Deploy > Run workflow) to redeploy, or to roll back to the images of an older commit: all apps, or
+# only the ones named (e.g. "studio" puts Studio alone on that commit).
 on:
   workflow_run:
-    workflows: ["Build app images", "Frontend tests and build", "Architecture and backend tests"]
+    workflows: ["Build app images", "Site tests and build", "Studio tests and build", "Architecture and backend tests"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -19,6 +24,10 @@ on:
         description: 'Commit to deploy (full 40-character sha; its images must be built). Empty: the newest commit on main.'
         required: false
         default: ''
+      apps:
+        description: 'Apps to move: any of backend, frontend (the site), studio.'
+        required: false
+        default: 'backend frontend studio'
 
 # one deploy at a time; a newer one waits for the running one, and only the newest waiting one runs
 concurrency:
@@ -31,48 +40,65 @@ permissions:
   id-token: write
 
 jobs:
-  # A pushed commit goes on only when its images and both test runs are green and it is still main's newest commit. A run
-  # that is not the last to finish says which one it waits for; a red run says so as a warning (its own failure email
-  # already went out). Run by hand (a redeploy or a rollback), the gate passes: older commits predate green tests.
+  # A pushed commit goes on only when its images and the backend's tests are green, every run has finished, and it is still
+  # main's newest commit. A run that is not the last to finish says which one it waits for. A red site or Studio run holds back
+  # that app alone, with a warning (its own failure email already went out). Run by hand, the gate passes with the apps named.
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # only pushes to main (never a fork's run), and only once the owner turned it on
+    # only pushes to main (never a fork's run), and only once the owner turned it on. A red site or Studio run still wakes the
+    # gate: the other apps go on without it.
     if: >-
       vars.AUTO_DEPLOY == 'true' && (
         github.event_name == 'workflow_dispatch' ||
-        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+        (github.event.workflow_run.event == 'push' &&
          github.event.workflow_run.head_repository.full_name == github.repository)
       )
     outputs:
       go: ${{ steps.check.outputs.go }}
+      apps: ${{ steps.check.outputs.apps }}
     steps:
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_APPS: ${{ inputs.apps }}
         run: |
-          if [[ "$EVENT" == "workflow_dispatch" ]]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            apps=""
+            for app in ${INPUT_APPS:-backend frontend studio}; do
+              case "$app" in backend|frontend|studio) apps="$apps $app" ;;
+                *) echo "::error::'$app' is not an app: backend, frontend or studio"; exit 1 ;; esac
+            done
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "apps=${apps# }" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           if [[ "$head" != "$SHA" ]]; then
             echo "::notice::$SHA is no longer the newest commit on main ($head): that one deploys instead"
             echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          for wf in images.yml ci.yml architecture.yml; do
+          apps=""
+          # workflow:app; an app of "-" is needed by every app
+          for pair in images.yml:- architecture.yml:backend site.yml:frontend studio.yml:studio; do
+            wf="${pair%%:*}"; app="${pair#*:}"
             run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --commit "$SHA" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "missing") \(.conclusion // "")"')"
             read -r status conclusion <<<"$run"
             if [[ "$status" != "completed" ]]; then
               echo "::notice::Waiting for $wf ($status): the last run to finish deploys"
               echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
             fi
-            if [[ "$conclusion" != "success" ]]; then
-              echo "::warning::$wf ended '$conclusion' for $SHA: not deployed. Fix it and push again."
+            if [[ "$conclusion" == "success" ]]; then
+              [[ "$app" == "-" ]] || apps="$apps $app"
+            elif [[ "$app" == "-" || "$app" == "backend" ]]; then
+              echo "::warning::$wf ended '$conclusion' for $SHA: nothing deployed. Fix it and push again."
               echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+            else
+              echo "::warning::$wf ended '$conclusion' for $SHA: $app stays on what it runs; the rest deploys."
             fi
           done
-          echo "::notice::Images and both test runs are green for $SHA: deploying"
-          echo "go=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::Deploying $SHA to:$apps"
+          echo "go=true" >> "$GITHUB_OUTPUT"; echo "apps=${apps# }" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: gate
@@ -123,11 +149,14 @@ jobs:
           HEALTH_URL: https://${{ vars.SITE_HOST || 'avasetu.in' }}/api/v1/health
           # a pushed commit already live (two runs finishing together both passed the gate) is not restarted
           SKIP_IF_LIVE: ${{ github.event_name == 'workflow_run' && '1' || '' }}
+          # the apps the gate let through (a red site or Studio run holds that app back)
+          APPS: ${{ needs.gate.outputs.apps }}
         run: bash deploy/gcp/ci_deploy.sh
 
       # the Cloud Run Job that draws the reels runs the same backend image: keep it on this commit too (as deploy.ps1 does).
       # Skipped while the job does not exist or GitHub's Google account may not change it; the site deploy has already passed.
       - id: auth
+        if: contains(needs.gate.outputs.apps, 'backend')
         uses: google-github-actions/auth@v2
         continue-on-error: true
         with:

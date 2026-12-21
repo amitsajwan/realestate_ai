@@ -6,7 +6,7 @@
  *  - offline: a Studio page that cannot load shows a short note instead of the browser's error. Nothing is cached, so Studio
  *    never shows old leads or old prices.
  */
-const ICON = '/brand/icon-192.png'
+const ICON = '/studio/brand/icon-192.png'   // Studio's own copy (lib/app/icons.ts)
 
 const OFFLINE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Studio is offline</title><style>body{margin:0;font-family:system-ui,sans-serif;background:#f9fafb;color:#0f172a}

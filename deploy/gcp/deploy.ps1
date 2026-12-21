@@ -15,6 +15,7 @@
     .\deploy\gcp\deploy.ps1 -DryRun     # prints every step, contacts nothing
     .\deploy\gcp\deploy.ps1             # does it for real
     .\deploy\gcp\deploy.ps1 -Tag <sha>  # roll back (or forward) to the images of another commit, already built
+    .\deploy\gcp\deploy.ps1 -Tag <sha> -Apps studio   # only Studio (or frontend, backend: the apps ship apart); the rest stay
     .\deploy\gcp\deploy.ps1 -Build      # the fallback: bundle backend/, frontend/, studio/ and shared/ too and build on the VM (slow)
     .\deploy\gcp\deploy.ps1 -Iap        # use IAP tunnelling for ssh/scp (once SSH is restricted to IAP)
     .\deploy\gcp\deploy.ps1 -ContactEmail you@example.com
@@ -29,11 +30,15 @@ param(
   [string]$HealthUrl = "https://avasetu.in/api/v1/health",
   [string]$ContactEmail = "",
   [string]$Tag = "",
+  # the apps to move (vm_update.sh): backend (api + worker roles), frontend (the site), studio. The others keep what they run.
+  [string[]]$Apps = @("backend", "frontend", "studio"),
   [switch]$Build,
   [switch]$Iap,
   [switch]$DryRun
 )
 $ErrorActionPreference = "Stop"
+$Apps = @($Apps | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
+foreach ($a in $Apps) { if ($a -notin @("backend", "frontend", "studio")) { throw "-Apps takes backend, frontend and studio, not '$a'" } }
 Set-Location (Split-Path (Split-Path $PSScriptRoot))   # repo root
 
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
@@ -99,11 +104,11 @@ if ($Build) {
   Step "Unpacking deploy/, pulling the images of $sha and restarting (secrets in deploy/gcp/.env are kept)"
   # the same steps as the automatic deploy, from the bundle just unpacked: set IMAGE_TAG, pull, swap the web containers with no
   # gap (rolling.sh), recreate the rest
-  $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}bash vm_update.sh $sha"
+  $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}bash vm_update.sh $sha $($Apps -join ' ')"
 }
 Run "gcloud compute ssh $target $common --command `"$remote`""
 
-if (-not $Build) {
+if (-not $Build -and $Apps -contains "backend") {
   # the Cloud Run Job that draws the reels runs the same backend image: keep it on this commit too. It must not be skipped: a
   # renderer left behind loses its image to the registry cleanup and marketing stops with no error (2026-11-05).
   # a warning on stderr is an error in PowerShell 5.1 (2026-10-16: "filter keys were not present" failed a good deploy)

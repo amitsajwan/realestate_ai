@@ -297,6 +297,7 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `CONVERSATIONS_MEMORY_LIMIT` | `768m` | The conversations role's memory limit (was 512m: killed twice for memory on 2026-12-05). The chat's tools read the shared register (~280 MB) on top of ~130 MB of code; a new read now lets the old one go first, so only one copy is alive. |
 | `FRONTEND_PAGE_CACHE_MB` | `6144` | A ceiling on the disk the site's kept pages take (`.next/server/app` and the data cache, in the container's own layer). Every 10 minutes the site measures them and, past the ceiling, removes the oldest down to 85% of it; a removed page is made again on its next visit. Added 2026-12-05 after they took 6.3 GB in 12 hours and the disk to 92%. The server disk is also a Health row: 80% rings the owner's phones, 90% is red; `health_check.sh` logs from 80%. |
 | `FRONTEND_TAG` | `IMAGE_TAG` | The site's image tag. `vm_update.sh` keeps the running one when the new image's source (label `avasetu.source`) is the same, so a backend-only release does not empty the site's kept pages. |
+| `STUDIO_TAG` | `IMAGE_TAG` | Studio's image tag, apart from the site's: each app ships, is kept when unchanged and is rolled back on its own (`vm_update.sh`). `IMAGE_TAG` is the backend and the worker roles, kept the same way; `DEPLOYED_SHA` is the commit last deployed. All are written by the deploy; don't edit them by hand. |
 | `COMMUNITY_ARTICLES_ENABLED`, `COMMUNITY_ARTICLES_PER_DAY` | off, `3` | The neighbourhood article bot: finds the named neighbourhoods in each area weekly and writes facts-only pages at `/localities/<area>/<neighbourhood>`, a few a day (docs/plan/seo.md). Needs an AI provider. Restart the worker after changing. |
 | `MONGO_PASSWORD` | none (required) | Password of the `app` root user, used by Compose to build `MONGODB_URL`. Applies only when the database volume is first created. |
 | `MONGODB_URL` | set by Compose | Do not set by hand on the VM. |
@@ -558,8 +559,8 @@ backend and the worker and prints a status line. They never print a secret, and 
 | Check | Workflow | Runs |
 |---|---|---|
 | `backend` | `.github/workflows/architecture.yml` | the import rules (`lint-imports`) and every backend test (`pytest tests/`) |
-| `frontend` | `.github/workflows/ci.yml` | the public site's unit tests (Jest) and the production build (`npm run build`) |
-| `studio` | `.github/workflows/ci.yml` | Studio's unit tests (Jest) and the production build (`npm run build`) |
+| `frontend` | `.github/workflows/site.yml` | the public site's unit tests (Jest) and the production build (`npm run build`) |
+| `studio` | `.github/workflows/studio.yml` | Studio's unit tests (Jest) and the production build (`npm run build`) |
 
 - Run the same checks on your PC when you change code: `cd backend; python -m pytest tests/ -q` and `PYTHONPATH=. lint-imports`;
   `cd frontend; npx jest; npm run build` and the same in `studio`.
@@ -567,19 +568,24 @@ backend and the worker and prints a status line. They never print a secret, and 
   right after the deploy (sections 3 and 4); a missing optional key only leaves its feature off.
 
 ### 5.2 Deploy
-**Automatic (ON since 2026-10-25).** Merge or push to `main`: GitHub builds the images (`images.yml`) and runs both checks; when
-all three are green and the commit is still the newest on `main`, `deploy.yml` puts it live over ssh and checks
-`/api/v1/health`, putting the previous commit back if that fails. About 10 minutes from push, with **no gap** for visitors: the backend, the site and Studio each start a new container beside
+**Automatic (ON since 2026-10-25).** Merge or push to `main`: GitHub builds the images (`images.yml`) and runs the three checks;
+when they have all finished, the images and the backend check are green and the commit is still the newest on `main`,
+`deploy.yml` puts it live over ssh. The backend, the site and Studio ship apart (2026-12-21): a red site or Studio check holds
+back only that app, an app whose code the commit did not change keeps its running container, and each app that moved is
+checked (`/api/v1/health`, the home page, `/join`). One that fails goes back to its previous images alone; when the API
+fails, every app goes back. About 10 minutes from push, with **no gap** for visitors: the backend, the site and Studio each start a new container beside
 the old one, which stops only once the new one answers (`deploy/gcp/rolling.sh`; a new one that never answers is removed and
-the old one keeps serving). The worker roles restart in place. Each commit shows three Deploy
-runs: two say "Waiting for ...", the last deploys. A red check means nothing deploys (fix and push again).
+the old one keeps serving). The worker roles restart in place, only when the backend's code changed. Each commit shows three Deploy
+runs: three say "Waiting for ...", the last deploys. A red images or backend check means nothing deploys (fix and push again).
 
 **By hand** (a redeploy, a rollback, or while the automatic deploy is off):
 ```
 gh workflow run deploy.yml                          # the newest commit on main, on GitHub's machine
 gh workflow run deploy.yml -f sha=<40-char sha>     # roll back to an older commit (its images must be built)
+gh workflow run deploy.yml -f sha=<sha> -f apps=studio   # only Studio (or frontend, backend); the other apps stay
 .\deploy\gcp\deploy.ps1                            # from this PC, from a clean checkout of the commit (~2 min)
 .\deploy\gcp\deploy.ps1 -Tag <sha>                 # roll back from this PC
+.\deploy\gcp\deploy.ps1 -Tag <sha> -Apps studio    # one app from this PC
 ```
 The VM never builds: it pulls the images tagged with the commit and restarts (`deploy/gcp/vm_update.sh`); the Cloud Run Job
 `renderer` is pointed at the same image. The VM's `.env` is kept. Turn the automatic deploy on or off with
@@ -588,7 +594,8 @@ The VM never builds: it pulls the images tagged with the commit and restarts (`d
 Notes:
 - **Exit code 1 with `NativeCommandError` is noise** when the output still ends with "Healthy: ..." and "Done.": `gcloud` writes its
   progress to stderr, which PowerShell reports as an error. Read the output, not the exit code.
-- **Confirm the new images run**: on the VM, `sudo docker ps --format '{{.Names}} {{.Image}}'` shows every app container on `:<sha>`.
+- **Confirm the new images run**: on the VM, `sudo docker ps --format '{{.Names}} {{.Image}}'` shows each app on `:<sha>` unless
+  the commit left that app's code as it was (or held it back), when it stays on the commit it runs: `grep -E '_TAG|DEPLOYED' deploy/gcp/.env`.
 - `NEXT_PUBLIC_*` values are baked into the frontend image when GitHub builds it (repository variables).
 - To change only a backend setting, edit `.env` on the VM and restart that container (no deploy needed).
 
@@ -596,7 +603,7 @@ Notes:
 | Check | How | Pass |
 |---|---|---|
 | Health | `deploy.ps1` printed "Healthy"; on the VM `bash health_check.sh --verbose` | no FAIL line |
-| New images | on the VM `sudo docker ps --format '{{.Names}} {{.Image}}'` | every app container on `:<sha>` |
+| New images | on the VM `sudo docker ps --format '{{.Names}} {{.Image}}'` | each app on its `.env` tag; `DEPLOYED_SHA` is `<sha>` |
 | Loops | on the VM `sudo docker compose exec -T backend python -m app.worker --check` | exit 0 |
 | Keys | `.\deploy\gcp\keys.ps1 -Verify` (when keys changed) | OK for every key set |
 | The change itself | open the page or feature the pull request changed | it works on a phone |
@@ -795,7 +802,7 @@ Background reading in the repo: `docs/PILOT_RUNBOOK.md`, `docs/META_SETUP.md`, `
 | Path | What it holds |
 |---|---|
 | `deploy/gcp/` | Compose file, Caddyfile, `deploy.ps1`, connect scripts, `keys.ps1`, `invite.ps1`, `backup.sh`, `restore_test.sh`, `health_check.sh` and their cron installers |
-| `.github/workflows/` | The pull-request checks (`architecture.yml`: backend; `ci.yml`: frontend and studio) and the by-hand workflows |
+| `.github/workflows/` | The pull-request checks (`architecture.yml`: backend; `site.yml`: the site; `studio.yml`: Studio) and the by-hand workflows |
 | `backend/app/worker.py` | The worker process: the background loops, their leases and `--check` |
 | `backend/app/core/` | Settings (`config.py`), brand (`brand.py`), region (`region.py`), app start-up and background loops (`application.py`), auth, middleware |
 | `backend/app/api/v1/router.py` | Every API route prefix |

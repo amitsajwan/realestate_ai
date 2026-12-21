@@ -1,0 +1,32 @@
+name: Studio tests and build
+
+# Studio (studio/, /studio and /join): its tests and build, on every pull request and on pushes to main. Apart from the site's
+# run (site.yml), so the deploy can hold back one app without the other (.github/workflows/deploy.yml).
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+        cache-dependency-path: studio/package-lock.json
+
+    - name: Install
+      run: npm ci --no-audit --no-fund
+
+    - name: Unit tests
+      run: npx jest --ci --silent
+
+    - name: Build
+      run: npm run build

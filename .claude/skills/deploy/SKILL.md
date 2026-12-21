@@ -16,22 +16,31 @@ A push to `main` goes live by itself (ON since 2026-10-25):
 ```
 push to main
   ├─ Build app images             (images.yml)        backend + frontend + studio images, tagged <sha>, Artifact Registry
-  ├─ Frontend tests and build     (ci.yml)            jest + next build, for the site (frontend/) and Studio (studio/)
+  ├─ Site tests and build         (site.yml)          jest + next build of the site (frontend/)
+  ├─ Studio tests and build       (studio.yml)        jest + next build of Studio (studio/)
   └─ Architecture and backend tests (architecture.yml) lint-imports + pytest
         each one, when it finishes, starts  Deploy (deploy.yml)
-           gate:   all three green for <sha>?  and  <sha> still the newest commit on main?
-           deploy: ssh to the VM -> deploy/gcp/vm_update.sh <sha> (pull, restart; Caddy only if its routes changed) -> health check (API, and Studio at /join)
-                   health fails -> the previous commit is put back and the run fails (GitHub emails the owner)
-           then:   the renderer job is pointed at the same image
+           gate:   all four finished for <sha>, images + backend green, <sha> still the newest commit on main?
+                   site red -> the site stays on what it runs; Studio red -> Studio stays; the rest still ships
+           deploy: ssh to the VM -> deploy/gcp/vm_update.sh <sha> <apps> (pull, restart only apps whose code changed;
+                   Caddy only if its routes changed) -> checks: API health, site home, Studio /join
+                   one app fails -> that app alone goes back to its previous images; API fails -> all go back; run fails
+           then:   the renderer job is pointed at the same image (when the backend shipped)
 ```
 
 - Three Deploy runs per commit is normal: the first two say "Waiting for <workflow>", the last one deploys.
-- A red check: the gate logs `::warning::<workflow> ended 'failure'` and nothing deploys. Fix it and push again
-  (the `fix-failing-test` skill). Never deploy a red commit by hand to get around it.
+- The three apps ship apart (owner, 2026-12-21): backend (api + workers, `IMAGE_TAG`), site (`FRONTEND_TAG`), Studio
+  (`STUDIO_TAG`) in the VM's `.env`, plus `DEPLOYED_SHA`, the commit last deployed. A commit that leaves an app's folder and
+  `shared/` as they were keeps that app's running container (image label `avasetu.source`), so a Studio-only push restarts
+  Studio alone.
+- A red images or backend check: the gate logs `::warning::<workflow> ended 'failure'` and nothing deploys. A red site or Studio
+  check holds back only that app (the warning says so). Fix it and push again (the `fix-failing-test` skill). Never deploy a
+  red commit by hand to get around it.
 - A newer push before the checks finish: the older commit is skipped ("no longer the newest"); the newer one deploys.
 - Takes about 10 minutes from push (the backend suite is the slowest check).
-- A deploy restarts every worker: a marketing run in progress is cut off. Tell the other sessions on this machine before
-  pushing something risky (ListAgents / SendMessage).
+- A deploy that changes `backend/` (or `shared/`) restarts every worker: a marketing run in progress is cut off. Tell the
+  other sessions on this machine before pushing something risky (ListAgents / SendMessage). A push that leaves `backend/` and
+  `shared/` as they were keeps the api and the workers running.
 
 Watch it: `gh run list --workflow Deploy --limit 5`, then `gh run view <id> --log`.
 
@@ -42,6 +51,7 @@ Redeploy main, or roll back to an older commit (its images must have been built)
 ```
 gh workflow run deploy.yml                          # the newest commit on main
 gh workflow run deploy.yml -f sha=<40-char sha>     # a rollback
+gh workflow run deploy.yml -f sha=<sha> -f apps=studio   # one app only (backend, frontend, studio); the rest stay
 gh run watch
 ```
 
@@ -52,6 +62,7 @@ From this PC instead of GitHub (works whether the automatic deploy is on or off)
 ```
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/gcp/deploy.ps1          # waits for the image build, ~2 min
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/gcp/deploy.ps1 -Tag <sha>   # roll back
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/gcp/deploy.ps1 -Tag <sha> -Apps studio   # one app only
 ```
 
 The main checkout (C:\Users\code\realestate_ai) is shared with other sessions and often has their uncommitted edits: deploy

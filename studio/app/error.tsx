@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { BRAND_NAME, LOGO } from '@shared/brand'
+import { BRAND_NAME } from '@shared/brand'
+import { STUDIO_ICONS } from '@/lib/app/icons'
 
 /** A page that failed (the API busy or restarting, or a bug in the page): in the site's colours, with a retry that reloads the
  *  page and a way out. No shared shell: the shell itself may be what failed. */
@@ -16,7 +17,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         <div className="mx-auto flex max-w-5xl items-center px-4 py-1.5">
           <a href="/" className="flex min-h-[44px] items-center gap-2 text-lg font-bold text-white no-underline">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={LOGO.mark} alt="" width={32} height={32} className="h-8 w-8" />
+            <img src={STUDIO_ICONS.mark} alt="" width={32} height={32} className="h-8 w-8" />
             {BRAND_NAME}
           </a>
         </div>
