@@ -1,68 +1,12 @@
-/** The Desk: the team summary and Coverage for admin and pre-sales (backend /lead-desk/summary and /coverage, inbox/summary.py and
- *  inbox/coverage.py; docs/plan/studio-coverage.md). Every lead of the house is in one bucket by whose turn it is; Coverage says which
- *  agents get the leads of which area. The server decides who may read (admin and pre-sales) and who may change (admin). */
+/** The Desk: Coverage for admin and pre-sales (backend /coverage, inbox/coverage.py; docs/plan/studio-coverage.md): which agents get
+ *  the leads of which area. The server decides who may read (admin and pre-sales) and who may change (admin). The leads by agent and
+ *  area are the overview on top of Pipeline (lib/app/pipeline.ts). */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 
-export type Bucket = 'us' | 'buyer' | 'moving' | 'won' | 'lost'
-export type GroupBy = 'agent' | 'area' | 'zone'
 export type Mode = 'inherit' | 'partner' | 'turns' | 'presales'
-
-export const GROUPS: { key: GroupBy; label: string }[] = [
-  { key: 'agent', label: 'Agent' },
-  { key: 'area', label: 'Area' },
-  { key: 'zone', label: 'Zone' },
-]
-export const WINDOWS = [7, 30, 90]
-
-export interface SummaryRow {
-  key: string
-  name: string
-  us: number
-  buyer: number
-  moving: number
-  won: number
-  lost: number
-  late: number
-  total: number
-  /** How long the one waiting longest has waited ("3 days"); null when nobody waits on us. */
-  oldest: string | null
-  oldest_hours: number
-  /** A place no area holds yet (an area view). */
-  unsorted?: boolean
-  /** Per agent: median time to the first call, and "4 of 5" reached in time. */
-  first_call?: string | null
-  contacted_in_time?: string | null
-}
-
-export interface SummaryTotals { us: number; buyer: number; moving: number; won: number; lost: number; late: number; total: number; unassigned: number }
-
-export interface Summary {
-  days: number
-  group_by: GroupBy
-  totals: SummaryTotals
-  rows: SummaryRow[]
-  areas: { id: string; name: string }[]
-  definitions: Record<string, string>
-  selected_areas: string[]
-}
-
-export interface SummaryLead {
-  lead_id: string
-  name: string | null
-  project: string | null
-  area: string | null
-  holder: string
-  holder_id: string
-  bucket: Bucket
-  late: boolean
-  waited: string | null
-  suggested: { agent_id: string; name: string; why: string } | null
-}
-
-export interface SummaryLeads { key: string; bucket: string; total: number; items: SummaryLead[] }
 
 export interface Rule { mode: Mode; agents: string[]; cursor: number; agent_names: string[] }
 export interface CovPlace { key: string; name: string; buyers_30d: number }
@@ -90,15 +34,6 @@ export interface Coverage {
   history: CovHistory[]
 }
 
-/** The five columns, in the order a presales person reads them: what needs us first. */
-export const BUCKETS: { key: Bucket; label: string; tone: string }[] = [
-  { key: 'us', label: 'Waiting on us', tone: 'red' },
-  { key: 'buyer', label: 'With the buyer', tone: 'amber' },
-  { key: 'moving', label: 'Moving', tone: 'green' },
-  { key: 'won', label: 'Won', tone: 'gray' },
-  { key: 'lost', label: 'Lost', tone: 'gray' },
-]
-
 export const MODE_LABEL: Record<Mode, string> = {
   inherit: 'Same as the zone',
   partner: 'One partner',
@@ -118,11 +53,6 @@ export function ruleLine(rule: Rule, zone = false): string {
   if (rule.mode === 'presales') return 'Presales decide'
   const who = rule.agent_names.length ? rule.agent_names.join(', ') : 'nobody yet'
   return `${rule.mode === 'partner' ? 'One partner' : 'In turns'}: ${who}`
-}
-
-/** A cell's colour: red when something there is late, amber when leads wait on us, else none. Shade by waiting, never by size. */
-export function cellTone(row: Pick<SummaryRow, 'us' | 'late'>): 'late' | 'waiting' | 'none' {
-  return row.late > 0 ? 'late' : row.us > 0 ? 'waiting' : 'none'
 }
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
@@ -150,14 +80,7 @@ async function call<T>(path: string, init: { method?: string; json?: unknown } =
   return data as T
 }
 
-const q = (o: Record<string, string | number | undefined>) =>
-  Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')
-
 export const deskApi = {
-  summary: (groupBy: GroupBy, days: number, areas: string[]) =>
-    call<Summary>(`/lead-desk/summary?${q({ group_by: groupBy, days, areas: areas.join(',') })}`),
-  cell: (groupBy: GroupBy, key: string, bucket: string, days: number, areas: string[]) =>
-    call<SummaryLeads>(`/lead-desk/summary/leads?${q({ group_by: groupBy, key, bucket, days, areas: areas.join(',') })}`),
   coverage: () => call<Coverage>('/coverage'),
   addZone: (name: string) => call<{ id: string }>('/coverage/zones', { method: 'POST', json: { name } }),
   renameZone: (id: string, name: string) => call<{ id: string }>(`/coverage/zones/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } }),
@@ -191,16 +114,5 @@ function fixture(path: string, method?: string): unknown {
       agents: [{ agent_id: 'hd', name: 'House Deal', has_whatsapp: true, available: true }], gaps: 1, history: [],
     } satisfies Coverage
   }
-  if (path.includes('/summary/leads')) {
-    return { key: 'house', bucket: 'us', total: 1, items: [{ lead_id: 'demo', name: 'Demo buyer', project: 'Demo Heights', area: 'Wagholi', holder: 'Unassigned (with the house)',
-      holder_id: 'house', bucket: 'us', late: true, waited: '3 days', suggested: { agent_id: 'hd', name: 'House Deal', why: 'Wagholi (one partner)' } }] } satisfies SummaryLeads
-  }
-  const row = (key: string, name: string, v: Partial<SummaryRow>): SummaryRow => ({ key, name, us: 0, buyer: 0, moving: 0, won: 0, lost: 0, late: 0, total: 0, oldest: null, oldest_hours: 0, ...v })
-  return {
-    days: 30, group_by: 'agent', selected_areas: [], areas: [{ id: 'wagholi', name: 'Wagholi' }, { id: 'baner', name: 'Baner' }],
-    totals: { us: 4, buyer: 3, moving: 2, won: 1, lost: 0, late: 2, total: 10, unassigned: 3 },
-    rows: [row('house', 'Unassigned (with the house)', { us: 3, late: 2, total: 3, oldest: '3 days', oldest_hours: 72 }),
-      row('hd', 'House Deal', { us: 1, buyer: 3, moving: 2, won: 1, total: 7, oldest: '5 h', oldest_hours: 5, first_call: '55 h', contacted_in_time: '0 of 7' })],
-    definitions: { us: 'The buyer is waiting for us.', late: 'Waiting past its response time.', buyer: 'It is the buyer’s turn.', moving: 'A visit is booked or a price is being talked about.', closed: 'Won or lost.' },
-  } satisfies Summary
+  return null
 }
