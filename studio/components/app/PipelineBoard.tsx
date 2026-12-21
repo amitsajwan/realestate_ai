@@ -14,8 +14,9 @@ import { MultiPick } from '@/components/app/MultiPick'
 import { PipelineOverview } from '@/components/app/PipelineOverview'
 import {
   BOARD_STAGES, NO_FILTER, NOT_GIVEN, aboutOf, areaOf, cardValue, columnsOf, filterCount, filterLeads, holdersOf, moveStep, totalLine,
-  waitingOnUs, wantsLine, zonesOf, type BoardFilter, type OverviewBy, type OverviewRow,
+  setupOf, waitingOnUs, wantsLine, zonesOf, type BoardFilter, type OverviewBy, type OverviewRow,
 } from '@/lib/app/pipeline'
+import { deskApi } from '@/lib/app/desk'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
 
@@ -50,9 +51,11 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   // admin and presales see every buyer of the house, the ones they gave out too, with who holds each (owner, 15 Dec 2026)
   const desk = useManagesLeads()
   const { data, error, loading, reload } = useAsync(async () => {
-    const [leads, totals, listings] = await Promise.all([api.listLeads(undefined, { passed: desk }), api.getPipeline({ passed: desk }),
-      api.listListings().catch(() => [] as Listing[])])
-    return { leads: leads.filter((l) => !isConversationOnly(l)), totals, listings }
+    const [leads, totals, listings, coverage] = await Promise.all([api.listLeads(undefined, { passed: desk }), api.getPipeline({ passed: desk }),
+      api.listListings().catch(() => [] as Listing[]),
+      // the desk groups by the zones and areas set up in Coverage; without it, by the zones of the Pune place list
+      desk ? deskApi.coverage().catch(() => null) : null])
+    return { leads: leads.filter((l) => !isConversationOnly(l)), totals, listings, setup: setupOf(coverage) }
   }, [desk])
   const [f, setF] = useState<BoardFilter>(NO_FILTER)
   const [by, setBy] = useState<OverviewBy>('agent')
@@ -65,11 +68,11 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   if (error || !data) return <ErrorBox message={error ?? 'Could not load the pipeline.'} onRetry={reload} />
 
   const holders = holdersOf(data.leads)
-  const zones = zonesOf(data.leads)
+  const zones = zonesOf(data.leads, data.setup)
   // a person or area that no longer holds anyone (the last buyer moved on) drops out of the filter
   const who = f.who.filter((w) => w === NOT_GIVEN || holders.some((h) => h.id === w))
-  const areas = f.areas.filter((k) => data.leads.some((l) => areaOf(l).key === k))
-  const shown = desk ? filterLeads(data.leads, { ...f, who, areas }) : data.leads
+  const areas = f.areas.filter((k) => data.leads.some((l) => areaOf(l, data.setup).key === k))
+  const shown = desk ? filterLeads(data.leads, { ...f, who, areas }, data.setup) : data.leads
   const filtered = desk && filterCount({ ...f, who, areas }) > 0
   const cols = columnsOf(shown, now)
   const set = (patch: Partial<BoardFilter>) => setF((x) => ({ ...x, ...patch }))
@@ -126,7 +129,7 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
     <div className="space-y-3">
       <PageTitle>Pipeline</PageTitle>
       <LeadsViewSwitch on="pipeline" />
-      {desk && <PipelineOverview leads={data.leads} now={now} by={by} onBy={setBy} selected={{ who, areas }} onPick={onPick} />}
+      {desk && <PipelineOverview leads={data.leads} setup={data.setup} now={now} by={by} onBy={setBy} selected={{ who, areas }} onPick={onPick} />}
       {desk && (
         <div id="pipeline-board" role="group" aria-label="Filters" className="scroll-mt-4 space-y-2 rounded-2xl bg-white p-3 shadow-sm">
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

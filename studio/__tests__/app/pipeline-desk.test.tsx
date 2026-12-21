@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { PipelineBoard } from '@/components/app/PipelineBoard'
-import { aboutOf, byHolder, filterLeads, holdersOf, NO_FILTER, overviewOf, pipelineTotals, waitingOnUs, wantsLine, zonesOf } from '@/lib/app/pipeline'
+import { aboutOf, byHolder, setupOf, filterLeads, holdersOf, NO_FILTER, overviewOf, pipelineTotals, waitingOnUs, wantsLine, zonesOf } from '@/lib/app/pipeline'
 import type { Lead } from '@/lib/app/types'
 
 const NOW = new Date('2026-12-15T12:00:00Z')
@@ -26,6 +26,13 @@ jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => 
 jest.mock('@/components/app/PassBox', () => ({
   PassBox: ({ leadId, startOpen }: { leadId: string; startOpen?: boolean }) => <p>Pass box for {leadId}{startOpen ? ', open' : ''}</p>,
 }))
+// Coverage as the admin set it up: Wagholi and Kesnand make the "Wagholi belt" area of East Pune
+const COVERAGE = {
+  zones: [{ id: 'east-pune', name: 'East Pune', areas: [{ id: 'wagholi-belt', name: 'Wagholi belt' }] }, { id: 'west-pune', name: 'West Pune', areas: [] }],
+  places: [{ key: 'wagholi', name: 'Wagholi', zone_id: 'east-pune', area_id: 'wagholi-belt' }, { key: 'kesnand', name: 'Kesnand', zone_id: 'east-pune', area_id: 'wagholi-belt' },
+    { key: 'hinjawadi', name: 'Hinjawadi', zone_id: 'west-pune', area_id: null }],
+}
+jest.mock('@/lib/app/desk', () => ({ deskApi: { coverage: async () => COVERAGE } }))
 jest.mock('@/lib/app/client', () => ({
   api: {
     listListings: async () => [],
@@ -96,6 +103,14 @@ describe('the overview and filters on top of the board', () => {
       .toEqual(['East Pune: Wagholi 2', 'West Pune: Hinjawadi 1', 'Area not known: Area not known 1'])
   })
 
+  it('groups by the zones and areas set up in Coverage, a place no area holds standing as its own area', () => {
+    const setup = setupOf(COVERAGE as never)
+    expect(setup.wagholi).toEqual({ area: 'a:wagholi-belt', name: 'Wagholi belt', zone: 'East Pune' })
+    expect(setup.hinjawadi).toEqual({ area: 'hinjawadi', name: 'Hinjawadi', zone: 'West Pune' })
+    expect(zonesOf(LEADS, setup)[0]).toEqual({ zone: 'East Pune', count: 2, areas: [{ key: 'a:wagholi-belt', name: 'Wagholi belt', count: 2 }] })
+    expect(filterLeads(LEADS, { ...NO_FILTER, areas: ['a:wagholi-belt'] }, setup).map((l) => l.id)).toEqual(['a', 'd'])
+  })
+
   it('waiting on us means not reached yet or the buyer wrote last, on an open lead only', () => {
     expect(LEADS.filter(waitingOnUs).map((l) => l.id)).toEqual(['a', 'd'])
     expect(waitingOnUs(lead({ stage: 'won', contact: { state: 'waiting_you', at: null, by: 'them', channel: null } }))).toBe(false)
@@ -128,9 +143,13 @@ describe('the overview and filters on top of the board', () => {
     render(<PipelineBoard now={NOW} />)
     const overview = await screen.findByRole('region', { name: 'Overview' })
     fireEvent.click(within(within(overview).getByRole('group', { name: 'Group by' })).getByRole('button', { name: 'Area' }))
-    expect(within(overview).queryByRole('button', { name: 'Wagholi' })).not.toBeInTheDocument()
-    fireEvent.click(within(overview).getByRole('button', { name: 'Open East Pune' }))
-    fireEvent.click(within(overview).getByRole('button', { name: 'Wagholi, waiting on us: 2' }))
+    // the zones open from the start into the areas set up in Coverage; an arrow closes one
+    expect(within(overview).getByRole('button', { name: 'Wagholi belt' })).toBeInTheDocument()
+    fireEvent.click(within(overview).getByRole('button', { name: 'Close East Pune' }))
+    expect(within(overview).queryByRole('button', { name: 'Wagholi belt' })).not.toBeInTheDocument()
+    fireEvent.click(within(overview).getByRole('button', { name: 'Open all' }))
+    expect(within(overview).getAllByRole('button', { name: 'House Deal' }).length).toBeGreaterThan(0)
+    fireEvent.click(within(overview).getByRole('button', { name: 'Wagholi belt, waiting on us: 2' }))
     expect(names()).toEqual(['Asha', 'Ganga buyer'])
     expect(screen.getByRole('button', { name: 'Waiting on us 2' })).toHaveAttribute('aria-pressed', 'true')
   })
@@ -142,6 +161,8 @@ describe('the overview and filters on top of the board', () => {
     const choices = screen.getByRole('group', { name: 'Area choices' })
     fireEvent.click(within(choices).getByRole('checkbox', { name: /^East Pune/ }))
     expect(names()).toEqual(['Asha', 'Ganga buyer'])
+    expect(within(choices).queryByRole('checkbox', { name: /^Hinjawadi/ })).not.toBeInTheDocument()   // inside West Pune, closed
+    fireEvent.click(within(choices).getByRole('button', { name: 'Open West Pune' }))
     fireEvent.click(within(choices).getByRole('checkbox', { name: /^Hinjawadi/ }))
     expect(names()).toEqual(['Asha', 'Ganga buyer', 'Ravi Patil'])
     fireEvent.click(within(choices).getByRole('checkbox', { name: 'All areas' }))

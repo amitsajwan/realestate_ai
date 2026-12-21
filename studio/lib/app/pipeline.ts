@@ -1,6 +1,7 @@
 /** The pipeline board's rules (Studio > Leads > Pipeline, docs/plan/studio-crm.md step 4). The column totals come from the server
  * (GET /inbox/pipeline) because the card list stops at 200 leads; `pipelineTotals` here is the same count, for fixture mode. */
 import { formatPrice } from './format'
+import type { Coverage } from './desk'
 import type { Lead, LeadDetail, LostReason, PipelineStage, PipelineTotals, Stage } from './types'
 
 export const BOARD_STAGES: Stage[] = ['new', 'contacted', 'site_visit', 'negotiating', 'won', 'lost']
@@ -124,16 +125,35 @@ type Dim = 'agent' | 'zone' | 'area'
 /** The grid's levels for each way of grouping: what a row opens into. */
 const LEVELS: Record<OverviewBy, Dim[]> = { agent: ['agent', 'zone', 'area'], area: ['zone', 'area', 'agent'] }
 
-/** A lead's area: the known Pune place it names, else the words as written, else "Area not known". */
-export function areaOf(l: Placed): { key: string; name: string; zone: string } {
+/** Coverage as set up in More > Coverage: for each Pune place, the admin's area holding it (else the place itself) and that area's
+ *  zone, so the pipeline groups buyers the way leads are given out. */
+export type Setup = Record<string, { area: string; name: string; zone: string }>
+
+export function setupOf(c: Pick<Coverage, 'zones' | 'places'> | null | undefined): Setup {
+  if (!c) return {}
+  const zoneName = Object.fromEntries(c.zones.map((z) => [z.id, z.name]))
+  const area = Object.fromEntries(c.zones.flatMap((z) => z.areas.map((a) => [a.id, { name: a.name, zone: z.name }])))
+  const out: Setup = {}
+  for (const p of c.places) {
+    const a = p.area_id ? area[p.area_id] : undefined
+    if (a) out[p.key] = { area: `a:${p.area_id}`, name: a.name, zone: a.zone }
+    else if (zoneName[p.zone_id]) out[p.key] = { area: p.key, name: p.name, zone: zoneName[p.zone_id] }
+  }
+  return out
+}
+
+/** A lead's area: the Coverage area holding its place, else the known Pune place, else the words as written, else "Area not known". */
+export function areaOf(l: Placed, setup: Setup = {}): { key: string; name: string; zone: string } {
+  const s = l.place ? setup[l.place.key] : undefined
+  if (s) return { key: s.area, name: s.name, zone: s.zone }
   if (l.place) return { key: l.place.key, name: l.place.name, zone: l.place.zone }
   const a = (l.area ?? '').trim()
   return a ? { key: a.toLowerCase(), name: a, zone: 'Other places' } : { key: NO_AREA, name: 'Area not known', zone: 'Area not known' }
 }
 
-function partOf(l: Lead, dim: Dim): { key: string; name: string } {
+function partOf(l: Lead, dim: Dim, setup: Setup): { key: string; name: string } {
   if (dim === 'agent') return l.holder ? { key: l.holder.id, name: l.holder.name } : { key: NOT_GIVEN, name: 'Not given yet' }
-  const a = areaOf(l)
+  const a = areaOf(l, setup)
   return dim === 'area' ? { key: a.key, name: a.name } : { key: a.zone, name: a.zone }
 }
 
@@ -142,10 +162,10 @@ const UNPLACED = ['Other places', 'Area not known', NO_AREA]
 export interface AreaZone { zone: string; count: number; areas: Array<{ key: string; name: string; count: number }> }
 
 /** The areas the buyers asked about under their zones, most buyers first, places we do not know last. */
-export function zonesOf(leads: Lead[]): AreaZone[] {
+export function zonesOf(leads: Lead[], setup: Setup = {}): AreaZone[] {
   const zones = new Map<string, Map<string, { key: string; name: string; count: number }>>()
   for (const l of leads) {
-    const r = areaOf(l)
+    const r = areaOf(l, setup)
     const areas = zones.get(r.zone) ?? new Map()
     const a = areas.get(r.key) ?? { key: r.key, name: r.name, count: 0 }
     a.count++
@@ -178,9 +198,9 @@ export interface OverviewRow {
 /** The grid: Everyone, then agents (each opening into zones and areas) or zones (each opening into areas and agents), with the
  *  count in each column of the board (Won and Lost: the last CLOSED_DAYS). A parent is the sum of its rows. Most waiting on us
  *  first, then most open; "Not given yet" goes first and places we do not know last. */
-export function overviewOf(leads: Lead[], by: OverviewBy, now: Date): OverviewRow {
+export function overviewOf(leads: Lead[], by: OverviewBy, now: Date, setup: Setup = {}): OverviewRow {
   const on = leads.filter((l) => BOARD_STAGES.includes(l.stage) && onBoard(l, now))
-  const keysOfZone = new Map(zonesOf(leads).map((z) => [z.zone, z.areas.map((a) => a.key)]))
+  const keysOfZone = new Map(zonesOf(leads, setup).map((z) => [z.zone, z.areas.map((a) => a.key)]))
   const rank = (key: string) => (key === NOT_GIVEN ? 0 : UNPLACED.includes(key) ? 2 : 1)
 
   const build = (mine: Lead[], depth: number, row: Omit<OverviewRow, 'stages' | 'open' | 'waiting' | 'total' | 'children'>): OverviewRow => {
@@ -190,7 +210,7 @@ export function overviewOf(leads: Lead[], by: OverviewBy, now: Date): OverviewRo
     const groups = new Map<string, { name: string; leads: Lead[] }>()
     if (dim) {
       for (const l of mine) {
-        const p = partOf(l, dim)
+        const p = partOf(l, dim, setup)
         const g = groups.get(p.key) ?? { name: p.name, leads: [] }
         g.leads.push(l)
         groups.set(p.key, g)
@@ -223,11 +243,11 @@ export const NO_FILTER: BoardFilter = { who: [], areas: [], waiting: false, q: '
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 
 /** The leads a filter keeps: who has them, their areas, waiting on us, and a search over name, project, area and what they asked. */
-export function filterLeads(leads: Lead[], f: BoardFilter): Lead[] {
+export function filterLeads(leads: Lead[], f: BoardFilter, setup: Setup = {}): Lead[] {
   const q = fold(f.q.trim())
   return leads.filter((l) =>
     (!f.who.length || f.who.includes(l.holder?.id ?? NOT_GIVEN)) &&
-    (!f.areas.length || f.areas.includes(areaOf(l).key)) &&
+    (!f.areas.length || f.areas.includes(areaOf(l, setup).key)) &&
     (!f.waiting || waitingOnUs(l)) &&
     (!q || fold([l.name, l.project?.name, l.area, l.message, l.requirement_line].filter(Boolean).join(' ')).includes(q)))
 }

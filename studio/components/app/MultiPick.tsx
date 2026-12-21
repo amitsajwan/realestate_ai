@@ -11,6 +11,8 @@ export function MultiPick({ label, all, groups, value, onChange }: {
   label: string; all: string; groups: PickGroup[]; value: string[]; onChange: (v: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
+  // a region opens with its arrow to show its areas; closed at first so the regions read as one short list
+  const [shut, setShut] = useState<Record<string, boolean>>({})
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -32,13 +34,16 @@ export function MultiPick({ label, all, groups, value, onChange }: {
   }
   const text = !said.length ? all : said.length > 2 ? `${said.length} picked` : said.join(', ')
 
-  const row = (name: string, count: number | undefined, checked: boolean, some: boolean, pick: (t: boolean) => void, cls: string) => (
-    <label key={name} className={`flex min-h-[40px] cursor-pointer items-center gap-2 px-3 text-sm hover:bg-gray-100 ${cls}`}>
+  const row = (name: string, count: number | undefined, checked: boolean, some: boolean, pick: (t: boolean) => void, cls: string, arrow?: React.ReactNode) => (
+    <div key={name} className="flex items-center">
+    {arrow}
+    <label className={`flex min-h-[40px] flex-1 cursor-pointer items-center gap-2 px-3 text-sm hover:bg-gray-100 ${cls}`}>
       <input type="checkbox" checked={checked} ref={(el) => { if (el) el.indeterminate = some && !checked }}
         onChange={(e) => pick(e.target.checked)} className="h-4 w-4 flex-none" />
       <span className="flex-1">{name}</span>
       {count !== undefined && <span className="tabular-nums text-gray-500">{count}</span>}
     </label>
+    </div>
   )
 
   return (
@@ -56,8 +61,12 @@ export function MultiPick({ label, all, groups, value, onChange }: {
             const keys = g.options.map((o) => o.key)
             return (
               <div key={g.name ?? i} className="border-t border-gray-100">
-                {g.name && row(g.name, g.count, keys.every((k) => on.has(k)), keys.some((k) => on.has(k)), (t) => set(keys, t), 'font-semibold')}
-                {g.options.map((o) => row(o.name, o.count, on.has(o.key), false, (t) => set([o.key], t), g.name ? 'pl-9' : ''))}
+                {g.name && row(g.name, g.count, keys.every((k) => on.has(k)), keys.some((k) => on.has(k)), (t) => set(keys, t), '!pl-1 font-semibold',
+                  <button type="button" aria-expanded={!(shut[g.name] ?? true)} aria-label={`${(shut[g.name] ?? true) ? 'Open' : 'Close'} ${g.name}`}
+                    onClick={() => setShut((x) => ({ ...x, [g.name!]: !(x[g.name!] ?? true) }))} className="min-h-[40px] w-8 flex-none text-gray-600">
+                    {(shut[g.name] ?? true) ? '▸' : '▾'}
+                  </button>)}
+                {(!g.name || !(shut[g.name] ?? true)) && g.options.map((o) => row(o.name, o.count, on.has(o.key), false, (t) => set([o.key], t), g.name ? 'pl-12' : ''))}
               </div>
             )
           })}

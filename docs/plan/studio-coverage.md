@@ -24,8 +24,10 @@ Colour follows waiting, never row size.
 pipeline"). What a manager reads is now the top of **Leads > Pipeline**: a grid with a column per board stage plus **Waiting**
 (open, and `contact.state` is not_contacted, waiting_you or not_delivered), grouped Agent > Zone > Area or Zone > Area > Agent (toggle).
 The first row is Everyone and every row sums the rows it opens into. Then filters: several agents, several areas or whole zones
-("East Pune"), waiting on us, search. A row's name filters the board to it; a number filters it and scrolls to that column. A buyer's
-zone is the one `core/pune_places.py` gives the first area they named (the lead's `place`), not an admin's Coverage grouping. It is
+("East Pune"), waiting on us, search. A row's name filters the board to it; a number filters it and scrolls to that column. The grid is a
+tree (its first level open, arrows and Open all for the rest) grouped as set up in Coverage: the first area a buyer named is a Pune
+place (the lead's `place`, from `core/pune_places.py`), which sits in the admin's Coverage area and that area's zone (`setupOf`);
+a place no area holds stands as its own area under its zone. In the Area filter each zone is a tick box that opens with its arrow. It is
 worked out in the browser from the leads the board already loads (`lib/app/pipeline.ts`: `overviewOf`, `filterLeads`, `zonesOf`), so
 it always agrees with the cards; the board loads at most 200 leads, which is enough today. The `/lead-desk/summary` routes and `inbox/summary.py` stay on
 the server (the late rule and suggested agent live there) but no screen calls them now. More > Coverage (`/studio/desk`) is Coverage only.
