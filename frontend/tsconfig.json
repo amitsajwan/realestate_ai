@@ -44,9 +44,6 @@
   ],
   "exclude": [
     "node_modules",
-    "e2e/mcp-tests",
-    "e2e/tests",
-    "tests/e2e",
     "cypress"
   ]
 }

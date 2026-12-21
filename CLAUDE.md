@@ -24,8 +24,8 @@ npx jest --ci --silent                           # unit tests (__tests__/)
 npm run build                                    # also the type check
 ```
 A change to `shared/` needs both.
-`npm run lint` (`next lint`) does not work on Next 16, so don't use it to check your work. Playwright e2e (`npm run test:e2e`)
-needs a running app and only runs when started by hand.
+`npm run lint` (`next lint`) does not work on Next 16, so don't use it to check your work. There is no Playwright test suite
+(the old app's suites were deleted 2026-12-21); `frontend/e2e/*.js` are page-shot and audit scripts run by hand with `node`.
 
 Run locally: `docker compose -f docker-compose.dev.yml up`, or the backend with `uvicorn app.main:app --reload` (from
 `backend/`) plus `npx next dev --webpack` in `frontend/` (port 3000) and in `studio/` (`-p 3001`). Open everything through
