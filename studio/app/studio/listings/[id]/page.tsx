@@ -9,6 +9,7 @@ import { FloorPlans } from '@/components/app/FloorPlans'
 import { FreshnessSection } from '@/components/app/FreshnessPrompt'
 import { ListingFacts } from '@/components/app/ListingFacts'
 import { MahareraCheck } from '@/components/app/MahareraCheck'
+import { PageNote } from '@/components/app/PageNote'
 import { cleanInput } from '@/components/app/NewListingFlow'
 import { PhotoPicker } from '@/components/app/PhotoPicker'
 import { ListingPhotos } from '@/components/app/quality/ListingPhotos'
@@ -60,7 +61,7 @@ const ASK: Partial<Record<ListingStatus, (title: string) => { title: string; bod
 
 /** The editable part of a listing (the server's own fields left out, so a save never sends them back). */
 function inputOf(l: Listing): ListingInput {
-  const { id: _i, agent_id, status, created_at, updated_at, published_at, freshness_confirmed_at, freshness, days_since_confirmed, ...rest } = l
+  const { id: _i, agent_id, status, created_at, updated_at, published_at, freshness_confirmed_at, freshness, days_since_confirmed, page_note_check, ...rest } = l
   return rest
 }
 
@@ -194,8 +195,8 @@ export default function ListingDetailPage() {
   const shareable = listing.status === 'live' || listing.status === 'under_offer'
   // until the effect copies the listing into the form (one render), read the listing itself: no "add: title, price…" flash
   const values = Object.keys(form).length ? form : inputOf(listing)
-  // photos and floor plans are saved by their own sections, never by the details form
-  const { media: _media, floor_plans: _plans, ...editable } = values
+  // photos, floor plans and the page note are saved by their own sections, never by the details form
+  const { media: _media, floor_plans: _plans, page_note: _note, ...editable } = values
   const missing = listing.status === 'draft' ? missingFields({ ...values, media: listing.media }) : []
   const needs = [
     ...missingFields({ ...values, media: listing.media }).map((m) => (FIELD_LABELS[m] ?? m).toLowerCase()),
@@ -384,6 +385,11 @@ export default function ListingDetailPage() {
               <SellingPoints points={form.selling_points ?? []} onChange={(selling_points) => setForm({ ...form, selling_points })} />
               <Btn variant="secondary" disabled={busy} onClick={() => run(() => api.updateListing(listing.id, { selling_points: form.selling_points }), saved)}>{t('spSave')}</Btn>
             </>
+          )}
+          {listing.rera_no && (
+            <PageNote note={listing.page_note} check={listing.page_note_check} busy={busy}
+              live={listing.status === 'live' || listing.status === 'under_offer'}
+              onSave={(page_note) => void run(() => api.updateListing(listing.id, { page_note }), saved)} />
           )}
           <SellersCard listingId={listing.id} />
         </>

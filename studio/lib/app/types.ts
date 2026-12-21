@@ -26,6 +26,12 @@ export interface FloorPlan {
   order: number
 }
 
+/** What the project page prints of the agent's note, and each sentence it leaves out with why (backend listings/pagenote.py). */
+export interface PageNoteCheck {
+  shown: string | null
+  dropped: { text: string; why: string }[]
+}
+
 export interface Description {
   en: string
   hi?: string
@@ -107,6 +113,10 @@ export interface Listing {
   media: Media[]
   /** The builder's floor plans, kept apart from the photos. */
   floor_plans?: FloorPlan[] | null
+  /** The agent's own words for buyers on the project's page, shown under their name. */
+  page_note?: string | null
+  /** Computed by the server on read, never sent back: what the page shows of `page_note`. */
+  page_note_check?: PageNoteCheck | null
   about?: About | null
   /** Selling points read from the brochure; only confirmed ones are used in posts. */
   selling_points?: SellingPoint[]
@@ -128,7 +138,7 @@ export type Freshness = 'fresh' | 'confirm' | 'hidden'
 export type ListingInput = Partial<
   Omit<
     Listing,
-    'id' | 'agent_id' | 'status' | 'created_at' | 'updated_at' | 'published_at' | 'freshness' | 'days_since_confirmed'
+    'id' | 'agent_id' | 'status' | 'created_at' | 'updated_at' | 'published_at' | 'freshness' | 'days_since_confirmed' | 'page_note_check'
   >
 > & {
   /** Create only: what the AI draft already read from the files, so marketing does not read them again. */

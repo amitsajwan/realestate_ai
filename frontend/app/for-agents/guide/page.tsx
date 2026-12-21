@@ -184,6 +184,7 @@ export default function AgentGuidePage() {
           </ol>
           <p>It goes live at once on your page, and Avasetu’s project page shows your name, prices and photos.</p>
           <p>Have the builder’s floor plans as pictures? Open the listing’s <b>Files</b> tab and add them under <b>Floor plans</b>, not with the photos, and say which home each one shows (2 BHK, 3 BHK, master plan). We check each plan, then it shows in the Floor plans section of the project page with your name on it.</p>
+          <p>Want to tell buyers something the page does not say, such as which towers are left, the view or the road? On the listing’s <b>Details</b> tab write it under <b>Your note on the project page</b>. It shows on the project page in your words, under your name. Leave out phone numbers, links and prices: a sentence with one, or with words like best or dream, is not shown, and the screen tells you which.</p>
           <p className={note}>On a project page, signed in? Tap <b>List this project</b> under its name and you land on the same check screen.</p>
         </Step>
 

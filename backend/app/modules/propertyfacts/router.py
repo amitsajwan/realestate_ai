@@ -34,7 +34,7 @@ from app.core.database import get_database
 from app.models.user import User
 from app.modules.agentprojects.service import indexable
 from app.modules.areastats.pages import page_for
-from app.modules.listings import projectlive
+from app.modules.listings import pagenote, projectlive
 from app.modules.projectphotos.service import taken_for
 from app.platform.media import display_url, small_url_of, upload_path
 
@@ -113,6 +113,10 @@ async def with_sheet(db, out: Optional[dict], listing_id: Optional[str] = None, 
         b = profile.get("branding_data") or {}
         offer["agent"] = {"slug": profile["slug"], "name": (b.get("business_name") or profile.get("agent_name") or "").strip(),
                           "listing_id": listing["_id"]}
+        # the agent's own words for buyers, the sentences the copy guards let through, under their name (pagenote.py, 2026-12-21)
+        note = pagenote.shown(listing)
+        if note:
+            offer["agent_note"] = note
         # once the owner manages the project's photos, the page shows the listing's from the photo tool, in the owner's order and
         # less the hidden ones, and not a second time from here (projectphotos.taken_urls; Birla EVAM's pool deck, 2026-12-18)
         taken = await taken_for(db, regno)

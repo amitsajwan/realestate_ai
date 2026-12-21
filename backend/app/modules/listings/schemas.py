@@ -8,6 +8,7 @@ from app.platform.media import upload_path as own_upload
 
 from .about import About, PublicAbout
 from .claims import clean_claims
+from .pagenote import NOTE_MAX_CHARS, check as check_note
 from .points import BANNED, clean_facts, parse_inr
 
 Status = Literal["draft", "live", "under_offer", "sold", "rented", "paused", "expired"]
@@ -224,6 +225,8 @@ class _Fields(BaseModel):
     price_all_in: Optional[bool] = None
     media: List[Media] = Field(default_factory=list, max_length=MAX_PHOTOS)
     floor_plans: Optional[List[FloorPlan]] = Field(None, max_length=MAX_FLOOR_PLANS)
+    # the agent's own words for buyers on the project's page (pagenote.py); shown by sentence, under the agent's name
+    page_note: Optional[str] = Field(None, max_length=NOTE_MAX_CHARS)
     about: Optional[About] = None  # project and area knowledge (docs/contracts/engagement.md); optional, never migrated
     selling_points: Optional[List[SellingPoint]] = Field(None, max_length=MAX_SELLING_POINTS)
     picture_plan: Optional[List[PictureSlot]] = Field(None, max_length=MAX_PLAN)
@@ -260,7 +263,7 @@ class _Fields(BaseModel):
                 out.append(c)
         return out
 
-    @field_validator("city", "locality", "project_name", "rera_no", "possession", "payment_plan", mode="before")
+    @field_validator("city", "locality", "project_name", "rera_no", "possession", "payment_plan", "page_note", mode="before")
     @classmethod
     def _strip(cls, v):
         if isinstance(v, str):
@@ -354,6 +357,13 @@ class Listing(_Fields):
     # computed on read (never stored): see freshness.py. Agent side only, not on PublicListing.
     freshness: Freshness = "fresh"
     days_since_confirmed: Optional[int] = None
+    # computed on read (never stored): what the project page prints of `page_note` and each sentence it leaves out, with why
+    page_note_check: Optional[dict] = None
+
+    @model_validator(mode="after")
+    def _note_check(self):
+        self.page_note_check = check_note(self.page_note) if self.page_note else None
+        return self
 
 
 class StatusChange(BaseModel):

@@ -1153,6 +1153,8 @@ export interface Offer {
   all_in?: boolean | null
   /** the agent who lists it: the page names them, never with their number (owner 2026-10-31: enquiries come through us) */
   agent?: { slug: string; name: string; listing_id: string } | null
+  /** the agent's own words for buyers, less the sentences the copy guards leave out (backend listings/pagenote.py) */
+  agent_note?: string | null
   /** the listing's photos (our /uploads copies), shown before the builder's */
   photos?: { url: string; small_url?: string | null; width?: number | null; height?: number | null }[] | null
   /** the agent's sample-flat videos, played from their own website (only https .mp4 on it; propertyfacts listing_videos) */

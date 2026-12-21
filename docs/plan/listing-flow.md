@@ -72,6 +72,22 @@ only from a brochure PDF with the MahaRERA number printed in it.
 - **Approved:** it is in the page's Floor plans section and the buyer-chat plans (`planlibrary.public`), credited "From <agent>'s
   listing". It stays when the listing goes off, as a brochure's plans do; the owner can reject it later.
 
+## The agent's note on the project page (2026-12-21, LIVE)
+
+Owner: "let agent text also show on project page". Before, a listing's words reached only its own listing page; the project page took
+prices, sizes, photos, videos and (approved) floor plans. A listing's description is mostly our own sentence built from its facts
+(`ai_listing/copywriter.py`), which the project page already says, so the page takes a separate field the agent writes.
+
+- **Listing:** `page_note` (up to 1,200 characters). Studio's Details tab, "Your note on the project page", for a listing with a
+  MahaRERA number. On read the listing carries `page_note_check` = {shown, dropped: [{text, why}]}, so the agent sees what buyers read.
+- **Guards, by sentence** (`listings/pagenote.py`): a sentence is left out for a phone number or email, a link, a price (the price
+  table states it), hype or clickbait, an investment or price-rise claim, a value claim, a promise, or a person's name (the copy guards
+  of `platform/guards.py`); the first 8 sentences show. Automatic, no owner step: the note is said to be the agent's.
+- **Page:** the leading listing's note (`projectlive.best`, the same listing whose name and prices show) sits in the "On offer" box as
+  "In <agent>'s words", or "A note from the Avasetu team" on our own listing, marked `data-nosnippet`.
+- **When:** the page's kept copy is remade at night (`seo/rebuild.py`), so a new or changed note shows within a day, as a listing's
+  changed prices and photos do: no listing change dates the page.
+
 ## Not taken
 
 - Sales asked for Post = market in one tap with auto-scheduling. Kept as one deliberate tap: the owner decided on 2026-10-14

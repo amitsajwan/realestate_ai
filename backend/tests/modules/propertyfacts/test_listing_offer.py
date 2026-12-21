@@ -66,3 +66,19 @@ def test_studio_can_mark_a_listings_prices_all_inclusive_and_clear_it():
     from app.modules.listings.schemas import ListingUpdate
     assert ListingUpdate(price_all_in=True).model_dump(exclude_unset=True) == {"price_all_in": True}
     assert ListingUpdate(price_all_in=None).model_dump(exclude_unset=True) == {"price_all_in": None}
+
+
+async def test_the_agents_note_reaches_the_project_page_without_the_sentences_the_guards_leave_out():
+    """Owner 2026-12-21: "let agent text also show on project page". The page prints the agent's own words, under their name."""
+    db = await setup()
+    await db.get_collection("listings").update_one({"_id": "av"}, {"$set": {"page_note": (
+        "Tower B faces the hills and is nearly sold. The approach road was widened in November. "
+        "Call me on 98342 56406 for a visit.")}})
+    offer = (await with_sheet(db, facts()))["offer"]
+    assert offer["agent"]["slug"] == "avasetu"
+    assert offer["agent_note"] == "Tower B faces the hills and is nearly sold. The approach road was widened in November."
+
+
+async def test_a_listing_without_a_note_puts_none_on_the_page():
+    db = await setup()
+    assert "agent_note" not in (await with_sheet(db, facts()))["offer"]

@@ -74,6 +74,18 @@ function liveOffer(facts: PropertyFactsView | null): Offer | null {
 const perSqft = (x: number) => `₹${groupIndian(x)}/sq ft`
 
 /** The agent's live offer, first in the price section when there is one: its price sheet is what the agent sells at today. */
+/** The agent's own words for buyers (owner, 2026-12-21), said to be theirs and not checked by us. `data-nosnippet`: Google's
+ *  snippet of the page stays our own text, never a seller's line. `by` null: our own listing, the Avasetu team's note. */
+export function AgentNote({ note, by }: { note: string; by: string | null }) {
+  return (
+    <figure className="mt-3 rounded-xl border border-amber-200 bg-white p-3" data-testid="agent-note" data-nosnippet>
+      <figcaption className="text-sm font-semibold text-slate-800">{by ? `In ${by}'s words` : 'A note from the Avasetu team'}</figcaption>
+      <blockquote className="mt-1 whitespace-pre-line text-slate-900">{note}</blockquote>
+      {by ? <p className="mt-1 text-xs text-slate-600">What the agent who lists this project says. Ask them to show you on a visit.</p> : null}
+    </figure>
+  )
+}
+
 function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView['numbers']; stage: Stage }) {
   const sheet = o.homes && o.homes.length > 1 ? o.homes : null
   // the home the headline price is for: its size decides the affordable GST rate, so it is never taken from another home
@@ -111,6 +123,7 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
           <Link href={agentPath(o.agent.slug, 'listings/' + o.agent.listing_id)} className="font-semibold underline underline-offset-2">{o.agent.name}</Link>
         </p>
       ) : null}
+      {o.agent_note ? <AgentNote note={o.agent_note} by={o.agent?.slug === HOUSE_AGENT ? null : o.agent?.name ?? null} /> : null}
       {o.price_inr ? <p className="mt-1 text-2xl font-extrabold text-slate-900">{sheet ? 'From ' : ''}{formatPrice(o.price_inr)}</p> : null}
       {what && <p className="mt-1 text-slate-800">{what}</p>}
       {o.payment_plan ? (
