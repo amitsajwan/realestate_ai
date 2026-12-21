@@ -30,7 +30,8 @@ push to main
 
 - Three Deploy runs per commit is normal: the first two say "Waiting for <workflow>", the last one deploys.
 - The three apps ship apart (owner, 2026-12-21): backend (api + workers, `IMAGE_TAG`), site (`FRONTEND_TAG`), Studio
-  (`STUDIO_TAG`) in the VM's `.env`, plus `DEPLOYED_SHA`, the commit last deployed. A commit that leaves an app's folder and
+  (`STUDIO_TAG`) in the VM's `deploy/gcp/images.tags` (never `.env`: the backend's services load all of it), plus
+  `DEPLOYED_SHA`, the commit last deployed; `vm_update.sh` writes them into `docker-compose.override.yml`. A commit that leaves an app's folder and
   `shared/` as they were keeps that app's running container (image label `avasetu.source`), so a Studio-only push restarts
   Studio alone.
 - A red images or backend check: the gate logs `::warning::<workflow> ended 'failure'` and nothing deploys. A red site or Studio

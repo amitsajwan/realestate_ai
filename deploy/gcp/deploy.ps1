@@ -4,7 +4,7 @@
   What it does (default): the app images are built on GitHub (.github/workflows/images.yml) for every push, so a deploy
     1. waits until GitHub has built the images of git HEAD (HEAD must be pushed),
     2. copies the TRACKED files of deploy/ to the VM (compose file, Caddyfile, scripts; the VM's own deploy/gcp/.env with the
-       secrets is untouched) and sets IMAGE_TAG in that .env to the commit,
+       secrets is untouched) and points the apps at the commit's images (images.tags, vm_update.sh),
     3. pulls the images and restarts the containers (no build on the VM; vm_update.sh: the backend, the site and Studio swap with
        no gap, rolling.sh), then checks the public health address.
   Old images unused for 3 days are removed from the VM (any of them can be pulled again from Artifact Registry).
@@ -99,7 +99,7 @@ if ($Build) {
   # Unpacking over the old tree keeps files deleted from git, and they get built in (a removed Next.js route once broke the
   # build). Code files in the code folders that the bundle no longer has are removed; .env files, backups and assets are kept.
   $prune = "cd $RemoteDir; tar tzf ~/pune-property.tgz | sort > /tmp/deploy-new.txt; find backend/app backend/scripts backend/tests frontend/app frontend/components frontend/lib frontend/__tests__ frontend/hooks frontend/store frontend/types frontend/utils frontend/styles frontend/tests studio/app studio/components studio/lib studio/__tests__ studio/styles shared -type f \( -name '*.py' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.css' \) -not -path '*/node_modules/*' -not -path '*/__pycache__/*' 2>/dev/null | sort | comm -23 - /tmp/deploy-new.txt > /tmp/deploy-stale.txt; echo stale code files removed:; wc -l /tmp/deploy-stale.txt; xargs -r -a /tmp/deploy-stale.txt rm -f; cd ~; "
-  $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; $prune cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}sudo docker compose up -d --build --remove-orphans || { echo first up failed, retrying; sleep 10; sudo docker compose up -d; }; sleep 8; sudo docker compose up -d; sudo docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile || { echo Caddyfile changed: recreating caddy; sudo docker compose up -d --force-recreate --no-deps caddy; }; sudo docker compose ps; rm -f ~/pune-property.tgz"
+  $remote = "set -e; mkdir -p $RemoteDir; tar xzf ~/pune-property.tgz -C $RemoteDir; $prune cd $RemoteDir/deploy/gcp; test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }; ${setEmail}rm -f docker-compose.override.yml images.tags; sudo docker compose up -d --build --remove-orphans || { echo first up failed, retrying; sleep 10; sudo docker compose up -d; }; sleep 8; sudo docker compose up -d; sudo docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile || { echo Caddyfile changed: recreating caddy; sudo docker compose up -d --force-recreate --no-deps caddy; }; sudo docker compose ps; rm -f ~/pune-property.tgz"
 } else {
   Step "Unpacking deploy/, pulling the images of $sha and restarting (secrets in deploy/gcp/.env are kept)"
   # the same steps as the automatic deploy, from the bundle just unpacked: set IMAGE_TAG, pull, swap the web containers with no

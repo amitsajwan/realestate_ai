@@ -1,4 +1,5 @@
-# Images: built on GitHub (.github/workflows/images.yml) and pulled by deploy.ps1 (IMAGE_TAG = the commit in .env);
+# Images: built on GitHub (.github/workflows/images.yml) and pulled by vm_update.sh, which writes each app's commit into
+# docker-compose.override.yml (from images.tags; compose reads it by itself, and it wins over the image lines here);
 # deploy.ps1 -Build builds here instead (the fallback).
 # Avasetu on a single GCP VM: Caddy (auto-HTTPS) -> frontend (the public site), studio (/studio, /join) + backend, MongoDB private.
 # Only Caddy publishes ports; Mongo, backend, the worker roles, frontend and studio are reachable only on the internal network.
@@ -158,8 +159,8 @@ services:
     cpu_shares: ${MEDIA_CPU_SHARES:-128}
 
   frontend:
-    # FRONTEND_TAG: the site ships on its own (vm_update.sh), and keeps its running image when a commit leaves its code as it
-    # was, so its kept pages stay
+    # the site ships on its own: vm_update.sh sets its image (docker-compose.override.yml), and keeps the running one when a
+    # commit leaves its code as it was, so its kept pages stay
     image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/frontend:${FRONTEND_TAG:-${IMAGE_TAG:-latest}}
     build:
       context: ../../frontend
@@ -198,7 +199,7 @@ services:
   # Studio (/studio and its sign-in /join): its own Next.js app and image (studio/), so it ships apart from the site.
   # Caddy sends /studio, /join and /studio-static here. Everything runs in the browser, so it needs little memory.
   studio:
-    # STUDIO_TAG: Studio ships on its own (vm_update.sh), and keeps its running image when a commit leaves its code as it was
+    # Studio ships on its own: vm_update.sh sets its image (docker-compose.override.yml), kept when its code is unchanged
     image: ${IMAGE_REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}/studio:${STUDIO_TAG:-${IMAGE_TAG:-latest}}
     build:
       context: ../../studio

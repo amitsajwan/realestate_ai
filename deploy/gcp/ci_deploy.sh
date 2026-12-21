@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The automatic deploy (.github/workflows/deploy.yml), run on GitHub's machine after the images of a commit are built:
-#   1. remembers what each app on the VM runs now (IMAGE_TAG, FRONTEND_TAG, STUDIO_TAG in its .env),
+#   1. remembers what each app on the VM runs now (IMAGE_TAG, FRONTEND_TAG, STUDIO_TAG in deploy/gcp/images.tags),
 #   2. copies deploy/ of the new commit to the VM and runs deploy/gcp/vm_update.sh there for the apps in APPS (pull, restart),
 #   3. checks each app it moved: the API's health address, the site's home page, Studio's /join. An app that does not pass is
 #      put back on its previous images alone, and the deploy fails, so the owner gets GitHub's failure email; the other apps
@@ -82,7 +82,8 @@ failing() {
 }
 
 # a failed connection stops here, before anything on the VM changed
-TAGS="$(vm "cd $REMOTE_DIR/deploy/gcp && grep -E '^(IMAGE_TAG|FRONTEND_TAG|STUDIO_TAG|DEPLOYED_SHA)=' .env || true")" \
+# images.tags since 2026-12-21; before that the tags were in .env (vm_update.sh moves them on its first run)
+TAGS="$(vm "cd $REMOTE_DIR/deploy/gcp && grep -hE '^(IMAGE_TAG|FRONTEND_TAG|STUDIO_TAG|DEPLOYED_SHA)=' images.tags .env 2>/dev/null || true")" \
   || { echo "::error::Cannot reach $TARGET over ssh: nothing was changed"; exit 1; }
 tag_of() { grep -m1 "^$1=" <<<"$TAGS" | cut -d= -f2 | tr -d '[:space:]' || true; }
 declare -A PREV=()

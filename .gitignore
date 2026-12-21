@@ -140,3 +140,7 @@ docs/brand/reel-samples/*.mp4
 
 # the Playwright browser tool's console logs and snapshots (Claude sessions checking the site)
 .playwright-mcp/
+
+# written on the VM by deploy/gcp/vm_update.sh: which commit each app runs
+deploy/gcp/images.tags
+deploy/gcp/docker-compose.override.yml

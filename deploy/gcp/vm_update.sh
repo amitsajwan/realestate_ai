@@ -8,7 +8,10 @@
 #   frontend  the public site (FRONTEND_TAG)
 #   studio    Studio, /studio and /join (STUDIO_TAG)
 # With no app named, all three move to <sha>. An app named alone moves to <sha>, app=<other sha> to another commit's images
-# (rolling one app back), and an app not named keeps the images it runs. The secrets in deploy/gcp/.env are kept; only the tags change.
+# (rolling one app back), and an app not named keeps the images it runs.
+# The tags live in deploy/gcp/images.tags, written into docker-compose.override.yml (which compose reads by itself), never in
+# .env: the backend and the worker roles load all of .env as their environment, so a tag there would change their settings,
+# and restart them, on every deploy of the site or Studio. The secrets in .env are kept as they are.
 set -euo pipefail
 
 usage() { echo "usage: vm_update.sh <40-character commit sha> [backend|frontend|studio[=<sha>] ...]" >&2; exit 2; }
@@ -23,7 +26,7 @@ test -f .env || { echo 'ERROR: deploy/gcp/.env missing on the VM'; exit 1; }
 
 tag_var() { case "$1" in backend) echo IMAGE_TAG ;; frontend) echo FRONTEND_TAG ;; studio) echo STUDIO_TAG ;; esac; }
 # the compose services that run each app's image
-services() { case "$1" in backend) echo "backend conversations newsroom media embedder qdrant" ;; *) echo "$1" ;; esac; }
+services() { case "$1" in backend) echo "backend conversations newsroom media embedder" ;; *) echo "$1" ;; esac; }
 
 declare -A WANT=()
 for arg in "$@"; do
@@ -33,17 +36,45 @@ for arg in "$@"; do
   WANT[$app]="$sha"
 done
 
-get_var() { grep -m1 "^$1=" .env | cut -d= -f2 || true; }
-# grep -v ends the file with a newline; "cat >" keeps the .env's permissions
+TAGS=images.tags
+TAG_KEYS='^(IMAGE_TAG|FRONTEND_TAG|STUDIO_TAG|DEPLOYED_SHA)='
+get_in() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2 || true; }
+get_var() { get_in "$TAGS" "$1"; }
+REGISTRY="$(get_in .env IMAGE_REGISTRY)"
+REGISTRY="${REGISTRY:-asia-south1-docker.pkg.dev/trader-502012/avasetu}"   # docker-compose.yml's default
+
+# images.tags -> docker-compose.override.yml: each service's image at its app's tag
+write_override() {
+  local b f st svc
+  b="$(get_var IMAGE_TAG)"; f="$(get_var FRONTEND_TAG)"; st="$(get_var STUDIO_TAG)"
+  {
+    echo "# Written by vm_update.sh from images.tags: which commit's images each app runs. Do not edit; redeploy instead."
+    echo "services:"
+    if [ -n "$b" ]; then for svc in $(services backend); do echo "  $svc: {image: \"$REGISTRY/backend:$b\"}"; done; fi
+    if [ -n "$f" ]; then echo "  frontend: {image: \"$REGISTRY/frontend:$f\"}"; fi
+    if [ -n "$st" ]; then echo "  studio: {image: \"$REGISTRY/studio:$st\"}"; fi
+  } > docker-compose.override.yml.new
+  mv docker-compose.override.yml.new docker-compose.override.yml
+}
 set_var() {
-  grep -v "^$1=" .env > /tmp/env.new || true
-  echo "$1=$2" >> /tmp/env.new
-  cat /tmp/env.new > .env
-  rm -f /tmp/env.new
+  { grep -v "^$1=" "$TAGS" 2>/dev/null || true; echo "$1=$2"; } > "$TAGS.new"
+  mv "$TAGS.new" "$TAGS"
+  write_override
 }
 
-# What each app runs now. The site and Studio fall back to IMAGE_TAG (docker-compose.yml) while their own tag is unset, so
-# both are written out before IMAGE_TAG moves: otherwise a backend-only deploy would carry them along.
+# Once: the tags move out of .env (where deploys before 2026-12-21 kept them) into images.tags. "cat >" keeps the .env's
+# permissions. This one change to .env restarts the backend's services once.
+if [ ! -f "$TAGS" ]; then
+  grep -E "$TAG_KEYS" .env > "$TAGS" || true
+fi
+if grep -qE "$TAG_KEYS" .env; then
+  grep -vE "$TAG_KEYS" .env > /tmp/env.new || true
+  cat /tmp/env.new > .env
+  rm -f /tmp/env.new
+fi
+
+# What each app runs now. The site and Studio fell back to IMAGE_TAG while their own tag was unset, so both are written out
+# before IMAGE_TAG moves: otherwise a backend-only deploy would carry them along.
 declare -A OLD=()
 OLD[backend]="$(get_var IMAGE_TAG)"
 for app in frontend studio; do
@@ -112,7 +143,7 @@ for app in backend frontend studio; do
   SWAPS="$SWAPS $app"
 done
 . ./rolling.sh
-# An app that does not come up goes back to its previous tag in .env too, so no later restart picks up the broken image, and
+# An app that does not come up goes back to its previous tag too, so no later restart picks up the broken image, and
 # the other apps still go on; the script then ends in failure.
 # The backend swaps first: when it does not come up nothing else moves (the site and Studio stand on the API).
 FAILED=""
@@ -127,7 +158,7 @@ for svc in $SWAPS; do
   FAILED="$FAILED $svc"
   echo "ERROR: $svc of ${WANT[$svc]} did not come up; it still runs its previous image (${OLD[$svc]})" >&2
 done
-# The rest are recreated in place when their image moved (workers, embedder, qdrant: only with the backend); the swapped
+# The rest are recreated in place when their image moved (workers, embedder: only with the backend); the swapped
 # services already match and are left alone. A second "up -d" starts any service the first one left stopped (2026-10-15: a
 # deploy left the backend down for ~3 minutes)
 sudo docker compose up -d --no-build --remove-orphans || { echo 'first up failed, retrying'; sleep 10; sudo docker compose up -d --no-build; }

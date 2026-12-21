@@ -42,7 +42,7 @@ to_vm() { if [[ -n "$ON_VM" ]]; then cp "$1" ~/"$2"; else gcloud compute scp "${
 echo "==> Finding the app on the VM"
 APP="$(on_vm "sudo sh -c 'for d in /home/*/app; do [ -f \"\$d/deploy/gcp/.env\" ] && echo \"\$d\"; done' | head -1" | tr -d '\r')"
 [[ "$APP" == /home/*/app ]] || { echo "Could not find ~/app/deploy/gcp/.env on the VM" >&2; exit 1; }
-PREV="$(on_vm "sudo grep -m1 '^IMAGE_TAG=' $APP/deploy/gcp/.env | cut -d= -f2" | tr -d '[:space:]')"
+PREV="$(on_vm "sudo grep -hm1 '^IMAGE_TAG=' $APP/deploy/gcp/images.tags $APP/deploy/gcp/.env 2>/dev/null | head -n1 | cut -d= -f2" | tr -d '[:space:]')"
 echo "App: $APP; the VM runs ${PREV:-an unknown commit}"
 
 ship() {

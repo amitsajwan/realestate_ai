@@ -296,8 +296,7 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `FRONTEND_MEMORY_LIMIT`, `FRONTEND_HEAP_MB` | `1536m`, `1024` | The site container's memory limit and Node's heap inside it. Kept pages live in its memory, so it is no longer restarted nightly. **Not yet measured**: after a week, run `sudo docker stats --no-stream` and `free -m` on the VM and set the limit about 1.5x the site's steady use. `health_check.sh` alerts when the site restarted (and says if it was killed for memory). |
 | `CONVERSATIONS_MEMORY_LIMIT` | `768m` | The conversations role's memory limit (was 512m: killed twice for memory on 2026-12-05). The chat's tools read the shared register (~280 MB) on top of ~130 MB of code; a new read now lets the old one go first, so only one copy is alive. |
 | `FRONTEND_PAGE_CACHE_MB` | `6144` | A ceiling on the disk the site's kept pages take (`.next/server/app` and the data cache, in the container's own layer). Every 10 minutes the site measures them and, past the ceiling, removes the oldest down to 85% of it; a removed page is made again on its next visit. Added 2026-12-05 after they took 6.3 GB in 12 hours and the disk to 92%. The server disk is also a Health row: 80% rings the owner's phones, 90% is red; `health_check.sh` logs from 80%. |
-| `FRONTEND_TAG` | `IMAGE_TAG` | The site's image tag. `vm_update.sh` keeps the running one when the new image's source (label `avasetu.source`) is the same, so a backend-only release does not empty the site's kept pages. |
-| `STUDIO_TAG` | `IMAGE_TAG` | Studio's image tag, apart from the site's: each app ships, is kept when unchanged and is rolled back on its own (`vm_update.sh`). `IMAGE_TAG` is the backend and the worker roles, kept the same way; `DEPLOYED_SHA` is the commit last deployed. All are written by the deploy; don't edit them by hand. |
+| (image tags) | | Not in `.env` since 2026-12-21: which commit each app runs is `deploy/gcp/images.tags` (`IMAGE_TAG` the backend and worker roles, `FRONTEND_TAG` the site, `STUDIO_TAG` Studio, `DEPLOYED_SHA` the commit last deployed), which `vm_update.sh` writes into `docker-compose.override.yml`. Kept out of `.env` because the backend's services load all of `.env`: a tag there would restart them on every site or Studio deploy. Each app is kept when its code is unchanged (label `avasetu.source`) and rolled back on its own. Written by the deploy; don't edit them by hand. |
 | `COMMUNITY_ARTICLES_ENABLED`, `COMMUNITY_ARTICLES_PER_DAY` | off, `3` | The neighbourhood article bot: finds the named neighbourhoods in each area weekly and writes facts-only pages at `/localities/<area>/<neighbourhood>`, a few a day (docs/plan/seo.md). Needs an AI provider. Restart the worker after changing. |
 | `MONGO_PASSWORD` | none (required) | Password of the `app` root user, used by Compose to build `MONGODB_URL`. Applies only when the database volume is first created. |
 | `MONGODB_URL` | set by Compose | Do not set by hand on the VM. |
@@ -595,7 +594,7 @@ Notes:
 - **Exit code 1 with `NativeCommandError` is noise** when the output still ends with "Healthy: ..." and "Done.": `gcloud` writes its
   progress to stderr, which PowerShell reports as an error. Read the output, not the exit code.
 - **Confirm the new images run**: on the VM, `sudo docker ps --format '{{.Names}} {{.Image}}'` shows each app on `:<sha>` unless
-  the commit left that app's code as it was (or held it back), when it stays on the commit it runs: `grep -E '_TAG|DEPLOYED' deploy/gcp/.env`.
+  the commit left that app's code as it was (or held it back), when it stays on the commit it runs: `cat deploy/gcp/images.tags`.
 - `NEXT_PUBLIC_*` values are baked into the frontend image when GitHub builds it (repository variables).
 - To change only a backend setting, edit `.env` on the VM and restart that container (no deploy needed).
 
@@ -603,7 +602,7 @@ Notes:
 | Check | How | Pass |
 |---|---|---|
 | Health | `deploy.ps1` printed "Healthy"; on the VM `bash health_check.sh --verbose` | no FAIL line |
-| New images | on the VM `sudo docker ps --format '{{.Names}} {{.Image}}'` | each app on its `.env` tag; `DEPLOYED_SHA` is `<sha>` |
+| New images | on the VM `sudo docker ps --format '{{.Names}} {{.Image}}'` | each app on its tag in `images.tags`; `DEPLOYED_SHA` is `<sha>` |
 | Loops | on the VM `sudo docker compose exec -T backend python -m app.worker --check` | exit 0 |
 | Keys | `.\deploy\gcp\keys.ps1 -Verify` (when keys changed) | OK for every key set |
 | The change itself | open the page or feature the pull request changed | it works on a phone |
