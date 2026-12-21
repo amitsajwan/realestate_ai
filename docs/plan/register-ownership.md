@@ -179,6 +179,8 @@ scanned.
 | `brochure_wanted_at` | areastats/materials.py:want | 1 |
 | `builder_logo` | areastats/logos.py:refresh | 1 |
 | `launch_clock` | areastats/launches.py:refresh | 0 |
+| `listing_shown_at` | areastats/listingshown.py:stamp | 1 |
+| `listing_shown_key` | areastats/listingshown.py:stamp | 0 |
 | `photos_changed_at` | projectphotos/service.py:_dated | 1 |
 | `prices` | areastats/sheets.py:apply | 29 |
 | `prices_checked` | areastats/pricing.py:step | 0 |

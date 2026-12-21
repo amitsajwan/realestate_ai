@@ -27,7 +27,7 @@ export function PageNote({ note, check, live, busy, onSave }: {
         What you would tell a buyer about this project, in your own words: which towers or floors are left, the view, the road,
         what you saw on your last visit. It shows on the project&apos;s Avasetu page under your name. Leave out phone numbers,
         links and prices (the price table says them); a sentence with one, or with words like best or dream, is not shown.
-        A change shows on the page within a day.
+        A change shows on the page within about 20 minutes.
       </p>
       <textarea value={text} maxLength={NOTE_MAX_CHARS} rows={5} placeholder="Tower B faces the hills and has a few 3 BHKs left on high floors."
         className="block w-full rounded-lg border border-gray-300 p-3 text-base" onChange={(e) => setText(e.target.value)} />

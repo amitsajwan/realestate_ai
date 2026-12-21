@@ -9,6 +9,8 @@ keeps the copies true. Every INTERVAL_S it reads the public sitemap, whose dates
 - a page that left the sitemap (now noindex, gone, moved) is remade once, so its kept copy stops saying it is in search;
 - every page not remade for a day is remade at night (NIGHT, IST), for what changes with no date of its own: an area's counts, a
   list's order, "possession in N months";
+- a project whose leading agent listing now shows something else (a price, a photo, the agent's note) is dated by
+  areastats.listingshown at the start of each round, so it is remade within about two rounds instead of at night;
 - a new site container keeps nothing, so every page is remade on it, at any hour (it would otherwise make each on a visit).
 
 - a project whose shown name changed (areastats shown_changed_at, after the copy of its page was made) also has the pages that
@@ -43,6 +45,7 @@ import httpx
 from app.modules.newsroom.store import Store
 
 from app.core import paths as site_paths
+from app.modules.areastats import listingshown
 from app.modules.areastats.pages import _similar, builder_key, indexable
 
 from . import indexnow
@@ -212,6 +215,11 @@ async def run_once(store: Store, now: datetime, *, transport: Optional[httpx.Asy
         return None
     start = clock()
     host = urlparse(indexnow.site()).netloc
+    # an agent's listing changed what its project page shows: the record is dated now and the page remade once it settles
+    try:
+        await listingshown.stamp(store.db, now)
+    except Exception:
+        log.exception("page_rebuild: listing changes not read")
     pages, started = await read_snapshot(store)
     out = {CHANGED: 0, LEFT: 0, COLD: 0, DAILY_PASS: 0, "names": 0, "failed": 0}
     headers = {"User-Agent": USER_AGENT, **({"X-Internal-Token": cfg.internal_token} if cfg.internal_token else {})}

@@ -31,6 +31,7 @@ BASELINE = {
     "app/modules/areastats/hot.py": "hot_at hot_score hot_signals",
     "app/modules/areastats/landsheet.py": "land_sheet_at village",
     "app/modules/areastats/launches.py": "launch_clock",
+    "app/modules/areastats/listingshown.py": "listing_shown_at listing_shown_key",
     "app/modules/areastats/locmap.py": "location_map",
     "app/modules/areastats/logos.py": "builder_logo",
     "app/modules/areastats/mappins.py": "map_pin",

@@ -85,8 +85,19 @@ prices, sizes, photos, videos and (approved) floor plans. A listing's descriptio
   of `platform/guards.py`); the first 8 sentences show. Automatic, no owner step: the note is said to be the agent's.
 - **Page:** the leading listing's note (`projectlive.best`, the same listing whose name and prices show) sits in the "On offer" box as
   "In <agent>'s words", or "A note from the Avasetu team" on our own listing, marked `data-nosnippet`.
-- **When:** the page's kept copy is remade at night (`seo/rebuild.py`), so a new or changed note shows within a day, as a listing's
-  changed prices and photos do: no listing change dates the page.
+- **When:** within about 20 minutes, as a listing's changed prices and photos do (next section).
+
+## Listing changes reach the page within minutes (2026-12-21, LIVE)
+
+The project page is kept a day and remade when its date (`pages.page_updated`) moves; a listing edit never moved it, so a new
+price, photo or note waited for the nightly remake. Now, at the start of every `page_rebuild` round (10 minutes),
+`areastats/listingshown.stamp` works out what each project's leading live listing puts on the page (`shown_key`: the agent, price,
+size, home types and prices, payment plan, all-in flag, photos, videos and the shown note) and, where it differs from the key the
+record kept, sets `listing_shown_key` and `listing_shown_at`. `page_updated` counts `listing_shown_at`, so the page (and its area
+list and builder page, dated by their newest project) is remade once the date is 6 minutes old: about 10-20 minutes after the
+edit. It compares what is shown rather than watching edits, because listings are written from several modules and not all move
+`updated_at`; a change the page does not show (selling points, the marketing note, a second, less complete listing) dates nothing,
+and the last live listing going is a change. The first run only recorded the keys, so it did not remake every listed page at once.
 
 ## Not taken
 

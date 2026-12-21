@@ -563,6 +563,8 @@ def page_updated(doc: dict) -> Optional[str]:
     stamps.append(doc.get("photos_changed_at"))
     # the owner approved or rejected a floor plan in the plan library (planlibrary.decide), 2026-12-21
     stamps.append((doc.get("approved_plan_sources") or {}).get("updated_at"))
+    # what the page shows from its leading agent listing changed: prices, photos, the agent's note (listingshown), 2026-12-21
+    stamps.append(doc.get("listing_shown_at"))
     return _latest(stamps)
 
 
