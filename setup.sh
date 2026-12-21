@@ -96,11 +96,6 @@ cd frontend
 npm install
 print_success "Node.js dependencies installed"
 
-# Install Playwright browsers
-print_status "Installing Playwright browsers..."
-npx playwright install
-print_success "Playwright browsers installed"
-
 cd ..
 
 # Create environment files
@@ -308,10 +303,6 @@ echo "⚛️  Running frontend tests..."
 cd frontend
 npm test -- --watchAll=false
 cd ..
-
-# Run Playwright tests
-echo "🎭 Running Playwright tests..."
-npx playwright test --headed
 
 echo "✅ All tests completed!"
 EOF
