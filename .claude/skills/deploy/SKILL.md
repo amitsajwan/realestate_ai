@@ -15,20 +15,27 @@ A push to `main` goes live by itself (ON since 2026-10-25):
 
 ```
 push to main
-  ├─ Build app images             (images.yml)        backend + frontend + studio images, tagged <sha>, Artifact Registry
-  ├─ Site tests and build         (site.yml)          jest + next build of the site (frontend/)
-  ├─ Studio tests and build       (studio.yml)        jest + next build of Studio (studio/)
-  └─ Architecture and backend tests (architecture.yml) lint-imports + pytest
+  ├─ Build app images             (images.yml)        always: backend + frontend + studio images tagged <sha>; only an app
+  │                                                    whose code changed is built, the others reuse their image (src-<key>)
+  ├─ Site tests and build         (site.yml)          only if frontend/, shared/ (or branding.py) changed: jest + next build
+  ├─ Studio tests and build       (studio.yml)        only if studio/ or shared/ changed: jest + next build
+  └─ Architecture and backend tests (architecture.yml) only if backend/, tools/studio-mcp/, shared/, frontend/{lib,app,components}/,
+                                                       docs/brand/ or deploy/gcp/ changed: lint-imports + pytest
         each one, when it finishes, starts  Deploy (deploy.yml)
-           gate:   all four finished for <sha>, images + backend green, <sha> still the newest commit on main?
-                   site red -> the site stays on what it runs; Studio red -> Studio stays; the rest still ships
+           gate:   judges main's newest commit. Per app it takes that commit's own run, or else the newest run whose
+                   commit has the same files under the workflow's paths. Waits until each of those has finished;
+                   images + backend green? site red -> the site stays on what it runs; Studio red -> Studio stays
            deploy: ssh to the VM -> deploy/gcp/vm_update.sh <sha> <apps> (pull, restart only apps whose code changed;
                    Caddy only if its routes changed) -> checks: API health, site home, Studio /join
                    one app fails -> that app alone goes back to its previous images; API fails -> all go back; run fails
            then:   the renderer job is pointed at the same image (when the backend shipped)
 ```
 
-- Three Deploy runs per commit is normal: the first two say "Waiting for <workflow>", the last one deploys.
+- One Deploy run per workflow that ran is normal: all but the last say "Waiting for <workflow>", the last one deploys. A
+  docs-only push runs only images.yml (three reused images, under a minute) and one Deploy, which restarts nothing.
+- Path filters (owner, 2026-12-21): the `paths:` in architecture.yml, site.yml and studio.yml and the lists in deploy.yml's gate
+  must stay the same. A test that starts reading a file outside its app's paths needs that path added to both, or a change to
+  that file will not run the test.
 - The three apps ship apart (owner, 2026-12-21): backend (api + workers, `IMAGE_TAG`), site (`FRONTEND_TAG`), Studio
   (`STUDIO_TAG`) in the VM's `deploy/gcp/images.tags` (never `.env`: the backend's services load all of it), plus
   `DEPLOYED_SHA`, the commit last deployed; `vm_update.sh` writes them into `docker-compose.override.yml`. A commit that leaves an app's folder and
@@ -37,7 +44,8 @@ push to main
 - A red images or backend check: the gate logs `::warning::<workflow> ended 'failure'` and nothing deploys. A red site or Studio
   check holds back only that app (the warning says so). Fix it and push again (the `fix-failing-test` skill). Never deploy a
   red commit by hand to get around it.
-- A newer push before the checks finish: the older commit is skipped ("no longer the newest"); the newer one deploys.
+- A newer push before the checks finish: the older commit never deploys on its own; its runs still count for the newer one when
+  the newer one left that app's files as they were (the gate logs "<sha> left its files as <older> had them").
 - Takes about 10 minutes from push (the backend suite is the slowest check).
 - A deploy that changes `backend/` (or `shared/`) restarts every worker: a marketing run in progress is cut off. Tell the
   other sessions on this machine before pushing something risky (ListAgents / SendMessage). A push that leaves `backend/` and

@@ -1,11 +1,21 @@
 name: Studio tests and build
 
-# Studio (studio/, /studio and /join): its tests and build, on every pull request and on pushes to main. Apart from the site's
-# run (site.yml), so the deploy can hold back one app without the other (.github/workflows/deploy.yml).
+# Studio (studio/, /studio and /join): its tests and build, on pull requests and pushes to main that touch Studio or shared/.
+# Apart from the site's run (site.yml), so the deploy can hold back one app without the other. A push that touches neither has
+# no run, and the deploy takes the result of the newest run whose files this commit left as they were
+# (.github/workflows/deploy.yml: keep its list of paths the same as this one).
 on:
   pull_request:
+    paths:
+      - 'studio/**'
+      - 'shared/**'
+      - '.github/workflows/studio.yml'
   push:
     branches: [ main ]
+    paths:
+      - 'studio/**'
+      - 'shared/**'
+      - '.github/workflows/studio.yml'
 
 jobs:
   studio:

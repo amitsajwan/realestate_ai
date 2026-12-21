@@ -5,10 +5,12 @@ name: Deploy
 #   backend   needs architecture.yml green; red, nothing ships (the site and Studio both stand on the API)
 #   frontend  the public site, needs site.yml green; red, the site stays on what it runs and the rest ships
 #   studio    needs studio.yml green; red, Studio stays on what it runs and the rest ships
-# An app whose code the commit did not change keeps its running container (vm_update.sh). Each app the deploy moved is checked,
-# and one that fails is put back alone (all of them when the API fails).
-# The four runs finish in any order; each one wakes this workflow, and the gate goes on only when all have finished for the
-# commit and it is still the newest on main (an older commit whose runs finish late never replaces a newer one).
+# The test runs go only for pushes that touch their app's files (paths: in each workflow), so a commit may have no run of its
+# own for an app: the gate then takes the newest run whose files this commit left as they were, the run that tested this
+# very code. An app whose code the commit did not change keeps its running container (vm_update.sh). Each app the deploy moved
+# is checked, and one that fails is put back alone (all of them when the API fails).
+# The runs finish in any order; each one wakes this workflow, and the gate always judges main's newest commit, going on only
+# when every run it needs has finished (a late run of an older commit wakes it too, and an older commit never replaces a newer one).
 # Off until the owner turns it on once with deploy/gcp/ci_deploy_setup.ps1 (repository variable AUTO_DEPLOY=true, the ssh
 # key secret DEPLOY_SSH_KEY and the variables DEPLOY_SSH_USER, DEPLOY_SSH_HOST, DEPLOY_KNOWN_HOSTS).
 # Run it by hand (Actions > Deploy > Run workflow) to redeploy, or to roll back to the images of an older commit: all apps, or
@@ -40,9 +42,9 @@ permissions:
   id-token: write
 
 jobs:
-  # A pushed commit goes on only when its images and the backend's tests are green, every run has finished, and it is still
-  # main's newest commit. A run that is not the last to finish says which one it waits for. A red site or Studio run holds back
-  # that app alone, with a warning (its own failure email already went out). Run by hand, the gate passes with the apps named.
+  # Main's newest commit goes on only when its images and the backend's tests are green and every run it needs has finished. A
+  # run that is not the last to finish says which one it waits for. A red site or Studio run holds back that app alone, with a
+  # warning (its own failure email already went out). Run by hand, the gate passes with the apps named.
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -57,12 +59,20 @@ jobs:
     outputs:
       go: ${{ steps.check.outputs.go }}
       apps: ${{ steps.check.outputs.apps }}
+      sha: ${{ steps.check.outputs.sha }}
     steps:
+      # main's history without file contents: enough to tell whether two commits differ in an app's files
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_run'
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
           INPUT_APPS: ${{ inputs.apps }}
         run: |
           if [[ "$EVENT" == "workflow_dispatch" ]]; then
@@ -73,32 +83,64 @@ jobs:
             done
             echo "go=true" >> "$GITHUB_OUTPUT"; echo "apps=${apps# }" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          if [[ "$head" != "$SHA" ]]; then
-            echo "::notice::$SHA is no longer the newest commit on main ($head): that one deploys instead"
-            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
+          SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          git cat-file -e "$SHA^{commit}" 2>/dev/null || git fetch -q --filter=blob:none origin main
+          echo "Judging main's newest commit $SHA"
+
+          # The run that stands for SHA: its own, else the newest whose commit has the same files under the workflow's paths
+          # (the same lists as the paths: in architecture.yml, site.yml and studio.yml). Prints "<sha> <status> <conclusion>".
+          run_for() {
+            local wf="$1"; shift
+            local rsha status conclusion
+            while read -r rsha status conclusion; do
+              [[ -n "$rsha" ]] || continue
+              if [[ "$rsha" == "$SHA" ]] || { [[ $# -gt 0 ]] && git cat-file -e "$rsha^{commit}" 2>/dev/null &&
+                   git diff --quiet --no-renames "$rsha" "$SHA" -- "$@"; }; then
+                echo "$rsha $status $conclusion"; return
+              fi
+            done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --branch main --event push --limit 50 \
+                       --json headSha,status,conclusion --jq '.[] | "\(.headSha) \(.status) \(.conclusion // "-")"')
+            echo "- missing -"
+          }
+
           apps=""
-          # workflow:app; an app of "-" is needed by every app
-          for pair in images.yml:- architecture.yml:backend site.yml:frontend studio.yml:studio; do
-            wf="${pair%%:*}"; app="${pair#*:}"
-            run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --commit "$SHA" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "missing") \(.conclusion // "")"')"
-            read -r status conclusion <<<"$run"
+          # workflow:app:paths; an app of "-" is needed by every app, and with no paths only the commit's own run counts
+          for spec in \
+            "images.yml:-:" \
+            "architecture.yml:backend:backend tools/studio-mcp shared frontend/lib frontend/app frontend/components docs/brand deploy/gcp .github/workflows/architecture.yml" \
+            "site.yml:frontend:frontend shared backend/app/modules/onboarding/branding.py .github/workflows/site.yml" \
+            "studio.yml:studio:studio shared .github/workflows/studio.yml"; do
+            wf="${spec%%:*}"; rest="${spec#*:}"; app="${rest%%:*}"; paths="${rest#*:}"
+            # shellcheck disable=SC2086  # paths is a list
+            read -r rsha status conclusion <<<"$(run_for "$wf" $paths)"
+            if [[ "$status" == "missing" ]]; then
+              if [[ "$app" == "-" ]]; then
+                echo "::notice::Waiting for $wf: no run for $SHA yet"
+                echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+              fi
+              echo "::notice::No $wf run tested this $app code: $app stays on what it runs"
+              continue
+            fi
+            [[ "$rsha" == "$SHA" ]] || echo "$wf: $SHA left its files as ${rsha:0:8} had them; that run stands for it"
             if [[ "$status" != "completed" ]]; then
-              echo "::notice::Waiting for $wf ($status): the last run to finish deploys"
+              echo "::notice::Waiting for $wf ($status, ${rsha:0:8}): the last run to finish deploys"
               echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
             fi
             if [[ "$conclusion" == "success" ]]; then
               [[ "$app" == "-" ]] || apps="$apps $app"
             elif [[ "$app" == "-" || "$app" == "backend" ]]; then
-              echo "::warning::$wf ended '$conclusion' for $SHA: nothing deployed. Fix it and push again."
+              echo "::warning::$wf ended '$conclusion' for ${rsha:0:8}: nothing deployed. Fix it and push again."
               echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
             else
-              echo "::warning::$wf ended '$conclusion' for $SHA: $app stays on what it runs; the rest deploys."
+              echo "::warning::$wf ended '$conclusion' for ${rsha:0:8}: $app stays on what it runs; the rest deploys."
             fi
           done
+          if [[ -z "${apps// /}" ]]; then
+            echo "::notice::No app of $SHA may move: nothing deployed"
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           echo "::notice::Deploying $SHA to:$apps"
-          echo "go=true" >> "$GITHUB_OUTPUT"; echo "apps=${apps# }" >> "$GITHUB_OUTPUT"
+          echo "go=true" >> "$GITHUB_OUTPUT"; echo "apps=${apps# }" >> "$GITHUB_OUTPUT"; echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: gate
@@ -109,11 +151,11 @@ jobs:
       - name: Pick the commit
         id: pick
         env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GATE_SHA: ${{ needs.gate.outputs.sha }}
           INPUT_SHA: ${{ inputs.sha }}
           MAIN_SHA: ${{ github.sha }}
         run: |
-          sha="${RUN_SHA:-${INPUT_SHA:-$MAIN_SHA}}"
+          sha="${GATE_SHA:-${INPUT_SHA:-$MAIN_SHA}}"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit sha: '$sha'"; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 

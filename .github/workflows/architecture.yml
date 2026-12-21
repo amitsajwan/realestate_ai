@@ -1,11 +1,34 @@
 name: Architecture and backend tests
 
-# Runs on every pull request and on pushes to the main line, so work is checked as it lands (the site: site.yml, Studio: studio.yml).
+# Runs on pull requests and pushes to main that touch what these tests read: the backend, the Studio assistant, and the site
+# and shared files the backend's tests check (price words, definitions, the home plan, brand photo credits, keys.ps1).
+# A push that touches none of them has no run, and the deploy takes the result of the newest run whose files this commit left
+# as they were (.github/workflows/deploy.yml: keep its list of paths the same as this one).
 # See docs/ARCHITECTURE.md (the rules) and docs/MODERNIZATION.md (the plan).
 on:
   pull_request:
+    paths:
+      - 'backend/**'
+      - 'tools/studio-mcp/**'
+      - 'shared/**'
+      - 'frontend/lib/**'
+      - 'frontend/app/**'
+      - 'frontend/components/**'
+      - 'docs/brand/**'
+      - 'deploy/gcp/**'
+      - '.github/workflows/architecture.yml'
   push:
     branches: [ main ]
+    paths:
+      - 'backend/**'
+      - 'tools/studio-mcp/**'
+      - 'shared/**'
+      - 'frontend/lib/**'
+      - 'frontend/app/**'
+      - 'frontend/components/**'
+      - 'docs/brand/**'
+      - 'deploy/gcp/**'
+      - '.github/workflows/architecture.yml'
 
 jobs:
   backend:

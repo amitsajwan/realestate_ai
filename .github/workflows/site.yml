@@ -1,12 +1,24 @@
 name: Site tests and build
 
-# The public site (frontend/): its tests and build, on every pull request and on pushes to main. Studio has its own run
-# (studio.yml) and the backend its own (architecture.yml): the deploy gates each app on its own run, so a red Studio test holds
-# back Studio alone and never the site (.github/workflows/deploy.yml). Both apps use shared/, so both runs go on every push.
+# The public site (frontend/): its tests and build, on pull requests and pushes to main that touch the site, shared/ or the
+# backend file a site test reads. Studio has its own run (studio.yml) and the backend its own (architecture.yml): the deploy
+# gates each app on its own run, so a red Studio test holds back Studio alone and never the site. A push that touches none of
+# these has no run, and the deploy takes the result of the newest run whose files this commit left as they were
+# (.github/workflows/deploy.yml: keep its list of paths the same as this one).
 on:
   pull_request:
+    paths:
+      - 'frontend/**'
+      - 'shared/**'
+      - 'backend/app/modules/onboarding/branding.py'
+      - '.github/workflows/site.yml'
   push:
     branches: [ main ]
+    paths:
+      - 'frontend/**'
+      - 'shared/**'
+      - 'backend/app/modules/onboarding/branding.py'
+      - '.github/workflows/site.yml'
 
 jobs:
   frontend:

@@ -548,8 +548,8 @@ backend and the worker and prints a status line. They never print a secret, and 
 
 ### 5.1 Before: the change and its checks
 - Every change goes in through a **pull request against `main`**. `main` is what gets deployed; never deploy a feature branch.
-- GitHub runs three checks on every pull request (and on every push to `main`): the backend, the site and Studio. All must be
-  green before merging.
+- GitHub runs three checks on pull requests and pushes to `main`: the backend, the site and Studio, each only when the change
+  touches its files (since 2026-12-21; the `paths:` in each workflow). All that ran must be green before merging.
 - **Automatic deploy** (`deploy.yml`): once switched on with `deploy/gcp/ci_deploy_setup.ps1`, a push to `main` goes live by
   itself when its images are built **and both checks are green**, and only if it is still the newest commit on `main`. A red
   commit is never deployed (the run shows a warning naming the failed check). While it is off (`AUTO_DEPLOY` not `true`),
@@ -567,15 +567,16 @@ backend and the worker and prints a status line. They never print a secret, and 
   right after the deploy (sections 3 and 4); a missing optional key only leaves its feature off.
 
 ### 5.2 Deploy
-**Automatic (ON since 2026-10-25).** Merge or push to `main`: GitHub builds the images (`images.yml`) and runs the three checks;
-when they have all finished, the images and the backend check are green and the commit is still the newest on `main`,
+**Automatic (ON since 2026-10-25).** Merge or push to `main`: GitHub builds the images of the apps whose code changed
+(`images.yml`; an unchanged app's image is reused under the new commit's tag) and runs the checks whose files changed; for an
+app with no check of its own the deploy takes the newest check that tested the same code. When they have all finished, the images and the backend check are green and the commit is still the newest on `main`,
 `deploy.yml` puts it live over ssh. The backend, the site and Studio ship apart (2026-12-21): a red site or Studio check holds
 back only that app, an app whose code the commit did not change keeps its running container, and each app that moved is
 checked (`/api/v1/health`, the home page, `/join`). One that fails goes back to its previous images alone; when the API
 fails, every app goes back. About 10 minutes from push, with **no gap** for visitors: the backend, the site and Studio each start a new container beside
 the old one, which stops only once the new one answers (`deploy/gcp/rolling.sh`; a new one that never answers is removed and
-the old one keeps serving). The worker roles restart in place, only when the backend's code changed. Each commit shows three Deploy
-runs: three say "Waiting for ...", the last deploys. A red images or backend check means nothing deploys (fix and push again).
+the old one keeps serving). The worker roles restart in place, only when the backend's code changed. Each commit shows one Deploy
+run per workflow that ran: all but the last say "Waiting for ...", the last deploys. A red images or backend check means nothing deploys (fix and push again).
 
 **By hand** (a redeploy, a rollback, or while the automatic deploy is off):
 ```
