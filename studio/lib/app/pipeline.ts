@@ -119,74 +119,120 @@ export type OverviewBy = 'agent' | 'area'
 export const NOT_GIVEN = 'unassigned'
 export const NO_AREA = 'none'
 
-/** The key and name of a lead's row: its holder (or "Not given yet"), or its area (or "Area not known"). */
-export function rowOf(l: Pick<Lead, 'holder' | 'area'>, by: OverviewBy): { key: string; name: string } {
-  if (by === 'agent') return l.holder ? { key: l.holder.id, name: l.holder.name } : { key: NOT_GIVEN, name: 'Not given yet' }
+type Placed = Pick<Lead, 'area' | 'place'>
+type Dim = 'agent' | 'zone' | 'area'
+/** The grid's levels for each way of grouping: what a row opens into. */
+const LEVELS: Record<OverviewBy, Dim[]> = { agent: ['agent', 'zone', 'area'], area: ['zone', 'area', 'agent'] }
+
+/** A lead's area: the known Pune place it names, else the words as written, else "Area not known". */
+export function areaOf(l: Placed): { key: string; name: string; zone: string } {
+  if (l.place) return { key: l.place.key, name: l.place.name, zone: l.place.zone }
   const a = (l.area ?? '').trim()
-  return a ? { key: a.toLowerCase(), name: a } : { key: NO_AREA, name: 'Area not known' }
+  return a ? { key: a.toLowerCase(), name: a, zone: 'Other places' } : { key: NO_AREA, name: 'Area not known', zone: 'Area not known' }
+}
+
+function partOf(l: Lead, dim: Dim): { key: string; name: string } {
+  if (dim === 'agent') return l.holder ? { key: l.holder.id, name: l.holder.name } : { key: NOT_GIVEN, name: 'Not given yet' }
+  const a = areaOf(l)
+  return dim === 'area' ? { key: a.key, name: a.name } : { key: a.zone, name: a.zone }
+}
+
+const UNPLACED = ['Other places', 'Area not known', NO_AREA]
+
+export interface AreaZone { zone: string; count: number; areas: Array<{ key: string; name: string; count: number }> }
+
+/** The areas the buyers asked about under their zones, most buyers first, places we do not know last. */
+export function zonesOf(leads: Lead[]): AreaZone[] {
+  const zones = new Map<string, Map<string, { key: string; name: string; count: number }>>()
+  for (const l of leads) {
+    const r = areaOf(l)
+    const areas = zones.get(r.zone) ?? new Map()
+    const a = areas.get(r.key) ?? { key: r.key, name: r.name, count: 0 }
+    a.count++
+    areas.set(r.key, a)
+    zones.set(r.zone, areas)
+  }
+  return [...zones.entries()]
+    .map(([zone, m]) => {
+      const areas = [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      return { zone, areas, count: areas.reduce((n, a) => n + a.count, 0) }
+    })
+    .sort((a, b) => Number(UNPLACED.includes(a.zone)) - Number(UNPLACED.includes(b.zone)) || b.count - a.count || a.zone.localeCompare(b.zone))
 }
 
 export interface OverviewRow {
-  key: string
+  /** the path to this row, unique in the grid ('' is Everyone) */
+  id: string
   name: string
+  level: number
+  /** the filter that shows this row's buyers: the agents and area keys (empty means all) */
+  who: string[]
+  areas: string[]
   stages: Record<Stage, number>
   open: number
   waiting: number
   total: number
+  children: OverviewRow[]
 }
 
-/** One row per agent or area with its count in each column of the board (Won and Lost: the last CLOSED_DAYS), most waiting on us
- *  first, then most open. "Not given yet" and "Area not known" go first and last so the eye finds them. */
-export function overviewOf(leads: Lead[], by: OverviewBy, now: Date): OverviewRow[] {
-  const m = new Map<string, OverviewRow>()
-  for (const l of leads) {
-    if (!BOARD_STAGES.includes(l.stage) || !onBoard(l, now)) continue
-    const { key, name } = rowOf(l, by)
-    const r = m.get(key) ?? { key, name, stages: Object.fromEntries(BOARD_STAGES.map((s) => [s, 0])) as Record<Stage, number>, open: 0, waiting: 0, total: 0 }
-    r.stages[l.stage]++
-    r.total++
-    if (OPEN.includes(l.stage)) r.open++
-    if (waitingOnUs(l)) r.waiting++
-    m.set(key, r)
+/** The grid: Everyone, then agents (each opening into zones and areas) or zones (each opening into areas and agents), with the
+ *  count in each column of the board (Won and Lost: the last CLOSED_DAYS). A parent is the sum of its rows. Most waiting on us
+ *  first, then most open; "Not given yet" goes first and places we do not know last. */
+export function overviewOf(leads: Lead[], by: OverviewBy, now: Date): OverviewRow {
+  const on = leads.filter((l) => BOARD_STAGES.includes(l.stage) && onBoard(l, now))
+  const keysOfZone = new Map(zonesOf(leads).map((z) => [z.zone, z.areas.map((a) => a.key)]))
+  const rank = (key: string) => (key === NOT_GIVEN ? 0 : UNPLACED.includes(key) ? 2 : 1)
+
+  const build = (mine: Lead[], depth: number, row: Omit<OverviewRow, 'stages' | 'open' | 'waiting' | 'total' | 'children'>): OverviewRow => {
+    const stages = Object.fromEntries(BOARD_STAGES.map((s) => [s, 0])) as Record<Stage, number>
+    for (const l of mine) stages[l.stage]++
+    const dim = LEVELS[by][depth]
+    const groups = new Map<string, { name: string; leads: Lead[] }>()
+    if (dim) {
+      for (const l of mine) {
+        const p = partOf(l, dim)
+        const g = groups.get(p.key) ?? { name: p.name, leads: [] }
+        g.leads.push(l)
+        groups.set(p.key, g)
+      }
+    }
+    const children = [...groups.entries()]
+      .map(([key, g]) => ({ key, row: build(g.leads, depth + 1, {
+        id: `${row.id}/${key}`, name: g.name, level: depth + 1,
+        who: dim === 'agent' ? [key] : row.who,
+        areas: dim === 'area' ? [key] : dim === 'zone' ? keysOfZone.get(key) ?? [] : row.areas,
+      }) }))
+      .sort((a, b) => rank(a.key) - rank(b.key) || b.row.waiting - a.row.waiting || b.row.open - a.row.open || a.row.name.localeCompare(b.row.name))
+      .map((c) => c.row)
+    return { ...row, stages, total: mine.length, open: mine.filter((l) => OPEN.includes(l.stage)).length,
+      waiting: mine.filter(waitingOnUs).length, children }
   }
-  const rank = (k: string) => (k === NOT_GIVEN ? 0 : k === NO_AREA ? 2 : 1)
-  return [...m.values()].sort((a, b) => rank(a.key) - rank(b.key) || b.waiting - a.waiting || b.open - a.open || a.name.localeCompare(b.name))
+  return build(on, 0, { id: '', name: 'Everyone', level: 0, who: [], areas: [] })
 }
 
 export interface BoardFilter {
-  /** 'all', NOT_GIVEN, or a holder's id */
-  who: HolderFilter
-  /** 'all', NO_AREA, or an area key (lower case) */
-  area: string
+  /** holders' ids and NOT_GIVEN; empty is everyone */
+  who: string[]
+  /** area keys (areaOf), NO_AREA among them; empty is every area */
+  areas: string[]
   waiting: boolean
   q: string
 }
-export const NO_FILTER: BoardFilter = { who: 'all', area: 'all', waiting: false, q: '' }
+export const NO_FILTER: BoardFilter = { who: [], areas: [], waiting: false, q: '' }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 
-/** The leads a filter keeps: who has them, their area, waiting on us, and a search over name, project, area and what they asked. */
+/** The leads a filter keeps: who has them, their areas, waiting on us, and a search over name, project, area and what they asked. */
 export function filterLeads(leads: Lead[], f: BoardFilter): Lead[] {
   const q = fold(f.q.trim())
-  return byHolder(leads, f.who).filter((l) =>
-    (f.area === 'all' || rowOf(l, 'area').key === f.area) &&
+  return leads.filter((l) =>
+    (!f.who.length || f.who.includes(l.holder?.id ?? NOT_GIVEN)) &&
+    (!f.areas.length || f.areas.includes(areaOf(l).key)) &&
     (!f.waiting || waitingOnUs(l)) &&
     (!q || fold([l.name, l.project?.name, l.area, l.message, l.requirement_line].filter(Boolean).join(' ')).includes(q)))
 }
 
 /** How many filters are on, for the "Clear" button. */
 export function filterCount(f: BoardFilter): number {
-  return (f.who !== 'all' ? 1 : 0) + (f.area !== 'all' ? 1 : 0) + (f.waiting ? 1 : 0) + (f.q.trim() ? 1 : 0)
-}
-
-/** The areas the buyers asked about, most buyers first, "Area not known" last. */
-export function areasOf(leads: Lead[]): Array<{ key: string; name: string; count: number }> {
-  const m = new Map<string, { key: string; name: string; count: number }>()
-  for (const l of leads) {
-    const r = rowOf(l, 'area')
-    const a = m.get(r.key) ?? { ...r, count: 0 }
-    a.count++
-    m.set(r.key, a)
-  }
-  return [...m.values()].sort((a, b) => Number(a.key === NO_AREA) - Number(b.key === NO_AREA) || b.count - a.count || a.name.localeCompare(b.name))
+  return (f.who.length ? 1 : 0) + (f.areas.length ? 1 : 0) + (f.waiting ? 1 : 0) + (f.q.trim() ? 1 : 0)
 }

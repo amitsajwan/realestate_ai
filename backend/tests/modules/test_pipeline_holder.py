@@ -19,6 +19,7 @@ async def test_a_lead_says_its_area_from_what_they_asked_for_else_from_the_proje
     monkeypatch.setattr(tracking, "_project_links", links)
     got = {v["id"]: v for v in await svc.list_leads("A1")}
     assert got[named["id"]]["area"] == "Wakad" and got[plain["id"]]["area"] == "Kharadi"
+    assert got[plain["id"]]["place"] == {"key": "kharadi", "name": "Kharadi", "zone": "East Pune"}
     assert got[named["id"]]["holder"] is None
 
 

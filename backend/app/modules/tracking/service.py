@@ -485,6 +485,9 @@ class TrackingService:
         now = self.now()
         locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
         value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
+        # where they want to buy: the first area they named, else the area of the project they asked about
+        area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
+        hit = pune_places.in_search(area) if area else None
         return {
             "id": c["_id"], "name": c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
             # our WhatsApp can reach them: Studio offers the approved templates, which the server sends without showing the number
@@ -503,8 +506,9 @@ class TrackingService:
             # what the buyer last did and when, and whether they are on the site now (seen.py); never their number
             "buyer": buyer,
             "project": project,
-            # where they want to buy: the first area they named, else the area of the project they asked about
-            "area": next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area"),
+            "area": area,
+            # the known Pune place that text names and its zone ("East Pune"), so the pipeline groups and picks areas by zone
+            "place": {"key": hit[0].key, "name": hit[0].name, "zone": hit[0].zone} if hit else None,
             "holder": None,
         }
 

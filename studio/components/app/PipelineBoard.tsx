@@ -10,10 +10,11 @@ import { api, errorMessage } from '@/lib/app/client'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
 import { arrivalLine, channelLabel, isConversationOnly, originKey, sourceLabel } from '@/lib/app/leads'
 import { dealListings, reasonLabel } from '@/lib/app/outcomes'
+import { MultiPick } from '@/components/app/MultiPick'
 import { PipelineOverview } from '@/components/app/PipelineOverview'
 import {
-  BOARD_STAGES, NO_FILTER, NOT_GIVEN, aboutOf, areasOf, cardValue, columnsOf, filterCount, filterLeads, holdersOf, moveStep, totalLine,
-  waitingOnUs, wantsLine, type BoardFilter, type OverviewBy,
+  BOARD_STAGES, NO_FILTER, NOT_GIVEN, aboutOf, areaOf, cardValue, columnsOf, filterCount, filterLeads, holdersOf, moveStep, totalLine,
+  waitingOnUs, wantsLine, zonesOf, type BoardFilter, type OverviewBy, type OverviewRow,
 } from '@/lib/app/pipeline'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
@@ -64,18 +65,17 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   if (error || !data) return <ErrorBox message={error ?? 'Could not load the pipeline.'} onRetry={reload} />
 
   const holders = holdersOf(data.leads)
-  const areas = areasOf(data.leads)
-  // a person or area that no longer holds anyone (the last buyer moved on) falls back to everyone
-  const who = f.who === 'all' || f.who === NOT_GIVEN || holders.some((h) => h.id === f.who) ? f.who : 'all'
-  const area = f.area === 'all' || areas.some((a) => a.key === f.area) ? f.area : 'all'
-  const shown = desk ? filterLeads(data.leads, { ...f, who, area }) : data.leads
-  const filtered = desk && filterCount({ ...f, who, area }) > 0
+  const zones = zonesOf(data.leads)
+  // a person or area that no longer holds anyone (the last buyer moved on) drops out of the filter
+  const who = f.who.filter((w) => w === NOT_GIVEN || holders.some((h) => h.id === w))
+  const areas = f.areas.filter((k) => data.leads.some((l) => areaOf(l).key === k))
+  const shown = desk ? filterLeads(data.leads, { ...f, who, areas }) : data.leads
+  const filtered = desk && filterCount({ ...f, who, areas }) > 0
   const cols = columnsOf(shown, now)
   const set = (patch: Partial<BoardFilter>) => setF((x) => ({ ...x, ...patch }))
-  // the overview's row: a tap on a name filters the board to it; on a number, also brings that column (or waiting) into view
-  const picked = by === 'agent' ? (who === 'all' ? null : who) : (area === 'all' ? null : area)
-  const onPick = (key: string | null, stage?: Stage | 'waiting') => {
-    set(by === 'agent' ? { who: key ?? 'all', waiting: stage === 'waiting' } : { area: key ?? 'all', waiting: stage === 'waiting' })
+  // the grid's row: a tap on a name filters the board to it; on a number, also brings that column (or waiting) into view
+  const onPick = (row: OverviewRow, stage?: Stage | 'waiting') => {
+    set({ who: row.who, areas: row.areas, waiting: stage === 'waiting' })
     if (stage && stage !== 'waiting') {
       requestAnimationFrame(() => document.querySelector(`[data-stage="${stage}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start', inline: 'start' }))
     } else {
@@ -126,23 +126,15 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
     <div className="space-y-3">
       <PageTitle>Pipeline</PageTitle>
       <LeadsViewSwitch on="pipeline" />
-      {desk && <PipelineOverview leads={data.leads} now={now} by={by} onBy={setBy} selected={picked} onPick={onPick} />}
+      {desk && <PipelineOverview leads={data.leads} now={now} by={by} onBy={setBy} selected={{ who, areas }} onPick={onPick} />}
       {desk && (
         <div id="pipeline-board" role="group" aria-label="Filters" className="scroll-mt-4 space-y-2 rounded-2xl bg-white p-3 shadow-sm">
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <label className="text-xs font-semibold text-gray-600">Agent
-              <select aria-label="Agent" value={who} onChange={(e) => set({ who: e.target.value })} className={`${inputCls} mt-1 !min-h-[44px] !text-sm`}>
-                <option value="all">Everyone ({data.leads.length})</option>
-                <option value={NOT_GIVEN}>Not given yet ({data.leads.filter((l) => !l.holder).length})</option>
-                {holders.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.count})</option>)}
-              </select>
-            </label>
-            <label className="text-xs font-semibold text-gray-600">Area
-              <select aria-label="Area" value={area} onChange={(e) => set({ area: e.target.value })} className={`${inputCls} mt-1 !min-h-[44px] !text-sm`}>
-                <option value="all">All areas</option>
-                {areas.map((a) => <option key={a.key} value={a.key}>{a.name} ({a.count})</option>)}
-              </select>
-            </label>
+            <MultiPick label="Agent" all={`Everyone (${data.leads.length})`} value={who} onChange={(v) => set({ who: v })}
+              groups={[{ options: [{ key: NOT_GIVEN, name: 'Not given yet', count: data.leads.filter((l) => !l.holder).length },
+                ...holders.map((h) => ({ key: h.id, name: h.name, count: h.count }))] }]} />
+            <MultiPick label="Area" all="All areas" value={areas} onChange={(v) => set({ areas: v })}
+              groups={zones.map((z) => ({ name: z.zone, count: z.count, options: z.areas }))} />
             <label className="text-xs font-semibold text-gray-600">Search
               <input type="search" aria-label="Search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Name, project, area"
                 className={`${inputCls} mt-1 !min-h-[44px] !text-sm`} />

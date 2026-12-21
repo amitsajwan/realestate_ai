@@ -365,6 +365,8 @@ export interface Lead {
   project?: ProjectLink | null
   /** Where they want to buy: the first area they named, else the area of the project they asked about. */
   area?: string | null
+  /** The known Pune place `area` names, with its zone ("East Pune"); null when it names none. Absent on older backends. */
+  place?: { key: string; name: string; zone: string } | null
   /** Who works the lead now, when it is not this account: a buyer the desk passed to an agent or sales (listLeads with passed). */
   holder?: { id: string; name: string } | null
   created_at: string

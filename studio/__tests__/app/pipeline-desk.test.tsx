@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { PipelineBoard } from '@/components/app/PipelineBoard'
-import { aboutOf, areasOf, byHolder, filterLeads, holdersOf, NO_FILTER, overviewOf, pipelineTotals, waitingOnUs, wantsLine } from '@/lib/app/pipeline'
+import { aboutOf, byHolder, filterLeads, holdersOf, NO_FILTER, overviewOf, pipelineTotals, waitingOnUs, wantsLine, zonesOf } from '@/lib/app/pipeline'
 import type { Lead } from '@/lib/app/types'
 
 const NOW = new Date('2026-12-15T12:00:00Z')
@@ -12,11 +12,11 @@ const lead = (over: Partial<Lead>): Lead => ({
 
 const LEADS: Lead[] = [
   lead({ id: 'a', name: 'Ganga buyer', project: { name: 'Ganga Pavitra', url: 'https://avasetu.in/p/ganga', area: 'Wagholi' }, area: 'Wagholi',
-    requirement_line: '2 BHK · 60L-70L · Wagholi', source: 'whatsapp', contact: { state: 'not_contacted', at: null, by: null, channel: null } }),
-  lead({ id: 'b', name: 'Ravi Patil', message: 'Website chat: Need a 3 BHK near Hinjewadi phase 1 for my parents, ready to move', area: 'Hinjewadi',
+    requirement_line: '2 BHK · 60L-70L · Wagholi', place: { key: 'wagholi', name: 'Wagholi', zone: 'East Pune' }, source: 'whatsapp', contact: { state: 'not_contacted', at: null, by: null, channel: null } }),
+  lead({ id: 'b', name: 'Ravi Patil', message: 'Website chat: Need a 3 BHK near Hinjewadi phase 1 for my parents, ready to move', area: 'Hinjewadi', place: { key: 'hinjawadi', name: 'Hinjawadi', zone: 'West Pune' },
     stage: 'site_visit', holder: { id: 'AG2', name: 'House Deal' } }),
   lead({ id: 'c', name: 'Sunita K', channel: 'studio', stage: 'contacted', holder: { id: 'AG3', name: 'Royal Estate' } }),
-  lead({ id: 'd', name: 'Asha', stage: 'contacted', area: 'Wagholi', holder: { id: 'AG2', name: 'House Deal' },
+  lead({ id: 'd', name: 'Asha', stage: 'contacted', area: 'Wagholi', place: { key: 'wagholi', name: 'Wagholi', zone: 'East Pune' }, holder: { id: 'AG2', name: 'House Deal' },
     contact: { state: 'waiting_you', at: null, by: 'them', channel: 'whatsapp' } }),
 ]
 
@@ -83,13 +83,17 @@ it('shows the desk every buyer with what they asked, their area and who has them
 })
 
 describe('the overview and filters on top of the board', () => {
-  it('counts each agent’s and each area’s buyers per stage and how many wait on us, waiting first', () => {
+  it('groups by agent or by zone, each row summing the rows under it, waiting first', () => {
     const agents = overviewOf(LEADS, 'agent', NOW)
-    expect(agents.map((r) => [r.name, r.waiting, r.stages.new, r.stages.contacted, r.stages.site_visit]))
+    expect([agents.total, agents.waiting]).toEqual([4, 2])
+    expect(agents.children.map((r) => [r.name, r.waiting, r.stages.new, r.stages.contacted, r.stages.site_visit]))
       .toEqual([['Not given yet', 1, 1, 0, 0], ['House Deal', 1, 0, 1, 1], ['Royal Estate', 0, 0, 1, 0]])
-    const areas = overviewOf(LEADS, 'area', NOW)
-    expect(areas.map((r) => [r.name, r.total, r.waiting])).toEqual([['Wagholi', 2, 2], ['Hinjewadi', 1, 0], ['Area not known', 1, 0]])
-    expect(areasOf(LEADS).map((a) => `${a.name} ${a.count}`)).toEqual(['Wagholi 2', 'Hinjewadi 1', 'Area not known 1'])
+    const zones = overviewOf(LEADS, 'area', NOW).children
+    expect(zones.map((r) => [r.name, r.total, r.waiting])).toEqual([['East Pune', 2, 2], ['West Pune', 1, 0], ['Area not known', 1, 0]])
+    expect(zones[0].children[0].children.map((r) => [r.name, r.who, r.areas]))
+      .toEqual([['Not given yet', ['unassigned'], ['wagholi']], ['House Deal', ['AG2'], ['wagholi']]])
+    expect(zonesOf(LEADS).map((z) => `${z.zone}: ${z.areas.map((a) => `${a.name} ${a.count}`).join()}`))
+      .toEqual(['East Pune: Wagholi 2', 'West Pune: Hinjawadi 1', 'Area not known: Area not known 1'])
   })
 
   it('waiting on us means not reached yet or the buyer wrote last, on an open lead only', () => {
@@ -97,47 +101,52 @@ describe('the overview and filters on top of the board', () => {
     expect(waitingOnUs(lead({ stage: 'won', contact: { state: 'waiting_you', at: null, by: 'them', channel: null } }))).toBe(false)
   })
 
-  it('filters by agent, area, waiting and a search that ignores case', () => {
-    expect(filterLeads(LEADS, { ...NO_FILTER, who: 'AG2', area: 'wagholi' }).map((l) => l.id)).toEqual(['d'])
+  it('filters by several agents and areas, waiting and a search that ignores case', () => {
+    expect(filterLeads(LEADS, { ...NO_FILTER, who: ['AG2'], areas: ['wagholi'] }).map((l) => l.id)).toEqual(['d'])
+    expect(filterLeads(LEADS, { ...NO_FILTER, areas: ['wagholi', 'hinjawadi'] }).map((l) => l.id)).toEqual(['a', 'b', 'd'])
+    expect(filterLeads(LEADS, { ...NO_FILTER, who: ['AG2', 'AG3'] }).map((l) => l.id)).toEqual(['b', 'c', 'd'])
     expect(filterLeads(LEADS, { ...NO_FILTER, waiting: true }).map((l) => l.id)).toEqual(['a', 'd'])
     expect(filterLeads(LEADS, { ...NO_FILTER, q: 'ganga PAV' }).map((l) => l.id)).toEqual(['a'])
-    expect(filterLeads(LEADS, { ...NO_FILTER, area: 'none' }).map((l) => l.id)).toEqual(['c'])
+    expect(filterLeads(LEADS, { ...NO_FILTER, areas: ['none'] }).map((l) => l.id)).toEqual(['c'])
   })
 
-  it('a tap on an agent in the overview narrows the board to their buyers, and Clear brings everyone back', async () => {
+  const names = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label')).sort()
+
+  it('a tap on an agent in the grid narrows the board to their buyers, and Clear brings everyone back', async () => {
     render(<PipelineBoard now={NOW} />)
     const overview = await screen.findByRole('region', { name: 'Overview' })
     fireEvent.click(within(overview).getByRole('button', { name: 'House Deal' }))
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label')).sort()).toEqual(['Asha', 'Ravi Patil'])
+    expect(names()).toEqual(['Asha', 'Ravi Patil'])
     expect(within(screen.getByRole('listitem', { name: 'Contacted' })).getByText('1')).toBeInTheDocument()
     expect(screen.getByTestId('filter-line')).toHaveTextContent('Showing 2 of 4 buyers')
-    expect((screen.getByLabelText('Agent') as HTMLSelectElement).value).toBe('AG2')
+    expect(screen.getByRole('button', { name: 'Agent', expanded: false })).toHaveTextContent('House Deal')
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.getAllByRole('article')).toHaveLength(4)
   })
 
-  it('a tap on a waiting number shows only the buyers waiting on us there', async () => {
+  it('opens a zone into its areas, and a tap on a waiting number shows only the buyers waiting on us there', async () => {
     render(<PipelineBoard now={NOW} />)
     const overview = await screen.findByRole('region', { name: 'Overview' })
-    fireEvent.click(within(overview).getByRole('button', { name: 'Area' }))
+    fireEvent.click(within(within(overview).getByRole('group', { name: 'Group by' })).getByRole('button', { name: 'Area' }))
+    expect(within(overview).queryByRole('button', { name: 'Wagholi' })).not.toBeInTheDocument()
+    fireEvent.click(within(overview).getByRole('button', { name: 'Open East Pune' }))
     fireEvent.click(within(overview).getByRole('button', { name: 'Wagholi, waiting on us: 2' }))
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label')).sort()).toEqual(['Asha', 'Ganga buyer'])
+    expect(names()).toEqual(['Asha', 'Ganga buyer'])
     expect(screen.getByRole('button', { name: 'Waiting on us 2' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('filters from the agent and area lists and the search box', async () => {
+  it('picks several areas, a whole zone at once, and searches', async () => {
     render(<PipelineBoard now={NOW} />)
     await screen.findByRole('region', { name: 'Overview' })
-    const agent = screen.getByLabelText('Agent')
-    expect(within(agent).getAllByRole('option').map((o) => o.textContent)).toEqual(['Everyone (4)', 'Not given yet (1)', 'House Deal (2)', 'Royal Estate (1)'])
-    fireEvent.change(agent, { target: { value: 'unassigned' } })
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Ganga buyer'])
-    fireEvent.change(agent, { target: { value: 'all' } })
-    fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'hinjewadi' } })
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Ravi Patil'])
-    fireEvent.change(screen.getByLabelText('Area'), { target: { value: 'all' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Area', expanded: false }))
+    const choices = screen.getByRole('group', { name: 'Area choices' })
+    fireEvent.click(within(choices).getByRole('checkbox', { name: /^East Pune/ }))
+    expect(names()).toEqual(['Asha', 'Ganga buyer'])
+    fireEvent.click(within(choices).getByRole('checkbox', { name: /^Hinjawadi/ }))
+    expect(names()).toEqual(['Asha', 'Ganga buyer', 'Ravi Patil'])
+    fireEvent.click(within(choices).getByRole('checkbox', { name: 'All areas' }))
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'sunita' } })
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Sunita K'])
+    expect(names()).toEqual(['Sunita K'])
   })
 })
 
