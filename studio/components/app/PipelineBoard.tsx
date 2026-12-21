@@ -10,7 +10,11 @@ import { api, errorMessage } from '@/lib/app/client'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
 import { arrivalLine, channelLabel, isConversationOnly, originKey, sourceLabel } from '@/lib/app/leads'
 import { dealListings, reasonLabel } from '@/lib/app/outcomes'
-import { BOARD_STAGES, aboutOf, byHolder, cardValue, columnsOf, holdersOf, moveStep, totalLine, wantsLine, type HolderFilter } from '@/lib/app/pipeline'
+import { PipelineOverview } from '@/components/app/PipelineOverview'
+import {
+  BOARD_STAGES, NO_FILTER, NOT_GIVEN, aboutOf, areasOf, cardValue, columnsOf, filterCount, filterLeads, holdersOf, moveStep, totalLine,
+  waitingOnUs, wantsLine, type BoardFilter, type OverviewBy,
+} from '@/lib/app/pipeline'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
 
@@ -49,7 +53,8 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
       api.listListings().catch(() => [] as Listing[])])
     return { leads: leads.filter((l) => !isConversationOnly(l)), totals, listings }
   }, [desk])
-  const [pick, setWho] = useState<HolderFilter>('all')
+  const [f, setF] = useState<BoardFilter>(NO_FILTER)
+  const [by, setBy] = useState<OverviewBy>('agent')
   const [step, setStep] = useState<Step | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -59,11 +64,24 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   if (error || !data) return <ErrorBox message={error ?? 'Could not load the pipeline.'} onRetry={reload} />
 
   const holders = holdersOf(data.leads)
-  // a person who no longer holds anyone (the last buyer moved on) falls back to everyone
-  const who = pick === 'all' || pick === 'unassigned' || holders.some((h) => h.id === pick) ? pick : 'all'
-  const shown = byHolder(data.leads, who)
-  const filtered = who !== 'all'
+  const areas = areasOf(data.leads)
+  // a person or area that no longer holds anyone (the last buyer moved on) falls back to everyone
+  const who = f.who === 'all' || f.who === NOT_GIVEN || holders.some((h) => h.id === f.who) ? f.who : 'all'
+  const area = f.area === 'all' || areas.some((a) => a.key === f.area) ? f.area : 'all'
+  const shown = desk ? filterLeads(data.leads, { ...f, who, area }) : data.leads
+  const filtered = desk && filterCount({ ...f, who, area }) > 0
   const cols = columnsOf(shown, now)
+  const set = (patch: Partial<BoardFilter>) => setF((x) => ({ ...x, ...patch }))
+  // the overview's row: a tap on a name filters the board to it; on a number, also brings that column (or waiting) into view
+  const picked = by === 'agent' ? (who === 'all' ? null : who) : (area === 'all' ? null : area)
+  const onPick = (key: string | null, stage?: Stage | 'waiting') => {
+    set(by === 'agent' ? { who: key ?? 'all', waiting: stage === 'waiting' } : { area: key ?? 'all', waiting: stage === 'waiting' })
+    if (stage && stage !== 'waiting') {
+      requestAnimationFrame(() => document.querySelector(`[data-stage="${stage}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start', inline: 'start' }))
+    } else {
+      requestAnimationFrame(() => document.getElementById('pipeline-board')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+    }
+  }
   const rows = Object.fromEntries(data.totals.stages.map((r) => [r.stage, r]))
   const titles = Object.fromEntries(data.listings.map((l) => [l.id, l.title])) as Record<string, string>
 
@@ -108,15 +126,38 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
     <div className="space-y-3">
       <PageTitle>Pipeline</PageTitle>
       <LeadsViewSwitch on="pipeline" />
+      {desk && <PipelineOverview leads={data.leads} now={now} by={by} onBy={setBy} selected={picked} onPick={onPick} />}
       {desk && (
-        <div role="group" aria-label="Who has them" className="-mx-4 gap-2 overflow-x-auto px-4 [display:flex] lg:mx-0 lg:flex-wrap lg:px-0">
-          {[{ id: 'all', name: 'Everyone', count: data.leads.length },
-            { id: 'unassigned', name: 'Not given yet', count: data.leads.filter((l) => !l.holder).length }, ...holders].map((h) => (
-            <button key={h.id} type="button" aria-pressed={who === h.id} onClick={() => setWho(h.id)}
-              className={`min-h-[40px] flex-none rounded-full border px-3 text-sm ${who === h.id ? 'border-[#0f2340] bg-[#0f2340] font-semibold text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
-              {h.name} {h.count}
-            </button>
-          ))}
+        <div id="pipeline-board" role="group" aria-label="Filters" className="scroll-mt-4 space-y-2 rounded-2xl bg-white p-3 shadow-sm">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <label className="text-xs font-semibold text-gray-600">Agent
+              <select aria-label="Agent" value={who} onChange={(e) => set({ who: e.target.value })} className={`${inputCls} mt-1 !min-h-[44px] !text-sm`}>
+                <option value="all">Everyone ({data.leads.length})</option>
+                <option value={NOT_GIVEN}>Not given yet ({data.leads.filter((l) => !l.holder).length})</option>
+                {holders.map((h) => <option key={h.id} value={h.id}>{h.name} ({h.count})</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-gray-600">Area
+              <select aria-label="Area" value={area} onChange={(e) => set({ area: e.target.value })} className={`${inputCls} mt-1 !min-h-[44px] !text-sm`}>
+                <option value="all">All areas</option>
+                {areas.map((a) => <option key={a.key} value={a.key}>{a.name} ({a.count})</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-gray-600">Search
+              <input type="search" aria-label="Search" value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Name, project, area"
+                className={`${inputCls} mt-1 !min-h-[44px] !text-sm`} />
+            </label>
+            <div className="flex items-end gap-1">
+              <button type="button" aria-pressed={f.waiting} onClick={() => set({ waiting: !f.waiting })}
+                className={`min-h-[44px] flex-1 rounded-xl border px-3 text-sm font-semibold ${f.waiting ? 'border-red-700 bg-red-700 text-white' : 'border-gray-300 bg-white text-red-700'}`}>
+                Waiting on us {data.leads.filter(waitingOnUs).length}
+              </button>
+              {filtered && (
+                <button type="button" onClick={() => setF(NO_FILTER)} className="min-h-[44px] rounded-xl px-3 text-sm font-semibold text-[#0f2340] underline">Clear</button>
+              )}
+            </div>
+          </div>
+          {filtered && <p className="text-sm text-gray-700" data-testid="filter-line">Showing <b>{shown.length}</b> of {data.leads.length} buyers</p>}
         </div>
       )}
       <p data-testid="pipeline-summary" className="text-sm text-gray-700">

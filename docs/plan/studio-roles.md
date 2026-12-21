@@ -46,4 +46,4 @@ A role change on a member's row still uses `PUT /team/role`.
   Mark done record the person since 15 Dec 2026 (docs/plan/studio-crm.md step 6).
 - The owner's Claude Desktop assistant (`modules/assistant`) still only answers the owner's device key.
 
-**Desk (admin and pre-sales).** Studio > More > Desk shows the team summary (leads by whose turn it is, per agent, area or zone) and Coverage (which agents get which area). Pre-sales read both; only an admin changes Coverage. See docs/plan/studio-coverage.md.
+**Desk (admin and pre-sales).** Studio > More > Coverage (`/studio/desk`) says which agents get which area; pre-sales read it, only an admin changes it. The leads per agent and area are the overview on top of Leads > Pipeline, with filters for agent, area, waiting on us and a search. See docs/plan/studio-coverage.md.

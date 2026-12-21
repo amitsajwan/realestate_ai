@@ -105,3 +105,88 @@ export function holdersOf(leads: Lead[]): Array<{ id: string; name: string; coun
   }
   return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
+
+// ---- the overview and filters a manager reads on top of the board (owner, 21 Dec 2026: "group by agents, areas, filter, drill down") --
+
+/** Waiting on us: an open lead nobody has reached yet, whose last message is the buyer's, or whose WhatsApp never arrived. */
+export function waitingOnUs(l: Pick<Lead, 'stage' | 'contact'>): boolean {
+  if (!OPEN.includes(l.stage)) return false
+  const s = l.contact?.state
+  return s === 'not_contacted' || s === 'waiting_you' || s === 'not_delivered'
+}
+
+export type OverviewBy = 'agent' | 'area'
+export const NOT_GIVEN = 'unassigned'
+export const NO_AREA = 'none'
+
+/** The key and name of a lead's row: its holder (or "Not given yet"), or its area (or "Area not known"). */
+export function rowOf(l: Pick<Lead, 'holder' | 'area'>, by: OverviewBy): { key: string; name: string } {
+  if (by === 'agent') return l.holder ? { key: l.holder.id, name: l.holder.name } : { key: NOT_GIVEN, name: 'Not given yet' }
+  const a = (l.area ?? '').trim()
+  return a ? { key: a.toLowerCase(), name: a } : { key: NO_AREA, name: 'Area not known' }
+}
+
+export interface OverviewRow {
+  key: string
+  name: string
+  stages: Record<Stage, number>
+  open: number
+  waiting: number
+  total: number
+}
+
+/** One row per agent or area with its count in each column of the board (Won and Lost: the last CLOSED_DAYS), most waiting on us
+ *  first, then most open. "Not given yet" and "Area not known" go first and last so the eye finds them. */
+export function overviewOf(leads: Lead[], by: OverviewBy, now: Date): OverviewRow[] {
+  const m = new Map<string, OverviewRow>()
+  for (const l of leads) {
+    if (!BOARD_STAGES.includes(l.stage) || !onBoard(l, now)) continue
+    const { key, name } = rowOf(l, by)
+    const r = m.get(key) ?? { key, name, stages: Object.fromEntries(BOARD_STAGES.map((s) => [s, 0])) as Record<Stage, number>, open: 0, waiting: 0, total: 0 }
+    r.stages[l.stage]++
+    r.total++
+    if (OPEN.includes(l.stage)) r.open++
+    if (waitingOnUs(l)) r.waiting++
+    m.set(key, r)
+  }
+  const rank = (k: string) => (k === NOT_GIVEN ? 0 : k === NO_AREA ? 2 : 1)
+  return [...m.values()].sort((a, b) => rank(a.key) - rank(b.key) || b.waiting - a.waiting || b.open - a.open || a.name.localeCompare(b.name))
+}
+
+export interface BoardFilter {
+  /** 'all', NOT_GIVEN, or a holder's id */
+  who: HolderFilter
+  /** 'all', NO_AREA, or an area key (lower case) */
+  area: string
+  waiting: boolean
+  q: string
+}
+export const NO_FILTER: BoardFilter = { who: 'all', area: 'all', waiting: false, q: '' }
+
+const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+
+/** The leads a filter keeps: who has them, their area, waiting on us, and a search over name, project, area and what they asked. */
+export function filterLeads(leads: Lead[], f: BoardFilter): Lead[] {
+  const q = fold(f.q.trim())
+  return byHolder(leads, f.who).filter((l) =>
+    (f.area === 'all' || rowOf(l, 'area').key === f.area) &&
+    (!f.waiting || waitingOnUs(l)) &&
+    (!q || fold([l.name, l.project?.name, l.area, l.message, l.requirement_line].filter(Boolean).join(' ')).includes(q)))
+}
+
+/** How many filters are on, for the "Clear" button. */
+export function filterCount(f: BoardFilter): number {
+  return (f.who !== 'all' ? 1 : 0) + (f.area !== 'all' ? 1 : 0) + (f.waiting ? 1 : 0) + (f.q.trim() ? 1 : 0)
+}
+
+/** The areas the buyers asked about, most buyers first, "Area not known" last. */
+export function areasOf(leads: Lead[]): Array<{ key: string; name: string; count: number }> {
+  const m = new Map<string, { key: string; name: string; count: number }>()
+  for (const l of leads) {
+    const r = rowOf(l, 'area')
+    const a = m.get(r.key) ?? { ...r, count: 0 }
+    a.count++
+    m.set(r.key, a)
+  }
+  return [...m.values()].sort((a, b) => Number(a.key === NO_AREA) - Number(b.key === NO_AREA) || b.count - a.count || a.name.localeCompare(b.name))
+}

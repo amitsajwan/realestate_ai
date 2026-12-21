@@ -1,6 +1,6 @@
 # Studio Desk: team summary and Coverage
 
-**Status: LIVE once merged to `main` (deploys by itself).** Admin and pre-sales open it under More > Desk (`/studio/desk`).
+**Status: LIVE once merged to `main` (deploys by itself).** Admin and pre-sales open Coverage under More > Coverage (`/studio/desk`) and the lead overview on Leads > Pipeline.
 
 Two screens for the people who manage leads (`roles.manages_leads`: admin and pre-sales). Sales and agents never see them.
 
@@ -20,10 +20,13 @@ A lead waiting on us is **late** when its response clock ran past the owner-aler
 for hot leads) or, with no clock, when it has waited 24 hours (`summary.STUCK`). Counts only, no percentages (about three leads a day).
 Colour follows waiting, never row size.
 
-Screen: a strip of five numbers, then a matrix grouped by **agent, area or zone** with area chips and a 7/30/90-day window. A row's
-number opens the leads behind it, longest waiting first; a lead nobody holds shows who the rule would give it to, with one tap to pass
-(the existing pass). Computer: a table; phone: a card per row with a bar. The agent view adds the median time to first call.
-Routes: `GET /lead-desk/summary`, `GET /lead-desk/summary/leads` (admin and pre-sales).
+**Where it shows (owner, 21 Dec 2026):** the separate Desk > Summary screen is gone ("looks useless: what I wanted was a better
+pipeline"). What a manager reads is now the top of **Leads > Pipeline**: an overview with one row per agent or per area (toggle) and a
+column per board stage plus **Waiting** (open, and `contact.state` is not_contacted, waiting_you or not_delivered), then filters (agent,
+area, waiting on us, search). A row's name filters the board to it; a number filters it and scrolls to that column. It is worked out in
+the browser from the leads the board already loads (`lib/app/pipeline.ts`: `overviewOf`, `filterLeads`, `areasOf`), so it always agrees
+with the cards; the board loads at most 200 leads, which is enough today. The `/lead-desk/summary` routes and `inbox/summary.py` stay on
+the server (the late rule and suggested agent live there) but no screen calls them now. More > Coverage (`/studio/desk`) is Coverage only.
 
 ## Coverage: which agents get which place
 
