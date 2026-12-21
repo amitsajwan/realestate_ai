@@ -94,12 +94,11 @@ sudo docker builder prune -a -f >/dev/null 2>&1 || true
 df -h / | tail -1
 # Only images the VM does not have: an app kept on an older commit (its code unchanged) can be put back on it after the
 # registry has dropped that tag.
+# (Named here, not asked of "compose config --images <service>": that lists the services it depends on too, so the site's
+# answer was the backend's image and its own was never pulled, 2026-12-21.)
 PULL=""
 for app in "${!WANT[@]}"; do
-  for svc in $(services "$app"); do
-    img="$(sudo docker compose config --images "$svc" 2>/dev/null | head -n1 || true)"
-    [ -n "$img" ] && sudo docker image inspect "$img" >/dev/null 2>&1 || PULL="$PULL $svc"
-  done
+  sudo docker image inspect "$REGISTRY/$app:${WANT[$app]}" >/dev/null 2>&1 || PULL="$PULL $(services "$app")"
 done
 # a failed pull (no space, registry down) leaves everything as it is: the tags go back to what runs
 # shellcheck disable=SC2086
@@ -124,7 +123,7 @@ for app in backend frontend studio; do
   if [ -n "$run_id" ]; then
     run_img="$(sudo docker inspect -f '{{.Config.Image}}' "$run_id" 2>/dev/null || true)"
     run_src="$(sudo docker inspect -f '{{index .Config.Labels "avasetu.source"}}' "$run_id" 2>/dev/null || true)"
-    new_src="$(sudo docker image inspect -f '{{index .Config.Labels "avasetu.source"}}' "${run_img%:*}:${WANT[$app]}" 2>/dev/null || true)"
+    new_src="$(sudo docker image inspect -f '{{index .Config.Labels "avasetu.source"}}' "$REGISTRY/$app:${WANT[$app]}" 2>/dev/null || true)"
     if [ -n "$run_src" ] && [ "$run_src" != "<no value>" ] && [ "$run_src" = "$new_src" ]; then
       set_var "$(tag_var "$app")" "${run_img##*:}"
       # same code, but its compose settings changed (a new setting in .env or docker-compose.yml): still swap, or the
