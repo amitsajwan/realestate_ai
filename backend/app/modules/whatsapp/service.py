@@ -297,7 +297,8 @@ class WhatsAppService(ChatBrain):
             to = conv.get("agent_id") or self.cfg.owner_agent_id
             if to:
                 await adapters.notify(self.db, to, "whatsapp_reply", f"{conv.get('name') or 'Someone'} replied on WhatsApp: \"{(text or f'[{mtype}]')[:120]}\"",
-                                      {"conversation_id": cid, "screen": "/studio/inbox"}, now)
+                                      {"conversation_id": cid, "screen": "/studio/inbox",
+                                       **({"lead_id": conv["lead_id"]} if conv.get("lead_id") else {})}, now)
             return await self._finish(conv, mid, None, "held", now, text, mtype)
         # another business's bot never turns into a person: once flagged the chat stays quiet (2026-10-20: after each 24-hour pause
         # +91 80100 00535's bot started the loop again); a person can still answer it from the Studio inbox

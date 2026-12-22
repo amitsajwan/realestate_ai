@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 
 HEADER = b"x-assistant-key"
 NAME_HEADER = b"x-assistant-name"
+TEAM_HEADER = b"x-studio-team"   # the assistant is always at the owner's own desk
 MAX_PHOTO_TOOL_BODY = 15 * 1024 * 1024
 PHOTO_TOOLS = {"photo_upload", "photo_replace"}
 # every photo change (allowlist, "project photo tools"): reversible and logged with a change id, so they get their own day,
@@ -149,7 +150,7 @@ class AssistantGate:
             return await refuse(503, "No owner account for the assistant to act as (ASSISTANT_OWNER_ID)", k.name, rule.action)
 
         token = await self.strategy.write_token(SimpleNamespace(id=owner))
-        inner = [(n, v) for n, v in headers if n not in (b"authorization", b"cookie", HEADER)]
+        inner = [(n, v) for n, v in headers if n not in (b"authorization", b"cookie", HEADER, TEAM_HEADER)]
         inner += [(b"authorization", f"Bearer {token}".encode()), (NAME_HEADER, k.name.encode())]
 
         body = b""

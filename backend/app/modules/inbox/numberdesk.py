@@ -3,7 +3,8 @@ team's side of it: who may do what, the names on the list, and the alert to the 
 
   waiting   what waits for someone with approve_numbers: numbers asked for, and buyers who asked for a call or a visit
   detail    one lead's number: hidden or not, the request, and (approvers) the record of who asked, approved and was shown it
-  ask       the person holding the lead asks for the number, with a note; everyone who approves hears of it
+  ask       the person holding the lead asks for the number, with a note; everyone who approves hears of it. An agent's sales person
+            asks their agent, who alone hears of it and shows it (PUT /inbox/leads/{id}/number/team, tracking.numbers.show_to_team)
   decide    approve (show it), decline (keep it hidden, with a reason) or hide (again); the holder hears of it
 
 Permissions come from onboarding.roles (`approve_numbers`), never from a role's name, so a new role that may approve is one row
@@ -13,7 +14,7 @@ import logging
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, Optional
 
-from app.modules.onboarding import roles
+from app.modules.onboarding import roles, seats
 from app.modules.tracking import numbers
 
 log = logging.getLogger(__name__)
@@ -66,14 +67,26 @@ class NumberDesk:
         return {**state, "holder": lead.get("agent_id"), "holder_name": names.get(lead.get("agent_id") or "", "An agent"),
                 "names": names, "history": rows}
 
+    async def ask_agent(self, account: str, person: str, lead_id: str, note: str = "") -> Dict[str, Any]:
+        """An agent's sales person asks the agent; the house does not hear of it."""
+        out = await numbers.ask(self.db, lead_id, person, self.now(), note, viewer=account, only=person)
+        lead = await self.db.get_collection("contacts").find_one({"_id": lead_id}) or {}
+        who = (await seats.member_names(self.db, [(account, person)])).get((account, person), "Your sales person")
+        await self._tell(account, ASKED_KIND, self._asked(who, lead, note), lead_id)
+        return out
+
+    @staticmethod
+    def _asked(who: str, lead: dict, note: str) -> str:
+        buyer = lead["name"].split()[0] if (lead.get("name") or "").strip() else "a buyer"
+        return f"{who} asked for {buyer}'s number" + (f": {numbers.redact(' '.join(note.split()))[:140]}" if note.strip() else ".")
+
     async def ask(self, user: Any, lead_id: str, note: str = "") -> Dict[str, Any]:
         """The holder asks. Their desk is their own account (an agent or sales person)."""
         me = roles.desk_id(user)
         out = await numbers.ask(self.db, lead_id, str(getattr(user, "id", "") or me), self.now(), note, viewer=me)
         lead = await self.db.get_collection("contacts").find_one({"_id": lead_id}) or {}
         who = (await roles.names(self.db, [me])).get(me, "An agent")
-        buyer = (lead.get("name") or "a buyer").split()[0] if lead.get("name") else "a buyer"
-        text = f"{who} asked for {buyer}'s number" + (f": {numbers.redact(' '.join(note.split()))[:140]}" if note.strip() else ".")
+        text = self._asked(who, lead, note)
         for to in await roles.with_permission(self.db, "approve_numbers"):
             if to != me:
                 await self._tell(to, ASKED_KIND, text, lead_id)

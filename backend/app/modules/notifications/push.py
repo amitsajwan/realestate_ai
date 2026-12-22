@@ -42,6 +42,7 @@ TITLES = {
     "whatsapp_reply": "New WhatsApp reply",
     "comment_needs_you": "A comment needs your answer",
     "buyer_passed": "A buyer was passed to you",
+    "lead_assigned": "A lead is yours to work",                    # an agent gave it to their sales person (tracking/assigning.py)
     "lead_waiting": "A lead is waiting",
     "hot_lead": "Hot lead: call now",                              # inbox/desk.py, the response clock
     "lead_remind": "Reminder: a buyer is waiting for your call",

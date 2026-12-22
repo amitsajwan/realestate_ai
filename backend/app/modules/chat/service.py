@@ -13,7 +13,7 @@ from app.modules.knowledge.grounding import Grounding, Ref, facts_for
 from app.modules.listings.freshness import is_hidden
 from app.platform.text import money
 from app.modules.notifications.service import notify
-from app.modules.tracking import matching, origin, visits
+from app.modules.tracking import matching, numbers, origin, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
 from app.modules.tracking.due import book_time
@@ -364,8 +364,10 @@ class ChatService:
         s["updated_at"] = now
         await self._save(s)
         who = (s.get("data") or {}).get("name") or "A website visitor"
+        phone = (s.get("data") or {}).get("phone")
+        lead_id = await self._contact_id(agent_id, phone) if phone else None   # so the alert reaches whoever works the lead
         await self._notify(agent_id, "chat_needs_you", f"{who} wrote in the website chat you are answering: \"{text[:120]}\"",
-                           {"conversation_id": s["_id"][-8:], "channel": "chat"}, now)
+                           {"conversation_id": s["_id"][-8:], "channel": "chat", **({"lead_id": lead_id} if lead_id else {})}, now)
         return {"reply": reply, "quick_replies": [], "lead_created": False, "cards": [], "follow_up": None, "whatsapp_url": None}
 
     async def message(self, session_id: str, agent_slug: str, text: str, source: Optional[str] = None, context: Optional[dict] = None,
@@ -511,6 +513,7 @@ class ChatService:
         if not agent_id:
             return
         try:
-            await notify(self.db, agent_id, kind, engine.PHONE_RX.sub("[number]", summary), ref, now)
+            to, text, ref = await numbers.worker_alert(self.db, agent_id, engine.PHONE_RX.sub("[number]", summary), ref)
+            await notify(self.db, to, kind, text, ref, now)
         except Exception as e:  # an alert must never break the chat
             log.warning("chat notification not stored: %s", type(e).__name__)

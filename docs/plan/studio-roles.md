@@ -9,15 +9,15 @@ BUILT 2026-12-15. Code: `backend/app/modules/onboarding/roles.py` (rules and the
 | Role | Who | Leads | Assign leads | Listings, marketing | Owner screens (SEO, site, content, newsroom, press, admin, agents, team) |
 |---|---|---|---|---|---|
 | admin | the owner, and anyone the owner makes admin | every lead of the house | yes | yes | yes |
-| presales | the house's lead desk | every lead of the house | yes, to agents and sales | no | no |
+| presales | the house's lead desk | every lead of the house, not the buyers an agent brought in themselves | yes, to agents and sales | no | no |
 | sales | an in-house closer | the ones given to them | no | no | no |
 | agent | a partner agent (default) | their own | no | yes | no |
 
 - A user with no `studio_role` is admin if they are a superuser or in `CONCIERGE_OWNER_IDS`, else agent. Nothing changed for
   any account until the owner gives it a role. The owner's own account is always admin and cannot be changed from Studio.
 - Presales, and an admin who is not the owner, work on the house account: the account that holds leads nobody was given yet
-  (`WHATSAPP_OWNER_AGENT_ID`, else the first owner id; the lead desk's owner). `roles.desk_id(user)` is that account on every
-  lead route (`/inbox/*`, `/conversations`, `/lead-board`, `/lead-desk`, `/buyer-mind`), so they see and act on the owner's leads.
+  (`WHATSAPP_OWNER_AGENT_ID`, else the first owner id; the lead desk's owner). That account is `Seat.account` on every lead route
+  (`/inbox/*`, `/conversations`, `/lead-board`, `/lead-desk`, `/buyer-mind`), so they see and act on the owner's leads.
   Each person's own "available" switch on the lead desk stays theirs.
 - Sales are passed leads like agents, so a sales person needs an agent profile (they sign up at `/join`) to show in the pass list.
 
@@ -39,6 +39,31 @@ The owner's account, and your own, can't be switched off. The list says when an 
 adding them again fixes. Changes are stamped `studio_role_by/_at` and `active_by/_at` on the user.
 
 A role change on a member's row still uses `PUT /team/role`.
+
+## An agent's own sales people (22 Dec 2026)
+
+The plan and the API are in `docs/plan/agent-teams.md`; the code is `onboarding/seats.py`, which alone writes `team_members`.
+
+- **A chair, not a role.** One login can sit in several chairs: their own desk (the roles above) and sales in the teams of agents
+  who added them. Studio names the chair in `X-Studio-Team`; the server checks it on every request. Without the header a person sits
+  at their own desk, or, with no desk of their own, in their first team. The role that counts is the chair's: root presales in an
+  agent's sales chair has none of the house's powers there.
+- **What a sales chair sees:** a lead only while `contacts.assigned_to` is them, and a chat only through such a lead. Another lead
+  answers 404, the same as one that does not exist. A route either depends on `current_seat` and passes `seat.only` on, or depends
+  on `whole_desk` (or `runs_team`, `lead_manager`, `owner_seat`, built on it), which refuse the chair with 403.
+  `tests/modules/test_agent_teams.py` lists the narrowed routes and fails on a new one that does neither.
+- **The agent's team:** `GET/POST /team/mine`, `PUT /team/mine/{user_id}/active`, at most 30 people switched on. Adding someone
+  never changes an account they already have (role, name, on or off), and the answer is the same whether they had one: `code` is
+  always null, since a personal code would sign in to everything that number is ever given. They sign in at `/join` with their number
+  and the code WhatsApp sends them, and go straight into Studio.
+- **Switched off:** that chair is refused from the next request and their leads there go back to the agent. The sign-in invite ends
+  only when it was made for a team and they have no other chair, no house role and no site of their own. An invite the house
+  revoked is not opened again by an agent adding the number.
+- **Giving a lead:** `PUT /inbox/leads/{id}/assign` (tracking/assigning.py). The lead stays the agent's. `assigned_*` and
+  `number_shown_to` end when the lead changes account or the person leaves the team (`due.CLEAR_TEAM`).
+- **Who is told:** `due.worker_of(lead)`. Reminders of the response clock, waiting buyers, booked calls and visits, and what the buyer
+  writes go to the sales person, open in the right chair (`?team=`), and reach them on WhatsApp at the number they sign in with.
+  The clock itself stays on the agent's account, so its limits and hand-backs are the agent's.
 
 ## Not done yet
 

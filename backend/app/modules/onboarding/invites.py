@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 LOCK_AFTER = 5
 LOCK_FOR = timedelta(minutes=30)
 HARD_STOP_AFTER = 15
+TEAM = "agent team"     # the label of an invite made because an agent added the number to their team (seats.py)
 NOT_INVITED = "This number has not signed up yet. Join free at avasetu.in/trial and we will send your sign-up code on WhatsApp."
 
 
@@ -48,18 +49,33 @@ class InviteService:
         code = f"{secrets.randbelow(10**6):06d}"
         now = self.now()
         doc = {"_id": phone, "phone": phone, "code_hash": self._hash(phone, code), "label": label,
-               "revoked": False, "fail_count": 0, "total_fails": 0, "locked_until": None, "issued_at": now}
+               "revoked": False, "revoked_by": None, "fail_count": 0, "total_fails": 0, "locked_until": None, "issued_at": now}
         if await self.col.find_one({"_id": phone}):
             await self.col.update_one({"_id": phone}, {"$set": {k: v for k, v in doc.items() if k != "_id"}})
         else:
             await self.col.insert_one({**doc, "created_at": now})
         return code
 
-    async def revoke(self, phone: str) -> bool:
+    async def revoke(self, phone: str, by: Optional[str] = None) -> bool:
+        """`by`: TEAM when an agent switched off their sales person, so the same agent may undo it; anything else is ours to undo."""
         if not await self.col.find_one({"_id": phone}):
             return False
-        await self.col.update_one({"_id": phone}, {"$set": {"revoked": True}})
+        await self.col.update_one({"_id": phone}, {"$set": {"revoked": True, "revoked_by": by}})
         return True
+
+    async def let_in_for_team(self, phone: str) -> None:
+        """An agent added this number to their team: it can sign in with the code WhatsApp sends it. An invite it already has is
+        left alone, and one we revoked stays revoked. The personal code is never handed out here: it keeps working for whatever the
+        number is given later (a house role, their own site), so the agent must not hold it."""
+        inv = await self.col.find_one({"_id": phone})
+        if inv is None or (inv.get("revoked") and inv.get("revoked_by") == TEAM):
+            await self.issue(phone, TEAM)
+
+    async def end_for_team(self, phone: str) -> None:
+        """Their last chair is gone: an invite that was made for a team ends. One we gave them ourselves is not an agent's to end."""
+        inv = await self.col.find_one({"_id": phone})
+        if inv and inv.get("label") == TEAM and not inv.get("revoked"):
+            await self.revoke(phone, by=TEAM)
 
     # ---- agent side (same interface as OTPService) ----
     async def request(self, phone: str) -> Optional[str]:

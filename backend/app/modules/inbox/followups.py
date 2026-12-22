@@ -55,6 +55,7 @@ from app.core.database import get_database
 from app.modules.concierge import config as concierge_config
 from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
+from app.modules.tracking import numbers
 from app.modules.tracking.due import followup_due
 from app.platform.heartbeats import heartbeat
 
@@ -334,8 +335,8 @@ async def waiting_alerts(db, now: datetime, notify: Optional[Callable] = None) -
                 continue
             if c.get("waiting_alert_for") == s["at"]:
                 continue
-            await notify(db, c["agent_id"], ALERT_KIND, _alert_text(c, s["state"], now - s["at"]),
-                         {"lead_id": c["_id"], "screen": f"/studio/leads/{c['_id']}"}, now)
+            who, text, ref = numbers.for_worker(c, _alert_text(c, s["state"], now - s["at"]))
+            await notify(db, who, ALERT_KIND, text, ref, now)
             await db.get_collection("contacts").update_one({"_id": c["_id"]}, {"$set": {"waiting_alert_for": s["at"]}})
             told += 1
         except Exception:
