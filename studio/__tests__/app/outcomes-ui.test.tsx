@@ -316,7 +316,7 @@ describe('lead list badge', () => {
     await fx.updateLead('c1', { stage: 'won', outcome: {} })
     await fx.updateLead('c3', 'lost')
     render(<LeadsPage />)
-    const card = async (name: string) => (await screen.findByText(name)).closest('a')!
+    const card = async (name: string) => (await screen.findByText(name)).closest('li')!
     expect(within(await card('Rohit Deshmukh')).getByText('Won')).toBeInTheDocument()
     expect(within(await card('Imran Shaikh')).getByText('Lost')).toBeInTheDocument()
     const open = await card('Priya Nair')
@@ -394,7 +394,7 @@ describe('recent tab on the leads list', () => {
     render(<LeadsPage />)
     fireEvent.click(await screen.findByRole('tab', { name: /Recent/ }))
     const rows = await screen.findAllByRole('listitem')
-    const names = rows.map((r) => within(r).getAllByRole('link')[0].querySelector('p')!.textContent)
+    const names = rows.map((r) => within(r).getAllByRole('link')[0].textContent)
     expect(names).not.toContain('Imran Shaikh')
     expect(names[0]).toBe('Rohit Deshmukh')
     expect(within(rows[0]).getByText(/Came in 2h ago/)).toBeInTheDocument()

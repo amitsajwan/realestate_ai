@@ -168,7 +168,7 @@ export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass
         <AssignBox lead={lead} onChanged={onLead} />
         <TeamNumberBox lead={lead} onChanged={onLead} />
       </div>
-      {canPass && <PassBox leadId={lead.id} />}
+      {canPass && <div id="lead-pass"><PassBox leadId={lead.id} /></div>}
       {lead.handover && (
         <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
           <h2 className="font-semibold text-sky-900">Passed to you{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>

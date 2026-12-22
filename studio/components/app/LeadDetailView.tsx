@@ -46,12 +46,12 @@ const canWrite = (x: InboxThreadFull) => x.can_reply && !x.opted_out
  * the same page on a phone, and on a wide screen the chat has a column of its own beside the other three. Every panel stays mounted,
  * so what was typed in one is there after looking at another.
  */
-export function LeadDetailView({ id }: { id: string }) {
+export function LeadDetailView({ id, doing = null }: { id: string; /** What a card's button asked for (lib/app/leadCard.ts). */ doing?: string | null }) {
   // a page of its own per lead: nothing typed for one buyer can turn up under another
-  return <LeadLoader key={id} id={id} />
+  return <LeadLoader key={id} id={id} doing={doing} />
 }
 
-function LeadLoader({ id }: { id: string }) {
+function LeadLoader({ id, doing }: { id: string; doing: string | null }) {
   const { data, error, loading, setData, reload } = useAsync<Loaded>(async () => {
     const [lead, listings, threads] = await Promise.all([api.getLead(id), api.listListings().catch(() => [] as Listing[]),
       // the chats are extra: without them the lead still shows
@@ -62,7 +62,7 @@ function LeadLoader({ id }: { id: string }) {
   if (loading && !data) return <Spinner />
   if (!data) return <ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} />
   if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} />
-  return <LeadPage id={id} data={data} setData={setData} reload={reload} loadError={error} />
+  return <LeadPage id={id} doing={doing} data={data} setData={setData} reload={reload} loadError={error} />
 }
 
 /** Opens on the chat while the buyer waits for an answer, else on the details. */
@@ -70,8 +70,9 @@ function firstView({ lead, threads }: Loaded): LeadView {
   return lead.contact?.state === 'waiting_you' || threads.some((x) => x.needs_you) ? 'chat' : 'details'
 }
 
-function LeadPage({ id, data, setData, reload, loadError }: {
+function LeadPage({ id, doing, data, setData, reload, loadError }: {
   id: string
+  doing: string | null
   data: Loaded
   setData: React.Dispatch<React.SetStateAction<Loaded | null>>
   reload: () => Promise<void>
@@ -96,7 +97,7 @@ function LeadPage({ id, data, setData, reload, loadError }: {
   // beside its own chat column a wide screen shows Details where a phone shows Chat
   const beside: LeadView = view === 'chat' ? 'details' : view
   const shown = (v: LeadView) => (wide ? v === 'chat' || v === beside : v === view)
-  const [backHref] = useState(() => (new URLSearchParams(window.location.search).get('back') === 'inbox' ? '/studio/inbox' : '/studio/leads'))
+  const [backHref] = useState(() => ({ inbox: '/studio/inbox', pipeline: '/studio/pipeline' })[new URLSearchParams(window.location.search).get('back') ?? ''] ?? '/studio/leads')
 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -249,6 +250,20 @@ function LeadPage({ id, data, setData, reload, loadError }: {
     if (hidden && waChat && canWrite(waChat)) reply(waChat.id)
     else { setWaWay(way ?? (hidden ? 'approved' : null)); show('whatsapp') }
   }
+
+  // a card's button (Leads, Pipeline) opens the page on what was tapped, once: the address forgets it, so a refresh does not repeat it
+  useEffect(() => {
+    if (!doing) return
+    const u = new URL(window.location.href)
+    u.searchParams.delete('do')
+    window.history.replaceState(window.history.state, '', u.toString())
+    if (doing === 'call' && !hidden) setCalled(true)
+    else if (doing === 'whatsapp') whatsapp()
+    else if (doing === 'reply') { const box = openChat(); if (box) reply(box.id); else if (threads.length) open('chat'); else whatsapp() }
+    else if (doing === 'number') open('details', 'lead-number')
+    else if (doing === 'assign') open('details', manages ? 'lead-pass' : 'lead-team')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what was tapped starts it
+  }, [doing])
 
   // Our WhatsApp number runs on the Cloud API (no phone app), so the message goes out from the server and shows in Chat here. Only the
   // Send under the message's own words calls this (lead/WhatsAppSheet)

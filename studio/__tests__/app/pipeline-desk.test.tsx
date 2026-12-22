@@ -59,8 +59,11 @@ describe('what a card says', () => {
   })
 
   it('says the area once, then the rest of what they want', () => {
-    expect(wantsLine(LEADS[0])).toBe('📍 Wagholi · 2 BHK · 60L-70L')
+    expect(wantsLine(LEADS[0])).toBe('Wagholi · 2 BHK · 60L-70L')
     expect(wantsLine(lead({ requirement_line: '3 BHK · 1Cr-1.2Cr' }))).toBe('3 BHK · 1Cr-1.2Cr')
+    // what the line above says is not said again; part of a word is not the word
+    expect(wantsLine(lead({ area: 'Hinjewadi', requirement_line: '1 BHK · Under50L · Hinjewadi' }), '1 BHK in Hinjewadi')).toBe('Under50L')
+    expect(wantsLine(lead({ area: 'Baner', requirement_line: '2 BHK · Baner' }), 'Banerji Park')).toBe('Baner · 2 BHK')
   })
 
   it('filters by who holds the buyer and counts each person', () => {
@@ -76,16 +79,15 @@ it('shows the desk every buyer with what they asked, their area and who has them
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: true })
   expect(calls.getPipeline).toHaveBeenCalledWith({ passed: true })
   expect(within(ganga).getByTestId('card-about')).toHaveTextContent('Ganga Pavitra')
-  expect(within(ganga).getByTestId('lead-wants')).toHaveTextContent('📍 Wagholi · 2 BHK · 60L-70L')
-  expect(within(ganga).getByText('WhatsApp · Came in 2d ago · active 1d ago')).toBeInTheDocument()
-  expect(within(ganga).getByTestId('card-holder')).toHaveTextContent('Not given yet')
+  expect(within(ganga).getByTestId('lead-wants')).toHaveTextContent('Wagholi · 2 BHK · 60L-70L')
+  expect(within(ganga).getByTestId('row-facts')).toHaveTextContent('Not assigned · WhatsApp · Came in 2d ago')
 
   const ravi = screen.getByRole('article', { name: 'Ravi Patil' })
-  expect(within(ravi).getByTestId('card-holder')).toHaveTextContent('With House Deal')
-  expect(within(ravi).queryByRole('button', { name: 'Move' })).not.toBeInTheDocument()   // theirs to move
+  expect(within(ravi).getByTestId('row-facts')).toHaveTextContent('With House Deal')
+  expect(within(ravi).queryByRole('button', { name: /^More/ })).not.toBeInTheDocument()   // theirs to move
   expect(ravi).toHaveAttribute('draggable', 'false')
 
-  fireEvent.click(within(ganga).getByRole('button', { name: 'Assign' }))
+  fireEvent.click(within(ganga).getByRole('button', { name: 'Assign Ganga buyer' }))
   expect(within(screen.getByRole('dialog', { name: 'Assign Ganga buyer' })).getByText('Pass box for a, open')).toBeInTheDocument()
 })
 
@@ -178,28 +180,5 @@ it('an agent sees only their own buyers, with no filter and no Assign', async ()
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: false })
   expect(screen.queryByRole('region', { name: 'Overview' })).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument()
-})
-
-it('a card says what a row of Leads says: follow-up, who is waiting, last note, number, Call and WhatsApp', async () => {
-  LEADS.push(lead({ id: 'e', name: 'Meera J', stage: 'contacted', follow_up: { due_at: days(1), overdue: true }, last_note: { text: 'Wants a high floor', ts: days(1) },
-    contact: { state: 'waiting_you', at: days(1), by: 'them', channel: 'whatsapp' }, holder: { id: 'AG2', name: 'House Deal' }, assigned: { id: 'S1', name: 'Rahul' } } as Partial<Lead>))
-  LEADS.push(lead({ id: 'f', name: 'Hidden H', stage: 'contacted', phone: '', phone_locked: true, message: 'Is parking included?' } as Partial<Lead>))
-  try {
-    render(<PipelineBoard now={NOW} />)
-    const meera = within(await screen.findByRole('article', { name: 'Meera J' }))
-    expect(meera.getByTestId('row-facts')).toHaveTextContent(/^Overdue: yesterday/)
-    expect(meera.getByTestId('contact-line')).toHaveTextContent('your move')
-    expect(meera.getByTestId('last-note')).toHaveTextContent('Note: Wants a high floor')
-    expect(meera.getByTestId('card-holder')).toHaveTextContent('With House Deal · Rahul')
-    expect(meera.getByRole('link', { name: 'Call Meera J' })).toHaveAttribute('href', 'tel:+919800000000')
-    expect(meera.getByRole('link', { name: 'WhatsApp Meera J' })).toBeInTheDocument()
-    // a hidden number stays hidden here too, with nothing to call it by; their words are said once
-    const hidden = within(screen.getByRole('article', { name: 'Hidden H' }))
-    expect(hidden.getByText('Number hidden: message them in Studio')).toBeInTheDocument()
-    expect(hidden.queryByRole('link', { name: /^(Call|WhatsApp) / })).toBeNull()
-    expect(hidden.getAllByText(/Is parking included/)).toHaveLength(1)
-  } finally {
-    LEADS.splice(-2)
-  }
+  expect(screen.queryByRole('button', { name: /^Assign/ })).not.toBeInTheDocument()
 })

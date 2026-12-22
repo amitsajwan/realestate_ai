@@ -4,12 +4,11 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import React, { Suspense, useState } from 'react'
 import { TabBar, useUrlTab } from '@/components/app/list'
 import { AddBuyerSheet } from '@/components/app/AddBuyerSheet'
-import { LeadContactButtons, LeadLines, LeadProject } from '@/components/app/LeadLines'
+import { LeadCard } from '@/components/app/LeadCard'
 import { LeadsViewSwitch } from '@/components/app/PipelineBoard'
-import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { PassedPanel } from '@/components/app/PassedPanel'
 import { useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
-import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
+import { ErrorBox, PageTitle, STAGES, Spinner } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
@@ -43,23 +42,10 @@ function setHotInUrl(on: boolean) {
   window.history.replaceState(window.history.state, '', u.toString())
 }
 
-function LeadRow({ lead, title, due, on, team = false, mine = false }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team?: boolean; mine?: boolean }) {
+function LeadRow({ lead, title, due, on, team, mine, desk }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team: boolean; mine: boolean; desk: boolean }) {
   return (
-    <li className={`rounded-2xl border bg-white ${on ? 'border-[#0f2340] ring-2 ring-[#0f2340]' : 'border-gray-200'}`}>
-      <Link href={`/studio/leads/${lead.id}`} className="block min-h-[72px] rounded-t-2xl p-4 pb-2 active:bg-gray-50">
-        <div className="items-center justify-between gap-2 [display:flex]">
-          <p className="truncate font-semibold text-gray-900">{lead.name}</p>
-          <span className="flex-none items-center gap-1 [display:flex]">
-            <OutcomeBadge outcome={lead.outcome} />
-            <TempChip temperature={lead.temperature} score={lead.score} />
-          </span>
-        </div>
-        {/* all of a sales chair's leads are with them */}
-        <LeadLines lead={lead} title={title} due={due} team={team} who={!mine} />
-      </Link>
-      {/* its own link, so beside the row's link, not inside it */}
-      <LeadProject lead={lead} className="px-4 pb-2" />
-      <LeadContactButtons lead={lead} className="px-3 py-1" />
+    <li className={`rounded-2xl border bg-white p-4 active:bg-gray-50 ${on ? 'border-[#0f2340] ring-2 ring-[#0f2340]' : 'border-gray-200'}`}>
+      <LeadCard lead={lead} title={title} due={due} stage who={!mine} desk={desk} canAssign={isOpen(lead) && !lead.assigned && (team || (desk && !lead.holder))} />
     </li>
   )
 }
@@ -211,7 +197,7 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
       {data && shown.length > 0 && (
         <ul className="space-y-2 p-0">
           {shown.map((l) => (
-            <LeadRow key={l.id} lead={l} team={team} mine={!!chair?.sales_chair} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
+            <LeadRow key={l.id} lead={l} team={team} desk={owner} mine={!!chair?.sales_chair} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
           ))}
         </ul>
       )}

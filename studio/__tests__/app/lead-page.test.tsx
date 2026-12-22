@@ -479,3 +479,33 @@ describe('projects nearby', () => {
     expect(await region().findAllByTestId('nearby-row')).toHaveLength(3)
   })
 })
+
+describe('opened from a card’s button', () => {
+  const openOn = async (what: string) => {
+    window.history.replaceState(null, '', `/studio/leads/c1?do=${what}&back=pipeline`)
+    render(<LeadDetailView id="c1" doing={what} />)
+    await screen.findByTestId('contact-bar')
+  }
+
+  it('Call asks how it went, and the arrow goes back to the Pipeline; the address forgets the button', async () => {
+    await openOn('call')
+    expect(await screen.findByText(/How did the call go/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/studio/pipeline')
+    expect(window.location.search).toBe('?back=pipeline')
+    expect(updateLead).not.toHaveBeenCalled()
+  })
+
+  it('WhatsApp opens the choices and sends nothing', async () => {
+    await openOn('whatsapp')
+    expect(await screen.findByRole('dialog', { name: 'WhatsApp Rohit' })).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('Reply opens the chat they wrote in', async () => {
+    forLead.mockResolvedValue([chat()])
+    await openOn('reply')
+    expect(tab(/Chat/)).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(document.activeElement?.id).toBe('reply-wa-1'))
+    expect(reply).not.toHaveBeenCalled()
+  })
+})

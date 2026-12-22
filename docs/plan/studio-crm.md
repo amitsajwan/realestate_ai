@@ -61,8 +61,12 @@ order in which it grows into the one place an agent or the house keeps **every**
    and presales (`roles.manages_leads`) also see the buyers the house passed on (`?passed=true` on `/inbox/leads` and
    `/inbox/pipeline`, each with `holder`): such a card says "With <name>" and is the holder's to move, a card nobody has says
    "Not given yet" with Assign (the lead page's `PassBox`), and a row of chips filters the board to everyone, not given yet, or
-   one person. Since 22 Dec 2026 a card says everything a row of Leads says (next follow-up, who is waiting, buyer last active,
-   last note, number, Call and WhatsApp): both draw `studio/components/app/LeadLines.tsx`, so a new detail is added once.
+   one person. Since 22 Dec 2026 a row of Leads and a
+   card of the Pipeline are one component, `studio/components/app/LeadCard.tsx` (a new detail is added once), and its rules are in
+   `studio/lib/app/leadCard.ts`: one strip says what matters now (they wrote, late, not contacted, due today, waiting on them), the
+   buttons follow it (Reply, Call, WhatsApp, Assign, or Message and Ask number while the number is hidden) and open the lead on that
+   thing (`?do=call`), so a call is asked about and a message is read before it goes. More holds the move and the deal value. An open
+   column lists who waits on us longest first, then late follow-ups, then today's, then the latest activity.
 5. **One task list per person.** DONE 2026-12-15. Act now (`/studio/act`, `inbox/desk.py` `queue`) was already each person's
    first calls and today's follow-ups; it is now everything they owe, each lead in one place only:
    - **Waiting on us**: what a buyer asked for that nobody has done (`promises.open_request`, the rules the owner's lead board

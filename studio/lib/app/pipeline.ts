@@ -1,6 +1,7 @@
 /** The pipeline board's rules (Studio > Leads > Pipeline, docs/plan/studio-crm.md step 4). The column totals come from the server
  * (GET /inbox/pipeline) because the card list stops at 200 leads; `pipelineTotals` here is the same count, for fixture mode. */
 import { formatPrice } from './format'
+import { byUrgency } from './leadCard'
 import type { Coverage } from './desk'
 import type { Lead, LeadDetail, LostReason, PipelineStage, PipelineTotals, Stage } from './types'
 
@@ -16,11 +17,11 @@ export function onBoard(l: Pick<Lead, 'stage' | 'outcome' | 'last_activity_at'>,
   return OPEN.includes(l.stage) || now.getTime() - closedAt(l) <= CLOSED_DAYS * DAY
 }
 
-/** The cards of each column, latest activity first. */
+/** The cards of each column: who needs us first (leadCard.byUrgency); Won and Lost by latest activity. */
 export function columnsOf(leads: Lead[], now: Date): Record<Stage, Lead[]> {
   const out = Object.fromEntries(BOARD_STAGES.map((s) => [s, [] as Lead[]])) as Record<Stage, Lead[]>
   for (const l of leads) if (out[l.stage] && onBoard(l, now)) out[l.stage].push(l)
-  for (const s of BOARD_STAGES) out[s].sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at))
+  for (const s of BOARD_STAGES) out[s].sort(OPEN.includes(s) ? byUrgency(now) : (a, b) => b.last_activity_at.localeCompare(a.last_activity_at))
   return out
 }
 
@@ -80,10 +81,12 @@ export function aboutOf(l: Pick<Lead, 'project' | 'message' | 'channel'>, listin
   return l.channel === 'studio' ? 'Added by hand' : ''
 }
 
-/** The area line under it: the area, and the rest of the requirement line without repeating the area. */
-export function wantsLine(l: Pick<Lead, 'area' | 'requirement_line'>): string {
+/** The area line under it: the area, and the rest of the requirement line, without repeating the area or what `said` (the line above)
+ *  already says: "1 BHK in Hinjewadi" is not followed by "Hinjewadi · 1 BHK". */
+export function wantsLine(l: Pick<Lead, 'area' | 'requirement_line'>, said = ''): string {
+  const above = ` ${said.toLowerCase()} `
   const rest = (l.requirement_line ?? '').split(' · ').filter((p) => p && p !== l.area)
-  return [l.area ? `📍 ${l.area}` : '', ...rest].filter(Boolean).join(' · ')
+  return [l.area ?? '', ...rest].filter((p) => p && !above.includes(` ${p.toLowerCase()} `)).join(' · ')
 }
 
 export type HolderFilter = 'all' | 'unassigned' | string

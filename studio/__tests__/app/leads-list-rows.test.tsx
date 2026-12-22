@@ -25,9 +25,10 @@ const row = async (name: string) => within((await screen.findByText(name)).close
 it('a row says the stage, who has it, the next follow-up and the last note', async () => {
   render(<LeadsList />)
   const sneha = await row('Sneha Kulkarni')
-  expect(sneha.getByTestId('row-facts')).toHaveTextContent(/^ContactedWith Sonal KaleOverdue: /)
+  expect(sneha.getByTestId('row-facts')).toHaveTextContent(/^Contacted · With Sonal Kale · /)
+  expect(sneha.getByTestId('lead-step')).toHaveTextContent(/^Overdue: /)
   expect(sneha.getByTestId('last-note')).toHaveTextContent('Note: Spoke for 5 min.')
-  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent('NewNot assigned')
+  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent('New · Not assigned')
 })
 
 it('an agent with a team can see only the leads nobody has', async () => {
@@ -41,7 +42,7 @@ it('without a team there is no filter and no mark, and rows from an older server
   chair = { ...AGENT, runs_team: false }
   leads = leads.map(({ assigned: _a, follow_up: _f, reminder_at: _r, last_note: _n, ...l }) => l as Lead)
   render(<LeadsList />)
-  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent(/^New$/)
+  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent(/^New · Instagram · Came in/)
   expect(screen.queryByRole('switch', { name: 'Not assigned' })).toBeNull()
   expect(screen.queryByText('Not assigned')).toBeNull()
 })
