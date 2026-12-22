@@ -1,7 +1,9 @@
 """`GET /public/areas/{slug}/stats` (mounted at /api/v1/public, no auth): one area's MahaRERA facts for its locality page.
 
 404 for an area we do not cover. Short public caching: the numbers change a few times a day at most."""
+import logging
 from datetime import datetime
+from enum import IntEnum
 from typing import Any, Callable, Dict
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -14,6 +16,8 @@ from app.modules.newsroom.store import Store
 
 from .pages import cluster_stamps, cluster_updated, date_moves
 from .service import CACHE_SECONDS, IST, SOURCE, all_area_stats, area_stats
+
+log = logging.getLogger(__name__)
 
 public_router = APIRouter()
 router = APIRouter()   # Studio: mounted at /area-pictures, owner-only (approve/refuse the AI judge's picks)
@@ -48,7 +52,7 @@ async def public_area_stats(slug: str, response: Response, db=Depends(get_db)) -
 # ---- our own project pages (docs/plan/project-pages.md) -------------------------------------------------------------------
 from typing import Optional  # noqa: E402
 
-from . import pages  # noqa: E402
+from . import around, pages  # noqa: E402
 
 
 @public_router.get("/register/projects/{slug}")
@@ -56,6 +60,26 @@ async def public_project_page(slug: str, response: Response, db=Depends(get_db))
     out = await pages.project_page(db, slug)
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown project")
+    try:
+        out["nearby"] = await around.near_page(db, slug, 2, around.HERE)
+    except Exception:   # the page without its nearby list, never no page
+        log.exception("nearby list for %s failed", slug)
+        out["nearby"] = None
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return await pages.with_paths(db, out)
+
+
+class Within(IntEnum):
+    TWO = 2
+    FIVE = 5
+
+
+@public_router.get("/register/projects/{slug}/nearby")
+async def public_project_nearby(slug: str, response: Response, km: Within = Within.FIVE, db=Depends(get_db)) -> dict:
+    """Every project within 2 or 5 km of this one (around.near_page): the project page asks when a buyer taps 5 km or "Show all"."""
+    out = await around.near_page(db, slug, int(km))
+    if out is None:
+        raise HTTPException(status_code=404, detail="No checked position for this project")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
     return await pages.with_paths(db, out)
 

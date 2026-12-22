@@ -86,8 +86,8 @@ async def _rows(db, found: List[tuple], docs: List[dict], now: Optional[datetime
     home = [(r, d) for r, (d, _) in zip(out, found) if pages.homes(d)]
     await pages.agent_prices(db, [r for r, _ in home], [d for _, d in home], ix)   # an agent's sheet leads, as on every card
     for r in out:
-        low = r.pop("price_from")
-        r.pop("price_all_in"), r.pop("price_cmp")
+        low = r["price_from"]   # kept with what it holds (price_all_in): a public card says both
+        r.pop("price_cmp")
         r["price_label"] = f"from {price_label(low)}" if low else None
     return out
 
@@ -114,3 +114,17 @@ async def around(db, km: float, at: Optional[Point] = None, place: Optional[str]
     near.sort(key=lambda x: x[1])
     items, same_area = await _rows(db, near, docs, now), await _rows(db, same, docs, now)
     return sorted(items, key=lambda r: r["sold_out"]), sorted(same_area, key=lambda r: (r["sold_out"], r["name"].lower()))
+
+
+HERE = 12   # rows the project page carries in its own HTML; the rest come when a buyer asks for them
+
+
+async def near_page(db, slug: str, km: float, most: Optional[int] = None, now: Optional[datetime] = None) -> Optional[dict]:
+    """{km, total, items} for a project's public page (owner, 22 Dec 2026: "use location and get 5 km 2 km suggestions in webpage
+    also"): the projects within `km` of it by straight line, nearest first, sold-out ones last. None when the project has no
+    checked position: its page then keeps the list by area name, with no distance said."""
+    mine = await project(db, slug)
+    if mine is None or mine["at"] is None:
+        return None
+    items, _ = await around(db, km, mine["at"], None, mine["id"], now)
+    return {"km": int(km), "total": len(items), "items": items[:most]}

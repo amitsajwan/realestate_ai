@@ -702,13 +702,13 @@ def test_the_person_working_a_lead_is_its_sales_person_else_the_account():
     assert due.lead_screen({"_id": "L1", "agent_id": A, "assigned_to": S1}, "/studio/act") == f"/studio/act?team={A}"
 
 
-def _their_alerts_are_safe(w, kinds):
+def _their_alerts_are_safe(w, kinds, agent_hears=()):
     rows = w.told.to(S1)
     assert {k for _, k, _, _ in rows} >= set(kinds), w.told.rows
     for _, kind, text, ref in rows:
         assert not leaks(text + json.dumps(ref, default=str)), (kind, text, ref)
         assert f"team={A}" in ref["screen"] and ref["team"] == A, (kind, ref)
-    assert not [r for r in w.told.to(A) if r[1] in kinds and r[3]["lead_id"] == "L1"]
+    assert {r[1] for r in w.told.to(A) if r[1] in kinds and r[3]["lead_id"] == "L1"} == set(agent_hears)
     for to, *words in w.wa.cards + w.wa.texts:
         if to == PHONES[S1][1:]:
             assert not leaks(json.dumps(words, default=str)), words
@@ -744,8 +744,18 @@ def test_the_visit_reminder_goes_to_the_sales_person(w):
 def test_a_waiting_buyer_is_the_sales_persons_to_answer(w):
     w.c("lead_waits").docs.clear()
     run(waiting.run(w.db, w.inbox, HOUSE, NOW, notify=w.told))
-    _their_alerts_are_safe(w, {waiting.ALERT_KIND, waiting.ESCALATED_KIND})
-    assert w.told.to(HOUSE) and w.told.to(B) == [] and w.told.to(SB)      # B's lead went to B's person, who has it
+    _their_alerts_are_safe(w, {waiting.ALERT_KIND, waiting.ESCALATED_KIND}, agent_hears={waiting.ESCALATED_KIND})
+    assert w.told.to(HOUSE) and w.told.to(SB)      # B's lead went to B's person, who has it
+    # the agent hears nothing at first, and hears it once their person has left the buyer waiting (docs/plan/agent-teams.md)
+    assert [r[1] for r in w.told.to(B)] == [waiting.ESCALATED_KIND]
+
+
+def test_the_agents_alert_about_a_buyer_left_waiting_keeps_a_number_hidden_from_them(w):
+    w.c("lead_waits").docs.clear()
+    run(w.c("contacts").update_one({"_id": "L1"}, {"$set": {"phone_locked": {"for": A}}}))
+    run(waiting.run(w.db, w.inbox, HOUSE, NOW, notify=w.told))
+    mine = [r for r in w.told.to(A) if r[1] == waiting.ESCALATED_KIND and r[3]["lead_id"] == "L1"]
+    assert len(mine) == 1 and not leaks(mine[0][2] + json.dumps(mine[0][3])) and mine[0][3]["screen"] == "/studio/leads/L1"
 
 
 def test_booked_calls_and_visits_remind_the_sales_person(w):

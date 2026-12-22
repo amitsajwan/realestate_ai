@@ -13,6 +13,7 @@ import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
 import { pageWhatsApp, projectCallUrl, similarWhatsApp } from '@/lib/site/links'
 import TrackedLink from '@/components/site/TrackedLink'
+import NearbyProjects from '@/components/site/NearbyProjects'
 import SimilarOptions from '@/components/site/SimilarOptions'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
@@ -1405,6 +1406,16 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const backs: Backing = backing({ closed: notActive, offer: !!liveOffer(facts)?.price_inr })
   // "possession sooner" from the same list: filed dates at least a year before this project's (lib/site/projectCompare)
   const sooner = closed ? [] : soonerNearby(p)
+  // every project within 2 or 5 km, by distance (owner 2026-12-22); the area list under it then leaves out the ones already named
+  const near = !seller && p.nearby ? p.nearby : null
+  const named = new Set(closed ? [] : near?.items.map((s) => s.slug))
+  const sameArea = p.same_area.filter((s) => !named.has(s.slug))
+  const priceGapOf = (s: RegisterProject['same_area'][number]) =>
+    closed ? null : priceGap(myCmp, s.price_cmp ?? (s.price_from ? onAllIn(s.price_from, !!s.price_all_in) : null), shown)
+  const nearbyList = near && (
+    <NearbyProjects slug={p.slug} name={shown} first={near}
+      gaps={Object.fromEntries(p.same_area.flatMap((s) => { const g = priceGapOf(s); return g ? [[s.slug, g]] : [] }))} />
+  )
   const others = !seller && (p.same_area.length > 0 || closed) && (p.area || placeName) ? (
             <section id="project-compare" aria-labelledby="same-title" data-testid="compare" className="scroll-mt-32">
               <h2 id="same-title" className={H2}>{closed ? `Other projects still being built in ${p.area?.name ?? placeName}` :`Other projects in ${p.area?.name ?? placeName}`}</h2>
@@ -1425,11 +1436,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
                   ))}
                 </p>
               )}
-              {p.same_area.length > 0 && (
+              {sameArea.length > 0 && (
               <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
-                {p.same_area.map((s) => {
+                {sameArea.map((s) => {
                   // "starts ₹20 L lower" sets both projects on the all-inclusive footing; the card says what its price holds
-                  const gap = closed ? null : priceGap(myCmp, s.price_cmp ?? (s.price_from ? onAllIn(s.price_from, !!s.price_all_in) : null), shown)
+                  const gap = priceGapOf(s)
                   const line = [s.bhk || null, s.price_from ? `from ${formatPrice(s.price_from)}${s.price_all_in == null ? '' : s.price_all_in ? ' all in' : ' + taxes'}` : null,
                     s.completion_now ? `possession ${monthYear(s.completion_now)}` : null].filter(Boolean).join(' · ')
                   return (
@@ -1538,7 +1549,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* a person's note from the site, right under the opening: the one part of the page only a visit gives (2026-11-20) */}
       {p.site_visit && <div className="mt-6"><OnTheGround visit={p.site_visit} /></div>}
 
-      {closed && <div className="mt-8 max-w-4xl">{others}</div>}
+      {closed && <div className="mt-8 max-w-4xl space-y-8">{others}{nearbyList}</div>}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
@@ -1622,6 +1633,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             </section>
           )}
 
+          {!closed && nearbyList}
           {!closed && others}
 
           {!seller && byPromoter.length > 0 && p.promoter && (

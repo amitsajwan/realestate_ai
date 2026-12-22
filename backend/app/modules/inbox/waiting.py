@@ -194,6 +194,10 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
                     await notify(db, owner, ESCALATED_KIND, text, ref, now)
                 if who and who != owner:
                     await tell(ESCALATED_KIND, text, ref)
+                if wait["agent_id"] and wait["agent_id"] not in (who, owner):   # their sales person has it: the agent hears it too
+                    hide = tell.lead is not None and phone_hidden(tell.lead, wait["agent_id"])
+                    await notify(db, wait["agent_id"], ESCALATED_KIND, numbers.redact(text) if hide else text,
+                                 {"lead_id": wait["lead_id"], "screen": f"/studio/leads/{wait['lead_id']}"}, now)   # the chat's id holds the number
                 status = await _alert_whatsapp(db, inbox, owner, conv, wait, now, f"Waiting {hours}") if owner else "no_owner"
                 if conv.get("lead_id"):
                     await followup_due(db, conv["lead_id"], now, f"Waiting for a person on WhatsApp since {_ist(wait['since'])}: {wait['what']}")

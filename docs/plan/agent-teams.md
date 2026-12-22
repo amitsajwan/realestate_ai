@@ -17,7 +17,8 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 6. **Follow-up:** any date and time, and an alert when it comes, to the person working the lead.
 7. **Not interested:** one tap on the lead; it is Lost with the reason `not_interested`, so everything that stops for Lost stops.
 8. **Nearby projects:** 2 km and 5 km, all projects, sold-out ones marked and last; those of the same area without a checked
-   position in their own group, without a distance.
+   position in their own group, without a distance. The public project page has the same 2 km / 5 km list, measured from the project
+   (owner, 22 Dec 2026; `areastats/around.near_page`, docs/plan/seo-system.md section 11).
 9. **One page for a lead:** chat, details, projects and activity in one place; nothing sends the person to the Inbox and back.
 
 ## Architecture

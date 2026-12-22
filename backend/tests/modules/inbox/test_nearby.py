@@ -60,7 +60,7 @@ async def test_projects_come_nearest_first_and_the_buyers_own_is_not_among_them(
     assert got["km"] == 2 and got["from"] == {"kind": "project", "name": "Mine"} and got["total"] == 2
     assert [(r["slug"], r["km"]) for r in got["items"]] == [("next-door", 0.4), ("far", 1.9)]
     assert got["items"][0] == {"slug": "next-door", "name": "Next Door", "url": got["items"][0]["url"], "area": "Kharadi", "km": 0.4,
-                               "bhk": None, "price_label": None, "possession": "Dec 2028", "sold_out": False}
+                               "bhk": None, "price_from": None, "price_all_in": None, "price_label": None, "possession": "Dec 2028", "sold_out": False}
     assert got["items"][0]["url"].startswith("http") and got["items"][0]["url"].endswith("/pune/kharadi/next-door")
 
 
@@ -176,3 +176,39 @@ async def test_only_someone_who_can_open_the_lead_gets_it(monkeypatch, seat, sta
 
 async def test_other_distances_are_refused(monkeypatch):
     assert call(monkeypatch, await db_with(), Seat("A1", "A1", "agent"), "/inbox/leads/L1/nearby?km=50").status_code == 422
+
+
+async def test_the_public_project_page_carries_its_nearest_and_serves_the_rest_on_a_tap():
+    from app.modules.areastats import around, router as ar
+    db = await db_with(project("mine", 1, **pinned(0)), project("no-pin", 2), project("gone", 3, units_booked=100, **pinned(0.1)),
+                       *(project(f"n-{i:02d}", 10 + i, **pinned(0.2 + i / 10)) for i in range(14)), project("far", 40, **pinned(4)))
+    app = FastAPI()
+    app.include_router(ar.public_router, prefix="/public")
+    app.dependency_overrides[ar.get_db] = lambda: db
+    c = TestClient(app)
+    here = c.get("/public/register/projects/mine").json()["nearby"]
+    assert (here["km"], here["total"], len(here["items"])) == (2, 15, around.HERE)
+    assert here["items"][0]["slug"] == "n-00" and here["items"][0]["path"] == "/pune/kharadi/n-00"
+    two = c.get("/public/register/projects/mine/nearby?km=2").json()
+    assert two["total"] == len(two["items"]) == 15 and two["items"][-1]["slug"] == "gone" and two["items"][-1]["sold_out"]
+    five = c.get("/public/register/projects/mine/nearby?km=5").json()
+    assert five["total"] == 16 and "far" in slugs(five["items"]) and "no-pin" not in slugs(five["items"])
+    assert c.get("/public/register/projects/mine/nearby?km=50").status_code == 422
+    # no checked position: nothing is measured from its area's centre, and the page is still served
+    assert c.get("/public/register/projects/no-pin").json()["nearby"] is None
+    assert c.get("/public/register/projects/no-pin/nearby?km=2").status_code == 404
+    assert c.get("/public/register/projects/nope/nearby").status_code == 404
+
+
+async def test_a_failing_nearby_list_never_takes_the_project_page_down(monkeypatch):
+    from app.modules.areastats import around, router as ar
+
+    async def broken(*a, **k):
+        raise RuntimeError("no list")
+    monkeypatch.setattr(around, "near_page", broken)
+    db = await db_with(project("mine", 1, **pinned(0)))
+    app = FastAPI()
+    app.include_router(ar.public_router, prefix="/public")
+    app.dependency_overrides[ar.get_db] = lambda: db
+    got = TestClient(app).get("/public/register/projects/mine")
+    assert got.status_code == 200 and got.json()["nearby"] is None
