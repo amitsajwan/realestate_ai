@@ -350,6 +350,7 @@ NARROWED = {
     "GET /inbox/today", "GET /inbox/live", "POST /inbox/leads/{lead_id}/followup-draft",
     "GET /conversations", "GET /conversations/waiting", "GET /conversations/{tid}", "POST /conversations/{tid}/reply",
     "POST /conversations/{tid}/suggest", "GET /conversations/lead/{lead_id}", "POST /conversations/lead/{lead_id}/whatsapp",
+    "GET /conversations/lead/{lead_id}/whatsapp",
     "POST /conversations/lead/{lead_id}/number/ask",
     "GET /lead-desk/queue", "GET /lead-desk/availability", "PUT /lead-desk/availability", "POST /lead-desk/{lead_id}/claim",
     "POST /lead-desk/{lead_id}/outcome", "POST /lead-desk/{lead_id}/send-materials", "POST /lead-desk/{lead_id}/done",
@@ -388,7 +389,8 @@ def _calls(lead_id, tid):
     """Every narrowed route about one lead or chat, with a body it accepts."""
     return [("GET", f"/inbox/leads/{lead_id}", None), ("GET", f"/inbox/leads/{lead_id}/nearby", None), ("PATCH", f"/inbox/leads/{lead_id}", {"stage": "contacted", "note": "Spoke to her"}),
             ("PATCH", f"/inbox/leads/{lead_id}", {"note": "mine now"}), EDIT(lead_id, {"name": "Taken"}), ("POST", f"/inbox/leads/{lead_id}/followup-draft", {}),
-            ("GET", f"/conversations/lead/{lead_id}", None), ("POST", f"/conversations/lead/{lead_id}/whatsapp", None),
+            ("GET", f"/conversations/lead/{lead_id}", None), ("GET", f"/conversations/lead/{lead_id}/whatsapp", None),
+            ("POST", f"/conversations/lead/{lead_id}/whatsapp", None),
             ("POST", f"/conversations/lead/{lead_id}/number/ask", {"note": "please"}), ("GET", f"/conversations/{tid}", None),
             ("POST", f"/conversations/{tid}/reply", {"text": "hi"}), ("POST", f"/conversations/{tid}/suggest", {}),
             ("POST", f"/lead-desk/{lead_id}/claim", None), ("POST", f"/lead-desk/{lead_id}/outcome", {"outcome": "no_answer"}),
@@ -579,7 +581,8 @@ def _all_a_sales_person_reads(w, who=S1, lead_id="L1"):
         out[path] = r.text
     tid = json.loads(out["/conversations"])["items"][0]["id"]
     for m, path, body in [("GET", f"/conversations/{tid}", None), ("POST", f"/conversations/{tid}/reply", {"text": "Hello"}),
-                          ("POST", f"/conversations/{tid}/suggest", {}), ("POST", f"/conversations/lead/{lead_id}/whatsapp", None),
+                          ("POST", f"/conversations/{tid}/suggest", {}), ("GET", f"/conversations/lead/{lead_id}/whatsapp", None),
+                          ("POST", f"/conversations/lead/{lead_id}/whatsapp", None),
                           ("POST", f"/inbox/leads/{lead_id}/followup-draft", {}), ("POST", f"/lead-desk/{lead_id}/claim", None),
                           ("POST", f"/lead-desk/{lead_id}/outcome", {"outcome": "no_answer"}), ("POST", f"/lead-desk/{lead_id}/done", {"note": "sent plans"}),
                           ("PATCH", f"/inbox/leads/{lead_id}", {"note": "asked for plans"}), EDIT(lead_id, {"phone": "9876512345"}),

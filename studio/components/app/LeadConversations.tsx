@@ -78,7 +78,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
   /** What is typed in each chat's reply box, by thread id, when the page holds it. */
   drafts?: Record<string, string>
   onDraft?: (threadId: string, text: string) => void
-  /** Sends our approved follow-up on WhatsApp. */
+  /** Shows our approved WhatsApp message, to read and then send. */
   onBrand?: () => void
   busy?: boolean
   /** On screen now: a chat opens on its newest message. */
@@ -93,7 +93,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
   const onWhatsapp = threads.find((t) => t.channel === 'whatsapp')
   const brandButton = onBrand && whatsapp && (
     <div className="space-y-1">
-      <Btn variant="whatsapp" disabled={busy} onClick={onBrand} className="!bg-green-700">{busy ? text('sending') : text('whatsappFromBrand')}</Btn>
+      <Btn variant="whatsapp" disabled={busy} onClick={onBrand} className="!bg-green-700">{text('whatsappFromBrand')}</Btn>
       <p className="text-xs text-gray-600">{text('whatsappFromBrandHint')}</p>
     </div>
   )

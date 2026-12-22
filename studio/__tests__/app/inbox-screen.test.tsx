@@ -9,7 +9,7 @@ const thread = jest.fn()
 const start = jest.fn()
 jest.mock('@/lib/app/inbox', () => ({
   ...jest.requireActual('@/lib/app/inbox'),
-  inboxApi: { threads: () => threads(), thread: (id: string) => thread(id), startWithLead: (id: string) => start(id) },
+  inboxApi: { threads: () => threads(), thread: (id: string) => thread(id), startWithLead: (id: string) => start(id), opening: async () => ({ can_write: false, text: 'Namaste, this is Avasetu.' }) },
 }))
 jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: async () => ({ items: [], unread: 0 }), markNotificationRead: async () => undefined }))
 jest.mock('next/navigation', () => ({ useParams: () => ({ id: 't1' }), useRouter: () => ({ push: mockPush }) }))
@@ -88,6 +88,9 @@ describe('Inbox', () => {
     const box = await screen.findByTestId('to-whatsapp')
     expect(box).toHaveTextContent('hidden from you')
     fireEvent.click(within(box).getByRole('button', { name: 'Message them on WhatsApp' }))
+    expect(await within(box).findByText('Namaste, this is Avasetu.')).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
+    fireEvent.click(within(box).getByRole('button', { name: 'Send this message' }))
     await screen.findByTestId('to-whatsapp')
     await new Promise((r) => setTimeout(r, 0))
     expect(start).toHaveBeenCalledWith('L9')

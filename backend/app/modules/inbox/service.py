@@ -623,7 +623,9 @@ class InboxService:
     # Our number is on the Cloud API, so nobody can open it in the WhatsApp app (owner, 2026-10-21: "we need a way to send a
     # WhatsApp message"). Inside the 24-hour window the person just writes in the thread; outside it the only thing WhatsApp allows is
     # an approved template, sent at most once per TEMPLATE_GAP so a quiet buyer is not chased.
-    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None, only: Optional[str] = None) -> dict:
+    async def _opening(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
+        """What a message from our number to this lead would be now: the lead, their number, the chat if there is one, and the approved
+        templates to try in order (none when they wrote in the last 24 hours, so the person can write freely). Sends and saves nothing."""
         lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))
         if not lead:
             raise InboxError("Lead not found", 404)
@@ -632,17 +634,40 @@ class InboxService:
             raise InboxError("This lead has no Indian mobile number to message", 422)
         if self.whatsapp is None or not self.whatsapp.cfg.phone_number_id:
             raise InboxError("WhatsApp is not connected", 503)
-        now = self.now()
         pid = str(self.whatsapp.cfg.phone_number_id)
         cid = f"{pid}:{digits}"
-        tid = self._wa_tid(agent_id, lead, cid, only)
         conv = await self.c("whatsapp_conversations").find_one({"_id": cid})
+        out = {"lead": lead, "digits": digits, "pid": pid, "cid": cid, "conv": conv, "project": None, "tries": []}
         if conv and conv.get("opted_out"):
             raise InboxError("They replied STOP. Do not message them on WhatsApp.", 409)
         if conv and self._window(conv):
-            return {"id": tid, "sent": False}
-        if conv and conv.get("template_sent_at") and now - conv["template_sent_at"] < TEMPLATE_GAP:
+            return out
+        if conv and conv.get("template_sent_at") and self.now() - conv["template_sent_at"] < TEMPLATE_GAP:
             raise InboxError("The follow-up message already went out in the last 24 hours. Wait for their reply, or call them.", 409)
+        project = await self.project_of(lead)
+        asked = bool(conv and (conv.get("last_inbound_at") or conv.get("template_sent_at")))
+        about = project_params(lead, project) if project else asked_params(lead, conv) if asked else None
+        tries = [(PROJECT_TEMPLATE, PROJECT_BODY, about), (PROJECT_OLD, PROJECT_OLD_BODY, about)] if about else []
+        if not asked:
+            tries += [(FOLLOWUP_TEMPLATE, FOLLOWUP_BODY, followup_params(lead, project)), (FOLLOWUP_OLD, FOLLOWUP_OLD_BODY, followup_params(lead, project))]
+        return {**out, "project": project, "tries": tries}
+
+    async def opening(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
+        """The words `start` would send, for the person to read before they press Send (owner, 22 Dec 2026: the button sent a message
+        nobody had seen). `text` is the first template tried; an older wording goes only if Meta refuses it."""
+        o = await self._opening(agent_id, lead_id, only)
+        if not o["tries"]:
+            return {"can_write": True, "text": None}
+        _, body, params = o["tries"][0]
+        return {"can_write": False, "text": body.format(*params)}
+
+    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None, only: Optional[str] = None) -> dict:
+        o = await self._opening(agent_id, lead_id, only)
+        lead, digits, pid, cid, conv, project = (o[k] for k in ("lead", "digits", "pid", "cid", "conv", "project"))
+        now = self.now()
+        tid = self._wa_tid(agent_id, lead, cid, only)
+        if not o["tries"]:
+            return {"id": tid, "sent": False}
         if not conv:
             name = (lead.get("name") or "").strip()[:60]
             from app.modules.whatsapp import adapters
@@ -650,14 +675,8 @@ class InboxService:
                     "data": adapters.new_chat_state("+" + digits, name or None), "messages": [], "created_at": now, "opted_out": False,
                     "notice_sent_at": None, "lead_id": lead_id, "context": None, "language": None, "needs_human_notified": False, "replies": []}
             await self.c("whatsapp_conversations").insert_one(conv)
-        project = await self.project_of(lead)
         rec = None
-        asked = bool(conv.get("last_inbound_at") or conv.get("template_sent_at"))
-        about = project_params(lead, project) if project else asked_params(lead, conv) if asked else None
-        tries = [(PROJECT_TEMPLATE, PROJECT_BODY, about), (PROJECT_OLD, PROJECT_OLD_BODY, about)] if about else []
-        if not asked:
-            tries += [(FOLLOWUP_TEMPLATE, FOLLOWUP_BODY, followup_params(lead, project)), (FOLLOWUP_OLD, FOLLOWUP_OLD_BODY, followup_params(lead, project))]
-        for name, body, params in tries:
+        for name, body, params in o["tries"]:
             text = body.format(*params)
             rec = await self.whatsapp.send_template(conv, name, "en", params, text, now)
             if rec["status"] != "failed":

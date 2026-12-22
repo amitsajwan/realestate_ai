@@ -179,6 +179,30 @@ async def test_a_buyer_who_already_answered_is_told_the_team_will_call_not_asked
     assert "will call you shortly" in text and "part of Pune" not in text
 
 
+async def test_the_message_shown_before_sending_is_the_one_that_goes_and_reading_it_sends_nothing():
+    # owner, 22 Dec 2026: the WhatsApp button sent a message the person had never seen
+    db = await setup(subhash())
+    wa = Templates()
+    inbox = await project_inbox(db, wa)
+    shown = await inbox.opening("A", "subhash")
+    assert shown["can_write"] is False and wa.names == []
+    assert await db.get_collection("whatsapp_conversations").find_one({"_id": "P:919730369091"}) is None
+    assert (await db.get_collection("contacts").find_one({"_id": "subhash"})).get("stage", "new") == "new"
+    assert (await inbox.start("A", "subhash", "person"))["sent"]
+    assert wa.names[0][2] == shown["text"]
+
+
+async def test_there_is_no_fixed_message_to_show_when_they_wrote_today_and_none_after_one_went_today():
+    db = await setup(lead("pramod", stage="contacted"))
+    await told_the_bot(db, last_inbound_at=NOW - timedelta(hours=2))
+    inbox = InboxService(db, Templates(), now=lambda: NOW)
+    assert await inbox.opening("A", "pramod") == {"can_write": True, "text": None}
+    await db.get_collection("whatsapp_conversations").update_one({"_id": "P:919730369091"}, {"$set": {
+        "last_inbound_at": NOW - timedelta(days=3), "template_sent_at": NOW - timedelta(hours=2)}})
+    with pytest.raises(InboxError):
+        await inbox.opening("A", "pramod")
+
+
 async def test_what_they_told_the_bot_fills_in_what_the_lead_does_not_have():
     db = await setup(lead("pramod", stage="contacted"))
     await told_the_bot(db, data={"bhk": 3, "locality": "Baner"})

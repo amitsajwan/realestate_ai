@@ -14,6 +14,7 @@ jest.mock('@/lib/app/client', () => ({
   api: {
     getLead: async (id: string) => ({ ...(await fx.getLead(id)), ...over }),
     listListings: () => fx.listListings(),
+    createFollowupDraft: (id: string, l: 'en' | 'hi' | 'mr') => fx.createFollowupDraft(id, l),
     updateLead: (...a: unknown[]) => { updateLead(...a); return (fx.updateLead as (...x: unknown[]) => unknown)(...a) },
     getNearby: (...a: unknown[]) => getNearby(...a),
   },
@@ -26,11 +27,12 @@ jest.mock('@/lib/app/buyerMind', () => ({
 }))
 const forLead = jest.fn()
 const start = jest.fn()
+const opening = jest.fn()
 const reply = jest.fn()
 const done = jest.fn()
 jest.mock('@/lib/app/inbox', () => ({
   ...jest.requireActual('@/lib/app/inbox'),
-  inboxApi: { forLead: (id: string) => forLead(id), startWithLead: (id: string) => start(id), reply: (...a: unknown[]) => reply(...a), done: (id: string) => done(id) },
+  inboxApi: { forLead: (id: string) => forLead(id), startWithLead: (id: string) => start(id), opening: (id: string) => opening(id), reply: (...a: unknown[]) => reply(...a), done: (id: string) => done(id) },
 }))
 const mockPush = jest.fn()
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, replace: mockPush }) }))
@@ -69,8 +71,9 @@ beforeEach(() => {
   fx = createFixtureApi({ getItem: () => null, setItem: () => undefined })
   over = {}
   alerts = 'off'
-  ;[updateLead, getNearby, forLead, start, reply, done, mockPush, turnOn].forEach((m) => m.mockReset())
+  ;[updateLead, getNearby, forLead, start, opening, reply, done, mockPush, turnOn].forEach((m) => m.mockReset())
   forLead.mockResolvedValue([])
+  opening.mockResolvedValue({ can_write: false, text: 'Namaste, this is Avasetu.' })
   getNearby.mockResolvedValue(near())
 })
 
@@ -131,6 +134,9 @@ describe('writing without leaving the page', () => {
     await openLead()
     fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Message from .* WhatsApp/ }))
+    expect(await screen.findByText('Namaste, this is Avasetu.')).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Send this message' }))
     await waitFor(() => expect(within(screen.getByRole('tabpanel', { name: /Chat/ })).getByText('Hello from Avasetu')).toBeInTheDocument())
     expect(start).toHaveBeenCalledWith('c1')
     expect(screen.getByRole('status')).toHaveTextContent('Our WhatsApp message went out')
@@ -140,11 +146,34 @@ describe('writing without leaving the page', () => {
     expect(screen.queryByRole('button', { name: /Message from .* WhatsApp/ })).toBeNull()
   })
 
+  it('the WhatsApp in Chat shows our message to read first too, and sends nothing on that tap', async () => {
+    forLead.mockResolvedValue([])
+    await openLead()
+    fireEvent.click(tab('Chat'))
+    fireEvent.click(within(screen.getByRole('tabpanel', { name: /Chat/ })).getByRole('button', { name: /Message from .* WhatsApp/ }))
+    expect(await within(screen.getByRole('dialog')).findByText('Namaste, this is Avasetu.')).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('WhatsApp offers a message of your own first: the AI drafts it, you change it, your phone sends it', async () => {
+    await openLead()
+    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
+    const sheet = within(screen.getByRole('dialog'))
+    fireEvent.click(sheet.getByRole('button', { name: 'Write your own message' }))
+    const box = await sheet.findByLabelText('Your message')
+    fireEvent.change(box, { target: { value: 'Can we meet on Sunday?' } })
+    expect(sheet.getByRole('link', { name: 'Send on WhatsApp' })).toHaveAttribute('href', expect.stringContaining(encodeURIComponent('Can we meet on Sunday?')))
+    expect(start).not.toHaveBeenCalled()
+  })
+
   it('says why when our WhatsApp did not go out', async () => {
     start.mockRejectedValue(new Error('WhatsApp is not connected'))
     await openLead()
     fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Message from .* WhatsApp/ }))
+    expect(await screen.findByText('Namaste, this is Avasetu.')).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Send this message' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('WhatsApp is not connected')
   })
 
