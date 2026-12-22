@@ -150,7 +150,7 @@ async def merge_leads(lead_id: str, body: MergeIn, seat: Seat = Depends(whole_de
 async def update_lead(lead_id: str, body: StageUpdate, seat: Seat = Depends(current_seat),
                       svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.update_stage(seat.account, lead_id, body, by=seat.person, only=seat.only)
+        return await svc.update_stage(seat.account, lead_id, body, by=seat.person, only=seat.only, passed=seat.can("assign_leads"))
     except TrackingError as e:
         raise _http(e)
 
