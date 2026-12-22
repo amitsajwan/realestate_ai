@@ -43,6 +43,13 @@ export interface BriefView {
 
 export const EMPTY_VIEW: BriefView = { brief: null, at: null, outcome: null, lookups: [], profile: null }
 
+/** The demo's one lead that was thought about. */
+const FIXTURE_VIEW: BriefView = { ...EMPTY_VIEW, at: new Date().toISOString(), outcome: 'done', brief: {
+  buyer: '3 BHK buyer in Kharadi, moving in 3 to 6 months', implied: ['Compares prices before visiting'], unknown: ['home loan or own funds'],
+  asked_for: 'whether the price is negotiable', can_answer: 'partly', flags: [], alternatives: [], price_idea: null, next_step: 'Offer a visit', when: 'today',
+  temperature: 'warm', draft: 'Hi Sneha, you asked if the price is negotiable. The builder decides that at the site visit. Would Saturday suit you to see the 3 BHK?',
+  why: 'The price question was never answered.', confidence: 'medium', problems: [], by: 'mind' } }
+
 async function call<T>(path: string, method = 'GET'): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   Object.assign(headers, authHeaders(getToken()))
@@ -63,7 +70,7 @@ async function call<T>(path: string, method = 'GET'): Promise<T> {
 
 export const buyerMindApi = {
   brief: (leadId: string): Promise<BriefView> =>
-    (isFixtureMode() ? Promise.resolve(EMPTY_VIEW) : call<BriefView>(`/leads/${encodeURIComponent(leadId)}`)),
+    (isFixtureMode() ? Promise.resolve(leadId === 'c2' ? FIXTURE_VIEW : EMPTY_VIEW) : call<BriefView>(`/leads/${encodeURIComponent(leadId)}`)),
   /** Think about this lead now (a few seconds to a minute; once per 2 minutes a lead). */
   think: (leadId: string): Promise<BriefView> => {
     if (isFixtureMode()) return Promise.reject(new ApiError(400, 'The buyer brief needs the live app.'))

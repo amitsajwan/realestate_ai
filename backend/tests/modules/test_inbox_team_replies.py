@@ -346,3 +346,9 @@ async def test_a_buyers_photo_stays_hidden_with_their_number():
     with pytest.raises(InboxError) as e:
         await inbox.photo(OWNER, tid, key)
     assert e.value.status_code == 404
+
+
+async def test_a_change_keeps_the_messages_own_language_when_none_was_picked():
+    db, inbox = await make(llm=FakeLLM(["रवि जी, शनिवार को मिलें?"]))
+    await db.get_collection("contacts").insert_one(buyer())
+    assert (await inbox.suggest_for_lead(OWNER, "L1", "रवि जी, क्या हम शनिवार को साइट पर मिल सकते हैं?", "shorter"))["language"] == "hi"

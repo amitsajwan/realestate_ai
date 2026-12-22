@@ -68,7 +68,7 @@ function CommentNote({ t, onThread }: { t: InboxThreadFull; onThread: (t: InboxT
  * (docs/plan/agent-teams.md). `whatsapp` is whether the lead's number is a full mobile number; when it is not and no chat can be
  * answered, the page says plainly that Studio cannot reach them.
  */
-export function LeadConversations({ threads: given, whatsapp = true, onThread, drafts, onDraft, onBrand, busy = false, shown = true, compact = false }: {
+export function LeadConversations({ threads: given, whatsapp = true, onThread, drafts, onDraft, onBrand, busy = false, shown = true, compact = false, ready }: {
   threads: InboxThreadFull[]
   whatsapp?: boolean
   /** A chat after a reply or Done. Without it the section keeps the change to itself. */
@@ -82,6 +82,8 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
   /** On screen now: a chat opens on its newest message. */
   shown?: boolean
   compact?: boolean
+  /** The buyer brief's suggested reply. */
+  ready?: string | null
 }) {
   const [own, setOwn] = React.useState(given)
   React.useEffect(() => setOwn(given), [given])
@@ -133,7 +135,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
             {t.opted_out && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">They replied STOP. Do not message them on WhatsApp.</p>}
             {isComment(t.channel) && <CommentNote t={t} onThread={changed} />}
             {canWrite && (
-              <ReplyBox thread={t} onSent={changed} draft={drafts ? drafts[t.id] ?? '' : undefined}
+              <ReplyBox thread={t} onSent={changed} ready={ready} draft={drafts ? drafts[t.id] ?? '' : undefined}
                 onDraft={onDraft ? (s) => onDraft(t.id, s) : undefined} />
             )}
             {t === onWhatsapp && !canWrite && !t.opted_out && !followUpJustSent(t) && brandButton}

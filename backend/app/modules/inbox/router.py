@@ -289,7 +289,7 @@ async def suggest(tid: str, body: Optional[SuggestIn] = None, seat: Seat = Depen
 
 
 class SuggestForLeadIn(SuggestIn):
-    language: Literal["en", "hi", "mr"] = "en"
+    language: Optional[Literal["en", "hi", "mr"]] = None   # none picked: the language the message is in
 
 
 @router.post("/lead/{lead_id}/suggest")

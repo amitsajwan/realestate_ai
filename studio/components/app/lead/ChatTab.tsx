@@ -9,7 +9,7 @@ import type { LeadDetail } from '@/lib/app/types'
 
 /** Every chat with the buyer and every way to write to them: a reply in place, our approved WhatsApp, or a message drafted for the
  *  agent's own WhatsApp. */
-export function ChatTab({ lead, threads, hidden, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn }: {
+export function ChatTab({ lead, threads, hidden, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn, ready }: {
   lead: LeadDetail
   threads: InboxThreadFull[]
   hidden: boolean
@@ -24,6 +24,8 @@ export function ChatTab({ lead, threads, hidden, canBrand, busy, shown, drafts, 
   ownText: string | null
   onOwnText: (text: string) => void
   onCloseOwn: () => void
+  /** The buyer brief's suggested reply. */
+  ready?: string | null
   /** The same with no way to write freely at all: kept until the buyer replies. */
   waitingText: string | null
   showDraft: boolean
@@ -38,9 +40,9 @@ export function ChatTab({ lead, threads, hidden, canBrand, busy, shown, drafts, 
           <p className="whitespace-pre-line break-words rounded-lg bg-white p-2">{waitingText}</p>
         </div>
       )}
-      <LeadConversations threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft} onBrand={onBrand} busy={busy} shown={shown} compact />
+      <LeadConversations ready={ready} threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft} onBrand={onBrand} busy={busy} shown={shown} compact />
       {hidden ? null : showDraft || ownText !== null ? (
-        <OwnMessage id="own-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} onClose={onCloseOwn} />
+        <OwnMessage id="own-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} ready={ready} onClose={onCloseOwn} />
       ) : (
         <div className="space-y-1">
           <Btn variant="secondary" onClick={onShowDraft}>{t('draftFollowUp')}</Btn>

@@ -24,8 +24,10 @@ jest.mock('@/lib/app/buyerMind', () => ({
 jest.mock('@/lib/app/client', () => ({ errorMessage: (e: Error) => e.message }))
 
 describe('BuyerBrief', () => {
-  it('thinks about a lead on request, then shows what to tell them and a draft to send from their own WhatsApp', async () => {
-    render(<BuyerBrief leadId="rahul" phone="+919822000001" />)
+  it('thinks about a lead on request, then shows what to tell them and a reply that goes to the page\'s message box', async () => {
+    const onUse = jest.fn()
+    const onView = jest.fn()
+    render(<BuyerBrief leadId="rahul" onUse={onUse} onView={onView} />)
     expect(await screen.findByText(/Not thought about yet/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Think about this lead' }))
     const panel = await screen.findByRole('region', { name: 'Buyer brief' })
@@ -34,22 +36,21 @@ describe('BuyerBrief', () => {
     expect(within(screen.getByRole('note', { name: 'Tell them' })).getByText(brief.flags[0])).toBeInTheDocument()
     expect(within(panel).getByText(/We cannot answer this yet/)).toBeInTheDocument()
     expect(within(panel).getByRole('link', { name: 'Kohinoor Ravet Ready' })).toHaveAttribute('href', '/projects/kohinoor-ravet-ready')
-    const box = within(panel).getByLabelText('Suggested reply (edit before sending)')
-    fireEvent.change(box, { target: { value: 'Rahul ji, edited' } })
-    const send = within(panel).getByRole('link', { name: 'Send from my WhatsApp' })
-    expect(send.getAttribute('href')).toContain('919822000001')
-    expect(decodeURIComponent(send.getAttribute('href')!)).toContain('Rahul ji, edited')
+    expect(within(panel).queryByRole('textbox')).toBeNull()   // one message box on the page, and it is not here
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit and send' }))
+    expect(onUse).toHaveBeenCalledWith(brief.draft)
+    expect(onView).toHaveBeenLastCalledWith(thought)
     expect(within(panel).getByRole('button', { name: 'Think again' })).toBeInTheDocument()
   })
 
   it('says when the checks left the reply out, and when the brief is the lead facts alone', async () => {
     api.brief.mockResolvedValueOnce({ ...thought, brief: { ...brief, draft: null, problems: ['draft dropped: price'] } })
-    const { unmount } = render(<BuyerBrief leadId="rahul" phone="+919822000001" />)
+    const { unmount } = render(<BuyerBrief leadId="rahul" onUse={jest.fn()} />)
     expect(await screen.findByText(/the checks left it out/)).toBeInTheDocument()
     expect(screen.getByText(/Left out by the checks: draft dropped: price/)).toBeInTheDocument()
     unmount()
     api.brief.mockResolvedValueOnce({ ...thought, brief: { ...brief, draft: null, by: 'rules', flags: [] } })
-    render(<BuyerBrief leadId="rahul" phone="+919822000001" />)
+    render(<BuyerBrief leadId="rahul" onUse={jest.fn()} />)
     expect(await screen.findByText(/From the lead’s details only/)).toBeInTheDocument()
     expect(screen.queryByText(/the checks left it out/)).not.toBeInTheDocument()
   })
@@ -57,7 +58,7 @@ describe('BuyerBrief', () => {
   it('shows the server’s reason when thinking again is too soon', async () => {
     api.brief.mockResolvedValueOnce(thought)
     api.think.mockRejectedValueOnce(new Error('Thought about this lead a moment ago; try again in 91 s'))
-    render(<BuyerBrief leadId="rahul" phone="+919822000001" />)
+    render(<BuyerBrief leadId="rahul" onUse={jest.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Think again' }))
     expect(await screen.findByText(/try again in 91 s/)).toBeInTheDocument()
   })

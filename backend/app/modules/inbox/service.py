@@ -881,7 +881,7 @@ class InboxService:
         return await suggestions.suggest(doc["thread"], g, self.llm, doc["channel"], name, has_phone)
 
     async def suggest_for_lead(self, agent_id: str, lead_id: str, draft: str = "", steer: Optional[str] = None, note: str = "",
-                               language: str = "en", only: Optional[str] = None) -> dict:
+                               language: Optional[str] = None, only: Optional[str] = None) -> dict:
         """The same help on a lead's Draft follow-up, which has no chat of its own (owner, 22 Dec 2026): other messages to pick from, or
         the one in the box changed. Their latest chat is what was said; with none, the words of their enquiry. Sends nothing."""
         lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))

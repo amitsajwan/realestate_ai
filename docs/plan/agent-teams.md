@@ -72,7 +72,8 @@ area (`from.kind` "area"); with no project, from the first area they want.
   phone, with AI help (other messages, one-tap changes, a note written up; `POST /conversations/lead/{id}/suggest`),
   and our approved message is shown word for word (`GET /conversations/lead/{id}/whatsapp`) with its own Send. The Inbox does the same.
 - One box writes every message to a buyer (`MessageComposer`): the chat reply and the person's own message. A one-tap change goes into
-  the box with Undo; what they typed meanwhile is never written over.
+  the box with Undo; what they typed meanwhile is never written over. The buyer brief in Details shows its suggested reply and opens this
+  box with it; WhatsApp starts from the same words. Once the buyer writes again it is no longer offered until the brief is thought anew.
 - One chat view (`ChatLog`), drawn like WhatsApp: photos and files we sent, photos the buyer sent (`GET /conversations/{id}/photo/{key}`,
   read from Meta, not stored, so only while Meta keeps them), buttons, days, and ticks from Meta's receipts. A buyer's photo is held
   back while their number is hidden, since it can show the number. Photos received before 22 Dec 2026 have no id and show as a label.
