@@ -1,29 +1,38 @@
 'use client'
 import React, { useEffect, useRef, useState } from 'react'
-import { Btn, ErrorBox, LinkBtn, Spinner, inputCls } from '@/components/app/ui'
+import { Btn, ErrorBox, Spinner } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
-import { buildWhatsappUrl } from '@/lib/app/leads'
 import { timeAgo } from '@/lib/app/format'
 import { buyerMindApi, CAN_ANSWER_LABEL, TEMPERATURE_LABEL, type BriefView } from '@/lib/app/buyerMind'
 
-/** The buyer mind's reading of this lead (docs/plan/buyer-mind.md): who they are, what to tell them, what to do next, and a
- * draft the agent edits and sends from their own WhatsApp. Nothing is sent from here. */
-export function BuyerBrief({ leadId, phone }: { leadId: string; phone: string }) {
+/** The buyer mind's reading of this lead (docs/plan/buyer-mind.md): who they are, what to tell them and what to do next.
+ * Its suggested reply is only read here: the page's one message box offers it, to edit and send (owner, 22 Dec 2026: this panel had a
+ * box of its own, with other words than the WhatsApp one). */
+export function BuyerBrief({ leadId, stale = false, onView, onUse }: {
+  leadId: string
+  /** They wrote after it was thought. */
+  stale?: boolean
+  /** What the page now has to offer in the message box. */
+  onView?: (v: BriefView) => void
+  /** Opens the message box with the suggested reply. */
+  onUse: (text: string) => void
+}) {
   const [view, setView] = useState<BriefView | null>(null)
-  const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const seq = useRef(0)
 
   function show(v: BriefView) {
     setView(v)
-    setText(v.brief?.draft ?? '')
+    onView?.(v)
   }
 
   useEffect(() => {
     const mine = ++seq.current
     buyerMindApi.brief(leadId).then((v) => { if (mine === seq.current) show(v) }, (e) => { if (mine === seq.current) setError(errorMessage(e)) })
     return () => { seq.current++ }
+    // the page's callback is new on every draw; the brief is read once a lead
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leadId])
 
   async function think() {
@@ -88,10 +97,11 @@ export function BuyerBrief({ leadId, phone }: { leadId: string; phone: string })
 
           {b.draft ? (
             <div className="space-y-2">
-              <label className="block font-semibold" htmlFor="brief-draft">Suggested reply (edit before sending)</label>
-              <textarea id="brief-draft" rows={6} className={`${inputCls} !min-h-[140px] py-3`} value={text} onChange={(e) => setText(e.target.value)} />
-              <LinkBtn variant="whatsapp" href={buildWhatsappUrl(phone, text)} target="_blank" rel="noopener noreferrer">Send from my WhatsApp</LinkBtn>
-              <p className="text-xs text-gray-500">Nothing is sent until you tap Send in WhatsApp.</p>
+              <h3 className="font-semibold">Suggested reply</h3>
+              <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-gray-900">{b.draft}</p>
+              {stale && <p className="font-semibold text-amber-900">They wrote after this. Tap Think again for a fresh one.</p>}
+              <Btn onClick={() => onUse(b.draft!)}>Edit and send</Btn>
+              <p className="text-xs text-gray-500">Opens your message box with this in it. Nothing is sent until you tap Send.</p>
             </div>
           ) : (
             b.by === 'mind' && <p className="text-gray-700">No reply suggested: the checks left it out. Call them instead.</p>

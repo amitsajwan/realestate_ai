@@ -12,6 +12,7 @@ import { Btn, STAGES } from '@/components/app/ui'
 import { nextFollowUp, whenText } from '@/lib/app/followUp'
 import { buyerText, displayPhone, timeAgo } from '@/lib/app/format'
 import { buyerLine, cameFromLine, CONTACT_TONE, contactLine, pagesReadLine, STAGES_CLOSED } from '@/lib/app/leads'
+import type { BriefView } from '@/lib/app/buyerMind'
 import { shownUrl } from '@/lib/app/projectLink'
 import { t } from '@shared/strings'
 import type { LeadDetail, Stage } from '@/lib/app/types'
@@ -43,7 +44,7 @@ function TheirMessage({ raw }: { raw: string }) {
  * stage and the follow-up, which change most; then the team, the assistant and where the buyer came from.
  */
 export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass, callLog, pendingStage, onStage, onSaveStage, onCancelStage, onReopen, onFollowUp, onDraftFollowUp,
-  onSchedule, onClaim, onLead, onActivity }: {
+  onSchedule, onClaim, onLead, onActivity, briefStale, onBrief, onUseBrief }: {
   lead: LeadDetail
   titles: Record<string, string>
   hidden: boolean
@@ -67,6 +68,10 @@ export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass
   /** The lead as the server sent it back after a change made in a box of its own. */
   onLead: (lead: LeadDetail) => void
   onActivity: () => void
+  /** The buyer brief's suggested reply, which goes to the page's message box. */
+  briefStale: boolean
+  onBrief: (v: BriefView) => void
+  onUseBrief: (text: string) => void
 }) {
   const contact = contactLine(lead.contact)
   const buyer = buyerLine(lead.buyer, undefined, true)
@@ -183,7 +188,7 @@ export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass
           </p>
         </section>
       )}
-      {!hidden && <BuyerBrief leadId={lead.id} phone={lead.phone} />}
+      {!hidden && <BuyerBrief leadId={lead.id} stale={briefStale} onView={onBrief} onUse={onUseBrief} />}
 
       {(cameFromLine(lead) || pagesReadLine(lead) || lead.project) && (
         <section aria-label="Where they came from" className="space-y-1 text-sm text-gray-600">

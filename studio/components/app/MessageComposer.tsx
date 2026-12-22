@@ -24,7 +24,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * a rough note written up. A change goes straight into the box with Undo beside it. Everything only fills the box; how it is sent is
  * `action`, given by the caller.
  */
-export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, onText, ask, quick = [], resetKey = '', disabled = false, action }: {
+export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, onText, ask, ready, quick = [], resetKey = '', disabled = false, action }: {
   id: string
   label: string
   /** The button for fresh drafts. */
@@ -33,6 +33,8 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
   onText: (text: string) => void
   /** Drafts from the AI: fresh ones, or what is in the box changed. */
   ask: (steer?: ReplySteer) => Promise<ReplySuggestion[]>
+  /** A reply already thought out for this buyer (the buyer brief's), offered first until it was used. */
+  ready?: string | null
   /** Ready lines, one tap each, while the box is empty. */
   quick?: string[]
   /** A new value (sent, another language) puts the drafts away; an answer still on its way for the old one is dropped. */
@@ -46,6 +48,8 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
   const [empty, setEmpty] = React.useState(false)   // the AI had nothing that passed the checks for this change
   const [note, setNote] = React.useState('')
   const [before, setBefore] = React.useState<{ was: string; now: string } | null>(null)   // what the last AI text replaced
+  const [used, setUsed] = React.useState<string | null>(null)   // the ready reply that has been in the box
+  React.useEffect(() => { if (ready && text === ready) setUsed(ready) }, [ready, text])
   const round = React.useRef(0)
   const latest = React.useRef(text)
   latest.current = text
@@ -58,6 +62,7 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
     setBefore(null)
   }, [resetKey])
   const busy = asking || disabled
+  const offers = [...(ready && ready !== used && ready !== text ? [{ text: ready, why: 'From the buyer brief' }] : []), ...(ideas ?? [])]
 
   function put(next: string) {
     setBefore({ was: latest.current, now: next })
@@ -91,9 +96,9 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
       <label htmlFor={id} className="text-sm font-semibold text-gray-800">{label}</label>
       <textarea id={id} rows={rowsFor(text)} maxLength={1000} className={inputCls + ' py-3'} value={text} onChange={(e) => onText(e.target.value)} placeholder="Write your message" />
       {before && before.now === text && before.was.trim() && (
-        <button type="button" onClick={() => { onText(before.was); setBefore(null) }} className="min-h-[44px] text-sm font-semibold text-blue-700 underline">Undo, bring back my text</button>
+        <button type="button" onClick={() => { onText(before.was); setBefore(null); setUsed(null) }} className="min-h-[44px] text-sm font-semibold text-blue-700 underline">Undo, bring back my text</button>
       )}
-      {!text.trim() && !ideas?.length && quick.length > 0 && (
+      {!text.trim() && !offers.length && quick.length > 0 && (
         <Row label="Quick replies">
           {quick.map((q) => (
             <button key={q} type="button" onClick={() => onText(q)} className={`${CHIP} max-w-[16rem] truncate border-gray-300 bg-white text-gray-800 active:bg-gray-100`}>{q}</button>
@@ -112,9 +117,9 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
             </button>
           ))}
         </Row>
-        {!!ideas?.length && (
+        {offers.length > 0 && (
           <ul className="space-y-2" aria-label="Suggested replies">
-            {ideas.map((s) => (
+            {offers.map((s) => (
               <li key={s.text}>
                 <button type="button" onClick={() => put(s.text)}
                   className="w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-left text-sm text-blue-950 active:bg-blue-100">

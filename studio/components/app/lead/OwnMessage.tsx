@@ -14,20 +14,22 @@ const LANGS: { key: DraftLanguage; label: 'langEn' | 'langHi' | 'langMr' }[] = [
   { key: 'mr', label: 'langMr' },
 ]
 
-/** A message from the person's own WhatsApp: drafted from the lead in English, Hindi or Marathi, with why, in the same box as a chat reply.
+/** A message from the person's own WhatsApp: the buyer brief's suggested reply, or one drafted from the lead in English, Hindi or Marathi, with why, in the same box as a chat reply.
  *  The page holds `text`, so the WhatsApp sheet and the Chat tab show one message, half written or not; null asks for a draft. The app
  *  never sends by itself. */
-export function OwnMessage({ id, leadId, phone, text, onText, onClose }: {
+export function OwnMessage({ id, leadId, phone, text, onText, ready, onClose }: {
   id: string
   leadId: string
   phone: string
   text: string | null
   onText: (text: string) => void
+  /** The buyer brief's suggested reply: the message starts from it, so Details and WhatsApp say the same. */
+  ready?: string | null
   onClose?: () => void
 }) {
-  const [lang, setLang] = useState<DraftLanguage>('en')
+  const [lang, setLang] = useState<DraftLanguage | null>(text === null && !ready ? 'en' : null)   // null: the words are in a language of their own
   const [draft, setDraft] = useState<FollowupDraft | null>(null)
-  const [loading, setLoading] = useState(text === null)
+  const [loading, setLoading] = useState(text === null && !ready)
   const [error, setError] = useState<string | null>(null)
   const seq = useRef(0)
 
@@ -48,7 +50,8 @@ export function OwnMessage({ id, leadId, phone, text, onText, onClose }: {
   }
 
   useEffect(() => {
-    if (text === null) void load('en')
+    if (text === null && ready) onText(ready)
+    else if (text === null) void load('en')
     return () => {
       seq.current++
     }
@@ -70,9 +73,9 @@ export function OwnMessage({ id, leadId, phone, text, onText, onClose }: {
         </div>
       </div>
       {loading && <Spinner label={t('drafting')} />}
-      {error && <ErrorBox message={error} onRetry={() => load(lang)} />}
+      {error && <ErrorBox message={error} onRetry={() => load(lang ?? 'en')} />}
       {!loading && (
-        <MessageComposer id={id} label={t('yourMessage')} askLabel="Suggest message" text={text ?? ''} onText={onText} resetKey={lang} quick={lang === 'en' ? QUICK_REPLIES : []}
+        <MessageComposer id={id} label={t('yourMessage')} askLabel="Suggest message" text={text ?? ''} onText={onText} resetKey={lang ?? ''} ready={ready} quick={lang === 'en' ? QUICK_REPLIES : []}
           ask={async (steer) => (await inboxApi.suggestForLead(leadId, lang, steer)).replies}
           action={(
             <>

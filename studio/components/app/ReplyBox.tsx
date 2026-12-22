@@ -26,8 +26,10 @@ export function replyNote(t: InboxThreadFull): string {
  * `draft` and `onDraft` let the page hold the text, so it survives the box going away (a tab switch, a reload, the chat closing) and
  * a project can be put into it.
  */
-export function ReplyBox({ thread, onSent, label, draft, onDraft }: { thread: InboxThreadFull; onSent: (t: InboxThreadFull) => void; label?: string
-  draft?: string; onDraft?: (text: string) => void }) {
+export function ReplyBox({ thread, onSent, label, draft, onDraft, ready }: { thread: InboxThreadFull; onSent: (t: InboxThreadFull) => void; label?: string
+  draft?: string; onDraft?: (text: string) => void
+  /** The buyer brief's suggested reply. */
+  ready?: string | null }) {
   const [own, setOwn] = React.useState('')
   const text = draft ?? own
   const setText = onDraft ?? setOwn
@@ -55,7 +57,7 @@ export function ReplyBox({ thread, onSent, label, draft, onDraft }: { thread: In
     <section aria-label="Reply" className="space-y-2 rounded-2xl border border-gray-200 bg-white p-3">
       {web && <p className="text-sm text-gray-700" data-testid="visitor-note">{replyNote(thread)}</p>}
       <MessageComposer id={`reply-${thread.id}`} label={label ?? (web ? 'Reply in the website chat' : 'Reply on WhatsApp')} text={text} onText={setText}
-        ask={async (steer) => (await inboxApi.suggest(thread.id, steer)).replies} quick={quickRepliesFor(thread)} resetKey={sent} disabled={sending}
+        ask={async (steer) => (await inboxApi.suggest(thread.id, steer)).replies} ready={ready} quick={quickRepliesFor(thread)} resetKey={sent} disabled={sending}
         action={(
           <>
             {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}

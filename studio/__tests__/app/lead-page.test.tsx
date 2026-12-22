@@ -8,6 +8,7 @@ import type { AppApi, LeadDetail, Nearby } from '@/lib/app/types'
 
 let fx: AppApi
 let over: Partial<LeadDetail> = {}
+let briefView: unknown = null
 const updateLead = jest.fn()
 const getNearby = jest.fn()
 jest.mock('@/lib/app/client', () => ({
@@ -23,7 +24,7 @@ jest.mock('@/lib/app/client', () => ({
 }))
 jest.mock('@/lib/app/buyerMind', () => ({
   ...jest.requireActual('@/lib/app/buyerMind'),
-  buyerMindApi: { brief: async () => jest.requireActual('@/lib/app/buyerMind').EMPTY_VIEW, think: jest.fn() },
+  buyerMindApi: { brief: async () => briefView ?? jest.requireActual('@/lib/app/buyerMind').EMPTY_VIEW, think: jest.fn() },
 }))
 const forLead = jest.fn()
 const start = jest.fn()
@@ -71,6 +72,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/studio/leads/c1')
   fx = createFixtureApi({ getItem: () => null, setItem: () => undefined })
   over = {}
+  briefView = null
   alerts = 'off'
   ;[updateLead, getNearby, forLead, start, opening, suggestForLead, reply, done, mockPush, turnOn].forEach((m) => m.mockReset())
   forLead.mockResolvedValue([])
@@ -123,6 +125,57 @@ describe('tabs', () => {
     fireEvent.click(tab('Activity'))
     expect(screen.getByRole('region', { name: 'Chat' })).toBeInTheDocument()
     window.matchMedia = was
+  })
+})
+
+// owner, 22 Dec 2026: "Suggested reply is what we have in Details, whereas in WhatsApp it's different"
+describe("the buyer brief's suggested reply", () => {
+  const WORDS = 'Hi Rohit, shall we visit on Saturday?'
+  const thought = (at: string) => ({
+    at, outcome: 'done', lookups: [], profile: null,
+    brief: { buyer: '2 BHK buyer', implied: [], unknown: [], asked_for: null, can_answer: 'yes', flags: [], alternatives: [], price_idea: null, next_step: null, when: 'today',
+      temperature: 'warm', draft: WORDS, why: null, confidence: 'high', problems: [], by: 'mind' },
+  })
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+
+  it('opens in the one message box from Details, and WhatsApp starts from the same words', async () => {
+    briefView = thought(ago(5))
+    const { unmount } = await openLead()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit and send' }))
+    expect(tab('Chat')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Your message')).toHaveValue(WORDS)
+    unmount()
+    window.history.replaceState(null, '', '/studio/leads/c1')
+    await openLead()
+    await screen.findByRole('button', { name: 'Edit and send' })
+    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
+    const sheet = within(screen.getByRole('dialog'))
+    fireEvent.click(sheet.getByRole('button', { name: 'Write your own message' }))
+    expect(sheet.getByLabelText('Your message')).toHaveValue(WORDS)
+  })
+
+  it('goes to the open chat, and a reply already half written is kept with the brief offered under it', async () => {
+    briefView = thought(ago(-5))
+    forLead.mockResolvedValue([chat()])
+    await openLead()
+    const box = screen.getByRole('textbox', { name: 'Reply on WhatsApp' })
+    fireEvent.change(box, { target: { value: 'My own words' } })
+    fireEvent.click(tab('Details'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit and send' }))
+    expect(screen.getByRole('textbox', { name: 'Reply on WhatsApp' })).toHaveValue('My own words')
+    fireEvent.click(screen.getByRole('button', { name: /From the buyer brief/ }))
+    expect(screen.getByRole('textbox', { name: 'Reply on WhatsApp' })).toHaveValue(WORDS)
+    expect(reply).not.toHaveBeenCalled()
+  })
+
+  it('is not offered in the chat once the buyer wrote after it, and Details says so', async () => {
+    briefView = thought(ago(60))
+    forLead.mockResolvedValue([chat()])
+    await openLead()
+    fireEvent.click(tab('Details'))
+    expect(await screen.findByText(/They wrote after this/)).toBeInTheDocument()
+    fireEvent.click(tab(/Chat/))
+    expect(screen.queryByRole('button', { name: /From the buyer brief/ })).toBeNull()
   })
 })
 

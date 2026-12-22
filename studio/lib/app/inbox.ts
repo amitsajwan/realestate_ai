@@ -325,8 +325,8 @@ export const inboxApi = {
     (isFixtureMode() ? fixtureInbox.suggest(steer) : call<ReplySuggestions>(`/${encodeURIComponent(id)}/suggest`, { method: 'POST', json: steer ?? {} })),
   /** A photo the buyer sent, as an address for <img>; the caller frees it (URL.revokeObjectURL). */
   photo: photoUrl,
-  /** The same help for a lead's Draft follow-up, in the language picked there. Nothing is sent. */
-  suggestForLead: (leadId: string, language: string, steer?: ReplySteer) =>
+  /** The same help for a lead's Draft follow-up, in the language picked there; none picked keeps the message's own. Nothing is sent. */
+  suggestForLead: (leadId: string, language: string | null, steer?: ReplySteer) =>
     (isFixtureMode() ? fixtureInbox.suggest(steer) : call<ReplySuggestions>(`/lead/${encodeURIComponent(leadId)}/suggest`, { method: 'POST', json: { language, ...steer } })),
   /** A comment thread was answered on Facebook/Instagram (or needs no answer). */
   done: (id: string) => (isFixtureMode() ? fixtureInbox.done(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/done`, { method: 'POST' })),
