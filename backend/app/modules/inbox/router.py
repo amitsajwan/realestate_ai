@@ -286,6 +286,13 @@ async def for_lead(lead_id: str, seat: Seat = Depends(current_seat), svc: InboxS
     return {"items": await _run(svc.for_lead(seat.account, lead_id, only=seat.only))}
 
 
+@router.get("/lead/{lead_id}/whatsapp")
+async def opening(lead_id: str, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
+    """The message the POST below would send, to read first. Sends nothing."""
+    _allowed(seat, "whatsapp_templates", "send our WhatsApp templates")
+    return await _run(svc.opening(seat.account, lead_id, only=seat.only))
+
+
 @router.post("/lead/{lead_id}/whatsapp")
 async def start(lead_id: str, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
     _allowed(seat, "whatsapp_templates", "send our WhatsApp templates")

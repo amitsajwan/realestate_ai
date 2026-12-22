@@ -13,7 +13,7 @@ import { NotInterestedSheet } from '@/components/app/lead/NotInterestedSheet'
 import { PassedLead } from '@/components/app/lead/PassedLead'
 import { ProjectsTab } from '@/components/app/lead/ProjectsTab'
 import { useWide } from '@/components/app/lead/useWide'
-import { WhatsAppSheet } from '@/components/app/lead/WhatsAppSheet'
+import { WhatsAppSheet, type WhatsAppWay } from '@/components/app/lead/WhatsAppSheet'
 import { useUrlTab } from '@/components/app/list'
 import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
 import { ErrorBox, Spinner } from '@/components/app/ui'
@@ -98,6 +98,7 @@ function LeadPage({ id, data, setData, reload, loadError }: {
   const [err, setErr] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)   // what just happened, under the actions
   const [sheet, setSheet] = useState<Sheet>(null)
+  const [waWay, setWaWay] = useState<WhatsAppWay | null>(null)   // the WhatsApp sheet opens on this choice
   const [editing, setEditing] = useState(false)
   const [suggest, setSuggest] = useState<NonNullable<LeadDetail['suggest_listing_status']> | null>(null)
   // a call or a status waiting for its note: nothing changes on one tap (5 Dec 2026)
@@ -239,12 +240,13 @@ function LeadPage({ id, data, setData, reload, loadError }: {
   const reply = (threadId: string) => { setSheet(null); open('chat', `reply-${threadId}`) }
 
   /** The header's WhatsApp. With the number hidden and a chat to answer there is nothing to choose: straight to the reply box. */
-  function whatsapp() {
+  function whatsapp(way: WhatsAppWay | null = null) {
     if (hidden && waChat && canWrite(waChat)) reply(waChat.id)
-    else show('whatsapp')
+    else { setWaWay(way ?? (hidden ? 'approved' : null)); show('whatsapp') }
   }
 
-  // Our WhatsApp number runs on the Cloud API (no phone app), so the message goes out from the server and shows in Chat here
+  // Our WhatsApp number runs on the Cloud API (no phone app), so the message goes out from the server and shows in Chat here. Only the
+  // Send under the message's own words calls this (lead/WhatsAppSheet)
   async function messageFromBrand() {
     const r = await run(async () => {
       const got = await inboxApi.startWithLead(lead.id)
@@ -302,7 +304,7 @@ function LeadPage({ id, data, setData, reload, loadError }: {
           onWho={() => open('details', 'lead-team')}
           onCall={() => setCalled(true)}
           onAskNumber={() => open('details', 'lead-number')}
-          onWhatsapp={whatsapp}
+          onWhatsapp={() => whatsapp()}
           onFollowUp={() => show('follow_up')}
           onNotInterested={() => show('not_interested')}
           onReopen={() => askStage('contacted')} />
@@ -320,7 +322,7 @@ function LeadPage({ id, data, setData, reload, loadError }: {
       <div className={wide ? 'mt-2 min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] gap-4 border-t border-gray-200 [display:grid]' : ''}>
         {panel('chat', (
           <ChatTab lead={lead} threads={threads} hidden={hidden} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
-            onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={messageFromBrand}
+            onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={() => whatsapp('approved')}
             ownText={ownText} onOwnText={setOwnText} waitingText={waitingText} showDraft={showDraft} onShowDraft={() => setShowDraft(true)} />
         ))}
         <div className={wide ? 'min-h-0 flex-col [display:flex]' : ''}>
@@ -342,7 +344,7 @@ function LeadPage({ id, data, setData, reload, loadError }: {
       {editing && <EditBuyerSheet lead={lead} onDismiss={() => setEditing(false)} onSaved={(msg) => { setEditing(false); setSaid(msg); void reload() }} />}
       {sheet === 'follow_up' && <FollowUpSheet lead={lead} alertFor={alertFor} busy={busy} error={err} onSave={saveFollowUp} onDismiss={closeSheets} />}
       {sheet === 'whatsapp' && (
-        <WhatsAppSheet lead={lead} hidden={hidden} canBrand={canBrand} chat={waChat} busy={busy} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
+        <WhatsAppSheet lead={lead} hidden={hidden} canBrand={canBrand} chat={waChat} busy={busy} start={waWay} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
       )}
       {sheet === 'not_interested' && (
         <NotInterestedSheet name={firstName} busy={busy} error={err} onSave={(note) => saveOutcome('lost', { lost_reason: 'not_interested' }, note)} onDismiss={closeSheets} />

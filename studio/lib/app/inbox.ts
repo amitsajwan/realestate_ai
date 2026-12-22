@@ -235,7 +235,12 @@ const fxFind = (id: string) => {
   if (!t) throw new ApiError(404, 'Conversation not found')
   return t
 }
+const FIXTURE_OPENING = 'Hello, this is Avasetu about your property enquiry. Is it still useful to talk? Reply here and we will help.'
 const fixtureInbox = {
+  opening: async (leadId: string): Promise<Opening> => {
+    const open = fx().some((x) => x.lead_id === leadId && x.channel === 'whatsapp' && x.window_open)
+    return { can_write: open, text: open ? null : FIXTURE_OPENING }
+  },
   threads: async (): Promise<InboxThread[]> => fx().map(({ thread: _t, ...rest }) => rest),
   thread: async (id: string): Promise<InboxThreadFull> => fxFind(id),
   reply: async (id: string, text: string): Promise<InboxThreadFull> => {
@@ -256,7 +261,7 @@ const fixtureInbox = {
         passed_to_name: null, thread: [] }
       fx().push(t)
     }
-    const text = 'Hello, this is Avasetu about your property enquiry. Is it still useful to talk? Reply here and we will help.'
+    const text = FIXTURE_OPENING
     t.thread = [...t.thread, { from: 'you', text, at: now, status: 'dry_run', error: null }]
     Object.assign(t, { follow_up_sent_at: now, last_from: 'you', last_text: text, last_at: now, messages: t.thread.length })
     return { id: t.id, sent: true }
@@ -267,6 +272,12 @@ const fixtureInbox = {
   suggest: async (): Promise<ReplySuggestions> => ({
     replies: QUICK_REPLIES.slice(0, 3).map((text) => ({ text, why: 'Ready line' })), about: null, language: 'en',
   }),
+}
+
+/** What our WhatsApp number would say to a lead now (backend inbox/service.py opening). */
+export interface Opening {
+  can_write: boolean
+  text: string | null
 }
 
 /** A chat waiting for a person (backend inbox/waiting.py open_waits). */
@@ -308,6 +319,9 @@ export const inboxApi = {
     (isFixtureMode() ? fixtureInbox.askNumber(note) : call<NumberState>(`/lead/${encodeURIComponent(leadId)}/number/ask`, { method: 'POST', json: { note } })),
   decideNumber: (leadId: string, action: NumberAction, note: string) =>
     call<{ lead_id: string; for: string; status: string }>(`/lead/${encodeURIComponent(leadId)}/number/${action}`, { method: 'POST', json: { note } }),
+  /** The words startWithLead would send now, to read first; `can_write` when they wrote in the last 24 hours and anything can go. Sends nothing. */
+  opening: (leadId: string) =>
+    (isFixtureMode() ? fixtureInbox.opening(leadId) : call<Opening>(`/lead/${encodeURIComponent(leadId)}/whatsapp`)),
   startWithLead: (leadId: string) =>
     (isFixtureMode() ? fixtureInbox.start(leadId) : call<{ id: string; sent: boolean }>(`/lead/${encodeURIComponent(leadId)}/whatsapp`, { method: 'POST' })),
   pass: (id: string, agentId: string, always: Always = null) =>

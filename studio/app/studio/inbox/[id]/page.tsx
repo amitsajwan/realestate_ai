@@ -4,6 +4,7 @@ import { useParams, useRouter } from 'next/navigation'
 import React from 'react'
 import { Bubble } from '@/components/app/ChatBubble'
 import { Btn, ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
+import { ApprovedMessage } from '@/components/app/ApprovedMessage'
 import { ReplyBox } from '@/components/app/ReplyBox'
 import { api, errorMessage } from '@/lib/app/client'
 import { BRAND_NAME } from '@shared/brand'
@@ -33,6 +34,7 @@ export default function InboxThreadPage() {
   const [doc, setDoc] = React.useState<InboxThreadFull | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [reading, setReading] = React.useState(false)   // our approved message is on screen to read before it goes
   const [passed, setPassed] = React.useState<PassResult | null>(null)  // keeps the WhatsApp link on screen after the reload
   const end = React.useRef<HTMLDivElement>(null)
   const router = useRouter()
@@ -173,7 +175,8 @@ export default function InboxThreadPage() {
           </p>
           {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
           {doc.lead_id && !(doc.follow_up_sent_at && Date.now() - Date.parse(doc.follow_up_sent_at) < 24 * 3600 * 1000) && (
-            <Btn disabled={busy} onClick={followUp}>{busy ? 'Sending...' : 'Send the follow-up message'}</Btn>
+            reading ? <ApprovedMessage leadId={doc.lead_id} busy={busy} onSend={followUp} />
+              : <Btn onClick={() => setReading(true)}>See the follow-up message</Btn>
           )}
         </section>
       ) : (
@@ -186,7 +189,8 @@ export default function InboxThreadPage() {
             not written there in 24 hours, WhatsApp allows only our approved message first; you can write freely once they reply.
           </p>
           {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-          <Btn variant="whatsapp" disabled={busy} onClick={toWhatsapp}>{busy ? 'Sending...' : 'Message them on WhatsApp'}</Btn>
+          {reading && doc.lead_id ? <ApprovedMessage leadId={doc.lead_id} busy={busy} onSend={toWhatsapp} />
+            : <Btn variant="whatsapp" onClick={() => setReading(true)}>Message them on WhatsApp</Btn>}
         </section>
       )}
     </div>
