@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { Bubble } from '@/components/app/ChatBubble'
 import { LeadConversations } from '@/components/app/LeadConversations'
@@ -61,14 +61,30 @@ describe('Replying from Studio', () => {
     render(<ReplyBox thread={web()} onSent={() => undefined} />)
     fireEvent.change(screen.getByRole('textbox', { name: 'Reply in the website chat' }), { target: { value: 'Hi Ravi.' } })
     fireEvent.click(screen.getByRole('button', { name: 'More formal' }))
-    await screen.findByRole('list', { name: 'Suggested replies' })
+    const box = screen.getByRole('textbox', { name: 'Reply in the website chat' })
+    await waitFor(() => expect(box).toHaveValue('Hi Ravi, the visit is on Saturday at 11. Will your parents join?'))   // straight into the box
     expect(suggest).toHaveBeenLastCalledWith('web-1', { draft: 'Hi Ravi.', steer: 'formal' })
+    fireEvent.click(screen.getByRole('button', { name: /^Undo/ }))
+    expect(box).toHaveValue('Hi Ravi.')
     fireEvent.change(screen.getByRole('textbox', { name: 'Tell the AI what to say' }), { target: { value: 'visit sat 11, ask if parents come' } })
     fireEvent.click(screen.getByRole('button', { name: 'Write it' }))
     await waitFor(() => expect(suggest).toHaveBeenLastCalledWith('web-1', { draft: 'Hi Ravi.', note: 'visit sat 11, ask if parents come' }))
-    fireEvent.click(await screen.findByRole('button', { name: /the visit is on Saturday at 11/ }))
-    expect(screen.getByRole('textbox', { name: 'Reply in the website chat' })).toHaveValue('Hi Ravi, the visit is on Saturday at 11. Will your parents join?')
+    await waitFor(() => expect(box).toHaveValue('Hi Ravi, the visit is on Saturday at 11. Will your parents join?'))
     expect(reply).not.toHaveBeenCalled()
+  })
+
+  it('what they typed while the AI was working is not written over', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    suggest.mockReturnValue(new Promise((r) => { answer = r }))
+    render(<ReplyBox thread={web()} onSent={() => undefined} />)
+    const box = screen.getByRole('textbox', { name: 'Reply in the website chat' })
+    fireEvent.change(box, { target: { value: 'Hi Ravi.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'More formal' }))
+    fireEvent.change(box, { target: { value: 'Hi Ravi. Call me.' } })
+    await act(async () => { answer({ replies: [{ text: 'Dear Ravi,', why: 'More formal' }], about: null, language: 'en' }) })
+    expect(box).toHaveValue('Hi Ravi. Call me.')
+    fireEvent.click(screen.getByRole('button', { name: /Dear Ravi/ }))
+    expect(box).toHaveValue('Dear Ravi,')
   })
 
   it('says so when the AI had no version that passed the checks', async () => {

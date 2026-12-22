@@ -60,6 +60,12 @@ export interface InboxMessage {
   buttons?: string[]
   /** What a message that is not plain text was: a map pin, a document, an image or a video. */
   kind?: 'location' | 'document' | 'image' | 'video'
+  /** A photo or file we sent, by its public address. */
+  link?: string
+  /** A photo the buyer sent: its key for inboxApi.photo. */
+  file?: string
+  /** They sent a photo, kept back while their number is hidden: it can show the number. */
+  file_hidden?: boolean
   /** A map pin's place on Google Maps. */
   map?: string
   /** Who on our team sent a 'you' message (first and last name), when we know. */
@@ -193,6 +199,16 @@ async function call<T>(path: string, init: { method?: string; json?: unknown } =
   return data as T
 }
 
+/** A buyer's photo as a local address for <img>: the server wants our sign-in, which an <img> cannot send. */
+async function photoUrl(threadId: string, key: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/conversations/${encodeURIComponent(threadId)}/photo/${encodeURIComponent(key)}`, { headers: authHeaders(getToken()) })
+  if (!res.ok) throw new ApiError(res.status, 'The photo could not be loaded')
+  return URL.createObjectURL(await res.blob())
+}
+
+// a plain drawing for the demo chats, not a real plan
+const FIXTURE_PHOTO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220"><rect width="320" height="220" fill="#f8fafc"/><g fill="none" stroke="#334155" stroke-width="4"><rect x="20" y="20" width="280" height="180"/><path d="M160 20v100M20 120h180M200 120v80"/></g><g font-family="sans-serif" font-size="14" fill="#334155"><text x="60" y="75">Bedroom</text><text x="205" y="75">Bedroom</text><text x="70" y="165">Living</text><text x="225" y="165">Kitchen</text></g></svg>')
+
 // ---- fixtures (local/dev mode): a few conversations so the Inbox can be walked through without a backend ----
 const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
 function fixtureThreads(): InboxThreadFull[] {
@@ -205,7 +221,8 @@ function fixtureThreads(): InboxThreadFull[] {
       can_reply: true, summary: '2 BHK in Baner, 80L-90L', needs_you: true, last_from: 'them', last_text: 'Can I visit this Sunday?', last_at: minsAgo(25),
       messages: 3, thread: [
         { from: 'them', text: 'Hi, is the 2 BHK in Baner still available?', at: minsAgo(140), status: null, error: null },
-        { from: 'bot', text: 'Yes, it is available. 850 sq ft carpet, ready to move, ₹85 L. Would you like to visit?', at: minsAgo(139), status: 'sent', error: null },
+        { from: 'bot', text: 'Yes, it is available. 850 sq ft carpet, ready to move, *₹85 L*. Would you like to visit?', at: minsAgo(139), status: 'read', error: null, buttons: ['Sat 11 am', 'Sun 11 am'] },
+        { from: 'bot', text: '2 BHK floor plan, 850 sq ft', at: minsAgo(138), status: 'delivered', error: null, kind: 'image', link: FIXTURE_PHOTO },
         { from: 'them', text: 'Can I visit this Sunday?', at: minsAgo(25), status: null, error: null }] },
     { ...base, id: 'fx-wa-2', channel: 'whatsapp', name: 'Sneha Kulkarni', phone: '98******56', lead_id: 'c2', lead_saved: true, summary: '3 BHK in Kharadi',
       needs_you: false, last_from: 'you', last_text: 'Sharing the details and photos here shortly.', last_at: minsAgo(60 * 49), messages: 2,
@@ -269,8 +286,11 @@ const fixtureInbox = {
   askNumber: async (note: string): Promise<NumberState> => ({ hidden: true, hidden_from: 'fixture-agent', buyer_asked: null,
     request: { status: 'waiting', why: 'asked', why_text: '', note, asked_at: new Date().toISOString(), asked_by: 'fixture-agent', decided_at: null, decided_by: null, decided_note: null } }),
   done: async (id: string): Promise<InboxThreadFull> => Object.assign(fxFind(id), { needs_you: false }),
-  suggest: async (): Promise<ReplySuggestions> => ({
-    replies: QUICK_REPLIES.slice(0, 3).map((text) => ({ text, why: 'Ready line' })), about: null, language: 'en',
+  suggest: async (steer?: ReplySteer): Promise<ReplySuggestions> => ({
+    replies: steer?.steer === 'shorter' ? [{ text: (steer.draft ?? '').split(/(?<=[.?!])\s/).slice(0, 2).join(' '), why: 'Shorter' }]
+      : steer?.note ? [{ text: `Hi, ${steer.note}. Does that work for you?`, why: 'From your note' }]
+        : steer?.steer ? [{ text: `${steer.draft ?? ''} When is a good time to call you?`.trim(), why: 'Demo change' }]
+          : QUICK_REPLIES.slice(0, 3).map((text) => ({ text, why: 'Ready line' })), about: null, language: 'en',
   }),
 }
 
@@ -302,7 +322,12 @@ export const inboxApi = {
     (isFixtureMode() ? fixtureInbox.reply(id, text) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/reply`, { method: 'POST', json: { text } })),
   /** Two or three drafted replies for this chat, checked against the project's facts. Nothing is sent: a person edits one and presses Send. */
   suggest: (id: string, steer?: ReplySteer) =>
-    (isFixtureMode() ? fixtureInbox.suggest() : call<ReplySuggestions>(`/${encodeURIComponent(id)}/suggest`, { method: 'POST', json: steer ?? {} })),
+    (isFixtureMode() ? fixtureInbox.suggest(steer) : call<ReplySuggestions>(`/${encodeURIComponent(id)}/suggest`, { method: 'POST', json: steer ?? {} })),
+  /** A photo the buyer sent, as an address for <img>; the caller frees it (URL.revokeObjectURL). */
+  photo: photoUrl,
+  /** The same help for a lead's Draft follow-up, in the language picked there. Nothing is sent. */
+  suggestForLead: (leadId: string, language: string, steer?: ReplySteer) =>
+    (isFixtureMode() ? fixtureInbox.suggest(steer) : call<ReplySuggestions>(`/lead/${encodeURIComponent(leadId)}/suggest`, { method: 'POST', json: { language, ...steer } })),
   /** A comment thread was answered on Facebook/Instagram (or needs no answer). */
   done: (id: string) => (isFixtureMode() ? fixtureInbox.done(id) : call<InboxThreadFull>(`/${encodeURIComponent(id)}/done`, { method: 'POST' })),
   agents: async (): Promise<PassAgent[]> => (await call<{ items: PassAgent[] }>('/agents')).items ?? [],

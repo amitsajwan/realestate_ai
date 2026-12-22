@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import React from 'react'
-import { Bubble } from '@/components/app/ChatBubble'
+import { ChatLog } from '@/components/app/ChatBubble'
 import { Btn, ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
 import { ApprovedMessage } from '@/components/app/ApprovedMessage'
 import { ReplyBox } from '@/components/app/ReplyBox'
@@ -143,7 +143,7 @@ export default function InboxThreadPage() {
       {doc.passed === 'in' && <p className="rounded-xl bg-sky-50 p-3 text-sm font-semibold text-sky-900">{BRAND_NAME} passed this buyer to you. Call or message them soon.</p>}
       {passed ? <PassedNote r={passed} /> : doc.can_pass && <PassBox leadId={doc.lead_id} threadId={id} onPassed={(r) => { setPassed(r); load() }} />}
 
-      <ol className="space-y-2" aria-label="Messages">{doc.thread.map((m, i) => <Bubble key={i} m={m} />)}</ol>
+      <ChatLog messages={doc.thread} threadId={doc.id} whatsapp={doc.channel === 'whatsapp'} label="Messages" />
       <div ref={end} />
 
       {isComment(doc.channel) ? (

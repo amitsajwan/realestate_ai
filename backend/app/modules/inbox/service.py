@@ -39,8 +39,11 @@ from app.modules.listings import freshness_of
 from app.modules.onboarding import roles, seats
 from app.modules.tracking import numbers
 from app.modules.tracking.due import CLEAR_TEAM, for_account, lock_phone, phone_hidden
+from app.modules.tracking.schemas import DraftIn
+from app.modules.tracking.service import TrackingService
 from app.modules.whatsapp import agentreport as wa_report
 from app.modules.whatsapp import checkin as wa_checkin
+from app.modules.whatsapp.graph import WhatsAppGraphError
 from app.modules.whatsapp.service import mask
 from app.platform.text import greeting_name, money
 from app.core import paths
@@ -122,6 +125,26 @@ class InboxError(Exception):
 
 def _enc(kind: str, raw: str) -> str:
     return f"{kind}-" + base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _file_key(message_id) -> str:
+    """A photo's name in its chat. Not Meta's message id, which holds the buyer's number."""
+    return hashlib.sha256(str(message_id).encode()).hexdigest()[:24]
+
+
+def _wa_files(m: dict) -> dict:
+    """What the buyer saw or sent besides words: our photo or document by its public address, their photo by its key (InboxService.photo)."""
+    if m.get("direction") == "out":
+        link = str(m.get("link") or "")
+        return {"link": link} if m.get("type") in ("image", "document", "video") and link.startswith("https://") else {}
+    return {"file": _file_key(m["_id"])} if m.get("type") in ("image", "sticker") and m.get("media_id") else {}
+
+
+def _wa_status(m: dict) -> Optional[str]:
+    """Ours: what became of it. Meta's receipt (delivered, read, failed) says more than our own "sent"."""
+    if m.get("direction") != "out":
+        return None
+    return m["delivery"] if m.get("status") == "sent" and m.get("delivery") in ("delivered", "read", "failed") else m.get("status")
 
 
 def _dec(tid: str):
@@ -501,10 +524,10 @@ class InboxService:
             rows.sort(key=lambda m: m.get("ts") or m.get("received_at") or datetime.min)
             # the buttons a reply carried and what a pin or file was, so Studio shows what the buyer saw (15 Dec 2026: the day
             # buttons under "Pick a day below" and the map pin showed as text alone, or as the project's bare name)
-            msgs = [{"from": _who(m.get("direction", ""), m.get("sent_by")), "text": m.get("text") or f"[{m.get('type') or 'message'}]",
-                     "at": _iso(m.get("ts")), "status": m.get("status") if m.get("direction") == "out" else None,
-                     "error": m.get("error") if m.get("direction") == "out" and m.get("status") in ("failed", "refused") else None,
-                     "_by": m.get("by_id"),
+            msgs = [{"from": _who(m.get("direction", ""), m.get("sent_by")), "text": m.get("text") or m.get("caption") or f"[{m.get('type') or 'message'}]",
+                     "at": _iso(m.get("ts")), "status": _wa_status(m),
+                     "error": m.get("error") if _wa_status(m) in ("failed", "refused") else None,
+                     "_by": m.get("by_id"), **_wa_files(m),
                      **({"buttons": [str(b) for b in m["buttons"]]} if m.get("buttons") else {}),
                      **({"kind": m["type"]} if m.get("type") in SHOWN_KINDS else {}),
                      **({"map": MAP_URL.format(**m["location"])} if m.get("type") == "location" and isinstance(m.get("location"), dict)
@@ -546,6 +569,8 @@ class InboxService:
             head["name"], head["summary"], head["last_text"] = (numbers.redact(head[k]) for k in ("name", "summary", "last_text"))
             for m in msgs:
                 m["text"], m["error"] = numbers.redact(m["text"]), numbers.redact(m["error"])
+                if m.pop("file", None):   # a photo can show the number (a visiting card, a screenshot)
+                    m["file_hidden"] = True
                 if m.get("buttons"):
                     m["buttons"] = [numbers.redact(b) for b in m["buttons"]]
         head["number_hidden"] = hidden
@@ -554,6 +579,23 @@ class InboxService:
         head["lead_whatsapp"] = bool(lead) and lead.get("agent_id") == agent_id and bool(_wa_digits(lead.get("phone")))
         await self._with_projects([head])
         return {**head, "thread": msgs, "bot_paused_until": _iso(doc.get("human_until")) if (doc.get("human_until") or datetime.min) > self.now() else None}
+
+    async def photo(self, agent_id: str, tid: str, key: str, only: Optional[str] = None) -> tuple:
+        """(bytes, type) of a photo in this chat, for someone who may open the chat and see the buyer's number."""
+        doc = await self.thread(agent_id, tid, only)
+        if not any(m.get("file") == key for m in doc["thread"]):
+            raise InboxError("Photo not found", 404)
+        _, conv = await self._own(agent_id, tid, only)
+        rows = await self.c("whatsapp_messages").find({"wa_id": conv["wa_id"], "phone_number_id": conv["phone_number_id"], "direction": "in"}).to_list(MAX_MESSAGES * 2)
+        media = next(m["media_id"] for m in rows if _file_key(m["_id"]) == key)
+        graph = getattr(self.whatsapp, "graph", None)
+        if graph is None:
+            raise InboxError("WhatsApp is not connected", 503)
+        try:
+            return await graph.photo(media)
+        except WhatsAppGraphError as e:
+            log.info("inbox: a buyer's photo could not be read: %s", e)
+            raise InboxError("WhatsApp no longer has this photo, or could not be reached", 502)
 
     # ---- a person replies (WhatsApp, website chat) ------------------------------------------------------------------
     async def _thread_lead(self, kind: str, doc: dict, account: Optional[str] = None) -> Optional[dict]:
@@ -837,6 +879,29 @@ class InboxService:
         if steer or (note or "").strip():
             return await suggestions.rework(doc["thread"], g, self.llm, name, draft, steer, note)
         return await suggestions.suggest(doc["thread"], g, self.llm, doc["channel"], name, has_phone)
+
+    async def suggest_for_lead(self, agent_id: str, lead_id: str, draft: str = "", steer: Optional[str] = None, note: str = "",
+                               language: str = "en", only: Optional[str] = None) -> dict:
+        """The same help on a lead's Draft follow-up, which has no chat of its own (owner, 22 Dec 2026): other messages to pick from, or
+        the one in the box changed. Their latest chat is what was said; with none, the words of their enquiry. Sends nothing."""
+        lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))
+        if not lead:
+            raise InboxError("Lead not found", 404)
+        msgs = next((t["thread"] for t in await self.for_lead(agent_id, lead_id, only) if t["thread"] and not t["channel"].endswith("_comment")), [])
+        if not msgs and (lead.get("message") or "").strip():
+            msgs = [{"from": "them", "text": lead["message"].strip()}]
+        slug = lead_slug(lead)
+        page = await project_page(self.db, slug) if slug else None
+        g = await page_grounding(self.db, page, self.now(), "The buyer asked about") if page else None
+        known = ""
+        if not phone_hidden(lead, only or agent_id):   # the draft is for the person's own phone: not offered with the number hidden
+            known = (await TrackingService(self.db, now=self.now).followup_draft(agent_id, lead_id, DraftIn(language="en"), only))["message"]
+        name = (lead.get("name") or "").strip() or None
+        if name and name.lower() in ("website visitor", "buyer"):
+            name = None
+        if steer or (note or "").strip():
+            return await suggestions.rework(msgs, g, self.llm, name, draft, steer, note, language, known)
+        return await suggestions.suggest(msgs, g, self.llm, "whatsapp", name, True, language, known)
 
     # ---- the owner passes a buyer to an agent -----------------------------------------------------------------------
     # The lead and every chat with them move to the agent (his Inbox and Leads; WhatsApp routing keeps them with him, since

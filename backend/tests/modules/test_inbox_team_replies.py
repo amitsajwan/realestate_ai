@@ -9,7 +9,7 @@ from bson import ObjectId
 
 from app.modules.chat import team
 from app.modules.inbox import suggest as suggestions
-from app.modules.inbox.service import InboxError, InboxService, _enc
+from app.modules.inbox.service import InboxError, InboxService, _enc, team_tid
 from app.modules.knowledge import Grounding
 
 from .fakes import FakeDb
@@ -273,3 +273,76 @@ async def test_a_website_visitor_who_just_wrote_needs_you_and_one_with_a_number_
     assert rows[_enc("web", "sessjustwrote0001")]["needs_you"] is True
     assert rows[_enc("web", "sesswithemail0001")]["needs_you"] is True
     assert rows[_enc("web", "sesswithemail0001")]["unreachable"] is False
+
+
+def buyer(**kw):
+    return {"_id": "L1", "agent_id": OWNER, "name": "Ravi", "phone": "+919876500000", "stage": "new", "last_activity_at": NOW - timedelta(days=2),
+            "created_at": NOW - timedelta(days=2), "message": "Is a 2 BHK available?",
+            "requirement": {"bhk": 2, "budget_min_inr": 8000000, "budget_max_inr": 9500000}, **kw}
+
+
+async def test_a_change_to_a_leads_follow_up_keeps_their_budget_but_no_other_price():
+    # owner, 22 Dec 2026: Draft follow-up had no suggestions or one-tap AI changes
+    llm = FakeLLM(["Hi Ravi, shall we look at 2 BHK homes within ₹80 L - ₹95 L?", "Hi Ravi, I have one at ₹72 L."])
+    db, inbox = await make(llm=llm)
+    await db.get_collection("contacts").insert_one(buyer())
+    draft = (await inbox.suggest_for_lead(OWNER, "L1", "Hi Ravi, your budget of ₹72 L is noted.", "formal"))["replies"]
+    assert [r["text"] for r in draft] == ["Hi Ravi, shall we look at 2 BHK homes within ₹80 L - ₹95 L?"]
+
+
+async def test_a_lead_with_no_chat_still_gets_other_messages_in_the_language_picked_and_nothing_is_sent():
+    llm = FakeLLM(["रवि जी, क्या हम बात कर सकते हैं?"])
+    wa = FakeWhatsApp()
+    db, inbox = await make(llm=llm, whatsapp=wa)
+    await db.get_collection("contacts").insert_one(buyer())
+    out = await inbox.suggest_for_lead(OWNER, "L1", language="hi")
+    assert out["replies"][0]["text"] == "रवि जी, क्या हम बात कर सकते हैं?" and out["language"] == "hi"
+    assert wa.texts == []
+    with pytest.raises(InboxError):
+        await inbox.suggest_for_lead("someone-else", "L1")
+
+
+async def photo_chat(hidden=False):
+    class Graph:
+        async def photo(self, media_id):
+            return b"jpeg:" + media_id.encode(), "image/jpeg"
+
+    wa = FakeWhatsApp()
+    wa.graph = Graph()
+    db, inbox = await make(whatsapp=wa)
+    if hidden:
+        await db.get_collection("contacts").insert_one(buyer(phone="+919800000001", phone_locked={"for": OWNER, "at": NOW}))
+    await db.get_collection("whatsapp_conversations").insert_one({"_id": "P:919800000001", "wa_id": "919800000001", "phone_number_id": "P",
+        "agent_id": OWNER, "last_inbound_at": NOW, "messages": [{"role": "user", "text": "[image]", "ts": NOW}]})
+    base = {"wa_id": "919800000001", "phone_number_id": "P"}
+    for m in ({"_id": "wamid.1", "direction": "in", "type": "image", "text": "", "caption": "This one, call 9800000001", "media_id": "77", "ts": NOW - timedelta(minutes=3)},
+              {"_id": "o1", "direction": "out", "type": "image", "text": "Floor plan", "link": "https://avasetu.in/plan.jpg", "status": "sent", "delivery": "read",
+               "ts": NOW - timedelta(minutes=2)},
+              {"_id": "o2", "direction": "out", "type": "text", "text": "Hello", "status": "sent", "delivery": "failed", "error": "131000", "ts": NOW}):
+        await db.get_collection("whatsapp_messages").insert_one({**base, **m})
+    return inbox, _enc("wa", "P:919800000001")
+
+
+async def test_a_whatsapp_chat_shows_the_photos_both_sides_sent_and_what_became_of_ours():
+    inbox, tid = await photo_chat()
+    theirs, plan, failed = (await inbox.thread(OWNER, tid))["thread"]
+    assert theirs["text"].startswith("This one") and "wamid" not in theirs["file"]
+    assert await inbox.photo(OWNER, tid, theirs["file"]) == (b"jpeg:77", "image/jpeg")
+    assert plan["link"] == "https://avasetu.in/plan.jpg" and plan["status"] == "read" and plan["error"] is None
+    assert failed["status"] == "failed" and failed["error"] == "131000"
+    for who, key in ((OWNER, "nothing"), ("someone-else", theirs["file"])):
+        with pytest.raises(InboxError) as e:
+            await inbox.photo(who, tid, key)
+        assert e.value.status_code == 404
+
+
+async def test_a_buyers_photo_stays_hidden_with_their_number():
+    open_box, tid = await photo_chat()
+    key = (await open_box.thread(OWNER, tid))["thread"][0]["file"]
+    inbox, _ = await photo_chat(hidden=True)
+    tid = team_tid("L1", "P:919800000001")   # the address the Inbox gives a chat whose number is hidden
+    doc = await inbox.thread(OWNER, tid)
+    assert "file" not in doc["thread"][0] and doc["thread"][0]["file_hidden"] and "9800000001" not in doc["thread"][0]["text"]
+    with pytest.raises(InboxError) as e:
+        await inbox.photo(OWNER, tid, key)
+    assert e.value.status_code == 404

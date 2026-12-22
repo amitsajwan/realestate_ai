@@ -126,7 +126,7 @@ class WhatsAppService(ChatBrain):
         try:
             await self.messages.insert_one({"_id": mid, "direction": "in", "wa_id": str(msg.get("from") or ""), "phone_number_id": pid,
                                             "type": msg.get("type"), "text": self._text_of(msg)[:1000], "ts": _ts(msg.get("timestamp")) or self.now(),
-                                            "received_at": self.now(), "status": "received"})
+                                            "received_at": self.now(), "status": "received", **self._file_of(msg)})
         except Exception:  # a duplicate key from a concurrent retry
             return False
         return True
@@ -167,6 +167,15 @@ class WhatsAppService(ChatBrain):
             await self.convs.update_one({"_id": conv["_id"]}, {"$set": {"messages": msgs}})
         if conv.get("lead_id"):
             await delivery.undelivered(self.db, conv["lead_id"], rec["ts"], error, self.now())
+
+    @staticmethod
+    def _file_of(msg: dict) -> dict:
+        """A photo or file they sent: Meta's id for it (Studio reads the photo by it) and the words under it."""
+        f = msg.get(msg.get("type") or "")
+        if msg.get("type") not in MEDIA_TYPES or not isinstance(f, dict):
+            return {}
+        out = {"media_id": str(f.get("id") or "")[:64], "caption": str(f.get("caption") or "").strip()[:1000]}
+        return {k: v for k, v in out.items() if v}
 
     @staticmethod
     def _text_of(msg: dict) -> str:

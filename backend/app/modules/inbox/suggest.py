@@ -113,20 +113,24 @@ def _transcript(msgs: List[dict]) -> str:
     return "\n".join(f"{who.get(m.get('from'), 'OUR BOT')}: {(m.get('text') or '')[:300]}" for m in msgs[-HISTORY:] if m.get("text"))
 
 
-def _facts_block(g: Optional[Grounding]) -> str:
+def _facts_block(g: Optional[Grounding], known: str = "") -> str:
+    ours = f"\nOUR RECORD OF THIS BUYER (their budget is not a price): {known}" if known else ""
     if not g:
-        return "FACTS: none (no project page is linked to this chat)"
-    return f"SUBJECT: {g.subject}\nFACTS:\n" + "\n".join(f"- {f}" for f in g.facts + g.area_facts)
+        return "FACTS: none (no project page is linked to this chat)" + ours
+    return f"SUBJECT: {g.subject}\nFACTS:\n" + "\n".join(f"- {f}" for f in g.facts + g.area_facts) + ours
 
 
-async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[str], draft: str, steer: Optional[str], note: str) -> dict:
-    """The person's steer: the reply in the box changed one way (`steer`, a STEERS key), or written from their rough `note`."""
+async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[str], draft: str, steer: Optional[str], note: str,
+                 language: Optional[str] = None, known: str = "") -> dict:
+    """The person's steer: the reply in the box changed one way (`steer`, a STEERS key), or written from their rough `note`.
+    `language`: the one picked on a lead's follow-up draft; else the words decide. `known`: that draft as our own records write it
+    (the buyer's budget, a matching listing and its price), so a change to it may keep those figures."""
     first = _first(name)
     draft, note = " ".join((draft or "").split())[:1000], " ".join((note or "").split())[:MAX_NOTE]
-    facts = g.corpus() if g else ""
+    facts = f"{g.corpus() if g else ''} {known}".strip()
     said = " ".join(m.get("text") or "" for m in msgs[-HISTORY:] if m.get("from") in ("them", "you")) + f" {first or ''} {draft} {note}"
     last = next((m for m in reversed(msgs) if m.get("from") == "them" and (m.get("text") or "").strip()), None)
-    lang = detect_language(note or draft or (last["text"] if last else "")) if (note or draft or last) else "en"
+    lang = language or detect_language(note or draft or (last["text"] if last else "")) if (note or draft or last) else "en"
     out: List[dict] = []
     why = {"shorter": "Shorter", "formal": "More formal", "price": "With the price", "visit": "Offers a visit", "call_time": "Asks a call time"}
     label = (why.get(steer or "") or "From your note") + (", checked against the project's facts" if g else "")
@@ -142,7 +146,7 @@ async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[s
             ask = (ask + " " if ask else "") + f"Write the message from the person's note: \"{note}\""
         try:
             raw = await llm.json(REWORK.replace("{lang}", LANG_NAME.get(lang, "English")),
-                                 f"{_facts_block(g)}\n\nBUYER'S NAME: {first or 'not known'}\n\nCHAT (oldest first):\n{_transcript(msgs)}"
+                                 f"{_facts_block(g, known)}\n\nBUYER'S NAME: {first or 'not known'}\n\nCHAT (oldest first):\n{_transcript(msgs)}"
                                  f"\n\nDRAFT: {draft or '(empty)'}\n\nINSTRUCTION: {ask}")
         except Exception:
             raw = None
@@ -160,14 +164,16 @@ async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[s
     return {"replies": out, "about": g.subject if g else None, "language": lang}
 
 
-async def suggest(msgs: List[dict], g: Optional[Grounding], llm, channel: str, name: Optional[str], has_phone: bool) -> dict:
+async def suggest(msgs: List[dict], g: Optional[Grounding], llm, channel: str, name: Optional[str], has_phone: bool,
+                  language: Optional[str] = None, known: str = "") -> dict:
     """{replies: [{text, why}], about, language}. `msgs` are the thread's messages as Studio shows them (from: them | bot | you)."""
     first = _first(name)
     about = g.subject if g else None
-    facts = g.corpus() if g else ""
+    facts = f"{g.corpus() if g else ''} {known}".strip()
     said = " ".join(m.get("text") or "" for m in msgs[-HISTORY:] if m.get("from") in ("them", "you")) + f" {first or ''}"
     last = next((m for m in reversed(msgs) if m.get("from") == "them" and (m.get("text") or "").strip()), None)
-    lang = detect_language(last["text"]) if last else "en"
+    spoken = detect_language(last["text"]) if last else "en"
+    lang = language or spoken
     out: List[dict] = []
 
     def add(text: str, why: str) -> None:
@@ -175,17 +181,17 @@ async def suggest(msgs: List[dict], g: Optional[Grounding], llm, channel: str, n
         if t and len(out) < MAX_OPTIONS and all(t.lower() != o["text"].lower() for o in out):
             out.append({"text": t, "why": why})
 
-    if last and g:
+    if last and g and lang == spoken:   # the grounded answer comes in the language they wrote in
         try:
             r = await answer(last["text"], g, "chat", llm)
             if r.confident and fits(r.text, facts, said):
                 add(r.text, f"From the {g.subject} page")
         except Exception:   # an answer is a help here, never a reason to fail the box
             log.exception("grounded answer failed")
-    if llm is not None and hasattr(llm, "json") and msgs:
+    if llm is not None and hasattr(llm, "json") and (msgs or known):
         try:
             raw = await llm.json(SYSTEM.replace("{lang}", LANG_NAME.get(lang, "English")),
-                                 f"{_facts_block(g)}\n\nBUYER'S NAME: {first or 'not known'}\n\nCHAT (oldest first):\n{_transcript(msgs)}")
+                                 f"{_facts_block(g, known)}\n\nBUYER'S NAME: {first or 'not known'}\n\nCHAT (oldest first):\n{_transcript(msgs)}")
         except Exception:
             raw = None
         drafts = raw.get("replies") if isinstance(raw, dict) else None

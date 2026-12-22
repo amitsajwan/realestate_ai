@@ -28,11 +28,12 @@ jest.mock('@/lib/app/buyerMind', () => ({
 const forLead = jest.fn()
 const start = jest.fn()
 const opening = jest.fn()
+const suggestForLead = jest.fn()
 const reply = jest.fn()
 const done = jest.fn()
 jest.mock('@/lib/app/inbox', () => ({
   ...jest.requireActual('@/lib/app/inbox'),
-  inboxApi: { forLead: (id: string) => forLead(id), startWithLead: (id: string) => start(id), opening: (id: string) => opening(id), reply: (...a: unknown[]) => reply(...a), done: (id: string) => done(id) },
+  inboxApi: { forLead: (id: string) => forLead(id), startWithLead: (id: string) => start(id), opening: (id: string) => opening(id), suggestForLead: (...a: unknown[]) => suggestForLead(...a), reply: (...a: unknown[]) => reply(...a), done: (id: string) => done(id) },
 }))
 const mockPush = jest.fn()
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, replace: mockPush }) }))
@@ -71,7 +72,7 @@ beforeEach(() => {
   fx = createFixtureApi({ getItem: () => null, setItem: () => undefined })
   over = {}
   alerts = 'off'
-  ;[updateLead, getNearby, forLead, start, opening, reply, done, mockPush, turnOn].forEach((m) => m.mockReset())
+  ;[updateLead, getNearby, forLead, start, opening, suggestForLead, reply, done, mockPush, turnOn].forEach((m) => m.mockReset())
   forLead.mockResolvedValue([])
   opening.mockResolvedValue({ can_write: false, text: 'Namaste, this is Avasetu.' })
   getNearby.mockResolvedValue(near())
@@ -163,6 +164,35 @@ describe('writing without leaving the page', () => {
     const box = await sheet.findByLabelText('Your message')
     fireEvent.change(box, { target: { value: 'Can we meet on Sunday?' } })
     expect(sheet.getByRole('link', { name: 'Send on WhatsApp' })).toHaveAttribute('href', expect.stringContaining(encodeURIComponent('Can we meet on Sunday?')))
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('Draft follow-up has the reply box\'s AI help: other messages, one-tap changes and a note written up, in the language picked', async () => {
+    suggestForLead.mockResolvedValueOnce({ replies: [{ text: 'Shall we visit on Sunday?', why: 'AI draft' }], about: null, language: 'en' })
+    await openLead()
+    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
+    const sheet = within(screen.getByRole('dialog'))
+    fireEvent.click(sheet.getByRole('button', { name: 'Write your own message' }))
+    const box = await sheet.findByLabelText('Your message')
+    fireEvent.click(sheet.getByRole('button', { name: 'Suggest message' }))
+    fireEvent.click(await sheet.findByRole('button', { name: /Shall we visit on Sunday/ }))
+    expect(box).toHaveValue('Shall we visit on Sunday?')
+    expect(suggestForLead).toHaveBeenLastCalledWith('c1', 'en', undefined)
+
+    suggestForLead.mockResolvedValueOnce({ replies: [], about: null, language: 'en' })
+    fireEvent.click(sheet.getByRole('button', { name: 'Shorter' }))
+    expect(await sheet.findByText(/no version that passed the fact checks/)).toBeInTheDocument()
+    expect(suggestForLead).toHaveBeenLastCalledWith('c1', 'en', { draft: 'Shall we visit on Sunday?', steer: 'shorter' })
+    expect(box).toHaveValue('Shall we visit on Sunday?')
+
+    fireEvent.click(sheet.getByRole('button', { name: 'MR' }))
+    await sheet.findByLabelText('Your message')
+    suggestForLead.mockRejectedValueOnce(new Error('The AI is busy'))
+    fireEvent.change(sheet.getByLabelText('Tell the AI what to say'), { target: { value: 'visit sat 11' } })
+    fireEvent.click(sheet.getByRole('button', { name: 'Write it' }))
+    expect(await sheet.findByText('The AI is busy')).toBeInTheDocument()
+    expect(suggestForLead).toHaveBeenLastCalledWith('c1', 'mr', expect.objectContaining({ note: 'visit sat 11' }))
+    expect(sheet.getByLabelText('Tell the AI what to say')).toHaveValue('visit sat 11')
     expect(start).not.toHaveBeenCalled()
   })
 
@@ -362,7 +392,7 @@ describe('projects nearby', () => {
     const { unmount } = await openLead()
     fireEvent.click(tab('Projects'))
     fireEvent.click(await region().findByRole('button', { name: 'Send Green Courtyard to buyer' }))
-    expect((screen.getByLabelText('Message from your own WhatsApp') as HTMLTextAreaElement).value).toContain('/pune/baner/green-courtyard')
+    expect((screen.getByLabelText('Your message') as HTMLTextAreaElement).value).toContain('/pune/baner/green-courtyard')
     unmount()
     window.history.replaceState(null, '', '/studio/leads/c1')
     over = { phone: '', phone_locked: true, can_whatsapp: true }

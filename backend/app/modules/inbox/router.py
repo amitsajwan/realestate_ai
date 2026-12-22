@@ -1,6 +1,7 @@
 """Inbox API, mounted at /conversations (/inbox is the leads API) (signed-in agent, scoped to his own chats)
   GET  /conversations                 every conversation: WhatsApp, Messenger/Instagram DMs, website chat; newest first
   GET  /conversations/{id}            one conversation in full
+  GET  /conversations/{id}/photo/{key}  a photo the buyer sent on WhatsApp, read from Meta; not while their number is hidden
   POST /conversations/{id}/reply      a person's reply: WhatsApp inside the 24-hour window (the bot then stays quiet in that chat for
                                        12 h), or a website chat (the visitor's page shows it, chat/team.py); keeps who sent it
   POST /conversations/{id}/suggest    two or three replies for the person to pick and change, or the box's reply reworked by a
@@ -47,7 +48,7 @@ Lead board, mounted at /lead-board (board.py): the owner's open leads without na
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.core.auth_backend import current_active_user
@@ -235,6 +236,12 @@ async def thread(tid: str, seat: Seat = Depends(current_seat), svc: InboxService
     return {**doc, "can_pass": _is_owner(seat) and doc["role"] != "agent" and doc["passed"] != "out" and not tid.startswith("cm-")}
 
 
+@router.get("/{tid}/photo/{key}")
+async def photo(tid: str, key: str, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> Response:
+    body, kind = await _run(svc.photo(seat.account, tid, key, only=seat.only))
+    return Response(body, media_type=kind, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
 @router.post("/{tid}/done")
 async def done(tid: str, seat: Seat = Depends(whole_desk), svc: InboxService = Depends(get_inbox)) -> dict:
     return await _run(svc.done(seat.account, tid))
@@ -279,6 +286,18 @@ async def suggest(tid: str, body: Optional[SuggestIn] = None, seat: Seat = Depen
     b = body or SuggestIn()
     llm_gateway.TASK.set("inbox_suggest")
     return await _run(svc.suggest(seat.account, tid, b.draft, b.steer, b.note, only=seat.only))
+
+
+class SuggestForLeadIn(SuggestIn):
+    language: Literal["en", "hi", "mr"] = "en"
+
+
+@router.post("/lead/{lead_id}/suggest")
+async def suggest_for_lead(lead_id: str, body: SuggestForLeadIn, seat: Seat = Depends(current_seat),
+                           svc: InboxService = Depends(get_inbox_ai)) -> dict:
+    """Help with the lead's Draft follow-up: other messages, a one-tap change, or the person's note written up. Sends nothing."""
+    llm_gateway.TASK.set("inbox_suggest")
+    return await _run(svc.suggest_for_lead(seat.account, lead_id, body.draft, body.steer, body.note, body.language, only=seat.only))
 
 
 @router.get("/lead/{lead_id}")

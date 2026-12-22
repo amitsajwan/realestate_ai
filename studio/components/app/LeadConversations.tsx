@@ -1,6 +1,6 @@
 'use client'
 import React from 'react'
-import { Bubble } from '@/components/app/ChatBubble'
+import { ChatLog } from '@/components/app/ChatBubble'
 import { ReplyBox } from '@/components/app/ReplyBox'
 import { Btn } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
@@ -30,10 +30,8 @@ function Messages({ t, shown }: { t: InboxThreadFull; shown: boolean }) {
   React.useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [t.thread.length, shown])
   if (!t.thread.length) return null
   return (
-    <ol ref={box} aria-label={`${CHANNEL_LABEL[t.channel] ?? t.channel} messages`} tabIndex={0}
-      className="max-h-[46vh] space-y-2 overflow-y-auto overscroll-contain xl:max-h-[52vh]">
-      {t.thread.map((m, i) => <Bubble key={i} m={m} />)}
-    </ol>
+    <ChatLog ref={box} messages={t.thread} threadId={t.id} whatsapp={t.channel === 'whatsapp'} label={`${CHANNEL_LABEL[t.channel] ?? t.channel} messages`}
+      className="max-h-[46vh] overflow-y-auto overscroll-contain xl:max-h-[52vh]" />
   )
 }
 
@@ -135,7 +133,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
             {t.opted_out && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">They replied STOP. Do not message them on WhatsApp.</p>}
             {isComment(t.channel) && <CommentNote t={t} onThread={changed} />}
             {canWrite && (
-              <ReplyBox thread={t} onSent={changed} compact={compact} draft={drafts ? drafts[t.id] ?? '' : undefined}
+              <ReplyBox thread={t} onSent={changed} draft={drafts ? drafts[t.id] ?? '' : undefined}
                 onDraft={onDraft ? (s) => onDraft(t.id, s) : undefined} />
             )}
             {t === onWhatsapp && !canWrite && !t.opted_out && !followUpJustSent(t) && brandButton}
