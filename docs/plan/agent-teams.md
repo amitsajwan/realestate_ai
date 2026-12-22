@@ -69,7 +69,13 @@ area (`from.kind` "area"); with no project, from the first area they want.
   Not interested. Phone: tabs Chat, Details, Projects, Activity (`?view=`), opening on Chat when the buyer waits for a reply, else
   Details. Wide screen: chat in one column, the other tabs in the next. The tab bar and actions stay in reach while scrolling.
 - WhatsApp never sends on one tap (owner, 2026-12-22): "Write your own message" opens the AI's draft to edit and send from the person's
-  phone, and our approved message is shown word for word (`GET /conversations/lead/{id}/whatsapp`) with its own Send. The Inbox does the same.
+  phone, with AI help (other messages, one-tap changes, a note written up; `POST /conversations/lead/{id}/suggest`),
+  and our approved message is shown word for word (`GET /conversations/lead/{id}/whatsapp`) with its own Send. The Inbox does the same.
+- One box writes every message to a buyer (`MessageComposer`): the chat reply and the person's own message. A one-tap change goes into
+  the box with Undo; what they typed meanwhile is never written over.
+- One chat view (`ChatLog`), drawn like WhatsApp: photos and files we sent, photos the buyer sent (`GET /conversations/{id}/photo/{key}`,
+  read from Meta, not stored, so only while Meta keeps them), buttons, days, and ticks from Meta's receipts. A buyer's photo is held
+  back while their number is hidden, since it can show the number. Photos received before 22 Dec 2026 have no id and show as a label.
 - Sending our WhatsApp keeps the person on the page and shows the message in Chat. An Inbox chat that has a lead opens the lead page
   on Chat; a chat without a lead keeps the Inbox page.
 - **Follow-up:** one sheet: Today 6 pm, Tomorrow 10 am, 3 days, next week, or date and time. Says when the alert will come, and if

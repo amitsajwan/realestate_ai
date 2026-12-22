@@ -14,6 +14,9 @@ TIMEOUT_S = 15.0
 MAX_TEXT = 4096  # Cloud API limit for a text body
 MAX_BUTTON = 20          # Cloud API limit for a reply button's title
 MAX_BUTTON_BODY = 1024   # and for the text that carries the buttons
+PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
+MAX_PHOTO = 6 * 1024 * 1024   # WhatsApp's own limit for a photo is 5 MB
+MEDIA_HOSTS = (".fbsbx.com", ".facebook.com", ".whatsapp.net", ".fbcdn.net")   # where Meta keeps files: the token goes nowhere else
 LOGIN_TEMPLATE = "login_code_v1"  # AUTHENTICATION template on our WABA: Meta fixes its words, the code fills the body and the copy button
 
 
@@ -121,6 +124,34 @@ class WhatsAppGraph:
         res = await self._request("POST", self._url(phone_number_id), json=body)
         msgs = res.get("messages") or [{}]
         return (msgs[0] or {}).get("id")
+
+    async def photo(self, media_id: str) -> tuple:
+        """(bytes, type) of a photo a buyer sent us, by the id in the webhook. Meta keeps it for a limited time and gives its address
+        only to our token; a file that is not a plain photo is refused."""
+        mid = str(media_id or "")
+        if not mid.isdigit():
+            raise WhatsAppGraphError("No photo id")
+        info = await self._request("GET", f"{GRAPH_HOST}/{self.cfg.graph_version}/{mid}")
+        try:
+            url = httpx.URL(str(info.get("url") or ""))
+        except httpx.InvalidURL:
+            raise WhatsAppGraphError("WhatsApp gave no address for the photo")
+        if url.scheme != "https" or not f".{url.host}".endswith(MEDIA_HOSTS):
+            raise WhatsAppGraphError("WhatsApp gave no address for the photo")
+        body = b""
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=self.transport) as client:
+                async with client.stream("GET", url, headers={"Authorization": f"Bearer {self.cfg.access_token}"}) as resp:
+                    kind = resp.headers.get("content-type", "").partition(";")[0].strip().lower()
+                    if resp.status_code != 200 or kind not in PHOTO_TYPES:
+                        raise WhatsAppGraphError(f"The photo could not be read (HTTP {resp.status_code})")
+                    async for chunk in resp.aiter_bytes():
+                        body += chunk
+                        if len(body) > MAX_PHOTO:
+                            raise WhatsAppGraphError("The photo is too large")
+        except httpx.HTTPError as e:
+            raise WhatsAppGraphError(self._clean(f"The photo could not be read ({type(e).__name__})"))
+        return body, kind
 
     async def mark_read(self, phone_number_id: str, message_id: str) -> None:
         await self._request("POST", self._url(phone_number_id), json={"messaging_product": "whatsapp", "status": "read", "message_id": message_id})

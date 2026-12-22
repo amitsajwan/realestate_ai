@@ -2,7 +2,7 @@
 import React from 'react'
 import { ApprovedMessage } from '@/components/app/ApprovedMessage'
 import { followUpJustSent } from '@/components/app/LeadConversations'
-import { DraftPanel } from '@/components/app/LeadPanels'
+import { OwnMessage } from '@/components/app/lead/OwnMessage'
 import { BottomSheet } from '@/components/app/OutcomeSheets'
 import { Btn, LinkBtn } from '@/components/app/ui'
 import { timeAgo, waDigits } from '@/lib/app/format'
@@ -18,7 +18,7 @@ export type WhatsAppWay = 'own' | 'approved'
  * the AI's draft, and sends it from their phone; or reads our approved message and then sends it from our number. When the buyer wrote
  * in the last 24 hours, the chat's reply box does both jobs, with suggested replies.
  */
-export function WhatsAppSheet({ lead, hidden, canBrand, chat, busy, start = null, onReply, onBrand, onDismiss }: {
+export function WhatsAppSheet({ lead, hidden, canBrand, chat, busy, start = null, ownText, onOwnText, onReply, onBrand, onDismiss }: {
   lead: LeadDetail
   hidden: boolean
   /** Our business number can reach them. */
@@ -28,6 +28,9 @@ export function WhatsAppSheet({ lead, hidden, canBrand, chat, busy, start = null
   busy: boolean
   /** Open on one of the two ways. */
   start?: WhatsAppWay | null
+  /** The message for their own WhatsApp, the same one the Chat tab shows. */
+  ownText: string | null
+  onOwnText: (text: string) => void
   onReply: () => void
   onBrand: () => void
   onDismiss: () => void
@@ -47,7 +50,7 @@ export function WhatsAppSheet({ lead, hidden, canBrand, chat, busy, start = null
           <p className="text-xs text-gray-600">They wrote in the last 24 hours, so you can write anything. Suggest reply drafts it for you to edit.</p>
         </div>
       )}
-      {own && (way === 'own' ? <DraftPanel leadId={lead.id} phone={lead.phone} /> : (
+      {own && (way === 'own' ? <OwnMessage id="sheet-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} /> : (
         <div className="space-y-1">
           <Btn variant={open ? 'secondary' : 'primary'} onClick={() => setWay('own')}>Write your own message</Btn>
           <p className="text-xs text-gray-600">AI drafts it in English, Hindi or Marathi. Change anything, then send it from your phone&apos;s WhatsApp.</p>

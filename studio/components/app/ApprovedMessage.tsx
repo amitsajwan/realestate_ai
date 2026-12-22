@@ -1,8 +1,10 @@
 'use client'
 import React from 'react'
+import { ChatLog } from '@/components/app/ChatBubble'
 import { Btn, ErrorBox, Spinner } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
 import { inboxApi, type Opening } from '@/lib/app/inbox'
+import { BRAND_NAME } from '@shared/brand'
 import { t } from '@shared/strings'
 
 /** Our approved WhatsApp message to this lead, word for word, with Send under it: nobody sends words they have not read
@@ -25,7 +27,7 @@ export function ApprovedMessage({ leadId, busy, onSend }: { leadId: string; busy
   return (
     <div className="space-y-2" data-testid="approved-message">
       <p className="text-sm font-semibold text-gray-800">This is what they will get:</p>
-      <p className="whitespace-pre-line break-words rounded-xl bg-green-50 p-3 text-sm text-gray-900">{opening.text}</p>
+      <ChatLog whatsapp label="What they will get" messages={[{ from: 'you', by_name: BRAND_NAME, text: opening.text ?? '', at: null, status: null, error: null }]} />
       <p className="text-xs text-gray-600">WhatsApp allows only this approved wording from our number until they reply. After that you can write anything.</p>
       <Btn variant="whatsapp" disabled={busy} onClick={onSend} className="!bg-green-700">{busy ? t('sending') : 'Send this message'}</Btn>
     </div>
