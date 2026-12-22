@@ -26,6 +26,9 @@ import type {
   LeadDetail,
   LeadMatch,
   LeadPatch,
+  Nearby,
+  NearbyKm,
+  NearbyProject,
   Listing,
   ListingActivity,
   ListingInput,
@@ -145,6 +148,21 @@ function computeSummary(l: LeadDetail, m: LeadMatch[]): string {
   return parts.join(' ')
 }
 
+/** Made-up projects around the lead's project, else the area they want; nothing for a lead with neither. */
+function nearbyFor(l: LeadDetail, km: NearbyKm): Nearby {
+  const area = l.project?.area ?? l.requirement?.localities?.[0] ?? null
+  if (!area) return { km, from: null, items: [], same_area: [], total: 0 }
+  const p = (name: string, far: number | null, over: Partial<NearbyProject> = {}): NearbyProject => {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    return { slug, name, url: `/pune/${area.toLowerCase()}/${slug}`, area, km: far, bhk: '2, 3 BHK', price_label: '₹85 L to ₹1.3 Cr', possession: 'Dec 2028', sold_out: false, ...over }
+  }
+  const all = [p('Green Courtyard', 0.4), p('Lakeview Residences', 1.3, { bhk: '2 BHK', price_label: 'From ₹78 L', possession: 'Ready to move' }),
+    p('Orchid Towers', 3.2, { bhk: '3, 4 BHK', price_label: '₹1.6 Cr to ₹2.4 Cr' }), p('Skyline One', 4.6, { price_label: null }), p('Palm Enclave', 1.1, { sold_out: true })]
+  const items = all.filter((x) => x.km! <= km)
+  const same_area = [p('Sunrise Homes', null, { price_label: 'From ₹72 L' })]
+  return { km, from: l.project?.name ? { kind: 'project', name: l.project.name } : { kind: 'area', name: area }, items, same_area, total: items.length + same_area.length }
+}
+
 function enrich(l: LeadDetail, listings: Listing[]): LeadDetail {
   const matches = computeMatches(l, listings)
   const due = l.follow_up?.due_at ?? null
@@ -212,6 +230,8 @@ function seed(): State {
     leads: [
       lead('c1', { name: 'Rohit Deshmukh', phone: '+919822012345', score: 78, temperature: 'hot', message: 'Can I visit this Sunday?',
         source: 'instagram', last_activity_at: ago(2), created_at: ago(2),
+        project: { name: 'Baner Heights', url: 'https://avasetu.in/pune/baner/baner-heights', area: 'Baner',
+          price: { kind: 'checked', low: 8_200_000, high: 14_500_000, rows: [{ bhk: '2 BHK', low: 8_200_000, high: 9_400_000 }] } },
         requirement: req({ bhk: 2, budget_min_inr: 8_000_000, budget_max_inr: 9_000_000, localities: ['Baner'], timeline: '1_3_months', financing: 'home_loan' }),
         timeline: [
           { type: 'page_view', source: 'instagram', ts: ago(30) },
@@ -221,7 +241,9 @@ function seed(): State {
       lead('c2', { name: 'Sneha Kulkarni', phone: '+919890123456', score: 40, temperature: 'warm', stage: 'contacted',
         message: 'Is the price negotiable?', last_activity_at: ago(50), first_listing_id: 'l4',
         requirement: req({ bhk: 3, budget_min_inr: 12_000_000, budget_max_inr: 20_000_000, localities: ['Kharadi'], timeline: '3_6_months', financing: 'undecided', source: 'mixed' }),
-        follow_up: { due_at: ago(20), overdue: true },
+        follow_up: { due_at: ago(20), overdue: true }, assigned: { id: 'fxsonal', name: 'Sonal Kale', at: ago(48) },
+        project: { name: 'Riverside Kharadi', url: 'https://avasetu.in/pune/kharadi/riverside-kharadi', area: 'Kharadi', price: null },
+        notes: [{ text: 'Spoke for 5 min. Wants a higher floor, wife will join the visit.', ts: ago(48), by_name: 'Sonal Kale' }],
         timeline: [
           { type: 'listing_view', listing_id: 'l4', source: 'whatsapp', ts: ago(52) },
           { type: 'inquiry', listing_id: 'l4', source: 'whatsapp', ts: ago(50) }] }),
@@ -230,13 +252,14 @@ function seed(): State {
       lead('c4', { name: 'Priya Nair', phone: '+919811223344', score: 85, temperature: 'hot', stage: 'site_visit', source: 'whatsapp',
         message: '2bhk in baner under 95 lakh, need it soon, own funds', last_activity_at: ago(6), created_at: ago(100),
         requirement: req({ bhk: 2, budget_min_inr: 7_000_000, budget_max_inr: 9_500_000, localities: ['Baner'], timeline: 'now', financing: 'own_funds', source: 'inferred' }),
-        follow_up: { due_at: ahead(3), overdue: false },
+        follow_up: { due_at: ahead(3), overdue: false }, reminder_at: ahead(3), assigned: { id: 'fxrahul', name: 'Rahul Patil', at: ago(20) },
         timeline: [
           { type: 'listing_view', listing_id: 'l1', source: 'whatsapp', ts: ago(90) },
           { type: 'listing_view', listing_id: 'l3', source: 'whatsapp', ts: ago(80) },
           { type: 'whatsapp_click', listing_id: 'l3', source: 'whatsapp', ts: ago(70) },
           { type: 'inquiry', listing_id: 'l3', source: 'whatsapp', ts: ago(6) }] }),
-      lead('c5', { name: 'Vikram Joshi', phone: '+919922334455', score: 33, temperature: 'warm', stage: 'contacted', source: 'direct',
+      lead('c5', { name: 'Vikram Joshi', phone: '', phone_locked: true, can_whatsapp: true,
+        number: { hidden: true, hidden_from: 'fixture-agent', buyer_asked: 'buyer_call', request: null }, score: 33, temperature: 'warm', stage: 'contacted', source: 'direct',
         first_listing_id: 'l5', last_activity_at: ago(30), created_at: ago(120),
         requirement: req({ bhk: 1, budget_max_inr: 5_000_000, localities: ['Hinjewadi'], timeline: 'exploring', financing: 'home_loan' }),
         follow_up: { due_at: ahead(72), overdue: false },
@@ -549,7 +572,10 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         .filter((l) => !stage || l.stage === stage)
         .map((l) => {
           const { notes, timeline, requirement, follow_up, ...lead } = l
-          return withTeam({ ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null })
+          const due = follow_up?.due_at ?? null
+          const last = notes[notes.length - 1]
+          return withTeam({ ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null,
+            follow_up: { due_at: due, overdue: !!due && Date.parse(due) < Date.now() && isOpen(l) }, last_note: last ? { text: last.text, ts: last.ts, by_name: last.by_name ?? null } : null })
         })
       return leads.sort((a, b) => b.score - a.score)
     },
@@ -557,6 +583,11 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')
       return withTeam(enrich(l, load().listings))
+    },
+    async getNearby(id, km) {
+      const l = load().leads.find((x) => x.id === id)
+      if (!l) throw fixtureError(404, 'Lead not found')
+      return nearbyFor(l, km)
     },
     async getPipeline() {
       return pipelineTotals(load().leads, new Date())
@@ -669,6 +700,7 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       const patch: LeadPatch = typeof stageOrPatch === 'string' ? { stage: stageOrPatch, note } : stageOrPatch
       const bad = outcomePatchError(patch)
       if (bad) throw fixtureError(422, bad)
+      if (patch.reminder_at && Date.parse(patch.reminder_at) <= Date.now()) throw fixtureError(422, 'Pick a time that is still ahead.')
       const picked = patch.outcome?.listing_id
       if (picked && !load().listings.some((x) => x.id === picked)) throw fixtureError(422, 'That property is not one of your listings.')
       const now = new Date().toISOString()
@@ -686,6 +718,12 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         if (patch.call === 'answered' && !patch.follow_up_at && l.follow_up?.overdue) l.follow_up = { due_at: ahead(48), overdue: false }
       }
       if (patch.follow_up_at) l.follow_up = { due_at: patch.follow_up_at, overdue: false }
+      if (patch.reminder_at !== undefined) {
+        // like the server: a reminder sets the follow-up too, null removes both
+        l.reminder_at = patch.reminder_at
+        l.follow_up = { due_at: patch.reminder_at, overdue: false }
+      }
+      if (patch.stage === 'won' || patch.stage === 'lost') l.reminder_at = null
       if (patch.deal_value_inr !== undefined) l.deal_value_inr = patch.deal_value_inr || null
       l.last_activity_at = now
       if (patch.note) l.notes = [...l.notes, { text: patch.note, ts: now, stage: l.stage }]

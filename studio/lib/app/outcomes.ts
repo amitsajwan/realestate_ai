@@ -4,6 +4,7 @@ import { t, type StringKey } from '@shared/strings'
 import type { LeadOutcome, LeadPatch, Listing, LostReason, TodayResults } from './types'
 
 export const LOST_REASONS: Array<{ key: LostReason; label: StringKey }> = [
+  { key: 'not_interested', label: 'reasonNotInterested' },
   { key: 'price', label: 'reasonPrice' },
   { key: 'bought_elsewhere', label: 'reasonBoughtElsewhere' },
   { key: 'not_responding', label: 'reasonNotResponding' },
@@ -12,6 +13,7 @@ export const LOST_REASONS: Array<{ key: LostReason; label: StringKey }> = [
 ]
 
 const REASON_SHORT: Record<LostReason, StringKey> = {
+  not_interested: 'reasonNotInterestedShort',
   price: 'reasonPriceShort',
   bought_elsewhere: 'reasonBoughtElsewhereShort',
   not_responding: 'reasonNotRespondingShort',

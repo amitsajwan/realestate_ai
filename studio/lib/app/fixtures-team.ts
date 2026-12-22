@@ -53,7 +53,14 @@ const given = new Map<string, LeadTeam>()
 
 /** A demo lead or row as the server sends it with teams: who has it, and whether they see the number (fixtures.ts). */
 export function withTeam<T extends { id: string }>(lead: T): T & LeadTeam {
-  return seatName() ? { ...lead, ...(given.get(lead.id) ?? { assigned: null, number_shown_to_assigned: false }) } : lead
+  const seat = seatName()
+  if (!seat) return lead
+  const nobody: LeadTeam = { assigned: null, number_shown_to_assigned: false }
+  // the demo leads come with a person of the demo team on some of them; a sales person only gets the ones that are theirs
+  const before: LeadTeam = seat === 'team_agent' && team().some((p) => p.active && p.user_id === (lead as LeadTeam).assigned?.id) ? { ...nobody, ...(lead as LeadTeam) }
+    : seat === 'team_sales' ? { assigned: { id: 'fxrahul', name: 'Rahul Patil', at: null }, number_shown_to_assigned: true } : nobody
+  const { assigned, number_shown_to_assigned } = given.get(lead.id) ?? before
+  return { ...lead, assigned, number_shown_to_assigned }
 }
 
 export const fixtureTeam = {

@@ -1,132 +1,176 @@
 'use client'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import React, { useState } from 'react'
-import { BuyerBrief } from '@/components/app/BuyerBrief'
+import React, { useEffect, useRef, useState } from 'react'
+import { useCan, useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { EditBuyerSheet } from '@/components/app/EditBuyerSheet'
-import { LeadConversations } from '@/components/app/LeadConversations'
-import { NoteConfirm } from '@/components/app/NoteConfirm'
-import { Trail } from '@/components/app/LiveNow'
-import { PassBox } from '@/components/app/PassBox'
-import { useCan, useManagesLeads } from '@/components/app/agents/useIsOwner'
-import { NumberApprovePanel, NumberHiddenPanel } from '@/components/app/NumberPanels'
-import { AiSummaryCard, DraftPanel, FollowUpDue, MatchesList, RequirementChips } from '@/components/app/LeadPanels'
-import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeSummary } from '@/components/app/OutcomeSheets'
-import { ProjectLine } from '@/components/app/ProjectLine'
-import { ABOVE_TAB_BAR, Btn, ErrorBox, LinkBtn, STAGES, Spinner, TempChip, inputCls } from '@/components/app/ui'
+import { ActivityTab } from '@/components/app/lead/ActivityTab'
+import { CallLog, type CallResult } from '@/components/app/lead/CallLog'
+import { ChatTab } from '@/components/app/lead/ChatTab'
+import { DetailsTab } from '@/components/app/lead/DetailsTab'
+import { FollowUpSheet } from '@/components/app/lead/FollowUpSheet'
+import { LeadHeader } from '@/components/app/lead/LeadHeader'
+import { LeadTabs, panelId, tabId, VIEWS, type LeadView } from '@/components/app/lead/LeadTabs'
+import { NotInterestedSheet } from '@/components/app/lead/NotInterestedSheet'
+import { PassedLead } from '@/components/app/lead/PassedLead'
+import { ProjectsTab } from '@/components/app/lead/ProjectsTab'
+import { useWide } from '@/components/app/lead/useWide'
+import { WhatsAppSheet } from '@/components/app/lead/WhatsAppSheet'
+import { useUrlTab } from '@/components/app/list'
+import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
+import { ErrorBox, Spinner } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
-import { buyerText, displayPhone, normalizePhone, timeAgo, waDigits } from '@/lib/app/format'
-import { aboutLine } from '@/lib/app/live'
-import { buyerLine, cameFromLine, CONTACT_TONE, contactLine, eventLabel, pagesReadLine, sourceLabel } from '@/lib/app/leads'
+import { whenText } from '@/lib/app/followUp'
+import { normalizePhone } from '@/lib/app/format'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
 import { deskApi } from '@/lib/app/leadDesk'
+import { addToDraft, shareText } from '@/lib/app/nearby'
 import { dealListings } from '@/lib/app/outcomes'
-import { whatsappChatUrl } from '@/lib/app/share'
-import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
-import type { LeadDetail, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
-import type { LiveStory } from '@/lib/app/live'
+import { t } from '@shared/strings'
+import type { LeadDetail, LeadPatch, Listing, NearbyProject, OutcomeInput, Stage } from '@/lib/app/types'
 
-type Sheet = 'won' | 'lost' | null
+type Sheet = 'won' | 'lost' | 'not_interested' | 'follow_up' | 'whatsapp' | null
+interface Loaded { lead: LeadDetail; listings: Listing[]; threads: InboxThreadFull[] }
 
-/** The site pages named in a line ("enquired on /projects/x") open the page itself, so the owner sees what the buyer saw. */
-function PageLinks({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(\/[^\s·()]+)/).map((part, i) =>
-        part.startsWith('/') ? (
-          <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline">{part}</a>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  )
-}
+const REFRESH_MS = 60_000
 
-function VisitEntry({ s }: { s: LiveStory }) {
-  const [open, setOpen] = useState(false)
-  const time = s.start === s.end ? s.start : `${s.start}–${s.end}`
-  const from = sourceLabel(s.came_from) || 'Direct'
-  const about = aboutLine(s)
-  return (
-    <li className="rounded-xl border border-gray-200 bg-white">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        className="flex min-h-[44px] w-full items-start gap-2 px-3 py-2 text-left">
-        <span className="w-[5.5rem] shrink-0 pt-0.5 text-sm tabular-nums text-gray-500">{time}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-gray-900">
-            From {from}{s.here_now && <span className="ml-1 text-xs font-semibold text-green-700">here now</span>}
-          </span>
-          <span className="block text-sm text-gray-600">
-            {s.pages} page{s.pages === 1 ? '' : 's'}{s.read_s ? ` · read ${Math.round(s.read_s / 60)} min` : ''} · first: {s.landing}
-          </span>
-          {about && <span className="block text-xs text-gray-500">{about}</span>}
-          {s.did.length > 0 && (
-            <span className="mt-1 flex flex-wrap gap-1">
-              {s.did.map((d, i) => <span key={i} className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-800">{d.what}</span>)}
-            </span>
-          )}
-        </span>
-        <span aria-hidden className="mt-1 text-gray-400">{open ? '▴' : '▾'}</span>
-      </button>
-      {open && (
-        <div className="border-t border-gray-100 px-3 py-2">
-          <Trail cameFrom={s.came_from} outside={s.outside} searched={s.searched} steps={s.steps} did={s.did} hereNow={s.here_now} pages={s.pages} />
-        </div>
-      )}
-    </li>
-  )
-}
+/** A chat a person can write in now. */
+const canWrite = (x: InboxThreadFull) => x.can_reply && !x.opted_out
 
-function VisitTrails({ visits }: { visits: LiveStory[] }) {
-  return (
-    <section className="space-y-2">
-      <h2 className="font-semibold">Site visits</h2>
-      <ul className="space-y-2">
-        {visits.map((s, i) => <VisitEntry key={i} s={s} />)}
-      </ul>
-    </section>
-  )
-}
-
+/**
+ * The one page for a lead (docs/plan/agent-teams.md, 22 Dec 2026: "when we open a lead it is too many back and forth, from lead
+ * page to chats"). Who they are and the four things done between calls stay on top; chat, details, projects and activity are tabs of
+ * the same page on a phone, and on a wide screen the chat has a column of its own beside the other three. Every panel stays mounted,
+ * so what was typed in one is there after looking at another.
+ */
 export function LeadDetailView({ id }: { id: string }) {
-  const { data, error, loading, setData, reload } = useAsync(async () => {
+  // a page of its own per lead: nothing typed for one buyer can turn up under another
+  return <LeadLoader key={id} id={id} />
+}
+
+function LeadLoader({ id }: { id: string }) {
+  const { data, error, loading, setData, reload } = useAsync<Loaded>(async () => {
     const [lead, listings, threads] = await Promise.all([api.getLead(id), api.listListings().catch(() => [] as Listing[]),
       // the chats are extra: without them the lead still shows
       inboxApi.forLead(id).catch(() => [] as InboxThreadFull[])])
-    return { lead, listings, threads, titles: Object.fromEntries(listings.map((l) => [l.id, l.title])) as Record<string, string> }
+    return { lead, listings, threads }
   }, [id])
-  const [note, setNote] = useState('')
+  const approves = useCan('approve_numbers')
+  if (loading && !data) return <Spinner />
+  if (!data) return <ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} />
+  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} />
+  return <LeadPage id={id} data={data} setData={setData} reload={reload} loadError={error} />
+}
+
+/** Opens on the chat while the buyer waits for an answer, else on the details. */
+function firstView({ lead, threads }: Loaded): LeadView {
+  return lead.contact?.state === 'waiting_you' || threads.some((x) => x.needs_you) ? 'chat' : 'details'
+}
+
+function LeadPage({ id, data, setData, reload, loadError }: {
+  id: string
+  data: Loaded
+  setData: React.Dispatch<React.SetStateAction<Loaded | null>>
+  reload: () => Promise<void>
+  loadError: string | null
+}) {
+  const { lead, listings, threads } = data
+  const titles: Record<string, string> = Object.fromEntries(listings.map((l) => [l.id, l.title]))
+  const manages = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
+  const chair = useChair()
+  const wide = useWide()
+  const [opensOn] = useState(() => firstView(data))   // fixed: answering the buyer must not turn the page to another tab
+  const [picked, setPicked] = useUrlTab('view', opensOn, VIEWS)
+  const page = useRef<HTMLDivElement>(null)
+  const view = picked as LeadView
+  const setView = (v: LeadView) => {
+    if (v === view) return
+    setPicked(v)
+    // a phone scrolls the whole page: another tab starts at its own top, not halfway down
+    const scroller = page.current?.closest('main')
+    if (scroller && !wide) scroller.scrollTop = 0
+  }
+  // beside its own chat column a wide screen shows Details where a phone shows Chat
+  const beside: LeadView = view === 'chat' ? 'details' : view
+  const shown = (v: LeadView) => (wide ? v === 'chat' || v === beside : v === view)
+  const [backHref] = useState(() => (new URLSearchParams(window.location.search).get('back') === 'inbox' ? '/studio/inbox' : '/studio/leads'))
+
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [showDraft, setShowDraft] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [saved, setSaved] = useState<string | null>(null)
+  const [said, setSaid] = useState<string | null>(null)   // what just happened, under the actions
   const [sheet, setSheet] = useState<Sheet>(null)
+  const [editing, setEditing] = useState(false)
   const [suggest, setSuggest] = useState<NonNullable<LeadDetail['suggest_listing_status']> | null>(null)
   // a call or a status waiting for its note: nothing changes on one tap (5 Dec 2026)
-  const [pending, setPending] = useState<{ call: 'answered' | 'no_answer' } | { stage: Stage } | null>(null)
-  const router = useRouter()
-  const owner = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
-  const approves = useCan('approve_numbers')
+  const [pending, setPending] = useState<{ call: CallResult } | { stage: Stage } | null>(null)
+  const [called, setCalled] = useState(false)   // Call was tapped: ask how it went, on whichever tab they come back to
   const [claimed, setClaimed] = useState(false)
+  const [showDraft, setShowDraft] = useState(false)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [ownText, setOwnText] = useState<string | null>(null)
+  const [waitingText, setWaitingText] = useState<string | null>(null)
+  const [goTo, setGoTo] = useState<string | null>(null)   // an element to bring into view once its tab is open
 
-  if (loading && !data) return <Spinner />
-  if (error || !data) return <ErrorBox message={error ?? t('notFound')} />
-  const { lead, titles, listings, threads } = data
-  const contact = contactLine(lead.contact)
-  const buyer = buyerLine(lead.buyer, undefined, true)
+  const firstName = lead.name.split(' ')[0]
+  // given to this person and not approved for them: everything but the number, and they message the buyer from Studio
+  // (owner, 18 Dec 2026; backend tracking/numbers.py). The server sends "" for the number; the page only follows it.
+  const hidden = !!lead.phone_locked
+  const canBrand = hidden ? !!lead.can_whatsapp : !!normalizePhone(lead.phone)
+  const waChat = threads.find((x) => x.channel === 'whatsapp' && canWrite(x)) ?? threads.find((x) => x.channel === 'whatsapp') ?? null
 
-  /** Returns the updated lead, or null when the request failed (the message is in `err`). */
-  async function patch(p: LeadPatch, clearNote = false): Promise<LeadDetail | null> {
+  // ---- keeping the page true ----------------------------------------------------------------------------------------------------
+  const version = useRef(0)   // every change made here: an older read must not put the old lead back
+  const setLead = (l: LeadDetail) => { version.current++; setData((d) => (d ? { ...d, lead: l } : d)) }
+  const quietRead = React.useCallback(async (withLead: boolean) => {
+    const mine = version.current
+    const [l, th] = await Promise.all([withLead ? api.getLead(id).catch(() => null) : null, inboxApi.forLead(id).catch(() => null)])
+    if (mine === version.current && (l || th)) setData((d) => (d ? { ...d, lead: l ?? d.lead, threads: th ?? d.threads } : d))
+  }, [id, setData])
+  // their answer shows by itself while the page is open, and at once when the person comes back from a call or WhatsApp
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') void quietRead(false) }
+    const timer = setInterval(look, REFRESH_MS)
+    document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look) }
+  }, [quietRead])
+
+  function onThread(x: InboxThreadFull) {
+    version.current++
+    setData((d) => (d ? { ...d, threads: d.threads.map((o) => (o.id === x.id ? x : o)) } : d))
+    void quietRead(true)   // "your move" becomes "their move"
+  }
+
+  // a project waiting for a chat that can be answered goes into its box as soon as there is one
+  useEffect(() => {
+    if (!waitingText) return
+    const box = threads.find(canWrite)
+    if (!box) return
+    setDrafts((d) => ({ ...d, [box.id]: addToDraft(d[box.id], waitingText) }))
+    setWaitingText(null)
+  }, [threads, waitingText])
+
+  useEffect(() => {
+    if (!goTo) return
+    const el = document.getElementById(goTo)
+    setGoTo(null)
+    if (!el) return
+    if (el instanceof HTMLTextAreaElement) el.focus({ preventScroll: true })
+    el.scrollIntoView?.({ block: 'center' })
+  }, [goTo, view])
+
+  const open = (v: LeadView, element?: string) => {
+    setView(v)
+    if (element) setGoTo(element)
+  }
+  const show = (s: Sheet) => { setErr(null); setSaid(null); setSheet(s) }
+
+  // ---- changes to the lead --------------------------------------------------------------------------------------------------------
+  /** Runs one request; the message of a failed one is in `err`. */
+  async function run<T>(f: () => Promise<T>): Promise<T | null> {
     setBusy(true)
     setErr(null)
+    setSaid(null)
     try {
-      const updated = await api.updateLead(id, p)
-      setData({ ...data!, lead: updated })
-      if (clearNote) setNote('')
-      return updated
+      return await f()
     } catch (e) {
       setErr(errorMessage(e))
       return null
@@ -134,21 +178,26 @@ export function LeadDetailView({ id }: { id: string }) {
       setBusy(false)
     }
   }
-  const update = (stage: Stage) => { setErr(null); setPending({ stage }) }
+  const patch = (p: LeadPatch) => run(async () => {
+    const updated = await api.updateLead(id, p)
+    setLead(updated)
+    return updated
+  })
+  const askStage = (stage: Stage) => { setErr(null); setPending({ stage }); open('details') }
   async function savePending(text: string) {
     if (!pending) return
-    const done = await patch({ ...pending, note: text })
-    if (done) setPending(null)
+    if (await patch({ ...pending, note: text })) {
+      setPending(null)
+      if ('call' in pending) setCalled(false)
+    }
   }
-  // A note alone never touches the stage (and so never touches a stored deal outcome).
-  const addNote = () => patch({ note: note.trim() }, true)
+  const cancelPending = () => { setPending(null); setErr(null) }
 
   function chooseStage(s: Stage) {
     if (s === lead.stage) return
-    setErr(null)
     // Won and Lost ask one quick question first; nothing changes until the sheet is saved.
-    if (s === 'won' || s === 'lost') setSheet(s)
-    else update(s)
+    if (s === 'won' || s === 'lost') show(s)
+    else askStage(s)
   }
 
   function closeSheets() {
@@ -157,10 +206,11 @@ export function LeadDetailView({ id }: { id: string }) {
     setErr(null)
   }
 
-  async function saveOutcome(stage: 'won' | 'lost', outcome: OutcomeInput | undefined) {
-    const updated = await patch({ stage, ...(outcome ? { outcome } : {}) })
+  async function saveOutcome(stage: 'won' | 'lost', outcome: OutcomeInput | undefined, note = '') {
+    const updated = await patch({ stage, ...(outcome ? { outcome } : {}), ...(note ? { note } : {}) })
     if (!updated) return
     setSheet(null)
+    setPending(null)
     const s = updated.suggest_listing_status
     // Nothing to ask when the listing is already in that state.
     if (s && listings.find((l) => l.id === s.listing_id)?.status !== s.status) setSuggest(s)
@@ -168,254 +218,135 @@ export function LeadDetailView({ id }: { id: string }) {
 
   async function markListing() {
     if (!suggest) return
-    setBusy(true)
-    setErr(null)
-    try {
-      const l = await api.setListingStatus(suggest.listing_id, suggest.status)
-      setData({ ...data!, listings: data!.listings.map((x) => (x.id === l.id ? l : x)) })
-      setSuggest(null)
-    } catch (e) {
-      setErr(errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
+    const l = await run(() => api.setListingStatus(suggest.listing_id, suggest.status))
+    if (!l) return
+    setData((d) => (d ? { ...d, listings: d.listings.map((x) => (x.id === l.id ? l : x)) } : d))
+    setSuggest(null)
   }
 
-  // Our WhatsApp number runs on the Cloud API (no phone app), so the message goes out from the server and the chat opens in the Inbox
-  async function messageFromBrand() {
-    setBusy(true)
-    setErr(null)
-    try {
-      const r = await inboxApi.startWithLead(lead.id)
-      router.push(`/studio/inbox/${encodeURIComponent(r.id)}`)
-    } catch (e) {
-      setErr(errorMessage(e))
-      setBusy(false)
-    }
+  const alertFor = lead.assigned && !chair?.sales_chair ? lead.assigned.name.split(' ')[0] : null
+  async function saveFollowUp(iso: string | null) {
+    if (!await patch({ reminder_at: iso })) return
+    setSheet(null)
+    setSaid(iso ? `Follow-up set: ${alertFor ? `${alertFor} gets` : 'you get'} an alert ${whenText(iso)}.` : 'Follow-up removed.')
   }
 
   async function claim() {
-    setBusy(true)
-    setErr(null)
-    try {
-      await deskApi.claim(lead.id)
-      setClaimed(true)
-    } catch (e) {
-      setErr(errorMessage(e))
-    } finally {
-      setBusy(false)
+    if (await run(async () => { await deskApi.claim(lead.id); return true })) setClaimed(true)
+  }
+
+  // ---- writing to the buyer ------------------------------------------------------------------------------------------------------
+  const reply = (threadId: string) => { setSheet(null); open('chat', `reply-${threadId}`) }
+
+  /** The header's WhatsApp. With the number hidden and a chat to answer there is nothing to choose: straight to the reply box. */
+  function whatsapp() {
+    if (hidden && waChat && canWrite(waChat)) reply(waChat.id)
+    else show('whatsapp')
+  }
+
+  // Our WhatsApp number runs on the Cloud API (no phone app), so the message goes out from the server and shows in Chat here
+  async function messageFromBrand() {
+    const r = await run(async () => {
+      const got = await inboxApi.startWithLead(lead.id)
+      await quietRead(true)
+      return got
+    })
+    setSheet((s) => (s === 'whatsapp' ? null : s))
+    if (!r) return
+    setSaid(r.sent ? 'Our WhatsApp message went out. You can write freely once they reply.' : 'You can write to them now.')
+    open('chat', r.sent ? undefined : `reply-${r.id}`)
+  }
+
+  /** A project's name and page, into the box where this buyer can be written to. Never sent from here. */
+  function sendProject(p: NearbyProject) {
+    const words = shareText(p)
+    setSaid(null)
+    const box = threads.find((x) => canWrite(x) && (x.channel !== 'website' || x.visitor?.here)) ?? (hidden || !canBrand ? threads.find(canWrite) : undefined)
+    if (box) {
+      setDrafts((d) => ({ ...d, [box.id]: addToDraft(d[box.id], words) }))
+      reply(box.id)
+    } else if (!hidden && canBrand) {
+      setOwnText((had) => addToDraft(had ?? `Hi ${firstName}, you may like this project too:`, words))
+      open('chat', 'own-text')
+    } else {
+      setWaitingText((had) => addToDraft(had ?? '', words))
+      open('chat')
     }
   }
 
-  const firstName = lead.name.split(' ')[0]
-  // given to this person and not approved for them: everything but the number, and they message the buyer from Studio
-  // (owner, 18 Dec 2026; backend tracking/numbers.py). The server sends "" for the number; the page only follows it.
-  const hidden = !!lead.phone_locked
-  const brandWhatsapp = hidden ? !!lead.can_whatsapp : !!normalizePhone(lead.phone)
-  if (lead.passed_to) {
-    // the owner's look at a buyer he passed: the agent works the lead now, so nothing here changes it
-    return (
-      <div className="space-y-4 pb-4">
-        <div className="flex items-center gap-2">
-          <Link href="/studio/leads?tab=passed" className="flex min-h-[44px] min-w-[44px] items-center text-xl" aria-label={t('back')}>←</Link>
-          <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
-        </div>
-        <p className="rounded-xl bg-sky-50 p-3 text-sm font-semibold text-sky-900">Passed to {lead.passed_to}. They work this lead now; you see it here as it was passed.</p>
-        {lead.phone && <p className="text-gray-600">{displayPhone(lead.phone)}</p>}
-        <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
-        {approves && <NumberApprovePanel leadId={lead.id} />}
-        {lead.handover && (
-          <section aria-label="What the agent got" className="space-y-1 rounded-2xl border border-gray-200 bg-white p-3">
-            <h2 className="font-semibold">What {lead.passed_to} got{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
-            <p className="whitespace-pre-line break-words text-sm text-gray-900">{lead.handover.text}</p>
-          </section>
-        )}
-        <LeadConversations threads={threads} />
-      </div>
-    )
-  }
-  // Top to bottom (2026-11-19): who they are; Call and WhatsApp, kept in reach while scrolling; how the call went; what they
-  // said; the stage and the next follow-up, which change most; then the assistant and the rest. The page used to give five ways
-  // to reach the buyer in five places and put the stage below two screens of cards.
+  const callPending = pending && 'call' in pending ? pending.call : null
+  const callFirst = called || !!callPending
+  const callLog = !hidden && (
+    <CallLog pending={callPending} busy={busy} error={err} onPick={(call) => { setErr(null); setPending({ call }) }} onSave={savePending} onCancel={cancelPending}
+      onDismiss={callFirst ? () => setCalled(false) : undefined} />
+  )
+  const waits = threads.filter((x) => x.needs_you).length
+  const who = chair?.sales_chair ? null : lead.assigned ? `With ${lead.assigned.name.split(' ')[0]}` : lead.holder ? `With ${lead.holder.name}` : chair?.runs_team ? 'Not assigned' : null
+  const tabs = <LeadTabs views={wide ? VIEWS.filter((v) => v !== 'chat') : VIEWS} value={wide ? beside : view} onChange={setView} waiting={waits} />
+  const problem = err && !sheet && !suggest && !pending ? err : loadError
+
+  const panel = (v: LeadView, children: React.ReactNode) => (
+    <div key={v} id={panelId(v)} hidden={!shown(v)} {...(wide && v === 'chat' ? { role: 'region', 'aria-label': 'Chat' } : { role: 'tabpanel', 'aria-labelledby': tabId(v) })}
+      className={wide ? 'min-h-0 overflow-y-auto pb-4 pr-1 pt-3' : 'pt-3'}>
+      {children}
+    </div>
+  )
+
   return (
-    <div className="space-y-4 pb-4">
-      <div className="flex items-center gap-2">
-        <Link href="/studio/leads" className="flex min-h-[44px] min-w-[44px] items-center text-xl" aria-label={t('back')}>←</Link>
-        <h1 className="flex-1 truncate text-xl font-bold">{lead.name}</h1>
-        <TempChip temperature={lead.temperature} score={lead.score} />
-        {!hidden && (
-          <button type="button" onClick={() => { setSaved(null); setEditing(true) }}
-            className="min-h-[44px] rounded-full border border-gray-300 px-3 text-sm font-semibold text-gray-800">Edit</button>
-        )}
+    // a wide screen: the top stays, and the chat and the rest scroll on their own under it (main's padding is 16 px over, 40 px under)
+    <div ref={page} data-testid="lead-page" className={wide ? 'h-[calc(100dvh-3.5rem)] min-h-[480px] flex-col [display:flex]' : 'pb-4'}>
+      <div className={wide ? 'flex-none pb-1' : 'sticky -top-4 z-20 -mx-4 -mt-4 bg-gray-50 px-4 pt-1 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static'}>
+        <LeadHeader lead={lead} hidden={hidden} backHref={backHref} busy={busy} who={who}
+          onEdit={() => { setSaid(null); setEditing(true) }}
+          onStage={() => open('details', 'lead-stage')}
+          onWho={() => open('details', 'lead-team')}
+          onCall={() => setCalled(true)}
+          onAskNumber={() => open('details', 'lead-number')}
+          onWhatsapp={whatsapp}
+          onFollowUp={() => show('follow_up')}
+          onNotInterested={() => show('not_interested')}
+          onReopen={() => askStage('contacted')} />
+        {!wide && <div className="mt-1">{tabs}</div>}
       </div>
-      {hidden ? (
-        <>
-          <ProjectLine project={lead.project} bhk={lead.requirement?.bhk ?? null} />
-          {lead.number && (
-            <NumberHiddenPanel leadId={lead.id} state={lead.number} onChanged={(number) => setData({ ...data!, lead: { ...lead, number } })} />
-          )}
-          {claimed ? (
-            <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">Claimed. The team knows you are on it.</p>
-          ) : (
-            <Btn variant="secondary" disabled={busy} onClick={claim}>Claim: tell the team you are on it</Btn>
-          )}
-        </>
-      ) : (
-        <p className="text-gray-600">{displayPhone(lead.phone)}</p>
-      )}
-      {!!lead.other_phones?.length && (
-        <p className="text-sm text-gray-600" data-testid="other-phones">
-          Also: {lead.other_phones.map((p, i) => <React.Fragment key={p}>{i > 0 && ', '}<a className="underline" href={`tel:${p}`}>{displayPhone(p)}</a></React.Fragment>)}
-        </p>
-      )}
-      {saved && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{saved}</p>}
-      {editing && <EditBuyerSheet lead={lead} onDismiss={() => setEditing(false)} onSaved={(msg) => { setEditing(false); setSaved(msg); reload() }} />}
-      {lead.callback_time && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Requested call time: {lead.callback_time}</p>}
-      {contact && <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${CONTACT_TONE[contact.tone]}`}>{contact.text}</p>}
-      {buyer && (
-        <p data-testid="buyer-line" className={`items-center gap-2 px-1 text-sm ${buyer.live ? 'font-semibold text-green-700' : 'text-gray-700'} [display:flex]`}>
-          {buyer.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
-          <span>{buyer.text}</span>
-        </p>
-      )}
-      {cameFromLine(lead) && <p className="break-words text-sm text-gray-600"><PageLinks text={cameFromLine(lead)} /></p>}
-      {pagesReadLine(lead) && <p data-testid="pages-read" className="break-words text-sm text-gray-600">{pagesReadLine(lead)}</p>}
 
-      {!hidden && (<>
-      <div data-testid="contact-bar" className="sticky top-0 z-10 -mx-4 grid grid-cols-2 gap-3 border-b border-gray-200 bg-gray-50/95 px-4 py-2 backdrop-blur">
-        <LinkBtn href={`tel:${lead.phone}`}>📞 {t('call')}</LinkBtn>
-        <LinkBtn variant="whatsapp" href={whatsappChatUrl(waDigits(lead.phone), `Hi ${firstName}, this is regarding your property enquiry.`)} target="_blank" rel="noopener noreferrer">
-          {t('whatsappMyPhone')}
-        </LinkBtn>
+      {(said || problem || (callFirst && callLog)) && (
+        <div className="flex-none space-y-2 pt-2">
+          {said && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{said}</p>}
+          {problem && <ErrorBox message={problem} onRetry={problem === loadError ? reload : undefined} />}
+          {callFirst && callLog}
+        </div>
+      )}
+
+      <div className={wide ? 'mt-2 min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] gap-4 border-t border-gray-200 [display:grid]' : ''}>
+        {panel('chat', (
+          <ChatTab lead={lead} threads={threads} hidden={hidden} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
+            onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={messageFromBrand}
+            ownText={ownText} onOwnText={setOwnText} waitingText={waitingText} showDraft={showDraft} onShowDraft={() => setShowDraft(true)} />
+        ))}
+        <div className={wide ? 'min-h-0 flex-col [display:flex]' : ''}>
+          {wide && tabs}
+          {panel('details', (
+            <DetailsTab lead={lead} titles={titles} hidden={hidden} busy={busy} error={err} claimed={claimed} canPass={manages && !lead.handover}
+              callLog={callFirst ? null : callLog} pendingStage={pending && 'stage' in pending ? pending.stage : null}
+              onStage={chooseStage} onSaveStage={savePending} onCancelStage={cancelPending} onReopen={() => askStage('contacted')}
+              onFollowUp={() => show('follow_up')} onSchedule={() => askStage('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
+              onDraftFollowUp={() => {
+                if (!hidden) { setShowDraft(true); open('chat') } else if (canBrand) whatsapp()
+              }} />
+          ))}
+          {panel('projects', <ProjectsTab lead={lead} active={shown('projects')} onSend={sendProject} />)}
+          {panel('activity', <ActivityTab lead={lead} titles={titles} busy={busy} onAddNote={async (note) => !!await patch({ note })} />)}
+        </div>
       </div>
-      <section aria-label="Log the call" className="space-y-1">
-        <p className="text-sm font-semibold text-gray-800">Called them? Log it</p>
-        <div className="grid grid-cols-2 gap-3">
-          <Btn variant="secondary" disabled={busy} onClick={() => { setErr(null); setPending({ call: 'answered' }) }}>Answered</Btn>
-          <Btn variant="secondary" disabled={busy} onClick={() => { setErr(null); setPending({ call: 'no_answer' }) }}>No answer</Btn>
-        </div>
-        {pending && 'call' in pending ? (
-          <NoteConfirm
-            title={pending.call === 'answered' ? 'They picked up: what did they say?' : 'No answer: what happened?'}
-            placeholder={pending.call === 'answered' ? 'e.g. "Wants a 2 BHK, visit on Sunday"' : 'e.g. "Rang twice, switched off"'}
-            busy={busy}
-            error={err}
-            onSave={savePending}
-            onCancel={() => { setPending(null); setErr(null) }}
-          />
-        ) : (
-          <p className="text-xs text-gray-500">No answer sets a follow-up for tomorrow. Each call is saved with a note.</p>
-        )}
-      </section>
-      </>)}
 
-      {lead.message && <TheirMessage raw={lead.message} />}
-
-      {lead.outcome && (lead.stage === 'won' || lead.stage === 'lost') && (
-        <OutcomeSummary
-          outcome={lead.outcome}
-          listingTitle={lead.outcome.listing_id ? titles[lead.outcome.listing_id] : null}
-          busy={busy}
-          onReopen={() => update('contacted')}
-        />
+      {editing && <EditBuyerSheet lead={lead} onDismiss={() => setEditing(false)} onSaved={(msg) => { setEditing(false); setSaid(msg); void reload() }} />}
+      {sheet === 'follow_up' && <FollowUpSheet lead={lead} alertFor={alertFor} busy={busy} error={err} onSave={saveFollowUp} onDismiss={closeSheets} />}
+      {sheet === 'whatsapp' && (
+        <WhatsAppSheet lead={lead} hidden={hidden} canBrand={canBrand} chat={waChat} busy={busy} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
       )}
-
-      <section>
-        <h2 className="mb-2 font-semibold">{t('stage')}</h2>
-        <div className="flex flex-wrap gap-2">
-          {STAGES.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              aria-pressed={lead.stage === s.key}
-              disabled={busy}
-              onClick={() => chooseStage(s.key)}
-              className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${lead.stage === s.key ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-gray-300 bg-white text-gray-700'}`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        {pending && 'stage' in pending && (
-          <div className="mt-2">
-            <NoteConfirm
-              title={`Move to ${STAGES.find((x) => x.key === pending.stage)?.label ?? pending.stage}: why?`}
-              placeholder='e.g. "Spoke to them, visit booked for Sunday"'
-              busy={busy}
-              error={err}
-              onSave={savePending}
-              onCancel={() => { setPending(null); setErr(null) }}
-            />
-          </div>
-        )}
-      </section>
-
-      <FollowUpDue followUp={lead.follow_up} busy={busy} onSet={(iso) => patch({ follow_up_at: iso })} />
-      {hidden ? null : showDraft ? (
-        <DraftPanel leadId={lead.id} phone={lead.phone} />
-      ) : (
-        <Btn variant="secondary" onClick={() => setShowDraft(true)}>{t('draftFollowUp')}</Btn>
+      {sheet === 'not_interested' && (
+        <NotInterestedSheet name={firstName} busy={busy} error={err} onSave={(note) => saveOutcome('lost', { lost_reason: 'not_interested' }, note)} onDismiss={closeSheets} />
       )}
-      {brandWhatsapp && (
-        <div className="space-y-1">
-          <Btn variant="whatsapp" disabled={busy} onClick={messageFromBrand}>{busy ? t('sending') : t('whatsappFromBrand')}</Btn>
-          <p className="text-xs text-gray-500">{t('whatsappFromBrandHint')}</p>
-        </div>
-      )}
-
-      <AiSummaryCard
-        lead={lead}
-        busy={busy}
-        contactShown={!hidden}
-        onSchedule={() => update('site_visit')}
-        onFollowUp={() => { if (!hidden) setShowDraft(true); else if (brandWhatsapp) void messageFromBrand() }}
-      />
-      {!hidden && <BuyerBrief leadId={lead.id} phone={lead.phone} />}
-
-      <LeadConversations threads={threads} whatsapp={brandWhatsapp} />
-
-      {lead.handover && (
-        <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
-          <h2 className="font-semibold text-sky-900">Passed to you{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
-          <p className="whitespace-pre-line break-words text-sm text-gray-900">{lead.handover.text}</p>
-        </section>
-      )}
-      {owner && !lead.handover && <PassBox leadId={lead.id} />}
-
-      <RequirementChips requirement={lead.requirement} />
-      <MatchesList matches={lead.matches} />
-      {lead.visits && lead.visits.length > 0 && <VisitTrails visits={lead.visits} />}
-
-      <section className="space-y-2">
-        <h2 className="font-semibold">{t('addNote')}</h2>
-        <textarea aria-label={t('addNote')} className={`${inputCls} min-h-[80px] py-3`} placeholder={t('notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
-        <Btn variant="secondary" disabled={busy || !note.trim()} onClick={addNote}>{t('save')}</Btn>
-      </section>
-      {err && !sheet && !suggest && !pending && <div className="sticky z-10" style={ABOVE_TAB_BAR}><ErrorBox message={err} /></div>}
-
-      {lead.notes.length > 0 && (
-        <section>
-          <h2 className="mb-2 font-semibold">{t('notes')}</h2>
-          <ul className="space-y-2">
-            {[...lead.notes].reverse().map((n, i) => (
-              <li key={i} className="rounded-xl bg-white p-3 text-sm">
-                <p>{n.text}</p>
-                <p className="text-xs text-gray-500">{[timeAgo(n.ts), n.by_name ? `by ${n.by_name}` : ''].filter(Boolean).join(' · ')}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section>
-        <h2 className="mb-2 font-semibold">{t('timeline')}</h2>
-        <ol className="space-y-2 border-l-2 border-blue-200 pl-4">
-          {[...lead.timeline].reverse().map((ev, i) => (
-            <li key={i} className="text-sm text-gray-800">{eventLabel(ev, ev.listing_id ? titles[ev.listing_id] : null)}</li>
-          ))}
-        </ol>
-      </section>
-
       {sheet === 'won' && (
         <DealClosedSheet
           listings={dealListings(listings, lead.first_listing_id)}
@@ -441,10 +372,4 @@ export function LeadDetailView({ id }: { id: string }) {
       )}
     </div>
   )
-}
-/** The lead's message as they wrote it, without our tracking tag; a sticker or voice note said in words, not quoted. */
-function TheirMessage({ raw }: { raw: string }) {
-  const t = buyerText(raw)
-  if (!t.text) return null
-  return <p className="rounded-xl bg-white p-3 text-gray-800">{t.note ? t.text : `“${t.text}”`}</p>
 }

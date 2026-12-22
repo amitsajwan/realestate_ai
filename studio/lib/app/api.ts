@@ -24,6 +24,7 @@ import type {
   Lead,
   LeadDetail,
   LeadPatch,
+  Nearby,
   Listing,
   ListingActivity,
   ListingInput,
@@ -232,6 +233,7 @@ export function createApiClient(opts: ClientOptions): AppApi {
     listLeads: async (stage?: Stage, opts?: { passed?: boolean }) =>
       (await request<{ leads: Lead[] }>(`/inbox/leads${qs({ stage, limit: 200, passed: opts?.passed ? 'true' : undefined })}`)).leads,
     getLead: (id) => request<LeadDetail>(`/inbox/leads/${id}`),
+    getNearby: (id, km) => request<Nearby>(`/inbox/leads/${id}/nearby?km=${km}`),
     getPipeline: (opts?: { passed?: boolean }) => request<PipelineTotals>(`/inbox/pipeline${qs({ passed: opts?.passed ? 'true' : undefined })}`),
     addLead: (lead) => request<{ id: string; created: boolean }>('/inbox/leads', { method: 'POST', json: lead }),
     importLeads: (body) => request<ImportResult>('/inbox/leads/import', { method: 'POST', json: body }),

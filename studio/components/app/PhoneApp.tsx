@@ -19,7 +19,8 @@ export function PhoneAppSetup() {
 
 const OFF: PushStatus = { enabled: false, public_key: null, phones: 0 }
 
-function usePhoneCard() {
+/** What this phone can still do (install, alerts), and turning alerts on. Also used where a follow-up is set (FollowUpSheet). */
+export function usePhoneCard() {
   const [status, setStatus] = React.useState<PushStatus | null>(null)
   const [subscribed, setSubscribed] = React.useState(false)
   const [, redraw] = React.useReducer((n: number) => n + 1, 0)
