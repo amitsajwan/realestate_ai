@@ -1,20 +1,21 @@
 'use client'
 import Link from 'next/link'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { LeadContactButtons, LeadLines, LeadProject } from '@/components/app/LeadLines'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { PassBox } from '@/components/app/PassBox'
-import { useManagesLeads } from '@/components/app/agents/useIsOwner'
-import { BottomSheet, DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
+import { useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
+import { BottomSheet, DealClosedSheet, LostReasonSheet, MarkSoldPrompt, OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { Btn, ErrorBox, Field, inputCls, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
-import { arrivalLine, channelLabel, isConversationOnly, originKey, sourceLabel } from '@/lib/app/leads'
+import { isConversationOnly } from '@/lib/app/leads'
 import { dealListings, reasonLabel } from '@/lib/app/outcomes'
 import { MultiPick } from '@/components/app/MultiPick'
 import { PipelineOverview } from '@/components/app/PipelineOverview'
 import {
   BOARD_STAGES, NO_FILTER, NOT_GIVEN, aboutOf, areaOf, cardValue, columnsOf, filterCount, filterLeads, holdersOf, moveStep, totalLine,
-  setupOf, waitingOnUs, wantsLine, zonesOf, type BoardFilter, type OverviewBy, type OverviewRow,
+  setupOf, waitingOnUs, zonesOf, type BoardFilter, type OverviewBy, type OverviewRow,
 } from '@/lib/app/pipeline'
 import { deskApi } from '@/lib/app/desk'
 import { useAsync } from '@/lib/app/useAsync'
@@ -48,6 +49,7 @@ type Step =
  * each card has Move. A move asks what the lead page asks: a note, or the Won / Lost sheet. Nothing changes before Save.
  */
 export function PipelineBoard({ now = new Date() }: { now?: Date }) {
+  const chair = useChair()
   // admin and presales see every buyer of the house, the ones they gave out too, with who holds each (owner, 15 Dec 2026)
   const desk = useManagesLeads()
   const { data, error, loading, reload } = useAsync(async () => {
@@ -63,6 +65,12 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
+
+  // the cards say "Active now" and who waits, so they are read again every minute like the list
+  useEffect(() => {
+    const id = setInterval(() => { if (document.visibilityState === 'visible') reload() }, 60_000)
+    return () => clearInterval(id)
+  }, [reload])
 
   if (loading && !data) return <Spinner />
   if (error || !data) return <ErrorBox message={error ?? 'Could not load the pipeline.'} onRetry={reload} />
@@ -174,7 +182,7 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
                 setDragging(null)
                 if (lead) startMove(lead, s)
               }}
-              className={`w-[82vw] max-w-[320px] flex-none snap-start space-y-2 rounded-2xl p-2 lg:w-auto lg:min-w-[150px] lg:max-w-none lg:flex-1 ${dragging ? 'bg-blue-50' : 'bg-gray-100'}`}>
+              className={`w-[82vw] max-w-[320px] flex-none snap-start space-y-2 rounded-2xl p-2 lg:w-auto lg:min-w-[230px] lg:max-w-none lg:flex-1 ${dragging ? 'bg-blue-50' : 'bg-gray-100'}`}>
               <header className="px-1">
                 <h2 className="flex items-baseline justify-between font-semibold text-gray-900">
                   <span>{label(s)}</span><span className="text-sm text-gray-600">{total}</span>
@@ -182,7 +190,7 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
                 <p className="min-h-[1rem] text-xs text-gray-600">{filtered ? '' : totalLine(rows[s])}</p>
               </header>
               {cards.map((l) => (
-                <Card key={l.id} lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined} desk={desk} now={now}
+                <Card key={l.id} lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined} desk={desk} now={now} team={!!chair?.runs_team} mine={!!chair?.sales_chair}
                   onMove={() => startMove(l)} onValue={() => { setErr(null); setStep({ kind: 'value', lead: l }) }}
                   onAssign={() => { setErr(null); setStep({ kind: 'assign', lead: l }) }}
                   onDragStart={(e) => { e.dataTransfer?.setData('text/plain', l.id); setDragging(l.id) }}
@@ -242,30 +250,29 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   )
 }
 
-function Card({ lead, title, desk, now, onMove, onValue, onAssign, onDragStart, onDragEnd }: {
-  lead: Lead; title?: string; desk: boolean; now: Date; onMove: () => void; onValue: () => void; onAssign: () => void
+function Card({ lead, title, desk, now, team, mine, onMove, onValue, onAssign, onDragStart, onDragEnd }: {
+  lead: Lead; title?: string; desk: boolean; now: Date; team: boolean; mine: boolean; onMove: () => void; onValue: () => void; onAssign: () => void
   onDragStart: (e: React.DragEvent) => void; onDragEnd: () => void
 }) {
   const value = cardValue(lead)
   const open = lead.stage !== 'won' && lead.stage !== 'lost'
   // a buyer given to an agent or sales is theirs to move; the desk sees it and who has it
   const theirs = !!lead.holder
-  const about = aboutOf(lead, title)
-  const wants = wantsLine(lead)
-  const from = originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel)
+  // with no project or listing, the buyer's own words are already in the lines below
+  const about = lead.project?.name || title || !lead.message ? aboutOf(lead, title) : ''
   return (
     <article draggable={!theirs} onDragStart={theirs ? undefined : onDragStart} onDragEnd={onDragEnd} aria-label={lead.name || 'Buyer'}
       className={`space-y-1 rounded-xl bg-white p-3 shadow-sm ${theirs ? '' : 'lg:cursor-grab'}`}>
       <div className="flex items-start justify-between gap-2">
         <Link href={`/studio/leads/${lead.id}`} className="font-semibold text-gray-900">{lead.name || 'Buyer'}</Link>
-        {open && <TempChip temperature={lead.temperature} />}
+        <span className="flex-none whitespace-nowrap">{open ? <TempChip temperature={lead.temperature} score={lead.score} /> : <OutcomeBadge outcome={lead.outcome} />}</span>
       </div>
-      {about && <p className="text-sm text-gray-900" data-testid="card-about">{about}</p>}
-      {wants && <p className="text-xs text-gray-700" data-testid="card-wants">{wants}</p>}
-      <p className="text-xs text-gray-500">{[from, arrivalLine(lead, now).split(' · ')[0]].filter(Boolean).join(' · ')}</p>
+      {lead.project ? <div data-testid="card-about"><LeadProject lead={lead} /></div>
+        : about && <p className="text-sm font-semibold text-gray-900" data-testid="card-about">{about}</p>}
+      <LeadLines lead={lead} team={team} stage={false} who={!desk && !mine} card now={now} />
       {lead.stage === 'lost' && lead.outcome?.lost_reason && <p className="text-xs text-gray-600">{reasonLabel(lead.outcome.lost_reason)}</p>}
       {desk && (theirs
-        ? <p className="text-xs font-semibold text-sky-800" data-testid="card-holder">With {lead.holder!.name}</p>
+        ? <p className="text-xs font-semibold text-sky-800" data-testid="card-holder">With {lead.holder!.name}{lead.assigned?.name ? ` · ${lead.assigned.name}` : ''}</p>
         : open && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-amber-800" data-testid="card-holder">Not given yet</span>
@@ -285,6 +292,7 @@ function Card({ lead, title, desk, now, onMove, onValue, onAssign, onDragStart, 
         </div>
       )}
       {theirs && value ? <p className="text-sm font-semibold text-gray-800">{formatPrice(value)}</p> : null}
+      <LeadContactButtons lead={lead} />
     </article>
   )
 }

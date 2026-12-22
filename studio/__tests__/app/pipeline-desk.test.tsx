@@ -22,7 +22,7 @@ const LEADS: Lead[] = [
 
 let desk = true
 const calls = { listLeads: jest.fn(), getPipeline: jest.fn() }
-jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk }))
+jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk, useChair: () => null }))
 jest.mock('@/components/app/PassBox', () => ({
   PassBox: ({ leadId, startOpen }: { leadId: string; startOpen?: boolean }) => <p>Pass box for {leadId}{startOpen ? ', open' : ''}</p>,
 }))
@@ -76,8 +76,8 @@ it('shows the desk every buyer with what they asked, their area and who has them
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: true })
   expect(calls.getPipeline).toHaveBeenCalledWith({ passed: true })
   expect(within(ganga).getByTestId('card-about')).toHaveTextContent('Ganga Pavitra')
-  expect(within(ganga).getByTestId('card-wants')).toHaveTextContent('📍 Wagholi · 2 BHK · 60L-70L')
-  expect(within(ganga).getByText('WhatsApp · Came in 2d ago')).toBeInTheDocument()
+  expect(within(ganga).getByTestId('lead-wants')).toHaveTextContent('📍 Wagholi · 2 BHK · 60L-70L')
+  expect(within(ganga).getByText('WhatsApp · Came in 2d ago · active 1d ago')).toBeInTheDocument()
   expect(within(ganga).getByTestId('card-holder')).toHaveTextContent('Not given yet')
 
   const ravi = screen.getByRole('article', { name: 'Ravi Patil' })
@@ -179,4 +179,27 @@ it('an agent sees only their own buyers, with no filter and no Assign', async ()
   expect(screen.queryByRole('region', { name: 'Overview' })).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument()
+})
+
+it('a card says what a row of Leads says: follow-up, who is waiting, last note, number, Call and WhatsApp', async () => {
+  LEADS.push(lead({ id: 'e', name: 'Meera J', stage: 'contacted', follow_up: { due_at: days(1), overdue: true }, last_note: { text: 'Wants a high floor', ts: days(1) },
+    contact: { state: 'waiting_you', at: days(1), by: 'them', channel: 'whatsapp' }, holder: { id: 'AG2', name: 'House Deal' }, assigned: { id: 'S1', name: 'Rahul' } } as Partial<Lead>))
+  LEADS.push(lead({ id: 'f', name: 'Hidden H', stage: 'contacted', phone: '', phone_locked: true, message: 'Is parking included?' } as Partial<Lead>))
+  try {
+    render(<PipelineBoard now={NOW} />)
+    const meera = within(await screen.findByRole('article', { name: 'Meera J' }))
+    expect(meera.getByTestId('row-facts')).toHaveTextContent(/^Overdue: yesterday/)
+    expect(meera.getByTestId('contact-line')).toHaveTextContent('your move')
+    expect(meera.getByTestId('last-note')).toHaveTextContent('Note: Wants a high floor')
+    expect(meera.getByTestId('card-holder')).toHaveTextContent('With House Deal · Rahul')
+    expect(meera.getByRole('link', { name: 'Call Meera J' })).toHaveAttribute('href', 'tel:+919800000000')
+    expect(meera.getByRole('link', { name: 'WhatsApp Meera J' })).toBeInTheDocument()
+    // a hidden number stays hidden here too, with nothing to call it by; their words are said once
+    const hidden = within(screen.getByRole('article', { name: 'Hidden H' }))
+    expect(hidden.getByText('Number hidden: message them in Studio')).toBeInTheDocument()
+    expect(hidden.queryByRole('link', { name: /^(Call|WhatsApp) / })).toBeNull()
+    expect(hidden.getAllByText(/Is parking included/)).toHaveLength(1)
+  } finally {
+    LEADS.splice(-2)
+  }
 })
