@@ -7,10 +7,10 @@ from typing import Awaitable, Callable, List, Optional
 
 from app.core import areas, brand, pune_places
 from app.core import paths
-from app.modules.onboarding import roles
+from app.modules.onboarding import roles, seats
 
-from . import numbers
-from .due import phone_hidden, reminder_ahead, reminder_at
+from . import assigning, numbers
+from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
 from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, seen, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
@@ -30,6 +30,9 @@ _on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object
 # (db, the removed lead's id, the kept lead's id) -> None: two leads were merged, so the chats that named the removed one now name
 # the kept one (tracking.merging); set by app/wiring.py (the conversations sit above tracking)
 _on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None
+# (db, who, kind, text, ref, now) -> an alert to one person, for what an agent does with a lead inside their team (given to a sales
+# person, its number shown to them); set by app/wiring.py (notifications sit above tracking)
+_tell: Optional[Callable[..., Awaitable[object]]] = None
 # "Floor plans of Estrella (MahaRERA PR1260002601100)": the plans form's message (frontend FloorPlansLock)
 MATERIALS_ASK = re.compile(r"\b(?:floor\s*plans?|brochure)\b", re.I)
 REGNO_IN = re.compile(r"MahaRERA ([A-Z]{1,2}\d{10,14})")
@@ -39,8 +42,10 @@ def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[
               on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None,
               project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None,
               on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None,
-              on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None) -> None:
-    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged
+              on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None,
+              tell: Optional[Callable[..., Awaitable[object]]] = None) -> None:
+    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged, _tell
+    _tell = tell
     _on_merged = on_merged
     _project_area = project_area
     _on_new_lead = on_new_lead
@@ -68,6 +73,7 @@ def lead_project_slug(c: dict) -> Optional[str]:
 BOT_MARKERS = ("bot", "crawler", "spider", "preview", "facebookexternalhit", "whatsapp/", "curl", "python-requests")
 MAX_EVENTS_PER_ANON_PER_MINUTE = 60
 MAX_READ_S = 30 * 60             # one page's reading time is capped: a tab left open overnight is not reading
+ANOTHER_LEAD = "That number is already a buyer of your team. Ask your agent to give them to you."
 PING_WINDOW = timedelta(hours=2)  # a ping only reaches a view this recent
 FOLLOW_UP_DAYS = 2
 REMINDER_MAX = timedelta(days=366)   # a reminder further ahead is a slip of the date picker
@@ -254,10 +260,11 @@ class TrackingService:
                 logger.exception("materials ask for %s not passed on", m.group(1))
         return {"received": True, "new_lead": created}
 
-    async def add_by_hand(self, agent_id: str, by: str, h: HandLeadIn) -> dict:
+    async def add_by_hand(self, agent_id: str, by: str, h: HandLeadIn, only: Optional[str] = None) -> dict:
         """A buyer the agent met outside the website (Studio's Add buyer). The same number already on this account is not added
         twice: the agent is sent to that lead instead, with the note kept on it. `by` is the signed-in person (presales add to the
-        house account, roles.desk_id)."""
+        house account, roles.desk_id). `only`: the account's sales person, who gets the new buyer; a number that is another lead of
+        the account changes nothing and does not say whose it is."""
         now = self.now()
         fields, sources = {}, {}
         for k in ("bhk", "timeline", "financing"):
@@ -269,6 +276,8 @@ class TrackingService:
             fields["localities"], sources["localities"] = [h.locality], "stated"
         note = (h.note or "").strip()
         existing = await self.contacts.find_one({"agent_id": agent_id, "phone": h.phone})
+        if existing and only and existing.get("assigned_to") != only:
+            raise TrackingError(ANOTHER_LEAD, 409)
         if existing:
             upd: dict = {"$set": {"last_activity_at": now}}
             if fields:
@@ -286,6 +295,7 @@ class TrackingService:
             "score_base": scoring.event_points("inquiry"), "created_at": now, "last_activity_at": now,
             "notes": [{"text": note, "ts": now, "stage": "new", "by": by}] if note else [],
             "requirement": reqmod.merge(None, fields, sources) if fields else None,
+            **({"assigned_to": only, "assigned_by": by, "assigned_at": now} if only else {}),
         })
         return {"id": contact_id, "created": True}
 
@@ -328,14 +338,14 @@ class TrackingService:
             added = len(docs)
         return {"rows": results, "counts": importing.counts(results), "saved": body.save, "added": added}
 
-    async def edit_lead(self, agent_id: str, contact_id: str, e: LeadEdit, by: str) -> dict:
+    async def edit_lead(self, agent_id: str, contact_id: str, e: LeadEdit, by: str, only: Optional[str] = None) -> dict:
         """Studio's Edit buyer. A new main number that is already another lead on this account changes nothing: the answer names
         that lead (`same_number`) so the agent can merge the two instead."""
-        contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
+        contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
         if not contact:
             raise TrackingError("Lead not found", 404)
         sent = e.model_fields_set
-        if phone_hidden(contact, agent_id) and ({"phone", "other_phones"} & sent):
+        if phone_hidden(contact, only or agent_id) and ({"phone", "other_phones"} & sent):
             # a holder who can't see the number can't read it back by changing it either (numbers.py)
             raise TrackingError("This buyer's number is hidden from you, so you can't change it. Ask the team for it on the lead.", 403)
         changes: dict = {}
@@ -343,6 +353,8 @@ class TrackingService:
             changes["name"] = e.name
         if e.phone is not None and e.phone != contact.get("phone"):
             same = await self.contacts.find_one({"agent_id": agent_id, "phone": e.phone, "_id": {"$ne": contact_id}})
+            if same and only and same.get("assigned_to") != only:
+                raise TrackingError(ANOTHER_LEAD, 409)
             if same:
                 return {"saved": False, "same_number": {"id": same["_id"], "name": same.get("name") or ""}}
             changes["phone"] = e.phone
@@ -385,7 +397,9 @@ class TrackingService:
             # merging would put the hidden number on a lead the agent can see, or the other way round
             raise TrackingError("One of these buyers' numbers is hidden from you. Ask the team to merge them.", 403)
         now = self.now()
-        await self.contacts.update_one({"_id": keep_id}, {"$set": merging.combine(keep, other, now, by)})
+        await self.contacts.update_one({"_id": keep_id}, {"$set": merging.combine(keep, other, now, by),
+                                                              # the kept lead now holds the other's numbers too: the agent shows them again
+                                                              "$unset": {"number_shown_to": ""}})
         await self.events.update_many({"contact_id": other["_id"]}, {"$set": {"contact_id": keep_id}})
         merges = self.db.get_collection(merging.MERGES)
         await merges.update_many({"into": other["_id"]}, {"$set": {"into": keep_id}})
@@ -490,12 +504,12 @@ class TrackingService:
         area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
         hit = pune_places.in_search(area) if area else None
         return {
-            "id": c["_id"], "name": c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
+            "id": c["_id"], "name": numbers.redact(c["name"]) if locked else c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
             # our WhatsApp can reach them: Studio offers the approved templates, which the server sends without showing the number
             "can_whatsapp": bool(contactmod.wa_digits(c.get("phone"))),
             "source": c.get("source"),
             "message": numbers.redact(c.get("last_message") or c.get("message")) if locked else (c.get("last_message") or c.get("message")),
-            "callback_time": c.get("callback_time"),
+            "callback_time": numbers.redact(c.get("callback_time")) if locked else c.get("callback_time"),
             "score": value, "temperature": scoring.temperature(value),
             "first_listing_id": c.get("first_listing_id"),
             "first_touch": c.get("first_touch"), "channel": origin.channel_of(c),
@@ -512,16 +526,29 @@ class TrackingService:
             # the known Pune place that text names and its zone ("East Pune"), so the pipeline groups and picks areas by zone
             "place": {"key": hit[0].key, "name": hit[0].name, "zone": hit[0].zone} if hit else None,
             "holder": None,
+            # the account's sales person working it (their name is added by _assigned) and whether the agent showed them the number
+            "assigned": None,
+            "number_shown_to_assigned": bool(c.get("assigned_to")) and not phone_hidden(c, c["assigned_to"]),
+            "follow_up": self._follow_up(c),
         }
 
+    async def _assigned(self, docs: list) -> dict:
+        """{lead id: {id, name, at}} of the sales person each lead is assigned to; a lead nobody was given is left out."""
+        names = await seats.member_names(self.db, [(c["agent_id"], c.get("assigned_to")) for c in docs])
+        return {c["_id"]: {"id": c["assigned_to"], "name": names.get((c["agent_id"], c["assigned_to"])) or "A sales person",
+                           "at": c.get("assigned_at")} for c in docs if c.get("assigned_to")}
+
     @staticmethod
-    def _whose(agent_id: str, passed: bool) -> dict:
+    def _whose(agent_id: str, passed: bool, only: Optional[str] = None) -> dict:
         """The account's leads, and with `passed` also those it passed on (the house's desk sees every buyer it gave out, with who
-        holds them: docs/plan/studio-crm.md, the pipeline's holder)."""
+        holds them: docs/plan/studio-crm.md, the pipeline's holder). `only`: the ones assigned to this sales person, never more."""
+        if only:
+            return for_account(agent_id, only)
         return {"$or": [{"agent_id": agent_id}, {"passed_by": agent_id}]} if passed else {"agent_id": agent_id}
 
-    async def list_leads(self, agent_id: str, stage: Optional[str] = None, limit: int = 50, passed: bool = False) -> list:
-        flt = self._whose(agent_id, passed)
+    async def list_leads(self, agent_id: str, stage: Optional[str] = None, limit: int = 50, passed: bool = False,
+                         only: Optional[str] = None) -> list:
+        flt = self._whose(agent_id, passed, only)
         if stage:
             flt["stage"] = stage
         docs = await self.contacts.find(flt).sort("last_activity_at", -1).limit(min(limit, 200)).to_list(200)
@@ -530,18 +557,25 @@ class TrackingService:
         holders = await self._people(d["agent_id"] for d in docs if d["agent_id"] != agent_id)
         now = self.now()
         last = await seen.last_views(self.db, [d["_id"] for d in docs], now)
+        assigned = await self._assigned(docs)
+        ends = {d["_id"]: d["notes"][-1] for d in docs if d.get("notes")}
+        writers = await self._people((n.get("by") for n in ends.values()), team=agent_id)
         views = []
         for d in docs:   # most-recent first
-            v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=agent_id,
+            v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=only or agent_id,
                            buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now))
+            v["assigned"] = assigned.get(d["_id"])
+            n = ends.get(d["_id"])
+            v["last_note"] = {"text": numbers.redact(n.get("text")) if v["phone_locked"] else n.get("text"), "ts": n.get("ts"),
+                              "by_name": writers.get(n.get("by"))} if n else None
             if d["agent_id"] != agent_id:   # passed on: theirs to work, shown so the desk sees who has it
                 v["holder"] = {"id": d["agent_id"], "name": holders.get(d["agent_id"]) or "an agent"}
             views.append(v)
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
 
-    async def pipeline(self, agent_id: str, passed: bool = False) -> dict:
+    async def pipeline(self, agent_id: str, passed: bool = False, only: Optional[str] = None) -> dict:
         """Per stage, how many buyers and the deals' worth, over every lead of the account (and those it passed on: pipeline.py)."""
-        docs = await self.contacts.find(self._whose(agent_id, passed), pipeline.FIELDS).to_list(None)
+        docs = await self.contacts.find(self._whose(agent_id, passed, only), pipeline.FIELDS).to_list(None)
         return pipeline.summary(docs, self.now())
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
@@ -602,33 +636,37 @@ class TrackingService:
         due = c.get("follow_up_due_at")
         return {"due_at": due, "overdue": bool(due and due < self.now() and c["stage"] not in summary.CLOSED)}
 
-    async def lead_detail(self, agent_id: str, contact_id: str, person: Optional[str] = None) -> dict:
-        """`person`: who is signed in (presales work the house's leads), for the record of who saw which number (numbers.py)."""
-        contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
+    async def lead_detail(self, agent_id: str, contact_id: str, person: Optional[str] = None, only: Optional[str] = None,
+                          watched: bool = True) -> dict:
+        """`person`: who is signed in (presales work the house's leads), for the record of who saw which number (numbers.py).
+        `only`: the account's sales person, for whom only a lead assigned to them exists.
+        `watched`: False for root presales, who do not open an enquiry made on an agent's own site."""
+        contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
         # the owner who passed a buyer still opens the lead to see it went (2026-10-26: Saket's link said "not found" after the pass);
         # it is read only for them: every change goes through the agent's own lead (update_stage reads agent_id)
         # and an enquiry on an agent's own site that the owner watches (inbox/followups.agent_site_enquiries) opens the same way
-        passed_away = contact is None and await self.contacts.find_one(
-            {"_id": contact_id, "$or": [{"passed_by": agent_id}, {"watched_by": agent_id}]}) is not None
+        passed_away = contact is None and not only and await self.contacts.find_one(
+            {"_id": contact_id, "$or": [{"passed_by": agent_id}] + ([{"watched_by": agent_id}] if watched else [])}) is not None
         if passed_away:
             contact = await self.contacts.find_one({"_id": contact_id})
         if not contact:
             # a lead merged into another: its old links and alerts open the one it became (tracking.merging)
             gone = await self.db.get_collection(merging.MERGES).find_one({"_id": contact_id, "agent_id": agent_id})
             if gone and gone.get("into") != contact_id:
-                return await self.lead_detail(agent_id, gone["into"], person)
+                return await self.lead_detail(agent_id, gone["into"], person, only, watched)
             raise TrackingError("Lead not found", 404)
         events = await self.events.find({"contact_id": contact_id}).sort("ts", 1).to_list(500)
         listings = await self._agent_listings(agent_id)
         convs = await contactmod.conversations_by_lead(self.db, [contact])
         last = await seen.last_views(self.db, [contact_id], self.now())
         view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id),
-                          viewer=agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()))
+                          viewer=only or agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()))
+        view["assigned"] = (await self._assigned([contact])).get(contact_id)
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)
         locked = view["phone_locked"]
-        notes = await self._named_notes(contact.get("notes", []))
+        notes = await self._named_notes(contact.get("notes", []), contact["agent_id"])
         if locked:   # the number is hidden from them: not in anyone's words on the lead either (numbers.py)
             notes = [{**n, "text": numbers.redact(n.get("text"))} for n in notes]
         else:
@@ -640,7 +678,7 @@ class TrackingService:
             # the card the agent got when this buyer was passed to them (inbox/handover.py): everything known at the time
             "handover": {"text": numbers.redact(h["text"]) if locked else h["text"], "at": h.get("at")}
             if (h := contact.get("handover") or {}).get("text") else None,
-            "number": await numbers.state(self.db, contact, agent_id),
+            "number": await numbers.state(self.db, contact, only or agent_id),
             "passed_to": await self._agent_name(contact["agent_id"]) if passed_away else None,
             "timeline": sorted([{"type": e["type"], "listing_id": e.get("listing_id"), "source": e.get("source"),
                                  "path": e.get("path"), "ts": e["ts"]} for e in events]
@@ -651,11 +689,11 @@ class TrackingService:
             "ai_summary": summary.ai_summary(req, counts, contact.get("source"), contact["stage"], view["temperature"]),
             "next_action": summary.next_action(contact, view["temperature"], req, self.now()),
             "matches": self._matches(contact, req, listings),
-            "follow_up": self._follow_up(contact),
         }
 
-    async def _people(self, ids) -> dict:
-        """{id: name} by their agent page's name or their account's (presales and sales may have no page)."""
+    async def _people(self, ids, team: Optional[str] = None) -> dict:
+        """{id: name} by their agent page's name or their account's (presales and sales may have no page). `team`: an account's own
+        sales people are called what their agent called them."""
         ids = {i for i in ids if i}
         names: dict = {}
         if ids:
@@ -665,18 +703,54 @@ class TrackingService:
             rest = [i for i in ids if i not in names]
             if rest:
                 names.update(await roles.names(self.db, rest))
+            if team:
+                names.update({p: n for (_, p), n in (await seats.member_names(self.db, [(team, i) for i in ids])).items()})
         return names
 
-    async def _named_notes(self, notes: list) -> list:
+    async def _named_notes(self, notes: list, team: Optional[str] = None) -> list:
         """Each note with `by_name`: who wrote it; None for notes from before 5 Dec 2026, which did not keep who."""
-        names = await self._people(n.get("by") for n in notes)
+        names = await self._people((n.get("by") for n in notes), team)
         return [{**n, "by_name": names.get(n.get("by"))} for n in notes]
 
-    async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate, by: Optional[str] = None) -> dict:
+    # ---- an agent's team (assigning.py, numbers.show_to_team) -------------------------------------------------------------------
+
+    async def assign(self, agent_id: str, contact_id: str, to: Optional[str], by: str) -> dict:
+        """The agent gives a lead to one of their sales people, or takes it back; the new person hears of it."""
+        now = self.now()
+        try:
+            given = await assigning.assign(self.db, agent_id, contact_id, to, by, now)
+        except assigning.AssignError as e:
+            raise TrackingError(str(e), e.status_code)
+        if given:
+            await self._tell_worker(given, "lead_assigned", f"{given.get('name') or 'A buyer'} is yours to work now. "
+                                    "Open the lead and message them from Studio.", now)
+        return await self.lead_detail(agent_id, contact_id, person=by)
+
+    async def show_number_to_team(self, agent_id: str, contact_id: str, show: bool, by: str) -> dict:
+        now = self.now()
+        try:
+            lead = await numbers.show_to_team(self.db, agent_id, contact_id, show, by, now)
+        except numbers.NumberError as e:
+            raise TrackingError(str(e), e.status_code)
+        if show and phone_hidden(lead, lead["assigned_to"]):
+            await self._tell_worker(lead, "number_decided", f"You can now see {lead.get('name') or 'the buyer'}'s number on the lead.", now)
+        return await self.lead_detail(agent_id, contact_id, person=by)
+
+    async def _tell_worker(self, lead: dict, kind: str, text: str, now: datetime) -> None:
+        """An alert never stops what the agent did."""
+        if _tell is None:
+            return
+        try:
+            await _tell(self.db, lead["assigned_to"], kind, numbers.redact(text), lead_ref(lead), now)
+        except Exception:
+            logger.exception("team alert for lead %s failed", lead.get("_id"))
+
+    async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate, by: Optional[str] = None,
+                           only: Optional[str] = None) -> dict:
         """`agent_id` is the account the lead is on (presales work the house's, roles.desk_id); `by` the person signed in, recorded
         on the note, the call and the stage change (docs/plan/studio-crm.md step 6). Without it, the account."""
         by = by or agent_id
-        contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
+        contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
         if not contact:
             raise TrackingError("Lead not found", 404)
         now = self.now()
@@ -753,15 +827,15 @@ class TrackingService:
             upd["$push"] = push
         if unset:
             upd["$unset"] = unset
-        await self.contacts.update_one({"_id": contact_id, "agent_id": agent_id}, upd)
-        detail = await self.lead_detail(agent_id, contact_id)
-        if won_listing is not None:
+        await self.contacts.update_one(for_account(agent_id, only, contact_id), upd)
+        detail = await self.lead_detail(agent_id, contact_id, person=by, only=only)
+        if won_listing is not None and not only:   # the listing is the agent's to change
             detail["suggest_listing_status"] = {
                 "listing_id": won_listing["_id"], "status": "rented" if won_listing.get("transaction") == "rent" else "sold"}
         return detail
 
-    async def followup_draft(self, agent_id: str, contact_id: str, body: Optional[DraftIn] = None) -> dict:
-        contact = await self.contacts.find_one({"_id": contact_id, "agent_id": agent_id})
+    async def followup_draft(self, agent_id: str, contact_id: str, body: Optional[DraftIn] = None, only: Optional[str] = None) -> dict:
+        contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
         if not contact:
             raise TrackingError("Lead not found", 404)
         listings = await self._agent_listings(agent_id)
@@ -771,14 +845,14 @@ class TrackingService:
         draft = build_draft(contact, req, listing_label(first), others[0] if others else None,
                             (body.language if body else "en"), self.now())
         message = await polish_safely(draft, self.polish)
-        if phone_hidden(contact, agent_id):
+        if phone_hidden(contact, only or agent_id):
             raise TrackingError("This buyer's number is hidden from you. Message them from Studio, or ask the team for the number.", 409)
         return {"message": message, "whatsapp_url": whatsapp_url(contact["phone"], message),
                 "language": draft["language"], "based_on": draft["based_on"]}
 
-    async def today(self, agent_id: str) -> dict:
+    async def today(self, agent_id: str, only: Optional[str] = None) -> dict:
         from .today import build_today
-        return await build_today(self, agent_id)
+        return await build_today(self, agent_id, only)
 
     async def performance(self, agent_id: str) -> dict:
         from .performance import build_performance

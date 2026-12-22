@@ -130,6 +130,11 @@ def wire() -> None:
     studio_roles.configure(owner_ids=concierge_config.owner_ids,
                            house_id=lambda: followups_owner() or next(iter(sorted(concierge_config.owner_ids())), ""))
 
+    # a sales person leaves an agent's team: the leads they worked are the agent's again (tracking owns the leads)
+    from app.modules.onboarding import seats as studio_seats
+    from app.modules.tracking import assigning
+    studio_seats.configure(unassign=assigning.unassign_person, open_leads=assigning.open_counts)
+
     # the MahaRERA register keeps every agent's builder project fresh, wherever it is (areastats.watch); add other sources here
     from app.modules.areastats import watch as register_watch
     register_watch.add_source("agent_projects", _agent_project_watch)
@@ -224,8 +229,10 @@ def wire() -> None:
     from app.modules.areastats.leadlinks import page_links
     # ...and a plans form or brochure ask on a page that shows neither sends the project's brochure search to the front
     from app.modules.areastats.materials import want as materials_wanted
+    # ...and a sales person hears of a lead their agent gave them (tracking/assigning.py)
+    from app.modules.notifications.service import notify as notify_person
     tracking_service.configure(project_area=_project_area, on_new_lead=_new_lead_alert, project_links=page_links,
-                               on_materials_asked=materials_wanted, on_merged=_relink_merged_lead)
+                               on_materials_asked=materials_wanted, on_merged=_relink_merged_lead, tell=notify_person)
     # a visit from Google in Studio's live panel shows the searches that bring clicks to its first page (areastats' phrases)
     from app.modules.areastats.demand import searches_by_page
     from app.modules.tracking import live as tracking_live

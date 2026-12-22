@@ -44,18 +44,13 @@ def who(lead: dict, desk: Iterable[str]) -> str:
     """The person working the lead: the agent's sales person it is assigned to, else the account it is on. The house account is a
     desk several people share, so there it is whoever set the reminder, while they are still on that desk (`desk`): an agent who
     set one and gave the lead back does not hear about it."""
+    worker = due.worker_of(lead)
     if lead.get("assigned_to"):
-        return lead["assigned_to"]
+        return worker
     by = (lead.get("reminder") or {}).get("by")
     if lead.get("agent_id") in roles.house_accounts() and by in set(desk):
         return by
-    return lead.get("agent_id") or ""
-
-
-def screen(lead: dict) -> str:
-    """The lead's page; for a sales person, in the chair of the agent whose lead it is."""
-    team = f"?team={lead['agent_id']}" if lead.get("assigned_to") else ""
-    return f"/studio/leads/{lead['_id']}{team}"
+    return worker or ""
 
 
 async def ring_due(db, now: datetime, notify: Notify = _notify) -> Dict[str, int]:
@@ -73,7 +68,7 @@ async def ring_due(db, now: datetime, notify: Notify = _notify) -> Dict[str, int
             lead = await due.claim_reminder(db, row["_id"], at, now)
             if lead is None:
                 continue
-            await notify(db, who(lead, desk), KIND, words(lead), {"lead_id": lead["_id"], "screen": screen(lead)}, now)
+            await notify(db, who(lead, desk), KIND, words(lead), due.lead_ref(lead), now)
             out["rung"] += 1
         except Exception:
             log.exception("follow-up reminder for lead %s failed", row["_id"])

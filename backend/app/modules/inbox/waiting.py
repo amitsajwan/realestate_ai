@@ -25,13 +25,14 @@ reads the same list (`open_waits`, GET /inbox/waiting).
 """
 import logging
 from datetime import datetime, timedelta
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 
 from app.modules.notifications.service import notify as _notify
-from app.modules.tracking.due import followup_due, phone_hidden
+from app.modules.tracking import numbers
+from app.modules.tracking.due import followup_due, for_account, phone_hidden, worker_of
 
 from . import handover
-from .service import InboxService, _enc, _lead_digits
+from .service import InboxService, _enc, _lead_digits, team_tid
 
 log = logging.getLogger(__name__)
 
@@ -94,11 +95,14 @@ def _what(conv: dict) -> str:
 
 async def _alert_whatsapp(db, inbox: InboxService, to_agent: str, conv: dict, wait: dict, now: datetime, head: str) -> str:
     """The WhatsApp to the person: free text inside their own 24 hours with our number, else the lead_passed_v2 card. -> status."""
-    prof = await db.get_collection("agent_public_profiles").find_one({"agent_id": to_agent})
+    prof = await inbox.reach(to_agent)
     digits = _lead_digits(prof or {})
     wa = inbox.whatsapp
     if not digits or wa is None or not getattr(wa.cfg, "phone_number_id", None):
         return "no_whatsapp"
+    lead = await inbox._thread_lead("wa", conv)
+    if lead and phone_hidden(lead, to_agent):
+        conv, wait = {**conv, "name": numbers.redact(conv.get("name"))}, {**wait, "what": numbers.redact(wait["what"])}
     text = (f"{head}: {conv.get('name') or 'A buyer'} has waited since {_ist(wait['since'])} IST for: \"{wait['what']}\". "
             f"Reply in Studio > Inbox, or call them.")
     own = await db.get_collection("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"})
@@ -106,7 +110,6 @@ async def _alert_whatsapp(db, inbox: InboxService, to_agent: str, conv: dict, wa
         if own and wa.in_window(own, now):
             rec = await wa._send(own, text, now)
             return rec["status"]
-        lead = await db.get_collection("contacts").find_one({"_id": conv.get("lead_id")}) if conv.get("lead_id") else None
         if not lead:
             return "no_lead"
         card = handover.card(lead, await inbox.project_of(lead), hide_phone=phone_hidden(lead, to_agent))   # not claimed yet
@@ -117,6 +120,24 @@ async def _alert_whatsapp(db, inbox: InboxService, to_agent: str, conv: dict, wa
     except Exception as e:   # the Studio alert went either way
         log.warning("waiting alert WhatsApp to %s failed: %s", to_agent, type(e).__name__)
         return "failed"
+
+
+class _Teller:
+    """Alerts about one waiting chat for the person who should answer it."""
+    def __init__(self, db, notify: Notify, now: datetime, to: str, lead: Optional[dict]):
+        self.db, self.notify, self.now, self.lead = db, notify, now, lead
+        self.who = worker_of(lead) if lead else to
+
+    async def __call__(self, kind: str, text: str, ref: dict) -> None:
+        if self.lead:   # a sales person: no number in the words, nor in the chat's id
+            _, text, ref = numbers.for_worker(self.lead, text)
+        await self.notify(self.db, self.who, kind, text, ref, self.now)
+
+
+async def _teller(db, inbox: InboxService, conv: dict, to: str, notify: Notify, now: datetime) -> _Teller:
+    lead = await inbox._thread_lead("wa", conv)
+    given = lead is not None and lead.get("agent_id") == to and lead.get("assigned_to")
+    return _Teller(db, notify, now, to, lead if given else None)
 
 
 async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify = _notify) -> Dict[str, int]:
@@ -150,25 +171,29 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
                 else:
                     await waits.insert_one(wait)
                 out["opened"] += 1
+            # the account it is with, or that account's sales person when the lead was given to one
+            tell = await _teller(db, inbox, conv, wait["agent_id"], notify, now)
+            who = tell.who
             ref = {"conversation_id": conv["_id"], "lead_id": conv.get("lead_id"), "screen": f"/studio/inbox/{_enc('wa', str(conv['_id']))}"}
             if not wait.get("alerted_at") and now - wait["since"] >= ALERT_AFTER:
-                await notify(db, wait["agent_id"], ALERT_KIND,
-                             f"{wait.get('name') or 'A buyer'} is waiting for a person on WhatsApp since {_ist(wait['since'])}: \"{wait['what']}\"", ref, now)
-                status = await _alert_whatsapp(db, inbox, wait["agent_id"], conv, wait, now, "A buyer is waiting")
+                await tell(ALERT_KIND,
+                             f"{wait.get('name') or 'A buyer'} is waiting for a person on WhatsApp since {_ist(wait['since'])}: \"{wait['what']}\"", ref)
+                status = await _alert_whatsapp(db, inbox, who, conv, wait, now, "A buyer is waiting")
                 await waits.update_one({"_id": key}, {"$set": {"alerted_at": now, "alert_whatsapp": status}})
                 wait["alerted_at"] = now
                 out["alerted"] += 1
             if wait.get("alerted_at") and not wait.get("reminded_at") and not wait.get("escalated_at") and REMIND_AFTER <= now - wait["since"] < ESCALATE_AFTER:
-                await notify(db, wait["agent_id"], REMIND_KIND,
-                             f"{wait.get('name') or 'A buyer'} is still waiting for your reply on WhatsApp: \"{wait['what']}\"", ref, now)
+                await tell(REMIND_KIND,
+                             f"{wait.get('name') or 'A buyer'} is still waiting for your reply on WhatsApp: \"{wait['what']}\"", ref)
                 await waits.update_one({"_id": key}, {"$set": {"reminded_at": now}})
                 wait["reminded_at"] = now
             if not wait.get("escalated_at") and now - wait["since"] >= ESCALATE_AFTER:
                 hours = _took(now - wait["since"])
-                for to in dict.fromkeys(x for x in (owner, wait["agent_id"]) if x):
-                    await notify(db, to, ESCALATED_KIND,
-                                 f"Still nobody has answered {wait.get('name') or 'a buyer'} on WhatsApp after {hours}: \"{wait['what']}\". Please call them now.",
-                                 ref, now)
+                text = f"Still nobody has answered {wait.get('name') or 'a buyer'} on WhatsApp after {hours}: \"{wait['what']}\". Please call them now."
+                if owner:
+                    await notify(db, owner, ESCALATED_KIND, text, ref, now)
+                if who and who != owner:
+                    await tell(ESCALATED_KIND, text, ref)
                 status = await _alert_whatsapp(db, inbox, owner, conv, wait, now, f"Waiting {hours}") if owner else "no_owner"
                 if conv.get("lead_id"):
                     await followup_due(db, conv["lead_id"], now, f"Waiting for a person on WhatsApp since {_ist(wait['since'])}: {wait['what']}")
@@ -181,16 +206,34 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
     return out
 
 
-async def open_waits(db, agent_id: Optional[str] = None) -> List[dict]:
-    """Who is waiting now, longest first: the daily list and Studio's (agent_id: only theirs; None: everyone's)."""
+async def open_waits(db, agent_id: Optional[str] = None, only: Optional[str] = None,
+                     house: Optional[Iterable[str]] = None) -> List[dict]:
+    """Who is waiting now, longest first: the daily list and Studio's (agent_id: only theirs; None: everyone's; `only`: the
+    account's sales person, just the leads assigned to them; `house`: the house's accounts, for root presales, who do not see an agent's own buyers)."""
     q: dict = {"resolved_at": None, "conversation_id": {"$exists": True}}
     if agent_id:
         q["agent_id"] = agent_id
     rows = await db.get_collection(COLLECTION).find(q).to_list(MAX_CHATS)
     rows.sort(key=lambda w: w["since"])
-    return [{"id": _enc("wa", str(w["conversation_id"])), "name": w.get("name") or None, "lead_id": w.get("lead_id"), "agent_id": w.get("agent_id"),
-             "since": w["since"], "since_text": _ist(w["since"]) + " IST", "what": w.get("what") or "", "escalated": bool(w.get("escalated_at"))}
-            for w in rows]
+    if house is not None:
+        house = list(house)
+        given = {l["_id"] for l in await db.get_collection("contacts").find(
+            {"_id": {"$in": [w["lead_id"] for w in rows if w.get("lead_id")]}, "passed_by": {"$in": house}}).to_list(MAX_CHATS)}
+        rows = [w for w in rows if w.get("agent_id") in house or w.get("lead_id") in given]
+    if only:
+        leads = {l["_id"]: l for l in await db.get_collection("contacts").find(
+            {"_id": {"$in": [w["lead_id"] for w in rows if w.get("lead_id")]}, **for_account(agent_id or "", only)}).to_list(MAX_CHATS)}
+        rows = [w for w in rows if w.get("lead_id") in leads]
+        hide = {k for k, l in leads.items() if phone_hidden(l, only)}
+        return [_open_row(w, team_tid(w["lead_id"], str(w["conversation_id"])), w["lead_id"] in hide) for w in rows]
+    return [_open_row(w, _enc("wa", str(w["conversation_id"]))) for w in rows]
+
+
+def _open_row(w: dict, tid: str, hide: bool = False) -> dict:
+    name, what = w.get("name") or None, w.get("what") or ""
+    return {"id": tid, "name": numbers.redact(name) if hide else name, "lead_id": w.get("lead_id"), "agent_id": w.get("agent_id"),
+            "since": w["since"], "since_text": _ist(w["since"]) + " IST", "what": numbers.redact(what) if hide else what,
+            "escalated": bool(w.get("escalated_at"))}
 
 
 async def daily(db, owner: str, now: datetime, notify: Notify = _notify) -> bool:

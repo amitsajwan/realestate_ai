@@ -32,10 +32,43 @@ async def add_note(db, lead_id: str, text: str, by: str, now: datetime) -> bool:
     return bool(getattr(res, "matched_count", 0))
 
 
+# ---- an agent's sales person on a lead (docs/plan/agent-teams.md) ----------------------------------------------------------------
+# assigned_to works the lead for the account that holds it (agent_id); number_shown_to {for, by, at} is the agent showing them the
+# number. All of it ends when the lead changes account or the person leaves the team.
+TEAM_FIELDS = ("assigned_to", "assigned_by", "assigned_at", "number_shown_to")
+CLEAR_TEAM = {f: "" for f in TEAM_FIELDS}   # for $unset, wherever a lead changes account
+
+
+def for_account(account: str, only: Optional[str] = None, lead_id: Optional[str] = None) -> dict:
+    """The filter for the leads a chair may read and change: the account's, and with `only` (a sales chair, onboarding/seats.py) just
+    those assigned to that person. With `lead_id`, that one lead if the chair has it."""
+    return {**({"_id": lead_id} if lead_id else {}), "agent_id": account, **({"assigned_to": only} if only else {})}
+
+
+def worker_of(lead: dict) -> Optional[str]:
+    """Who is told about this lead: the sales person it is assigned to, else the account that holds it."""
+    return lead.get("assigned_to") or lead.get("agent_id")
+
+
+def lead_screen(lead: dict, path: Optional[str] = None) -> str:
+    """The Studio screen an alert to worker_of(lead) opens (`path`, else the lead's page). A sales person's names the team, so
+    Studio sits in the right chair."""
+    path = path or f"/studio/leads/{lead['_id']}"
+    return f"{path}{'&' if '?' in path else '?'}team={lead['agent_id']}" if lead.get("assigned_to") else path
+
+
+def lead_ref(lead: dict, path: Optional[str] = None) -> dict:
+    """An alert's ref for worker_of(lead): the lead, the screen it opens and, for a sales person, the team (chair) it is in."""
+    return {"lead_id": lead["_id"], "screen": lead_screen(lead, path), **({"team": lead["agent_id"]} if lead.get("assigned_to") else {})}
+
+
 async def lock_phone(db, lead_id: str, agent_id: str, now: datetime) -> None:
     """The lead's number stays hidden from `agent_id` until the team approves it (tracking.numbers; owner, 18 Dec 2026). Every
     screen and card reads `phone_locked` through phone_hidden (service._view, inbox threads, desk, handover)."""
-    await db.get_collection("contacts").update_one({"_id": lead_id}, {"$set": {"phone_locked": {"for": agent_id, "at": now}}})
+    await db.get_collection("contacts").update_one({"_id": lead_id}, {"$set": {"phone_locked": {"for": agent_id, "at": now}},
+                                                                     # hidden from the agent, hidden from their sales person too, and
+                                                                     # showing it to the agent again does not show it to them
+                                                                     "$unset": {"number_shown_to": ""}})
 
 
 async def unlock_phone(db, lead_id: str, by: str, now: datetime) -> None:
@@ -45,8 +78,11 @@ async def unlock_phone(db, lead_id: str, by: str, now: datetime) -> None:
 
 
 def phone_hidden(lead: dict, viewer: str) -> bool:
-    """Whether `viewer` may not see this lead's number: it is locked for them (given to them, not approved yet)."""
+    """Whether `viewer` may not see this lead's number. The account (`agent_id`): it is locked for them (given to them, not approved
+    yet). The account's sales person (`assigned_to`): unless the account may see it and has shown it to this very person."""
     lock = lead.get("phone_locked") or {}
+    if viewer and viewer == lead.get("assigned_to") and viewer != lead.get("agent_id"):
+        return (bool(lock) and lock.get("for") == lead.get("agent_id")) or (lead.get("number_shown_to") or {}).get("for") != viewer
     return bool(lock) and lock.get("for") == viewer
 
 

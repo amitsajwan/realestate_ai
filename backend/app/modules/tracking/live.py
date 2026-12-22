@@ -17,6 +17,8 @@ import logging
 
 from . import origin
 from .activity import ist_date
+from .due import for_account, phone_hidden
+from .numbers import redact
 from .today import IST
 
 log = logging.getLogger(__name__)
@@ -149,12 +151,16 @@ def _about(views: List[dict]) -> dict:
     return {"device": _latest(views, "device"), "area": _latest(views, "area"), "network": _latest(views, "network")}
 
 
-async def build_live(svc, agent_id: str) -> dict:
+async def build_live(svc, agent_id: str, only: Optional[str] = None) -> dict:
+    """`only`: the account's sales person, who sees the visits of their own leads and nobody else's."""
     now = svc.now()
     day_start = _start_of_ist_day(now)
     since = min(day_start, now - LOOKBACK)
     events = await svc.events.find({"agent_id": agent_id, "type": {"$in": VIEW_TYPES + list(ACTIONS)}, "ts": {"$gte": since}}) \
         .sort("ts", 1).limit(MAX_EVENTS).to_list(MAX_EVENTS)
+    if only:
+        mine = {c["_id"] for c in await svc.contacts.find(for_account(agent_id, only), {"_id": 1}).to_list(None)}
+        events = [e for e in events if e.get("contact_id") in mine]
     robots = {e["anon_id"] for e in events if e.get("robot") and e.get("anon_id")}
     events = [e for e in events if e.get("anon_id") and e["anon_id"] not in robots]
     staff = {e["anon_id"] for e in events if e.get("staff")}
@@ -166,8 +172,9 @@ async def build_live(svc, agent_id: str) -> dict:
     lead_ids = list({e["contact_id"] for e in events if e.get("contact_id")})
     leads: Dict[str, dict] = {}
     if lead_ids:
-        async for c in svc.contacts.find({"agent_id": agent_id, "_id": {"$in": lead_ids}}, {"name": 1}):
-            leads[c["_id"]] = c
+        async for c in svc.contacts.find({"agent_id": agent_id, "_id": {"$in": lead_ids}},
+                                           {"name": 1, "agent_id": 1, "assigned_to": 1, "phone_locked": 1, "number_shown_to": 1}):
+            leads[c["_id"]] = {**c, "name": redact(c.get("name"))} if phone_hidden(c, only or agent_id) else c
     # numbered in the order they first appeared (dict order), so a visitor keeps one number while the day goes on
     numbers = {anon: n for n, anon in enumerate((a for a in by_anon if a not in staff), 1)}
 

@@ -150,7 +150,9 @@ def test_conversations_and_notifications_are_agent_scoped(env):
 
 
 def test_agent_routes_require_auth():
+    def asks(dep):   # directly, or through the chair the person sits in (onboarding/seats.py)
+        return [d.call for d in dep.dependencies] + [c for d in dep.dependencies for c in asks(d)]
     paths = {r.path: r for r in wr.router.routes}
-    assert current_active_user in [d.call for d in paths["/conversations"].dependant.dependencies]
+    assert current_active_user in asks(paths["/conversations"].dependant)
     for r in nr.router.routes:
         assert current_active_user in [d.call for d in r.dependant.dependencies]

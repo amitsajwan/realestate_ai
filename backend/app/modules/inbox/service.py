@@ -22,6 +22,8 @@ template says the team will call instead. Messaging a New lead moves it to Conta
 """
 import base64
 import binascii
+import hashlib
+import hmac
 import logging
 import re
 from datetime import datetime, timedelta
@@ -29,13 +31,14 @@ from typing import Callable, List, Optional
 from urllib.parse import quote
 
 from app.core import brand
+from app.core.config import settings
 from app.modules.areastats import pages as project_pages
 from app.modules.chat import team as chat_team
 from app.modules.chat.service import page_grounding, project_page, real_chat as chat_real
 from app.modules.listings import freshness_of
-from app.modules.onboarding import roles
+from app.modules.onboarding import roles, seats
 from app.modules.tracking import numbers
-from app.modules.tracking.due import lock_phone, phone_hidden
+from app.modules.tracking.due import CLEAR_TEAM, for_account, lock_phone, phone_hidden
 from app.modules.whatsapp import agentreport as wa_report
 from app.modules.whatsapp import checkin as wa_checkin
 from app.modules.whatsapp.service import mask
@@ -130,6 +133,17 @@ def _dec(tid: str):
         raise InboxError("Conversation not found", 404)
 
 
+# A WhatsApp thread's id is its stored key in base64, and the key ends in the buyer's number. An agent's sales person, who may not see
+# numbers, gets an id made of the lead and a keyed mark instead: nothing in it reads back to the number, and it opens only through a
+# lead that is theirs (InboxService._own). A raw id from them is refused, so an id can't be used to try out a number either.
+def _mark(raw: str) -> str:
+    return hmac.new(settings.jwt_secret_key.encode(), f"thread:{raw}".encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def team_tid(lead_id: str, raw: str) -> str:
+    return _enc("wa", f"lead:{lead_id}:{_mark(raw)}")
+
+
 def _iso(dt) -> Optional[str]:
     return dt.isoformat() + "Z" if isinstance(dt, datetime) else (str(dt) if dt else None)
 
@@ -155,7 +169,61 @@ class InboxService:
         return (prof or {}).get("slug")
 
     # ---- the list ---------------------------------------------------------------------------------------------------
-    async def threads(self, agent_id: str) -> List[dict]:
+    async def _team_threads(self, agent_id: str, only: str) -> List[dict]:
+        """The chats of the leads assigned to this sales person, found through the leads: no other chat of the account shows. A few
+        reads for the whole list, and the same rule as opening one chat (_own): the account has the chat, and its lead is theirs."""
+        leads = {l["_id"]: l for l in await self.c("contacts").find(for_account(agent_id, only))
+                 .sort("last_activity_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS)}
+        if not leads:
+            return []
+        ids, by_phone = list(leads), {l["phone"]: l for l in leads.values() if l.get("phone")}
+        by_anon = {a: l for l in leads.values() for a in l.get("anon_ids") or [] if isinstance(a, str)}
+        digits = {d: l for ph, l in by_phone.items() if (d := _wa_digits(ph))}
+        slug = await self._slug(agent_id)
+        found: List[tuple] = []
+        for kind, col, ways in (
+                ("wa", "whatsapp_conversations", [{"lead_id": {"$in": ids}}, {"wa_id": {"$in": list(digits)}}]),
+                ("dm", "dm_conversations", [{"lead_id": {"$in": ids}}]),
+                ("web", "chat_sessions", [{"lead_id": {"$in": ids}}, {"data.phone": {"$in": list(by_phone)}}, {"anon_id": {"$in": list(by_anon)}},
+                                          {"_id": {"$in": [a[5:] for a in by_anon if a.startswith("chat-")]}}])):
+            docs: dict = {}
+            for way in ways:
+                for d in await self.c(col).find(way).to_list(MAX_THREADS * 2):
+                    docs[d["_id"]] = d
+            found += [(kind, d) for d in docs.values()]
+        rows = []
+        for kind, d in found:
+            if kind == "web":
+                ours = agent_id in (d.get("passed_to"), d.get("passed_by")) or (slug and d.get("agent_slug") == slug)
+                if not (d.get("messages") and d.get("said", 1) > 0):
+                    continue
+            else:
+                ours = agent_id in (d.get("agent_id"), d.get("passed_by"))
+            lead = leads.get(d.get("lead_id")) if d.get("lead_id") in leads else await self._thread_lead(kind, d, agent_id) if ours else None
+            if ours and lead and lead["_id"] in leads:
+                rows.append(self._team_head(kind, d, lead, agent_id, only))
+        rows = sorted(rows, key=lambda r: r["last_at"] or "", reverse=True)[:MAX_THREADS]
+        await self._with_projects(rows)
+        return rows
+
+    def _team_head(self, kind: str, d: dict, lead: dict, agent_id: str, only: str) -> dict:
+        """A chat's row for a sales person: under an id that holds no number, and without the number unless it is shown to them."""
+        data = d.get("data") or {}
+        if kind == "wa":
+            row = self._row("wa", d, "whatsapp", d.get("name"), mask(d.get("wa_id", "")), d.get("role") or "buyer",
+                            window=self._window(d), opted_out=bool(d.get("opted_out")), viewer=agent_id)
+            row["id"] = team_tid(lead["_id"], str(d["_id"]))
+        else:
+            row = self._row(kind, d, (d.get("platform") or "messenger") if kind == "dm" else "website", data.get("name"), "", "buyer",
+                            opted_out=bool(d.get("opted_out")), viewer=agent_id, unreachable=kind == "web" and self._web_left(d))
+        row["lead_id"], row["lead_saved"] = lead["_id"], True
+        if phone_hidden(lead, only):
+            row.update(phone="", name=numbers.redact(row["name"]), last_text=numbers.redact(row["last_text"]), summary=numbers.redact(row["summary"]))
+        return row
+
+    async def threads(self, agent_id: str, only: Optional[str] = None) -> List[dict]:
+        if only:
+            return await self._team_threads(agent_id, only)
         out = []
         mine = {"$or": [{"agent_id": agent_id}, {"passed_by": agent_id}]}
         for d in await self.c("whatsapp_conversations").find(mine).sort("updated_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS):
@@ -318,8 +386,20 @@ class InboxService:
         return ", ".join(bits)
 
     # ---- one thread -------------------------------------------------------------------------------------------------
-    async def _own(self, agent_id: str, tid: str):
+    async def _own(self, agent_id: str, tid: str, only: Optional[str] = None):
+        """The chat if this viewer may open it. `only`: the account's sales person, for whom a chat exists only through a lead
+        assigned to them."""
         kind, raw = _dec(tid)
+        if only:
+            if kind == "cm":
+                raise InboxError("Conversation not found", 404)
+            if kind == "wa":
+                raw = await self._team_raw(agent_id, only, raw)
+            kind, doc = await self._own(agent_id, _enc(kind, raw))
+            lead = await self._thread_lead(kind, doc, agent_id)
+            if not lead or lead.get("agent_id") != agent_id or lead.get("assigned_to") != only:
+                raise InboxError("Conversation not found", 404)
+            return kind, doc
         if kind == "cm":
             raise InboxError("Comments are answered on Facebook or Instagram", 409)
         if kind == "wa":
@@ -334,6 +414,24 @@ class InboxService:
         if not ok:
             raise InboxError("Conversation not found", 404)
         return kind, doc
+
+    async def _team_raw(self, agent_id: str, only: str, raw: str) -> str:
+        """A sales person's WhatsApp thread id (team_tid) back to the stored key, through their lead."""
+        word, _, rest = raw.partition(":")
+        lead_id, _, mark = rest.rpartition(":")
+        lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id)) if word == "lead" and lead_id else None
+        for d in await self._lead_wa(lead) if lead else []:
+            if hmac.compare_digest(_mark(str(d["_id"])), mark):
+                return str(d["_id"])
+        raise InboxError("Conversation not found", 404)
+
+    async def _lead_wa(self, lead: dict) -> List[dict]:
+        """The WhatsApp chats of a lead: by its id, and by the number it is with."""
+        docs = await self.c("whatsapp_conversations").find({"lead_id": lead["_id"]}).to_list(20)
+        digits = _wa_digits(lead.get("phone"))
+        if digits:
+            docs += await self.c("whatsapp_conversations").find({"wa_id": digits}).to_list(20)
+        return list({d["_id"]: d for d in docs}.values())
 
     async def _cards(self, ids: set, slug: Optional[str]) -> dict:
         """The cards a chat showed, as the visitor saw them: {id: {title, url, price}}. The chat stores only their ids
@@ -354,14 +452,14 @@ class InboxService:
                                 "price": money(price) if isinstance(price, int) else None}
         return out
 
-    async def thread(self, agent_id: str, tid: str) -> dict:
-        if tid.startswith("cm-"):
+    async def thread(self, agent_id: str, tid: str, only: Optional[str] = None) -> dict:
+        if tid.startswith("cm-") and not only:
             docs = await self._comments(agent_id, _dec(tid)[1])
             if not docs:
                 raise InboxError("Conversation not found", 404)
             return {**self._comment_head(self._comment_key(docs[0]), docs), "thread": self._comment_thread(docs), "bot_paused_until": None,
                     "passed_to_name": None}
-        kind, doc = await self._own(agent_id, tid)
+        kind, doc = await self._own(agent_id, tid, only)
         if kind == "wa":
             head = self._row("wa", doc, "whatsapp", doc.get("name"), mask(doc.get("wa_id", "")), doc.get("role") or "buyer",
                              window=self._window(doc), opted_out=bool(doc.get("opted_out")), viewer=agent_id)
@@ -387,7 +485,9 @@ class InboxService:
             named = await self._cards({c for m in msgs for c in m["cards"]}, doc.get("agent_slug"))
             for m in msgs:
                 m["cards"] = [named[c] for c in m["cards"] if c in named]
-        names = await roles.names(self.db, {m["_by"] for m in msgs if m.get("_by")})
+        senders = {str(m["_by"]) for m in msgs if m.get("_by")}
+        names = {**await roles.names(self.db, senders),   # the account's sales people by the name their agent gave them
+                 **{p: n for (_, p), n in (await seats.member_names(self.db, [(agent_id, s) for s in senders])).items()}}
         for m in msgs:
             by = m.pop("_by", None)
             if m["from"] == "you" and by and names.get(str(by)):
@@ -399,14 +499,19 @@ class InboxService:
         other = doc.get("passed_to") if head["passed"] == "out" else None
         prof = await self.c("agent_public_profiles").find_one({"agent_id": other}) if other else None
         head["passed_to_name"] = self._agent_name(prof) if prof else None
-        lead = await self._thread_lead(kind, doc)
-        if lead and phone_hidden(lead, agent_id):
+        lead = await self._thread_lead(kind, doc, agent_id if only else None)
+        if only:   # _own found the lead; its row has an id that holds no number
+            head.update({k: v for k, v in self._team_head(kind, doc, lead, agent_id, only).items() if k != "_page"})
+        hidden = bool(lead) and phone_hidden(lead, only or agent_id)
+        if hidden:
             # the number is hidden from this person (tracking/numbers.py): not in the head, nor in what the buyer typed in the chat
             head["phone"] = ""
-            head["summary"] = numbers.redact(head["summary"])
+            head["name"], head["summary"], head["last_text"] = (numbers.redact(head[k]) for k in ("name", "summary", "last_text"))
             for m in msgs:
-                m["text"] = numbers.redact(m["text"])
-        head["number_hidden"] = bool(lead) and phone_hidden(lead, agent_id)
+                m["text"], m["error"] = numbers.redact(m["text"]), numbers.redact(m["error"])
+                if m.get("buttons"):
+                    m["buttons"] = [numbers.redact(b) for b in m["buttons"]]
+        head["number_hidden"] = hidden
         # our WhatsApp can reach them through their lead's number (a website chat whose buyer left one): Studio offers the approved
         # templates there, sent by the server, so nobody needs to see the number (owner, 18 Dec 2026)
         head["lead_whatsapp"] = bool(lead) and lead.get("agent_id") == agent_id and bool(_wa_digits(lead.get("phone")))
@@ -414,30 +519,39 @@ class InboxService:
         return {**head, "thread": msgs, "bot_paused_until": _iso(doc.get("human_until")) if (doc.get("human_until") or datetime.min) > self.now() else None}
 
     # ---- a person replies (WhatsApp, website chat) ------------------------------------------------------------------
-    async def _thread_lead(self, kind: str, doc: dict) -> Optional[dict]:
-        """The lead a chat belongs to: by its lead id, else (WhatsApp) by the number it is with."""
+    async def _thread_lead(self, kind: str, doc: dict, account: Optional[str] = None) -> Optional[dict]:
+        """The lead a chat belongs to: by its lead id, else (WhatsApp) by the number it is with. With `account`, a website chat with
+        no lead id is matched to that account's lead the way the lead page finds it (_lead_tids): the number left in it, or its browser."""
         if doc.get("lead_id"):
             lead = await self.c("contacts").find_one({"_id": doc["lead_id"]})
             if lead:
                 return lead
         if kind == "wa" and doc.get("wa_id"):
             return await self.c("contacts").find_one({"phone": "+" + str(doc["wa_id"]), "agent_id": doc.get("agent_id")})
+        if kind == "web" and account:
+            phone = (doc.get("data") or {}).get("phone")
+            anon = [f"chat-{doc['_id']}", *([doc["anon_id"]] if doc.get("anon_id") else [])]
+            ways = ([{"phone": phone}] if phone else []) + [{"anon_ids": a} for a in anon]
+            for way in ways:
+                lead = await self.c("contacts").find_one({"agent_id": account, **way})
+                if lead:
+                    return lead
         return None
 
-    async def reply(self, agent_id: str, tid: str, text: str, by: str, by_id: Optional[str] = None) -> dict:
+    async def reply(self, agent_id: str, tid: str, text: str, by: str, by_id: Optional[str] = None, only: Optional[str] = None) -> dict:
         """`by_id`: the person signed in, kept on the message so Studio can say who sent it."""
         text = (text or "").strip()
         if not text:
             raise InboxError("Write a message first", 422)
         if len(text) > MAX_REPLY:
             raise InboxError(f"Keep it under {MAX_REPLY} characters", 422)
-        kind, conv = await self._own(agent_id, tid)
+        kind, conv = await self._own(agent_id, tid, only)
         if kind == "web":
             try:
                 await chat_team.post_team_reply(self.db, conv["_id"], text, by_id, self.now())
             except chat_team.TeamReplyError as e:
                 raise InboxError(str(e), e.status_code)
-            return await self.thread(agent_id, tid)
+            return await self.thread(agent_id, tid, only)
         if kind != "wa":
             raise InboxError("Reply to Messenger and Instagram chats from the Facebook or Instagram inbox", 409)
         if conv.get("opted_out"):
@@ -454,7 +568,7 @@ class InboxService:
         msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "by_id": by_id, "text": text, "ts": now, "status": rec["status"]}]
         await self.c("whatsapp_conversations").update_one({"_id": conv["_id"]}, {"$set": {
             "messages": msgs[-20:], "replies": conv.get("replies", []), "human_until": now + HUMAN_HOLD, "updated_at": now}})
-        return await self.thread(agent_id, tid)
+        return await self.thread(agent_id, tid, only)
 
     async def ask_about_post(self, agent_id: str, tid: str) -> dict:
         """The owner asks an agent, any time: boost, keep or remove their latest post, with its numbers. A template, so it goes
@@ -472,8 +586,8 @@ class InboxService:
     # Our number is on the Cloud API, so nobody can open it in the WhatsApp app (owner, 2026-10-21: "we need a way to send a
     # WhatsApp message"). Inside the 24-hour window the person just writes in the thread; outside it the only thing WhatsApp allows is
     # an approved template, sent at most once per TEMPLATE_GAP so a quiet buyer is not chased.
-    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None) -> dict:
-        lead = await self.c("contacts").find_one({"_id": lead_id, "agent_id": agent_id})
+    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None, only: Optional[str] = None) -> dict:
+        lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))
         if not lead:
             raise InboxError("Lead not found", 404)
         digits = _wa_digits(lead.get("phone"))
@@ -484,7 +598,7 @@ class InboxService:
         now = self.now()
         pid = str(self.whatsapp.cfg.phone_number_id)
         cid = f"{pid}:{digits}"
-        tid = _enc("wa", cid)
+        tid = team_tid(lead_id, cid) if only else _enc("wa", cid)
         conv = await self.c("whatsapp_conversations").find_one({"_id": cid})
         if conv and conv.get("opted_out"):
             raise InboxError("They replied STOP. Do not message them on WhatsApp.", 409)
@@ -604,31 +718,26 @@ class InboxService:
         return {"status": rec["status"], "why": None, "record": rec["_id"]}
 
     # ---- a lead's conversations (the lead page shows them) -----------------------------------------------------------
-    async def for_lead(self, agent_id: str, lead_id: str) -> List[dict]:
+    async def for_lead(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> List[dict]:
         """Every chat with this lead, newest first: WhatsApp (by lead or by their mobile on our number), Messenger/Instagram (by
         lead), website chat (by the number they gave). Same thread shape as the inbox."""
-        lead = (await self.c("contacts").find_one({"_id": lead_id, "agent_id": agent_id})
-                or await self.c("contacts").find_one({"_id": lead_id, "passed_by": agent_id}))   # the owner's look at a buyer he passed
+        lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))
+        if not lead and not only:
+            lead = await self.c("contacts").find_one({"_id": lead_id, "passed_by": agent_id})   # the owner's look at a buyer he passed
         if not lead:
             raise InboxError("Lead not found", 404)
         out = []
-        for tid in await self._lead_tids(agent_id, lead):
+        for tid in await self._lead_tids(agent_id, lead, only):
             try:
-                out.append(await self.thread(agent_id, tid))
+                out.append(await self.thread(agent_id, tid, only))
             except InboxError:
                 continue   # passed to another agent, or no longer this viewer's
         out.sort(key=lambda r: r["last_at"] or "", reverse=True)
         return out
 
-    async def _lead_tids(self, agent_id: str, lead: dict) -> List[str]:
+    async def _lead_tids(self, agent_id: str, lead: dict, only: Optional[str] = None) -> List[str]:
         lead_id = lead["_id"]
-        tids = []
-        for d in await self.c("whatsapp_conversations").find({"lead_id": lead_id}).to_list(20):
-            tids.append(_enc("wa", str(d["_id"])))
-        digits = _wa_digits(lead.get("phone"))
-        if digits:
-            for d in await self.c("whatsapp_conversations").find({"wa_id": digits}).to_list(20):
-                tids.append(_enc("wa", str(d["_id"])))
+        tids = [team_tid(lead_id, str(d["_id"])) if only else _enc("wa", str(d["_id"])) for d in await self._lead_wa(lead)]
         for d in await self.c("dm_conversations").find({"lead_id": lead_id}).to_list(20):
             tids.append(_enc("dm", str(d["_id"])))
         slug = await self._slug(agent_id)
@@ -648,11 +757,12 @@ class InboxService:
         return list(dict.fromkeys(tids))
 
     # ---- suggested replies ------------------------------------------------------------------------------------------
-    async def suggest(self, agent_id: str, tid: str, draft: str = "", steer: Optional[str] = None, note: str = "") -> dict:
+    async def suggest(self, agent_id: str, tid: str, draft: str = "", steer: Optional[str] = None, note: str = "",
+                      only: Optional[str] = None) -> dict:
         """Two or three replies for the person to pick, change and send (suggest.py), or, with `steer` or `note`, the reply in the box
         reworked their way. Sends nothing."""
-        doc = await self.thread(agent_id, tid)
-        kind, conv = await self._own(agent_id, tid)
+        doc = await self.thread(agent_id, tid, only)
+        kind, conv = await self._own(agent_id, tid, only)
         lead = await self.c("contacts").find_one({"_id": doc["lead_id"]}) if doc.get("lead_id") else None
         slug = None
         if kind == "web":
@@ -909,7 +1019,7 @@ class InboxService:
         for d in await self.c("chat_sessions").find({"lead_id": lead_id}).to_list(20):
             await self.c("chat_sessions").update_one({"_id": d["_id"]}, {"$unset": {"passed_to": "", "passed_at": "", "passed_by": ""}})
         await self.c("contacts").update_one({"_id": lead_id}, {"$set": {"agent_id": owner_id, "last_activity_at": now},
-                                                              "$unset": {"passed_to": "", "passed_at": "", "passed_by": ""},
+                                                              "$unset": {"passed_to": "", "passed_at": "", "passed_by": "", **CLEAR_TEAM},
                                                               "$push": {"passed_back": back}})
         return {"lead_id": lead_id, "from_agent": holder}
 
@@ -926,6 +1036,12 @@ class InboxService:
         if sent["whatsapp_status"] == "failed":
             sent = await self._tell_agent(prof, card, self.now())
         return {**sent, "text": card["text"], "agent_name": name}
+
+    async def reach(self, to: str) -> dict:
+        """Who our WhatsApp writes to on our side: the agent's profile, or, for a sales person, who has none, the number they sign in
+        with, in a profile's shape (_lead_digits, _tell_agent)."""
+        prof = await self.c("agent_public_profiles").find_one({"agent_id": to})
+        return prof or {"agent_id": to, "phone": await seats.phone_of(self.db, to)}
 
     async def _tell_agent(self, prof: dict, card: dict, now: datetime, template: str = handover.AGENT_TEMPLATE,
                           params: Optional[List[str]] = None, body: str = handover.AGENT_BODY) -> dict:
@@ -981,14 +1097,14 @@ class InboxService:
                 "whatsapp_status": None, "whatsapp_error": None, "rule_added": None,
                 "whatsapp_url": f"https://wa.me/{digits}?text={quote(text)}" if digits else None}
 
-    async def passed(self, owner_id: str, days: int = 14) -> List[dict]:
+    async def passed(self, owner_id: str, days: int = 14, watched: bool = True) -> List[dict]:
         """The owner's recent passes, newest first: who, to whom, how (by hand or by a rule), the card and whether the WhatsApp to
         the agent went out, with a wa.me link to send it again from the owner's phone. A passed lead leaves the owner's Leads, so
-        this is where the owner still sees it."""
+        this is where the owner still sees it. `watched`: False for root presales, for whom an agent's own site enquiries are not listed."""
         since = self.now() - timedelta(days=days)
         # passes, and the enquiries made on an agent's own site that the owner watches (followups.agent_site_enquiries)
-        rows = await self.c("contacts").find({"$or": [{"passed_by": owner_id, "passed_at": {"$gte": since}},
-                                                      {"watched_by": owner_id, "agent_wa_at": {"$gte": since}}]}).to_list(200)
+        ways = [{"passed_by": owner_id, "passed_at": {"$gte": since}}] + ([{"watched_by": owner_id, "agent_wa_at": {"$gte": since}}] if watched else [])
+        rows = await self.c("contacts").find({"$or": ways}).to_list(200)
         profs: dict = {}
         out = []
         for c in sorted(rows, key=lambda r: r.get("passed_at") or r["agent_wa_at"], reverse=True):
@@ -1100,7 +1216,7 @@ class InboxService:
             if theirs:
                 await contacts.update_one({"_id": lead["_id"]}, {"$set": mark})
                 return theirs["_id"]
-        await contacts.update_one({"_id": lead["_id"]}, {"$set": {"agent_id": to_agent, **mark}})
+        await contacts.update_one({"_id": lead["_id"]}, {"$set": {"agent_id": to_agent, **mark}, "$unset": CLEAR_TEAM})
         return lead["_id"]
 
     def _handover_text(self, doc: dict, kind: str, who: str, phone: str, wants: str) -> str:
