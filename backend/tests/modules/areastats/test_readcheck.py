@@ -40,3 +40,12 @@ def test_a_home_count_must_be_one_of_the_pages_registrations():
     assert not readcheck.another_home_count("The registration includes 106 homes across 2 buildings.", [106])
     assert not readcheck.another_home_count("MahaRERA shows 38 of 106 homes booked.", [106])
     assert not readcheck.another_home_count("It includes 200 homes.", [None])
+
+
+def test_a_home_count_said_beside_bookings_must_be_the_pages_too():
+    # Palm Drive's other point, still live on 2026-12-22 after the first one was hidden
+    assert readcheck.another_home_count("38 of 200 homes booked.", [106])
+    assert readcheck.another_home_count("Buyers have secured 19% of the 200 homes in this project.", [106])
+    assert not readcheck.another_home_count("Buyers have secured 36% of the 106 homes in this project.", [106])
+    assert not readcheck.another_home_count("It has more units than 32 of 43 projects in Kharadi.", [106])
+    assert not readcheck.another_home_count("Across Kharadi, 9,000 of the 12,000 homes in such projects are booked.", [106])

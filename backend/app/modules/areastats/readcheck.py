@@ -56,11 +56,13 @@ def agrees(text: str, *, counts: Iterable[Tuple[Optional[int], Optional[int]]], 
 
 
 _HOMES = re.compile(r"(?:\b(?:includes?|has|have|with|total of)\s+(?:about\s+)?(\d[\d,]*)\s+(?:homes|flats|units)\b"
-                    r"|(?<!of )(?<!\d)(\d[\d,]*)\s+(?:homes|flats|units)\s+(?:across|in|on)\s+\d)", re.I)
+                    r"|(?<!of )(?<!\d)(\d[\d,]*)\s+(?:homes|flats|units)\s+(?:across|in|on)\s+\d"
+                    r"|\d of (?:its |the |all )?(\d[\d,]*)\s+(?:homes|flats|units)\s+(?:are |were )?booked\b"
+                    r"|\bof (?:its |the |all )?(\d[\d,]*)\s+(?:homes|flats|units)\s+in (?:this|the) project\b)", re.I)
 
 
 def another_home_count(text: Optional[str], totals: Iterable[Optional[int]]) -> bool:
     """Stored words that give the project a number of homes no registration of the page has: Palm Drive's point said "200 homes
     across 2 buildings" beside a record, a tile and a land sheet of 106. False when the page holds no count to compare with."""
     known = {t for t in totals if t}
-    return bool(known) and any(_int(a or b) not in known for a, b in _HOMES.findall(text or ""))
+    return bool(known) and any(_int(next(filter(None, found))) not in known for found in _HOMES.findall(text or ""))
