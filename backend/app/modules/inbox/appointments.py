@@ -142,7 +142,8 @@ async def _alert(db, inbox, notify: Notify, to_list, kind: str, text: str, line:
     out = []
     for to in dict.fromkeys(x for x in to_list if x):
         said, short, opens = text, line, ref
-        if lead and to == lead.get("assigned_to"):   # the agent's sales person: in their chair, and no number they may not see
+        # the agent's sales person, in their chair; and for them or the agent, no number they may not see (the chat's id holds it too)
+        if lead and (to == lead.get("assigned_to") or phone_hidden(lead, to)):
             _, said, opens = numbers.for_worker(lead, text)
             short = numbers.redact(line) if phone_hidden(lead, to) else line
         await notify(db, to, kind, said, opens, now)

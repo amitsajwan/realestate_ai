@@ -8,6 +8,9 @@ import uuid
 from datetime import datetime
 from typing import Callable, Optional
 
+from app.modules.tracking.due import phone_hidden
+from app.modules.tracking.numbers import redact
+
 from . import push
 
 log = logging.getLogger(__name__)
@@ -44,7 +47,7 @@ class NotificationError(Exception):
 
 class NotificationService:
     def __init__(self, db, now: Callable[[], datetime] = datetime.utcnow):
-        self.col = db.get_collection("notifications")
+        self.db, self.col = db, db.get_collection("notifications")
         self.now = now
 
     @staticmethod
@@ -57,6 +60,7 @@ class NotificationService:
         if unread_only:
             flt["read"] = False
         docs = await self.col.find(flt).sort("created_at", -1).limit(min(max(limit, 1), 100)).to_list(100)
+        docs = await self._hide_numbers(docs, agent_id)
         unread = await self.col.count_documents({"agent_id": agent_id, "read": False})
         return {"items": [self.view(d) for d in docs], "unread": unread}
 
@@ -66,4 +70,22 @@ class NotificationService:
             raise NotificationError("Notification not found", 404)
         await self.col.update_one({"_id": notification_id, "agent_id": agent_id}, {"$set": {"read": True, "read_at": self.now()}})
         doc.update(read=True)
-        return self.view(doc)
+        return self.view((await self._hide_numbers([doc], agent_id))[0])
+
+    async def _hide_numbers(self, docs: list, viewer: str) -> list:
+        """An alert about a buyer whose number is hidden from this person says it nowhere: not in the words, nor in a WhatsApp chat's
+        id, whose key ends in it. The senders see to this too; here it also covers alerts saved before the number was hidden, or
+        before the senders did."""
+        ids = list({(d.get("ref") or {}).get("lead_id") for d in docs} - {None})
+        leads = await self.db.get_collection("contacts").find({"_id": {"$in": ids}}).to_list(len(ids)) if ids else []
+        hidden = {l["_id"] for l in leads if phone_hidden(l, viewer)}
+        out = []
+        for d in docs:
+            ref = d.get("ref") or {}
+            if ref.get("lead_id") in hidden:
+                ref = {k: v for k, v in ref.items() if k != "conversation_id"}
+                if str(ref.get("screen") or "").startswith("/studio/inbox/"):
+                    ref["screen"] = f"/studio/leads/{ref['lead_id']}"
+                d = {**d, "summary": redact(d.get("summary")), "ref": ref}
+            out.append(d)
+        return out

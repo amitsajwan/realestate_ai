@@ -67,9 +67,10 @@ def for_worker(lead: dict, text: str, path: Optional[str] = None) -> Tuple[Optio
 
 async def worker_alert(db, to: str, text: str, ref: dict) -> Tuple[str, str, dict]:
     """The same for an alert the chat modules send to the account a lead is with (`ref.lead_id`): when that account gave the lead to
-    a sales person, it goes to them instead. Anything else goes as it was."""
+    a sales person, it goes to them instead. When the number is hidden from the account, it is not in the words, nor in the chat's id
+    (a WhatsApp chat's key ends in it). Anything else goes as it was."""
     lead = await db.get_collection("contacts").find_one({"_id": ref["lead_id"]}) if (ref or {}).get("lead_id") else None
-    if not lead or lead.get("agent_id") != to or not lead.get("assigned_to"):
+    if not lead or lead.get("agent_id") != to or not (lead.get("assigned_to") or phone_hidden(lead, to)):
         return to, text, ref
     who, text, own = for_worker(lead, text)
     return who, text, {**own, **({"silent": ref["silent"]} if ref.get("silent") else {})}

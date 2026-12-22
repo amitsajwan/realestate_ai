@@ -129,14 +129,14 @@ class _Teller:
         self.who = worker_of(lead) if lead else to
 
     async def __call__(self, kind: str, text: str, ref: dict) -> None:
-        if self.lead:   # a sales person: no number in the words, nor in the chat's id
+        if self.lead:   # a sales person, or an agent the number is hidden from: not in the words, nor in the chat's id
             _, text, ref = numbers.for_worker(self.lead, text)
         await self.notify(self.db, self.who, kind, text, ref, self.now)
 
 
 async def _teller(db, inbox: InboxService, conv: dict, to: str, notify: Notify, now: datetime) -> _Teller:
     lead = await inbox._thread_lead("wa", conv)
-    given = lead is not None and lead.get("agent_id") == to and lead.get("assigned_to")
+    given = lead is not None and lead.get("agent_id") == to and (lead.get("assigned_to") or phone_hidden(lead, to))
     return _Teller(db, notify, now, to, lead if given else None)
 
 
@@ -230,7 +230,14 @@ async def open_waits(db, agent_id: Optional[str] = None, only: Optional[str] = N
         rows = [w for w in rows if w.get("lead_id") in leads]
         hide = {k for k, l in leads.items() if phone_hidden(l, only)}
         return [_open_row(w, team_tid(w["lead_id"], str(w["conversation_id"])), w["lead_id"] in hide) for w in rows]
-    return [_open_row(w, _enc("wa", str(w["conversation_id"]))) for w in rows]
+    locked = await db.get_collection("contacts").find({"phone_locked.for": agent_id}).to_list(MAX_CHATS) if agent_id and rows else []
+    by_id, by_phone = {l["_id"]: l for l in locked}, {l["phone"]: l for l in locked if l.get("phone")}
+    out = []
+    for w in rows:   # an agent the number is hidden from: not in the words, nor in the chat's id
+        raw = str(w["conversation_id"])
+        lead = by_id.get(w.get("lead_id")) or by_phone.get("+" + raw.rpartition(":")[2])
+        out.append(_open_row(w, team_tid(lead["_id"], raw) if lead else _enc("wa", raw), lead is not None))
+    return out
 
 
 def _open_row(w: dict, tid: str, hide: bool = False) -> dict:

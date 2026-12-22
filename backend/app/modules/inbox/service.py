@@ -65,6 +65,7 @@ HUMAN_HOLD = timedelta(hours=12)
 #: for a website visitor if no contact given?").
 WEB_LEFT_AFTER = timedelta(hours=1)
 MAX_THREADS = 100
+MAX_LOCKED = 2000        # leads whose number is hidden from one account, read to hide it in its Inbox
 MAX_MESSAGES = 200
 SHOWN_KINDS = ("location", "document", "image", "video")   # a message that is not plain text: Studio says what it was
 MAP_URL = "https://www.google.com/maps?q={lat},{lon}"
@@ -133,9 +134,10 @@ def _dec(tid: str):
         raise InboxError("Conversation not found", 404)
 
 
-# A WhatsApp thread's id is its stored key in base64, and the key ends in the buyer's number. An agent's sales person, who may not see
-# numbers, gets an id made of the lead and a keyed mark instead: nothing in it reads back to the number, and it opens only through a
-# lead that is theirs (InboxService._own). A raw id from them is refused, so an id can't be used to try out a number either.
+# A WhatsApp thread's id is its stored key in base64, and the key ends in the buyer's number. An agent's sales person, and an agent
+# this buyer's number is hidden from (tracking/numbers.py), get an id made of the lead and a keyed mark instead: nothing in it reads
+# back to the number, and it opens only through a lead that is theirs (InboxService._own). A raw id from them is refused, so an id
+# can't be used to try out a number either.
 def _mark(raw: str) -> str:
     return hmac.new(settings.jwt_secret_key.encode(), f"thread:{raw}".encode(), hashlib.sha256).hexdigest()[:16]
 
@@ -225,8 +227,10 @@ class InboxService:
         if only:
             return await self._team_threads(agent_id, only)
         out = []
+        raw = {}   # a row's id -> the chat it is of
         mine = {"$or": [{"agent_id": agent_id}, {"passed_by": agent_id}]}
         for d in await self.c("whatsapp_conversations").find(mine).sort("updated_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS):
+            raw[_enc("wa", str(d["_id"]))] = d
             out.append(self._row("wa", d, "whatsapp", d.get("name"), mask(d.get("wa_id", "")), d.get("role") or "buyer",
                                  window=self._window(d), opted_out=bool(d.get("opted_out")), viewer=agent_id))
         for d in await self.c("dm_conversations").find(mine).sort("updated_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS):
@@ -236,17 +240,26 @@ class InboxService:
         web = {"$or": [{"agent_slug": slug}, {"passed_to": agent_id}]} if slug else {"passed_to": agent_id}
         for d in await self.c("chat_sessions").find(web).sort("updated_at", -1).limit(MAX_THREADS).to_list(MAX_THREADS):
             if d.get("messages") and d.get("said", 1) > 0:   # the widget's own "hi" is no chat (chat.service.real_chat)
+                raw[_enc("web", str(d["_id"]))] = d
                 out.append(self._row("web", d, "website", (d.get("data") or {}).get("name"), "", "buyer", viewer=agent_id,
                                      unreachable=self._web_left(d)))
         out += self._comment_rows(await self._comments(agent_id))
         out.sort(key=lambda r: r["last_at"] or "", reverse=True)
         out = out[:MAX_THREADS]
-        ids = [r["lead_id"] for r in out if r.get("lead_id")]
-        hidden = {d["_id"] for d in await self.c("contacts").find(
-            {"_id": {"$in": ids}, "phone_locked.for": agent_id}).to_list(len(ids) + 1)} if ids else set()
-        for r in out:   # the number is hidden from this person (tracking/numbers.py): not even what they typed shows it
-            if r.get("lead_id") in hidden:
-                r["phone"], r["last_text"] = "", numbers.redact(r["last_text"])
+        locked = await self.c("contacts").find({"phone_locked.for": agent_id}).to_list(MAX_LOCKED)
+        by_id, by_phone = {l["_id"]: l for l in locked}, {l["phone"]: l for l in locked if l.get("phone")}
+        by_anon = {a: l for l in locked for a in l.get("anon_ids") or [] if isinstance(a, str)}
+        for r in out if locked else []:   # the number is hidden from this person (tracking/numbers.py): not in the words, nor in the id
+            d = raw.get(r["id"]) or {}
+            lead = by_id.get(r.get("lead_id"))
+            if not lead and d.get("wa_id"):   # a chat not tied to its lead yet, as _thread_lead finds it
+                lead = by_phone.get("+" + str(d["wa_id"]))
+            elif not lead and d:
+                lead = by_phone.get((d.get("data") or {}).get("phone")) or by_anon.get(f"chat-{d['_id']}") or by_anon.get(d.get("anon_id"))
+            if lead:
+                r.update(phone="", name=numbers.redact(r["name"]), last_text=numbers.redact(r["last_text"]), summary=numbers.redact(r["summary"]))
+                if r["id"].startswith("wa-"):
+                    r["id"] = team_tid(lead["_id"], str(d["_id"]))
         await self._with_projects(out)
         return out
 
@@ -395,11 +408,23 @@ class InboxService:
                 raise InboxError("Conversation not found", 404)
             if kind == "wa":
                 raw = await self._team_raw(agent_id, only, raw)
-            kind, doc = await self._own(agent_id, _enc(kind, raw))
+            kind, doc = await self._chat(agent_id, kind, raw)
             lead = await self._thread_lead(kind, doc, agent_id)
             if not lead or lead.get("agent_id") != agent_id or lead.get("assigned_to") != only:
                 raise InboxError("Conversation not found", 404)
             return kind, doc
+        if kind != "wa":
+            return await self._chat(agent_id, kind, raw)
+        if raw.startswith("lead:"):   # the id given while the number was hidden; it still opens once the number is shown
+            return await self._chat(agent_id, kind, await self._team_raw(agent_id, None, raw))
+        kind, doc = await self._chat(agent_id, kind, raw)
+        lead = await self._thread_lead(kind, doc)
+        if lead and phone_hidden(lead, agent_id):
+            raise InboxError("Conversation not found", 404)
+        return kind, doc
+
+    async def _chat(self, agent_id: str, kind: str, raw: str):
+        """(kind, chat) by its stored key, if it is this account's."""
         if kind == "cm":
             raise InboxError("Comments are answered on Facebook or Instagram", 409)
         if kind == "wa":
@@ -415,8 +440,17 @@ class InboxService:
             raise InboxError("Conversation not found", 404)
         return kind, doc
 
-    async def _team_raw(self, agent_id: str, only: str, raw: str) -> str:
-        """A sales person's WhatsApp thread id (team_tid) back to the stored key, through their lead."""
+    async def tid_of(self, agent_id: str, conv: dict) -> str:
+        """The id this account opens a WhatsApp chat by: one that holds no number when the buyer's is hidden from them."""
+        lead = await self._thread_lead("wa", conv)
+        return self._wa_tid(agent_id, lead, str(conv["_id"]))
+
+    @staticmethod
+    def _wa_tid(agent_id: str, lead: Optional[dict], raw: str, only: Optional[str] = None) -> str:
+        return team_tid(lead["_id"], raw) if lead and phone_hidden(lead, agent_id) or only else _enc("wa", raw)
+
+    async def _team_raw(self, agent_id: str, only: Optional[str], raw: str) -> str:
+        """A WhatsApp thread id made by team_tid back to the stored key, through the viewer's lead."""
         word, _, rest = raw.partition(":")
         lead_id, _, mark = rest.rpartition(":")
         lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id)) if word == "lead" and lead_id else None
@@ -502,8 +536,11 @@ class InboxService:
         lead = await self._thread_lead(kind, doc, agent_id if only else None)
         if only:   # _own found the lead; its row has an id that holds no number
             head.update({k: v for k, v in self._team_head(kind, doc, lead, agent_id, only).items() if k != "_page"})
-        hidden = bool(lead) and phone_hidden(lead, only or agent_id)
+        about = lead or await self._thread_lead(kind, doc, agent_id)   # a website chat found by the number left in it
+        hidden = bool(about) and phone_hidden(about, only or agent_id)
         if hidden:
+            if kind == "wa":
+                head["id"] = team_tid(about["_id"], str(doc["_id"]))
             # the number is hidden from this person (tracking/numbers.py): not in the head, nor in what the buyer typed in the chat
             head["phone"] = ""
             head["name"], head["summary"], head["last_text"] = (numbers.redact(head[k]) for k in ("name", "summary", "last_text"))
@@ -598,7 +635,7 @@ class InboxService:
         now = self.now()
         pid = str(self.whatsapp.cfg.phone_number_id)
         cid = f"{pid}:{digits}"
-        tid = team_tid(lead_id, cid) if only else _enc("wa", cid)
+        tid = self._wa_tid(agent_id, lead, cid, only)
         conv = await self.c("whatsapp_conversations").find_one({"_id": cid})
         if conv and conv.get("opted_out"):
             raise InboxError("They replied STOP. Do not message them on WhatsApp.", 409)
@@ -737,7 +774,7 @@ class InboxService:
 
     async def _lead_tids(self, agent_id: str, lead: dict, only: Optional[str] = None) -> List[str]:
         lead_id = lead["_id"]
-        tids = [team_tid(lead_id, str(d["_id"])) if only else _enc("wa", str(d["_id"])) for d in await self._lead_wa(lead)]
+        tids = [self._wa_tid(agent_id, lead, str(d["_id"]), only) for d in await self._lead_wa(lead)]
         for d in await self.c("dm_conversations").find({"lead_id": lead_id}).to_list(20):
             tids.append(_enc("dm", str(d["_id"])))
         slug = await self._slug(agent_id)

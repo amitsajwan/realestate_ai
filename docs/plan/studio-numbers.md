@@ -50,8 +50,9 @@ and the Inbox thread.
    `number_requests`) is the agent's `number.request` while it waits. The record names the person who saw the number.
    `tracking.due.phone_hidden(lead, viewer)` is the one question: `viewer` is the person for a sales chair, else the account.
 9. **An id is not a way around it.** The Inbox's WhatsApp thread ids are the stored key in base64, which ends in the buyer's number.
-   A sales chair gets `inbox.service.team_tid` instead (the lead and a keyed mark), its alerts carry no conversation id, and a raw
-   id from it is refused. An agent whose number is still hidden gets the old ids: a gap to close the same way.
+   A sales chair, and since 22 Dec 2026 an agent the number is hidden from, gets `inbox.service.team_tid` instead (the lead and a keyed
+   mark). A raw id from them is refused, and an id given while the number was hidden still opens the chat once it is shown. Their
+   alerts carry no conversation id and no number, and alerts saved earlier are cleaned as they are read (`notifications.service`).
 
 Not covered: the owner's Claude Desktop assistant already never shows buyer numbers or names. Studio has no lead export.
 Agents' own enquiries (from their own site) are theirs and never hidden.

@@ -22,6 +22,7 @@ from app.modules.inbox.config import ClockConfig
 from app.modules.inbox.desk import Desk
 from app.modules.inbox.numberdesk import NumberDesk
 from app.modules.inbox.service import InboxService, _enc, team_tid
+from app.modules.notifications.service import NotificationService, notify
 from app.modules.onboarding import roles, seats
 from app.modules.onboarding import router as onboarding_routes
 from app.modules.onboarding.invites import InviteService
@@ -594,6 +595,63 @@ def test_no_answer_a_sales_person_gets_holds_the_number_until_the_agent_shows_it
         assert not leaks(text), (path, leaks(text), text[:600])
         assert "9876500077" not in text, path      # nor the buyer's other number
         assert "tel:" not in text, path
+
+
+def _hide_from_the_agent(w, lead_id="L1", assigned=None):
+    doc = w.doc("contacts", lead_id)
+    doc["phone_locked"], doc["passed_by"] = {"for": A, "at": NOW}, HOUSE
+    if not assigned:
+        doc.pop("assigned_to", None)
+    return doc
+
+
+def test_no_answer_an_agent_gets_holds_a_number_that_is_hidden_from_them(w):
+    _hide_from_the_agent(w)
+    for lid in ("L2", "L3"):   # the agent's own buyers show their numbers: the one chat to read is the hidden one's
+        w.c("whatsapp_conversations").docs[:] = [d for d in w.c("whatsapp_conversations").docs if d["lead_id"] != lid]
+    for path, text in _all_a_sales_person_reads(w, who=A).items():
+        assert not leaks(text), (path, leaks(text), text[:600])
+
+
+def test_an_agent_opens_a_hidden_buyers_chat_by_an_id_without_the_number_and_not_by_the_number(w):
+    doc = _hide_from_the_agent(w)
+    raw = _enc("wa", f"P:91{BUYER}")
+    row = next(r for r in w.get(A, "/conversations").json()["items"] if r["lead_id"] == "L1" and r["channel"] == "whatsapp")
+    assert w.get(A, f"/conversations/{raw}").status_code == 404          # else trying numbers would tell which one is right
+    assert w.get(A, f"/conversations/{row['id']}").json()["id"] == row["id"]
+    assert w.call(A, "POST", f"/conversations/{row['id']}/reply", {"text": "Hello"}).status_code == 200
+    assert w.get(HOUSE, f"/conversations/{row['id']}").status_code == 404
+    doc.pop("phone_locked")                                               # approved: the page they have open keeps working
+    assert w.get(A, f"/conversations/{row['id']}").status_code == 200 and w.get(A, f"/conversations/{raw}").status_code == 200
+
+
+def test_a_chat_not_tied_to_its_lead_yet_is_hidden_from_the_agent_too(w):
+    _hide_from_the_agent(w)
+    w.doc("whatsapp_conversations", f"P:91{BUYER}").pop("lead_id")
+    w.doc("lead_waits", f"wa:P:91{BUYER}").pop("lead_id")
+    for path in ("/conversations", "/conversations/waiting"):
+        assert not leaks(w.get(A, path).text), path
+
+
+def test_alerts_to_an_agent_leave_out_a_hidden_number_and_the_chat_id_that_holds_it(w):
+    _hide_from_the_agent(w)
+    ref = {"lead_id": "L1", "conversation_id": f"P:91{BUYER}"}
+    to, text, sent = run(numbers.worker_alert(w.db, A, f"{BUYER} asked for a visit", ref))
+    assert to == A and sent["lead_id"] == "L1" and not leaks(json.dumps([text, sent]))
+    run(waiting.run(w.db, w.inbox, HOUSE, NOW, w.told))
+    mine = [c for c in w.told.to(A) if "L1" in json.dumps(c, default=str)]
+    assert mine and not leaks(json.dumps(mine, default=str))
+
+
+def test_an_alert_saved_before_the_number_was_hidden_no_longer_says_it(w):
+    old = {"lead_id": "L1", "conversation_id": f"P:91{BUYER}", "screen": f"/studio/inbox/{_enc('wa', 'P:91' + BUYER)}"}
+    run(notify(w.db, A, "buyer_waiting", f"Nam {BUYER} is waiting", old, NOW))
+    svc = NotificationService(w.db, now=lambda: NOW)
+    assert leaks(json.dumps(run(svc.list(A)), default=str))
+    _hide_from_the_agent(w)
+    listed = run(svc.list(A))
+    assert not leaks(json.dumps(listed, default=str)) and listed["items"][0]["ref"]["screen"] == "/studio/leads/L1"
+    assert not leaks(json.dumps(run(svc.mark_read(A, listed["items"][0]["id"])), default=str))
 
 
 def test_once_the_agent_shows_it_the_number_is_on_the_lead_and_only_for_that_person(w):
