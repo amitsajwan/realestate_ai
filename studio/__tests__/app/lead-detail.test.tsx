@@ -139,7 +139,32 @@ describe('LeadDetailView', () => {
   })
 })
 
+let desk = false
+jest.mock('@/components/app/agents/useIsOwner', () => ({ ...jest.requireActual('@/components/app/agents/useIsOwner'), useManagesLeads: () => desk }))
+
 describe('LeadDetailView, a lead the owner passed', () => {
+  it('lets the desk change its stage or take it back, and nobody else', async () => {
+    const real = fx.getLead.bind(fx)
+    fx.getLead = async (id: string) => ({ ...(await real(id)), passed_to: 'House Deal' })
+    const { unmount } = render(<LeadDetailView id="c1" />)
+    await screen.findByText(/Passed to House Deal/)
+    expect(screen.queryByRole('button', { name: 'Change stage or take back' })).not.toBeInTheDocument()
+    unmount()
+    desk = true
+    try {
+      render(<LeadDetailView id="c1" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Change stage or take back' }))
+      const sheet = within(screen.getByRole('dialog'))
+      expect(sheet.getByRole('button', { name: 'Take back from House Deal' })).toBeInTheDocument()
+      fireEvent.click(sheet.getByRole('button', { name: 'Contacted' }))
+      fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'House Deal spoke to them' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { stage: 'contacted', note: 'House Deal spoke to them' }))
+    } finally {
+      desk = false
+    }
+  })
+
   it('says who has it and shows the card they got, with nothing to change', async () => {
     const real = fx.getLead.bind(fx)
     fx.getLead = async (id: string) => ({ ...(await real(id)), passed_to: 'House Deal', handover: { text: 'New buyer for you from Avasetu\nProject: Mansha Phase-II', at: null } })

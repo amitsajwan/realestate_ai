@@ -746,11 +746,21 @@ class TrackingService:
             logger.exception("team alert for lead %s failed", lead.get("_id"))
 
     async def update_stage(self, agent_id: str, contact_id: str, u: StageUpdate, by: Optional[str] = None,
-                           only: Optional[str] = None) -> dict:
+                           only: Optional[str] = None, passed: bool = False) -> dict:
         """`agent_id` is the account the lead is on (presales work the house's, roles.desk_id); `by` the person signed in, recorded
-        on the note, the call and the stage change (docs/plan/studio-crm.md step 6). Without it, the account."""
+        on the note, the call and the stage change (docs/plan/studio-crm.md step 6). Without it, the account.
+        `passed`: the desk may also move a buyer it gave out (owner, 22 Dec 2026: 66 leads stood in New and only their agents could
+        move them). Stage, note and deal value only: the calls and the follow-up are the holder's."""
         by = by or agent_id
-        contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
+        mine = for_account(agent_id, only, contact_id)
+        contact = await self.contacts.find_one(mine)
+        away = None
+        if not contact and passed and not only:
+            away = contact = await self.contacts.find_one({"_id": contact_id, "passed_by": agent_id})
+            if away:
+                if u.call or u.follow_up_at is not None or "reminder_at" in u.model_fields_set:
+                    raise TrackingError("This lead is with an agent: the calls and the follow-up are theirs. Take the lead back to do it yourself.", 409)
+                mine = {"_id": contact_id, "agent_id": away["agent_id"], "passed_by": agent_id}
         if not contact:
             raise TrackingError("Lead not found", 404)
         now = self.now()
@@ -774,7 +784,7 @@ class TrackingService:
                 if u.stage == "won":
                     lid = (u.outcome.listing_id if u.outcome and u.outcome.listing_id else None) or contact.get("first_listing_id")
                     if lid:
-                        won_listing = await self._own_listing(agent_id, lid)
+                        won_listing = await self._own_listing(contact["agent_id"], lid)
                         if won_listing is None:
                             if u.outcome and u.outcome.listing_id:
                                 raise TrackingError("Listing not found", 422)
@@ -827,9 +837,9 @@ class TrackingService:
             upd["$push"] = push
         if unset:
             upd["$unset"] = unset
-        await self.contacts.update_one(for_account(agent_id, only, contact_id), upd)
+        await self.contacts.update_one(mine, upd)
         detail = await self.lead_detail(agent_id, contact_id, person=by, only=only)
-        if won_listing is not None and not only:   # the listing is the agent's to change
+        if won_listing is not None and not only and not away:   # the listing is the agent's to change
             detail["suggest_listing_status"] = {
                 "listing_id": won_listing["_id"], "status": "rented" if won_listing.get("transaction") == "rent" else "sold"}
         return detail

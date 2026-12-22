@@ -61,7 +61,7 @@ function LeadLoader({ id, doing }: { id: string; doing: string | null }) {
   const approves = useCan('approve_numbers')
   if (loading && !data) return <Spinner />
   if (!data) return <ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} />
-  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} />
+  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} onChanged={reload} />
   return <LeadPage id={id} doing={doing} data={data} setData={setData} reload={reload} loadError={error} />
 }
 

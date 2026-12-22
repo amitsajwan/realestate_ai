@@ -47,7 +47,11 @@ order in which it grows into the one place an agent or the house keeps **every**
    the further open stage. The other lead is removed and `lead_merges` keeps where it went, so an old link or alert opens the kept
    one. Not carried over: the removed lead's response clock (it closes), its buyer-mind brief and board marks (by lead id), and its
    booked call back or visit when the kept lead has one of its own.
-4. **Pipeline board.** DONE 2026-12-15. Leads has a List / Pipeline switch; `/studio/pipeline`
+4. **Pipeline board.** DONE 2026-12-15. Since 22 Dec 2026 a buyer an agent has can be moved by the desk too (admin and presales): the
+   card's More, a drag, or the lead's page (`MoveLead.tsx`, one component for all three) changes the stage with a note, or takes the lead
+   back (`/lead-desk/{id}/take-over`). `update_stage(passed=)` allows stage, note and deal value on a lead this account gave out; calls
+   and the follow-up stay the holder's. A reply a person types in a WhatsApp or website chat moves New to Contacted
+   (`tracking/replied.py`), like a logged call and our approved message; the bot's replies move nothing. Leads has a List / Pipeline switch; `/studio/pipeline`
    (`studio/components/app/PipelineBoard.tsx`, rules in `studio/lib/app/pipeline.ts`) shows a column per stage. On a computer the
    columns sit side by side and a card is dragged to another; on a phone they scroll sideways and each card has Move. A move asks
    what the lead page asks: a note, and on Negotiating the expected value too; Won and Lost open their sheets (and Won offers to
@@ -59,7 +63,7 @@ order in which it grows into the one place an agent or the house keeps **every**
    hand"), where (`area` from the lead: the first area they named, else the project's, `areastats.leadlinks.page_links`), what
    else they want, and where and when they came in (owner, 15 Dec 2026: "from pipeline I don't know what the lead was"). Admin
    and presales (`roles.manages_leads`) also see the buyers the house passed on (`?passed=true` on `/inbox/leads` and
-   `/inbox/pipeline`, each with `holder`): such a card says "With <name>" and is the holder's to move, a card nobody has says
+   `/inbox/pipeline`, each with `holder`): such a card says "With <name>", a card nobody has says
    "Not given yet" with Assign (the lead page's `PassBox`), and a row of chips filters the board to everyone, not given yet, or
    one person. Since 22 Dec 2026 a row of Leads and a
    card of the Pipeline are one component, `studio/components/app/LeadCard.tsx` (a new detail is added once), and its rules are in

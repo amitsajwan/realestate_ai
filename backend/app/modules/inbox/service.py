@@ -39,6 +39,7 @@ from app.modules.listings import freshness_of
 from app.modules.onboarding import roles, seats
 from app.modules.tracking import numbers
 from app.modules.tracking.due import CLEAR_TEAM, for_account, lock_phone, phone_hidden
+from app.modules.tracking.replied import replied
 from app.modules.tracking.schemas import DraftIn
 from app.modules.tracking.service import TrackingService
 from app.modules.whatsapp import agentreport as wa_report
@@ -626,10 +627,12 @@ class InboxService:
             raise InboxError(f"Keep it under {MAX_REPLY} characters", 422)
         kind, conv = await self._own(agent_id, tid, only)
         if kind == "web":
+            now = self.now()
             try:
-                await chat_team.post_team_reply(self.db, conv["_id"], text, by_id, self.now())
+                await chat_team.post_team_reply(self.db, conv["_id"], text, by_id, now)
             except chat_team.TeamReplyError as e:
                 raise InboxError(str(e), e.status_code)
+            await self._contacted(kind, conv, agent_id, by_id, now)
             return await self.thread(agent_id, tid, only)
         if kind != "wa":
             raise InboxError("Reply to Messenger and Instagram chats from the Facebook or Instagram inbox", 409)
@@ -647,7 +650,17 @@ class InboxService:
         msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "by_id": by_id, "text": text, "ts": now, "status": rec["status"]}]
         await self.c("whatsapp_conversations").update_one({"_id": conv["_id"]}, {"$set": {
             "messages": msgs[-20:], "replies": conv.get("replies", []), "human_until": now + HUMAN_HOLD, "updated_at": now}})
+        await self._contacted(kind, conv, agent_id, by_id, now)
         return await self.thread(agent_id, tid, only)
+
+    async def _contacted(self, kind: str, conv: dict, agent_id: str, by_id: Optional[str], now: datetime) -> None:
+        """The buyer a person just wrote to is no longer New. The message has gone, so trouble here is never told as "not sent"."""
+        try:
+            lead = await self._thread_lead(kind, conv, agent_id)
+            if lead:
+                await replied(self.db, lead["_id"], by_id or agent_id, now)
+        except Exception:
+            log.exception("could not move the lead of chat %s to Contacted", kind)
 
     async def ask_about_post(self, agent_id: str, tid: str) -> dict:
         """The owner asks an agent, any time: boost, keep or remove their latest post, with its numbers. A template, so it goes

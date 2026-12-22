@@ -1,26 +1,23 @@
 'use client'
 import Link from 'next/link'
 import React, { useEffect, useState } from 'react'
-import { ActionButton, LeadCard } from '@/components/app/LeadCard'
-import { NoteConfirm } from '@/components/app/NoteConfirm'
-import { PassBox } from '@/components/app/PassBox'
+import { LeadCard } from '@/components/app/LeadCard'
+import { MoveLead } from '@/components/app/MoveLead'
 import { useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
-import { BottomSheet, DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
-import { Btn, ErrorBox, Field, inputCls, PageTitle, STAGES, Spinner } from '@/components/app/ui'
-import { api, errorMessage } from '@/lib/app/client'
-import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
+import { ErrorBox, inputCls, PageTitle, STAGES, Spinner } from '@/components/app/ui'
+import { api } from '@/lib/app/client'
+import { formatPrice } from '@/lib/app/format'
 import { isConversationOnly } from '@/lib/app/leads'
-import { dealListings, reasonLabel } from '@/lib/app/outcomes'
+import { reasonLabel } from '@/lib/app/outcomes'
 import { MultiPick } from '@/components/app/MultiPick'
 import { PipelineOverview } from '@/components/app/PipelineOverview'
 import {
-  BOARD_STAGES, NO_FILTER, NOT_GIVEN, areaOf, cardValue, columnsOf, filterCount, filterLeads, holdersOf, moveStep, totalLine,
+  BOARD_STAGES, NO_FILTER, NOT_GIVEN, areaOf, columnsOf, filterCount, filterLeads, holdersOf, totalLine,
   setupOf, waitingOnUs, zonesOf, type BoardFilter, type OverviewBy, type OverviewRow,
 } from '@/lib/app/pipeline'
 import { deskApi } from '@/lib/app/desk'
-import { cardActions } from '@/lib/app/leadCard'
 import { useAsync } from '@/lib/app/useAsync'
-import type { Lead, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
+import type { Lead, Listing, Stage } from '@/lib/app/types'
 
 const label = (s: Stage) => STAGES.find((x) => x.key === s)?.label ?? s
 
@@ -36,13 +33,7 @@ export function LeadsViewSwitch({ on }: { on: 'list' | 'pipeline' }) {
   )
 }
 
-type Step =
-  | { kind: 'pick'; lead: Lead }
-  | { kind: 'note'; lead: Lead; to: Stage }
-  | { kind: 'won' | 'lost'; lead: Lead }
-  | { kind: 'value'; lead: Lead }
-  | { kind: 'assign'; lead: Lead }
-  | { kind: 'sold'; listingId: string; status: 'sold' | 'rented' }
+interface Moving { lead: Lead; to?: Stage; assign?: boolean; n: number }
 
 /**
  * Studio > Leads > Pipeline (docs/plan/studio-crm.md step 4): every buyer in a column per stage, with the column's count and
@@ -62,9 +53,7 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   }, [desk])
   const [f, setF] = useState<BoardFilter>(NO_FILTER)
   const [by, setBy] = useState<OverviewBy>('agent')
-  const [step, setStep] = useState<Step | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
+  const [moving, setMoving] = useState<Moving | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
 
   // the cards say "Active now" and who waits, so they are read again every minute like the list
@@ -98,42 +87,8 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
   const titles = Object.fromEntries(data.listings.map((l) => [l.id, l.title])) as Record<string, string>
 
   const canAssign = (l: Lead) => l.stage !== 'won' && l.stage !== 'lost' && !l.assigned && (desk ? !l.holder : !!chair?.runs_team)
-  const close = () => { setStep(null); setErr(null) }
-  const startMove = (lead: Lead, to?: Stage) => {
-    setErr(null)
-    if (!to) return setStep({ kind: 'pick', lead })
-    const s = moveStep(lead.stage, to)
-    if (s === 'none') return setStep(null)
-    setStep(s === 'note' ? { kind: 'note', lead, to } : { kind: s, lead })
-  }
-  async function save(lead: Lead, patch: LeadPatch) {
-    setBusy(true)
-    setErr(null)
-    try {
-      const out = await api.updateLead(lead.id, patch)
-      const s = out.suggest_listing_status
-      const listing = s && data!.listings.find((l) => l.id === s.listing_id)
-      setStep(s && listing && listing.status !== s.status ? { kind: 'sold', listingId: s.listing_id, status: s.status } : null)
-      reload()
-    } catch (e) {
-      setErr(errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function markSold(listingId: string, status: 'sold' | 'rented') {
-    setBusy(true)
-    try {
-      await api.setListingStatus(listingId, status)
-      close()
-      reload()
-    } catch (e) {
-      setErr(errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
+  // each opening starts afresh, so nothing typed for one buyer turns up on another
+  const open = (lead: Lead, on: Omit<Moving, 'lead' | 'n'> = {}) => setMoving((m) => ({ lead, ...on, n: (m?.n ?? 0) + 1 }))
   const lost = rows.lost
   return (
     <div className="space-y-3">
@@ -182,7 +137,7 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
                 e.preventDefault()
                 const lead = data.leads.find((l) => l.id === (e.dataTransfer?.getData('text/plain') || dragging))
                 setDragging(null)
-                if (lead) startMove(lead, s)
+                if (lead && lead.stage !== s) open(lead, { to: s })
               }}
               className={`w-[82vw] max-w-[320px] flex-none snap-start space-y-2 rounded-2xl p-2 lg:w-auto lg:min-w-[264px] lg:max-w-none lg:flex-1 ${dragging ? 'bg-blue-50' : 'bg-gray-100'}`}>
               <header className="px-1">
@@ -192,12 +147,12 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
                 <p className="min-h-[1rem] text-xs text-gray-600">{filtered ? '' : totalLine(rows[s])}</p>
               </header>
               {cards.map((l) => (
-                // a buyer given to an agent or sales is theirs to move; the desk sees it and who has it
-                <article key={l.id} draggable={!l.holder} aria-label={l.name || 'Buyer'}
-                  onDragStart={l.holder ? undefined : (e) => { e.dataTransfer?.setData('text/plain', l.id); setDragging(l.id) }} onDragEnd={() => setDragging(null)}
-                  className={`rounded-xl bg-white p-3 shadow-sm ${l.holder ? '' : 'lg:cursor-grab'}`}>
+                // one given to an agent is theirs to work; the desk may still move it or take it back (owner, 22 Dec 2026)
+                <article key={l.id} draggable aria-label={l.name || 'Buyer'}
+                  onDragStart={(e) => { e.dataTransfer?.setData('text/plain', l.id); setDragging(l.id) }} onDragEnd={() => setDragging(null)}
+                  className="rounded-xl bg-white p-3 shadow-sm lg:cursor-grab">
                   <LeadCard lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined} desk={desk} who={!chair?.sales_chair} canAssign={canAssign(l)} back="pipeline" now={now}
-                    onAssign={desk ? () => { setErr(null); setStep({ kind: 'assign', lead: l }) } : undefined} onMore={l.holder ? undefined : () => startMove(l)} />
+                    onAssign={desk ? () => open(l, { assign: true }) : undefined} onMore={() => open(l)} />
                 </article>
               ))}
               {total > cards.length && (
@@ -212,105 +167,10 @@ export function PipelineBoard({ now = new Date() }: { now?: Date }) {
       </div>
       <p className="text-xs text-gray-500">Won and Lost show the last {data.totals.closed_days} days. Buyers waiting on you come first, then late follow-ups. A value is what you expect the deal to be worth; nothing is guessed.</p>
 
-      {step?.kind === 'pick' && (
-        <BottomSheet title={step.lead.name || 'This buyer'} onDismiss={close}>
-          <p className="text-sm font-semibold text-gray-700">Move to</p>
-          <div className="flex flex-wrap gap-2">
-            {BOARD_STAGES.filter((s) => s !== step.lead.stage).map((s) => (
-              <button key={s} type="button" onClick={() => startMove(step.lead, s)}
-                className="min-h-[48px] rounded-full border border-gray-300 bg-white px-5 text-base font-semibold text-gray-800">
-                {label(s)}
-              </button>
-            ))}
-          </div>
-          {step.lead.stage !== 'won' && step.lead.stage !== 'lost' && (
-            <Btn variant="secondary" onClick={() => { setErr(null); setStep({ kind: 'value', lead: step.lead }) }}>
-              {step.lead.deal_value_inr ? `Expected deal: ${formatPrice(step.lead.deal_value_inr)}. Change it` : 'Add the expected deal value'}
-            </Btn>
-          )}
-          {/* the buttons the card had no room for */}
-          <div className="gap-2 empty:hidden [display:flex]">
-            {cardActions(step.lead, { canAssign: canAssign(step.lead), desk, now }).actions.slice(2).map((a) => (
-              <ActionButton key={a.do} a={a} lead={step.lead} back="pipeline" onAssign={desk ? () => setStep({ kind: 'assign', lead: step.lead }) : undefined} />
-            ))}
-          </div>
-        </BottomSheet>
-      )}
-      {step?.kind === 'note' && (
-        <NoteSheet lead={step.lead} to={step.to} busy={busy} error={err} onCancel={close}
-          onSave={(note, value) => save(step.lead, { stage: step.to, note, ...(value !== undefined ? { deal_value_inr: value } : {}) })} />
-      )}
-      {step?.kind === 'won' && (
-        <DealClosedSheet listings={dealListings(data.listings, step.lead.first_listing_id)} defaultListingId={step.lead.first_listing_id}
-          busy={busy} error={err} onDismiss={close}
-          onSave={(o: OutcomeInput | undefined) => save(step.lead, { stage: 'won', ...(o ? { outcome: o } : {}) })} />
-      )}
-      {step?.kind === 'lost' && (
-        <LostReasonSheet busy={busy} error={err} onDismiss={close}
-          onPick={(o) => save(step.lead, { stage: 'lost', ...(o ? { outcome: o } : {}) })} />
-      )}
-      {step?.kind === 'assign' && (
-        <BottomSheet title={`Assign ${step.lead.name || 'this buyer'}`} onDismiss={close}>
-          <PassBox leadId={step.lead.id} startOpen onPassed={() => reload()} />
-          <Btn variant="secondary" onClick={close}>Done</Btn>
-        </BottomSheet>
-      )}
-      {step?.kind === 'value' && (
-        <ValueSheet lead={step.lead} busy={busy} error={err} onDismiss={close} onSave={(v) => save(step.lead, { deal_value_inr: v })} />
-      )}
-      {step?.kind === 'sold' && (
-        <MarkSoldPrompt label={titles[step.listingId]} status={step.status} busy={busy} error={err}
-          onYes={() => markSold(step.listingId, step.status)} onDismiss={close} />
+      {moving && (
+        <MoveLead key={moving.n} lead={moving.lead} to={moving.to} assign={moving.assign} holder={moving.lead.holder?.name} listings={data.listings}
+          desk={desk} canAssign={canAssign(moving.lead)} back="pipeline" onChanged={reload} onClose={() => setMoving(null)} />
       )}
     </div>
-  )
-}
-
-/** Moving to an open stage: the note the lead page asks for, and on Negotiating the expected value too. */
-function NoteSheet({ lead, to, busy, error, onSave, onCancel }: {
-  lead: Lead; to: Stage; busy: boolean; error: string | null; onSave: (note: string, value?: number) => void; onCancel: () => void
-}) {
-  const [value, setValue] = useState(lead.deal_value_inr ? formatInr(lead.deal_value_inr) : '')
-  const [bad, setBad] = useState(false)
-  const asksValue = to === 'negotiating'
-  return (
-    <BottomSheet title={`Move ${lead.name || 'this buyer'} to ${label(to)}`} onDismiss={onCancel}>
-      {asksValue && (
-        <Field label="Expected deal value (optional)" htmlFor="pl-value" error={bad ? 'Write it like 92 lakh or 1.1 cr.' : undefined}>
-          <input id="pl-value" className={inputCls} value={value} onChange={(e) => { setValue(e.target.value); setBad(false) }} placeholder="92 lakh" />
-        </Field>
-      )}
-      <NoteConfirm title={`${label(to)}: why?`} placeholder='e.g. "Visit done, asking for 2% off"' busy={busy} error={error}
-        onCancel={onCancel}
-        onSave={(note) => {
-          if (!asksValue || !value.trim()) return onSave(note)
-          const v = parseInr(value)
-          if (!v) return setBad(true)
-          onSave(note, v)
-        }} />
-    </BottomSheet>
-  )
-}
-
-function ValueSheet({ lead, busy, error, onSave, onDismiss }: {
-  lead: Lead; busy: boolean; error: string | null; onSave: (v: number) => void; onDismiss: () => void
-}) {
-  const [value, setValue] = useState(lead.deal_value_inr ? formatInr(lead.deal_value_inr) : '')
-  const [bad, setBad] = useState(false)
-  const submit = () => {
-    const v = parseInr(value)
-    if (!v) return setBad(true)
-    onSave(v)
-  }
-  return (
-    <BottomSheet title="Expected deal value" onDismiss={onDismiss}>
-      <p className="text-sm text-gray-600">What you expect the deal with {lead.name || 'this buyer'} to be worth. It adds up on the board.</p>
-      <Field label="Value" htmlFor="pl-worth" error={bad ? 'Write it like 92 lakh or 1.1 cr.' : undefined}>
-        <input id="pl-worth" className={inputCls} value={value} autoFocus onChange={(e) => { setValue(e.target.value); setBad(false) }} placeholder="92 lakh" />
-      </Field>
-      {error && <ErrorBox message={error} />}
-      <Btn disabled={busy} onClick={submit}>{busy ? 'Saving…' : 'Save value'}</Btn>
-      {lead.deal_value_inr ? <Btn variant="ghost" disabled={busy} onClick={() => onSave(0)}>Take the value off</Btn> : null}
-    </BottomSheet>
   )
 }

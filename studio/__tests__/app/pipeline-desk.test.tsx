@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { PipelineBoard } from '@/components/app/PipelineBoard'
 import { aboutOf, byHolder, setupOf, filterLeads, holdersOf, NO_FILTER, overviewOf, pipelineTotals, waitingOnUs, wantsLine, zonesOf } from '@/lib/app/pipeline'
@@ -21,7 +21,7 @@ const LEADS: Lead[] = [
 ]
 
 let desk = true
-const calls = { listLeads: jest.fn(), getPipeline: jest.fn() }
+const calls = { listLeads: jest.fn(), getPipeline: jest.fn(), updateLead: jest.fn(), takeOver: jest.fn() }
 jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk, useChair: () => null }))
 jest.mock('@/components/app/PassBox', () => ({
   PassBox: ({ leadId, startOpen }: { leadId: string; startOpen?: boolean }) => <p>Pass box for {leadId}{startOpen ? ', open' : ''}</p>,
@@ -32,10 +32,12 @@ const COVERAGE = {
   places: [{ key: 'wagholi', name: 'Wagholi', zone_id: 'east-pune', area_id: 'wagholi-belt' }, { key: 'kesnand', name: 'Kesnand', zone_id: 'east-pune', area_id: 'wagholi-belt' },
     { key: 'hinjawadi', name: 'Hinjawadi', zone_id: 'west-pune', area_id: null }],
 }
+jest.mock('@/lib/app/leadDesk', () => ({ deskApi: { takeOver: async (id: string) => calls.takeOver(id) } }))
 jest.mock('@/lib/app/desk', () => ({ deskApi: { coverage: async () => COVERAGE } }))
 jest.mock('@/lib/app/client', () => ({
   api: {
     listListings: async () => [],
+    updateLead: async (...a: unknown[]) => calls.updateLead(...a) ?? {},
     listLeads: async (...a: unknown[]) => { calls.listLeads(...a); return LEADS },
     getPipeline: async (...a: unknown[]) => { calls.getPipeline(...a); return pipelineTotals(LEADS, new Date('2026-12-15T12:00:00Z')) },
   },
@@ -47,6 +49,8 @@ beforeEach(() => {
   desk = true
   calls.listLeads.mockClear()
   calls.getPipeline.mockClear()
+  calls.updateLead.mockReset()
+  calls.takeOver.mockReset()
 })
 
 describe('what a card says', () => {
@@ -84,11 +88,45 @@ it('shows the desk every buyer with what they asked, their area and who has them
 
   const ravi = screen.getByRole('article', { name: 'Ravi Patil' })
   expect(within(ravi).getByTestId('row-facts')).toHaveTextContent('With House Deal')
-  expect(within(ravi).queryByRole('button', { name: /^More/ })).not.toBeInTheDocument()   // theirs to move
-  expect(ravi).toHaveAttribute('draggable', 'false')
+  expect(within(ravi).queryByRole('link', { name: /^(Call|WhatsApp|Message)/ })).not.toBeInTheDocument()   // theirs to work
 
   fireEvent.click(within(ganga).getByRole('button', { name: 'Assign Ganga buyer' }))
   expect(within(screen.getByRole('dialog', { name: 'Assign Ganga buyer' })).getByText('Pass box for a, open')).toBeInTheDocument()
+})
+
+// owner, 22 Dec 2026: "How new lead status can change": 66 buyers in New were with agents, and their cards had no button at all
+describe('a buyer an agent has', () => {
+  const more = async () => {
+    render(<PipelineBoard now={NOW} />)
+    fireEvent.click(within(await screen.findByRole('article', { name: 'Ravi Patil' })).getByRole('button', { name: 'More for Ravi Patil' }))
+    return within(screen.getByRole('dialog', { name: 'Ravi Patil' }))
+  }
+
+  it('can be moved by the desk, with a note', async () => {
+    const sheet = await more()
+    expect(sheet.getByText('House Deal')).toBeInTheDocument()
+    fireEvent.click(sheet.getByRole('button', { name: 'Negotiating' }))
+    const note = within(screen.getByRole('dialog', { name: 'Move Ravi Patil to Negotiating' }))
+    fireEvent.change(note.getByLabelText('Note'), { target: { value: 'Agent said they want 2% off' } })
+    fireEvent.click(note.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls.updateLead).toHaveBeenCalledWith('b', { stage: 'negotiating', note: 'Agent said they want 2% off' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(calls.listLeads).toHaveBeenCalledTimes(2)
+  })
+
+  it('comes back only after a second tap', async () => {
+    fireEvent.click((await more()).getByRole('button', { name: 'Take back from House Deal' }))
+    expect(calls.takeOver).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Take Ravi Patil back from House Deal?' })).getByRole('button', { name: 'Take back' }))
+    await waitFor(() => expect(calls.takeOver).toHaveBeenCalledWith('b'))
+  })
+
+  it('stays with them, and says why, when the server refuses', async () => {
+    calls.takeOver.mockImplementation(() => { throw new Error('Only a lead you passed can come back to you') })
+    fireEvent.click((await more()).getByRole('button', { name: 'Take back from House Deal' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }))
+    expect(await screen.findByText('Only a lead you passed can come back to you')).toBeInTheDocument()
+  })
 })
 
 describe('the overview and filters on top of the board', () => {
