@@ -3,7 +3,11 @@
  *  closer with the leads given to them. agent: a partner agent with their own leads and listings. */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
+import { authHeaders, OWN } from './chair'
 import { getToken } from './session'
+import { isFixtureMode } from './client'
+import { fixtureTeam } from './fixtures-team'
+import type { LeadDetail } from './types'
 
 export type Role = 'admin' | 'presales' | 'sales' | 'agent'
 export const ROLES: Role[] = ['admin', 'presales', 'sales', 'agent']
@@ -37,10 +41,44 @@ export function roleCan(role: Role | null, permission: Permission): boolean {
   return role !== null && !!ROLE_CAN[role]?.[permission]
 }
 
+/** One place a person may sit in: their own desk (`team` "own"), or sales in the team of the agent whose account id `team` is. */
+export interface ChairOption {
+  team: string
+  name: string
+  role: Role
+}
+
 export interface Me {
   role: Role
   can: Partial<Record<Permission, boolean>>
   owner: boolean
+  /** The chair in use, and the ones this person has (docs/plan/agent-teams.md). Missing on a server from before teams. */
+  team?: string
+  sales_chair?: boolean
+  runs_team?: boolean
+  chairs?: ChairOption[]
+}
+
+/** The chair in use, as screens read it (useChair). */
+export interface Chair {
+  team: string
+  role: Role
+  /** Sales in an agent's team: only the leads that agent gave them. */
+  sales_chair: boolean
+  /** An agent at their own desk: adds sales people and gives them leads. */
+  runs_team: boolean
+  chairs: ChairOption[]
+}
+
+/** /team/me as a chair. A server from before teams says only the role: one chair, no team. */
+export function chairOf(me: Me): Chair {
+  const chairs = (Array.isArray(me.chairs) ? me.chairs : []).filter((c) => c && typeof c.team === 'string' && isRole(c.role))
+  return { team: me.team ?? OWN, role: me.role, sales_chair: !!me.sales_chair, runs_team: !!me.runs_team, chairs }
+}
+
+/** "Avasetu · Pre-sales", "House Deal · Sales". */
+export function chairName(c: ChairOption): string {
+  return `${c.name?.trim() || (c.team === OWN ? 'My own desk' : 'My team')} · ${ROLE_LABEL[c.role]}`
 }
 
 export interface Member {
@@ -63,6 +101,29 @@ export interface MemberAccess extends Member {
   whatsapp_url: string | null
 }
 
+/** One of an agent's own sales people (GET /team/mine). */
+export interface TeamPerson {
+  user_id: string
+  name: string
+  phone: string
+  active: boolean
+  added_at: string | null
+  /** Open leads this agent gave them. */
+  open_leads: number
+}
+
+/** Who in the agent's team works a lead, and whether they were shown the buyer's number: on every lead the server sends. */
+export interface LeadTeam {
+  assigned?: { id: string; name: string; at: string | null } | null
+  number_shown_to_assigned?: boolean
+}
+
+export function firstName(name: string | null | undefined, otherwise = 'them'): string {
+  return (name ?? '').trim().split(/\s+/)[0] || otherwise
+}
+
+export const countOf = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
 export function isRole(v: unknown): v is Role {
   return typeof v === 'string' && (ROLES as string[]).includes(v)
 }
@@ -76,6 +137,14 @@ export function managesLeads(role: Role | null): boolean {
 export function isStaff(role: Role | null): boolean {
   return role === 'presales' || role === 'sales'
 }
+
+/** What sales do not open besides an agent's business: the lead board is where agents ask us for buyers (22 Dec 2026). */
+export function salesShutPath(path: string): boolean {
+  return ['/studio/lead-board', '/studio/import'].some((p) => path === p || path.startsWith(p + '/'))
+}
+
+/** Where an agent adds their own sales people. */
+export const MY_TEAM_PATH = '/studio/my-team'
 
 /** Screens of an agent's own business, shut for staff (they would show an empty, confusing page). */
 export const AGENT_BUSINESS_PATHS = ['/studio/listings', '/studio/content', '/studio/results', '/studio/radar', '/studio/area-photos']
@@ -91,8 +160,7 @@ export function agentBusinessPath(path: string): boolean {
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -100,7 +168,7 @@ async function call<T>(path: string, init: { method?: string; json?: unknown } =
   }
   let res: Response
   try {
-    res = await fetchOnceMore(() => fetch(`${API_BASE_URL}/api/v1/team${path}`, { method: init.method ?? 'GET', headers, body }), init.method)
+    res = await fetchOnceMore(() => fetch(`${API_BASE_URL}/api/v1${path}`, { method: init.method ?? 'GET', headers, body }), init.method)
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Check your internet.')
   }
@@ -113,11 +181,32 @@ async function call<T>(path: string, init: { method?: string; json?: unknown } =
   return data as T
 }
 
-export const teamApi = {
-  me: () => call<Me>('/me'),
-  list: async (): Promise<Member[]> => (await call<{ items: Member[] }>('')).items ?? [],
-  setRole: (phone: string, role: Role) => call<Member>('/role', { method: 'PUT', json: { phone, role } }),
-  addMember: (phone: string, name: string, role: Role) => call<MemberAccess>('/member', { method: 'POST', json: { phone, name, role } }),
+const real = {
+  me: () => call<Me>('/team/me'),
+  list: async (): Promise<Member[]> => (await call<{ items: Member[] }>('/team')).items ?? [],
+  setRole: (phone: string, role: Role) => call<Member>('/team/role', { method: 'PUT', json: { phone, role } }),
+  addMember: (phone: string, name: string, role: Role) => call<MemberAccess>('/team/member', { method: 'POST', json: { phone, name, role } }),
   setActive: (userId: string, active: boolean) =>
-    call<MemberAccess>(`/member/${encodeURIComponent(userId)}/active`, { method: 'PUT', json: { active } }),
+    call<MemberAccess>(`/team/member/${encodeURIComponent(userId)}/active`, { method: 'PUT', json: { active } }),
+  /** An agent's own sales people. */
+  mine: async (): Promise<TeamPerson[]> => (await call<{ items: TeamPerson[] }>('/team/mine')).items ?? [],
+  addMine: (phone: string, name: string) => call<MemberAccess>('/team/mine', { method: 'POST', json: { phone, name } }),
+  setMineActive: (userId: string, active: boolean) =>
+    call<Partial<MemberAccess> | null>(`/team/mine/${encodeURIComponent(userId)}/active`, { method: 'PUT', json: { active } }),
+  /** Give a lead to one of them, or null to take it back. */
+  assign: (leadId: string, userId: string | null) =>
+    call<LeadDetail>(`/inbox/leads/${encodeURIComponent(leadId)}/assign`, { method: 'PUT', json: { user_id: userId } }),
+  /** Show the buyer's number to the person who has the lead, or hide it. */
+  showNumber: (leadId: string, show: boolean) =>
+    call<LeadDetail>(`/inbox/leads/${encodeURIComponent(leadId)}/number/team`, { method: 'PUT', json: { show } }),
+}
+
+export const teamApi: typeof real = {
+  ...real,
+  me: () => (isFixtureMode() ? fixtureTeam.me() : real.me()),
+  mine: () => (isFixtureMode() ? fixtureTeam.mine() : real.mine()),
+  addMine: (phone, name) => (isFixtureMode() ? fixtureTeam.addMine(phone, name) : real.addMine(phone, name)),
+  setMineActive: (id, active) => (isFixtureMode() ? fixtureTeam.setMineActive(id, active) : real.setMineActive(id, active)),
+  assign: (leadId, userId) => (isFixtureMode() ? fixtureTeam.assign(leadId, userId) : real.assign(leadId, userId)),
+  showNumber: (leadId, show) => (isFixtureMode() ? fixtureTeam.showNumber(leadId, show) : real.showNumber(leadId, show)),
 }

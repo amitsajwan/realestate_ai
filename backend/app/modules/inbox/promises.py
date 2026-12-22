@@ -108,12 +108,12 @@ def reached(lead: dict, convs: List[dict]) -> dict:
 
 def agent_reported(lead: dict) -> bool:
     """The agent a lead was passed to has told us how it went: the WhatsApp buttons, or a call or note they logged since the pass."""
-    passed_at, holder = lead.get("passed_at"), lead.get("agent_id")
+    passed_at, holders = lead.get("passed_at"), {lead.get("agent_id"), lead.get("assigned_to")} - {None}   # or their sales person
     if lead.get("agent_report"):
         return True
     if not isinstance(passed_at, datetime):
         return False
-    return any(isinstance(x.get("ts"), datetime) and x["ts"] > passed_at and x.get("by") == holder
+    return any(isinstance(x.get("ts"), datetime) and x["ts"] > passed_at and x.get("by") in holders
                for x in (lead.get("calls") or []) + (lead.get("notes") or []))
 
 

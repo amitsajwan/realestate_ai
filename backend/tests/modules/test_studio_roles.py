@@ -126,7 +126,8 @@ class SeenInbox:
     def __init__(self):
         self.seen = []
 
-    async def threads(self, agent_id):
+    async def threads(self, agent_id, only=None):
+        assert only is None   # nobody here sits in an agent's sales chair (test_agent_teams.py has those)
         self.seen.append(agent_id)
         return []
 
@@ -143,7 +144,8 @@ class SeenLeads:
     def __init__(self):
         self.seen = []
 
-    async def list_leads(self, agent_id, stage, limit, passed=False):
+    async def list_leads(self, agent_id, stage, limit, passed=False, only=None):
+        assert only is None
         self.seen.append(agent_id)
         self.passed = passed
         return []

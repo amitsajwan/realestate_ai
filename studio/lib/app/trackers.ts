@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 /** One report attached to a tracker, as the owner sees it (hidden ones too, so a hide can be undone). */
@@ -68,8 +69,7 @@ export function createTrackersApi(opts: { getToken: () => string | null; baseUrl
   const base = opts.baseUrl ?? API_BASE_URL
   async function request<T>(path: string, json?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    const token = opts.getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
+    Object.assign(headers, authHeaders(opts.getToken()))
     if (json !== undefined) headers['Content-Type'] = 'application/json'
     let res: Response
     try {

@@ -42,6 +42,7 @@ TITLES = {
     "whatsapp_reply": "New WhatsApp reply",
     "comment_needs_you": "A comment needs your answer",
     "buyer_passed": "A buyer was passed to you",
+    "lead_assigned": "A lead is yours to work",                    # an agent gave it to their sales person (tracking/assigning.py)
     "lead_waiting": "A lead is waiting",
     "hot_lead": "Hot lead: call now",                              # inbox/desk.py, the response clock
     "lead_remind": "Reminder: a buyer is waiting for your call",
@@ -60,6 +61,7 @@ TITLES = {
     "callback_due": "Call now: a buyer booked this time",            # inbox/appointments.py
     "callback_missed": "A booked call was missed",
     "visit_today": "Site visit today",
+    "followup_due": "Follow up now",                                 # inbox/reminders.py: a time the person picked
     "promise_due": "Send what we promised a buyer",
     "promise_late": "A promise to a buyer is late",
     "post_boost_request": "An agent asked to boost their posts",   # propertyfacts.run_news.answered
@@ -111,7 +113,7 @@ def open_url(ref: Optional[dict]) -> str:
 
 # the loud ones: they stay on the lock screen until tapped and vibrate longer (studio/public/studio/sw.js)
 URGENT = frozenset({"hot_lead", "lead_remind", "lead_overdue", "lead_reassigned", "buyer_waiting_escalated", "lead_checkin_not_reached",
-                    "callback_unassigned", "callback_due", "callback_missed", "promise_late", "system_alert"})
+                    "callback_unassigned", "callback_due", "followup_due", "callback_missed", "promise_late", "system_alert"})
 
 
 def message(kind: str, summary: str, ref: Optional[dict]) -> dict:

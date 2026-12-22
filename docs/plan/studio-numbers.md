@@ -42,6 +42,18 @@ and the Inbox thread.
    page that showed them the number. An approver sees it on the lead ("Who asked, decided and saw it"). Text from a buyer's message
    in the record has numbers taken out.
 
+8. **Inside an agent's team (22 Dec 2026)** there is a second step. The lead's sales person sees the number only once their agent
+   shows it to them (`PUT /inbox/leads/{id}/number/team`, `contacts.number_shown_to` {for, by, at}), whichever way the lead came, a
+   buyer they added themselves included. The agent can show only a number the agent sees (409 otherwise), and hiding it from the
+   agent hides it from the sales person; showing it to the agent again does not show it to them. Giving the lead to someone else or
+   merging it hides it again. They ask their agent, who alone hears of it; the request (kept under the sales person's id in
+   `number_requests`) is the agent's `number.request` while it waits. The record names the person who saw the number.
+   `tracking.due.phone_hidden(lead, viewer)` is the one question: `viewer` is the person for a sales chair, else the account.
+9. **An id is not a way around it.** The Inbox's WhatsApp thread ids are the stored key in base64, which ends in the buyer's number.
+   A sales chair, and since 22 Dec 2026 an agent the number is hidden from, gets `inbox.service.team_tid` instead (the lead and a keyed
+   mark). A raw id from them is refused, and an id given while the number was hidden still opens the chat once it is shown. Their
+   alerts carry no conversation id and no number, and alerts saved earlier are cleaned as they are read (`notifications.service`).
+
 Not covered: the owner's Claude Desktop assistant already never shows buyer numbers or names. Studio has no lead export.
 Agents' own enquiries (from their own site) are theirs and never hidden.
 

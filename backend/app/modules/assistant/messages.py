@@ -31,7 +31,7 @@ from app.models.user import User
 from app.modules.concierge import config as concierge_config
 from app.modules.inbox import followups, partners as partners_mod
 from app.modules.inbox.board import LeadBoard
-from app.modules.inbox.service import InboxError, InboxService, _enc, _lead_digits, _wa_digits
+from app.modules.inbox.service import InboxError, InboxService, _lead_digits, _wa_digits
 from app.modules.whatsapp.router import build_service
 from app.platform.text import greeting_name
 
@@ -167,7 +167,8 @@ class Outbox:
             text = _fill(p["text"], p["_name"]) if body.to_kind == "buyer" else p["text"].replace("{name}", greeting_name(p["_name"]) or "")
             conv = p["_conv"]
             try:
-                await self.inbox.reply(conv.get("agent_id") or conv.get("passed_by") or self.owner, _enc("wa", conv["_id"]), text, by)
+                account = conv.get("agent_id") or conv.get("passed_by") or self.owner
+                await self.inbox.reply(account, await self.inbox.tid_of(account, conv), text, by)
             except InboxError as e:
                 raise HTTPException(e.status_code, str(e))
         elif p["mode"] == "followup_template":

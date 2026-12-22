@@ -11,8 +11,9 @@ import { getNotifications } from '@/lib/app/whatsapp'
 import { newsroomApi } from '@/lib/app/newsroom'
 import { t, type StringKey } from '@shared/strings'
 import { ownerOnlyPath } from '@/lib/app/owner'
-import { useRole } from './agents/useIsOwner'
-import { agentBusinessPath, deskPath, isStaff, managesLeads, type Role } from '@/lib/app/team'
+import { useChair, useNoChair, useRole } from './agents/useIsOwner'
+import { agentBusinessPath, deskPath, isStaff, managesLeads, MY_TEAM_PATH, salesShutPath, type Chair, type Role } from '@/lib/app/team'
+import { ChairNotice, ChairSwitch, NoChairNote } from './team/ChairSwitch'
 import { SoundButton, SoundToast } from './SoundControl'
 import { Spinner } from './ui'
 import { needsYou } from '@/lib/app/leads'
@@ -46,6 +47,10 @@ const TEAM_TAB: Tab = { href: '/studio/team', label: 'team', icon: 'M17 21v-2a4 
 /** Admin and pre-sales: how the leads and agents are doing, and which agents get which area (components/app/desk/). */
 const DESK_TAB: Tab = { href: '/studio/desk', label: 'desk', icon: 'M3 3v18h18M7 14l4-4 3 3 5-6' }
 const PROFILE_TAB: Tab = { href: '/studio/profile', label: 'profile', icon: 'M20 21a8 8 0 00-16 0M12 13a4 4 0 100-8 4 4 0 000 8z' }
+/** Sales have no brand or website here: their name, this phone's alerts and signing out. */
+const MY_PROFILE_TAB: Tab = { ...PROFILE_TAB, label: 'myProfile' }
+/** An agent's own sales people (22 Dec 2026, docs/plan/agent-teams.md). */
+const MY_TEAM_TAB: Tab = { ...TEAM_TAB, href: MY_TEAM_PATH, label: 'myTeam' }
 const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01M19 12h.01' }
 
 /**
@@ -69,18 +74,18 @@ const OWNER_MORE: Tab[] = [CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, 
  * given to them.
  */
 const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const STAFF_MORE: Tab[] = [LEAD_BOARD_TAB, PROFILE_TAB]
-// pre-sales also open the Desk (sales do not: they work the leads given to them)
-const PRESALES_MORE: Tab[] = [DESK_TAB, ...STAFF_MORE]
+// pre-sales also open the Desk and the Lead board; sales, ours or an agent's, work the leads given to them (22 Dec 2026)
+const PRESALES_MORE: Tab[] = [DESK_TAB, LEAD_BOARD_TAB, PROFILE_TAB]
+const SALES_MORE: Tab[] = [MY_PROFILE_TAB]
 
-export function tabsFor(role: Role | null): { bar: Tab[]; more: Tab[] } {
+export function tabsFor(role: Role | null, runsTeam = false): { bar: Tab[]; more: Tab[] } {
   // not known yet (the first page load of a session): the four places every role shares and nothing under More, so the owner no
   // longer sees an agent's Listings and Area photos for a moment before their own menu (owner review, 18 Dec 2026)
   if (role === null) return { bar: AGENT_BAR, more: [] }
   if (role === 'admin') return { bar: OWNER_BAR, more: OWNER_MORE }
   if (role === 'presales') return { bar: STAFF_BAR, more: PRESALES_MORE }
-  if (isStaff(role)) return { bar: STAFF_BAR, more: STAFF_MORE }
-  return { bar: AGENT_BAR, more: AGENT_MORE }
+  if (role === 'sales') return { bar: STAFF_BAR, more: SALES_MORE }
+  return { bar: AGENT_BAR, more: runsTeam ? [MY_TEAM_TAB, ...AGENT_MORE] : AGENT_MORE }
 }
 
 export function FixtureBanner() {
@@ -214,6 +219,7 @@ function Sidebar({ items, active, badges }: { items: Tab[]; active: (href: strin
       <Link href="/studio" className="flex min-h-[64px] items-center gap-2 px-5 text-lg font-bold text-[#0f2340]">
         <span className="h-8 w-8 rounded-lg bg-[#0f2340] text-center text-base font-bold leading-8 text-[#f0b440]">A</span> Studio
       </Link>
+      <ChairSwitch place="sidebar" />
       <ul className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6">
         {items.map((it) => {
           const on = active(it.href)
@@ -277,12 +283,15 @@ function MoreSheet({ items, active, badges, onClose }: { items: Tab[]; active: (
 
 /** Someone on a screen their role does not open: what it is and the way back, instead of the server's refusal. Pre-sales and sales
  *  are told their role works leads; an agent that the screen runs the whole site. */
-function OwnerOnlyNote({ staff }: { staff: boolean }) {
+function OwnerOnlyNote({ role, chair }: { role: Role | null; chair: Chair | null }) {
+  const staff = isStaff(role)
   return (
     <div className="space-y-3 rounded-2xl bg-white p-5 text-center" data-testid="owner-only">
       <h1 className="text-lg font-bold text-gray-900">{staff ? 'This screen is not part of your role' : 'This screen is for the owner'}</h1>
       <p className="text-sm text-gray-600">{staff
-        ? 'Your role works the leads: Act now, Inbox, Leads and the Lead board. The owner can change your role in Team.'
+        ? role === 'presales'
+          ? 'Your role works the leads: Act now, Inbox, Leads and the Lead board. The owner can change your role in Team.'
+          : `Your role works the leads given to you: Act now, Inbox and Leads.${chair?.sales_chair ? '' : ' The owner can change your role in Team.'}`
         : "It runs the whole site, so only the owner's account opens it. Everything for your own leads and listings is on your Home."}</p>
       <Link href="/studio" className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#0f2340] px-5 font-semibold text-white">Back to Home</Link>
     </div>
@@ -316,11 +325,13 @@ export function pageWidth(path: string): string {
 export function AppShell({ children, hideTabs = false }: { children: React.ReactNode; hideTabs?: boolean }) {
   const path = usePathname() || ''
   const role = useRole()
+  const chair = useChair()
+  const noChair = useNoChair()
   const who = role === null ? null : role === 'admin' ? 'owner' : 'agent'
   const owner = who === 'owner'
-  // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales
-  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path)) || (deskPath(path) && !managesLeads(role))
-  const badges = useNavBadges(!hideTabs, owner)
+  // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales, and the lead board for sales
+  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path)) || (role === 'sales' && salesShutPath(path)) || (deskPath(path) && !managesLeads(role))
+  const badges = useNavBadges(!hideTabs && !noChair, owner)
   const alerts = useAlertSounds(who !== null)
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = useCallback(() => setMoreOpen(false), [])
@@ -328,7 +339,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   // the pipeline board and Import buyers belong to Leads, so the Leads tab stays lit on them
   const here = ['/studio/pipeline', '/studio/import'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
   const active = (href: string) => (href === '/studio' ? here === '/studio' : here === href || here.startsWith(href + '/'))
-  const { bar, more } = tabsFor(role)
+  const { bar, more } = tabsFor(role, !!chair?.runs_team)
   const moreActive = more.some((x) => active(x.href))
   const moreBadge = more.reduce((n, x) => n + (badges[x.href] ?? 0), 0)
   return (
@@ -337,7 +348,8 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
       {/* pb-28 leaves room for the tab bar; without tabs a sticky action bar must sit at the very bottom */}
       {!hideTabs && <Sidebar items={[...bar, ...more]} active={active} badges={badges} />}
       <div className={`flex min-h-0 flex-1 flex-col ${hideTabs ? '' : 'lg:pl-60'}`}>
-      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${pageWidth(path)} ${hideTabs ? 'pb-0' : 'pb-28 lg:pb-10'}`}>{gated && who === 'agent' ? <OwnerOnlyNote staff={isStaff(role)} /> : gated && who === null ? <Spinner /> : children}</main>
+      {!hideTabs && <ChairSwitch place="header" />}
+      <main className={`mx-auto w-full flex-1 overflow-y-auto px-4 pt-4 ${pageWidth(path)} ${hideTabs ? 'pb-0' : 'pb-28 lg:pb-10'}`}><ChairNotice />{noChair ? <NoChairNote text={noChair} /> : gated && who === 'agent' ? <OwnerOnlyNote role={role} chair={chair} /> : gated && who === null ? <Spinner /> : children}</main>
       </div>
       {!hideTabs && (
         <nav

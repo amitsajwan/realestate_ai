@@ -13,8 +13,10 @@ from typing import Any, Awaitable, Callable, Optional
 
 from app.modules.areastats import pages as project_pages
 from app.modules.chat.projects import project_cards
-from app.modules.inbox.service import InboxService
+from app.modules.inbox.service import InboxError, InboxService
 from app.modules.knowledge import vectors
+from app.modules.tracking import numbers
+from app.modules.tracking.due import for_account, phone_hidden
 from app.platform import llm as gateway
 from app.platform.toolloop import run_tools
 
@@ -70,25 +72,43 @@ class BuyerMind:
         await self.think(agent_id, lead_id)
         return "thought"
 
-    async def think_by_hand(self, agent_id: str, lead_id: str) -> dict:
+    async def think_by_hand(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
         """'Think about this lead' in Studio: works with BUYER_MIND off, so the owner can try it on real leads first. Once per
         HAND_GAP a lead, since each run is several model calls."""
+        await self._theirs(agent_id, lead_id, only)
         last = await self.briefs.find_one({"_id": lead_id, "agent_id": agent_id})
         if last and last.get("at") and self.now() - last["at"] < HAND_GAP:
             raise TooSoon(int((HAND_GAP - (self.now() - last["at"])).total_seconds()) + 1)
         await self.think(agent_id, lead_id)
-        return await self.view(agent_id, lead_id)
+        return await self.view(agent_id, lead_id, only)
 
-    async def view(self, agent_id: str, lead_id: str) -> dict:
+    async def _theirs(self, agent_id: str, lead_id: str, only: Optional[str]) -> dict:
+        """The lead; for the account's sales person (`only`, onboarding/seats.py) it must be one assigned to them."""
+        lead = await self.leads.find_one(for_account(agent_id, only, lead_id) if only else {"_id": lead_id})
+        if only and not lead:
+            raise InboxError("Lead not found", 404)
+        return lead or {}
+
+    async def view(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
         """The brief and the profile as Studio shows them; nulls when the mind has not thought about this lead yet."""
         # the brief belongs to the lead: after a pass the agent who has the buyer reads the one written before it (2026-11-30)
-        lead = await self.leads.find_one({"_id": lead_id}) or {}
+        lead = await self._theirs(agent_id, lead_id, only)
         mine = agent_id in (lead.get("agent_id"), lead.get("passed_by"), lead.get("passed_to"))
         doc = await self.briefs.find_one({"_id": lead_id} if mine else {"_id": lead_id, "agent_id": agent_id})
         prof = await self.profiles.find_one({"_id": lead_id} if mine else {"_id": lead_id, "agent_id": agent_id})
-        return {"brief": (doc or {}).get("brief"), "at": _iso((doc or {}).get("at")), "outcome": (doc or {}).get("outcome"),
+        out = {"brief": (doc or {}).get("brief"), "at": _iso((doc or {}).get("at")), "outcome": (doc or {}).get("outcome"),
                 "lookups": [x["tool"] for x in (doc or {}).get("lookups") or [] if x.get("ok")],
                 "profile": {k: prof.get(k) for k in ("said", "implied", "unknown")} if prof else None}
+        # the mind reads the whole lead: a number it quoted back is hidden with the lead's
+        return _redacted(out) if phone_hidden(lead, only or agent_id) else out
+
+
+def _redacted(x: Any) -> Any:
+    if isinstance(x, dict):
+        return {k: _redacted(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_redacted(v) for v in x]
+    return numbers.redact(x) if isinstance(x, str) else x
 
 
 # what a chat may tell the buyer from the mind's brief (docs/plan/buyer-mind.md step 4): only what the checks held to a lookup

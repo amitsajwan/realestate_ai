@@ -3,6 +3,7 @@
  *  9 pm IST); the clock stops only when a person calls or writes. */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 
@@ -127,8 +128,7 @@ async function call<T>(path: string, init: { method?: string; json?: unknown } =
     return { ok: true } as T
   }
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'

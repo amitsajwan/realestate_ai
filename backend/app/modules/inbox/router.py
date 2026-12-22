@@ -57,6 +57,7 @@ from app.modules.concierge import config as concierge_config
 from app.modules.concierge.router import owner_only   # admin only (partner invites); lead routes use lead_manager
 from app.modules.notifications.service import notify
 from app.modules.onboarding import roles
+from app.modules.onboarding.seats import Seat, current_seat, whole_desk
 from app.modules.tracking.numbers import NumberError
 from app.platform import llm as llm_gateway
 from app.modules.whatsapp.router import build_service
@@ -108,20 +109,23 @@ class RouteIn(BaseModel):
     label: str = Field(..., min_length=1, max_length=120)
 
 
-def _is_owner(user: User) -> bool:
-    """Admin or presales (onboarding.roles): every lead of the house, and passing them on."""
-    return roles.manages_leads(user)
+# Whose leads a request is about, and which of them, is the chair's (onboarding/seats.py). A route that an agent's sales person may use
+# passes `only`; every other one depends on whole_desk or lead_manager, which refuse that chair whatever role the person has elsewhere.
 
-
-async def lead_manager(user: User = Depends(current_active_user)) -> User:
-    if roles.manages_leads(user):
-        return user
+async def lead_manager(seat: Seat = Depends(whole_desk)) -> Seat:
+    if seat.can("assign_leads"):
+        return seat
     raise HTTPException(403, "Only the owner and presales manage and assign leads")
 
 
-def _me(user: User) -> str:
-    """The account the lead screens read and write: presales work the house's leads (roles.desk_id)."""
-    return roles.desk_id(user)
+async def owner_seat(user: User = Depends(owner_only), seat: Seat = Depends(whole_desk)) -> User:
+    """The owner, at their own desk."""
+    return user
+
+
+def _is_owner(seat: Seat) -> bool:
+    """Admin or presales at the house's desk: every lead of the house, and passing them on."""
+    return seat.only is None and seat.can("assign_leads")
 
 
 def get_inbox() -> InboxService:
@@ -146,9 +150,9 @@ async def _run(coro):
         raise HTTPException(status_code=e.status_code, detail=str(e))
 
 
-def _allowed(user: User, permission: str, what: str) -> None:
+def _allowed(seat: Seat, permission: str, what: str) -> None:
     """A role without the permission (onboarding.roles) can't do this, whatever the screen showed."""
-    if not roles.can(user, permission):
+    if not seat.can(permission):
         raise HTTPException(403, f"Your role in Studio can't {what}. Ask the owner.")
 
 
@@ -161,98 +165,105 @@ def get_numbers() -> NumberDesk:
 
 
 @router.get("")
-async def threads(user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.threads(_me(user))}
+async def threads(seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.threads(seat.account, only=seat.only)}
 
 
 @router.get("/agents")
-async def agents(user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.agents(_me(user))}
+async def agents(seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.agents(seat.account)}
 
 
 @router.get("/waiting")
-async def waiting_list(user: User = Depends(current_active_user)) -> dict:
+async def waiting_list(seat: Seat = Depends(current_seat)) -> dict:
     """Buyers waiting for a person, longest first (inbox/waiting.py): the owner sees everyone's, an agent their own."""
-    return {"items": await waiting.open_waits(get_database(), None if _is_owner(user) else _me(user))}
+    return {"items": await waiting.open_waits(get_database(), None if _is_owner(seat) else seat.account, only=seat.only,
+                                              house=roles.house_accounts() if seat.house_only else None)}
 
 
 @router.get("/passed")
-async def passed(user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.passed(_me(user))}
+async def passed(seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.passed(seat.account, watched=not seat.house_only)}
 
 
 @router.get("/routes")
-async def routes(user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await svc.routes(_me(user))}
+async def routes(seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await svc.routes(seat.account)}
 
 
 @router.post("/routes")
-async def add_route(body: RouteIn, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.add_route(_me(user), body.agent_id, body.kind, body.label))
+async def add_route(body: RouteIn, seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.add_route(seat.account, body.agent_id, body.kind, body.label))
 
 
 @router.delete("/routes/{rid}")
-async def remove_route(rid: str, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await svc.remove_route(_me(user), rid)
+async def remove_route(rid: str, seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await svc.remove_route(seat.account, rid)
+
+
+async def _own_desk(user: User = Depends(current_active_user), seat: Seat = Depends(whole_desk)) -> User:
+    """Approving numbers is the person's own role (roles.approve_numbers), never the one they have in an agent's team."""
+    return user
 
 
 @router.get("/numbers")
-async def numbers_waiting(user: User = Depends(current_active_user), nd: NumberDesk = Depends(get_numbers)) -> dict:
+async def numbers_waiting(user: User = Depends(_own_desk), nd: NumberDesk = Depends(get_numbers)) -> dict:
     return await _run(nd.waiting(user))
 
 
 @router.get("/lead/{lead_id}/number")
-async def number_detail(lead_id: str, user: User = Depends(current_active_user), nd: NumberDesk = Depends(get_numbers)) -> dict:
+async def number_detail(lead_id: str, user: User = Depends(_own_desk), nd: NumberDesk = Depends(get_numbers)) -> dict:
     return await _run(nd.detail(user, lead_id))
 
 
 @router.post("/lead/{lead_id}/number/ask")
 async def number_ask(lead_id: str, body: Optional[NumberNote] = None, user: User = Depends(current_active_user),
-                     nd: NumberDesk = Depends(get_numbers)) -> dict:
-    return await _run(nd.ask(user, lead_id, (body or NumberNote()).note))
+                     seat: Seat = Depends(current_seat), nd: NumberDesk = Depends(get_numbers)) -> dict:
+    note = (body or NumberNote()).note
+    return await _run(nd.ask_agent(seat.account, seat.only, lead_id, note) if seat.only else nd.ask(user, lead_id, note))
 
 
 @router.post("/lead/{lead_id}/number/{action}")
 async def number_decide(lead_id: str, action: Literal["approve", "decline", "hide"], body: Optional[NumberNote] = None,
-                        user: User = Depends(current_active_user), nd: NumberDesk = Depends(get_numbers)) -> dict:
+                        user: User = Depends(_own_desk), nd: NumberDesk = Depends(get_numbers)) -> dict:
     return await _run(nd.decide(user, lead_id, action, (body or NumberNote()).note))
 
 
 @router.get("/{tid}")
-async def thread(tid: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    doc = await _run(svc.thread(_me(user), tid))
-    return {**doc, "can_pass": _is_owner(user) and doc["role"] != "agent" and doc["passed"] != "out" and not tid.startswith("cm-")}
+async def thread(tid: str, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
+    doc = await _run(svc.thread(seat.account, tid, only=seat.only))
+    return {**doc, "can_pass": _is_owner(seat) and doc["role"] != "agent" and doc["passed"] != "out" and not tid.startswith("cm-")}
 
 
 @router.post("/{tid}/done")
-async def done(tid: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.done(_me(user), tid))
+async def done(tid: str, seat: Seat = Depends(whole_desk), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.done(seat.account, tid))
 
 
 @router.post("/{tid}/pass")
-async def pass_to(tid: str, body: PassIn, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.pass_to(_me(user), tid, body.agent_id, always=body.always))
+async def pass_to(tid: str, body: PassIn, seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.pass_to(seat.account, tid, body.agent_id, always=body.always))
 
 
 @router.get("/lead/{lead_id}/handover")
-async def handover(lead_id: str, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.handover_for(_me(user), lead_id))
+async def handover(lead_id: str, seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.handover_for(seat.account, lead_id))
 
 
 @router.post("/lead/{lead_id}/pass")
-async def pass_lead(lead_id: str, body: PassIn, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.pass_lead(_me(user), lead_id, body.agent_id, always=body.always))
+async def pass_lead(lead_id: str, body: PassIn, seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.pass_lead(seat.account, lead_id, body.agent_id, always=body.always))
 
 
 @router.post("/{tid}/ask-post")
-async def ask_post(tid: str, user: User = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
-    return await _run(svc.ask_about_post(_me(user), tid))
+async def ask_post(tid: str, seat: Seat = Depends(lead_manager), svc: InboxService = Depends(get_inbox)) -> dict:
+    return await _run(svc.ask_about_post(seat.account, tid))
 
 
 @router.post("/{tid}/reply")
-async def reply(tid: str, body: ReplyIn, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    _allowed(user, "whatsapp_reply", "write to buyers")
-    return await _run(svc.reply(_me(user), tid, body.text, "person", by_id=str(user.id)))
+async def reply(tid: str, body: ReplyIn, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
+    _allowed(seat, "whatsapp_reply", "write to buyers")
+    return await _run(svc.reply(seat.account, tid, body.text, "person", by_id=seat.person, only=seat.only))
 
 
 class SuggestIn(BaseModel):
@@ -263,32 +274,32 @@ class SuggestIn(BaseModel):
 
 
 @router.post("/{tid}/suggest")
-async def suggest(tid: str, body: Optional[SuggestIn] = None, user: User = Depends(current_active_user),
+async def suggest(tid: str, body: Optional[SuggestIn] = None, seat: Seat = Depends(current_seat),
                   svc: InboxService = Depends(get_inbox_ai)) -> dict:
     b = body or SuggestIn()
     llm_gateway.TASK.set("inbox_suggest")
-    return await _run(svc.suggest(_me(user), tid, b.draft, b.steer, b.note))
+    return await _run(svc.suggest(seat.account, tid, b.draft, b.steer, b.note, only=seat.only))
 
 
 @router.get("/lead/{lead_id}")
-async def for_lead(lead_id: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    return {"items": await _run(svc.for_lead(_me(user), lead_id))}
+async def for_lead(lead_id: str, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
+    return {"items": await _run(svc.for_lead(seat.account, lead_id, only=seat.only))}
 
 
 @router.post("/lead/{lead_id}/whatsapp")
-async def start(lead_id: str, user: User = Depends(current_active_user), svc: InboxService = Depends(get_inbox)) -> dict:
-    _allowed(user, "whatsapp_templates", "send our WhatsApp templates")
-    return await _run(svc.start(_me(user), lead_id, "person", by_id=str(user.id)))
+async def start(lead_id: str, seat: Seat = Depends(current_seat), svc: InboxService = Depends(get_inbox)) -> dict:
+    _allowed(seat, "whatsapp_templates", "send our WhatsApp templates")
+    return await _run(svc.start(seat.account, lead_id, "person", by_id=seat.person, only=seat.only))
 
 
 @board_router.get("")
-async def board(as_agent: bool = False, user: User = Depends(current_active_user), b: LeadBoard = Depends(get_board)) -> dict:
-    return await b.cards(PREVIEW if as_agent else _me(user))
+async def board(as_agent: bool = False, seat: Seat = Depends(whole_desk), b: LeadBoard = Depends(get_board)) -> dict:
+    return await b.cards(PREVIEW if as_agent else seat.account)
 
 
 @board_router.get("/agents")
-async def board_agents(user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
-    return {"items": await _run(b.agents(_me(user)))}
+async def board_agents(seat: Seat = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return {"items": await _run(b.agents(seat.account))}
 
 
 class PartnerRowsIn(BaseModel):
@@ -307,17 +318,17 @@ def get_partners() -> Partners:
 
 
 @board_router.get("/partners")
-async def partners_overview(user: User = Depends(owner_only), p: Partners = Depends(get_partners)) -> dict:
+async def partners_overview(user: User = Depends(owner_seat), p: Partners = Depends(get_partners)) -> dict:
     return await p.overview()
 
 
 @board_router.post("/partners")
-async def partners_add(body: PartnerRowsIn, user: User = Depends(owner_only), p: Partners = Depends(get_partners)) -> dict:
+async def partners_add(body: PartnerRowsIn, user: User = Depends(owner_seat), p: Partners = Depends(get_partners)) -> dict:
     return await p.add(body.rows, str(user.id))
 
 
 @board_router.post("/partners/{pid}/status")
-async def partners_status(pid: str, body: PartnerStatusIn, user: User = Depends(owner_only), p: Partners = Depends(get_partners)) -> dict:
+async def partners_status(pid: str, body: PartnerStatusIn, user: User = Depends(owner_seat), p: Partners = Depends(get_partners)) -> dict:
     try:
         doc = await p.set_status(pid, body.status, str(user.id))
     except LookupError as e:
@@ -326,38 +337,38 @@ async def partners_status(pid: str, body: PartnerStatusIn, user: User = Depends(
 
 
 @board_router.post("/{ref}/ask")
-async def ask(ref: str, body: AskIn, user: User = Depends(current_active_user), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.ask(_me(user), ref, body.note))
+async def ask(ref: str, body: AskIn, seat: Seat = Depends(whole_desk), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.ask(seat.account, ref, body.note))
 
 
 @board_router.delete("/{ref}/ask")
-async def withdraw(ref: str, user: User = Depends(current_active_user), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.withdraw(_me(user), ref))
+async def withdraw(ref: str, seat: Seat = Depends(whole_desk), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.withdraw(seat.account, ref))
 
 
 @board_router.post("/{ref}/give")
-async def give(ref: str, body: GiveIn, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.give(_me(user), ref, body.agent_id))
+async def give(ref: str, body: GiveIn, seat: Seat = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.give(seat.account, ref, body.agent_id))
 
 
 @board_router.post("/{ref}/decline")
-async def decline(ref: str, body: GiveIn, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.decline(_me(user), ref, body.agent_id))
+async def decline(ref: str, body: GiveIn, seat: Seat = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.decline(seat.account, ref, body.agent_id))
 
 
 @board_router.post("/{ref}/remove")
-async def remove(ref: str, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.remove(_me(user), ref))
+async def remove(ref: str, seat: Seat = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.remove(seat.account, ref))
 
 
 @board_router.post("/{ref}/done")
-async def mark_done(ref: str, body: Optional[DoneIn] = None, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.done(_me(user), ref, (body or DoneIn()).note))
+async def mark_done(ref: str, body: Optional[DoneIn] = None, seat: Seat = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.done(seat.account, ref, (body or DoneIn()).note))
 
 
 @board_router.post("/{ref}/remove-call")
-async def remove_call(ref: str, body: RemoveCallIn, user: User = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
-    return await _run(b.remove_call(_me(user), ref, body.at, body.note))
+async def remove_call(ref: str, body: RemoveCallIn, seat: Seat = Depends(lead_manager), b: LeadBoard = Depends(get_board)) -> dict:
+    return await _run(b.remove_call(seat.account, ref, body.at, body.note))
 
 
 # ---- the lead desk, mounted at /lead-desk (desk.py: the response clock and what agents do with it) --------------------------------
@@ -399,69 +410,74 @@ def get_desk() -> Desk:
     return Desk(get_database(), get_inbox(), followups_owner() or (sorted(owners)[0] if owners else ""), owners)
 
 
+async def seat_desk(seat: Seat = Depends(current_seat), d: Desk = Depends(get_desk)) -> Desk:
+    d.house_only = seat.house_only
+    return d
+
+
 def _naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt and dt.tzinfo else dt
 
 
 @desk_router.get("/queue")
-async def desk_queue(user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await d.queue(_me(user))
+async def desk_queue(seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await d.queue(seat.account, only=seat.only)
 
 
 @desk_router.get("/overview")
-async def desk_overview(days: int = 7, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.overview(_me(user), max(1, min(days, 90))))
+async def desk_overview(days: int = 7, seat: Seat = Depends(lead_manager), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.overview(seat.account, max(1, min(days, 90))))
 
 
 @desk_router.get("/brief")
-async def desk_brief(user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
+async def desk_brief(seat: Seat = Depends(lead_manager), d: Desk = Depends(seat_desk)) -> dict:
     return await d.brief()
 
 
 @desk_router.get("/availability")
-async def desk_availability(user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return {"available": await d.available(str(user.id))}
+async def desk_availability(seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return {"available": await d.available(seat.person)}
 
 
 @desk_router.put("/availability")
-async def desk_set_availability(body: AvailableBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await d.set_available(str(user.id), body.available)
+async def desk_set_availability(body: AvailableBody, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await d.set_available(seat.person, body.available)
 
 
 @desk_router.post("/reassign")
-async def desk_reassign(body: ReassignBody, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.reassign(_me(user), body.lead_ids, body.to))
+async def desk_reassign(body: ReassignBody, seat: Seat = Depends(lead_manager), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.reassign(seat.account, body.lead_ids, body.to))
 
 
 @desk_router.post("/{lead_id}/claim")
-async def desk_claim(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.claim(_me(user), lead_id))
+async def desk_claim(lead_id: str, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.claim(seat.account, lead_id, only=seat.only))
 
 
 @desk_router.post("/{lead_id}/outcome")
-async def desk_outcome(lead_id: str, body: OutcomeBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.outcome(_me(user), lead_id, body.outcome, body.note, _naive_utc(body.visit_at), person=str(user.id)))
+async def desk_outcome(lead_id: str, body: OutcomeBody, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.outcome(seat.account, lead_id, body.outcome, body.note, _naive_utc(body.visit_at), person=seat.person, only=seat.only))
 
 
 @desk_router.post("/{lead_id}/pass")
-async def desk_pass(lead_id: str, body: Optional[NoteBody] = None, user: User = Depends(current_active_user),
-                    d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.hand_back(_me(user), lead_id, (body or NoteBody()).note))
+async def desk_pass(lead_id: str, body: Optional[NoteBody] = None, seat: Seat = Depends(whole_desk),
+                    d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.hand_back(seat.account, lead_id, (body or NoteBody()).note))
 
 
 @desk_router.post("/{lead_id}/send-materials")
-async def desk_send_materials(lead_id: str, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.send_materials(_me(user), lead_id))
+async def desk_send_materials(lead_id: str, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.send_materials(seat.account, lead_id, only=seat.only))
 
 
 @desk_router.post("/{lead_id}/done")
-async def desk_request_done(lead_id: str, body: NoteBody, user: User = Depends(current_active_user), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.request_done(_me(user), lead_id, body.note, person=str(user.id)))
+async def desk_request_done(lead_id: str, body: NoteBody, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.request_done(seat.account, lead_id, body.note, person=seat.person, only=seat.only))
 
 
 @desk_router.post("/{lead_id}/take-over")
-async def desk_take_over(lead_id: str, user: User = Depends(lead_manager), d: Desk = Depends(get_desk)) -> dict:
-    return await _run(d.take_over(_me(user), lead_id))
+async def desk_take_over(lead_id: str, seat: Seat = Depends(lead_manager), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.take_over(seat.account, lead_id))
 
 
 # ---- team summary (presales and admin) ------------------------------------------------------------------------------------------
@@ -476,14 +492,14 @@ def _owners() -> List[str]:
 
 
 @desk_router.get("/summary")
-async def desk_summary(group_by: str = "agent", days: int = 30, areas: str = "", user: User = Depends(lead_manager)) -> dict:
+async def desk_summary(group_by: str = "agent", days: int = 30, areas: str = "", seat: Seat = Depends(lead_manager)) -> dict:
     return await summary.team_summary(get_database(), get_inbox(), _owners(), datetime.utcnow(), group_by, days, _ids(areas))
 
 
 @desk_router.get("/summary/leads")
 async def desk_summary_leads(key: str = "", group_by: str = "agent", bucket: str = "", days: int = 30, areas: str = "",
-                             user: User = Depends(lead_manager)) -> dict:
-    return await summary.team_leads(get_database(), get_inbox(), _owners(), _me(user), datetime.utcnow(), group_by, key, bucket, days, _ids(areas))
+                             seat: Seat = Depends(lead_manager)) -> dict:
+    return await summary.team_leads(get_database(), get_inbox(), _owners(), seat.account, datetime.utcnow(), group_by, key, bucket, days, _ids(areas))
 
 
 # ---- coverage: which agents get the leads of which place (coverage.py); the admin changes it, presales read it -----------------
@@ -532,47 +548,47 @@ async def _cover(coro):
 
 
 @coverage_router.get("")
-async def coverage_view(user: User = Depends(lead_manager)) -> dict:
-    return await summary.coverage_overview(get_database(), get_inbox(), _owners(), _me(user), datetime.utcnow(), str(user.id))
+async def coverage_view(seat: Seat = Depends(lead_manager)) -> dict:
+    return await summary.coverage_overview(get_database(), get_inbox(), _owners(), seat.account, datetime.utcnow(), seat.person)
 
 
 @coverage_router.post("/zones")
-async def coverage_zone_add(body: ZoneIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_zone_add(body: ZoneIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.create_zone(body.name, str(user.id)))
 
 
 @coverage_router.patch("/zones/{zid}")
-async def coverage_zone_rename(zid: str, body: ZoneIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_zone_rename(zid: str, body: ZoneIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.rename_zone(zid, body.name, str(user.id)))
 
 
 @coverage_router.delete("/zones/{zid}")
-async def coverage_zone_retire(zid: str, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_zone_retire(zid: str, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.retire_zone(zid, str(user.id)))
 
 
 @coverage_router.post("/areas")
-async def coverage_area_add(body: AreaIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_area_add(body: AreaIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.create_area(body.name, body.zone_id, body.places, str(user.id)))
 
 
 @coverage_router.patch("/areas/{aid}")
-async def coverage_area_change(aid: str, body: AreaPatch, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_area_change(aid: str, body: AreaPatch, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.update_area(aid, str(user.id), body.name, body.zone_id, body.places))
 
 
 @coverage_router.post("/areas/{aid}/merge")
-async def coverage_area_merge(aid: str, body: MergeIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_area_merge(aid: str, body: MergeIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.merge_areas(aid, body.into, str(user.id)))
 
 
 @coverage_router.delete("/areas/{aid}")
-async def coverage_area_retire(aid: str, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+async def coverage_area_retire(aid: str, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
     return await _cover(c.retire_area(aid, str(user.id)))
 
 
 @coverage_router.put("/rules/{level}/{rid}")
-async def coverage_rule(level: str, rid: str, body: RuleIn, user: User = Depends(owner_only), c: coveragemod.Coverage = Depends(get_coverage),
+async def coverage_rule(level: str, rid: str, body: RuleIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage),
                         inbox: InboxService = Depends(get_inbox)) -> dict:
-    can_take = await inbox.takers(_me(user)) if body.mode in coveragemod.AGENT_MODES else None
+    can_take = await inbox.takers(str(user.id)) if body.mode in coveragemod.AGENT_MODES else None
     return await _cover(c.set_rule(level, rid, body.mode, body.agents, str(user.id), allowed=can_take))

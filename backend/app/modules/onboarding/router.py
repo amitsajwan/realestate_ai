@@ -1,7 +1,8 @@
 """POST /join/otp/request -> /join/otp/verify -> /join/site: phone to live website.
 
 Studio roles, mounted at /team (roles.py):
-  GET /team/me      the signed-in user's role and what it may open
+  GET /team/me      the chair in use (seats.py): its role, what it may open, and the chairs they can switch to
+  GET /team/mine    (agent) their own sales people; POST adds one by {phone, name}; PUT /team/mine/{user_id}/active {active}
   GET /team         (admin) the owner and everyone with a role other than agent
   PUT /team/role    (admin) {phone, role}: give the Studio account on that number a role (admin | presales | sales | agent)
   POST /team/member (admin) {phone, name, role}: add someone to the team, with an account and sign-in made for them when they
@@ -22,7 +23,7 @@ from app.core.config import settings
 from app.core.database import get_database
 from app.models.user import User
 
-from . import roles
+from . import roles, seats
 from .invites import InviteService
 from .otp import ConsoleOTPProvider, OTPError, OTPService
 from .schemas import LoginResult, OTPRequest, OTPRequested, OTPVerify, SiteCreate, SiteResult, SiteUpdate
@@ -112,8 +113,8 @@ async def admin_only(user: User = Depends(current_active_user)) -> User:
 
 
 @team_router.get("/me")
-async def team_me(user: User = Depends(current_active_user)) -> dict:
-    return roles.me(user)
+async def team_me(user: User = Depends(current_active_user), seat: seats.Seat = Depends(seats.current_seat)) -> dict:
+    return await seats.me(get_database(), user, seat)
 
 
 @team_router.get("")
@@ -187,3 +188,54 @@ async def team_set_active(user_id: str, body: ActiveIn, user: User = Depends(adm
         raise HTTPException(e.status_code, str(e))
     access = await _sign_in_access(db, row)
     return {**row, "can_sign_in": row["active"], **access}
+
+
+# ---- an agent's own sales people (docs/plan/agent-teams.md) -----------------------------------------------------------------------
+
+class TeamPersonIn(BaseModel):
+    phone: str = Field(..., min_length=10, max_length=20)
+    name: str = Field("", max_length=60)
+
+
+async def _chair_access(db, seat: seats.Seat, row: dict) -> dict:
+    """Sign-in for a sales person, in the shape of _sign_in_access. The answer is the same for every number, new or not, so it never
+    tells the agent whether someone has an account. `code` is always null: a personal code signs in to the whole account, whatever
+    it is given later, so it is not the agent's to hold. They sign in with the code WhatsApp sends to their own phone."""
+    if _invite_mode():
+        invites = InviteService(db, settings.jwt_secret_key)
+        if row["active"]:
+            await invites.let_in_for_team(row["phone"])
+        elif not await seats.needs_sign_in(db, row["user_id"]):
+            await invites.end_for_team(row["phone"])
+    out = {"code": None, "whatsapp_message": None, "whatsapp_url": None}
+    if not row["active"]:
+        return out
+    team = (await seats.team_names(db, [seat.account])).get(seat.account) or "your agent"
+    msg = (f"Hi, you can now work with {team} in {brand.NAME} Studio. Open {settings.public_site_url.rstrip('/')}/join and enter this "
+           f"mobile number. We send you a code on WhatsApp to sign in.")
+    return {**out, "whatsapp_message": msg, "whatsapp_url": f"https://wa.me/{row['phone'].lstrip('+')}?text={urllib.parse.quote(msg)}"}
+
+
+@team_router.get("/mine")
+async def my_team(seat: seats.Seat = Depends(seats.runs_team)) -> dict:
+    return {"items": await seats.mine(get_database(), seat.account)}
+
+
+@team_router.post("/mine")
+async def my_team_add(body: TeamPersonIn, seat: seats.Seat = Depends(seats.runs_team)) -> dict:
+    db = get_database()
+    try:
+        row = await seats.add(db, seat.account, body.phone, body.name, seat.person, datetime.utcnow(), BeanieUserStore().create)
+    except roles.RoleError as e:
+        raise HTTPException(e.status_code, str(e))
+    return {**row, "role": roles.SALES, "can_sign_in": True, **await _chair_access(db, seat, row)}
+
+
+@team_router.put("/mine/{user_id}/active")
+async def my_team_switch(user_id: str, body: ActiveIn, seat: seats.Seat = Depends(seats.runs_team)) -> dict:
+    db = get_database()
+    try:
+        row = await seats.set_active(db, seat.account, user_id, body.active, seat.person, datetime.utcnow())
+    except roles.RoleError as e:
+        raise HTTPException(e.status_code, str(e))
+    return {**row, "role": roles.SALES, "can_sign_in": row["active"], **await _chair_access(db, seat, row)}

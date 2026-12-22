@@ -219,7 +219,7 @@ def expected_intervals() -> Dict[str, Optional[float]]:
         "enrich_dispatch": float(ENRICH_DISPATCH_EVERY_S),
         "whatsapp_alerts": float(wa_alerts.INTERVAL_S) if wa_alerts.enabled() else None,  # WHATSAPP_ALERTS
         "listing_daily": float(listing_daily.INTERVAL_S) if listing_daily.per_day() > 0 else None,  # LISTING_DAILY_PICKS
-        "lead_clock": float(lead_clock.INTERVAL_S) if lead_clock.enabled() else None,  # LEAD_CLOCK=shadow (default) | on | off
+        "lead_clock": float(lead_clock.INTERVAL_S),  # always on: it also rings follow-up reminders, whatever LEAD_CLOCK says
         "lead_followups": float(LEAD_FOLLOWUPS_INTERVAL_S),  # always on (waiting alerts); LEAD_AUTO_FOLLOWUP adds the auto template
         "video_cleanup": float(VIDEO_CLEANUP_INTERVAL_S),  # always on (drawn reels older than 2 days)
         "geoip": float(GEOIP_INTERVAL_S) if geoip_on() else None,  # GEOIP_REFRESH (area/network files for the Live panel)

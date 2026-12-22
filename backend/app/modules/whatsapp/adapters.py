@@ -16,7 +16,9 @@ from app.modules.chat import carry, engine, phrases
 from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
+from app.modules.tracking import numbers
 from app.modules.tracking import requirement as rq
+from app.modules.tracking.due import phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
 from app.platform.text import greeting_name
 
@@ -436,7 +438,7 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
             added = [k for k, v in fields.items() if v not in (None, []) and before.get(k) in (None, [])]
             if added:
                 await notify(db, existing["passed_to"], "lead_update",
-                             f"The buyer you were passed ({phone}) added on WhatsApp: {summary(data)}",
+                             f"The buyer you were passed ({existing.get('name') or 'no name' if phone_hidden(existing, existing['passed_to']) else phone}) added on WhatsApp: {summary(data)}",
                              {"lead_id": existing["_id"]}, now)
         wa = {**(existing.get("whatsapp") or {"opted_out": False}), "wa_id": wa_id, "phone_number_id": phone_number_id, "summary": text,
               "last_inbound_at": now}
@@ -615,6 +617,8 @@ async def page_materials(db, slug: str, now: datetime) -> Optional[dict]:
 # ---- notifications ------------------------------------------------------------------------------------------------
 async def notify(db, agent_id: str, kind: str, text: str, ref: dict, now: datetime) -> None:
     from app.modules.notifications.service import notify as _notify
+    # a lead the agent gave to one of their sales people: the alert is theirs (tracking/numbers.py takes out a number they may not see)
+    agent_id, text, ref = await numbers.worker_alert(db, agent_id, text, ref)
     await _notify(db, agent_id, kind, text, ref, now)
 
 

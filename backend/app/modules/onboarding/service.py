@@ -7,6 +7,7 @@ from typing import Awaitable, Callable, Protocol
 
 from . import branding as bd
 from . import roles
+from . import seats
 from . import verification
 from .otp import OTPError, OTPService
 from .schemas import SiteCreate
@@ -78,6 +79,7 @@ class OnboardingService:
     def __init__(self, db, otp: OTPService, users: UserStore,
                  write_token: Callable[[object], Awaitable[str]], site_base_url: str,
                  branding: Callable[[str, str], Awaitable[dict]] = ai_branding):
+        self.db = db
         self.profiles = db.get_collection("agent_public_profiles")
         self.otp = otp
         self.users = users
@@ -111,8 +113,8 @@ class OnboardingService:
             "is_new_user": is_new,
             "has_site": profile is not None,
             "site_url": self.site_url(profile["slug"]) if profile else None,
-            # admin, presales and sales go straight into Studio: they have no website of their own to make
-            "staff": roles.role_of(user) != roles.AGENT,
+            # admin, presales and sales go straight into Studio, and so does an agent's sales person: they have no website to make
+            "staff": roles.role_of(user) != roles.AGENT or (profile is None and bool(await seats.memberships(self.db, str(user.id)))),
         }
 
     async def create_site(self, user, data: SiteCreate) -> dict:

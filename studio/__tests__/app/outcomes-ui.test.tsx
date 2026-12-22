@@ -27,6 +27,7 @@ jest.mock('@/lib/app/session', () => ({ useSession: () => ({ siteUrl: null, logo
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: jest.fn() }) }))
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/studio/leads/x')   // the open tab is kept in the address
   fx = createFixtureApi({ getItem: () => null, setItem: () => undefined })
   spy.updateLead.mockClear()
   spy.setListingStatus.mockClear()
@@ -290,9 +291,11 @@ describe('outcome summary card and undo', () => {
     await fx.updateLead('c1', { stage: 'won', outcome: { deal_price_inr: 8_500_000, listing_id: 'l1' } })
     render(<LeadDetailView id="c1" />)
     await screen.findByTestId('outcome-summary')
+    fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))   // notes live there (22 Dec 2026)
     fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Agreement signed' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { note: 'Agreement signed' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Details' }))
     expect(screen.getByTestId('outcome-summary')).toHaveTextContent('Won: ₹85 L')
   })
 })

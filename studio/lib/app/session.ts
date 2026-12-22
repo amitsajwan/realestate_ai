@@ -2,9 +2,16 @@
 /** Token in localStorage (all access wrapped in try/catch, in shared/session.ts) and a tiny useSession hook. */
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { clearSession, getPhone, getSiteUrl, getToken } from '@shared/session'
+import { clearSession as clearLogin, getPhone, getSiteUrl, getToken } from '@shared/session'
+import { forgetTeam } from './chair'
 
 export * from '@shared/session'
+
+/** Sign out: the login, and the chair it sat in (this one stands in for shared/session's, which knows nothing of chairs). */
+export function clearSession() {
+  clearLogin()
+  forgetTeam()
+}
 
 export interface Session {
   ready: boolean
