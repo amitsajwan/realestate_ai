@@ -71,11 +71,11 @@ export function NearbyProjects({ leadId, active, onSend }: { leadId: string; act
       ) : (
         <>
           <p className="text-sm text-gray-600">
-            {data.items.length} within {data.km} km of {data.from.name}{data.items.length > 1 ? ', nearest first' : ''}.
+            {data.items.length} within {data.km} km of {data.from.kind === 'area' ? `the middle of ${data.from.name}` : data.from.name}{data.items.length > 1 ? ', nearest first' : ''}.
           </p>
           {data.items.length === 0 && (
             <div className="space-y-2 rounded-xl bg-white p-3">
-              <p className="text-sm text-gray-700">No other project we know of within {data.km} km.</p>
+              <p className="text-sm text-gray-700">No other project {data.same_area.length ? 'whose place we have checked' : 'we know of'} within {data.km} km.</p>
               {km === 2 && <Btn variant="secondary" onClick={() => setKm(5)}>Look within 5 km</Btn>}
             </div>
           )}

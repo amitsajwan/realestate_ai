@@ -97,7 +97,7 @@ describe('tabs', () => {
   })
 
   it('the name, project, price, stage, holder and follow-up stay on top of every tab', async () => {
-    over = { assigned: { id: 'p', name: 'Priya Shah' } }
+    over = { assigned: { id: 'p', name: 'Priya Shah', at: null } }
     await openLead()
     for (const t of [/Chat/, /Details/, /Projects/, /Activity/]) {
       fireEvent.click(tab(t))
@@ -255,7 +255,7 @@ describe('follow-up', () => {
   })
 
   it('is there for a hidden number too, and names the sales person who gets the alert', async () => {
-    over = { phone: '', phone_locked: true, can_whatsapp: true, assigned: { id: 'p', name: 'Priya Shah' } }
+    over = { phone: '', phone_locked: true, can_whatsapp: true, assigned: { id: 'p', name: 'Priya Shah', at: null } }
     await openLead()
     fireEvent.click(bar().getByRole('button', { name: 'Follow-up' }))
     expect(sheet().getByText('Priya gets an alert when the time comes.')).toBeInTheDocument()
@@ -309,6 +309,13 @@ describe('projects nearby', () => {
     fireEvent.click(region().getByRole('button', { name: '5 km' }))
     await waitFor(() => expect(getNearby).toHaveBeenLastCalledWith('c1', 5))
     await region().findAllByTestId('nearby-row')
+  })
+
+  it('says when it measures from the middle of the area, not from the project', async () => {
+    getNearby.mockResolvedValue(near({ from: { kind: 'area', name: 'Baner' } }))
+    await openLead()
+    fireEvent.click(tab('Projects'))
+    expect(await region().findByText('2 within 2 km of the middle of Baner, nearest first.')).toBeInTheDocument()
   })
 
   it('Send to buyer adds the project to what is typed in the reply box and sends nothing', async () => {

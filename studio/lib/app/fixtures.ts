@@ -10,6 +10,7 @@ import { activityFor } from './fixtures-activity'
 import { computeFreshness } from './freshness'
 import { actionsFor, performanceFor } from './fixtures-marketing'
 import { nextOutcome, resultsFor } from './fixtures-outcomes'
+import { withTeam } from './fixtures-team'
 import { outcomePatchError } from './outcomes'
 import { pipelineTotals } from './pipeline'
 import type {
@@ -240,9 +241,9 @@ function seed(): State {
       lead('c2', { name: 'Sneha Kulkarni', phone: '+919890123456', score: 40, temperature: 'warm', stage: 'contacted',
         message: 'Is the price negotiable?', last_activity_at: ago(50), first_listing_id: 'l4',
         requirement: req({ bhk: 3, budget_min_inr: 12_000_000, budget_max_inr: 20_000_000, localities: ['Kharadi'], timeline: '3_6_months', financing: 'undecided', source: 'mixed' }),
-        follow_up: { due_at: ago(20), overdue: true }, assigned: { id: 'fx-sales-1', name: 'Priya Shah', at: ago(48) },
+        follow_up: { due_at: ago(20), overdue: true }, assigned: { id: 'fxsonal', name: 'Sonal Kale', at: ago(48) },
         project: { name: 'Riverside Kharadi', url: 'https://avasetu.in/pune/kharadi/riverside-kharadi', area: 'Kharadi', price: null },
-        notes: [{ text: 'Spoke for 5 min. Wants a higher floor, wife will join the visit.', ts: ago(48), by_name: 'Priya Shah' }],
+        notes: [{ text: 'Spoke for 5 min. Wants a higher floor, wife will join the visit.', ts: ago(48), by_name: 'Sonal Kale' }],
         timeline: [
           { type: 'listing_view', listing_id: 'l4', source: 'whatsapp', ts: ago(52) },
           { type: 'inquiry', listing_id: 'l4', source: 'whatsapp', ts: ago(50) }] }),
@@ -251,7 +252,7 @@ function seed(): State {
       lead('c4', { name: 'Priya Nair', phone: '+919811223344', score: 85, temperature: 'hot', stage: 'site_visit', source: 'whatsapp',
         message: '2bhk in baner under 95 lakh, need it soon, own funds', last_activity_at: ago(6), created_at: ago(100),
         requirement: req({ bhk: 2, budget_min_inr: 7_000_000, budget_max_inr: 9_500_000, localities: ['Baner'], timeline: 'now', financing: 'own_funds', source: 'inferred' }),
-        follow_up: { due_at: ahead(3), overdue: false }, reminder_at: ahead(3), assigned: { id: 'fx-sales-2', name: 'Rahul Patil', at: ago(20) },
+        follow_up: { due_at: ahead(3), overdue: false }, reminder_at: ahead(3), assigned: { id: 'fxrahul', name: 'Rahul Patil', at: ago(20) },
         timeline: [
           { type: 'listing_view', listing_id: 'l1', source: 'whatsapp', ts: ago(90) },
           { type: 'listing_view', listing_id: 'l3', source: 'whatsapp', ts: ago(80) },
@@ -573,15 +574,15 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
           const { notes, timeline, requirement, follow_up, ...lead } = l
           const due = follow_up?.due_at ?? null
           const last = notes[notes.length - 1]
-          return { ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null,
-            follow_up: { due_at: due, overdue: !!due && Date.parse(due) < Date.now() && isOpen(l) }, last_note: last ? { text: last.text, ts: last.ts, by_name: last.by_name ?? null } : null }
+          return withTeam({ ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null,
+            follow_up: { due_at: due, overdue: !!due && Date.parse(due) < Date.now() && isOpen(l) }, last_note: last ? { text: last.text, ts: last.ts, by_name: last.by_name ?? null } : null })
         })
       return leads.sort((a, b) => b.score - a.score)
     },
     async getLead(id) {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')
-      return enrich(l, load().listings)
+      return withTeam(enrich(l, load().listings))
     },
     async getNearby(id, km) {
       const l = load().leads.find((x) => x.id === id)

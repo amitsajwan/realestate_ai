@@ -176,14 +176,14 @@ describe('who wrote each note', () => {
       ...(await real(id)),
       notes: [
         { text: 'Old note', ts: new Date(Date.now() - 86_400_000).toISOString() },
-        { text: 'Wants a Sunday visit', ts: new Date().toISOString(), by_name: 'Priya Shah' },
+        { text: 'Wants a Sunday visit', ts: new Date().toISOString(), by_name: 'Sonal Kale' },
       ],
     })
     render(<LeadDetailView id="c1" />)
     await screen.findByTestId('contact-bar')
     openTab('Activity')
     const named = within(screen.getByRole('tabpanel', { name: 'Activity' })).getByText('Wants a Sunday visit').parentElement!
-    expect(within(named).getByText(/by Priya Shah$/)).toBeInTheDocument()
+    expect(within(named).getByText(/by Sonal Kale$/)).toBeInTheDocument()
     const old = screen.getByText('Old note').parentElement!
     expect(old.textContent).not.toMatch(/ by /)
   })

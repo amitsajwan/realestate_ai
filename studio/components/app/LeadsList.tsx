@@ -72,9 +72,9 @@ function setHotInUrl(on: boolean) {
 }
 
 /** Stage, who has it and the next follow-up, on one line. The Follow-up today tab says why it is due instead. */
-function FactsLine({ lead, due, team }: { lead: Lead; due?: TodayFollowUp; team: boolean }) {
+function FactsLine({ lead, due, team, mine }: { lead: Lead; due?: TodayFollowUp; team: boolean; mine: boolean }) {
   const next = due ? null : nextFollowUp(lead)
-  const who = lead.assigned?.name ?? lead.holder?.name
+  const who = mine ? null : lead.assigned?.name ?? lead.holder?.name   // all of a sales chair's leads are with them
   const stage = STAGES.find((s) => s.key === lead.stage)
   return (
     <p data-testid="row-facts" className="mt-0.5 flex-wrap items-center gap-x-2 text-xs text-gray-700 [display:flex]">
@@ -85,7 +85,7 @@ function FactsLine({ lead, due, team }: { lead: Lead; due?: TodayFollowUp; team:
   )
 }
 
-function LeadRow({ lead, title, due, on, team = false }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team?: boolean }) {
+function LeadRow({ lead, title, due, on, team = false, mine = false }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team?: boolean; mine?: boolean }) {
   return (
     <li className={`rounded-2xl border bg-white ${on ? 'border-[#0f2340] ring-2 ring-[#0f2340]' : 'border-gray-200'}`}>
       <Link href={`/studio/leads/${lead.id}`} className="block min-h-[72px] rounded-t-2xl p-4 pb-2 active:bg-gray-50">
@@ -96,7 +96,7 @@ function LeadRow({ lead, title, due, on, team = false }: { lead: Lead; title?: s
             <TempChip temperature={lead.temperature} score={lead.score} />
           </span>
         </div>
-        <FactsLine lead={lead} due={due} team={team} />
+        <FactsLine lead={lead} due={due} team={team} mine={mine} />
         {due && (
           <p className="mt-1 items-center gap-2 text-sm text-gray-700 [display:flex]">
             <StatusPill tone={due.overdue ? 'bad' : 'action'}>{due.overdue ? 'Overdue' : 'Due today'}</StatusPill>
@@ -138,7 +138,9 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
   const legacy = LEGACY[params?.get('filter') ?? '']
   const owner = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
   const [hot, setHotState] = useState<boolean>(params?.get('hot') === '1' || !!legacy?.hot)
-  const team = !!useChair()?.runs_team   // an agent with their own sales people (docs/plan/agent-teams.md)
+  const chair = useChair()
+  const sales = chair?.role === 'sales'   // ours or an agent's: the lead board and Import are shut for them (lib/app/team.ts)
+  const team = !!chair?.runs_team   // an agent with their own sales people (docs/plan/agent-teams.md)
   const [unassigned, setUnassigned] = useState(false)
   const setHot = (on: boolean) => {
     setHotState(on)
@@ -212,11 +214,11 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
   return (
     <div className="space-y-3">
       <PageTitle action={<div className="gap-2 [display:flex]">
-        <Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 whitespace-nowrap px-3 py-3 text-sm font-semibold text-gray-800 lg:px-2.5">Lead board</Link>
+        {!sales && <Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 whitespace-nowrap px-3 py-3 text-sm font-semibold text-gray-800 lg:px-2.5">Lead board</Link>}
         <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-full bg-[#0f2340] whitespace-nowrap px-3 py-2 text-sm font-semibold text-white lg:px-2.5">+ Add buyer</button>
       </div>}>{t('leads')}</PageTitle>
       <LeadsViewSwitch on="list" />
-      {adding && <AddBuyerSheet onDismiss={() => setAdding(false)} onSaved={onAdded} />}
+      {adding && <AddBuyerSheet canImport={!sales} onDismiss={() => setAdding(false)} onSaved={onAdded} />}
       {added && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{added}</p>}
       {data && (
         <TabBar label="Leads" value={tab} onChange={setTab} tabs={[
@@ -278,7 +280,7 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
       {data && shown.length > 0 && (
         <ul className="space-y-2 p-0">
           {shown.map((l) => (
-            <LeadRow key={l.id} lead={l} team={team} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
+            <LeadRow key={l.id} lead={l} team={team} mine={!!chair?.sales_chair} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
           ))}
         </ul>
       )}

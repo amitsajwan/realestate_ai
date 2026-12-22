@@ -19,6 +19,14 @@ rule 8: moves are separate from fixes).
 | D | Booked times (`inbox/appointments.py`) | `lead_appointments` | same `lead_followups` loop (`followups.py:403`) | a booked call (`callback_at`), a booked visit (`visit_request.start`), a promised send (`promise.due_at` on the chat) | call: 10 min before, holder `CALL_DUE` + WhatsApp; 30 min after its end with no call, owner and holder `CALL_MISSED`, buyer gets new times. Visit: buyer and holder the morning of (`VISIT_TODAY`), feedback 2 h after. Send: holder 30 min before due, owner and holder 30 min late (`appointments.py:276`, `:281`) | each step once per booking |
 | E | Promises list (`inbox/promises.py:120`) | none of its own (derived from leads, chats, `lead_waits`, `lead_board_done`) | read when the board or Act now is opened | the oldest open ask: a C wait, a visit request, a form's call back / plans / visit, a new form or chat lead under 7 days, "nobody called", a pass not reported in 24 h | nobody is pushed; it orders Act now and paints a wait red after 12 h (`promises.py:24`) | a person acted after it (`_acted_after`) or Mark done |
 
+**Not a sixth clock (BUILT 22 Dec 2026): a person's own follow-up time** (`inbox/reminders.py`, `contacts.reminder` {at, by, set_at,
+alerted_at}). A to E work out that a buyer is waiting and chase somebody about it; this is a date and time someone picked on the lead,
+so it has no ladder, no escalation and no owner copy. The `lead_clock` loop rings it once, at that minute, whatever `LEAD_CLOCK` says
+(off and shadow too) and in quiet hours, as `followup_due` to the person working the lead (the agent's sales person it is assigned
+to, else its agent; on the house account whoever set it). It stays apart in section 3's one clock: a person asked for it. A logged
+"no answer" keeps a time still ahead instead of its own next try; closing the lead removes it; one found over 6 hours late (the
+server was down) is marked, not sent, and shows as overdue on Today.
+
 Also on the same buyer at intake, outside the five: the `new_lead` push for a form lead (`tracking/service.py:231`), `new_whatsapp_lead`
 (`whatsapp/service.py:375`) and `new_chat_lead` (`chat/service.py:399`), and the desk's own visit reminder the day before
 (`desk.py:446`, live mode only), which repeats D's visit reminder.

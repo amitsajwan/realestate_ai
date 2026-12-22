@@ -55,6 +55,13 @@ Lead rows and lead detail gain: `assigned: {id, name, at} | null`, `number_shown
 Nearby: `{km, from: {kind: "project"|"area", name} | null, items: [N], same_area: [N], total}` with
 `N = {slug, name, url, area, km: number|null, bhk, price_label, possession, sold_out}`; `items` nearest first, sold-out last.
 
+`reminder_at` is given while the reminder is still to ring, null once it has (`follow_up.overdue` says the rest). Taking it off
+also clears `follow_up.due_at` when that date came from the reminder.
+
+Nearby, built (22 Dec 2026, `areastats/around.py`): finished projects are left out. A project counts as placed only when its own
+position was checked (`pages.checked_pin`), not its area's centre. A buyer's project without one is measured from the middle of its
+area (`from.kind` "area"); with no project, from the first area they want.
+
 ## UX
 
 - **Lead page.** Always on top: name, heat, project with price, stage, who has it, next follow-up; actions Call, WhatsApp, Follow-up,

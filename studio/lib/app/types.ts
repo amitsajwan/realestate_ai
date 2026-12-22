@@ -1,5 +1,6 @@
 import type { ProjectLink } from './projectLink'
 import type { PhotoQuality } from './quality'
+import type { LeadTeam } from './team'
 /** Types mirroring docs/contracts/listing.md (frozen for Sprint 1) and the built onboarding/tracking modules. */
 
 export type ListingStatus = 'draft' | 'live' | 'under_offer' | 'sold' | 'rented' | 'paused' | 'expired'
@@ -349,7 +350,9 @@ export interface OutcomeInput {
   lost_reason?: LostReason
 }
 
-export interface Lead {
+/** With who in the agent's team works it (LeadTeam). Those fields, `reminder_at` and `last_note` are absent on a server from before
+ *  teams (docs/plan/agent-teams.md). */
+export interface Lead extends LeadTeam {
   id: string
   name: string
   /** Empty while `phone_locked`. */
@@ -389,11 +392,6 @@ export interface Lead {
   place?: { key: string; name: string; zone: string } | null
   /** Who works the lead now, when it is not this account: a buyer the desk passed to an agent or sales (listLeads with passed). */
   holder?: { id: string; name: string } | null
-  /** The sales person of the agent's team who works this lead (docs/plan/agent-teams.md); null when nobody has it yet. The fields
-   *  from here to `last_note` are absent on a server from before teams. */
-  assigned?: { id: string; name: string; at?: string | null } | null
-  /** The agent showed the buyer's number to that sales person. */
-  number_shown_to_assigned?: boolean
   /** The next follow-up; the detail always had it, rows have it since teams. */
   follow_up?: FollowUpState
   /** The date and time a person picked, when an alert goes out. The system also moves `follow_up.due_at`, never this. */

@@ -46,6 +46,7 @@ from app.modules.calendar.public import router as calendar_public_router
 from app.modules.calendar.topics import router as calendar_topics_router
 from app.modules.interest.router import router as interest_router, public_router as interest_public_router
 from app.modules.chat.router import router as chat_router
+from app.modules.inbox.nearby import router as lead_nearby_router
 from app.modules.inbox.router import board_router as lead_board_router, coverage_router, desk_router as lead_desk_router, router as conversations_router
 from app.modules.buyermind.router import router as buyer_mind_router
 from app.modules.report.router import router as report_router
@@ -97,6 +98,7 @@ api_router.include_router(team_router, prefix="/team", tags=["team"])
 api_router.include_router(waitlist_router, prefix="/join", tags=["join"])
 api_router.include_router(track_public_router, prefix="/t", tags=["tracking"])
 api_router.include_router(inbox_router, prefix="/inbox", tags=["lead-inbox"])
+api_router.include_router(lead_nearby_router, prefix="/inbox", tags=["lead-inbox"])
 api_router.include_router(buyer_mind_router, prefix="/buyer-mind", tags=["buyer-mind"])
 api_router.include_router(ai_listing_router, prefix="/listings", tags=["listings-ai"])
 api_router.include_router(listings_router, prefix="/listings", tags=["listings"])

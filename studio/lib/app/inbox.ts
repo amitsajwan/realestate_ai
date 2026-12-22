@@ -2,6 +2,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'website' | 'facebook_comment' | 'instagram_comment'
@@ -171,8 +172,7 @@ export const whatsappWent = (status: string | null) => status === 'sent' || stat
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -211,7 +211,7 @@ function fixtureThreads(): InboxThreadFull[] {
       needs_you: false, last_from: 'you', last_text: 'Sharing the details and photos here shortly.', last_at: minsAgo(60 * 49), messages: 2,
       thread: [
         { from: 'them', text: 'Is the price negotiable?', at: minsAgo(60 * 50), status: null, error: null },
-        { from: 'you', text: 'Sharing the details and photos here shortly.', at: minsAgo(60 * 49), status: 'sent', error: null, by_name: 'Priya Shah' }] },
+        { from: 'you', text: 'Sharing the details and photos here shortly.', at: minsAgo(60 * 49), status: 'sent', error: null, by_name: 'Sonal Kale' }] },
     { ...base, id: 'fx-web-2', channel: 'website', name: 'Vikram Joshi', lead_id: 'c5', lead_saved: true, needs_you: false, can_reply: true, number_hidden: true,
       lead_whatsapp: true, visitor: { here: true, seen_at: minsAgo(1), since_reply: true }, last_from: 'bot', summary: '1 BHK in Hinjewadi', last_text: 'It is 520 sq ft carpet.',
       last_at: minsAgo(8), messages: 2, thread: [

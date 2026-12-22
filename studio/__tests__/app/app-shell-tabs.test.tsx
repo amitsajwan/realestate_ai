@@ -5,15 +5,20 @@ import { AppShell, countWaitingPosts } from '@/components/app/AppShell'
 let mockOwner = true
 let mockUnknown = false
 let mockRole: string | null = null   // set to see the shell as pre-sales or sales
+let mockChair: unknown = null       // the chair in use, for teams (docs/plan/agent-teams.md)
+let mockShut: string | null = null
 let mockPath = '/studio/admin'
 const mockUpcoming = jest.fn()
 const mockStatus = jest.fn()
-jest.mock('next/navigation', () => ({ usePathname: () => mockPath }))
+const mockRouter = { replace: jest.fn() }
+jest.mock('next/navigation', () => ({ usePathname: () => mockPath, useRouter: () => mockRouter }))
 const mockLeads = jest.fn()
 jest.mock('@/lib/app/client', () => ({ isFixtureMode: () => false, api: { listLeads: () => mockLeads() } }))
 jest.mock('@/components/app/agents/useIsOwner', () => ({
   useIsOwner: () => mockOwner,
   useOwnerState: () => (mockUnknown ? null : mockOwner ? 'owner' : 'agent'),
+  useChair: () => mockChair,
+  useNoChair: () => mockShut,
   useRole: () => (mockUnknown ? null : mockRole ?? (mockOwner ? 'admin' : 'agent')),
 }))
 jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: (...a: unknown[]) => mockUpcoming(...a) } }))
@@ -36,6 +41,8 @@ beforeEach(() => {
   mockOwner = true
   mockUnknown = false
   mockRole = null
+  mockChair = null
+  mockShut = null
   mockPath = '/studio/admin'
   mockUpcoming.mockReset().mockResolvedValue([])
   mockLeads.mockReset().mockResolvedValue([])
@@ -209,7 +216,7 @@ describe('owner-only screens', () => {
 })
 
 describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
-  it('get the lead places only: Home, Act now, Inbox, Leads, and the Lead board and My brand under More', async () => {
+  it('get the lead places only: Home, Act now, Inbox, Leads; under More the Desk, Lead board and My brand for pre-sales, My profile alone for sales', async () => {
     for (const role of ['presales', 'sales']) {
       mockRole = role
       mockOwner = false
@@ -218,8 +225,9 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
       expect(nav().getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads'])
       fireEvent.click(nav().getByRole('button', { name: 'More' }))
       const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
-      // pre-sales also open the Desk (team summary and Coverage); sales do not
-      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/desk', '/studio/lead-board', '/studio/profile'] : ['/studio/lead-board', '/studio/profile'])
+      // pre-sales also open the Desk (team summary and Coverage); sales do not, nor the Lead board since 22 Dec 2026
+      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/desk', '/studio/lead-board', '/studio/profile'] : ['/studio/profile'])
+      expect(rows[rows.length - 1]).toHaveTextContent(role === 'presales' ? 'My brand and website' : 'My profile')
       expect(side().queryByRole('link', { name: /SEO/ })).toBeNull()
       expect(side().queryByRole('link', { name: /Content/ })).toBeNull()
       unmount()
@@ -294,5 +302,53 @@ describe('the Desk is for admin and pre-sales only', () => {
       expect(screen.queryByText('desk screen')).toBeNull()
       unmount()
     }
+  })
+})
+
+describe('chairs (22 Dec 2026, docs/plan/agent-teams.md)', () => {
+  const HOUSE = { team: 'own', name: 'Avasetu', role: 'presales' }
+  const DEAL = { team: 'agent123', name: 'House Deal', role: 'sales' }
+  const chair = (over: Record<string, unknown>) => ({ team: 'own', role: 'agent', sales_chair: false, runs_team: false, chairs: [HOUSE], ...over })
+  const hrefs = () => side().getAllByRole('link').map((l) => l.getAttribute('href')).slice(1)   // the first is the Studio name
+
+  it('an agent who runs a team has My team under More; one on an older server does not', () => {
+    mockOwner = false
+    mockPath = '/studio'
+    mockChair = chair({ runs_team: true })
+    const { unmount } = render(<AppShell><p>x</p></AppShell>)
+    expect(side().getByRole('link', { name: 'My team' })).toHaveAttribute('href', '/studio/my-team')
+    unmount()
+    mockChair = chair({})
+    render(<AppShell><p>x</p></AppShell>)
+    expect(side().queryByRole('link', { name: 'My team' })).toBeNull()
+  })
+
+  it("an agent's sales person sees the four lead places and My profile, nothing of the agent's business", () => {
+    mockRole = 'sales'
+    mockOwner = false
+    mockPath = '/studio'
+    mockChair = chair({ team: 'agent123', role: 'sales', sales_chair: true, chairs: [DEAL] })
+    render(<AppShell><p>x</p></AppShell>)
+    expect(hrefs()).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads', '/studio/profile'])
+  })
+
+  it.each(['/studio/lead-board', '/studio/import', '/studio/listings', '/studio/content', '/studio/radar', '/studio/desk', '/studio/team'])(
+    'a direct link to %s tells sales it is not part of their role', (path) => {
+      mockRole = 'sales'
+      mockOwner = false
+      mockPath = path
+      mockChair = chair({ team: 'agent123', role: 'sales', sales_chair: true, chairs: [DEAL] })
+      render(<AppShell><p>screen</p></AppShell>)
+      expect(screen.getByTestId('owner-only')).toHaveTextContent('This screen is not part of your role')
+      expect(screen.getByTestId('owner-only')).not.toHaveTextContent(/Lead board|owner/)
+      expect(screen.queryByText('screen')).toBeNull()
+    })
+
+  it('someone with no chair left is told so instead of seeing an empty Studio', () => {
+    mockOwner = false
+    mockShut = 'You are not in a team any more. Ask the agent you work with to add you.'
+    render(<AppShell><p>screen</p></AppShell>)
+    expect(screen.getByTestId('no-chair')).toHaveTextContent('Ask the agent you work with to add you.')
+    expect(screen.queryByText('screen')).toBeNull()
   })
 })

@@ -2,6 +2,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export type PhotoKind = 'own' | 'licensed'
@@ -87,8 +88,7 @@ export function createAreaPhotosApi(opts: { getToken: () => string | null; baseU
   const base = opts.baseUrl ?? API_BASE_URL
   async function request<T>(path: string, init: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    const token = opts.getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
+    Object.assign(headers, authHeaders(opts.getToken()))
     let body: string | FormData | undefined = init.form
     if (init.json !== undefined) {
       headers['Content-Type'] = 'application/json'
