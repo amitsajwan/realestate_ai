@@ -1,0 +1,81 @@
+# Agent teams, one lead page, follow-up alerts, nearby projects (22 Dec 2026)
+
+From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the contract the pieces are built against.
+
+## What was decided
+
+1. **Flow:** buyer → root pre-sales → agent → the agent's sales person. Pre-sales passes to an agent; only the agent assigns inside
+   their team. The lead stays the agent's: assigning records who works it, it does not move the lead.
+2. **Roles:** pre-sales and sales are for leads only (no listings, content, SEO, settings). An agent adds their own sales people by
+   name and mobile number, without asking us. A sales person needs no agent sign-up, site or MahaRERA number; they sign in with
+   their number and a code. An agent's own pre-sales is possible later. No role but admin gives house roles.
+3. **One person, several chairs:** root pre-sales can also be sales in an agent's team. One login; Studio has a switch.
+4. **Numbers:** a sales person sees a buyer's number only once **their agent** shows it to them, whichever way the lead came. The
+   agent can only show a number the agent can see: pre-sales approves for the agent first, then the agent for the sales person.
+   Hiding it from the agent hides it from the sales person too.
+5. **An agent's own buyers** are not visible to root pre-sales.
+6. **Follow-up:** any date and time, and an alert when it comes, to the person working the lead.
+7. **Not interested:** one tap on the lead; it is Lost with the reason `not_interested`, so everything that stops for Lost stops.
+8. **Nearby projects:** 2 km and 5 km, all projects, sold-out ones marked and last; those of the same area without a checked
+   position in their own group, without a distance.
+9. **One page for a lead:** chat, details, projects and activity in one place; nothing sends the person to the Inbox and back.
+
+## Architecture
+
+- `onboarding/seats.py` (identity) answers "who, on whose leads, narrowed to what" for a request. Owns `team_members`. A route that
+  touches leads depends on `current_seat` and honours `seat.only`, or on `whole_desk`, which refuses a sales chair. Fail closed.
+- `contacts` keeps one writer, tracking. New fields: `assigned_to`, `assigned_by`, `assigned_at` (the agent's sales person),
+  `number_shown_to: {for, by, at}` (the agent showed the number to that sales person), `reminder: {at, by, set_at, alerted_at}`.
+- `assigned_to`, `assigned_by`, `assigned_at` and `number_shown_to` are cleared whenever the lead changes account (pass, take back,
+  hand back, clock reassign) and when the person leaves the team. Reassigning clears `number_shown_to`.
+- Who is told about a lead: `tracking.due.worker_of(lead)` = `assigned_to`, else `agent_id`.
+- Whether a number shows: `tracking.due.phone_hidden(lead, viewer)` stays the one question. `viewer` is the person for a sales chair
+  (hidden unless the account may see it and `number_shown_to.for` is them), the account otherwise.
+- Alerts are rows per person. One for a sales chair opens `/studio/...?team=<account id>`, so Studio sits in the right chair.
+- `reminder.at` is separate from `follow_up_due_at`, which the system also moves. Setting a reminder sets both; the system moving
+  `follow_up_due_at` never changes `reminder`.
+
+## API (all under /api/v1, bearer; header `X-Studio-Team: own|<agent account id>`)
+
+| Route | Who | What |
+|---|---|---|
+| `GET /team/me` | all | as today for the chair in use, plus `team: "own"\|id`, `sales_chair: bool`, `runs_team: bool`, `chairs: [{team, name, role}]` (own desk first, if they have one) |
+| `GET /team/mine` | agent at own desk | `{items: [{user_id, name, phone, active, added_at, open_leads}]}` |
+| `POST /team/mine` `{phone, name}` | agent | adds or switches on a sales person; the same shape as `POST /team/member` (`code`, `whatsapp_message`, `whatsapp_url`) |
+| `PUT /team/mine/{user_id}/active` `{active}` | agent | off takes only this chair away; their leads here become unassigned |
+| `PUT /inbox/leads/{id}/assign` `{user_id: str\|null}` | agent | assign, reassign, or null to take back. Returns the lead detail |
+| `PUT /inbox/leads/{id}/number/team` `{show: bool}` | agent | show the number to the assigned sales person or hide it. 409 when the agent cannot see it. Returns the lead detail |
+| `POST /inbox/leads/{id}/number/ask` (exists) | sales chair | asks the agent, not the house |
+| `PATCH /inbox/leads/{id}` (exists) | holder | also `reminder_at: datetime\|null` (null removes; past times 422) and `outcome.lost_reason: "not_interested"` |
+| `GET /inbox/leads/{id}/nearby?km=2\|5` | who can open the lead | below |
+
+Lead rows and lead detail gain: `assigned: {id, name, at} | null`, `number_shown_to_assigned: bool`, `follow_up: {due_at, overdue}`
+(detail has it; rows gain it), `reminder_at: datetime|null`, `last_note: {text, ts, by_name} | null` (rows).
+
+Nearby: `{km, from: {kind: "project"|"area", name} | null, items: [N], same_area: [N], total}` with
+`N = {slug, name, url, area, km: number|null, bhk, price_label, possession, sold_out}`; `items` nearest first, sold-out last.
+
+## UX
+
+- **Lead page.** Always on top: name, heat, project with price, stage, who has it, next follow-up; actions Call, WhatsApp, Follow-up,
+  Not interested. Phone: tabs Chat, Details, Projects, Activity (`?view=`), opening on Chat when the buyer waits for a reply, else
+  Details. Wide screen: chat in one column, the other tabs in the next. The tab bar and actions stay in reach while scrolling.
+- Sending our WhatsApp keeps the person on the page and shows the message in Chat. An Inbox chat that has a lead opens the lead page
+  on Chat; a chat without a lead keeps the Inbox page.
+- **Follow-up:** one sheet: Today 6 pm, Tomorrow 10 am, 3 days, next week, or date and time. Says when the alert will come, and if
+  alerts are off on this phone, says so and offers to turn them on.
+- **Team:** agent sees "My team" (More). "Assign" on the lead lists their sales people with open lead counts. An agent's list can be
+  filtered to "Not assigned". A sales person sees no Lead board, Team, Listings or marketing.
+- **Switch:** in the header, only for people with two or more chairs, naming the chair: "Avasetu · Pre-sales", "House Deal · Sales".
+- Targets 44 px, plain words, no horizontal scroll at 360 px, every state (loading, empty, error, hidden number) designed.
+
+## Who builds what
+
+| Piece | Owns |
+|---|---|
+| A. Teams and access (backend) | `onboarding/*`, access in every lead route, assignment, numbers, `delivery`/pass clearing, who is told |
+| B. Follow-up, not interested, nearby (backend) | new `inbox/reminders.py`, `inbox/nearby.py`; small additions to `tracking/schemas.py`, `outcomes.py`, `service.update_stage`, `push.TITLES`, `clockloop.py` |
+| C. Lead page (Studio) | `LeadDetailView`, new `components/app/lead/*`, `LeadsList`, the Inbox thread page, `outcomes.ts`, follow-up and nearby UI |
+| D. Team screens (Studio) | `team.ts`, `useIsOwner.ts`, `AppShell`, chair header in the API clients, `components/app/team/*` (My team, `AssignBox`, `TeamNumberBox`, `ChairSwitch`) |
+
+C mounts D's `AssignBox({lead, onChanged})` and `TeamNumberBox({lead, onChanged})`, where `onChanged(lead: LeadDetail)`.
