@@ -10,7 +10,7 @@ from app.core import paths
 from app.modules.onboarding import roles, seats
 
 from . import assigning, numbers
-from .due import for_account, lead_ref, phone_hidden
+from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
 from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, seen, summary, visitor
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
@@ -76,6 +76,7 @@ MAX_READ_S = 30 * 60             # one page's reading time is capped: a tab left
 ANOTHER_LEAD = "That number is already a buyer of your team. Ask your agent to give them to you."
 PING_WINDOW = timedelta(hours=2)  # a ping only reaches a view this recent
 FOLLOW_UP_DAYS = 2
+REMINDER_MAX = timedelta(days=366)   # a reminder further ahead is a slip of the date picker
 
 
 class TrackingError(Exception):
@@ -515,6 +516,7 @@ class TrackingService:
             "requirement_line": reqmod.requirement_line(reqmod.public(c.get("requirement"))),
             "outcome": outcomes.public(c.get("outcome")),
             "deal_value_inr": c.get("deal_value_inr"),
+            "reminder_at": reminder_at(c),   # the person's own reminder, while it is still to ring
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
             "contact": contact,
             # what the buyer last did and when, and whether they are on the site now (seen.py); never their number
@@ -753,7 +755,18 @@ class TrackingService:
             raise TrackingError("Lead not found", 404)
         now = self.now()
         changes = {"last_activity_at": now}
+        unset: dict = {}
         won_listing = None
+        sent_reminder = "reminder_at" in u.model_fields_set
+        if u.reminder_at is not None:
+            if u.reminder_at <= now:
+                raise TrackingError("That time has passed. Pick a later one.", 422)
+            if u.reminder_at > now + REMINDER_MAX:
+                raise TrackingError("Pick a time within a year", 422)
+            if not u.stage and contact["stage"] in summary.CLOSED:
+                raise TrackingError("This lead is closed. Move it back to an open stage to set a follow-up.", 422)
+        # a time the person picked stands: what we work out ourselves below never takes the follow-up away from it
+        ahead = None if sent_reminder else reminder_ahead(contact, now)
         if u.stage:
             changes["stage"] = u.stage
             if u.stage in ("won", "lost"):
@@ -771,19 +784,30 @@ class TrackingService:
                 changes["outcome"] = None  # moving out of won/lost clears the result
             if u.stage == "contacted" and (contact["stage"] != "contacted" or not contact.get("follow_up_due_at")):
                 changes["contacted_at"] = now
-                changes["follow_up_due_at"] = now + timedelta(days=FOLLOW_UP_DAYS)
+                changes["follow_up_due_at"] = ahead or now + timedelta(days=FOLLOW_UP_DAYS)
         if u.call:
             # a logged call is contact: a New lead moves to Contacted; nobody picked up -> try again tomorrow unless a date is set
             if not u.stage and contact["stage"] == "new":
-                changes.update(stage="contacted", contacted_at=now, follow_up_due_at=now + timedelta(days=FOLLOW_UP_DAYS))
+                changes.update(stage="contacted", contacted_at=now, follow_up_due_at=ahead or now + timedelta(days=FOLLOW_UP_DAYS))
             if u.call == "no_answer" and u.follow_up_at is None:
-                changes["follow_up_due_at"] = now + timedelta(days=1)
+                changes["follow_up_due_at"] = ahead or now + timedelta(days=1)
             # they picked up: an overdue follow-up is done, the next one is the usual days on (it kept them on top of the call list)
             due = contact.get("follow_up_due_at")
             if u.call == "answered" and u.follow_up_at is None and "follow_up_due_at" not in changes and due and due <= now:
-                changes["follow_up_due_at"] = now + timedelta(days=FOLLOW_UP_DAYS)
+                changes["follow_up_due_at"] = ahead or now + timedelta(days=FOLLOW_UP_DAYS)
         if u.follow_up_at is not None:
-            changes["follow_up_due_at"] = u.follow_up_at
+            # with a no answer it is our own next try (inbox/desk.outcome), not a date someone picked
+            changes["follow_up_due_at"] = ahead if ahead and u.call == "no_answer" else u.follow_up_at
+        if u.stage in summary.CLOSED:
+            unset["reminder"] = ""
+        elif u.reminder_at is not None:
+            changes["reminder"] = {"at": u.reminder_at, "by": by, "set_at": now, "alerted_at": None}
+            changes["follow_up_due_at"] = u.reminder_at
+        elif sent_reminder:
+            unset["reminder"] = ""
+            due = contact.get("follow_up_due_at")
+            if due and due == (contact.get("reminder") or {}).get("at") and "follow_up_due_at" not in changes:
+                unset["follow_up_due_at"] = ""   # the date came with the reminder; one the system moved since stays
         if u.deal_value_inr is not None:
             changes["deal_value_inr"] = u.deal_value_inr or None
         upd = {"$set": changes}
@@ -801,6 +825,8 @@ class TrackingService:
                                      "why": "call logged" if u.call and not u.stage else None, "note": note or None}
         if push:
             upd["$push"] = push
+        if unset:
+            upd["$unset"] = unset
         await self.contacts.update_one(for_account(agent_id, only, contact_id), upd)
         detail = await self.lead_detail(agent_id, contact_id, person=by, only=only)
         if won_listing is not None and not only:   # the listing is the agent's to change
@@ -838,7 +864,7 @@ class TrackingService:
 
 
 _LOST_WORDS = {"price": "the price", "bought_elsewhere": "bought elsewhere", "not_responding": "not responding",
-               "changed_mind": "changed their mind", "other": "another reason"}
+               "changed_mind": "changed their mind", "not_interested": "not interested", "other": "another reason"}
 
 
 def _outcome_note(stage: Optional[str], outcome) -> str:

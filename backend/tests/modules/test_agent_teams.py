@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from app.core.auth_backend import current_active_user
 from app.modules.buyermind import router as mind_routes
 from app.modules.chat import router as chat_routes
-from app.modules.inbox import appointments, followups, handover, waiting
+from app.modules.inbox import appointments, followups, handover, nearby, reminders, waiting
 from app.modules.inbox import router as inbox_routes
 from app.modules.inbox.config import ClockConfig
 from app.modules.inbox.desk import Desk
@@ -140,7 +140,7 @@ class World:
         self.inbox = InboxService(db, self.wa, now=lambda: NOW)
         self.desk = Desk(db, self.inbox, HOUSE, {HOUSE}, now=lambda: NOW, cfg=ClockConfig(mode="on", whatsapp=True), notify=self.told)
         self.leads = TrackingService(db, now=lambda: NOW)
-        for m in (seats, onboarding_routes, inbox_routes, tracking_routes, mind_routes):
+        for m in (seats, onboarding_routes, inbox_routes, tracking_routes, mind_routes, nearby):
             monkeypatch.setattr(m, "get_database", lambda: db)
         monkeypatch.setattr(tracking_service, "_tell", self.told)
         app = FastAPI()
@@ -176,7 +176,7 @@ class World:
 
 ROUTERS = [(onboarding_routes.team_router, "/team"), (tracking_routes.inbox_router, "/inbox"), (inbox_routes.router, "/conversations"),
            (inbox_routes.board_router, "/lead-board"), (inbox_routes.desk_router, "/lead-desk"), (inbox_routes.coverage_router, "/coverage"),
-           (mind_routes.router, "/buyer-mind")]
+           (mind_routes.router, "/buyer-mind"), (nearby.router, "/inbox")]
 
 
 @pytest.fixture
@@ -344,7 +344,7 @@ def test_a_sales_person_goes_straight_into_studio_when_they_sign_in(w):
 # the routes a sales chair may use: each narrows what it reads and changes to the leads assigned to them. Anything else under these
 # routers must refuse the chair. A new route fails this test until it is one or the other.
 NARROWED = {
-    "GET /team/me",
+    "GET /team/me", "GET /inbox/leads/{lead_id}/nearby",
     "GET /inbox/leads", "POST /inbox/leads", "GET /inbox/pipeline", "PATCH /inbox/leads/{lead_id}/details", "GET /inbox/leads/{lead_id}", "PATCH /inbox/leads/{lead_id}",
     "GET /inbox/today", "GET /inbox/live", "POST /inbox/leads/{lead_id}/followup-draft",
     "GET /conversations", "GET /conversations/waiting", "GET /conversations/{tid}", "POST /conversations/{tid}/reply",
@@ -385,7 +385,7 @@ def test_every_route_about_leads_either_narrows_to_the_sales_persons_leads_or_re
 
 def _calls(lead_id, tid):
     """Every narrowed route about one lead or chat, with a body it accepts."""
-    return [("GET", f"/inbox/leads/{lead_id}", None), ("PATCH", f"/inbox/leads/{lead_id}", {"stage": "contacted", "note": "Spoke to her"}),
+    return [("GET", f"/inbox/leads/{lead_id}", None), ("GET", f"/inbox/leads/{lead_id}/nearby", None), ("PATCH", f"/inbox/leads/{lead_id}", {"stage": "contacted", "note": "Spoke to her"}),
             ("PATCH", f"/inbox/leads/{lead_id}", {"note": "mine now"}), EDIT(lead_id, {"name": "Taken"}), ("POST", f"/inbox/leads/{lead_id}/followup-draft", {}),
             ("GET", f"/conversations/lead/{lead_id}", None), ("POST", f"/conversations/lead/{lead_id}/whatsapp", None),
             ("POST", f"/conversations/lead/{lead_id}/number/ask", {"note": "please"}), ("GET", f"/conversations/{tid}", None),
@@ -473,13 +473,13 @@ def test_an_agents_own_buyers_are_not_shown_to_root_presales_and_the_ones_the_ho
     def on_lists(who):
         q = w.get(who, "/lead-desk/queue").json()
         return ({r["lead_id"] for k in ("items", "waiting", "follow_ups") for r in q[k]}, {r["lead_id"] for r in w.get(who, "/conversations/waiting").json()["items"]},
-                {r["lead_id"] for r in w.get(who, "/conversations/passed").json()["items"]}, w.get(who, "/inbox/leads/LB").status_code,
+                {r["lead_id"] for r in w.get(who, "/conversations/passed").json()["items"]}, w.get(who, "/inbox/leads/LB").status_code, w.get(who, "/inbox/leads/LB/nearby").status_code,
                 {r["lead_id"] for r in w.get(who, "/lead-desk/overview").json()["overdue"]} <= {"L2"})
-    assert on_lists(PRE) == ({"L2"}, {"L2"}, {"L2"}, 404, True)
+    assert on_lists(PRE) == ({"L2"}, {"L2"}, {"L2"}, 404, 404, True)
     for path, body in (("claim", None), ("done", {"note": "x"}), ("send-materials", None)):
         assert w.call(PRE, "POST", f"/lead-desk/L1/{path}", body).status_code == 404
     everyone = {"L1", "L2", "L3", "LB"}
-    assert on_lists(HOUSE)[:4] == (everyone, everyone, {"L2", "LB"}, 200)      # the owner oversees them all, as before
+    assert on_lists(HOUSE)[:5] == (everyone, everyone, {"L2", "LB"}, 200, 200)      # the owner oversees them all, as before
 
 
 # ---- assigning ----------------------------------------------------------------------------------------------------------------
@@ -571,7 +571,8 @@ def _all_a_sales_person_reads(w, who=S1, lead_id="L1"):
                                          "messages": [{"role": "user", "text": f"I am on {BUYER}", "ts": NOW}]}))
     out = {}
     for path in ("/inbox/leads", "/inbox/pipeline", f"/inbox/leads/{lead_id}", "/inbox/today", "/inbox/live", "/conversations",
-                 "/conversations/waiting", f"/conversations/lead/{lead_id}", "/lead-desk/queue", f"/buyer-mind/leads/{lead_id}", "/team/me"):
+                 "/conversations/waiting", f"/conversations/lead/{lead_id}", "/lead-desk/queue", f"/buyer-mind/leads/{lead_id}", "/team/me",
+                 f"/inbox/leads/{lead_id}/nearby"):
         r = w.get(who, path)
         assert r.status_code == 200, (path, r.text)
         out[path] = r.text
@@ -724,6 +725,14 @@ def test_the_clock_reminds_the_sales_person_on_studio_and_on_the_number_they_sig
     run(w.c("whatsapp_conversations").insert_one({"_id": f"P:{PHONES[S1][1:]}", "wa_id": PHONES[S1][1:], "last_inbound_at": NOW}))
     run(w.desk._whatsapp(S1, l, f"Call {BUYER} now", NOW))
     assert f"/studio/act?team={A}" in w.wa.texts[-1][1] and not leaks(w.wa.texts[-1][1])
+
+
+def test_a_follow_up_time_rings_for_the_sales_person_in_the_right_chair(w):
+    r = w.call(S1, "PATCH", "/inbox/leads/L1", {"reminder_at": (NOW + timedelta(hours=1)).isoformat() + "Z"})
+    assert r.status_code == 200 and r.json()["reminder_at"] and not leaks(r.text)
+    assert w.call(S1, "PATCH", "/inbox/leads/L3", {"reminder_at": (NOW + timedelta(hours=1)).isoformat() + "Z"}).status_code == 404
+    assert run(reminders.ring_due(w.db, NOW + timedelta(hours=1), w.told))["rung"] == 1
+    _their_alerts_are_safe(w, {reminders.KIND})
 
 
 def test_the_visit_reminder_goes_to_the_sales_person(w):

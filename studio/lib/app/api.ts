@@ -1,5 +1,6 @@
 /** Small typed client for the agent-app API (docs/contracts/listing.md). No legacy AuthManager. */
 import { API_BASE_URL } from '@shared/config/api'
+import { authHeaders } from './chair'
 import { outcomePatchError } from './outcomes'
 import type {
   PipelineTotals,
@@ -76,6 +77,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Told of every 403 an API client gets: it may mean the chair in use was taken away (components/app/agents/useIsOwner.ts asks the
+ *  server). Here because every client reads its errors through `parseErrorBody`. */
+let onRefused: (() => void) | null = null
+export function whenRefused(f: (() => void) | null) {
+  onRefused = f
+}
+
 /** Turn any error body into {detail, fields, missing}. Tolerant: the 422 shape for publish is not frozen. */
 export function parseErrorBody(body: unknown, status: number): ApiError {
   const fields: Record<string, string> = {}
@@ -119,6 +127,7 @@ export function parseErrorBody(body: unknown, status: number): ApiError {
     if (Array.isArray(b.missing)) missing = (b.missing as unknown[]).map(String)
   }
   for (const m of missing) fields[m] = fields[m] ?? 'Required'
+  if (status === 403) onRefused?.()
   return new ApiError(status, detail, fields, missing)
 }
 
@@ -137,7 +146,7 @@ export function createApiClient(opts: ClientOptions): AppApi {
   async function request<T>(path: string, init: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     const token = opts.getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
+    Object.assign(headers, authHeaders(token))
     let body: BodyInit | undefined
     if (init.form) {
       body = init.form // browser sets the multipart boundary

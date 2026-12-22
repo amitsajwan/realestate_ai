@@ -5,6 +5,7 @@ import { errorMessage } from '@/lib/app/client'
 import { ROLE_LABEL, ROLE_NOTE, ROLES, teamApi, type Member, type MemberAccess, type Role } from '@/lib/app/team'
 import { useAsync } from '@/lib/app/useAsync'
 import { useIsOwner } from '../agents/useIsOwner'
+import { SendCode } from '../team/SendCode'
 
 /** Studio > Team (admin only): who is admin, pre-sales and sales. Anyone else who signs in is an agent. Adding someone makes
  *  their Studio account and sign-in on their mobile number; each member can be switched off (they can't sign in) and on again. */
@@ -83,21 +84,6 @@ function AddMember({ onDone }: { onDone: () => void }) {
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-700'}`}>{msg.text}</p>}
       {access && <SendCode access={access} />}
     </form>
-  )
-}
-
-/** Their personal sign-in code, shown once. Each sign-in also sends a code on WhatsApp; this one works if that does not arrive. */
-function SendCode({ access }: { access: MemberAccess }) {
-  return (
-    <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900" data-testid="team-code">
-      <p>Their personal code is <span className="font-mono font-semibold">{access.code}</span>. It shows only now, so send it to them.</p>
-      {access.whatsapp_message && <p className="whitespace-pre-line break-words text-gray-800">{access.whatsapp_message}</p>}
-      {access.whatsapp_url && (
-        <a href={access.whatsapp_url} target="_blank" rel="noreferrer" className="inline-block font-semibold text-sky-800 underline">
-          Send it to them on WhatsApp
-        </a>
-      )}
-    </div>
   )
 }
 

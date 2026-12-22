@@ -1,6 +1,7 @@
 /** Owner view of project-page enrichment: GET /api/v1/newsroom/project-enrichment (areastats.enrich.status_list). */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 import { enrichmentFixture } from './fixtures-owner'
@@ -33,8 +34,7 @@ export interface EnrichList {
 export async function getEnrichment(status?: EnrichStatus): Promise<EnrichList> {
   if (isFixtureMode()) return enrichmentFixture(status)
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let res: Response
   try {
     res = await fetch(`${API_BASE_URL}/api/v1/newsroom/project-enrichment${status ? `?status=${status}` : ''}`, { headers })

@@ -91,6 +91,9 @@ def wire() -> None:
             brand=lambda d: (b.name if (b := area_brands.of(d)) else None)),
         research=news_desk.Research(centre=neighbourhood_places.centre, area_view=neighbourhood_views.area_view,
                                     places=neighbourhood_places.all_places))
+    # a lead's nearby projects are measured from the middle of the buyer's area when no project is named (inbox/nearby.py)
+    from app.modules.inbox import nearby as lead_nearby
+    lead_nearby.configure(centre=neighbourhood_places.centre)
     # comment replies know which posts are our agent promos (content's rule, calendar.reach)
     from app.modules.reels.agent_reels import source_tag as agent_reel_source
     engage_service.configure(listing_facts=Facts.from_docs, audience=calendar_reach.audience, reel_source=agent_reel_source)

@@ -13,6 +13,7 @@
  */
 import { API_BASE_URL } from '@shared/config/api'
 import { getToken } from '@shared/session'
+import { authHeaders } from './chair'
 import { isFixtureMode } from './client'
 
 export const SW_URL = '/studio/sw.js'
@@ -167,7 +168,7 @@ type FetchImpl = typeof fetch
 
 async function call<T>(path: string, method = 'GET', body?: unknown, token: string | null = getToken(), fetchImpl: FetchImpl = fetch): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(token))
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetchImpl(`${API_BASE_URL}/api/v1/notifications${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = await res.json().catch(() => ({}))

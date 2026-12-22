@@ -125,3 +125,41 @@ async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime,
         changes["follow_up_due_at"] = start
     await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": by}}})
     return True
+
+
+# ---- the follow-up time a person picked (docs/plan/agent-teams.md): contacts.reminder {at, by, set_at, alerted_at, skipped} -------
+# Apart from follow_up_due_at, which the system also moves. inbox/reminders.py alerts when it comes; the writes are here because
+# contacts keeps one writer.
+CLOSED = ("won", "lost")
+
+
+def reminder_at(lead: dict) -> Optional[datetime]:
+    """When the lead's reminder rings; None without one, or once it has rung (the lead is then due or overdue like any other)."""
+    r = lead.get("reminder") or {}
+    return r.get("at") if not r.get("alerted_at") else None
+
+
+def reminder_ahead(lead: dict, now: datetime) -> Optional[datetime]:
+    at = reminder_at(lead)
+    return at if at and at > now else None
+
+
+async def due_reminders(db, now: datetime, limit: int = 500) -> list:
+    """The leads whose reminder time has come and that nobody was alerted about yet, oldest first."""
+    return await db.get_collection("contacts").find(
+        {"reminder.at": {"$lte": now}, "reminder.alerted_at": None}).sort("reminder.at", 1).limit(limit).to_list(limit)
+
+
+async def claim_reminder(db, lead_id: str, at: datetime, now: datetime) -> Optional[dict]:
+    """Take the reminder set for `at`, once: the lead as it is now, or None when another worker took it, the person changed or
+    removed the time, or the lead was closed. Taken before the alert goes out, so a crash in between never rings twice."""
+    return await db.get_collection("contacts").find_one_and_update(
+        {"_id": lead_id, "reminder.at": at, "reminder.alerted_at": None, "stage": {"$nin": list(CLOSED)}},
+        {"$set": {"reminder.alerted_at": now}})
+
+
+async def skip_reminder(db, lead_id: str, at: datetime, now: datetime, why: str) -> None:
+    """Mark the reminder set for `at` as dealt with, with no alert (`why`: closed or late)."""
+    await db.get_collection("contacts").update_one(
+        {"_id": lead_id, "reminder.at": at, "reminder.alerted_at": None},
+        {"$set": {"reminder.alerted_at": now, "reminder.skipped": why}})

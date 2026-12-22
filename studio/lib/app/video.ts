@@ -3,6 +3,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export const MAX_VIDEO_MB = 200
@@ -39,8 +40,7 @@ async function postFile<T>(path: string, file: File): Promise<T> {
   const form = new FormData()
   form.append('file', file)
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let res: Response
   try {
     res = await fetch(`${API_BASE_URL}/api/v1${path}`, { method: 'POST', headers, body: form })

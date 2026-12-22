@@ -10,7 +10,8 @@ default. **TARGET** = not built.
 ## 1. Response clock (BUILT, shadow mode by default)
 
 `backend/app/modules/inbox/clock.py` (the rules, pure) and `inbox/desk.py` (reads and writes), run every minute by the
-`lead_clock` loop (`inbox/clockloop.py`, conversations worker).
+`lead_clock` loop (`inbox/clockloop.py`, conversations worker). The same loop rings the follow-up times people set
+(`inbox/reminders.py`, one-lead-clock.md section 1), so it runs with `LEAD_CLOCK=off` too.
 
 | Lead | Agent alerted | Reminder | Owner alerted | Reassigned |
 |---|---|---|---|---|

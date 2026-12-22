@@ -1,6 +1,7 @@
 /** Owner SEO screen (/studio/seo): GET/POST /api/v1/newsroom/insights/* (backend/app/modules/areastats/owner.py; docs/plan/insights-and-seo.md O1 O2 O6). */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 import { insightsFixture } from './fixtures-owner'
@@ -58,8 +59,7 @@ export interface SystemView {
 async function call<T>(path: string, body?: unknown): Promise<T> {
   if (isFixtureMode()) return insightsFixture(path, body) as T   // demo mode: made-up SEO numbers (fixtures-owner.ts)
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let res: Response
   try {

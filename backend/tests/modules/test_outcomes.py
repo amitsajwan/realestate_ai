@@ -114,3 +114,11 @@ async def test_other_agent_cannot_close_my_lead():
     with pytest.raises(TrackingError) as e:
         await svc.update_stage("A2", "B1", StageUpdate(stage="won"))
     assert e.value.status_code == 404
+
+
+async def test_not_interested_is_a_lost_reason_of_its_own_in_the_note_the_results_and_the_pipeline():
+    svc, db, _ = await _setup()
+    out = await svc.update_stage("A1", "B1", StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="not_interested")))
+    assert out["outcome"]["lost_reason"] == "not_interested" and out["notes"][-1]["text"] == "Marked lost: not interested"
+    assert (await svc.pipeline("A1"))["top_lost_reason"] == "not_interested"
+    assert (await svc.today("A1"))["results"]["lost_reasons"] == {"not_interested": 1}

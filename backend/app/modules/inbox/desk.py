@@ -33,7 +33,7 @@ from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import roles, verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import numbers
-from app.modules.tracking.due import credit_asks, for_account, lead_screen, phone_hidden, worker_of
+from app.modules.tracking.due import credit_asks, for_account, lead_screen, phone_hidden, reminder_ahead, worker_of
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
 from app.modules.whatsapp import adapters as wa_adapters
@@ -568,7 +568,7 @@ class Desk:
         if outcome == "spoke_interested":
             u = StageUpdate(call="answered", note=words)
         elif outcome == "spoke_not_interested":
-            u = StageUpdate(call="answered", stage="lost", outcome=OutcomeIn(lost_reason="changed_mind"), note=words)
+            u = StageUpdate(call="answered", stage="lost", outcome=OutcomeIn(lost_reason="not_interested"), note=words)
         elif outcome == "wrong_number":
             u = StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="other"), note=words)
         elif outcome == "visit_booked":
@@ -581,8 +581,10 @@ class Desk:
             first = min((k["ts"] for k in tries), default=now)
             again = ck.retry_after(len(tries) + 1, first, now)
             cold = again is None
-            u = StageUpdate(call="no_answer", note=words + (" (3 tries: cold, parked for 30 days)" if cold else f" (try again {_ist(again)})"),
-                            follow_up_at=again or now + timedelta(days=30))
+            picked = reminder_ahead(lead, now)   # a time the person set themselves comes before our own next try
+            what = (f" (follow-up {_ist(picked)})" if picked else " (3 tries: cold, parked for 30 days)" if cold
+                    else f" (try again {_ist(again)})")
+            u = StageUpdate(call="no_answer", note=words + what, follow_up_at=picked or again or now + timedelta(days=30))
         try:
             await tracking.update_stage(holder, lead["_id"], u, by=person or viewer, **({"only": only} if only else {}))
         except TrackingError as e:

@@ -26,6 +26,11 @@ changes keep to it. Studio is its own Next.js app since 2026-11-03 (`studio/`, A
 |---|---|---|
 | Agent | Home, Inbox, Leads, Listings | Lead board, Results, Content, Buyer radar, Area photos, My brand and website |
 | Owner | Home, Inbox, Leads, Content | Lead board, Newsroom, SEO, Listings, Results, Buyer radar, Agents, Site, Admin, Press, My brand and website |
+| Pre-sales | Home, Act now, Inbox, Leads | Coverage, Lead board, My brand and website |
+| Sales (ours, or in an agent's team) | Home, Act now, Inbox, Leads | My profile |
+
+An agent who runs a team has My team first under More. Someone with two or more chairs has the switch above the page (sidebar on a
+computer); see "Teams and chairs" below. The rows above changed with Act now (6 Dec) and roles (15 Dec): `tabsFor` is the truth.
 
 Leads took Newsroom's place on the owner's bar on 2026-12-05: following up buyers is the daily work (the 5 Dec review), and the
 newsroom runs by itself, its count shown on More. A tab row that does not fit fades at the edge it scrolls to, and the open tab is
@@ -126,6 +131,21 @@ Nothing is cached, so Studio never shows old leads.
 agent sees it (agent tab bar, no posts or join requests). Since 2026-11-19 every owner screen has demo data too: SEO (all tabs),
 project pages, buyer radar, press and the lead board (`lib/app/fixtures-owner.ts`, made-up projects and numbers in the server's
 shapes; `__tests__/app/fixtures-owner.test.ts` checks none of them calls the network).
+
+`localStorage.app_fixture_role` (admin, presales, sales, agent) shows each role, and `localStorage.app_fixture_seat` the teams:
+`team_agent` (an agent with sales people), `new_agent` (nobody added yet), `team_sales` (an agent's sales person), `two_chairs`
+(our pre-sales who is also sales in an agent's team). `lib/app/fixtures-team.ts`.
+
+## Teams and chairs (2026-12-22, docs/plan/agent-teams.md)
+
+- **The chair in use** (`lib/app/chair.ts`) is kept per browser tab, the last pick remembered for a new tab, and goes out as
+  `X-Studio-Team` from every API client: they all take their login from `authHeaders`, and a test fails on a client that does not.
+  Nothing is sent until someone picks a chair. A link with `?team=<id>` picks it before the first request, then loses the `?team=`.
+- **Who am I**: `useChair()` (`useIsOwner.ts`). What is remembered is stored with its account and chair, never used for another.
+- **A chair taken away**: after a 403 Studio asks `/team/me`. Refused there too, it drops the choice, opens Home in the person's
+  usual chair and says why once. With no chair left it says so instead of showing an empty agent's Studio.
+- **My team** (`/studio/my-team`), and on the lead page `AssignBox` and `TeamNumberBox` (`components/app/team/`).
+- **Sales** see leads only: Home asks for nothing about listings, the website or MahaRERA, and the Lead board and Import are shut.
 
 ## Owner-only screens (2026-11-19)
 

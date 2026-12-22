@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from typing import Dict, Optional
 
-LOST_REASONS = ("price", "bought_elsewhere", "not_responding", "changed_mind", "other")
+LOST_REASONS = ("price", "bought_elsewhere", "not_responding", "changed_mind", "not_interested", "other")
 RESULT_DAYS = 30
 
 

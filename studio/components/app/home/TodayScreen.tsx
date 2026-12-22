@@ -2,7 +2,8 @@
 import Link from 'next/link'
 import React from 'react'
 import { useRole } from '@/components/app/agents/useIsOwner'
-import { isStaff } from '@/lib/app/team'
+import { ApiError } from '@/lib/app/api'
+import { isStaff, type Role } from '@/lib/app/team'
 import { countWaitingPosts } from '@/components/app/AppShell'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { PhoneAppCard } from '@/components/app/PhoneApp'
@@ -41,7 +42,31 @@ interface HomeData {
   todo: TodoRow[]
 }
 
-async function loadHome(owner: boolean): Promise<HomeData> {
+/** Pre-sales, and sales, ours or in an agent's team, work leads only: nothing about listings, a website or MahaRERA is even asked
+ *  for (22 Dec 2026, docs/plan/agent-teams.md). A day summary their role does not open is left out, not shown as an error. */
+async function loadLeadsHome(): Promise<HomeData> {
+  let todayError: string | null = null
+  const [day, leads, threads, notes, waiting] = await Promise.all([
+    Promise.resolve().then(() => api.getToday()).catch((e) => {
+      if (!(e instanceof ApiError && e.status === 403)) todayError = errorMessage(e)
+      return null
+    }),
+    soft(() => api.listLeads(), [] as Lead[]),
+    soft(() => inboxApi.threads(), []),
+    soft(() => getNotifications(true).then((n) => n.items), []),
+    soft(() => inboxApi.waiting(), []),
+  ])
+  const todo = todoRows({
+    waiting: waiting.length, inbox: threads.filter((t) => t.needs_you).length, passed: notes.filter((x) => x.kind === PASSED_KIND).length,
+    posts: 0, invites: 0, trials: 0, seo: 0, photos: 0, freshness: 0,
+  })
+  return { today: day, todayError, leads, listings: [], week: null, brand: null, calls: callList(day, leads), todo }
+}
+
+async function loadHome(role: Role): Promise<HomeData> {
+  if (isStaff(role)) return loadLeadsHome()
+  const owner = role === 'admin'
+
   let todayError: string | null = null
   const [today, leads, listings, week, threads, notes, posts, brand, waiting] = await Promise.all([
     Promise.resolve().then(() => api.getToday()).catch((e) => { todayError = errorMessage(e); return null }),
@@ -74,7 +99,7 @@ async function loadHome(owner: boolean): Promise<HomeData> {
 }
 
 // ---- pieces --------------------------------------------------------------------------------------------------------------
-function Header({ brand }: { brand: BrandingDoc | null }) {
+function Header({ brand, sales }: { brand: BrandingDoc | null; sales: boolean }) {
   const name = brand?.agent_name?.trim().split(/\s+/)[0]
   const pic = assetUrl(brand?.photo || brand?.branding_data?.logo || '')
   const day = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -84,12 +109,20 @@ function Header({ brand }: { brand: BrandingDoc | null }) {
         <p className="text-sm text-gray-500">{day}</p>
         <h1 className="truncate text-2xl font-bold text-gray-900">{greeting()}{name ? `, ${name}` : ''}</h1>
       </div>
-      <Link href="/studio/profile" aria-label="My brand and website"
+      <Link href="/studio/profile" aria-label={sales ? 'My profile' : 'My brand and website'}
         className="h-12 w-12 flex-none items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-[#e7ebf2] text-lg font-bold text-[#0f2340] [display:flex]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {pic ? <img src={pic} alt="" className="h-full w-full object-cover" /> : (name?.[0]?.toUpperCase() ?? '•')}
+        {pic ? <img src={pic} alt="" className="h-full w-full object-cover" /> : (name?.[0]?.toUpperCase() ?? (sales ? <PersonIcon /> : '•'))}
       </Link>
     </header>
+  )
+}
+
+function PersonIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M20 21a8 8 0 00-16 0M12 13a4 4 0 100-8 4 4 0 000 8z" />
+    </svg>
   )
 }
 
@@ -270,12 +303,13 @@ function TodoList({ rows }: { rows: TodoRow[] }) {
   )
 }
 
-function CaughtUp({ hasListings }: { hasListings: boolean }) {
+function CaughtUp({ hasListings, role }: { hasListings: boolean; role: Role | null }) {
   return (
     <section aria-label="All caught up" className="rounded-2xl border border-green-200 bg-green-50 p-4">
       <h2 className="font-bold text-green-900">All caught up</h2>
       <p className="mt-1 text-sm text-green-900">
-        {hasListings
+        {role === 'sales' ? 'Nobody is waiting for you. New leads given to you show up here.'
+          : role === 'presales' ? 'Nobody is waiting. New leads show up here.' : hasListings
           ? 'Nobody is waiting for you. A good time to share a listing in your WhatsApp groups or add a new one.'
           : 'Add your first listing and share your website: every buyer who enquires shows up here.'}
       </p>
@@ -296,7 +330,7 @@ export function TodayScreen() {
   React.useEffect(() => setShared(siteShared()), [])
   const [siteUrl, setSiteUrl] = React.useState<string | null>(null)
   React.useEffect(() => setSiteUrl(getSiteUrl()), [])
-  const { data, loading, reload } = useAsync(() => loadHome(owner), [owner])
+  const { data, loading, reload } = useAsync(() => (role ? loadHome(role) : Promise.resolve(null)), [role])   // what to ask depends on who it is
   const [called, setCalled] = React.useState<CallItem | null>(null)
   // back from a call or WhatsApp: the lists are read again, quietly
   React.useEffect(() => {
@@ -309,7 +343,7 @@ export function TodayScreen() {
     setShared(true)
   }
 
-  if (loading && !data) return <Spinner />
+  if ((loading || !role) && !data) return <Spinner />
   if (!data) return null
   const brand = data.brand
   const steps = setupSteps({
@@ -323,7 +357,7 @@ export function TodayScreen() {
 
   return (
     <div className="space-y-4">
-      <Header brand={brand} />
+      <Header brand={brand} sales={staff} />
       <ReraReminder brand={brand} />
       {!staff && <QuickActions siteUrl={siteUrl} onShared={onShared} />}
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
@@ -338,8 +372,8 @@ export function TodayScreen() {
           {/* after the people waiting: a new agent has nobody to call yet, so for them it is at the top anyway */}
           {brand && !staff && <SetupCard steps={steps} />}
           <PhoneAppCard place="home" />
-          {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} />}
-          <WeeklyCard report={data.week} />
+          {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} role={role} />}
+          {!staff && <WeeklyCard report={data.week} />}
         </div>
       </div>
     </div>
