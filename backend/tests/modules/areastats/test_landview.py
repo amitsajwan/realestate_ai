@@ -95,7 +95,7 @@ def test_the_areas_middle_project_needs_eight_with_the_figure():
     seven = [{"open_space_per_home_sqm": x, "homes_per_acre": 100 + x} for x in range(1, 8)]
     assert landview.area_land(seven) is None
     eight = seven + [{"open_space_per_home_sqm": 8.0, "homes_per_acre": None}]
-    assert landview.area_land(eight) == {"projects": 8, "open_space_per_home_sqm": 4.5, "homes_per_acre": None}
+    assert landview.area_land(eight) == {"projects": 8, "with_open_space": 8, "open_space_per_home_sqm": 4.5, "homes_per_acre": None}
 
 
 def test_sheets_are_read_once_a_minute_not_once_a_page():
@@ -107,3 +107,11 @@ def test_sheets_are_read_once_a_minute_not_once_a_page():
     seen = landview.version()
     landview.forget()                                                           # a sheet was saved
     assert set(asyncio.run(landview.all_sheets(db))) == {"A", "B"} and landview.version() > seen
+
+
+def test_a_filed_zero_open_space_is_not_a_figure():
+    # 12 of Kharadi's 31 sheets file 0, and "0 m2 a home" was rated and set the area's middle (2026-12-22)
+    land = landview.project_land([reg("A")], {"A": sheet(open_space=0.0)}, "A")
+    assert land["open_space_filed_zero"] is True and land["homes_per_acre"] == 40
+    assert land["open_space_sqm"] is None and land["open_space_pct"] is None and land["open_space_per_home_sqm"] is None
+    assert landview.project_land([reg("A")], {"A": sheet()}, "A")["open_space_filed_zero"] is False

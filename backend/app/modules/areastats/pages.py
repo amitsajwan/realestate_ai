@@ -27,7 +27,7 @@ from app.modules.newsroom.store import Store
 from app.modules.projectphotos.service import hidden_urls
 
 from app.core import definitions
-from . import alternatives, brands, cardphotos, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, sitevisits, stars
+from . import alternatives, brands, cardphotos, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, readcheck, sitevisits, stars
 from .service import _count, _day
 from .text import ascii_text, builder_slug, listing_portal, promoter_key, readable_alt, words
 
@@ -1732,6 +1732,11 @@ def _kept_share(rec: dict) -> Optional[int]:
     return round(100 * (rec["with_dates"] - rec["moved_later"]) / rec["with_dates"])
 
 
+def _first_upper(text: str) -> str:
+    """The first letter only: str.capitalize() lowers the rest, and the page read "(maharera added 4 months)" (2026-12-22)."""
+    return text[:1].upper() + text[1:]
+
+
 def _months_text(m: int, extension: int = 0) -> str:
     if m == 0 and extension:
         return f"builder has not moved it (MahaRERA added {extension} months)"
@@ -1778,9 +1783,9 @@ def compare_stars(doc: dict, scope: Optional[dict], docs: List[dict], ix: Option
     ext = max((extension_months(m) for m in date_regs if extension_only(m)), default=0)
     young_ext = max((extension_months(m) for m in date_regs if extension_only(m)), default=0) if young else 0
     rows.append(stars.row("date_kept", v, values("date_kept", others),
-                          (_months_text(v, ext).capitalize() + ("" if v == 0 and ext else " since registration")) if v is not None else None, why,
+                          (_first_upper(_months_text(v, ext)) + ("" if v == 0 and ext else " since registration")) if v is not None else None, why,
                           f"The middle {place} project: {_months_text(round(med))}" if med is not None else None,
-                          figure_text=(_months_text(max(young), young_ext).capitalize() + ("" if max(young) == 0 and young_ext else " since registration")) if young else None))
+                          figure_text=(_first_upper(_months_text(max(young), young_ext)) + ("" if max(young) == 0 and young_ext else " since registration")) if young else None))
     v, why = mine["selling_pace"]
     med = middle("selling_pace")
     p = mine["pace"] or {}
@@ -1816,7 +1821,10 @@ def area_land(doc: dict, docs: List[dict], ix: Optional["LoadIndex"], sheets: Di
 
 def complaints_view(regs: List[dict], main_regno: Optional[str] = None) -> Optional[dict]:
     """MahaRERA complaints as a page would say them (ProjectComplaints): the whole project's when every registration was read,
-    else the page's own registration's. Public counts only; never names, contacts or complaint text."""
+    else one registration's: the page's own, or the first that was read. `regno` and `registered_on` are that registration's, so
+    the page never prints one registration's complaints under another's number (Kohinoor Riverdale printed Phase II's 7 under
+    P52100056021, 2026-12-22). For the whole project `regno` is None and the date is the first registration's. Public counts only;
+    never names, contacts or complaint text."""
     read = [r for r in regs if isinstance(r.get("maharera_complaints"), dict)]
     if not read:
         return None
@@ -1826,7 +1834,10 @@ def complaints_view(regs: List[dict], main_regno: Optional[str] = None) -> Optio
     c = [r["maharera_complaints"] for r in read]
     bk = [booked(r) for r in read]
     days = [x.date().isoformat() for r in read if isinstance(x := r.get("complaints_read_at"), datetime)]
-    return {"scope": "project" if whole else "registration", **{k: sum(int(x.get(k) or 0) for x in c) for k in
+    since = [_day(r.get("registered_on")) for r in read]
+    return {"scope": "project" if whole else "registration",
+            "regno": None if whole else read[0].get("regno") or read[0]["_id"],
+            "registered_on": min(since) if all(since) else None, **{k: sum(int(x.get(k) or 0) for x in c) for k in
                                                                 ("count", "decided", "heard", "other")},
             "read_on": max(days) if days else None, "booked": sum(bk) if all(b is not None for b in bk) else None}
 
@@ -1985,6 +1996,21 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         out["web_facts"] = None if not web else {**web, "facts": [f for f in web.get("facts") or [] if f.get("key") != "land_acres"]}
     out["roads"] = landview.roads(regs, sheets, out["regno"])
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
+    # a home count in the writer's words that no registration of the page has is older than the record, or a slip: left out
+    totals = [(scope or {}).get("units_total"), (scope or {}).get("booked_of"), (land or {}).get("homes"),
+              *(x for r in regs for x in (_count(r.get("units_total")), home_count(r)))]
+    out["points"] = [x for x in out["points"] if any(f == "web_homes_total" for f in x["facts"])
+                     or not readcheck.another_home_count(f"{x['label']}. {x['text']}", totals)]
+    if readcheck.another_home_count(out["search_description"], totals):
+        out["search_description"] = None
+    if out["read"]:   # stored words, checked against the figures this view shows
+        pace = next((r for r in (out["compare_stars"] or {}).get("rows") or [] if r["key"] == "selling_pace"), None)
+        mixed = out.get("mixed_unit_bookings") or {}
+        counts = [(scope["units_booked"], scope["booked_of"]) if scope else (out["units_booked"], out["units_total"]),
+                  (mixed.get("units_booked"), mixed.get("booked_of"))]
+        if not readcheck.agrees(out["read"]["text"], counts=counts,
+                                places=(_area_of(doc)[1], doc.get("pune_place_name"), (out.get("area") or {}).get("name")), pace=pace):
+            out["read"] = None
     if definitions.COMPLAINTS_SHOWN:   # read and kept; the key is absent while the switch is off
         out["complaints"] = complaints_view(regs, out["regno"])
     web = out["web_facts"]

@@ -138,6 +138,7 @@
   input::placeholder,
   textarea::placeholder {
     color: #6b7280 !important;
+    -webkit-text-fill-color: #6b7280 !important; /* the input's fill colour above would paint the hint as dark as typed text */
     opacity: 1 !important;
   }
 

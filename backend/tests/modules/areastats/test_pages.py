@@ -472,11 +472,44 @@ def test_complaints_are_said_for_the_whole_project_only_when_every_registration_
     a = {"_id": "A", "regno": "A", "units_total": 100, "units_booked": 40, "complaints_read_at": LAND_NOW,
          "maharera_complaints": {"count": 3, "decided": 1, "heard": 2, "other": 0}}
     b = {"_id": "B", "regno": "B", "units_total": 100, "units_booked": 10}
-    assert pages.complaints_view([a]) == {"scope": "registration", "count": 3, "decided": 1, "heard": 2, "other": 0,
+    assert pages.complaints_view([a]) == {"scope": "registration", "regno": "A", "registered_on": None, "count": 3, "decided": 1, "heard": 2, "other": 0,
                                           "read_on": "2026-12-16", "booked": 40}
     assert pages.complaints_view([a, b], "A")["scope"] == "registration"
     both = pages.complaints_view([a, {**b, "maharera_complaints": {"count": 1, "heard": 1}}], "A")
     assert (both["scope"], both["count"], both["heard"], both["booked"]) == ("project", 4, 3, 50)
+
+
+def test_one_registrations_complaints_carry_its_own_number_and_date():
+    # Kohinoor Riverdale's page printed Phase II's 7 complaints under Phase I's number (2026-12-22)
+    main = {"_id": "A", "regno": "A", "registered_on": "2024-05-06", "units_total": 100, "units_booked": 40}
+    phase2 = {"_id": "B", "regno": "B", "registered_on": "2025-02-01", "units_total": 100, "units_booked": 10, "maharera_complaints": {"count": 7}}
+    one = pages.complaints_view([main, phase2], "A")
+    assert (one["scope"], one["regno"], one["registered_on"], one["count"], one["booked"]) == ("registration", "B", "2025-02-01", 7, 10)
+    both = pages.complaints_view([{**main, "maharera_complaints": {"count": 1}}, phase2], "A")
+    assert (both["scope"], both["regno"], both["registered_on"], both["count"]) == ("project", None, "2024-05-06", 8)
+
+
+async def test_a_stored_read_shows_only_while_it_agrees_with_the_page():
+    def read(text):
+        return {"page_read": {"text": text, "on": "2026-11-03"}}
+    _, page = await _ivara_page(**read("Of its homes, 489 of 2,792 homes are booked, against 10 similar Manjari projects at about 40%."))
+    assert page["read"]["on"] == "2026-11-03"
+    _, page = await _ivara_page(**read("At 72% booked, this project has sold 466 of 648 homes."))
+    assert page["read"] is None
+    _, page = await _ivara_page(**read("The project is ahead of 23 similar Wagholi projects at about 60%."))
+    assert page["read"] is None
+
+
+async def test_a_point_or_search_line_with_another_home_count_is_left_out():
+    # Palm Drive said 106 homes in its record and "200 homes across 2 buildings" in its points (2026-12-22)
+    points = [{"heading": "Two buildings", "text": "The registration includes 200 homes across 2 buildings.", "facts": ["homes"]},
+              {"heading": "Its size", "text": "The registration has 2,792 homes.", "facts": ["homes"]}]
+    _, page = await _ivara_page(page_text="x", page_text_version=6, page_sections=points, page_summary="Godrej Ivara has 200 homes in Manjari")
+    assert [x["label"] for x in page["points"]] == ["Its size"] and page["search_description"] is None
+
+
+def test_a_notes_abbreviation_keeps_its_capitals():
+    assert pages._first_upper(pages._months_text(0, 4)) == "Builder has not moved it (MahaRERA added 4 months)"
 
 
 def test_lapsed_status_is_a_buyer_warning():

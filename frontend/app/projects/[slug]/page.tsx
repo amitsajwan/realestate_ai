@@ -26,7 +26,7 @@ import { getFacets } from '@/lib/site/facets'
 import RegisterProjectPage, { ASK_NOTE, type Around } from '@/components/site/RegisterProjectPage'
 import { getPlaceResearch, getProjectResearch } from '@/lib/site/research'
 import { pageMetadata } from '@/lib/marketing/seo'
-import { getRegisterProject, getRegisterProjectByRegno, homesOf, longDay, offerPrice, pointsOf, listingOfRegister, registerOfListing, type RegisterProject } from '@/lib/site/register'
+import { getRegisterProject, getRegisterProjectByRegno, homesOf, longDay, pagePrice, pointsOf, listingOfRegister, registerOfListing, type RegisterProject } from '@/lib/site/register'
 import ListThisProject from '@/components/site/ListThisProject'
 import { searchDescription, searchTitle } from '@/lib/site/projectSeo'
 import type { Offer } from '@/lib/site/register'
@@ -88,7 +88,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     && x.url.startsWith('/') && x.width && x.height)
   // an agent's live price sheet is the page's price, so the search result quotes it too (the same fetch as the page's)
   const facts = await getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null)
-  const price = r.plotted ? null : offerPrice((facts as unknown as { offer?: Offer } | null)?.offer)
+  const price = r.plotted ? null : pagePrice(r, (facts as unknown as { offer?: Offer } | null)?.offer)
   const meta = pageMetadata(getMarketingConfig(), {
     title: searchTitle(r, price),
     description: searchDescription(r, price),

@@ -104,9 +104,11 @@ export function bookedSince(r: Pick<RegisterProject, 'booked_readings'>): { rose
 }
 
 /** A register page's opening. `offer`: the agent's live price sheet (offerPrice), which is the page's one price when there is one. */
-export function registerAnswer(p: RegisterProject, offer?: { from: string; bhks: string } | null): string {
+export function registerAnswer(p: RegisterProject, offer?: { from: string; bhks: string; asked?: boolean; on?: string } | null): string {
   const asked = askedPrices(p)
-  const price = offer ? `${offer.bhks ? `${offer.bhks} ` : ''}from ${offer.from} on a local agent's price sheet`
+  // a published price lower than the agent's (pagePrice) is dated, not said as the agent's
+  const price = offer?.asked ? `${offer.bhks ? `${offer.bhks} ` : ''}from ${offer.from}${askedSource({ official: false, on: offer.on ?? null })}`
+    : offer ? `${offer.bhks ? `${offer.bhks} ` : ''}from ${offer.from} on a local agent's price sheet`
     : asked ? `${asked.bhks || 'homes'} from ${asked.from}${askedSource(asked)}` : null
   // the main registration's record, named as such: projectAnswer says the whole project's counts and dates when `whole` is set
   const main = mainRegistration(p)

@@ -19,6 +19,8 @@ from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 from app.platform.media import UPLOADS, display_url, make_small, small_path
 
+from .service import PHOTOS
+
 log = logging.getLogger(__name__)
 
 INTERVAL_S = 6 * 3600
@@ -53,6 +55,15 @@ async def profile_files(db, root: Path) -> AsyncIterator[Path]:
                 yield root / str(p["path"])
 
 
+async def curated_files(db, root: Path) -> AsyncIterator[Path]:
+    """The photos the owner chose for a page: a builder's picture taken into the tool may be on no profile any more, so its page
+    sent phones the full file (The Strand's 367 KB main photo, 2026-12-22)."""
+    for d in await db.get_collection(PHOTOS).find({"status": "live"}).to_list(20000):
+        f = _under(root, d.get("url"))
+        if f is not None:
+            yield f
+
+
 def _has_small(f: Path) -> bool:
     small = small_path(f)
     return small.is_file() and f.is_file() and small.stat().st_mtime >= f.stat().st_mtime
@@ -61,7 +72,7 @@ def _has_small(f: Path) -> bool:
 async def cycle(db, root: Path = UPLOADS, limit: int = PER_CYCLE) -> dict:
     """Make the missing small copies, at most `limit`. {"checked", "made", "left"}: `left` says the next cycle has more to do."""
     out = {"checked": 0, "made": 0, "left": False}
-    for source in (listing_files, profile_files):
+    for source in (listing_files, profile_files, curated_files):
         async for f in source(db, root):
             out["checked"] += 1
             if f.stem.endswith("-small") or _has_small(f):

@@ -28,9 +28,11 @@ export default function LocationMapSwitch({
 
   if (!mode) {
     return (
-      <button type="button" onClick={() => setMode('map')} data-testid="map-tap" className="relative mt-3 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl bg-slate-200 sm:h-56">
+      <button type="button" onClick={() => setMode('map')} data-testid="map-tap"
+        // with a picture the label sits at the bottom, clear of the pin in the middle; with none there is no empty grey box to fill
+        className={'relative mt-3 flex w-full justify-center overflow-hidden rounded-xl bg-slate-200 ' + (picture ? 'h-40 items-end pb-3 sm:h-56' : 'items-center py-3')}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {picture && <img src={picture.url} alt="" width={picture.width ?? 640} height={picture.height ?? 360} className="absolute inset-0 h-full w-full object-cover" />}
+        {picture && <img src={picture.url} alt={`Street map around ${shown}`} width={picture.width ?? 640} height={picture.height ?? 360} className="absolute inset-0 h-full w-full object-cover" />}
         <span className="relative rounded-full bg-white px-4 py-2 text-sm font-bold text-[#0f2340] shadow">Tap to open the map</span>
       </button>
     )

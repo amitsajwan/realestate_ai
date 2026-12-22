@@ -294,6 +294,10 @@ under the same checks as the highlights.
    price", the FAQ price answer, the search title and description quote it, and the portals' "Prices of <name>" box is not
    shown; the all-in cost is the offer's. A rent offer, or none, keeps the portals' prices. Place pages' "from ₹X" still use the
    portals' price (TARGET).
+   CHANGED 2026-12-22 (owner): "from" is the lowest price of any home size the page publishes (`pagePrice`). When a size the agent
+   does not sell is published lower than the agent's price, compared all-inclusive, the title, description, hero, FAQ and JSON-LD
+   say that one, dated and not as the agent's, and the agent's price stays against its own size in the price section (The Strand:
+   "from ₹1.9 Cr", not the duplexes' ₹3.75 Cr). An agent's own copy of the page keeps the agent's price.
 5. BUILT 2026-10-25 with 4 (design review of godrej-ivara-pune: the phone page was ~15,700 px with 20 H2s): the offer box is
    the main column's first block, right after the pictures, at every width (it was in the side column, ~11,200 px down on a
    phone); the hero opens with the builder's first picture (never an AI one; the gallery starts from the next), shows the

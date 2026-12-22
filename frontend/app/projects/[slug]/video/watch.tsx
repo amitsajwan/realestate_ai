@@ -9,7 +9,7 @@ import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/se
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getPropertyFacts } from '@/lib/site/api'
 import { watchVideos, type WatchVideo } from '@/lib/site/projectVideos'
-import { areaName, displayName, getPageRegister, offerPrice, possessionLabel, type Offer, type RegisterProject } from '@/lib/site/register'
+import { areaName, displayName, getPageRegister, pagePrice, possessionLabel, type Offer, type RegisterProject } from '@/lib/site/register'
 import { fitDescription } from '@/lib/site/format'
 import { projectPath } from '@/lib/site/paths'
 
@@ -66,7 +66,7 @@ export async function WatchPage({ slug, key }: { slug: string; key: string | nul
   const cfg = getMarketingConfig()
   const shown = displayName(p)
   const area = areaName(p) ?? ''
-  const price = offerPrice(offer)
+  const price = pagePrice(p, offer)
   const pagePath = projectPath(p)
   const crumbs = breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
     { name: shown, path: pagePath }, { name: 'Video', path: w.path }])

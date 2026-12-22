@@ -1,8 +1,9 @@
 # Every component of the project page, reviewed (2026-12-22)
 
 Asked for by the owner ("Have a full review of each component in page"). Three reviews, UX, visual design, and SEO and facts, of
-live pages on phone and desktop: Zen Elite, Riverdale Grand, Kohinoor Riverdale, The Strand and Palm Drive, all in Kharadi. **Nothing
-here is built yet** except the nearby list. "Checked" means it was confirmed a second time against the live page or the code.
+live pages on phone and desktop: Zen Elite, Riverdale Grand, Kohinoor Riverdale, The Strand and Palm Drive, all in Kharadi. The nearby list, A1 to
+A9 (but the read dates and season counts in A9), the form's sample number, the hero's buttons, the empty map box, phone copies of the
+owner's chosen photos and Location before From above are **BUILT 2026-12-22**. The rest is not built. "Checked" means it was confirmed a second time against the live page or the code.
 
 Files are in `frontend/components/site/` unless a path is given; RPP is `RegisterProjectPage.tsx`.
 
@@ -14,7 +15,7 @@ Files are in `frontend/components/site/` unless a path is given; RPP is `Registe
 | A2 | All five | World Trade Center 3.1 km, "Driving from the project's pin" | Measured from the area's centre (`neighbourhood/researchers/commute.py` sends `from`): RPP says the pin. Say "from the Kharadi centre" | yes |
 | A3 | Kohinoor | "72% booked, 466 of 648 ... similar Wagholi projects" | The page's own figure is 672 of 1,076 (62%). Hide the stored "read" when its count, area or verdict no longer matches (CLAUDE.md rule 11) | yes |
 | A4 | Riverdale Grand | Its only floor plan is an empty frame | The file is missing (404). Hide a picture that fails, and the section when none load; restore the file | yes |
-| A5 | The Strand | Title and hero "from ₹3.75 Cr"; 3 BHK at ₹1.9 Cr further down | Owner to decide: the lowest price across all sizes, the agent's price against its own size | no |
+| A5 | The Strand | Title and hero "from ₹3.75 Cr"; 3 BHK at ₹1.9 Cr further down | BUILT: the lowest price across all sizes, the agent's price against its own size (owner: yes) | no |
 | A6 | Palm Drive | 106 homes, and 200 homes; also in the search description | One home count (`homesOf`) in points, FAQ and description, or say what each counts | no |
 | A7 | Palm Drive | 0 m² of open space, "the same as 12 of 31" | Probably blank filings: say the sheet shows 0, and leave zeros out of the comparison | no |
 | A8 | Riverdale Grand | "Slower than nearby projects", and "faster than 16 of 34" | Same fix as A3 | no |
@@ -65,10 +66,10 @@ no box in a box; every fold is `Fold`; pale amber only for warnings and solid go
 
 ## C. Suggested order
 
-1. **Wrong facts:** A1 to A4, A6 to A9 (A5 waits for the owner).
-2. **Lost enquiries:** the form's sample number, empty frames, the hero's buttons, phone copies of hero photos.
+1. ~~**Wrong facts:** A1 to A9.~~ BUILT 2026-12-22, but the read dates and season counts in A9. Riverdale Grand's plan file is still missing on the server.
+2. ~~**Lost enquiries:** the form's sample number, empty frames, the hero's buttons, phone copies of hero photos.~~ BUILT 2026-12-22.
 3. **Shorter page:** FAQ, price notes and sources as folds, one card and heading style, other projects sorted.
-4. **Owner's yes first:** A5, and From above after Location.
+4. ~~**Owner's yes first:** A5, and From above after Location.~~ BUILT 2026-12-22 (owner: yes to both).
 
 Not seen by any review: finished and flagged projects, similar options, visitors' Google Maps photos, an agent's own copy, a real
 phone and a screen reader.

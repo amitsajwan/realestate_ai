@@ -9,8 +9,8 @@
 import { BRAND_NAME } from '@/lib/brand'
 import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, formatPrice, readableName } from './format'
-import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, placePath, possessionLabel, possessionStatus, soldOutOf, unitWord, wholeProject } from './register'
-import type { Faq, Offer, RegisterProject } from './register'
+import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, pagePrice, placePath, possessionLabel, possessionStatus, pricesBesideOffer, soldOutOf, unitWord, wholeProject } from './register'
+import type { Faq, Offer, ProjectPrices, RegisterProject } from './register'
 import { projectParent, projectPath } from '@/lib/site/paths'
 
 /** Titles longer than this get cut in Google's results on phones; the first option that fits is used. */
@@ -313,26 +313,29 @@ const floorSize = (sqft: number | null | undefined): Ld | undefined =>
 function offers(p: RegisterProject, name: string, offer: Offer | null | undefined): Ld[] {
   const at = (label: string) => (/^\d+(\.\d+)?$/.test(label) ? `${label} BHK` : label) + ` at ${name}`
   const home = (label: string, sqft?: number | null): Ld => clean({ '@type': 'Apartment', name: at(label), floorSize: floorSize(sqft) })
-  if (offerPrice(offer)) {
-    const o = offer as Offer
-    const sheet = o.homes && o.homes.length > 1 ? o.homes.filter((h) => h.price_inr && h.price_inr > 0) : null
-    if (sheet?.length) {
-      return sheet.map((h) => ({ '@type': 'Offer', name: at(h.label), price: h.price_inr, priceCurrency: 'INR', itemOffered: home(h.label, h.carpet_sqft) }))
-    }
-    const label = o.bhk ? `${o.bhk} BHK` : /plot/i.test(o.property_type || '') ? 'Plot' : 'Homes'
-    return [{ '@type': 'Offer', name: at(label), price: o.price_inr, priceCurrency: 'INR', itemOffered: home(label, o.carpet_sqft) }]
-  }
-  return (p.prices?.rows ?? []).filter((r) => r.from_inr > 0).map((r) => {
+  const asked = (prices: ProjectPrices | null | undefined): Ld[] => (prices?.rows ?? []).filter((r) => r.from_inr > 0).map((r) => {
     const label = /^all\b/i.test(r.bhk) ? 'Homes' : r.bhk
     const range = r.to_inr && r.to_inr > r.from_inr
     return clean({
       '@type': range ? 'AggregateOffer' : 'Offer', name: at(label),
       ...(range ? { lowPrice: r.from_inr, highPrice: r.to_inr } : { price: r.from_inr }),
       priceCurrency: 'INR',
-      validFrom: p.prices?.read_at || undefined,
+      validFrom: prices?.read_at || undefined,
       itemOffered: home(label, r.sqft),
     })
   })
+  if (offerPrice(offer)) {
+    // the sizes the agent does not sell are priced on the page beside the sheet, so they are here too
+    const beside = asked(pricesBesideOffer(p.prices, offer))
+    const o = offer as Offer
+    const sheet = o.homes && o.homes.length > 1 ? o.homes.filter((h) => h.price_inr && h.price_inr > 0) : null
+    if (sheet?.length) {
+      return [...sheet.map((h) => ({ '@type': 'Offer', name: at(h.label), price: h.price_inr, priceCurrency: 'INR', itemOffered: home(h.label, h.carpet_sqft) })), ...beside]
+    }
+    const label = o.bhk ? `${o.bhk} BHK` : /plot/i.test(o.property_type || '') ? 'Plot' : 'Homes'
+    return [{ '@type': 'Offer', name: at(label), price: o.price_inr, priceCurrency: 'INR', itemOffered: home(label, o.carpet_sqft) }, ...beside]
+  }
+  return asked(p.prices)
 }
 
 /** The structured data for a register project page, in render order: ApartmentComplex (with its offers and builder),
@@ -361,7 +364,7 @@ export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer
   const shown = displayName(p)
   const area = areaName(p)
   const builder = p.builder?.name || p.promoter
-  const price = offerPrice(offer)
+  const price = pagePrice(p, offer)
   // offices and shops are no apartment complex (`homes` false on the page data); Place is schema.org's plain word for a building
   const kind = p.homes === false ? 'Place' : 'ApartmentComplex'
   const complex = clean({

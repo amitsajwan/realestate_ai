@@ -161,6 +161,11 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             opens.append(_open_space(s))
             seen_layouts.add(key)
     open_space = sum(opens) if opens and all(o is not None for o in opens) else None
+    # a filed 0 is a field the builder left at 0, not a project measured to have none (12 of Kharadi's 31 sheets file 0, and it
+    # made "0 m² a home" the area's yardstick, 2026-12-22): the page says the sheet shows 0 and nothing is worked out from it
+    filed_zero = open_space == 0
+    if filed_zero:
+        open_space = None
     lays = [s.get("layout_sqm") for s in layouts.values()]
     layout = sum(lays) if lays and all(lays) else None
     homes = [_homes(s, r) for r, s in read]
@@ -190,6 +195,7 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             "with_sheet": sum(1 for r in regs if (sheets.get(_regno(r)) or {}).get("land_sqm")),
             "land_sqm": round(land, 2), "land_acres": f["land_acres"], "layout_sqm": round(layout, 2) if layout else None,
             "open_space_sqm": round(open_space, 2) if open_space is not None else None, "open_space_pct": f["open_space_pct"],
+            "open_space_filed_zero": filed_zero,
             "open_space_per_home_sqm": f["open_space_per_home_sqm"], "open_space_per_home_sqft": f["open_space_per_home_sqft"],
             "homes": total_homes, "homes_per_acre": None if plotted else f["homes_per_acre"], "plotted": plotted,
             "built_up_sqm": round(built_up, 2) if built_up else None, "built_over_land": f["built_over_land"],
@@ -236,5 +242,6 @@ def area_land(values: List[dict]) -> Optional[dict]:
     space, room = mid("open_space_per_home_sqm"), mid("homes_per_acre")
     if space is None and room is None:
         return None
-    return {"projects": len(values), "open_space_per_home_sqm": round(space, 1) if space is not None else None,
+    return {"projects": len(values), "with_open_space": sum(1 for v in values if v.get("open_space_per_home_sqm") is not None),
+            "open_space_per_home_sqm": round(space, 1) if space is not None else None,
             "homes_per_acre": round(room) if room is not None else None}
