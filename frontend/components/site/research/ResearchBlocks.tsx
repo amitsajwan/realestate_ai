@@ -154,7 +154,7 @@ export function SchoolsList({ b, from, limit = 8, more = null, level = 3, addres
 export function RentTable({ b, more = null, level = 3, bare = false }: { b?: RentBlock; more?: More; level?: 2 | 3; bare?: boolean }) {
   if (!b?.rows?.length) return null
   const yields = b.rows.some((r) => r.yield_pct != null)
-  const label = `Asked rent, from ${rentListings(b)} listings${b.within_km ? ` within ${kmText(b.within_km)}` : ''}, ${monthLabel(b.month, true)}`
+  const label = `Asked rent, from ${rentListings(b)} listings${b.within_km ? ` across the area${b.listings_within_km ? `, ${b.listings_within_km} of them within ${kmText(b.within_km)}` : ''}` : ''}, ${monthLabel(b.month, true)}`
   return (
     <section aria-labelledby={level === 3 ? 'rent-title' : undefined} data-testid="research-rent">
       {level === 3 ? <Head id="rent-title" title="Asked rent" more={more} quiet={bare} /> : null}

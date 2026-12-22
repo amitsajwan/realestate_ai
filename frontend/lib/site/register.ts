@@ -7,6 +7,7 @@ import type { CatalogProject } from './types'
 import { badStatus, failed, withRetry, type Got } from './retry'
 import type { WebFacts } from './webfacts'
 import type { ProjectProfile } from './profile'
+import { onAllIn } from './allin'
 import { formatPrice, readableName } from './format'
 import { placePath as punePlacePath, projectPath, siteAddress } from './paths'
 import { COMPLAINTS_SHOWN } from '@shared/site/definitions'
@@ -170,6 +171,8 @@ export interface MahaReraLand {
   scope: 'project' | 'registration'; regno: string | null; registrations: number; with_sheet: number
   land_sqm: number; land_acres: number; layout_sqm: number | null
   open_space_sqm: number | null; open_space_pct: number | null
+  /** the filed sheet has 0 in its open-space field: said as that, never as a figure (backend landview) */
+  open_space_filed_zero?: boolean
   open_space_per_home_sqm: number | null; open_space_per_home_sqft: number | null
   homes: number | null; homes_per_acre: number | null; plotted?: boolean
   built_up_sqm: number | null; built_over_land: number | null
@@ -177,7 +180,7 @@ export interface MahaReraLand {
   read_on: string
   maharera_url: string | null
   /** the middle of the place's projects with a land sheet, once there are COMPARE_MIN of them */
-  area: { place: string; projects: number; open_space_per_home_sqm: number | null; homes_per_acre: number | null } | null
+  area: { place: string; projects: number; with_open_space?: number; open_space_per_home_sqm: number | null; homes_per_acre: number | null } | null
 }
 
 /** The roads at the plot's boundaries as filed with MahaRERA, widest first. */
@@ -212,7 +215,10 @@ export interface CompareStars {
 }
 
 export interface ProjectComplaints {
-  scope: 'project' | 'registration'; count: number; decided: number; heard: number; other: number; read_on: string
+  scope: 'project' | 'registration'
+  /** the registration these are for, and its own registration date (the first one's for the whole project); null `regno` = whole project */
+  regno?: string | null; registered_on?: string | null
+  count: number; decided: number; heard: number; other: number; read_on: string
   booked: number | null
 }
 
@@ -562,7 +568,7 @@ function landFaq(p: RegisterProject, shown: string): (Faq & { topic: string }) |
     .filter(Boolean).join(', or ')
   const a = l.area
   const med = a && a.open_space_per_home_sqm != null
-    ? ` The middle ${a.place} project with a land sheet has ${num(a.open_space_per_home_sqm)} m² a home (${num(a.projects)} projects).` : ''
+    ? ` The middle ${a.place} project with a land sheet has ${num(a.open_space_per_home_sqm)} m² a home (${num(a.with_open_space ?? a.projects)} projects).` : ''
   return { topic: 'land', q: `How much open space does ${shown} have?`,
     a: `${shown}'s layout has ${num(l.open_space_sqm)} m² (${sqft(l.open_space_sqm)} sq ft) of recreational open space, as filed with `
       + `MahaRERA for ${forWhat}${share ? `: ${share}` : ''}.${med} Read by Avasetu from MahaRERA on ${longDay(l.read_on)}.` }
@@ -576,11 +582,11 @@ export function acrossRegistrations(counted: number, of: number): string {
 /** Questions and answers written by code from the page's facts only; a question with no fact behind it is left out. The questions
  *  people really ask Google (p.faq, from the backend) take the place of our own question on the same topic. */
 export function projectFaq(p: RegisterProject, nearby: { label?: string | null; name?: string | null; km?: number | null }[] = [],
-  price?: string | null): Faq[] {
+  price?: string | null, beside?: ProjectPrices | null): Faq[] {
   const asked = (p.faq ?? []).filter((f) => f.q && f.a)
-  if (!asked.length) return ownFaq(p, nearby, price).map(({ q, a }) => ({ q, a }))
+  if (!asked.length) return ownFaq(p, nearby, price, beside).map(({ q, a }) => ({ q, a }))
   const topics = new Set(asked.map((f) => f.topic))
-  const all = ownFaq(p, nearby, price)
+  const all = ownFaq(p, nearby, price, beside)
   // the distance questions come last and are kept whatever the writer asked: each names one place, the searches buyers make
   const far = all.filter((f) => f.topic === 'near' && !asked.some((x) => x.q.toLowerCase() === f.q.toLowerCase()))
   const rest = all.filter((f) => f.topic !== 'near' && !topics.has(f.topic))
@@ -589,12 +595,16 @@ export function projectFaq(p: RegisterProject, nearby: { label?: string | null; 
 }
 
 function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: string | null; km?: number | null }[] = [],
-  price?: string | null): (Faq & { topic: string })[] {
+  price?: string | null, beside?: ProjectPrices | null): (Faq & { topic: string })[] {
   const out: (Faq & { topic: string })[] = []
   const shown = displayName(p)
   const asked = askedPrices(p)
+  // the sizes the agent does not sell, when they start lower than the agent's own price (pagePrice)
+  const others = beside ? askedPrices({ prices: beside }) : null
   out.push({ topic: 'price', q: `What is the price of ${shown}?`,
-    a: price ? `A local agent quotes ${price} for ${shown}. Prices change often: ask for today's price and what it includes.`
+    a: price && others ? `${others.rows.map((r) => r.text).join('; ')}${askedSource(others)}. A local agent quotes ${price} for the homes they sell there. `
+        + 'Prices change often: ask for today\'s price and what it includes.'
+      : price ? `A local agent quotes ${price} for ${shown}. Prices change often: ask for today's price and what it includes.`
       : asked ? `${asked.rows.map((r) => r.text).join('; ')}${askedSource(asked)}. `
         + 'Builders change prices often and add parking and other charges: ask for the current price sheet before you book.'
       : `No price for ${shown} is published yet. Ask through the enquiry form on this page for the current price.` })
@@ -1220,6 +1230,26 @@ export function offerPrice(o: Offer | null | undefined): { from: string; bhks: s
   const sheet = o.homes && o.homes.length > 1 ? o.homes : null
   const bhks = sheet ? bhkRange(sheet) : o.bhk ? `${o.bhk} BHK` : /plot/i.test(o.property_type || '') ? 'Plot' : ''
   return { from: formatPrice(o.price_inr), bhks, inr: o.price_inr, ...(o.all_in ? { allIn: true } : {}) }
+}
+
+/** The one price the title, hero, answer, FAQ and shared link quote. The agent's sheet, unless the page also publishes a lower
+ *  price for a home size the agent does not sell: then "from" is that one, over every size (owner 2026-12-22: The Strand's title said
+ *  "from ₹3.75 Cr", the agent's duplexes, over 3 BHK homes at ₹1.9 Cr). The two are compared all-inclusive, since one may be before
+ *  taxes. `asked`: the price is a published one, not the agent's. Null without an agent's price: the published prices then stand
+ *  alone (askedPrices). An agent's own copy of the page keeps offerPrice: they sell their homes. */
+export interface PagePrice { from: string; bhks: string; inr: number; allIn?: boolean; asked?: boolean; sqft?: number | null; on?: string }
+export function pagePrice(p: Pick<RegisterProject, 'prices'>, o: Offer | null | undefined): PagePrice | null {
+  const agent = offerPrice(o)
+  if (!agent) return null
+  const beside = pricesBesideOffer(p.prices, o)
+  const rows = (beside?.rows ?? []).filter((r) => r.from_inr > 0)
+  const cost = (r: { from_inr: number; all_in?: boolean | null }) => onAllIn(r.from_inr, !!r.all_in)
+  const low = rows.length ? rows.reduce((a, b) => (cost(b) < cost(a) ? b : a)) : null
+  if (!low || cost(low) >= onAllIn(agent.inr, !!agent.allIn)) return agent
+  const agents = (o?.homes?.length ? o.homes.map((h) => h.bhk) : o?.bhk ? [o.bhk] : []).filter((x) => x > 0)
+  const sizes = Array.from(new Set([...rows.map((r) => Number(/(\d+(?:\.\d+)?)\s*bhk/i.exec(r.bhk)?.[1])), ...agents])).sort((a, b) => a - b)
+  return { from: formatPrice(low.from_inr), bhks: bhkRange(sizes.map((x) => ({ label: `${x} BHK` }))), inr: low.from_inr, asked: true,
+    sqft: low.sqft ?? null, ...(low.all_in ? { allIn: true } : {}), ...(p.prices?.read_at ? { on: p.prices.read_at } : {}) }
 }
 
 // The search title and description (registerTitle, registerDescription) live in projectSeo.ts with the page's structured data.

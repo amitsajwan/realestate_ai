@@ -51,6 +51,11 @@ export const rentListings = (b: RentBlock) => b.rows.reduce((n, r) => n + (r.lis
 /** The words for where a measure starts: the project's own map pin, else the place's centre. */
 export const measuredFrom = (pinned: boolean, placeName: string) => (pinned ? "from the project's pin" : `from the ${placeName} centre`)
 
+/** Where a drive-time table was measured from, as the block itself says it: the place's centre even on a page whose project has a
+ *  pin. Every Kharadi page said "from the project's pin" over the same table from Kharadi's centre (2026-12-22). */
+export const commuteFrom = (b: CommuteBlock, placeName: string) =>
+  b.measured_from === 'pin' ? measuredFrom(true, placeName) : b.from ? `from ${b.from}` : measuredFrom(false, placeName)
+
 // ---- the place sub-pages ----
 
 export interface ResearchHead { h1: string; title: string; description: string; answer: string; crumb: string }

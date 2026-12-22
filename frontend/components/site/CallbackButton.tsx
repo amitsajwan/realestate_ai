@@ -63,8 +63,8 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
   if (!open) {
     return (
       <button type="button" onClick={() => { setOpen(true); if (projectId) trackEvent('call_click', agentSlug, projectId) }} data-testid="callback-open"
-        className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 text-sm font-semibold ${dark
-          ? 'text-white ring-1 ring-inset ring-white/30 hover:bg-white/10' : 'border border-[#0f2340] text-[#0f2340]'}`}>
+        className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold ${dark
+          ? 'min-h-[48px] flex-1 px-2 text-sm sm:flex-none sm:px-5 sm:text-base text-white ring-1 ring-inset ring-white/30 hover:bg-white/10' : 'min-h-[44px] border border-[#0f2340] px-5 text-sm text-[#0f2340]'}`}>
         <span aria-hidden>📞</span>{label}
       </button>
     )
@@ -73,7 +73,7 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
     <form onSubmit={send} noValidate className={`w-full max-w-sm rounded-xl p-3 ${dark ? 'bg-white text-slate-900' : 'border border-slate-200 bg-slate-50'}`} data-testid="callback-form">
       <label htmlFor={id + '-phone'} className="text-sm font-semibold text-slate-900">Your mobile number</label>
       <div className="mt-1 flex gap-2">
-        <input id={id + '-phone'} type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" autoFocus value={phone}
+        <input id={id + '-phone'} type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number" autoFocus value={phone}
           onChange={(e) => setPhone(e.target.value)} aria-invalid={!!error} aria-describedby={error ? id + '-err' : undefined}
           className="block min-h-[44px] w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400" />
         <button type="submit" disabled={busy} className="min-h-[44px] shrink-0 rounded-lg bg-amber-400 px-4 font-bold text-slate-900 disabled:opacity-60">

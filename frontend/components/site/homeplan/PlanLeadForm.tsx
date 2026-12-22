@@ -67,7 +67,7 @@ export default function PlanLeadForm({ answers, path, east = true }: { answers: 
         </div>
         <div>
           <label htmlFor="plan-phone" className="font-medium">Mobile number</label>
-          <input id="plan-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210"
+          <input id="plan-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number"
             value={phone} onChange={(e) => setPhone(e.target.value)}
             aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'plan-phone-err' : undefined} className={field} />
           {errors.phone && <p id="plan-phone-err" role="alert" className="mt-1 text-sm text-red-700">{errors.phone}</p>}

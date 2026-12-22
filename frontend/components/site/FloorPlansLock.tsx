@@ -172,7 +172,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure
               <input name="name" autoComplete="name" value={who} onChange={(e) => setWho(e.target.value)} className={field} />
             </label>
             <label className="block text-sm font-medium">Mobile number
-              <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={phone}
+              <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number" value={phone}
                 onChange={(e) => setPhone(e.target.value)} className={field} />
             </label>
             <label className="flex min-h-[44px] items-start gap-3">

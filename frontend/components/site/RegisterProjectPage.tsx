@@ -17,7 +17,7 @@ import SimilarOptions from '@/components/site/SimilarOptions'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
-import type { RegisterProject } from '@/lib/site/register'
+import type { RegisterProject, PagePrice } from '@/lib/site/register'
 import { DateStatusPill } from './CardStatus'
 import { dateStatus } from '@/lib/site/dateStatus'
 import type { FacetLink } from '@/lib/site/facets'
@@ -33,7 +33,7 @@ import Fold from '@/components/site/Fold'
 import { compareSummary, recordSummary } from '@/lib/site/foldSummaries'
 import { CommuteTable } from '@/components/site/research/ResearchBlocks'
 import { researchPath } from '@/lib/site/research'
-import { measuredFrom } from '@/lib/site/researchPages'
+import { commuteFrom } from '@/lib/site/researchPages'
 import type { PlaceResearch, ProjectResearch } from '@/lib/site/research'
 import { withoutPlacesOfWorship } from '@/lib/site/researchPages'
 import ProjectFromAbove from '@/components/site/ProjectFromAbove'
@@ -45,7 +45,7 @@ import ProjectHistory from '@/components/site/ProjectHistory'
 import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, headingName,
-  bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
+  bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, pagePrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
   complaintsOf, compareStarsOf, landOf, pointsOf, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
 import type { AgentVideo, CompareStar, EnrichCheck, Faq, Offer } from '@/lib/site/register'
@@ -454,30 +454,30 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           </a>
         </div>
       ) : (
-      <div className="order-3 mt-4 flex flex-wrap items-center gap-3 md:mt-6">
+      <div className="order-3 mt-4 flex flex-wrap items-center gap-2 sm:gap-3 md:mt-6">
         {/* the contact redesign (owner approved 2026-12-18): this project's own WhatsApp ask first, then Call once a number is set,
             then a visit, each reporting its tap with the project; a nearly sold-out page still asks about this project, with
             similar homes as the second ask */}
         {whatsappAsk ? (
           <TrackedLink href={whatsappAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-whatsapp"
             event={similarAsk ? 'whatsapp_click' : 'whatsapp_price_sheet'} agentSlug={tapSlug} listingId={p.slug}
-            className="inline-flex min-h-[48px] items-center rounded-full bg-[#25D366] px-6 font-bold text-[#053b1a] no-underline">
+            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#25D366] px-6 sm:w-auto font-bold text-[#053b1a] no-underline">
             {similarAsk ? PROJECT_CTA.askThis : PROJECT_CTA.sheetOnWhatsApp}
             <span className="sr-only"> (opens WhatsApp)</span>
           </TrackedLink>
         ) : (
-          <a href="#enquire" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline">{PROJECT_CTA.today}</a>
+          <a href="#enquire" className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-amber-400 px-4 text-center sm:w-auto sm:px-6 font-bold text-slate-900 no-underline">{PROJECT_CTA.today}</a>
         )}
         {callUrl && (
           <TrackedLink href={callUrl} event="call_click" agentSlug={tapSlug} listingId={p.slug} data-testid="hero-call"
-            className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-sm sm:flex-none sm:px-5 sm:text-base font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
             {PROJECT_CTA.call}
           </TrackedLink>
         )}
         {/* no number to ring: the owner's Call is a call back (2026-12-18, "its call back") */}
         {callback && !callUrl && <CallbackButton tone="dark" agentSlug={callback.agentSlug} agentName={callback.agentName} topic={callback.topic} projectId={p.slug} />}
         <TrackedLink href="#visit" event="site_visit" agentSlug={tapSlug} listingId={p.slug} data-testid="hero-visit"
-          className="inline-flex min-h-[48px] items-center rounded-full px-5 font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
+          className="inline-flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-sm sm:flex-none sm:px-5 sm:text-base font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
           {PROJECT_CTA.visit}
         </TrackedLink>
         {similarAsk && (
@@ -561,7 +561,7 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
         {idea && <PriceIdea idea={idea} shown={shown} />}
         {rate && (
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-800" data-testid="area-rate">
-            <span className="font-semibold">{rate.place} average {perSqft(rate.per_sqft)}</span>, all inclusive, across {rate.projects} projects
+            <span className="font-semibold">{rate.place} middle rate {perSqft(rate.per_sqft)}</span>, all inclusive, across {rate.projects} projects
             <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}, with GST, stamp duty and registration in.</span>
           </p>
         )}
@@ -633,7 +633,7 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null, around = 
       <PlotRoadsRow p={p} />
       {commute && research && (
         <div className="mt-4">
-          <CommuteTable b={commute} from={measuredFrom(research.pinned, placeName)} heading="By road, 9 am"
+          <CommuteTable b={commute} from={commuteFrom(commute, placeName)} heading="By road, 9 am"
             more={around?.pages?.commute ? { href: researchPath(research.place, 'commute'), label: `Commute from ${placeName}` } : null} />
         </div>
       )}
@@ -1040,13 +1040,14 @@ function Possession({ p, shown }: { p: RegisterProject; shown: string }) {
 function ComplaintsLine({ p }: { p: RegisterProject }) {
   const c = complaintsOf(p)
   if (!c || !c.count) return null
-  const registered = mainRegistration(p).details?.registered_on
+  // the counted registration's own date and number: another registration's complaints were printed under this page's (2026-12-22)
+  const registered = c.registered_on
   const parts = [`${n(c.decided)} decided`, `${n(c.heard)} being heard`, ...(c.other ? [`${n(c.other)} other`] : [])].join(', ')
   return (
     <p className="mt-2 text-slate-800" data-testid="complaints">
       Complaints on MahaRERA: {n(c.count)} by buyers{registered ? ` since ${longDay(registered)}` : ''}
       {c.booked != null ? `, against ${n(c.booked)} homes booked` : ''}: {parts}.
-      {c.scope === 'registration' ? ` For registration ${p.regno}.` : ''}
+      {c.scope === 'registration' ? ` For registration ${c.regno ?? p.regno}.` : ''}
     </p>
   )
 }
@@ -1141,6 +1142,8 @@ function LandOpenSpace({ p }: { p: RegisterProject }) {
           note={[l.open_space_pct != null ? `${n(l.open_space_pct)}% of the land` : null,
             l.open_space_per_home_sqm != null ? `${n(l.open_space_per_home_sqm)} m² (${n(l.open_space_per_home_sqft) ?? sqft(l.open_space_per_home_sqm)} sq ft) a home` : null]
             .filter(Boolean).join('; ').replace(/.$/, '$&.') || undefined} />}
+        {l.open_space_sqm == null && l.open_space_filed_zero && <Row label="Open space for residents" value="The filed sheet shows 0"
+          note="Ask the builder how much open space the layout has, and where." />}
         {l.homes_per_acre != null && <Row label="Homes per acre" value={n(l.homes_per_acre)}
           note={l.homes ? `${n(l.homes)} homes on ${n(l.land_acres)} acres.` : undefined} />}
         {l.built_up_sqm != null && <Row label="Built-up area" value={`${n(l.built_up_sqm)} m²`}
@@ -1344,23 +1347,26 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // places of worship never go in the list (owner 2026-11-28: no religion on our pages); the backend drops them too
   const nearby = withoutPlacesOfWorship((facts as unknown as { nearby?: Near[] } | null)?.nearby ?? [])
   // the agent's live price sheet is the page's one price: the hero quotes it and the portals' prices are not shown beside it
-  const price = p.plotted && !seller ? null : offerPrice(offer)
+  // ... unless a size the agent does not sell is published lower: then the page's "from" is that one, on our own page only
+  const price = p.plotted && !seller ? null : seller ? offerPrice(offer) : pagePrice(p, offer)
+  const lower = !!price && 'asked' in price && !!price.asked
   // the lowest price the page quotes: the hero's example EMI and the neighbours' "starts ₹20 L lower" are both from it
   const myLow = lowestPriceInr(p, price)
   // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
-  const lowAllIn = price ? !!offer?.all_in : !!askedPrices(p)?.allIn
+  const lowAllIn = price ? !!price.allIn : !!askedPrices(p)?.allIn
   // the size of the home the lowest price is for: it decides the 1% affordable GST, as in the price section (Ritzz City's hero said
   // ₹24,501 a month on 5% while its price section said ₹25,408 on 1%, 2026-12-01)
-  const lowSqft = price
+  const lowSqft = lower ? (price as PagePrice).sqft ?? null : price
     ? (offer?.homes ?? []).find((h) => h.price_inr === offer?.price_inr)?.carpet_sqft ?? offer?.carpet_sqft ?? null
     : (p.prices?.rows ?? []).filter((r) => r.from_inr === myLow).map((r) => r.sqft ?? null)[0] ?? null
-  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, isCommercial(offer?.property_type))?.lines[0]?.amount ?? null : myLow
+  const heroBase = lowAllIn && myLow ? insideAllIn(myLow, stage, lowSqft, !lower && isCommercial(offer?.property_type))?.lines[0]?.amount ?? null : myLow
   // this page's lowest price on the all-inclusive footing, for the nearby cards' "starts lower" (as backend pagefacts.all_in)
   const myCmp = myLow ? onAllIn(myLow, lowAllIn) : null
   // the fourth hero tile: the lowest all-in price over its carpet area, beside the area's middle rate (never on a plot or shop, whose area is not carpet)
   const heroRate = myCmp && lowSqft && lowSqft > 0 && p.homes !== false && !isCommercial(offer?.property_type) && !p.plotted
     ? { mine: Math.round(myCmp / lowSqft), area: p.area_rate && p.area_rate.per_sqft > 0 ? { place: p.area_rate.place, per_sqft: p.area_rate.per_sqft } : null } : null
-  const sheetHomes = offer?.homes && offer.homes.length > 1 ? offer.homes : null
+  // the sheet's sizes are the agent's homes only: beside a lower price for another size they would read as what it buys
+  const sheetHomes = !lower && offer?.homes && offer.homes.length > 1 ? offer.homes : null
   const carpets = (sheetHomes ?? []).map((h) => h.carpet_sqft || 0).filter(Boolean)
   const sizesLine = sheetHomes ? [bhkRange(sheetHomes), carpets.length ? `${Math.min(...carpets).toLocaleString('en-IN')} to ${Math.max(...carpets).toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ') || null : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
@@ -1369,7 +1375,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // the project (Alapshree's "0.8 km from the map position" was from Kothrud's centre, 2026-12-19)
   const boardSchool = around?.project?.pinned ? around.project.blocks.schools?.schools?.[0] : undefined
   const faqNearby = boardSchool ? [...nearby.filter((n) => n.label !== 'School'), { label: 'School', name: boardSchool.name, km: boardSchool.km }] : nearby
-  const faq = projectFaq(p, faqNearby, !p.plotted && offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null)
+  const faq = projectFaq(p, faqNearby, !p.plotted && offer?.price_inr ? `${offer.homes && offer.homes.length > 1 ? 'from ' : ''}${formatPrice(offer.price_inr)}` : null,
+    lower ? pricesBesideOffer(p.prices, offer) : null)
   // the dated answer AI answers and snippets quote, first in the page's text; only once the record's dates or homes are read
   const answer = filed.date || filed.from || homesOf(p).total ? registerAnswer(p, price) : null
   const updated = projectUpdated(p)
@@ -1585,13 +1592,13 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               </div>
             </section>
           )}
-          {/* the site from above after the pictures and videos: Google's sharp view, the latest reading, the Sentinel video in the
-              open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
-          {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
-            building={!p.finished} />}
           <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} around={around} placeName={placeName ?? p.area?.name ?? 'Pune'} /></div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}
+          {/* the site from above after Location (owner 2026-12-22: over 1,000 px of it stood before the map): Google's sharp view, the latest reading, the Sentinel video in the
+              open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
+          {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
+            building={!p.finished} />}
           <ProjectProfile profile={p.profile} name={shown} part="highlights" omit={heroBhks ? ['homes'] : []} />
 
           {/* the model's sections only: the answer above already says the facts, so with no sections there is no About */}

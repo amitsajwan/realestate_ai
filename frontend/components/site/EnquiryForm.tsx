@@ -174,7 +174,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
         </div>
         <div>
           <label htmlFor={id + '-phone'} className="font-medium">Mobile number</label>
-          <input id={id + '-phone'} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210"
+          <input id={id + '-phone'} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number"
             value={phone} onChange={(e) => setPhone(e.target.value)}
             aria-invalid={!!errors.phone} aria-describedby={errors.phone ? id + '-phone-err' : undefined} className={field} />
           {errors.phone && <p id={id + '-phone-err'} role="alert" className="mt-1 text-sm text-red-700">{errors.phone}</p>}

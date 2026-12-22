@@ -165,6 +165,18 @@ def make_small(path: Path) -> Optional[Path]:
         return None
 
 
+PROJECT_MEDIA = "project_media"   # builder's pictures and plans, and the owner's project photos
+
+
+def gone(url: Optional[str], root: Path = UPLOADS) -> bool:
+    """One of the project pictures we keep (uploads/project_media) whose file is no longer on disk, so a page would show an empty
+    frame (Riverdale Grand's only floor plan, 2026-12-22). A computer that never had that folder says nothing about its files."""
+    path = urlparse(url or "").path
+    if not path.startswith(f"/uploads/{PROJECT_MEDIA}/") or ".." in path:
+        return False
+    return (root / PROJECT_MEDIA).is_dir() and not (root / path[len("/uploads/"):]).is_file()
+
+
 def small_url_of(url: Optional[str], root: Path = UPLOADS) -> Optional[str]:
     """The site-relative address of the small copy of one of our /uploads pictures, when that copy exists on disk; else None.
     A page asks this per picture, so it only looks (one stat), never makes."""

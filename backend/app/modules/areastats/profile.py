@@ -40,7 +40,7 @@ from PIL import Image
 from app.core.areas import AREAS, BY_KEY
 
 from app.modules.photoquality import checks as picture_checks
-from app.platform.media import make_small, small_url_of
+from app.platform.media import gone, make_small, small_url_of
 
 from . import config, hot, pages, webfacts, websearch
 from .text import home_sizes, readable_alt
@@ -1078,6 +1078,9 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
     pdf = profile.get("brochure") or {}
     at = profile.get("at")
 
+    def there(p: dict) -> bool:   # a picture whose file is gone is an empty frame on the page
+        return bool(p.get("path")) and not gone("/uploads/" + p["path"])
+
     def pic(p: dict) -> dict:
         small = small_url_of("/uploads/" + p["path"])   # the 640 px copy, once made (projectphotos.sizes backfills the old ones)
         return {"url": "/uploads/" + p["path"], **({"small_url": small} if small else {}), "width": p.get("width"), "height": p.get("height"), "alt": p.get("alt") or "",
@@ -1086,8 +1089,8 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
             "highlights": [{"topic": h["topic"], "text": h["text"], "official": h.get("official", False),
                             "sources": [{"site": s["site"], "url": s["url"] if h.get("official") else None} for s in h.get("sources") or []]}
                            for h in shown_highlights(profile, doc) if confirmed(h)],
-            "photos": [pic(p) for p in distinct_photos([p for p in profile.get("photos") or [] if p.get("path")])],
-            "plans": [pic(p) for p in profile.get("plans") or [] if p.get("path")],
+            "photos": [pic(p) for p in distinct_photos([p for p in profile.get("photos") or [] if there(p)])],
+            "plans": [pic(p) for p in profile.get("plans") or [] if there(p)],
             # the PDF is given only after the plans form (FloorPlansLock): every download is an enquiry
             "brochure": {"url": "/uploads/" + pdf["path"], "pages": pdf.get("pages") or 0} if pdf.get("path") else None,
             "brochure_facts": said}

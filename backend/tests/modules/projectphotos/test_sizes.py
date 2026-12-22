@@ -145,3 +145,24 @@ async def test_one_unreadable_file_does_not_stop_the_pass(uploads):
         {"url": "/uploads/images/bad.jpg", "kind": "image"}, {"url": "/uploads/images/good.jpg", "kind": "image"}]})
     assert (await sizes.cycle(db, uploads))["made"] == 1
     assert media.small_path(uploads / "images" / "good.jpg").is_file()
+
+
+async def test_a_picture_whose_file_is_gone_is_not_on_the_page(uploads):
+    # Riverdale Grand's only floor plan was an empty frame: its file was no longer on the server (2026-12-22)
+    picture(uploads / "project_media" / "p1" / "kept.webp", fmt="WEBP")
+    profile = {"plans": [{"path": "project_media/p1/gone.webp"}], "photos": [{"path": "project_media/p1/kept.webp"}, {"path": "project_media/p1/lost.webp"}]}
+    page = profile_public(profile)
+    assert page["plans"] == [] and [x["url"] for x in page["photos"]] == ["/uploads/project_media/p1/kept.webp"]
+    assert profile_public({"plans": profile["plans"]}) is not None and media.gone("/uploads/elsewhere/a.webp") is False
+
+
+async def test_the_owners_chosen_photo_gets_its_small_copy_even_when_no_profile_holds_it(uploads):
+    # The Strand's main photo, taken into the tool from the builder's site, was sent to phones in full (2026-12-22)
+    picture(uploads / "project_media" / "p1" / "main.webp", fmt="WEBP")
+    db = FakeDb()
+    await db.get_collection("project_photo_settings").insert_one({"_id": "P1", "curated": True})
+    await db.get_collection("project_photos").insert_one({"_id": "x", "id": "x", "regno": "P1", "status": "live", "main": True, "order": 0,
+                                                          "url": "/uploads/project_media/p1/main.webp", "small_url": None})
+    assert (await public_photos(db, "P1"))[0]["small_url"] is None
+    assert (await sizes.cycle(db, uploads))["made"] == 1
+    assert (await public_photos(db, "P1"))[0]["small_url"] == "/uploads/project_media/p1/main-small.webp"
