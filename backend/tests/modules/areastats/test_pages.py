@@ -508,6 +508,14 @@ async def test_a_point_or_search_line_with_another_home_count_is_left_out():
     assert [x["label"] for x in page["points"]] == ["Its size"] and page["search_description"] is None
 
 
+async def test_a_filed_total_the_page_does_not_show_is_another_home_count():
+    # Palm Drive files 200 units, its two buildings hold 106 homes, and the page counts the 106 (2026-12-22)
+    points = [{"heading": "Its size", "text": "The registration includes 200 homes across 2 buildings.", "facts": ["homes"]}]
+    _, page = await _ivara_page(units_total=200, units_booked=38, building_totals={"units_residential": 106, "units_other": 0},
+                                page_text="x", page_text_version=6, page_sections=points, page_summary="Godrej Ivara features 200 homes across 2 buildings")
+    assert page["units_total"] == 106 and page["points"] == [] and page["search_description"] is None
+
+
 def test_a_notes_abbreviation_keeps_its_capitals():
     assert pages._first_upper(pages._months_text(0, 4)) == "Builder has not moved it (MahaRERA added 4 months)"
 
