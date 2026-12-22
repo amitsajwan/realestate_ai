@@ -59,7 +59,7 @@ export interface RegisterProject {
   /** other projects in the area; price_from (rupees) and bhk ("2, 3 BHK") from their published prices, when there are any */
   /** similar projects that still sell, when this one is 90% or more booked or sold out (backend areastats.alternatives) */
   alternatives?: Alternatives | null
-  /** the projects within 2 km by straight line, the nearest few (backend areastats/around.py near_page); null without a checked position */
+  /** the projects near it by straight line, the first few (backend areastats/around.py for_page); null with none, or without a checked position */
   nearby?: NearbyList | null
   same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null
     /** whether price_from includes the taxes, and the lowest price on the all-inclusive footing (backend pagefacts.card_price) */
@@ -827,7 +827,10 @@ export interface NearbyProject {
   slug: string; path?: string | null; name: string; area: string | null; km: number; bhk: string | null
   price_from?: number | null; price_all_in?: boolean | null; possession: string | null; sold_out: boolean
 }
-export interface NearbyList { km: 2 | 5; total: number; items: NearbyProject[] }
+/** `total` projects are within `km`; the 5 km list holds the `count` of them farther than 2 km; `items` is its first part. */
+export interface NearbyList { km: 2 | 5; total: number; count: number; sold_out: boolean; items: NearbyProject[] }
+/** Rows of it a page shows before a tap: these are the links in its server HTML, so only these are left out of the area's list. */
+export const NEARBY_SHOWN = 6
 
 /** The project page data; null for an unknown slug. An outage throws, so it is never shown (or cached) as a 404. */
 export async function getRegisterProject(slug: string): Promise<RegisterProject | null> {

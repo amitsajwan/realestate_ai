@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import IntEnum
 from typing import Any, Callable, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
 from app.core.auth_backend import current_active_user
@@ -61,7 +61,7 @@ async def public_project_page(slug: str, response: Response, db=Depends(get_db))
     if out is None:
         raise HTTPException(status_code=404, detail="Unknown project")
     try:
-        out["nearby"] = await around.near_page(db, slug, 2, around.HERE)
+        out["nearby"] = await around.for_page(db, slug)
     except Exception:   # the page without its nearby list, never no page
         log.exception("nearby list for %s failed", slug)
         out["nearby"] = None
@@ -75,9 +75,10 @@ class Within(IntEnum):
 
 
 @public_router.get("/register/projects/{slug}/nearby")
-async def public_project_nearby(slug: str, response: Response, km: Within = Within.FIVE, db=Depends(get_db)) -> dict:
-    """Every project within 2 or 5 km of this one (around.near_page): the project page asks when a buyer taps 5 km or "Show all"."""
-    out = await around.near_page(db, slug, int(km))
+async def public_project_nearby(slug: str, response: Response, km: Within = Within.FIVE, skip: int = Query(0, ge=0, le=5000),
+                                db=Depends(get_db)) -> dict:
+    """The projects near this one, a part at a time (around.near_page): the page asks when a buyer taps 5 km or "Show more"."""
+    out = await around.near_page(db, slug, int(km), skip)
     if out is None:
         raise HTTPException(status_code=404, detail="No checked position for this project")
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"

@@ -93,10 +93,10 @@ async def _rows(db, found: List[tuple], docs: List[dict], now: Optional[datetime
 
 
 async def around(db, km: float, at: Optional[Point] = None, place: Optional[str] = None, leave_out: Optional[str] = None,
-                 now: Optional[datetime] = None) -> Tuple[List[dict], List[dict]]:
+                 now: Optional[datetime] = None, beyond: Optional[float] = None) -> Tuple[List[dict], List[dict]]:
     """(projects within `km` of `at`, nearest first; projects of the same `place` with no distance to say, by name), sold-out ones
     last in both. Without `at` every project of the place is in the second list. `leave_out`: the record id of a project whose own
-    registrations are not listed. `now` dates the prices, in tests; the clock otherwise."""
+    registrations are not listed; `beyond`: only those farther than this many km. `now` dates the prices, in tests; the clock otherwise."""
     docs = await Store(db).shared_projects()
     ix = pages.load_index(docs)
     today = (now or datetime.now(timezone.utc)).date()
@@ -107,7 +107,7 @@ async def around(db, km: float, at: Optional[Point] = None, place: Optional[str]
             continue
         if at is not None and pin is not None:
             far = km_between(at, pin)
-            if far <= km:
+            if far <= km and (beyond is None or far > beyond):
                 near.append((d, far))
         elif place and where == place:
             same.append((d, None))
@@ -116,15 +116,44 @@ async def around(db, km: float, at: Optional[Point] = None, place: Optional[str]
     return sorted(items, key=lambda r: r["sold_out"]), sorted(same_area, key=lambda r: (r["sold_out"], r["name"].lower()))
 
 
-HERE = 12   # rows the project page carries in its own HTML; the rest come when a buyer asks for them
+HERE = 12    # rows the project page carries; the rest come when a buyer asks for them
+STEP = 24    # and at most this many at a time: a project in Kharadi has more than 150 within 5 km
+CLOSE, FAR = 2, 5
 
 
-async def near_page(db, slug: str, km: float, most: Optional[int] = None, now: Optional[datetime] = None) -> Optional[dict]:
-    """{km, total, items} for a project's public page (owner, 22 Dec 2026: "use location and get 5 km 2 km suggestions in webpage
-    also"): the projects within `km` of it by straight line, nearest first, sold-out ones last. None when the project has no
-    checked position: its page then keeps the list by area name, with no distance said."""
+def _once(rows: List[dict], said: set) -> List[dict]:
+    """Rows whose name is not already said: two records of one project ("Lodha Camelot") are not joined in the register yet."""
+    out = []
+    for r in rows:
+        name = r["name"].strip().lower()
+        if name not in said:
+            said.add(name)
+            out.append({k: v for k, v in r.items() if k not in ("url", "price_label")})   # the site has its own address and wording
+    return out
+
+
+async def near_page(db, slug: str, km: int = CLOSE, skip: int = 0, most: int = STEP, now: Optional[datetime] = None) -> Optional[dict]:
+    """{km, total, count, sold_out, items} for a project's public page (owner, 22 Dec 2026: "use location and get 5 km 2 km
+    suggestions in webpage also"): `total` projects are within `km` of it by straight line. The 2 km list holds them all; the 5 km
+    list the ones 2 to 5 km away, as the nearer ones are the 2 km list's (the first rows of both were the same, so 5 km looked as
+    if nothing had changed). `count` is the list's length, `sold_out` whether it has any (they come last), `items` a part of it.
+    None when the project has no checked position: its page then keeps the list by area name, with no distance said."""
     mine = await project(db, slug)
     if mine is None or mine["at"] is None:
         return None
-    items, _ = await around(db, km, mine["at"], None, mine["id"], now)
-    return {"km": int(km), "total": len(items), "items": items[:most]}
+    said = {mine["name"].strip().lower()}
+    rows = _once((await around(db, CLOSE, mine["at"], None, mine["id"], now))[0], said)
+    total = len(rows)
+    if km > CLOSE:
+        rows = _once((await around(db, km, mine["at"], None, mine["id"], now, beyond=CLOSE))[0], said)
+        total += len(rows)
+    return {"km": int(km), "total": total, "count": len(rows), "sold_out": any(r["sold_out"] for r in rows), "items": rows[skip:skip + most]}
+
+
+async def for_page(db, slug: str, now: Optional[datetime] = None) -> Optional[dict]:
+    """The list a project page opens with: 2 km, else 5 km when nothing is that near, else None (no empty section on a page)."""
+    for km in (CLOSE, FAR):
+        out = await near_page(db, slug, km, 0, HERE, now)
+        if out is None or out["count"]:
+            return out
+    return None

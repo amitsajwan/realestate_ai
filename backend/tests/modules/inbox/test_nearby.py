@@ -187,12 +187,13 @@ async def test_the_public_project_page_carries_its_nearest_and_serves_the_rest_o
     app.dependency_overrides[ar.get_db] = lambda: db
     c = TestClient(app)
     here = c.get("/public/register/projects/mine").json()["nearby"]
-    assert (here["km"], here["total"], len(here["items"])) == (2, 15, around.HERE)
-    assert here["items"][0]["slug"] == "n-00" and here["items"][0]["path"] == "/pune/kharadi/n-00"
-    two = c.get("/public/register/projects/mine/nearby?km=2").json()
-    assert two["total"] == len(two["items"]) == 15 and two["items"][-1]["slug"] == "gone" and two["items"][-1]["sold_out"]
+    assert (here["km"], here["total"], here["count"], here["sold_out"], len(here["items"])) == (2, 15, 15, True, around.HERE)
+    assert here["items"][0]["slug"] == "n-00" and here["items"][0]["path"] == "/pune/kharadi/n-00" and "url" not in here["items"][0]
+    rest = c.get("/public/register/projects/mine/nearby?km=2&skip=12").json()
+    assert slugs(rest["items"]) == ["n-12", "n-13", "gone"] and rest["items"][-1]["sold_out"]
+    # 5 km: every project is counted, and the list holds the ones the 2 km list does not
     five = c.get("/public/register/projects/mine/nearby?km=5").json()
-    assert five["total"] == 16 and "far" in slugs(five["items"]) and "no-pin" not in slugs(five["items"])
+    assert (five["total"], five["count"], slugs(five["items"])) == (16, 1, ["far"])
     assert c.get("/public/register/projects/mine/nearby?km=50").status_code == 422
     # no checked position: nothing is measured from its area's centre, and the page is still served
     assert c.get("/public/register/projects/no-pin").json()["nearby"] is None
@@ -205,10 +206,29 @@ async def test_a_failing_nearby_list_never_takes_the_project_page_down(monkeypat
 
     async def broken(*a, **k):
         raise RuntimeError("no list")
-    monkeypatch.setattr(around, "near_page", broken)
+    monkeypatch.setattr(around, "for_page", broken)
     db = await db_with(project("mine", 1, **pinned(0)))
     app = FastAPI()
     app.include_router(ar.public_router, prefix="/public")
     app.dependency_overrides[ar.get_db] = lambda: db
     got = TestClient(app).get("/public/register/projects/mine")
     assert got.status_code == 200 and got.json()["nearby"] is None
+
+
+async def test_the_page_opens_on_five_km_when_nothing_is_nearer_and_on_nothing_when_that_is_empty_too():
+    from app.modules.areastats import around
+    db = await db_with(project("mine", 1, **pinned(0)), project("far", 2, **pinned(4)))
+    got = await around.for_page(db, "mine", NOW)
+    assert (got["km"], got["total"], slugs(got["items"])) == (5, 1, ["far"])
+    db = await db_with(project("mine", 1, **pinned(0)), project("away", 2, **pinned(9)))
+    assert await around.for_page(db, "mine", NOW) is None
+
+
+async def test_one_project_under_two_records_is_named_once_and_never_near_itself():
+    from app.modules.areastats import around
+    db = await db_with(project("mine", 1, **pinned(0)), project("mine-again", 2, name="MINE", **pinned(0.3)),
+                       project("citadel", 3, name="Citadel", **pinned(1)), project("citadel-2", 4, name="CITADEL", **pinned(1.2)),
+                       project("citadel-3", 5, name="Citadel", **pinned(3)))
+    two, five = await around.near_page(db, "mine", 2, now=NOW), await around.near_page(db, "mine", 5, now=NOW)
+    assert slugs(two["items"]) == ["citadel"] and two["total"] == 1
+    assert five["items"] == [] and five["total"] == 1

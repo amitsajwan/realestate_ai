@@ -58,7 +58,7 @@ What changed, all in `frontend/` (no backend change):
 - **Hero tiles:** four in a 2x2 grid: Price all in (with EMI), Possession, Homes booked, and Per sq ft against the area's middle (`chip-sqft`,
   from the lowest all-in price over its carpet area; absent on plots, shops and pages with no size). The old "Homes" tile is gone: the
   sizes and carpet range are one line under the name (`hero-sizes`, from the live price sheet), else the phone's key-facts line keeps the sizes.
-- **Section bar:** Prices, Photos, Location, MahaRERA, FAQ, in page order; a section the page lacks is not listed (Photos needs photos,
+- **Section bar:** Prices, Photos, Location, MahaRERA, Nearby (added 2026-12-22, the projects within 2 and 5 km), FAQ, in page order; a section the page lacks is not listed (Photos needs photos,
   FAQ needs questions, Prices needs a priced home page).
 - **"In short" box:** `ProjectPoints` is a navy card, at most three points, same text, same server render. The dated line sits under the points.
 - **Prices on a phone:** the price sheet's table cells are laid out by CSS under `sm` as one row per size (size, carpet and rate on the left, the price
