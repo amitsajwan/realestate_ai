@@ -1998,7 +1998,9 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
     # a home count in the writer's words that no registration of the page has is older than the record, or a slip: left out
     totals = [(scope or {}).get("units_total"), (scope or {}).get("booked_of"), (land or {}).get("homes"),
-              *(x for r in regs for x in (_count(r.get("units_total")), home_count(r)))]
+              *(home_count(r) or _count(r.get("units_total")) for r in regs),
+              # the filed total is the page's own only for homes and shops together; Palm Drive files 200 and has 106 homes
+              *(_count(r.get("units_total")) for r in regs if mixed_units(r))]
     out["points"] = [x for x in out["points"] if any(f == "web_homes_total" for f in x["facts"])
                      or not readcheck.another_home_count(f"{x['label']}. {x['text']}", totals)]
     if readcheck.another_home_count(out["search_description"], totals):
