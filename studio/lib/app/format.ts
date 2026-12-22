@@ -134,7 +134,8 @@ const NOT_TEXT: Record<string, string> = {
 }
 // The tag a project page's WhatsApp button adds to the buyer's first message so we know where they came from:
 // "Hi, I am looking at X (page x, src chatgpt, v 3)". It is ours, not theirs, so it is not shown as their words.
-const PAGE_TAG = /\s*\(page\s+[\w./-]+,\s*src\b[^)]*\)/gi
+// The older buttons wrote only the page's slug: "(page vilas-javdekar-indilife-kharadi)".
+const PAGE_TAG = /\s*\(page\s+(?:[\w./-]+,\s*src\b[^)]*|[\w./]+-[\w./-]+)\)/gi
 const CHANNEL = /^(instagram|facebook|messenger|whatsapp|website chat)( comment| dm| message)?:\s*/i
 
 /**
@@ -146,4 +147,13 @@ export function buyerText(raw: string | null | undefined): { text: string; note:
   const kind = /^\[([a-z_]+)\]$/i.exec(m)
   if (kind) return { text: NOT_TEXT[kind[1].toLowerCase()] ?? 'Sent something that is not text', note: true }
   return { text: m.replace(PAGE_TAG, '').trim(), note: false }
+}
+
+// the whole message is what a project page's button typed for them: nothing of their own before or after it
+const ASKED_SHEET = /^hi\b[^.\n]{0,40}please send (?:today['’]s|the) price sheet and floor plans for [^\n]*\(page [^)]*\)[.\s”"]*$/i
+
+/** buyerText for a lead's card: a message our own button wrote is said in a few words, the project being named right above it. */
+export function cardText(raw: string | null | undefined): { text: string; note: boolean } {
+  return ASKED_SHEET.test(String(raw ?? '').trim().replace(CHANNEL, '').replace(/^[“"]/, ''))
+    ? { text: 'Asked for the price sheet and floor plans', note: true } : buyerText(raw)
 }

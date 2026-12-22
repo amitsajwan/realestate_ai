@@ -5,9 +5,9 @@ import React from 'react'
 import { ProjectLine } from '@/components/app/ProjectLine'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { STAGES, TempChip } from '@/components/app/ui'
-import { buyerText, displayPhone, formatPrice } from '@/lib/app/format'
+import { cardText, displayPhone, formatPrice } from '@/lib/app/format'
 import { cardActions, leadHref, nextStep, type CardAction } from '@/lib/app/leadCard'
-import { arrivalLine, buyerLine, channelLabel, CONTACT_TONE, originKey, sourceLabel, STAGES_CLOSED } from '@/lib/app/leads'
+import { arrivalLine, channelLabel, CONTACT_TONE, originKey, shortBuyer, sourceLabel, STAGES_CLOSED } from '@/lib/app/leads'
 import { reasonLabel } from '@/lib/app/outcomes'
 import { aboutOf, cardValue, wantsLine } from '@/lib/app/pipeline'
 import { bhkOfLine } from '@/lib/app/projectLink'
@@ -40,13 +40,13 @@ export function LeadCard({ lead, title, due, stage = false, who = true, canAssig
 }) {
   const closed = STAGES_CLOSED.includes(lead.stage)
   const step = nextStep(lead, now)
-  const buyer = buyerLine(lead.buyer, now)
+  const buyer = shortBuyer(lead.buyer, now)
   // "They wrote 4:10 PM" is already the strip: the same moment is not said twice
-  const buyerSaid = step?.kind === 'wrote' && !!buyer && !buyer.live && / · wrote/.test(buyer.text)
+  const buyerSaid = step?.kind === 'wrote' && !!buyer?.wrote
   const about = lead.project?.name ?? title ?? lead.first_touch?.enquiry_page ?? (lead.message ? '' : aboutOf(lead))
   const wants = wantsLine(lead, about)
   const value = cardValue(lead)
-  const words = lead.message ? buyerText(lead.message) : null
+  const words = lead.message ? cardText(lead.message) : null
   const theirs = words?.text ? (words.note ? words.text : `“${words.text}”`) : ''
   // someone waiting for an answer: their words. Else the newest note, else what they wrote
   const note = lead.last_note?.text && !(step?.kind === 'wrote' && theirs) ? lead.last_note.text : null
@@ -64,20 +64,20 @@ export function LeadCard({ lead, title, due, stage = false, who = true, canAssig
       {due ? (
         <p data-testid="lead-step" className={`line-clamp-2 rounded-lg px-2 py-1 text-xs font-semibold ${CONTACT_TONE[due.overdue ? 'bad' : 'action']}`}>{due.overdue ? 'Overdue' : 'Due today'}: {due.reason}</p>
       ) : step && <p data-testid="lead-step" className={`line-clamp-2 rounded-lg px-2 py-1 text-xs font-semibold ${CONTACT_TONE[step.tone]}`}>{step.text}</p>}
-      {step?.also && !due && <p data-testid="lead-also" className={`truncate text-xs ${step.alsoLate ? 'font-semibold text-red-700' : 'text-gray-600'}`}>{step.also}</p>}
+      {step?.also && !due && <p data-testid="lead-also" className={`text-xs ${step.alsoLate ? 'font-semibold text-red-700' : 'text-gray-600'}`}>{step.also}</p>}
       {buyer && !buyerSaid && (
         <p data-testid="buyer-line" className={`min-w-0 items-center gap-1.5 text-xs ${buyer.live ? 'font-semibold text-green-700' : 'text-gray-600'} [display:flex]`}>
           {buyer.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
-          <span className="truncate">{buyer.text}</span>
+          <span className="min-w-0">{buyer.text}</span>
         </p>
       )}
       {lead.project ? <div data-testid="card-about"><ProjectLine compact project={lead.project} bhk={bhkOfLine(lead.requirement_line)} /></div>
-        : about && <p data-testid="card-about" className="truncate text-sm font-semibold text-gray-900">{about}</p>}
+        : about && <p data-testid="card-about" className="line-clamp-2 text-sm font-semibold text-gray-900">{about}</p>}
       {wants && <p data-testid="lead-wants" className="line-clamp-2 text-sm text-gray-800">{wants}</p>}
       {value ? <p data-testid="card-value" className="text-sm font-semibold text-gray-900">{closed ? 'Deal' : 'Expected deal'} {formatPrice(value)}</p> : null}
       {lead.stage === 'lost' && lead.outcome?.lost_reason && <p className="text-xs text-gray-600">{reasonLabel(lead.outcome.lost_reason)}</p>}
-      {note ? <p data-testid="last-note" className="line-clamp-2 text-sm text-gray-700">Note: {note}</p>
-        : theirs && <p data-testid="buyer-words" className="line-clamp-2 text-sm text-gray-700">{theirs}</p>}
+      {note ? <p data-testid="last-note" className="line-clamp-3 text-sm text-gray-700">Note: {note}</p>
+        : theirs && <p data-testid="buyer-words" className="line-clamp-3 text-sm text-gray-700">{theirs}</p>}
       <p data-testid="row-facts" className="line-clamp-2 text-xs text-gray-600">
         {stage && !closed && <><span className="font-semibold text-[#0f2340]">{STAGES.find((s) => s.key === lead.stage)?.label ?? lead.stage}</span> · </>}
         {who && names ? <><span className="font-semibold text-sky-800">With {names}</span> · </> : canAssign && <><span className="font-semibold text-amber-800">Not assigned</span> · </>}

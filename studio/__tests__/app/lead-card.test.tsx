@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import React from 'react'
 import { LeadCard } from '@/components/app/LeadCard'
+import { buyerText, cardText } from '@/lib/app/format'
+import { shortBuyer, shortContact } from '@/lib/app/leads'
 import { byUrgency, cardActions, leadHref, nextStep } from '@/lib/app/leadCard'
 import type { Lead } from '@/lib/app/types'
 
@@ -17,7 +19,7 @@ const labels = (l: Lead, o = {}) => cardActions(l, { now: NOW, ...o }).actions.m
 
 it('says the one thing that matters now, and the other fact under it', () => {
   expect(nextStep(lead({ contact: wrote, follow_up: late }), NOW)).toMatchObject({ kind: 'wrote', also: expect.stringMatching(/^Overdue: yesterday/), alsoLate: true })
-  expect(nextStep(lead({ contact: quiet, follow_up: late }), NOW)).toMatchObject({ kind: 'overdue', tone: 'bad', also: expect.stringMatching(/no reply yet/) })
+  expect(nextStep(lead({ contact: quiet, follow_up: late }), NOW)).toMatchObject({ kind: 'overdue', tone: 'bad', also: expect.stringMatching(/no reply/) })
   expect(nextStep(lead({ contact: quiet, follow_up: { due_at: ago(-3), overdue: false } }), NOW)!.kind).toBe('today')
   expect(nextStep(lead({ contact: quiet, follow_up: { due_at: ago(-50), overdue: false } }), NOW)!.kind).toBe('waiting')
   expect(nextStep(lead({ stage: 'won', contact: wrote, follow_up: late }), NOW)).toBeNull()
@@ -64,4 +66,22 @@ it('names the agent and their sales person, and a hidden number gives nothing aw
   expect(screen.getByTestId('row-facts')).toHaveTextContent('With House Deal · Rahul')
   expect(screen.queryByRole('group')).toBeNull()   // theirs to work: tap to see it
   expect(container.innerHTML).not.toMatch(/tel:|wa\.me/)
+})
+
+// 22 Dec 2026, the first real cards: "last word from the bot …", "wrote on Wh…" and half of our own ready-made message
+it('says it in words that fit a card', () => {
+  const at = '2026-12-02T10:52:00Z'
+  expect(shortContact({ state: 'in_touch', at, by: 'bot', channel: 'whatsapp' }, NOW)).toBe('Bot wrote 2 Dec, 4:22 PM')
+  expect(shortContact({ state: 'in_touch', at, by: 'you', channel: 'call' }, NOW)).toBe('Spoke 2 Dec, 4:22 PM')
+  expect(shortContact({ state: 'not_delivered', at, by: 'bot', channel: 'whatsapp', error: '131026 Message undeliverable' }, NOW)).toBe('WhatsApp did not reach them')
+  expect(shortBuyer({ wrote_at: at, wrote_on: 'whatsapp', viewed_at: null, page: null, active_now: false }, NOW)!.text).toBe('Buyer wrote 2 Dec, 4:22 PM')
+})
+
+it('says what our own button asked for in a few words, and keeps anything the buyer typed', () => {
+  const ours = "WhatsApp: Hi, please send today's price sheet and floor plans for VJ IndiLife Kharadi (page vilas-javdekar-indilife-kharadi)"
+  expect(cardText(ours)).toEqual({ text: 'Asked for the price sheet and floor plans', note: true })
+  expect(cardText(`${ours} Is a 2 BHK left?`).text).toMatch(/Is a 2 BHK left\?$/)
+  expect(cardText('Is parking included?')).toEqual({ text: 'Is parking included?', note: false })
+  expect(buyerText(ours).text).toBe("Hi, please send today's price sheet and floor plans for VJ IndiLife Kharadi")
+  expect(buyerText('see the brochure (page 3)').text).toBe('see the brochure (page 3)')
 })

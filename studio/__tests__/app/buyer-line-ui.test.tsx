@@ -37,5 +37,5 @@ it('a lead card marks a buyer who is on the site now, and says when the others w
   const live = screen.getByText('Active now · on Alapshree Kothrud')
   const card = live.closest('li')!
   expect(within(card).getByText(all[0].name)).toBeInTheDocument()
-  expect(screen.getByText(/^Buyer last active .*(PM|AM).* · wrote on WhatsApp$/)).toBeInTheDocument()
+  expect(screen.getByText(/^Buyer wrote .*(PM|AM)/)).toBeInTheDocument()
 })
