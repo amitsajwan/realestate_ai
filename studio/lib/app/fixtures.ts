@@ -10,6 +10,7 @@ import { activityFor } from './fixtures-activity'
 import { computeFreshness } from './freshness'
 import { actionsFor, performanceFor } from './fixtures-marketing'
 import { nextOutcome, resultsFor } from './fixtures-outcomes'
+import { withTeam } from './fixtures-team'
 import { outcomePatchError } from './outcomes'
 import { pipelineTotals } from './pipeline'
 import type {
@@ -548,14 +549,14 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         .filter((l) => !stage || l.stage === stage)
         .map((l) => {
           const { notes, timeline, requirement, follow_up, ...lead } = l
-          return { ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null }
+          return withTeam({ ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null })
         })
       return leads.sort((a, b) => b.score - a.score)
     },
     async getLead(id) {
       const l = load().leads.find((x) => x.id === id)
       if (!l) throw fixtureError(404, 'Lead not found')
-      return enrich(l, load().listings)
+      return withTeam(enrich(l, load().listings))
     },
     async getPipeline() {
       return pipelineTotals(load().leads, new Date())

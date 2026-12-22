@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 import { radarFixture } from './fixtures-owner'
@@ -111,8 +112,7 @@ export interface RadarMetrics {
 async function request<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   if (isFixtureMode()) return radarFixture(path, init.method) as T
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'

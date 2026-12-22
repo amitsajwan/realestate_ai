@@ -3,6 +3,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import type { PassResult } from './inbox'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 import type { ContactStatus, Stage } from './types'
@@ -182,8 +183,7 @@ function fixtureAsAgent(): boolean {
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   if (isFixtureMode()) return boardFixture(path, init.method, !fixtureAsAgent()) as T
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'

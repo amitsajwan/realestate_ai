@@ -3,6 +3,7 @@
  *  area are the overview on top of Pipeline (lib/app/pipeline.ts). */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 
@@ -58,8 +59,7 @@ export function ruleLine(rule: Rule, zone = false): string {
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   if (isFixtureMode()) return fixture(path, init.method) as T
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'

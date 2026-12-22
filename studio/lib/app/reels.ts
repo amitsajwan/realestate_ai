@@ -3,6 +3,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { whatsappShareUrl } from './share'
 
@@ -95,8 +96,7 @@ export function createReelsApi(opts: { getToken: () => string | null; baseUrl?: 
   const base = opts.baseUrl ?? API_BASE_URL
   async function request<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    const token = opts.getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
+    Object.assign(headers, authHeaders(opts.getToken()))
     let body: string | undefined
     if (init.json !== undefined) {
       headers['Content-Type'] = 'application/json'

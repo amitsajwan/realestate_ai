@@ -4,6 +4,7 @@ import type { AgentBranding } from '@shared/site/types'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
 import { compressImage } from './imageCompress'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import type { SiteUpdateInput, UploadedFile } from './types'
 import { api } from './client'
@@ -38,8 +39,7 @@ export function assetUrl(u?: string | null): string {
 
 async function call<T>(method: string, json?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (json !== undefined) {
     headers['Content-Type'] = 'application/json'

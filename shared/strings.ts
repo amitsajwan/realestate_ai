@@ -65,6 +65,8 @@ const en = {
   admin: 'Admin',
   press: 'Press',
   profile: 'My brand and website',
+  myProfile: 'My profile',
+  myTeam: 'My team',
   more: 'More',
   radar: 'Buyer radar',
   areaPhotos: 'Area photos',

@@ -3,6 +3,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export type FactState = 'pending' | 'confirmed' | 'dropped'
@@ -152,10 +153,7 @@ export function createBrochureApi(opts: {
   const base = opts.baseUrl ?? API_BASE_URL
   const enc = encodeURIComponent
   const root = (lid: string) => `/listings/${enc(lid)}/brochure`
-  const auth = (): Record<string, string> => {
-    const token = opts.getToken()
-    return token ? { Authorization: `Bearer ${token}` } : {}
-  }
+  const auth = () => authHeaders(opts.getToken())
 
   async function send(path: string, init: { method?: string; json?: unknown } = {}): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json', ...auth() }
