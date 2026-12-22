@@ -331,7 +331,7 @@ export interface SiteResult {
 export type Stage = 'new' | 'contacted' | 'site_visit' | 'negotiating' | 'won' | 'lost'
 export type Temperature = 'hot' | 'warm' | 'cold'
 
-export type LostReason = 'price' | 'bought_elsewhere' | 'not_responding' | 'changed_mind' | 'other'
+export type LostReason = 'not_interested' | 'price' | 'bought_elsewhere' | 'not_responding' | 'changed_mind' | 'other'
 
 /** Stored result of a won/lost lead (docs/contracts/outcomes.md). */
 export interface LeadOutcome {
@@ -389,6 +389,17 @@ export interface Lead {
   place?: { key: string; name: string; zone: string } | null
   /** Who works the lead now, when it is not this account: a buyer the desk passed to an agent or sales (listLeads with passed). */
   holder?: { id: string; name: string } | null
+  /** The sales person of the agent's team who works this lead (docs/plan/agent-teams.md); null when nobody has it yet. The fields
+   *  from here to `last_note` are absent on a server from before teams. */
+  assigned?: { id: string; name: string; at?: string | null } | null
+  /** The agent showed the buyer's number to that sales person. */
+  number_shown_to_assigned?: boolean
+  /** The next follow-up; the detail always had it, rows have it since teams. */
+  follow_up?: FollowUpState
+  /** The date and time a person picked, when an alert goes out. The system also moves `follow_up.due_at`, never this. */
+  reminder_at?: string | null
+  /** Rows only: the newest note. */
+  last_note?: { text: string; ts: string; by_name?: string | null } | null
   created_at: string
   last_activity_at: string
 }
@@ -455,11 +466,38 @@ export interface FollowUpState {
   overdue: boolean
 }
 
+export type NearbyKm = 2 | 5
+/** A project near the one a lead is about (GET /inbox/leads/{id}/nearby). */
+export interface NearbyProject {
+  slug: string
+  name: string
+  url: string
+  area: string | null
+  /** Null in `same_area`: no checked position, so no distance. */
+  km: number | null
+  bhk?: string | string[] | null
+  price_label?: string | null
+  possession?: string | null
+  sold_out?: boolean
+}
+export interface Nearby {
+  km: number
+  /** What the distance is measured from; null when neither a project nor an area is known. */
+  from: { kind: 'project' | 'area'; name: string } | null
+  /** Nearest first, sold-out ones last. */
+  items: NearbyProject[]
+  /** The same area, without a checked position. */
+  same_area: NearbyProject[]
+  total: number
+}
+
 /** Body of PATCH /inbox/leads/{id}. */
 export interface LeadPatch {
   stage?: Stage
   note?: string
   follow_up_at?: string
+  /** The date and time to be alerted; null takes the reminder off. Past times are refused. */
+  reminder_at?: string | null
   /** A person logged a call: a New lead moves to Contacted; no answer sets a follow-up for tomorrow. */
   call?: 'answered' | 'no_answer'
   /** Only together with stage won or lost. */
@@ -680,7 +718,6 @@ export interface LeadDetail extends Lead {
   ai_summary?: string
   next_action?: NextAction
   matches?: LeadMatch[]
-  follow_up?: FollowUpState
   notes: LeadNote[]
   consent?: unknown
   /** The pages they read in the visit that ended in a website chat lead (checked pages only, oldest first). */
@@ -802,6 +839,8 @@ export interface AppApi {
   /** `passed`: also the buyers this desk gave to agents and sales, each with `holder` (admin and presales; ignored for others). */
   listLeads(stage?: Stage, opts?: { passed?: boolean }): Promise<Lead[]>
   getLead(id: string): Promise<LeadDetail>
+  /** Projects within 2 or 5 km of the one the lead is about, or of the area they want. */
+  getNearby(id: string, km: NearbyKm): Promise<Nearby>
   /** The pipeline board's totals per stage, over every lead (the cards come from listLeads, which stops at 200). */
   getPipeline(opts?: { passed?: boolean }): Promise<PipelineTotals>
   /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */

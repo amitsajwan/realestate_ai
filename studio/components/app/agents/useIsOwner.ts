@@ -94,3 +94,20 @@ export function useManagesLeads(): boolean {
 export function useCan(permission: Permission): boolean {
   return roleCan(useRole(), permission)
 }
+
+// ---- STUB (Team C, 22 Dec 2026): Team D's useChair replaces everything below at merge (docs/plan/agent-teams.md) ----------------
+export interface Chair {
+  team: string
+  role: Role
+  sales_chair: boolean
+  runs_team: boolean
+  chairs: { team: string; name: string; role: Role }[]
+}
+
+/** The chair the signed-in person sits in. Until Team D's version reads /team/me it is known in demo mode only, where an agent runs
+ *  a team; null everywhere else, so nothing about teams shows. */
+export function useChair(): Chair | null {
+  const role = useRole()
+  if (role === null || !isFixtureMode()) return null
+  return { team: 'own', role, sales_chair: false, runs_team: role === 'agent', chairs: [] }
+}

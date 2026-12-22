@@ -9,9 +9,10 @@ import { AddBuyerSheet } from '@/components/app/AddBuyerSheet'
 import { LeadsViewSwitch } from '@/components/app/PipelineBoard'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { PassedPanel } from '@/components/app/PassedPanel'
-import { useManagesLeads } from '@/components/app/agents/useIsOwner'
+import { useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
+import { nextFollowUp, whenText } from '@/lib/app/followUp'
 import { buyerText, displayPhone } from '@/lib/app/format'
 import { arrivalLine, buildWhatsappUrl, buyerLine, channelLabel, CONTACT_TONE, contactLine, needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
@@ -70,7 +71,21 @@ function setHotInUrl(on: boolean) {
   window.history.replaceState(window.history.state, '', u.toString())
 }
 
-function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean }) {
+/** Stage, who has it and the next follow-up, on one line. The Follow-up today tab says why it is due instead. */
+function FactsLine({ lead, due, team }: { lead: Lead; due?: TodayFollowUp; team: boolean }) {
+  const next = due ? null : nextFollowUp(lead)
+  const who = lead.assigned?.name ?? lead.holder?.name
+  const stage = STAGES.find((s) => s.key === lead.stage)
+  return (
+    <p data-testid="row-facts" className="mt-0.5 flex-wrap items-center gap-x-2 text-xs text-gray-700 [display:flex]">
+      {isOpen(lead) && <span className="font-semibold text-[#0f2340]">{stage?.label ?? lead.stage}</span>}
+      {who ? <span className="max-w-[9rem] truncate">With {who}</span> : team && isOpen(lead) && <span className="font-semibold text-amber-800">Not assigned</span>}
+      {next && <span className={next.overdue ? 'font-semibold text-red-700' : ''}>{next.overdue ? 'Overdue: ' : next.alert ? '⏰ ' : 'Due '}{whenText(next.iso)}</span>}
+    </p>
+  )
+}
+
+function LeadRow({ lead, title, due, on, team = false }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team?: boolean }) {
   return (
     <li className={`rounded-2xl border bg-white ${on ? 'border-[#0f2340] ring-2 ring-[#0f2340]' : 'border-gray-200'}`}>
       <Link href={`/studio/leads/${lead.id}`} className="block min-h-[72px] rounded-t-2xl p-4 pb-2 active:bg-gray-50">
@@ -81,6 +96,7 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
             <TempChip temperature={lead.temperature} score={lead.score} />
           </span>
         </div>
+        <FactsLine lead={lead} due={due} team={team} />
         {due && (
           <p className="mt-1 items-center gap-2 text-sm text-gray-700 [display:flex]">
             <StatusPill tone={due.overdue ? 'bad' : 'action'}>{due.overdue ? 'Overdue' : 'Due today'}</StatusPill>
@@ -90,14 +106,17 @@ function LeadRow({ lead, title, due, on }: { lead: Lead; title?: string; due?: T
         <ContactLine lead={lead} />
         <BuyerLine lead={lead} />
         {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
-        <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="mt-1" />
         <p className="text-sm text-gray-500">{lead.phone_locked ? 'Number hidden: message them in Studio' : displayPhone(lead.phone)}</p>
-        {lead.message && <MessageLine m={lead.message} />}
+        {/* the newest word on the lead: our last note, else what they wrote */}
+        {lead.last_note?.text ? <p data-testid="last-note" className="mt-1 truncate text-sm text-gray-700">Note: {lead.last_note.text}</p>
+          : lead.message && <MessageLine m={lead.message} />}
         <p className="mt-1 truncate text-xs text-gray-500">
           {[originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel),
             title ?? lead.first_touch?.enquiry_page ?? '', lead.buyer ? arrivalLine(lead).split(' · ')[0] : arrivalLine(lead)].filter(Boolean).join(' · ')}
         </p>
       </Link>
+      {/* its own link, so beside the row's link, not inside it */}
+      <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="px-4 pb-2 [&_a]:!min-h-[24px]" />
       {lead.phone && (
         <div className="grid-cols-2 gap-2 border-t border-gray-100 px-3 py-1 [display:grid]">
           <a href={`tel:${lead.phone}`} aria-label={`${t('call')} ${lead.name}`}
@@ -119,6 +138,8 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
   const legacy = LEGACY[params?.get('filter') ?? '']
   const owner = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
   const [hot, setHotState] = useState<boolean>(params?.get('hot') === '1' || !!legacy?.hot)
+  const team = !!useChair()?.runs_team   // an agent with their own sales people (docs/plan/agent-teams.md)
+  const [unassigned, setUnassigned] = useState(false)
   const setHot = (on: boolean) => {
     setHotState(on)
     setHotInUrl(on)
@@ -169,7 +190,7 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
     return m
   }, {})).sort((a, b) => Number(a[0] === 'unknown') - Number(b[0] === 'unknown') || b[1] - a[1])
   const [q, setQ] = useState('')
-  const leads = (data?.leads ?? []).filter((l) => (!hot || (l.temperature === 'hot' && isOpen(l))) && (!from || originKey(l) === from) && matchesSearch(l, q))
+  const leads = (data?.leads ?? []).filter((l) => (!hot || (l.temperature === 'hot' && isOpen(l))) && (!from || originKey(l) === from) && (!(team && unassigned) || (!l.assigned && isOpen(l))) && matchesSearch(l, q))
   const due = new Map((data?.followUps ?? []).map((f) => [f.id, f]))
   const inTab = (k: string) =>
     k === 'all' ? leads
@@ -191,8 +212,8 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
   return (
     <div className="space-y-3">
       <PageTitle action={<div className="gap-2 [display:flex]">
-        <Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-800">Lead board</Link>
-        <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-full bg-[#0f2340] px-3 py-2 text-sm font-semibold text-white">+ Add buyer</button>
+        <Link href="/studio/lead-board" className="min-h-[44px] rounded-full border border-gray-300 whitespace-nowrap px-3 py-3 text-sm font-semibold text-gray-800 lg:px-2.5">Lead board</Link>
+        <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] rounded-full bg-[#0f2340] whitespace-nowrap px-3 py-2 text-sm font-semibold text-white lg:px-2.5">+ Add buyer</button>
       </div>}>{t('leads')}</PageTitle>
       <LeadsViewSwitch on="list" />
       {adding && <AddBuyerSheet onDismiss={() => setAdding(false)} onSaved={onAdded} />}
@@ -214,12 +235,20 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
           placeholder="Search name, phone, area or BHK"
           className="min-h-[48px] w-full rounded-xl border border-gray-300 bg-white px-4 text-base text-gray-900 placeholder-gray-400 focus:border-[#0f2340] focus:outline-none" />
       )}
-      <div className="items-center justify-between gap-2 [display:flex]">
-        <p className="text-xs text-gray-600">{[hot ? 'Hot buyers only.' : '', tab === 'recent' ? `Came in the last ${RECENT_DAYS} days, newest enquiry first.` : tab === 'needs' ? 'Longest waiting first.' : 'Latest activity first.'].filter(Boolean).join(' ')}</p>
-        <button type="button" role="switch" aria-checked={hot} onClick={() => setHot(!hot)}
-          className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-semibold ${hot ? 'border-red-600 bg-red-600 text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
-          🔥 Hot only
-        </button>
+      <div className={`items-center justify-between gap-2 [display:flex] ${team ? 'flex-wrap' : ''}`}>
+        <p className={`text-xs text-gray-600 ${team ? 'w-full' : ''}`}>{[hot ? 'Hot buyers only.' : '', tab === 'recent' ? `Came in the last ${RECENT_DAYS} days, newest enquiry first.` : tab === 'needs' ? 'Longest waiting first.' : 'Latest activity first.'].filter(Boolean).join(' ')}</p>
+        <span className="flex-none gap-2 [display:flex]">
+          {team && (
+            <button type="button" role="switch" aria-checked={unassigned} onClick={() => setUnassigned(!unassigned)}
+              className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${unassigned ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
+              Not assigned
+            </button>
+          )}
+          <button type="button" role="switch" aria-checked={hot} onClick={() => setHot(!hot)}
+            className={`min-h-[44px] flex-none rounded-full border px-4 text-sm font-semibold ${hot ? 'border-red-600 bg-red-600 text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
+            🔥 Hot only
+          </button>
+        </span>
       </div>
       {fromCounts.length > 1 && (
         <div role="group" aria-label="Where leads came from" className="-mx-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -243,13 +272,13 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data && shown.length === 0 && (
         <p className="rounded-2xl bg-white p-4 text-center text-sm text-gray-600">
-          {q ? `No leads match “${q}”.` : hot ? 'No hot buyers here.' : EMPTY[tab] ?? `No leads in ${STAGES.find((s) => s.key === tab)?.label ?? tab}.`}
+          {q ? `No leads match “${q}”.` : team && unassigned ? 'Every open lead here has somebody on it.' : hot ? 'No hot buyers here.' : EMPTY[tab] ?? `No leads in ${STAGES.find((s) => s.key === tab)?.label ?? tab}.`}
         </p>
       )}
       {data && shown.length > 0 && (
         <ul className="space-y-2 p-0">
           {shown.map((l) => (
-            <LeadRow key={l.id} lead={l} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
+            <LeadRow key={l.id} lead={l} team={team} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
           ))}
         </ul>
       )}

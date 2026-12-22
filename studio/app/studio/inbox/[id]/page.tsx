@@ -5,11 +5,27 @@ import React from 'react'
 import { Bubble } from '@/components/app/ChatBubble'
 import { Btn, ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
 import { ReplyBox } from '@/components/app/ReplyBox'
-import { errorMessage } from '@/lib/app/client'
+import { api, errorMessage } from '@/lib/app/client'
 import { BRAND_NAME } from '@shared/brand'
 import { timeAgo } from '@/lib/app/format'
 import { PassBox, PassedNote } from '@/components/app/PassBox'
 import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, type InboxThreadFull, type PassResult } from '@/lib/app/inbox'
+
+/**
+ * A chat whose buyer has a lead opens on the lead's own page, where the chat is one of its tabs (docs/plan/agent-teams.md). Only when
+ * that page can really show it: the lead opens for this person, is still theirs to work, and lists this chat. An agent's chat, a
+ * comment and a chat passed to someone else stay here.
+ */
+async function leadPageOf(doc: InboxThreadFull): Promise<string | null> {
+  if (!doc.lead_id || doc.role === 'agent' || isComment(doc.channel) || doc.passed === 'out') return null
+  try {
+    const [lead, chats] = await Promise.all([api.getLead(doc.lead_id), inboxApi.forLead(doc.lead_id)])
+    if (lead.passed_to || !chats.some((c) => c.id === doc.id)) return null
+    return `/studio/leads/${encodeURIComponent(doc.lead_id)}?view=chat&back=inbox`
+  } catch {
+    return null
+  }
+}
 
 /** One conversation in full, oldest first, with a reply box: WhatsApp while the 24-hour window is open, and website chats. */
 export default function InboxThreadPage() {
@@ -25,7 +41,20 @@ export default function InboxThreadPage() {
     setError(null)
     inboxApi.thread(id).then(setDoc).catch((e) => setError(errorMessage(e)))
   }, [id])
-  React.useEffect(load, [load])
+  React.useEffect(() => {
+    let live = true
+    setError(null)
+    inboxApi.thread(id).then(async (d) => {
+      const page = await leadPageOf(d)
+      if (!live) return
+      // replace, not push: the browser's Back goes to the Inbox list, not to this address and forward again
+      if (page) router.replace(page)
+      else setDoc(d)
+    }).catch((e) => { if (live) setError(errorMessage(e)) })
+    return () => { live = false }
+    // the router is the same one for the life of the page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
   // braces: Chrome's scrollIntoView now returns a Promise, and an effect that returns one crashes the page on leaving it
   // ('destroy is not a function': every Inbox link from a conversation showed the error page)
   React.useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [doc?.thread.length])

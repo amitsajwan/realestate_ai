@@ -207,6 +207,16 @@ function fixtureThreads(): InboxThreadFull[] {
         { from: 'them', text: 'Hi, is the 2 BHK in Baner still available?', at: minsAgo(140), status: null, error: null },
         { from: 'bot', text: 'Yes, it is available. 850 sq ft carpet, ready to move, ₹85 L. Would you like to visit?', at: minsAgo(139), status: 'sent', error: null },
         { from: 'them', text: 'Can I visit this Sunday?', at: minsAgo(25), status: null, error: null }] },
+    { ...base, id: 'fx-wa-2', channel: 'whatsapp', name: 'Sneha Kulkarni', phone: '98******56', lead_id: 'c2', lead_saved: true, summary: '3 BHK in Kharadi',
+      needs_you: false, last_from: 'you', last_text: 'Sharing the details and photos here shortly.', last_at: minsAgo(60 * 49), messages: 2,
+      thread: [
+        { from: 'them', text: 'Is the price negotiable?', at: minsAgo(60 * 50), status: null, error: null },
+        { from: 'you', text: 'Sharing the details and photos here shortly.', at: minsAgo(60 * 49), status: 'sent', error: null, by_name: 'Priya Shah' }] },
+    { ...base, id: 'fx-web-2', channel: 'website', name: 'Vikram Joshi', lead_id: 'c5', lead_saved: true, needs_you: false, can_reply: true, number_hidden: true,
+      lead_whatsapp: true, visitor: { here: true, seen_at: minsAgo(1), since_reply: true }, last_from: 'bot', summary: '1 BHK in Hinjewadi', last_text: 'It is 520 sq ft carpet.',
+      last_at: minsAgo(8), messages: 2, thread: [
+        { from: 'them', text: 'How big is the 1 BHK?', at: minsAgo(9), status: null, error: null },
+        { from: 'bot', text: 'It is 520 sq ft carpet.', at: minsAgo(8), status: 'sent', error: null }] },
     { ...base, id: 'fx-ig-1', channel: 'instagram_comment', name: 'pune.homes.hunt', needs_you: true, reason: 'they asked for the price',
       post_url: 'https://instagram.com/', last_from: 'them', last_text: 'Price please?', last_at: minsAgo(90), messages: 1,
       thread: [{ from: 'them', text: 'Price please?', at: minsAgo(90), status: null, error: null }] },
@@ -232,8 +242,27 @@ const fixtureInbox = {
     const t = fxFind(id)
     t.thread = [...t.thread, { from: 'you', text, at: new Date().toISOString(), status: 'dry_run', error: null }]
     Object.assign(t, { needs_you: false, last_from: 'you', last_text: text, last_at: new Date().toISOString() })
-    return t
+    return { ...t }
   },
+  forLead: async (leadId: string): Promise<InboxThreadFull[]> => fx().filter((t) => t.lead_id === leadId).map((t) => ({ ...t })),
+  /** Like the server: a chat inside the 24-hour window is just opened; else our approved follow-up goes out in it. */
+  start: async (leadId: string): Promise<{ id: string; sent: boolean }> => {
+    let t = fx().find((x) => x.lead_id === leadId && x.channel === 'whatsapp')
+    if (t?.window_open) return { id: t.id, sent: false }
+    const now = new Date().toISOString()
+    if (!t) {
+      t = { id: `fx-wa-${leadId}`, channel: 'whatsapp', name: null, phone: '', role: 'buyer', last_text: '', last_from: null, last_at: null, needs_you: false, lead_id: leadId,
+        lead_saved: true, window_open: false, opted_out: false, can_reply: false, summary: '', messages: 0, passed: null, passed_at: null, bot_paused_until: null,
+        passed_to_name: null, thread: [] }
+      fx().push(t)
+    }
+    const text = 'Hello, this is Avasetu about your property enquiry. Is it still useful to talk? Reply here and we will help.'
+    t.thread = [...t.thread, { from: 'you', text, at: now, status: 'dry_run', error: null }]
+    Object.assign(t, { follow_up_sent_at: now, last_from: 'you', last_text: text, last_at: now, messages: t.thread.length })
+    return { id: t.id, sent: true }
+  },
+  askNumber: async (note: string): Promise<NumberState> => ({ hidden: true, hidden_from: 'fixture-agent', buyer_asked: null,
+    request: { status: 'waiting', why: 'asked', why_text: '', note, asked_at: new Date().toISOString(), asked_by: 'fixture-agent', decided_at: null, decided_by: null, decided_note: null } }),
   done: async (id: string): Promise<InboxThreadFull> => Object.assign(fxFind(id), { needs_you: false }),
   suggest: async (): Promise<ReplySuggestions> => ({
     replies: QUICK_REPLIES.slice(0, 3).map((text) => ({ text, why: 'Ready line' })), about: null, language: 'en',
@@ -270,16 +299,17 @@ export const inboxApi = {
   waiting: async (): Promise<WaitingBuyer[]> => (isFixtureMode() ? [] : (await call<{ items: WaitingBuyer[] }>('/waiting')).items ?? []),
   /** Every chat with this lead (WhatsApp, Messenger/Instagram, website chat), newest first. */
   forLead: async (leadId: string): Promise<InboxThreadFull[]> =>
-    (isFixtureMode() ? [] : (await call<{ items: InboxThreadFull[] }>(`/lead/${encodeURIComponent(leadId)}`)).items ?? []),
+    (isFixtureMode() ? fixtureInbox.forLead(leadId) : (await call<{ items: InboxThreadFull[] }>(`/lead/${encodeURIComponent(leadId)}`)).items ?? []),
   /** Message a lead from our WhatsApp number: the thread id; when they have not written in 24 hours, the approved follow-up goes out first. */
   numbersWaiting: async (): Promise<NumberWaiting[]> =>
     (isFixtureMode() ? [] : (await call<{ items: NumberWaiting[] }>('/numbers')).items ?? []),
   numberDetail: (leadId: string) => call<NumberDetail>(`/lead/${encodeURIComponent(leadId)}/number`),
   askNumber: (leadId: string, note: string) =>
-    call<NumberState>(`/lead/${encodeURIComponent(leadId)}/number/ask`, { method: 'POST', json: { note } }),
+    (isFixtureMode() ? fixtureInbox.askNumber(note) : call<NumberState>(`/lead/${encodeURIComponent(leadId)}/number/ask`, { method: 'POST', json: { note } })),
   decideNumber: (leadId: string, action: NumberAction, note: string) =>
     call<{ lead_id: string; for: string; status: string }>(`/lead/${encodeURIComponent(leadId)}/number/${action}`, { method: 'POST', json: { note } }),
-  startWithLead: (leadId: string) => call<{ id: string; sent: boolean }>(`/lead/${encodeURIComponent(leadId)}/whatsapp`, { method: 'POST' }),
+  startWithLead: (leadId: string) =>
+    (isFixtureMode() ? fixtureInbox.start(leadId) : call<{ id: string; sent: boolean }>(`/lead/${encodeURIComponent(leadId)}/whatsapp`, { method: 'POST' })),
   pass: (id: string, agentId: string, always: Always = null) =>
     call<PassResult>(`/${encodeURIComponent(id)}/pass`, { method: 'POST', json: { agent_id: agentId, always } }),
   /** Owner: the card the agent would get for this lead, and the rule that would pick the agent. */

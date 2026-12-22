@@ -134,18 +134,33 @@ An agent who opens one by a link or an old bookmark gets "This screen is for the
 (`AppShell`), not a server error. While Studio does not yet know who is signed in, it shows a spinner, so the owner never sees
 the note flash. Buyer radar and the lead board are open to agents (the server scopes them).
 
-## Lead (`components/app/LeadDetailView.tsx`, 2026-11-19)
+## Lead: one page (`components/app/LeadDetailView.tsx`, `components/app/lead/`, 2026-12-22)
 
-Top to bottom: name, phone, how they reached us; **Call and WhatsApp in a bar that stays at the top** while scrolling; "Called
-them? Answered / No answer"; their message; **Stage**; **Follow-up** (Tomorrow, In 3 days, Next week), Draft follow-up and the
-message from Avasetu's WhatsApp; then the AI summary and the buyer brief, chats, what they want, matching listings, site visits,
-add a note, notes, timeline. The AI summary names a call or WhatsApp step without a second button (the bar has it); a visit or
-follow-up step keeps its button. It used to offer five ways to reach the buyer in five places, with the stage two screens down.
+Everything about a lead is on one page; nothing sends the person to the Inbox and back (docs/plan/agent-teams.md). It used to be one
+long scroll, and our WhatsApp or "Open this chat" left it.
+
+- **Always on top** (`LeadHeader`): name, heat, project and price, stage, who has it, next follow-up; Call, WhatsApp, Follow-up, Not
+  interested. A hidden number turns Call into Ask number; a won or lost lead has Reopen instead of the last two.
+- **Tabs** (`?view=`): **Chat** (every chat with its reply box, our approved WhatsApp, a message drafted for their own phone),
+  **Details** (who is waiting, number, call log, stage, follow-up, team, pass, what they want, the assistant, where they came from),
+  **Projects** (2 or 5 km around the project they asked about, then matching listings), **Activity** (notes, site visits, timeline).
+  It opens on Chat while the buyer waits for an answer, else on Details.
+- **From 1280 px** the chat has its own column beside the other three (`useWide`), and the leads list narrows to 300 px (`SplitView
+  slim`) so each column is about a phone wide. Below that, one tab at a time.
+- Every tab stays mounted and the page holds the reply texts, so typed words survive a tab switch, a reload and the chat closing.
+  The chats are read again each minute and when the person comes back from a call or WhatsApp.
+- After Call, "How did the call go?" shows under the actions on whichever tab they return to.
+- An Inbox chat with a lead opens here on Chat (`?view=chat&back=inbox`) when the lead opens for this person and lists that chat.
+  Agents' chats, comments and chats passed to someone else keep the Inbox page.
+- "Send to buyer" on a project fills the reply box; with no chat to answer, a message for their own WhatsApp. It never sends.
 
 ## Leads
 
 A search box (shown once there are more than five leads) finds by name, phone digits (three or more), area, BHK or words they
 wrote; every word must match (`matchesSearch` in `lib/app/leads.ts`).
+
+A row says the stage, who has it, the next follow-up and the last note. An agent with sales people has a "Not assigned" filter
+(2026-12-22).
 
 ## Owner review, 18 Dec 2026
 
