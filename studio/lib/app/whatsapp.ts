@@ -3,6 +3,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export interface WhatsAppMessage {
@@ -45,8 +46,7 @@ type FetchImpl = typeof fetch
 
 export async function request<T>(path: string, init: { method?: string } = {}, fetchImpl?: FetchImpl): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let res: Response
   try {
     res = await (fetchImpl ?? fetch)(`${API_BASE_URL}/api/v1${path}`, { method: init.method ?? 'GET', headers })

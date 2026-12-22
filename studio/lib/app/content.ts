@@ -2,6 +2,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { HASHTAG } from '@shared/brand'
 
@@ -228,8 +229,7 @@ export function createContentApi(opts: { getToken: () => string | null; baseUrl?
   const base = opts.baseUrl ?? API_BASE_URL
   async function request<T>(path: string, method = 'GET'): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    const token = opts.getToken()
-    if (token) headers.Authorization = `Bearer ${token}`
+    Object.assign(headers, authHeaders(opts.getToken()))
     let res: Response
     try {
       res = await (opts.fetchImpl ?? fetch)(`${base}/api/v1/calendar${path}`, { method, headers })

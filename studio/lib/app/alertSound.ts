@@ -140,9 +140,10 @@ export function lastRang(): LastSound | null {
 }
 
 /** Where the alert leads: its lead, else its conversation in the Inbox. */
-export function alertHref(ref: { lead_id?: string; conversation_id?: string } | null | undefined): string | null {
-  if (ref?.lead_id) return `/studio/leads/${encodeURIComponent(ref.lead_id)}`
-  if (ref?.conversation_id) return '/studio/inbox'
+export function alertHref(ref: { lead_id?: string; conversation_id?: string; team?: string } | null | undefined): string | null {
+  const chair = ref?.team ? `?team=${encodeURIComponent(ref.team)}` : ''   // an alert for another chair of theirs opens in that chair
+  if (ref?.lead_id) return `/studio/leads/${encodeURIComponent(ref.lead_id)}${chair}`
+  if (ref?.conversation_id) return `/studio/inbox${chair}`
   return null
 }
 

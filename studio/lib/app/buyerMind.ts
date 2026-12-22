@@ -3,6 +3,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export interface BriefAlternative { slug: string; name: string | null; why: string | null }
@@ -44,8 +45,7 @@ export const EMPTY_VIEW: BriefView = { brief: null, at: null, outcome: null, loo
 
 async function call<T>(path: string, method = 'GET'): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let res: Response
   try {
     res = await fetchOnceMore(() => fetch(`${API_BASE_URL}/api/v1/buyer-mind${path}`, { method, headers }), method)

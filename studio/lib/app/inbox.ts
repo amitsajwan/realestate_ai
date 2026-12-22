@@ -2,6 +2,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'website' | 'facebook_comment' | 'instagram_comment'
@@ -171,8 +172,7 @@ export const whatsappWent = (status: string | null) => status === 'sent' || stat
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'
