@@ -355,6 +355,16 @@ def test_small_projects_are_left_out_of_the_areas_middle():
     assert got["booked"]["projects"] == 8
 
 
+def test_a_neighbour_without_a_home_count_is_left_out_and_does_not_break_the_page():
+    # Infini Jagtap City Building F, Moshi (2026-12-22): one mixed-use neighbour has no separate count of homes, and every page of
+    # its area with 20 homes or more and a booked count answered 500
+    unknown = [project("X0", project_type="Mixed"), project("X1", total=None, booked=None)]
+    peers = [project(f"N{i}") for i in range(8)]
+    got = pages.area_compare(project("P0"), unknown + peers, "Moshi", today=TODAY)
+    assert got["booked"]["projects"] == 8
+    assert pages.area_compare(unknown[0], peers, "Moshi", today=TODAY)["booked"] is None
+
+
 def test_finished_projects_and_offices_are_left_out_of_the_area():
     mine = project("P0")
     passed = [project(f"F{i}", at_reg="2025-12-31", now="2025-12-31") for i in range(8)]

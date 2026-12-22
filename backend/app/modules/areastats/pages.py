@@ -1024,7 +1024,9 @@ def area_compare(doc: dict, others: List[dict], place: Optional[str], today: Opt
 
     def few(d: dict) -> bool:
         # one sale in a handful of homes is a big share and says nothing about demand (definitions.COMPARE_MIN_HOMES)
-        return home_count(d) < definitions.COMPARE_MIN_HOMES
+        # no home count (shops and homes MahaRERA does not separate) is not few homes: `pct` is None for those and leaves them out
+        n = home_count(d)
+        return n is not None and n < definitions.COMPARE_MIN_HOMES
 
     booked_part = None
     mine, reg = pct(doc), _day(doc.get("registered_on"))
