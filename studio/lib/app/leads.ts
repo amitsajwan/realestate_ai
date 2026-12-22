@@ -260,6 +260,31 @@ export function buyerLine(b: BuyerSeen | null | undefined, now: Date = new Date(
   return { text: both && other ? `${first} · ${other}` : first, live: false }
 }
 
+/** contactLine in the few words a card has room for: the colour and the buttons say whose move it is, the chat says the rest. */
+export function shortContact(c: ContactStatus | null | undefined, now: Date = new Date()): string {
+  if (!c || c.state === 'closed') return ''
+  const at = c.at ? clockTime(c.at, now) : ''
+  const via = c.channel ? VIA[c.channel] ?? c.channel : ''
+  const we = c.by === 'bot' ? 'Bot wrote' : 'We wrote'
+  switch (c.state) {
+    case 'not_contacted': return `Not contacted · came ${at}`.trim()
+    case 'waiting_you': return `They wrote ${at}${via ? ` · ${via}` : ''}`
+    case 'no_reply': return `${we} ${at} · no reply`
+    case 'no_answer': return `Called ${at} · no answer`
+    case 'not_delivered': return `${via || 'WhatsApp'} did not reach them`
+    case 'in_touch': return c.channel === 'call' ? `Spoke ${at}` : `${we} ${at}`
+    default: return 'Contacted'
+  }
+}
+
+/** buyerLine for a card: "Active now · on Elitas Kothrud", "Buyer wrote 2 Dec, 4:22 PM", "Buyer visited 2 Dec, 4:22 PM". */
+export function shortBuyer(b: BuyerSeen | null | undefined, now: Date = new Date()): { text: string; live: boolean; wrote: boolean } | null {
+  if (!b || (!b.wrote_at && !b.viewed_at)) return null
+  if (b.active_now) return { text: `Active now · on ${b.page ?? 'the site'}`, live: true, wrote: false }
+  const viewed = !!b.viewed_at && (!b.wrote_at || utcMs(b.viewed_at) >= utcMs(b.wrote_at))
+  return { text: viewed ? `Buyer visited ${clockTime(b.viewed_at, now)}` : `Buyer wrote ${clockTime(b.wrote_at, now)}`, live: false, wrote: !viewed }
+}
+
 /** Someone on our side has to act: nobody reached them, their message waits, or our WhatsApp did not reach them (18 Dec 2026). */
 export function needsYou(c: ContactStatus | null | undefined): boolean {
   return c?.state === 'not_contacted' || c?.state === 'waiting_you' || c?.state === 'not_delivered'

@@ -98,3 +98,15 @@ describe('leads helpers', () => {
     expect(out.map((l) => l.id)).toEqual(['c', 'b', 'a'])
   })
 })
+
+it('the demo listings keep their order when the clock ticks while they are made', async () => {
+  // 22 Dec 2026: each read the clock for itself, so now and then a millisecond passed and the draft came first
+  let ms = Date.parse('2026-12-22T10:00:00Z')
+  const clock = jest.spyOn(Date, 'now').mockImplementation(() => ms++)
+  try {
+    const all = await createFixtureApi({ getItem: () => null, setItem: () => undefined }).listListings()
+    expect(all.map((l) => l.id)).toEqual(['l1', 'l2', 'l3', 'l4', 'l5'])
+  } finally {
+    clock.mockRestore()
+  }
+})

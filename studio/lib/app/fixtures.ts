@@ -199,10 +199,11 @@ export function draftFor(l: LeadDetail, matches: LeadMatch[], language: DraftLan
 
 function seed(): State {
   const base = { agent_id: 'fixture-agent', visibility: 'network' as const, amenities: ['Parking', 'Lift'] }
+  const updated = ago(48)   // one reading of the clock: the list is sorted by it, and a tick between two listings changed their order
   const listing = (id: string, over: Partial<Listing>): Listing => ({
     ...base, id, status: 'live', transaction: 'sale', property_type: 'apartment', title: '', price_inr: 0,
     city: 'Pune', locality: '', description: { en: '' }, media: [{ url: svgPlaceholder('Photo'), kind: 'image', order: 0 }],
-    created_at: ago(72), updated_at: ago(48), published_at: ago(48), ...over,
+    created_at: ago(72), updated_at: updated, published_at: ago(48), ...over,
   })
   const lead = (id: string, over: Partial<LeadDetail>): LeadDetail => ({
     id, name: '', phone: '+919800000000', stage: 'new', source: 'whatsapp', message: null, score: 10, temperature: 'cold',

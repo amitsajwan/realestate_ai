@@ -1,7 +1,7 @@
 /** What a lead's card says and offers first (Leads list and Pipeline, UX review of 22 Dec 2026): the one thing that matters now, and
  *  the buttons for it. */
 import { nextFollowUp, whenText } from './followUp'
-import { contactLine, STAGES_CLOSED, utcMs } from './leads'
+import { contactLine, shortContact, STAGES_CLOSED, utcMs } from './leads'
 import type { Lead } from './types'
 
 export type StepKind = 'not_delivered' | 'wrote' | 'overdue' | 'new' | 'today' | 'waiting' | 'later'
@@ -20,9 +20,7 @@ export function nextStep(lead: Pick<Lead, 'stage' | 'contact' | 'follow_up' | 'r
   const due = f && { kind: (f.overdue ? 'overdue' : today ? 'today' : 'later') as StepKind, tone: (f.overdue ? 'bad' : today ? 'action' : 'ok') as StepTone,
     text: `${f.overdue ? 'Overdue: ' : f.alert ? '⏰ Follow up ' : 'Due '}${whenText(f.iso, now)}` }
   const state = lead.contact?.state
-  const who = c && { kind: (state === 'not_delivered' ? 'not_delivered' : state === 'waiting_you' ? 'wrote' : state === 'not_contacted' ? 'new' : 'waiting') as StepKind, tone: c.tone,
-    // the colour and the buttons say whose move it is
-    text: c.text.replace(/( ·|,) (your|their) move$/, '') }
+  const who = c && { kind: (state === 'not_delivered' ? 'not_delivered' : state === 'waiting_you' ? 'wrote' : state === 'not_contacted' ? 'new' : 'waiting') as StepKind, tone: c.tone, text: shortContact(lead.contact, now) }
   const RANK: StepKind[] = [...URGENT, 'waiting', 'later']
   const [first, second] = [who, due].filter((x) => !!x).sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind))
   if (!first) return null
