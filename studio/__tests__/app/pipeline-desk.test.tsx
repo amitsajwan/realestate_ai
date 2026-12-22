@@ -22,7 +22,7 @@ const LEADS: Lead[] = [
 
 let desk = true
 const calls = { listLeads: jest.fn(), getPipeline: jest.fn() }
-jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk }))
+jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk, useChair: () => null }))
 jest.mock('@/components/app/PassBox', () => ({
   PassBox: ({ leadId, startOpen }: { leadId: string; startOpen?: boolean }) => <p>Pass box for {leadId}{startOpen ? ', open' : ''}</p>,
 }))
@@ -59,8 +59,11 @@ describe('what a card says', () => {
   })
 
   it('says the area once, then the rest of what they want', () => {
-    expect(wantsLine(LEADS[0])).toBe('📍 Wagholi · 2 BHK · 60L-70L')
+    expect(wantsLine(LEADS[0])).toBe('Wagholi · 2 BHK · 60L-70L')
     expect(wantsLine(lead({ requirement_line: '3 BHK · 1Cr-1.2Cr' }))).toBe('3 BHK · 1Cr-1.2Cr')
+    // what the line above says is not said again; part of a word is not the word
+    expect(wantsLine(lead({ area: 'Hinjewadi', requirement_line: '1 BHK · Under50L · Hinjewadi' }), '1 BHK in Hinjewadi')).toBe('Under50L')
+    expect(wantsLine(lead({ area: 'Baner', requirement_line: '2 BHK · Baner' }), 'Banerji Park')).toBe('Baner · 2 BHK')
   })
 
   it('filters by who holds the buyer and counts each person', () => {
@@ -76,16 +79,15 @@ it('shows the desk every buyer with what they asked, their area and who has them
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: true })
   expect(calls.getPipeline).toHaveBeenCalledWith({ passed: true })
   expect(within(ganga).getByTestId('card-about')).toHaveTextContent('Ganga Pavitra')
-  expect(within(ganga).getByTestId('card-wants')).toHaveTextContent('📍 Wagholi · 2 BHK · 60L-70L')
-  expect(within(ganga).getByText('WhatsApp · Came in 2d ago')).toBeInTheDocument()
-  expect(within(ganga).getByTestId('card-holder')).toHaveTextContent('Not given yet')
+  expect(within(ganga).getByTestId('lead-wants')).toHaveTextContent('Wagholi · 2 BHK · 60L-70L')
+  expect(within(ganga).getByTestId('row-facts')).toHaveTextContent('Not assigned · WhatsApp · Came in 2d ago')
 
   const ravi = screen.getByRole('article', { name: 'Ravi Patil' })
-  expect(within(ravi).getByTestId('card-holder')).toHaveTextContent('With House Deal')
-  expect(within(ravi).queryByRole('button', { name: 'Move' })).not.toBeInTheDocument()   // theirs to move
+  expect(within(ravi).getByTestId('row-facts')).toHaveTextContent('With House Deal')
+  expect(within(ravi).queryByRole('button', { name: /^More/ })).not.toBeInTheDocument()   // theirs to move
   expect(ravi).toHaveAttribute('draggable', 'false')
 
-  fireEvent.click(within(ganga).getByRole('button', { name: 'Assign' }))
+  fireEvent.click(within(ganga).getByRole('button', { name: 'Assign Ganga buyer' }))
   expect(within(screen.getByRole('dialog', { name: 'Assign Ganga buyer' })).getByText('Pass box for a, open')).toBeInTheDocument()
 })
 
@@ -178,5 +180,5 @@ it('an agent sees only their own buyers, with no filter and no Assign', async ()
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: false })
   expect(screen.queryByRole('region', { name: 'Overview' })).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Assign/ })).not.toBeInTheDocument()
 })

@@ -1,0 +1,67 @@
+import { render, screen } from '@testing-library/react'
+import React from 'react'
+import { LeadCard } from '@/components/app/LeadCard'
+import { byUrgency, cardActions, leadHref, nextStep } from '@/lib/app/leadCard'
+import type { Lead } from '@/lib/app/types'
+
+const NOW = new Date(2026, 11, 22, 12, 0)
+const ago = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString()
+const lead = (over: Partial<Lead>): Lead => ({
+  id: 'x', name: 'Asha', phone: '+919800000000', stage: 'contacted', score: 10, temperature: 'warm', created_at: ago(48), last_activity_at: ago(20), ...over,
+})
+const wrote = { state: 'waiting_you' as const, at: ago(1), by: 'them' as const, channel: 'whatsapp' }
+const fresh = { state: 'not_contacted' as const, at: ago(1), by: null, channel: null }
+const quiet = { state: 'no_reply' as const, at: ago(5), by: 'you' as const, channel: 'whatsapp' }
+const late = { due_at: ago(20), overdue: true }
+const labels = (l: Lead, o = {}) => cardActions(l, { now: NOW, ...o }).actions.map((a) => a.label)
+
+it('says the one thing that matters now, and the other fact under it', () => {
+  expect(nextStep(lead({ contact: wrote, follow_up: late }), NOW)).toMatchObject({ kind: 'wrote', also: expect.stringMatching(/^Overdue: yesterday/), alsoLate: true })
+  expect(nextStep(lead({ contact: quiet, follow_up: late }), NOW)).toMatchObject({ kind: 'overdue', tone: 'bad', also: expect.stringMatching(/no reply yet/) })
+  expect(nextStep(lead({ contact: quiet, follow_up: { due_at: ago(-3), overdue: false } }), NOW)!.kind).toBe('today')
+  expect(nextStep(lead({ contact: quiet, follow_up: { due_at: ago(-50), overdue: false } }), NOW)!.kind).toBe('waiting')
+  expect(nextStep(lead({ stage: 'won', contact: wrote, follow_up: late }), NOW)).toBeNull()
+  expect(nextStep(lead({}), NOW)).toBeNull()
+})
+
+it('puts the most useful button first', () => {
+  expect(labels(lead({ contact: wrote }))).toEqual(['Reply', 'Call'])
+  expect(labels(lead({ contact: fresh }))).toEqual(['Call', 'WhatsApp'])
+  expect(cardActions(lead({ contact: quiet }), { now: NOW }).filled).toBe(false)   // their move: nothing is pressed for
+  // a hidden number: write from Studio, or ask for it; never Call
+  expect(labels(lead({ phone: '', phone_locked: true, can_whatsapp: true, contact: fresh }))).toEqual(['Message', 'Ask number'])
+  expect(labels(lead({ phone: '', phone_locked: true }))).toEqual(['Ask number'])
+  expect(labels(lead({ stage: 'lost' }))).toEqual([])
+})
+
+it('Assign comes first unless the buyer is waiting, and the desk calls a new buyer before giving them out', () => {
+  const o = { canAssign: true }
+  expect(labels(lead({ contact: fresh }), o)).toEqual(['Assign', 'Call', 'WhatsApp'])
+  expect(labels(lead({ contact: fresh }), { ...o, desk: true })).toEqual(['Call', 'Assign', 'WhatsApp'])
+  expect(labels(lead({ contact: wrote }), o)).toEqual(['Reply', 'Assign', 'Call'])
+})
+
+it('orders a column by who waits longest, then late and today’s follow-ups, then the latest activity', () => {
+  const all = [lead({ id: 'old', last_activity_at: ago(40) }), lead({ id: 'recent', last_activity_at: ago(2) }), lead({ id: 'today', follow_up: { due_at: ago(-3), overdue: false } }),
+    lead({ id: 'late', follow_up: late }), lead({ id: 'wrote', contact: wrote }), lead({ id: 'waitsLonger', contact: { ...wrote, at: ago(9) } })]
+  expect(all.sort(byUrgency(NOW)).map((l) => l.id)).toEqual(['waitsLonger', 'wrote', 'late', 'today', 'recent', 'old'])
+})
+
+it('shows a waiting buyer’s words over our note, and the note otherwise', () => {
+  const both = { message: 'Is parking included?', last_note: { text: 'Wants a high floor', ts: ago(30) } }
+  const { rerender } = render(<LeadCard now={NOW} lead={lead({ ...both, contact: wrote })} />)
+  expect(screen.getByTestId('buyer-words')).toHaveTextContent('Is parking included?')
+  expect(screen.queryByTestId('last-note')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Reply Asha' })).toHaveAttribute('href', leadHref('x', 'reply'))
+  rerender(<LeadCard now={NOW} back="pipeline" lead={lead({ ...both, contact: quiet })} />)
+  expect(screen.getByTestId('last-note')).toHaveTextContent('Note: Wants a high floor')
+  expect(screen.getByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/studio/leads/x?back=pipeline')
+  expect(screen.getByRole('link', { name: 'Call Asha' })).toHaveAttribute('href', 'tel:+919800000000')
+})
+
+it('names the agent and their sales person, and a hidden number gives nothing away', () => {
+  const { container } = render(<LeadCard desk now={NOW} lead={lead({ phone: '', phone_locked: true, holder: { id: 'A', name: 'House Deal' }, assigned: { id: 'S', name: 'Rahul', at: ago(3) } })} />)
+  expect(screen.getByTestId('row-facts')).toHaveTextContent('With House Deal · Rahul')
+  expect(screen.queryByRole('group')).toBeNull()   // theirs to work: tap to see it
+  expect(container.innerHTML).not.toMatch(/tel:|wa\.me/)
+})

@@ -95,8 +95,8 @@ describe('Pipeline board', () => {
   it('moving to Negotiating asks why and the expected value, then saves both', async () => {
     render(<PipelineBoard />)
     const card = within((await column('Site visit')).getByRole('article', { name: 'Priya Nair' }))
-    fireEvent.click(card.getByRole('button', { name: 'Move' }))
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Move Priya Nair' })).getByRole('button', { name: 'Negotiating' }))
+    fireEvent.click(card.getByRole('button', { name: 'More for Priya Nair' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Priya Nair' })).getByRole('button', { name: 'Negotiating' }))
     const sheet = within(await screen.findByRole('dialog', { name: 'Move Priya Nair to Negotiating' }))
     expect(sheet.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true)
     fireEvent.change(sheet.getByLabelText('Expected deal value (optional)'), { target: { value: '92 lakh' } })
@@ -105,8 +105,8 @@ describe('Pipeline board', () => {
     await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c4', { stage: 'negotiating', note: 'Visit done, wants 2% off', deal_value_inr: 9_200_000 }))
     expect(await (await column('Negotiating')).findByRole('article', { name: 'Priya Nair' })).toBeTruthy()
     const neg = await column('Negotiating')
-    expect(neg.getByRole('button', { name: '₹92 L' })).toBeTruthy()   // the card
-    expect(neg.getAllByText('₹92 L')).toHaveLength(2)                 // and the column's total
+    expect(neg.getByTestId('card-value')).toHaveTextContent('Expected deal ₹92 L')
+    expect(neg.getByText('₹92 L')).toBeTruthy()   // the column's total
   })
 
   it('dropping a card on Lost opens the lost reasons and nothing changes before one is picked', async () => {
@@ -123,7 +123,8 @@ describe('Pipeline board', () => {
   it('a value can be typed on a card and taken off again', async () => {
     render(<PipelineBoard />)
     const card = within((await column('Contacted')).getByRole('article', { name: 'Sneha Kulkarni' }))
-    fireEvent.click(card.getByRole('button', { name: '+ Value' }))
+    fireEvent.click(card.getByRole('button', { name: 'More for Sneha Kulkarni' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add the expected deal value' }))
     let sheet = within(await screen.findByRole('dialog', { name: 'Expected deal value' }))
     fireEvent.change(sheet.getByLabelText(/^Value/), { target: { value: 'lots' } })
     fireEvent.click(sheet.getByRole('button', { name: 'Save value' }))
@@ -132,7 +133,9 @@ describe('Pipeline board', () => {
     fireEvent.change(sheet.getByLabelText(/^Value/), { target: { value: '1.5 cr' } })
     fireEvent.click(sheet.getByRole('button', { name: 'Save value' }))
     await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c2', { deal_value_inr: 15_000_000 }))
-    fireEvent.click(await (await column('Contacted')).findByRole('button', { name: '₹1.5 Cr' }))
+    expect(await (await column('Contacted')).findByTestId('card-value')).toHaveTextContent('₹1.5 Cr')
+    fireEvent.click(screen.getByRole('button', { name: 'More for Sneha Kulkarni' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Expected deal: ₹1.5 Cr. Change it' }))
     sheet = within(await screen.findByRole('dialog', { name: 'Expected deal value' }))
     fireEvent.click(sheet.getByRole('button', { name: 'Take the value off' }))
     await waitFor(() => expect(updateLead).toHaveBeenLastCalledWith('c2', { deal_value_inr: 0 }))

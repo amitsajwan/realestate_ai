@@ -1,20 +1,16 @@
 'use client'
 import Link from 'next/link'
-import { ProjectLine } from '@/components/app/ProjectLine'
-import { bhkOfLine } from '@/lib/app/projectLink'
 import { useRouter, useSearchParams } from 'next/navigation'
 import React, { Suspense, useState } from 'react'
-import { StatusPill, TabBar, useUrlTab } from '@/components/app/list'
+import { TabBar, useUrlTab } from '@/components/app/list'
 import { AddBuyerSheet } from '@/components/app/AddBuyerSheet'
+import { LeadCard } from '@/components/app/LeadCard'
 import { LeadsViewSwitch } from '@/components/app/PipelineBoard'
-import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { PassedPanel } from '@/components/app/PassedPanel'
 import { useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
-import { ErrorBox, PageTitle, STAGES, Spinner, TempChip } from '@/components/app/ui'
+import { ErrorBox, PageTitle, STAGES, Spinner } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
-import { nextFollowUp, whenText } from '@/lib/app/followUp'
-import { buyerText, displayPhone } from '@/lib/app/format'
-import { arrivalLine, buildWhatsappUrl, buyerLine, channelLabel, CONTACT_TONE, contactLine, needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
+import { needsYou as contactNeedsYou, isConversationOnly, matchesSearch, originKey, RECENT_DAYS, recentLeads, sortLeads, sourceLabel } from '@/lib/app/leads'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, TodayFollowUp } from '@/lib/app/types'
@@ -30,32 +26,7 @@ const EMPTY: Record<string, string> = { needs: 'Everyone has been contacted, and
 /** Nobody reached them yet, or their message is unanswered (2026-10-23: two form leads sat for 10 hours and 3 days). */
 const needsYou = (l: Lead) => contactNeedsYou(l.contact)
 
-function ContactLine({ lead }: { lead: Lead }) {
-  const c = contactLine(lead.contact)
-  if (!c) return null
-  return <p className={`mt-1 truncate rounded-lg px-2 py-0.5 text-xs font-semibold ${CONTACT_TONE[c.tone]}`}>{c.text}</p>
-}
-
-/** "Active now · on Alapshree Kothrud" with a green dot, or "Buyer last active 7:42 PM yesterday · on Elitas Kothrud". */
-function BuyerLine({ lead }: { lead: Lead }) {
-  const b = buyerLine(lead.buyer)
-  if (!b) return null
-  return (
-    <p data-testid="buyer-line" className={`mt-1 items-center gap-1.5 truncate text-xs ${b.live ? 'font-semibold text-green-700' : 'text-gray-600'} [display:flex]`}>
-      {b.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
-      <span className="truncate">{b.text}</span>
-    </p>
-  )
-}
-
 const isOpen = (l: Lead) => l.stage !== 'won' && l.stage !== 'lost'
-
-/** "Instagram comment: “Dhanori maghe…”" -> "Dhanori maghe…": the channel is already on the row's last line (lib buyerText). */
-function MessageLine({ m }: { m: string }) {
-  const t = buyerText(m)
-  if (!t.text) return null
-  return <p className="mt-1 truncate text-sm text-gray-700">{t.note ? t.text : `“${t.text}”`}</p>
-}
 
 /**
  * Someone who only commented or said hello in a DM, with no phone and nothing they want yet, is a conversation, not a lead:
@@ -71,64 +42,10 @@ function setHotInUrl(on: boolean) {
   window.history.replaceState(window.history.state, '', u.toString())
 }
 
-/** Stage, who has it and the next follow-up, on one line. The Follow-up today tab says why it is due instead. */
-function FactsLine({ lead, due, team, mine }: { lead: Lead; due?: TodayFollowUp; team: boolean; mine: boolean }) {
-  const next = due ? null : nextFollowUp(lead)
-  const who = mine ? null : lead.assigned?.name ?? lead.holder?.name   // all of a sales chair's leads are with them
-  const stage = STAGES.find((s) => s.key === lead.stage)
+function LeadRow({ lead, title, due, on, team, mine, desk }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team: boolean; mine: boolean; desk: boolean }) {
   return (
-    <p data-testid="row-facts" className="mt-0.5 flex-wrap items-center gap-x-2 text-xs text-gray-700 [display:flex]">
-      {isOpen(lead) && <span className="font-semibold text-[#0f2340]">{stage?.label ?? lead.stage}</span>}
-      {who ? <span className="max-w-[9rem] truncate">With {who}</span> : team && isOpen(lead) && <span className="font-semibold text-amber-800">Not assigned</span>}
-      {next && <span className={next.overdue ? 'font-semibold text-red-700' : ''}>{next.overdue ? 'Overdue: ' : next.alert ? '⏰ ' : 'Due '}{whenText(next.iso)}</span>}
-    </p>
-  )
-}
-
-function LeadRow({ lead, title, due, on, team = false, mine = false }: { lead: Lead; title?: string; due?: TodayFollowUp; on?: boolean; team?: boolean; mine?: boolean }) {
-  return (
-    <li className={`rounded-2xl border bg-white ${on ? 'border-[#0f2340] ring-2 ring-[#0f2340]' : 'border-gray-200'}`}>
-      <Link href={`/studio/leads/${lead.id}`} className="block min-h-[72px] rounded-t-2xl p-4 pb-2 active:bg-gray-50">
-        <div className="items-center justify-between gap-2 [display:flex]">
-          <p className="truncate font-semibold text-gray-900">{lead.name}</p>
-          <span className="flex-none items-center gap-1 [display:flex]">
-            <OutcomeBadge outcome={lead.outcome} />
-            <TempChip temperature={lead.temperature} score={lead.score} />
-          </span>
-        </div>
-        <FactsLine lead={lead} due={due} team={team} mine={mine} />
-        {due && (
-          <p className="mt-1 items-center gap-2 text-sm text-gray-700 [display:flex]">
-            <StatusPill tone={due.overdue ? 'bad' : 'action'}>{due.overdue ? 'Overdue' : 'Due today'}</StatusPill>
-            <span className="truncate">{due.reason}</span>
-          </p>
-        )}
-        <ContactLine lead={lead} />
-        <BuyerLine lead={lead} />
-        {lead.requirement_line && <p className="truncate text-sm font-medium text-gray-800">{lead.requirement_line}</p>}
-        <p className="text-sm text-gray-500">{lead.phone_locked ? 'Number hidden: message them in Studio' : displayPhone(lead.phone)}</p>
-        {/* the newest word on the lead: our last note, else what they wrote */}
-        {lead.last_note?.text ? <p data-testid="last-note" className="mt-1 truncate text-sm text-gray-700">Note: {lead.last_note.text}</p>
-          : lead.message && <MessageLine m={lead.message} />}
-        <p className="mt-1 truncate text-xs text-gray-500">
-          {[originKey(lead) !== 'unknown' ? sourceLabel(originKey(lead)) : channelLabel(lead.channel),
-            title ?? lead.first_touch?.enquiry_page ?? '', lead.buyer ? arrivalLine(lead).split(' · ')[0] : arrivalLine(lead)].filter(Boolean).join(' · ')}
-        </p>
-      </Link>
-      {/* its own link, so beside the row's link, not inside it */}
-      <ProjectLine project={lead.project} bhk={bhkOfLine(lead.requirement_line)} className="px-4 pb-2 [&_a]:!min-h-[24px]" />
-      {lead.phone && (
-        <div className="grid-cols-2 gap-2 border-t border-gray-100 px-3 py-1 [display:grid]">
-          <a href={`tel:${lead.phone}`} aria-label={`${t('call')} ${lead.name}`}
-            className="min-h-[44px] items-center justify-center rounded-xl text-sm font-semibold text-[#0f2340] active:bg-gray-100 [display:flex]">
-            📞 {t('call')}
-          </a>
-          <a href={buildWhatsappUrl(lead.phone, '')} target="_blank" rel="noopener noreferrer" aria-label={`${t('whatsapp')} ${lead.name}`}
-            className="min-h-[44px] items-center justify-center rounded-xl text-sm font-semibold text-green-700 active:bg-green-50 [display:flex]">
-            {t('whatsapp')}
-          </a>
-        </div>
-      )}
+    <li className={`rounded-2xl border bg-white p-4 active:bg-gray-50 ${on ? 'border-[#0f2340] ring-2 ring-[#0f2340]' : 'border-gray-200'}`}>
+      <LeadCard lead={lead} title={title} due={due} stage who={!mine} desk={desk} canAssign={isOpen(lead) && !lead.assigned && (team || (desk && !lead.holder))} />
     </li>
   )
 }
@@ -280,7 +197,7 @@ function LeadsListInner({ selected }: { selected?: string | null }) {
       {data && shown.length > 0 && (
         <ul className="space-y-2 p-0">
           {shown.map((l) => (
-            <LeadRow key={l.id} lead={l} team={team} mine={!!chair?.sales_chair} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
+            <LeadRow key={l.id} lead={l} team={team} desk={owner} mine={!!chair?.sales_chair} on={selected === l.id} title={l.first_listing_id ? data.titles[l.first_listing_id] : undefined} due={tab === 'today' ? due.get(l.id) : undefined} />
           ))}
         </ul>
       )}
