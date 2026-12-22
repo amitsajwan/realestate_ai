@@ -45,6 +45,15 @@ describe('Home for sales', () => {
     expect(screen.getByRole('link', { name: 'My profile' })).toBeInTheDocument()
   })
 
+  it('is about leads only for pre-sales too', async () => {
+    mockRole = 'presales'
+    render(<TodayScreen />)
+    expect(await screen.findByText('Nobody is waiting. New leads show up here.')).toBeInTheDocument()
+    expect(mockApi.listListings).not.toHaveBeenCalled()
+    expect(mockBrand).not.toHaveBeenCalled()
+    expect(document.body.textContent).not.toMatch(/listing|website|RERA|marketing|Market/i)
+  })
+
   it('leaves out a day summary their role does not open, and still offers a retry when the server is down', async () => {
     mockApi.getToday.mockRejectedValue(new ApiError(403, 'Your role works the leads given to you.'))
     const { unmount } = render(<TodayScreen />)

@@ -42,9 +42,9 @@ interface HomeData {
   todo: TodoRow[]
 }
 
-/** Sales, ours or in an agent's team, work the leads given to them: nothing about listings, a website or MahaRERA is even asked
+/** Pre-sales, and sales, ours or in an agent's team, work leads only: nothing about listings, a website or MahaRERA is even asked
  *  for (22 Dec 2026, docs/plan/agent-teams.md). A day summary their role does not open is left out, not shown as an error. */
-async function loadSalesHome(): Promise<HomeData> {
+async function loadLeadsHome(): Promise<HomeData> {
   let todayError: string | null = null
   const [day, leads, threads, notes, waiting] = await Promise.all([
     Promise.resolve().then(() => api.getToday()).catch((e) => {
@@ -64,7 +64,7 @@ async function loadSalesHome(): Promise<HomeData> {
 }
 
 async function loadHome(role: Role): Promise<HomeData> {
-  if (role === 'sales') return loadSalesHome()
+  if (isStaff(role)) return loadLeadsHome()
   const owner = role === 'admin'
 
   let todayError: string | null = null
@@ -303,12 +303,13 @@ function TodoList({ rows }: { rows: TodoRow[] }) {
   )
 }
 
-function CaughtUp({ hasListings, sales }: { hasListings: boolean; sales: boolean }) {
+function CaughtUp({ hasListings, role }: { hasListings: boolean; role: Role | null }) {
   return (
     <section aria-label="All caught up" className="rounded-2xl border border-green-200 bg-green-50 p-4">
       <h2 className="font-bold text-green-900">All caught up</h2>
       <p className="mt-1 text-sm text-green-900">
-        {sales ? 'Nobody is waiting for you. New leads given to you show up here.' : hasListings
+        {role === 'sales' ? 'Nobody is waiting for you. New leads given to you show up here.'
+          : role === 'presales' ? 'Nobody is waiting. New leads show up here.' : hasListings
           ? 'Nobody is waiting for you. A good time to share a listing in your WhatsApp groups or add a new one.'
           : 'Add your first listing and share your website: every buyer who enquires shows up here.'}
       </p>
@@ -323,7 +324,6 @@ function CaughtUp({ hasListings, sales }: { hasListings: boolean; sales: boolean
 export function TodayScreen() {
   const role = useRole()
   const owner = role === 'admin'
-  const sales = role === 'sales'
   // presales and sales have no listings or website of their own: their home is who to call and what is waiting
   const staff = isStaff(role)
   const [shared, setShared] = React.useState(false)
@@ -357,7 +357,7 @@ export function TodayScreen() {
 
   return (
     <div className="space-y-4">
-      <Header brand={brand} sales={sales} />
+      <Header brand={brand} sales={staff} />
       <ReraReminder brand={brand} />
       {!staff && <QuickActions siteUrl={siteUrl} onShared={onShared} />}
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
@@ -372,8 +372,8 @@ export function TodayScreen() {
           {/* after the people waiting: a new agent has nobody to call yet, so for them it is at the top anyway */}
           {brand && !staff && <SetupCard steps={steps} />}
           <PhoneAppCard place="home" />
-          {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} sales={sales} />}
-          {!sales && <WeeklyCard report={data.week} />}
+          {quiet && !data.todayError && <CaughtUp hasListings={data.listings.length > 0} role={role} />}
+          {!staff && <WeeklyCard report={data.week} />}
         </div>
       </div>
     </div>

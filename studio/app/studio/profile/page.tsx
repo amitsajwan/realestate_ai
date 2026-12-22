@@ -9,14 +9,14 @@ import { brandingApi } from '@/lib/app/branding'
 import { displayPhone } from '@/lib/app/format'
 import { turnOffAlerts } from '@/lib/app/phone'
 import { useSession } from '@/lib/app/session'
-import { chairName } from '@/lib/app/team'
+import { chairName, isStaff, ROLE_LABEL } from '@/lib/app/team'
 import { t } from '@shared/strings'
 
 const load = () => brandingApi.load()
 const save = (patch: Parameters<typeof brandingApi.save>[0]) => brandingApi.save(patch)
 const upload = (file: File) => brandingApi.uploadFile(file)
 
-/** The agent's own brand: how his public page looks (logo, banner, colours, texts, RERA agent number). Sales have none of that:
+/** The agent's own brand: how his public page looks (logo, banner, colours, texts, RERA agent number). Pre-sales and sales have none of that:
  *  their page says who they are signed in as, turns this phone's alerts on or off and signs out. */
 export default function ProfilePage() {
   const { siteUrl, phone, logout } = useSession(false)
@@ -32,15 +32,16 @@ export default function ProfilePage() {
     </button>
   )
   if (!chair) return <Spinner />
-  if (chair.role === 'sales') {
+  if (isStaff(chair.role)) {
     const now = chair.chairs.find((c) => c.team === chair.team)
     return (
       <div className="space-y-4" data-testid="sales-profile">
         <PageTitle>{t('myProfile')}</PageTitle>
         <section className="space-y-1 rounded-2xl bg-white p-4">
-          <p className="font-semibold text-gray-900">{now ? chairName(now) : 'Sales'}</p>
+          <p className="font-semibold text-gray-900">{now ? chairName(now) : ROLE_LABEL[chair.role]}</p>
           {phone && <p className="text-sm text-gray-700">Signed in with {displayPhone(phone)}</p>}
-          <p className="text-sm text-gray-600">You see the leads given to you. A buyer&apos;s number shows once {chair.sales_chair ? 'your agent' : 'the team'} shows it to you.</p>
+          <p className="text-sm text-gray-600">{chair.role === 'presales' ? 'You see every lead of the house and send them to agents.'
+            : `You see the leads given to you. A buyer's number shows once ${chair.sales_chair ? 'your agent' : 'the team'} shows it to you.`}</p>
         </section>
         <PhoneAppCard place="profile" />
         {signOutButton}
