@@ -33,7 +33,8 @@ async def test_one_failing_index_never_stops_startup():
     db = FakeDb()
     db["contacts"] = FakeColl(fail=True)
     out = await ensure_indexes(db)
-    assert len(out["failed"]) == 3 and out["created"] == len(INDEXES) - 3
+    on_contacts = sum(1 for name, _, _ in INDEXES if name == "contacts")
+    assert on_contacts >= 3 and len(out["failed"]) == on_contacts and out["created"] == len(INDEXES) - on_contacts
 
 
 async def test_a_project_page_is_found_by_its_address_without_a_scan():

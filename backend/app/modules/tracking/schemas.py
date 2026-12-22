@@ -105,7 +105,7 @@ class InquiryIn(TrackedTouch):
         return self
 
 
-LostReason = Literal["price", "bought_elsewhere", "not_responding", "changed_mind", "other"]
+LostReason = Literal["price", "bought_elsewhere", "not_responding", "changed_mind", "not_interested", "other"]
 
 
 class OutcomeIn(BaseModel):
@@ -119,14 +119,20 @@ class StageUpdate(BaseModel):
     outcome: Optional[OutcomeIn] = None
     note: Optional[str] = Field(None, max_length=500)
     follow_up_at: Optional[datetime] = None
+    # the person's own reminder: Studio alerts whoever works the lead at this time (inbox/reminders.py). Sent as null it is taken
+    # off; left out it stays as it is, so readers ask `model_fields_set`. Past times are refused by the service, which has the clock
+    reminder_at: Optional[datetime] = None
     call: Optional[Literal["answered", "no_answer"]] = None   # a person logged a call on the lead
     # what the deal is expected to be worth, typed by the agent on the pipeline board; 0 takes it off (pipeline.py)
     deal_value_inr: Optional[int] = Field(None, ge=0, le=10_000_000_000)
 
-    @field_validator("follow_up_at")
+    @field_validator("follow_up_at", "reminder_at")
     @classmethod
     def _naive_utc(cls, v):
-        return v.astimezone(timezone.utc).replace(tzinfo=None) if v and v.tzinfo else v
+        try:
+            return v.astimezone(timezone.utc).replace(tzinfo=None) if v and v.tzinfo else v
+        except OverflowError:   # year 1 or 9999 at the edge of a time zone
+            raise ValueError("Pick a real date and time")
 
     @model_validator(mode="after")
     def _outcome_matches_stage(self):
@@ -152,8 +158,9 @@ class StageUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _something(self):
-        if self.stage is None and not self.note and self.follow_up_at is None and self.call is None and self.deal_value_inr is None:
-            raise ValueError("Provide stage, note, follow_up_at, call or deal_value_inr")
+        if (self.stage is None and not self.note and self.follow_up_at is None and self.call is None and self.deal_value_inr is None
+                and "reminder_at" not in self.model_fields_set):
+            raise ValueError("Provide stage, note, follow_up_at, reminder_at, call or deal_value_inr")
         return self
 
 

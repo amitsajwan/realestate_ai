@@ -55,6 +55,10 @@ def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
             out[k] = other[k]
     if isinstance(keep.get("follow_up_due_at"), datetime) and isinstance(other.get("follow_up_due_at"), datetime):
         out["follow_up_due_at"] = min(keep["follow_up_due_at"], other["follow_up_due_at"])
+    # one reminder per lead: the one still to ring, the sooner when both are (a rung one has nothing left to say)
+    waiting = [r for r in (keep.get("reminder"), other.get("reminder")) if r and r.get("at") and not r.get("alerted_at")]
+    if waiting:
+        out["reminder"] = min(waiting, key=lambda r: r["at"])
     phones = [p for p in [*(keep.get("other_phones") or []), other.get("phone"), *(other.get("other_phones") or [])]
               if p and p != keep.get("phone")]
     if phones:
