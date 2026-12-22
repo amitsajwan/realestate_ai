@@ -2,11 +2,10 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel
 
-from app.core.auth_backend import current_active_user
 from app.core.database import get_database
-from app.models.user import User
-from app.modules.onboarding import roles
+from app.modules.onboarding.seats import Seat, current_seat, runs_team, whole_desk
 
 from .live import build_lead_visits, build_live
 from .origin import client_ip
@@ -14,7 +13,7 @@ from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit
 from .service import TrackingError, TrackingService
 
 public_router = APIRouter()  # mounted at /t   (no auth: visitors are anonymous)
-inbox_router = APIRouter()   # mounted at /inbox (agent auth)
+inbox_router = APIRouter()   # mounted at /inbox (signed in; onboarding/seats.py says whose leads, and which of them)
 
 
 def get_service() -> TrackingService:
@@ -53,34 +52,37 @@ async def submit_inquiry(body: InquiryIn, request: Request, user_agent: Optional
 
 @inbox_router.get("/leads")
 async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200), passed: bool = False,
-                     user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+                     seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """`passed`: also the buyers this desk gave to agents and sales, each with its `holder` (admin and presales only)."""
-    return {"leads": await svc.list_leads(roles.desk_id(user), stage, limit, passed=passed and roles.manages_leads(user))}
+    return {"leads": await svc.list_leads(seat.account, stage, limit, passed=passed and seat.can("assign_leads"), only=seat.only)}
 
 
 @inbox_router.post("/leads")
-async def add_lead(body: HandLeadIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+async def add_lead(body: HandLeadIn, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """Studio's Add buyer: a walk-in, a call or a referral. 200 with created false when the number is already a lead here."""
-    return await svc.add_by_hand(roles.desk_id(user), str(user.id), body)
+    try:
+        return await svc.add_by_hand(seat.account, seat.person, body, only=seat.only)
+    except TrackingError as e:
+        raise _http(e)
 
 
 @inbox_router.post("/leads/import")
-async def import_leads(body: ImportIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+async def import_leads(body: ImportIn, seat: Seat = Depends(whole_desk), svc: TrackingService = Depends(get_service)):
     """Studio's Import buyers: `save` false previews every row, `save` true adds the new ones (tracking.importing)."""
-    return await svc.import_buyers(roles.desk_id(user), str(user.id), body)
+    return await svc.import_buyers(seat.account, seat.person, body)
 
 
 @inbox_router.get("/pipeline")
-async def pipeline_totals(passed: bool = False, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+async def pipeline_totals(passed: bool = False, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads); `passed` as there."""
-    return await svc.pipeline(roles.desk_id(user), passed=passed and roles.manages_leads(user))
+    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"), only=seat.only)
 
 
 @inbox_router.get("/leads/{lead_id}")
-async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
+async def lead_detail(lead_id: str, seat: Seat = Depends(current_seat),
                       svc: TrackingService = Depends(get_service)):
     try:
-        detail = await svc.lead_detail(roles.desk_id(user), lead_id, person=str(user.id))
+        detail = await svc.lead_detail(seat.account, lead_id, person=seat.person, only=seat.only, watched=not seat.house_only)
         detail["visits"] = await build_lead_visits(svc, detail["id"])   # a merged-away id opens the lead it became
         return detail
     except TrackingError as e:
@@ -88,66 +90,92 @@ async def lead_detail(lead_id: str, user: User = Depends(current_active_user),
 
 
 @inbox_router.get("/origins")
-async def lead_origins(days: int = Query(7, ge=1, le=90), user: User = Depends(current_active_user),
+async def lead_origins(days: int = Query(7, ge=1, le=90), seat: Seat = Depends(whole_desk),
                        svc: TrackingService = Depends(get_service)):
-    return await svc.origins(roles.desk_id(user), days)
+    return await svc.origins(seat.account, days)
 
 
 @inbox_router.get("/today")
-async def business_today(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return await svc.today(roles.desk_id(user))
+async def business_today(seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
+    return await svc.today(seat.account, only=seat.only)
 
 
 @inbox_router.get("/live")
-async def live_now(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return await build_live(svc, roles.desk_id(user))
+async def live_now(seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
+    return await build_live(svc, seat.account, only=seat.only)
 
 
 @inbox_router.get("/performance")
-async def performance(user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
-    return await svc.performance(roles.desk_id(user))
+async def performance(seat: Seat = Depends(whole_desk), svc: TrackingService = Depends(get_service)):
+    return await svc.performance(seat.account)
 
 
 @inbox_router.get("/listings/{listing_id}/activity")
 async def listing_activity(listing_id: str, limit: int = Query(50, ge=1, le=100),
-                           user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+                           seat: Seat = Depends(whole_desk), svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.listing_activity(roles.desk_id(user), listing_id, limit)
+        return await svc.listing_activity(seat.account, listing_id, limit)
     except TrackingError as e:
         raise _http(e)
 
 
 @inbox_router.post("/leads/{lead_id}/followup-draft")
-async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, user: User = Depends(current_active_user),
+async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, seat: Seat = Depends(current_seat),
                          svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.followup_draft(roles.desk_id(user), lead_id, body)
+        return await svc.followup_draft(seat.account, lead_id, body, only=seat.only)
     except TrackingError as e:
         raise _http(e)
 
 
 @inbox_router.patch("/leads/{lead_id}/details")
-async def edit_lead(lead_id: str, body: LeadEdit, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+async def edit_lead(lead_id: str, body: LeadEdit, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """Studio's Edit buyer: name, numbers and what they want. `same_number` names the lead that already has a new number."""
     try:
-        return await svc.edit_lead(roles.desk_id(user), lead_id, body, str(user.id))
+        return await svc.edit_lead(seat.account, lead_id, body, seat.person, only=seat.only)
     except TrackingError as e:
         raise _http(e)
 
 
 @inbox_router.post("/leads/{lead_id}/merge")
-async def merge_leads(lead_id: str, body: MergeIn, user: User = Depends(current_active_user), svc: TrackingService = Depends(get_service)):
+async def merge_leads(lead_id: str, body: MergeIn, seat: Seat = Depends(whole_desk), svc: TrackingService = Depends(get_service)):
     """Two leads that are the same buyer: `other_id` folds into this one and is removed (tracking.merging)."""
     try:
-        return await svc.merge_leads(roles.desk_id(user), lead_id, body, str(user.id))
+        return await svc.merge_leads(seat.account, lead_id, body, seat.person)
     except TrackingError as e:
         raise _http(e)
 
 
 @inbox_router.patch("/leads/{lead_id}")
-async def update_lead(lead_id: str, body: StageUpdate, user: User = Depends(current_active_user),
+async def update_lead(lead_id: str, body: StageUpdate, seat: Seat = Depends(current_seat),
                       svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.update_stage(roles.desk_id(user), lead_id, body, by=str(user.id))
+        return await svc.update_stage(seat.account, lead_id, body, by=seat.person, only=seat.only)
+    except TrackingError as e:
+        raise _http(e)
+
+
+class AssignIn(BaseModel):
+    user_id: Optional[str] = None
+
+
+class TeamNumberIn(BaseModel):
+    show: bool
+
+
+@inbox_router.put("/leads/{lead_id}/assign")
+async def assign_lead(lead_id: str, body: AssignIn, seat: Seat = Depends(runs_team), svc: TrackingService = Depends(get_service)):
+    """An agent gives the lead to one of their sales people, or takes it back with null (tracking.assigning)."""
+    try:
+        return await svc.assign(seat.account, lead_id, body.user_id, seat.person)
+    except TrackingError as e:
+        raise _http(e)
+
+
+@inbox_router.put("/leads/{lead_id}/number/team")
+async def number_for_team(lead_id: str, body: TeamNumberIn, seat: Seat = Depends(runs_team), svc: TrackingService = Depends(get_service)):
+    """An agent shows the buyer's number to the sales person working the lead, or hides it from them (tracking.numbers)."""
+    try:
+        return await svc.show_number_to_team(seat.account, lead_id, body.show, seat.person)
     except TrackingError as e:
         raise _http(e)

@@ -62,7 +62,7 @@ export function Choice<K extends string | number>({ label, options, value, onCha
 
 /** Add buyer: a walk-in, a call to the agent's own phone or a referral goes into Leads like a website enquiry. Only the name, the
  * number and the buyer's consent are needed; the rest can be filled on the lead later. */
-export function AddBuyerSheet({ onDismiss, onSaved }: { onDismiss: () => void; onSaved: (id: string, created: boolean) => void }) {
+export function AddBuyerSheet({ canImport = true, onDismiss, onSaved }: { /** Sales add one buyer at a time: the import screen is shut for them (salesShutPath). */ canImport?: boolean; onDismiss: () => void; onSaved: (id: string, created: boolean) => void }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [source, setSource] = useState<HandSource>('walk_in')
@@ -92,9 +92,11 @@ export function AddBuyerSheet({ onDismiss, onSaved }: { onDismiss: () => void; o
 
   return (
     <BottomSheet title="Add buyer" onDismiss={onDismiss}>
-      <p className="text-sm text-gray-700">
-        Have a list of buyers already? <Link href="/studio/import" className="font-semibold text-[#0f2340] underline">Import them all at once</Link>
-      </p>
+      {canImport && (
+        <p className="text-sm text-gray-700">
+          Have a list of buyers already? <Link href="/studio/import" className="font-semibold text-[#0f2340] underline">Import them all at once</Link>
+        </p>
+      )}
       <Field label="Name" htmlFor="ab-name">
         <input id="ab-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
       </Field>

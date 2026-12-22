@@ -13,9 +13,8 @@ from typing import Callable, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
-from app.core.auth_backend import current_active_user
 from app.core.database import get_database
-from app.models.user import User
+from app.modules.onboarding.seats import Seat, whole_desk
 
 from . import config as wa_config
 from .graph import WhatsAppGraph
@@ -81,6 +80,6 @@ async def receive(request: Request, factory: Callable[[], WhatsAppService] = Dep
 
 
 @router.get("/conversations")
-async def conversations(limit: int = 30, user: User = Depends(current_active_user),
+async def conversations(limit: int = 30, seat: Seat = Depends(whole_desk),
                         factory: Callable[[], WhatsAppService] = Depends(get_service_factory)):
-    return await factory().conversations(str(user.id), limit)
+    return await factory().conversations(seat.person, limit)

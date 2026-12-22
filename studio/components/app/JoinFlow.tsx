@@ -7,6 +7,8 @@ import React, { useEffect, useState } from 'react'
 import { api, errorMessage } from '@/lib/app/client'
 import { displayPhone, normalizePhone } from '@/lib/app/format'
 import { getToken, nextAfterLogin, saveSession, saveSiteUrl } from '@/lib/app/session'
+import { ApiError } from '@/lib/app/api'
+import { teamApi } from '@/lib/app/team'
 import { t } from '@shared/strings'
 import { PRESETS, PRESET_IDS } from '@shared/site/presets'
 import type { SiteResult } from '@/lib/app/types'
@@ -22,6 +24,16 @@ type Step = 'phone' | 'otp' | 'profile' | 'done'
 
 function toggle(list: string[], v: string) {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v]
+}
+
+/** Someone an agent added as their sales person: no website, listings or MahaRERA number of their own to set up (22 Dec 2026). The
+ *  sign-in answer does not say so, /team/me does; one whose agent took the chair away is refused there, and Studio tells them. */
+async function onlySales(): Promise<boolean> {
+  try {
+    return !!(await teamApi.me()).sales_chair
+  } catch (e) {
+    return e instanceof ApiError && e.status === 403
+  }
 }
 
 export function JoinFlow() {
@@ -90,7 +102,7 @@ export function JoinFlow() {
       const r = await api.verifyOtp(phone, c)
       saveSession({ token: r.access_token, siteUrl: r.site_url ?? null, phone })
       // a team member (admin, pre-sales, sales) has no website of their own to make: straight into Studio
-      if (r.has_site || r.staff) router.replace(nextAfterLogin())
+      if (r.has_site || r.staff || (await onlySales())) router.replace(nextAfterLogin())
       else setStep('profile')
     } catch (err) {
       setError(errorMessage(err))

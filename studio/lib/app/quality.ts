@@ -10,6 +10,7 @@
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 
 export type PhotoIssue = 'dark' | 'bright' | 'blurry' | 'small' | 'tilted' | 'noisy' | 'mostly_sky_or_floor'
@@ -189,8 +190,7 @@ export function createQualityApi(opts: { getToken: () => string | null; baseUrl?
   return {
     async review(kind, id, refresh = false) {
       const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json' }
-      const token = opts.getToken()
-      if (token) headers.Authorization = `Bearer ${token}`
+      Object.assign(headers, authHeaders(opts.getToken()))
       let res: Response
       try {
         res = await (opts.fetchImpl ?? fetch)(`${base}/api/v1/quality/review`, { method: 'POST', headers, body: JSON.stringify({ kind, id, refresh }) })

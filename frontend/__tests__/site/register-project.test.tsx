@@ -521,7 +521,7 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={null} />)
     const compare = screen.getByTestId('compare')
     expect(within(compare).getByRole('heading', { level: 2 })).toHaveTextContent('Other projects in Kharadi')
-    expect(within(compare).getByRole('link', { name: /Gera World of Joy/ })).toHaveTextContent('2, 3 BHK · from ₹95 L · possession Jun 2029')
+    expect(within(compare).getByRole('link', { name: /Gera World of Joy/ })).toHaveTextContent('from ₹95 L 2, 3 BHK · possession Jun 2029')
     expect(within(compare).getByRole('link', { name: /Kharadi Heights/ })).toHaveTextContent(/^Kharadi Heights$/)
   })
 

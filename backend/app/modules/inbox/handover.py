@@ -153,7 +153,7 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
          site: str = brand.SITE, hide_phone: bool = False) -> dict:
     """{lines: [(label, value)], text, missing}. `chats` are inbox threads (thread() shape), `pages` the paths they opened,
     oldest first. Empty facts are left out of the lines and named in `missing` instead. `hide_phone`: the number is not on the
-    card, nor in what they wrote; the holder sees it in Studio once the team approves it (owner, 18 Dec 2026; tracking/numbers.py)."""
+    card, nor in anyone's words on it (their name, what they wrote, the notes); the holder sees it in Studio once the team approves it (owner, 18 Dec 2026; tracking/numbers.py)."""
     chats = chats or []
     req = lead.get("requirement") or {}
     ask = ask_of(lead.get("message"))
@@ -167,8 +167,6 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     areas = ", ".join(req.get("localities") or []) or (str(data["locality"]).replace("_", " ").title() if data.get("locality") else "")
     said = [ask["said"]] if ask["said"] else []
     said += [m["text"] for c in chats for m in c.get("thread") or [] if m.get("from") == "them" and own_words(m.get("text"))][-3:]
-    if hide_phone:
-        said = [numbers.redact(x) for x in said]
     wants = ask["want"] or ("Price sheet and floor plans" if paths.project_slug(page or "") else None)
     links = page_links(page, pages, site)
     lines = [
@@ -191,7 +189,7 @@ def card(lead: dict, project: Optional[dict] = None, chats: Optional[List[dict]]
     ]
     missing = [label for label, v in (("budget", budget), ("BHK", bhk), ("when they want to buy", when),
                                       ("home loan or own funds", money)) if not v]
-    lines = [(k, v) for k, v in lines if v]
+    lines = [(k, numbers.redact(v) if hide_phone and k not in ("Phone", "Page", "Pages seen") else v) for k, v in lines if v]
     head = f"New buyer for you from {brand.NAME}"
     body = [head, ""] + [f"{k}: {v}" for k, v in lines]
     if missing:

@@ -27,6 +27,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app.modules.areastats import materials as page_materials
 from app.modules.notifications.service import notify as _notify
+from app.modules.tracking import numbers
 from app.modules.tracking.due import followup_due, phone_hidden
 from app.modules.whatsapp import appointments as wa
 
@@ -97,6 +98,11 @@ def _cannot(status: str) -> str:
     return "our WhatsApp message to them did not go"
 
 
+def _worker(lead: dict) -> Optional[str]:
+    """Who keeps the lead's booking: the sales person the agent gave it to, else the agent it was passed to, else its account."""
+    return lead.get("assigned_to") or lead.get("passed_to") or lead.get("agent_id")
+
+
 def _key(kind: str, ref: str, at: datetime) -> str:
     return f"{kind}:{ref}:{at:%Y%m%d%H%M}"
 
@@ -111,7 +117,7 @@ async def _buyer_chat(db, lead_id: str) -> Optional[dict]:
 async def _tell(db, inbox: InboxService, to: str, lead: Optional[dict], text: str, line: str, now: datetime) -> str:
     """The person's WhatsApp: free text inside their own 24 hours with our number, else the lead_passed_v2 card with `line` as its
     note (as inbox.waiting). -> status."""
-    prof = await db.get_collection("agent_public_profiles").find_one({"agent_id": to})
+    prof = await inbox.reach(to)
     digits = _lead_digits(prof or {})
     wa_svc = inbox.whatsapp
     if not digits or wa_svc is None or not getattr(wa_svc.cfg, "phone_number_id", None):
@@ -135,8 +141,13 @@ async def _alert(db, inbox, notify: Notify, to_list, kind: str, text: str, line:
     """Studio alert to each, and one WhatsApp each. -> the WhatsApp statuses, joined."""
     out = []
     for to in dict.fromkeys(x for x in to_list if x):
-        await notify(db, to, kind, text, ref, now)
-        out.append(await _tell(db, inbox, to, lead, text, line, now))
+        said, short, opens = text, line, ref
+        # the agent's sales person, in their chair; and for them or the agent, no number they may not see (the chat's id holds it too)
+        if lead and (to == lead.get("assigned_to") or phone_hidden(lead, to)):
+            _, said, opens = numbers.for_worker(lead, text)
+            short = numbers.redact(line) if phone_hidden(lead, to) else line
+        await notify(db, to, kind, said, opens, now)
+        out.append(await _tell(db, inbox, to, lead, said, short, now))
     return ",".join(out) or "nobody"
 
 
@@ -164,7 +175,7 @@ async def _calls(db, inbox, owner: str, now: datetime, notify: Notify, out: Dict
                 continue
             if st.get("closed_at"):
                 continue
-            to = lead.get("passed_to") or lead.get("agent_id") or owner
+            to = _worker(lead) or owner
             who = lead.get("name") or "A buyer"
             conv = await _buyer_chat(db, lead["_id"])
             ref = {"lead_id": lead["_id"], **({"conversation_id": conv["_id"]} if conv else {})}
@@ -220,7 +231,7 @@ async def _visits(db, inbox, owner: str, now: datetime, notify: Notify, out: Dic
             if new and now - start > STALE:
                 await col.update_one({"_id": st["_id"]}, {"$set": {"reminded_at": now, "feedback_at": now, "outcome": "stale"}})
                 continue
-            to = lead.get("passed_to") or lead.get("agent_id") or owner
+            to = _worker(lead) or owner
             who = lead.get("name") or "A buyer"
             conv = await _buyer_chat(db, lead["_id"])
             ref = {"lead_id": lead["_id"], **({"conversation_id": conv["_id"]} if conv else {})}
@@ -268,7 +279,7 @@ async def _promises(db, inbox, owner: str, now: datetime, notify: Notify, out: D
                 await col.update_one({"_id": st["_id"]}, {"$set": {"closed_at": now, "outcome": "kept"}})
                 continue
             lead = await db.get_collection("contacts").find_one({"_id": conv["lead_id"]}) if conv.get("lead_id") else None
-            to = (lead or {}).get("passed_to") or conv.get("passed_to") or conv.get("agent_id") or owner
+            to = _worker(lead or {}) or conv.get("passed_to") or conv.get("agent_id") or owner
             who = conv.get("name") or "A buyer"
             ref = {"conversation_id": conv["_id"], **({"lead_id": conv["lead_id"]} if conv.get("lead_id") else {})}
             if not st.get("reminded_at") and now >= p["due_at"] - PROMISE_REMIND:

@@ -1,7 +1,10 @@
 import { clockTime, formatInr, timeAgo, waDigits } from './format'
 import { whatsappChatUrl } from './share'
 import { t } from '@shared/strings'
-import type { BuyerSeen, ContactStatus, Financing, Lead, LeadChannel, LeadDetail, LeadEvent, NextActionType, Requirement, Timeline } from './types'
+import type { BuyerSeen, ContactStatus, Financing, Lead, LeadChannel, LeadDetail, LeadEvent, NextActionType, Requirement, Stage, Timeline } from './types'
+
+/** Won and lost: nothing is due on these any more. */
+export const STAGES_CLOSED: Stage[] = ['won', 'lost']
 
 const VERBS: Record<string, string> = {
   page_view: 'Visited your website',
@@ -106,7 +109,7 @@ export function sortLeads(leads: Lead[]): Lead[] {
 }
 
 /** The backend sends naive UTC datetimes; a missing zone is UTC, like timeAgo. NaN when unparsable. */
-function utcMs(iso: string | null | undefined): number {
+export function utcMs(iso: string | null | undefined): number {
   if (!iso) return NaN
   return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
 }

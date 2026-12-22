@@ -364,3 +364,10 @@ def test_a_lead_with_no_number_says_where_they_came_from_not_that_they_reached_u
     from app.modules.inbox import board
     quiet = {"days": 0, "enquiries": 0, "projects_seen": 0, "page_count": 0, "taps": []}
     assert board.signals(lead(phone=None, source="whatsapp"), [], quiet)[-1] == "No number yet (came from WhatsApp)"
+
+
+async def test_spoke_not_interested_closes_the_lead_with_that_reason():
+    db, desk, _, _ = await make(lead(agent_id=AGENT))
+    await desk.outcome(AGENT, "L1", "spoke_not_interested")
+    doc = await db.get_collection("contacts").find_one({"_id": "L1"})
+    assert doc["stage"] == "lost" and doc["outcome"]["lost_reason"] == "not_interested"   # changed_mind before 22 Dec 2026

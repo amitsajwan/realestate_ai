@@ -5,7 +5,7 @@ import { SplitView } from '@/components/app/SplitView'
 
 jest.mock('next/navigation', () => ({ usePathname: () => '/studio/leads/abc' }))
 jest.mock('@/lib/app/client', () => ({ isFixtureMode: () => false, api: { listLeads: async () => [] } }))
-jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => true, useOwnerState: () => 'owner', useRole: () => 'admin' }))
+jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => true, useOwnerState: () => 'owner', useRole: () => 'admin', useChair: () => null, useNoChair: () => null }))
 jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: async () => [] } }))
 jest.mock('@/lib/app/newsroom', () => ({ newsroomApi: { getStatus: async () => ({ enabled: true, counts: { pending_review: 0 } }) } }))
 jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [] } }))

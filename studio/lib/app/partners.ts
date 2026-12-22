@@ -2,6 +2,7 @@
  *  our one partner agent for an area, with the area's buyers as proof (no buyer's name or number). Owner only. */
 import { API_BASE_URL } from '@shared/config/api'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
+import { authHeaders } from './chair'
 import { getToken } from './session'
 import { isFixtureMode } from './client'
 
@@ -55,8 +56,7 @@ const FIXTURE: PartnersOverview = {
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   if (isFixtureMode()) return (path === '' ? FIXTURE : { added: 0, updated: 0, skipped: [] }) as T
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = getToken()
-  if (token) headers.Authorization = `Bearer ${token}`
+  Object.assign(headers, authHeaders(getToken()))
   let body: string | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'

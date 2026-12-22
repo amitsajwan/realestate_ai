@@ -30,7 +30,11 @@ jest.mock('@/lib/app/inbox', () => ({
 
 const fresh = () => createFixtureApi({ getItem: () => null, setItem: () => undefined })
 
+/** Chat, Details, Projects and Activity are tabs of the one page (22 Dec 2026). */
+const openTab = (name: RegExp | string) => fireEvent.click(screen.getByRole('tab', { name }))
+
 beforeEach(() => {
+  window.history.replaceState(null, '', '/studio/leads/x')   // the open tab is kept in the address
   fx = fresh()
   spy.updateLead.mockClear()
   spy.createFollowupDraft.mockClear()
@@ -47,14 +51,15 @@ describe('LeadDetailView', () => {
     ;['2 BHK', '₹80 L - ₹90 L', 'Baner', 'In 1-3 months', 'Home loan'].forEach((c) => expect(within(want).getByText(c)).toBeInTheDocument())
     expect(within(want).getByTestId('req-source')).toHaveTextContent('Stated by the buyer')
 
+    expect(screen.getByTestId('followup-line')).toHaveTextContent('No follow-up set')
+
+    openTab('Projects')
     const matches = screen.getByRole('region', { name: 'Matching properties' })
     const first = within(matches).getAllByRole('link')[0]
     expect(first).toHaveAttribute('href', '/studio/listings/l1')
     expect(first).toHaveTextContent('₹85 L')
     expect(first).toHaveTextContent('Inside budget')
     expect(within(first).getByRole('progressbar')).toBeInTheDocument()
-
-    expect(screen.getByTestId('followup-line')).toHaveTextContent('No follow-up set')
   })
 
   it('primary next action schedules a site visit via PATCH stage, saved with its note', async () => {
@@ -82,7 +87,7 @@ describe('LeadDetailView', () => {
   it('puts Call and WhatsApp first, then the stage and follow-up, then the assistant', async () => {
     render(<LeadDetailView id="c1" />)
     const bar = await screen.findByTestId('contact-bar')
-    expect(bar.className).toContain('sticky')
+    expect(bar.closest('.sticky')).not.toBeNull()   // with the name, the facts and the tabs around it
     const stage = screen.getByRole('heading', { name: 'Stage' })
     const follow = screen.getByRole('region', { name: 'Follow-up' })
     const later = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -93,16 +98,21 @@ describe('LeadDetailView', () => {
     expect(later(follow, screen.getByRole('region', { name: 'Buyer brief' }))).toBe(true)
   })
 
-  it('quick follow-up buttons PATCH follow_up_at', async () => {
+  it('a quick follow-up time PATCHes reminder_at and shows on the lead', async () => {
     render(<LeadDetailView id="c1" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Tomorrow' }))
-    await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { follow_up_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }))
-    await waitFor(() => expect(screen.getByTestId('followup-line')).toHaveTextContent(/^Due /))
+    fireEvent.click(within(await screen.findByTestId('contact-bar')).getByRole('button', { name: 'Follow-up' }))
+    expect(spy.updateLead).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Follow up when?' })).getByRole('button', { name: /^Tomorrow/ }))
+    await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { reminder_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }))
+    await waitFor(() => expect(screen.getByTestId('followup-line')).toHaveTextContent('Alert tomorrow, 10:00 am'))
+    expect(screen.getByTestId('header-followup')).toHaveTextContent('tomorrow 10:00 am')
   })
 
   it('draft flow: shows reasons, edits text, encodes the wa.me url, switches language, never auto-sends', async () => {
     render(<LeadDetailView id="c1" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Draft follow-up' }))
+    await screen.findByTestId('contact-bar')
+    openTab('Chat')
+    fireEvent.click(screen.getByRole('button', { name: 'Draft follow-up' }))
     const box = (await screen.findByLabelText('Your message')) as HTMLTextAreaElement
     expect(spy.createFollowupDraft).toHaveBeenCalledWith('c1', 'en')
     expect(box.value).toContain('Rohit')
@@ -166,12 +176,14 @@ describe('who wrote each note', () => {
       ...(await real(id)),
       notes: [
         { text: 'Old note', ts: new Date(Date.now() - 86_400_000).toISOString() },
-        { text: 'Wants a Sunday visit', ts: new Date().toISOString(), by_name: 'Priya Shah' },
+        { text: 'Wants a Sunday visit', ts: new Date().toISOString(), by_name: 'Sonal Kale' },
       ],
     })
     render(<LeadDetailView id="c1" />)
-    const named = (await screen.findByText('Wants a Sunday visit')).parentElement!
-    expect(within(named).getByText(/by Priya Shah$/)).toBeInTheDocument()
+    await screen.findByTestId('contact-bar')
+    openTab('Activity')
+    const named = within(screen.getByRole('tabpanel', { name: 'Activity' })).getByText('Wants a Sunday visit').parentElement!
+    expect(within(named).getByText(/by Sonal Kale$/)).toBeInTheDocument()
     const old = screen.getByText('Old note').parentElement!
     expect(old.textContent).not.toMatch(/ by /)
   })
@@ -197,12 +209,15 @@ describe('LeadDetailView, a lead whose number is hidden from this person', () =>
     fx.getLead = (id: string) => hiddenLead(real, id)
     render(<LeadDetailView id="c1" />)
     expect(await screen.findByTestId('number-hidden')).toHaveTextContent('Message them from Studio')
-    expect(screen.queryByTestId('contact-bar')).toBeNull()
+    // the actions stay (WhatsApp from Studio, Follow-up, Not interested) but nothing on them calls or opens the buyer's number
+    expect(within(screen.getByTestId('contact-bar')).queryByRole('link')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Answered' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(screen.queryByRole('link', { name: /Call/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /Message from .* WhatsApp/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Contacted' })).toBeInTheDocument()
+    openTab('Chat')
+    expect(screen.getByRole('button', { name: /Message from .* WhatsApp/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Draft follow-up' })).toBeNull()
   })
 
   it('asks the team for the number with a reason, and says the request is waiting', async () => {

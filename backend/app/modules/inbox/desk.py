@@ -33,7 +33,7 @@ from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import roles, verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import numbers
-from app.modules.tracking.due import credit_asks, phone_hidden
+from app.modules.tracking.due import credit_asks, for_account, lead_screen, phone_hidden, reminder_ahead, worker_of
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
 from app.modules.whatsapp import adapters as wa_adapters
@@ -138,12 +138,17 @@ class Desk:
         self.owners = set(owners) | ({owner} if owner else set())
         self.cfg = cfg or load()
         self.notify = notify
+        self.house_only = False   # set for root presales (router.seat_desk): an agent's own buyers are not on their lists
 
     def c(self, name: str):
         return self.db.get_collection(name)
 
     def is_owner(self, user_id: str) -> bool:
         return user_id in self.owners
+
+    def _shown(self, lead: dict) -> bool:
+        """Whether this desk may see the lead at all: every one, or for root presales the house's and those it gave out."""
+        return not self.house_only or bool({lead.get("agent_id"), lead.get("passed_by")} & self.owners)
 
     # ---- reading ------------------------------------------------------------------------------------------------------------------
     async def _open_leads(self, now: datetime) -> List[dict]:
@@ -284,6 +289,14 @@ class Desk:
             ref["silent"] = True   # quiet hours: the push shows without a sound, and the lead is first in the 9 am queue
         return ref
 
+    async def _tell_holder(self, lead: dict, holder: str, kind: str, text: str, now: datetime) -> None:
+        """An alert to whoever works the lead for the account the clock is on: its sales person when the agent gave it to one."""
+        ref = self._ref(lead, now)
+        if lead.get("assigned_to") and holder == lead.get("agent_id"):
+            holder, text, own = numbers.for_worker(lead, text, "/studio/act")
+            ref = {**ref, **own}
+        await self.notify(self.db, holder, kind, text, ref, now)
+
     def _who(self, lead: dict) -> str:
         return (lead.get("name") or "A buyer").strip()
 
@@ -312,13 +325,17 @@ class Desk:
         if not self.cfg.live:
             return
         if heat == "hot":
-            await self.notify(self.db, clock["agent_id"], KINDS["alert"], text, self._ref(lead, now), now)
+            await self._tell_holder(lead, clock["agent_id"], KINDS["alert"], text, now)
             if clock["kind"] == "checkin" and clock["agent_id"] != self.owner and self.owner:   # the owner hears of a broken promise directly
                 await self.notify(self.db, self.owner, KINDS["owner"], text, self._ref(lead, now), now)
                 if self.cfg.whatsapp:
                     await self._whatsapp(self.owner, lead, text, now)
         if self.cfg.whatsapp and heat in ("hot", "warm"):
-            await self._whatsapp(clock["agent_id"], lead, text, now)
+            await self._whatsapp(self._works(lead, clock["agent_id"]), lead, text, now)
+
+    @staticmethod
+    def _works(lead: dict, holder: str) -> str:
+        return worker_of(lead) if holder == lead.get("agent_id") else holder
 
     async def _record(self, lead: dict, step: str, now: datetime, **extra) -> None:
         shadow = not self.cfg.live
@@ -336,13 +353,13 @@ class Desk:
             await self._record(lead, step, now, backlog=True)
             return
         if step == "remind":
-            if phone_hidden(lead, holder):   # they can't call a number they can't see yet (tracking.numbers)
+            if phone_hidden(lead, self._works(lead, holder)):   # they can't call a number they can't see yet (tracking.numbers)
                 text = f"{who} has waited {waited} ({about}). Tap Claim and message them from the lead, or ask there for their number."
             else:
                 text = f"{who} has waited {waited} for a call ({about}). Tap Claim and call them now."
             await self._record(lead, step, now, to=holder, would=text)
             if self.cfg.live:
-                await self.notify(self.db, holder, KINDS["remind"], text, self._ref(lead, now), now)
+                await self._tell_holder(lead, holder, KINDS["remind"], text, now)
             return
         if step == "owner":
             names = await self._names([holder])
@@ -445,14 +462,18 @@ class Desk:
         """A WhatsApp to a person on our side: free text inside their own 24 hours with our number, else the approved pass card
         with the alert in its 'asked for' line (as inbox/waiting.py does). -> status. Never raises."""
         try:
-            prof = await self.c("agent_public_profiles").find_one({"agent_id": to_agent})
+            prof = await self.inbox.reach(to_agent)
             digits = _lead_digits(prof or {})
             wa = self.inbox.whatsapp
             if not digits or wa is None or not getattr(wa.cfg, "phone_number_id", None):
                 return "no_whatsapp"
+            screen = "/studio/act"
+            if to_agent == lead.get("assigned_to"):
+                screen = lead_screen(lead, screen)
+                text = numbers.redact(text) if phone_hidden(lead, to_agent) else text
             own = await self.c("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"})
             if own and wa.in_window(own, now):
-                return (await wa._send(own, f"{text} Open Studio: https://avasetu.in/studio/act", now))["status"]
+                return (await wa._send(own, f"{text} Open Studio: https://avasetu.in{screen}", now))["status"]
             # the paid card goes once a day per lead per person; the Studio push went either way
             told = ((await self.c(CLOCKS).find_one({"_id": lead["_id"]}) or {}).get("wa_cards") or {}).get(to_agent)
             if isinstance(told, datetime) and now - told < CARD_EVERY:
@@ -486,8 +507,8 @@ class Desk:
                 continue
             await self.c(CLOCKS).update_one({"_id": d["_id"]}, {"$set": {"visit.reminded_at": now}})
             when, project = _ist(d["visit"]["at"]), d["visit"].get("project") or "the project"
-            await self.notify(self.db, lead["agent_id"], KINDS["visit"], f"Site visit with {self._who(lead)} at {project}, {when}. "
-                              f"Call them today to confirm.", {"lead_id": lead["_id"], "screen": f"/studio/leads/{lead['_id']}"}, now)
+            who, text, ref = numbers.for_worker(lead, f"Site visit with {self._who(lead)} at {project}, {when}. Call them today to confirm.")
+            await self.notify(self.db, who, KINDS["visit"], text, ref, now)
             digits = contactmod.wa_digits(lead.get("phone"))
             wa = self.inbox.whatsapp
             if digits and wa is not None and getattr(wa.cfg, "phone_number_id", None):
@@ -502,19 +523,22 @@ class Desk:
         return n
 
     # ---- what agents do -----------------------------------------------------------------------------------------------------------
-    async def _lead_for(self, viewer: str, lead_id: str) -> dict:
-        lead = await self.c("contacts").find_one({"_id": lead_id})
-        if not lead or (lead.get("agent_id") != viewer and not self.is_owner(viewer)):
+    # `only` below: the account's sales person (onboarding/seats.py). `viewer` stays the account, whose lead it is; they reach only the
+    # leads assigned to them, and have none of the owner's powers.
+    async def _lead_for(self, viewer: str, lead_id: str, only: Optional[str] = None) -> dict:
+        lead = await self.c("contacts").find_one(for_account(viewer, only, lead_id) if only else {"_id": lead_id})
+        if not lead or not self._shown(lead) or (lead.get("agent_id") != viewer and not self.is_owner(viewer)):
             raise InboxError("Lead not found", 404)
         return lead
 
-    async def claim(self, viewer: str, lead_id: str) -> dict:
+    async def claim(self, viewer: str, lead_id: str, only: Optional[str] = None) -> dict:
         """'I have seen it and I am on it'. The clock keeps running until the first contact. Claiming no longer shows a hidden number
         (owner, 18 Dec 2026: agents chat through Studio until admin or presales approve the number; tracking/numbers.py)."""
-        lead = await self._lead_for(viewer, lead_id)
+        lead = await self._lead_for(viewer, lead_id, only)
         now = self.now()
         if lead.get("agent_id") != viewer and not self.is_owner(viewer):
             raise InboxError("This lead is with another agent", 409)
+        viewer = only or viewer
         clock = await self.c(CLOCKS).find_one({"_id": lead["_id"]})
         if clock and not (clock.get("claimed_at") and clock.get("claimed_by") == viewer):
             await self.c(CLOCKS).update_one({"_id": lead["_id"]}, {"$set": {"claimed_at": now, "claimed_by": viewer},
@@ -523,18 +547,19 @@ class Desk:
                 "phone_locked": phone_hidden(lead, viewer)}
 
     async def outcome(self, viewer: str, lead_id: str, outcome: str, note: str = "", visit_at: Optional[datetime] = None,
-                      tracking: Optional[TrackingService] = None, person: Optional[str] = None) -> dict:
+                      tracking: Optional[TrackingService] = None, person: Optional[str] = None,
+                      only: Optional[str] = None) -> dict:
         """'How did it go?' after a call, in one tap. Logged as the lead's call (tracking), and each sets what comes next:
         no answer -> try again in 2 working hours, the next day, on day 5, then cold; visit booked -> reminders the day before.
         `person`: who is signed in, when they work another account's leads (presales on the house's); the call is theirs."""
         if outcome not in OUTCOMES:
             raise InboxError("Pick what happened", 422)
-        lead = await self._lead_for(viewer, lead_id)
+        lead = await self._lead_for(viewer, lead_id, only)
         holder = lead["agent_id"]
         if holder != viewer:
             raise InboxError("This lead is with another agent: take it over first", 409)
-        if phone_hidden(lead, viewer):
-            raise InboxError("You can log a call once the team shows you this buyer's number. Ask for it on the lead.", 409)
+        if phone_hidden(lead, only or viewer):
+            raise InboxError(f"You can log a call once {'your agent' if only else 'the team'} shows you this buyer's number. Ask for it on the lead.", 409)
         now = self.now()
         words = OUTCOMES[outcome] + (f": {note.strip()}" if note and note.strip() else "")
         project = await self.inbox.project_of(lead)
@@ -543,7 +568,7 @@ class Desk:
         if outcome == "spoke_interested":
             u = StageUpdate(call="answered", note=words)
         elif outcome == "spoke_not_interested":
-            u = StageUpdate(call="answered", stage="lost", outcome=OutcomeIn(lost_reason="changed_mind"), note=words)
+            u = StageUpdate(call="answered", stage="lost", outcome=OutcomeIn(lost_reason="not_interested"), note=words)
         elif outcome == "wrong_number":
             u = StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="other"), note=words)
         elif outcome == "visit_booked":
@@ -556,15 +581,17 @@ class Desk:
             first = min((k["ts"] for k in tries), default=now)
             again = ck.retry_after(len(tries) + 1, first, now)
             cold = again is None
-            u = StageUpdate(call="no_answer", note=words + (" (3 tries: cold, parked for 30 days)" if cold else f" (try again {_ist(again)})"),
-                            follow_up_at=again or now + timedelta(days=30))
+            picked = reminder_ahead(lead, now)   # a time the person set themselves comes before our own next try
+            what = (f" (follow-up {_ist(picked)})" if picked else " (3 tries: cold, parked for 30 days)" if cold
+                    else f" (try again {_ist(again)})")
+            u = StageUpdate(call="no_answer", note=words + what, follow_up_at=picked or again or now + timedelta(days=30))
         try:
-            await tracking.update_stage(holder, lead["_id"], u, by=person or viewer)
+            await tracking.update_stage(holder, lead["_id"], u, by=person or viewer, **({"only": only} if only else {}))
         except TrackingError as e:
             raise InboxError(str(e), e.status_code)
         sets: dict = {}
         if outcome == "visit_booked":
-            sets["visit"] = {"at": visit_at, "project": (project or {}).get("name"), "reminded_at": None, "booked_at": now, "by": viewer}
+            sets["visit"] = {"at": visit_at, "project": (project or {}).get("name"), "reminded_at": None, "booked_at": now, "by": only or viewer}
         if cold:
             sets["heat"] = "cold"
         upd: dict = {"$push": {"steps": _step("outcome", now, by=person or viewer, outcome=outcome)}}
@@ -641,10 +668,10 @@ class Desk:
         d = await self.c(DESK).find_one({"_id": viewer}) or {}
         return d.get("available", True) is not False
 
-    async def send_materials(self, viewer: str, lead_id: str) -> dict:
+    async def send_materials(self, viewer: str, lead_id: str, only: Optional[str] = None) -> dict:
         """'Send price sheet': the project page's floor plans and brochure into the buyer's open WhatsApp chat (only inside their
         24 hours). That is a first contact for a cold lead."""
-        lead = await self._lead_for(viewer, lead_id)
+        lead = await self._lead_for(viewer, lead_id, only)
         wa = self.inbox.whatsapp
         digits = contactmod.wa_digits(lead.get("phone"))
         if wa is None or not digits or not getattr(wa.cfg, "phone_number_id", None):
@@ -670,7 +697,8 @@ class Desk:
         return {"ok": ok > 0, "sent": ok, "failed": len(sent) - ok}
 
     # ---- screens ------------------------------------------------------------------------------------------------------------------
-    async def _row(self, lead: dict, clock: Optional[dict], convs: List[dict], names: Dict[str, str], now: datetime, viewer: str) -> dict:
+    async def _row(self, lead: dict, clock: Optional[dict], convs: List[dict], names: Dict[str, str], now: datetime, viewer: str,
+                   only: Optional[str] = None) -> dict:
         project = await self.inbox.project_of(lead)
         ask = handover.ask_of(lead.get("message"))
         req = lead.get("requirement") or {}
@@ -682,16 +710,18 @@ class Desk:
         agent_name = "Avasetu" if viewer in self.owners else names.get(viewer, "Avasetu")
         msg = ready_message(agent_name, lead.get("name"), (project or {}).get("name"))
         mine = lead.get("agent_id") == viewer
-        locked = phone_hidden(lead, viewer)   # given to them and not approved yet (tracking/numbers.py)
+        locked = phone_hidden(lead, only or viewer)   # given to them and not approved yet (tracking/numbers.py)
+        # everything below that can carry the buyer's own words: a number typed in them is hidden with the lead's
+        safe = numbers.redact if locked else (lambda x: x)
         digits = None if locked else contactmod.wa_digits(lead.get("phone"))
         return {
-            "lead_id": lead["_id"], "name": lead.get("name") if mine or viewer in self.owners else None,
+            "lead_id": lead["_id"], "name": safe(lead.get("name")) if mine or viewer in self.owners else None,
             "phone": lead.get("phone") if (mine or viewer in self.owners) and not locked else None, "phone_locked": locked,
             "project": (project or {}).get("name"), "area": (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60] or None,
-            "wants": ask["want"] or (self._about(lead) or None), "budget": budget, "bhk": req.get("bhk"),
-            "source": handover.source_text(lead), "signals": boardmod.signals(lead, convs, act)[:3],
+            "wants": safe(ask["want"] or (self._about(lead) or None)), "budget": budget, "bhk": req.get("bhk"),
+            "source": handover.source_text(lead), "signals": [safe(x) if isinstance(x, str) else x for x in boardmod.signals(lead, convs, act)[:3]],
             "why": why_here(lead, clock, handover.source_text(lead), names.get((clock or {}).get("claimed_by") or "")),
-            "said": (numbers.redact(buyer_words(lead)) if locked else buyer_words(lead)) if mine or viewer in self.owners else None, "project_url": (project or {}).get("url"),
+            "said": safe(buyer_words(lead)) if mine or viewer in self.owners else None, "project_url": (project or {}).get("url"),
             "heat": (clock or {}).get("heat") or ck.heat_of(lead, now, convs), "kind": (clock or {}).get("kind"),
             "started_at": (clock or {}).get("started_at"), "assigned_at": (clock or {}).get("assigned_at"),
             "minutes_left": round(left) if left is not None else None, "overdue": left is not None and left < 0,
@@ -702,10 +732,10 @@ class Desk:
             "whatsapp_url": f"https://wa.me/{digits}?text={quote(msg)}" if digits and (mine or viewer in self.owners) else None,
             "tel": f"tel:+{digits}" if digits and (mine or viewer in self.owners) else None,
             "has_project": bool(project),
-            "steps": [{**s, "word": STEP_WORDS.get(s["step"], s["step"]), "when": _ist(s.get("at"))} for s in ((clock or {}).get("steps") or [])[-12:]],
+            "steps": [{**s, **{k: safe(s[k]) for k in ("would", "why") if s.get(k)}, "word": STEP_WORDS.get(s["step"], s["step"]), "when": _ist(s.get("at"))} for s in ((clock or {}).get("steps") or [])[-12:]],
         }
 
-    async def queue(self, viewer: str) -> dict:
+    async def queue(self, viewer: str, only: Optional[str] = None) -> dict:
         """Act now, the viewer's one list of what they owe (docs/plan/studio-crm.md step 5); the owner sees every lead's. Each lead is
         in one place only, the first that fits:
           items       a response clock running: nobody has reached them yet, least time left first
@@ -714,19 +744,19 @@ class Desk:
           follow_ups  a follow-up date up to tonight, however late (before 15 Dec 2026 one older than LOOK_BACK fell off every list)
         The owner also gets `owes`: per person holding leads, how many of each are late."""
         now = self.now()
-        owner = self.is_owner(viewer)
+        owner = self.is_owner(viewer) and not only
         q: dict = {"responded_at": None, "closed_at": None}
-        mine: dict = {} if owner else {"agent_id": viewer}
-        q.update(mine)
+        mine: dict = {} if owner else for_account(viewer, only)
+        q.update({} if owner else {"agent_id": viewer})
         clocks = {d["_id"]: d for d in await self.c(CLOCKS).find(q).to_list(MAX_LEADS)}
         end_of_day = (now + ck.IST).replace(hour=23, minute=59) - ck.IST
         shut = {"$nin": ["won", "lost"]}
         due = [l for l in await self.c("contacts").find({**mine, "stage": shut, "follow_up_due_at": {"$lte": end_of_day}})
-               .sort("follow_up_due_at", 1).to_list(MAX_LEADS) if l["_id"] not in clocks]
-        leads = {l["_id"]: l for l in await self.c("contacts").find({"_id": {"$in": list(clocks)}}).to_list(MAX_LEADS)}
-        leads = {k: v for k, v in leads.items() if v.get("stage") not in ("won", "lost")}
+               .sort("follow_up_due_at", 1).to_list(MAX_LEADS) if l["_id"] not in clocks and self._shown(l)]
+        leads = {l["_id"]: l for l in await self.c("contacts").find({"_id": {"$in": list(clocks)}, **(mine if only else {})}).to_list(MAX_LEADS)}
+        leads = {k: v for k, v in leads.items() if v.get("stage") not in ("won", "lost") and self._shown(v)}
         recent = [l for l in await self.c("contacts").find({**mine, "stage": shut, "created_at": {"$gte": now - REQUEST_DAYS}})
-                  .sort("created_at", -1).to_list(MAX_LEADS) if l["_id"] not in clocks and not l.get("not_a_lead")]
+                  .sort("created_at", -1).to_list(MAX_LEADS) if l["_id"] not in clocks and not l.get("not_a_lead") and self._shown(l)]
         if owner and recent:   # what the owner took off the board is not a buyer to serve
             off = {d["_id"] for d in await self.c("lead_board_off").find({"_id": {"$in": [l["_id"] for l in recent]}}).to_list(MAX_LEADS)}
             recent = [l for l in recent if l["_id"] not in off]
@@ -743,46 +773,52 @@ class Desk:
                 asked[l["_id"]] = req
         due = [l for l in due if l["_id"] not in asked]
         names = await self._names([viewer] + [l.get("agent_id") for l in everyone.values()] + [c.get("claimed_by") for c in clocks.values()])
-        rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer) for lid, l in leads.items()]
+        rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer, only) for lid, l in leads.items()]
         rows.sort(key=lambda r: (ck.HEATS.index(r["heat"]) if r["minutes_left"] is not None and r["minutes_left"] < 0 else 3,
                                  r["minutes_left"] if r["minutes_left"] is not None else 10 ** 6))
         waiting = []
         for lid, req in asked.items():
-            row = await self._row(everyone[lid], None, convs.get(lid, []), names, now, viewer)
+            row = await self._row(everyone[lid], None, convs.get(lid, []), names, now, viewer, only)
+            if row["phone_locked"]:
+                req = {**req, "what": numbers.redact(req["what"])}
             if req["kind"] == "report" and not owner:   # the agent's own list asks them, not about them
                 req = {**req, "label": "Report back", "what": "Passed to you: tell us whether you reached the buyer"}
             row["request"] = {**req, "waited": promises.waited(req["at"], now), "late": now - req["at"] > promises.LATE}
             waiting.append(row)
         waiting.sort(key=lambda r: (not r["request"]["broken"], r["request"]["at"]))
-        follow = [await self._row(l, None, convs.get(l["_id"], []), names, now, viewer) for l in due]
+        follow = [await self._row(l, None, convs.get(l["_id"], []), names, now, viewer, only) for l in due]
         for r in follow:
             r["late"] = bool(r["follow_up_due_at"] and r["follow_up_due_at"] < now)
         follow.sort(key=lambda r: r["follow_up_due_at"] or now)
-        out = {"items": rows, "waiting": waiting, "follow_ups": follow, "available": await self.available(viewer), "owner": owner,
+        out = {"items": rows, "waiting": waiting, "follow_ups": follow, "available": await self.available(only or viewer), "owner": owner,
                "mode": self.cfg.mode, "in_hours": ck.in_hours(now)}
         if owner:
             out["owes"] = owes(rows, waiting, follow, {**names, **{o: "You" for o in self.owners}})
         return out
 
-    async def request_done(self, viewer: str, lead_id: str, note: str, person: Optional[str] = None) -> dict:
+    async def request_done(self, viewer: str, lead_id: str, note: str, person: Optional[str] = None, only: Optional[str] = None) -> dict:
         """What the buyer waited for is done (sent, called, booked) and Act now's "Mark done" says how: the lead's holder or the
         owner. The mark is the board's (board.mark_done); the person's words go on the lead as its note, so the lead's page says it
         too."""
         note = " ".join((note or "").split())[:300]
         if not note:
             raise InboxError("Write a short note saying what was done", 422)
-        lead = await self._lead_for(viewer, lead_id)
+        lead = await self._lead_for(viewer, lead_id, only)
         now = self.now()
         await boardmod.mark_done(self.db, lead["_id"], person or viewer, note, now)
         await TrackingService(self.db, now=self.now).update_stage(lead["agent_id"], lead["_id"], StageUpdate(note=f"Done: {note}"),
-                                                                  by=person or viewer)
+                                                                  by=person or viewer, only=only)
         return {"ok": True, "at": now}
 
     async def overdue(self) -> List[dict]:
         """Every lead past its owner-alert time with nobody's contact, most overdue first: {lead_id, heat, minutes, backlog, agent_id}."""
         now = self.now()
         out = []
-        for d in await self.c(CLOCKS).find({"responded_at": None, "closed_at": None}).to_list(MAX_LEADS):
+        clocks = await self.c(CLOCKS).find({"responded_at": None, "closed_at": None}).to_list(MAX_LEADS)
+        if self.house_only:
+            ours = {l["_id"] for l in await self.c("contacts").find({"_id": {"$in": [d["_id"] for d in clocks]}}).to_list(MAX_LEADS) if self._shown(l)}
+            clocks = [d for d in clocks if d["_id"] in ours]
+        for d in clocks:
             mins = ck.overdue_minutes(d, now)
             if mins > 0:
                 out.append({"lead_id": d["_id"], "heat": d["heat"], "minutes": round(mins), "waited": ck.minutes_text(mins),

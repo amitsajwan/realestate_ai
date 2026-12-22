@@ -7,10 +7,9 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 
-from app.core.auth_backend import current_active_user
 from app.modules.tracking.origin import clip
 from app.core.database import get_database
-from app.models.user import User
+from app.modules.onboarding.seats import Seat, whole_desk
 from app.platform.llm import default_llm
 from app.modules.tracking.service import TrackingService, is_bot
 
@@ -153,6 +152,6 @@ async def chat_team(session_id: str, agent_slug: str = Query(..., min_length=2, 
 
 
 @router.get("/conversations")
-async def my_conversations(user: User = Depends(current_active_user), svc: ChatService = Depends(get_service)):
+async def my_conversations(seat: Seat = Depends(whole_desk), svc: ChatService = Depends(get_service)):
     """The signed-in agent's website chats (owner scoped). Chats that asked something we could not answer are flagged needs_human."""
-    return await svc.conversations(str(user.id))
+    return await svc.conversations(seat.person)

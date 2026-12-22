@@ -13,6 +13,8 @@ import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
 import { pageWhatsApp, projectCallUrl, similarWhatsApp } from '@/lib/site/links'
 import TrackedLink from '@/components/site/TrackedLink'
+import NearbyProjects from '@/components/site/NearbyProjects'
+import ProjectRow from '@/components/site/ProjectRow'
 import SimilarOptions from '@/components/site/SimilarOptions'
 import { jsonLdString } from '@/lib/marketing/seo'
 import { projectPlaceCrumb, registerProjectJsonLd, soldAsLine } from '@/lib/site/projectSeo'
@@ -47,7 +49,7 @@ import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, headingName,
   bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
-  complaintsOf, compareStarsOf, landOf, pointsOf, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
+  complaintsOf, compareStarsOf, landOf, pointsOf, NEARBY_SHOWN, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
 import type { AgentVideo, CompareStar, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { COMPARE_PATH } from '@/lib/site/compareRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -1405,6 +1407,16 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const backs: Backing = backing({ closed: notActive, offer: !!liveOffer(facts)?.price_inr })
   // "possession sooner" from the same list: filed dates at least a year before this project's (lib/site/projectCompare)
   const sooner = closed ? [] : soonerNearby(p)
+  // the projects within 2 or 5 km, by distance (owner 2026-12-22); the area list under it then leaves out the ones linked there
+  const near = !seller && p.nearby ? p.nearby : null
+  const named = new Set(closed ? [] : near?.items.slice(0, NEARBY_SHOWN).map((s) => s.slug))
+  const sameArea = p.same_area.filter((s) => !named.has(s.slug))
+  const priceGapOf = (s: RegisterProject['same_area'][number]) =>
+    closed ? null : priceGap(myCmp, s.price_cmp ?? (s.price_from ? onAllIn(s.price_from, !!s.price_all_in) : null), shown)
+  const nearbyList = near && (
+    <NearbyProjects slug={p.slug} name={shown} first={near}
+      gaps={Object.fromEntries(p.same_area.flatMap((s) => { const g = priceGapOf(s); return g ? [[s.slug, g]] : [] }))} />
+  )
   const others = !seller && (p.same_area.length > 0 || closed) && (p.area || placeName) ? (
             <section id="project-compare" aria-labelledby="same-title" data-testid="compare" className="scroll-mt-32">
               <h2 id="same-title" className={H2}>{closed ? `Other projects still being built in ${p.area?.name ?? placeName}` :`Other projects in ${p.area?.name ?? placeName}`}</h2>
@@ -1425,23 +1437,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
                   ))}
                 </p>
               )}
-              {p.same_area.length > 0 && (
+              {sameArea.length > 0 && (
               <ul className="mt-3 grid list-none gap-2 p-0 sm:grid-cols-2">
-                {p.same_area.map((s) => {
+                {sameArea.map((s) => (
                   // "starts ₹20 L lower" sets both projects on the all-inclusive footing; the card says what its price holds
-                  const gap = closed ? null : priceGap(myCmp, s.price_cmp ?? (s.price_from ? onAllIn(s.price_from, !!s.price_all_in) : null), shown)
-                  const line = [s.bhk || null, s.price_from ? `from ${formatPrice(s.price_from)}${s.price_all_in == null ? '' : s.price_all_in ? ' all in' : ' + taxes'}` : null,
-                    s.completion_now ? `possession ${monthYear(s.completion_now)}` : null].filter(Boolean).join(' · ')
-                  return (
-                    <li key={s.slug}>
-                      <Link href={projectPath(s)} className="block min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 no-underline hover:border-[#0f2340]">
-                        <span className="block font-semibold text-[#0f2340]">{s.name}</span>
-                        {line && <span className="text-sm text-slate-600">{line}</span>}
-                        {gap && <span className="block text-xs font-semibold text-slate-700" data-testid="price-gap">{gap}</span>}
-                      </Link>
-                    </li>
-                  )
-                })}
+                  <ProjectRow key={s.slug} gap={priceGapOf(s)} s={{ ...s, possession: s.completion_now ? monthYear(s.completion_now) : null }} />
+                ))}
               </ul>
               )}
               <div className="mt-3 flex flex-wrap gap-x-5">
@@ -1457,13 +1458,15 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               </div>
             </section>
   ) : null
-  // five items at most, in the page's order (docs/plan/phone-project-page.md step 3); a section the page lacks is not listed. The
+  // a few items, in the page's order (docs/plan/phone-project-page.md step 3; Nearby added 2026-12-22, six screens down with nothing
+  // pointing to it); a section the page lacks is not listed. The
   // rest of the page is one scroll away, and a longer bar scrolled sideways on a phone.
   const sectionNav = [
     ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
     ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
     { id: 'project-location', label: 'Location' },
     { id: 'project-record', label: 'MahaRERA' },
+    ...(near ? [{ id: 'project-nearby', label: 'Nearby' }] : []),
     ...(faq.length ? [{ id: 'project-faq', label: 'FAQ' }] : []),
   ]
   return (
@@ -1538,7 +1541,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* a person's note from the site, right under the opening: the one part of the page only a visit gives (2026-11-20) */}
       {p.site_visit && <div className="mt-6"><OnTheGround visit={p.site_visit} /></div>}
 
-      {closed && <div className="mt-8 max-w-4xl">{others}</div>}
+      {closed && <div className="mt-8 max-w-4xl space-y-8">{others}{nearbyList}</div>}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
@@ -1589,7 +1592,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
             building={!p.finished} />}
-          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} around={around} placeName={placeName ?? p.area?.name ?? 'Pune'} /></div>
+          <div id="project-location" className="scroll-mt-32"><LocationSection p={p} shown={shown} nearby={nearby} sources={facts?.nearby_sources ?? []} esriPast={fromAboveView ? null : esriPast} around={around} placeName={placeName ?? p.area?.name ?? 'Pune'} />
+            {near && <a href="#project-nearby" className="mt-3 inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2" data-testid="nearby-link">See other projects within {near.km} km</a>}
+          </div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
           {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}
           <ProjectProfile profile={p.profile} name={shown} part="highlights" omit={heroBhks ? ['homes'] : []} />
@@ -1622,6 +1627,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             </section>
           )}
 
+          {!closed && nearbyList}
           {!closed && others}
 
           {!seller && byPromoter.length > 0 && p.promoter && (

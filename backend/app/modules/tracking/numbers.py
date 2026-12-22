@@ -12,6 +12,10 @@ When to approve: the buyer asked to be called or asked for a site visit (`buyer_
 ask counts, the website form, the website chat and WhatsApp), or the holder asked for the number with a reason. Both land in one list
 for the people who approve (`waiting`).
 
+Inside an agent's team (docs/plan/agent-teams.md) the same question has a second step: the lead's sales person (`assigned_to`) sees
+the number only once their agent shows it to them (`show_to_team`, `number_shown_to` on the lead), and only while the agent may see
+it. They ask their agent, never the house; the request is kept under their own id, so it is not on the house's list.
+
 Two collections, both written only here (tracking owns them, as it owns `contacts`):
   number_requests  one per lead and holder: what was asked, by whom and why, and what was decided, by whom and when
   number_log       the record of who was shown, approved, refused or asked for which lead's number, and when. A person who opens a
@@ -20,9 +24,9 @@ Two collections, both written only here (tracking owns them, as it owns `contact
 import logging
 import re
 from datetime import datetime
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Tuple
 
-from .due import lock_phone, phone_hidden
+from .due import lead_ref, lock_phone, phone_hidden, worker_of
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +54,26 @@ def redact(text: Optional[str]) -> Optional[str]:
     if not text:
         return text
     return _NUMBER.sub("[number hidden]", str(text))
+
+
+def for_worker(lead: dict, text: str, path: Optional[str] = None) -> Tuple[Optional[str], str, dict]:
+    """(who, text, ref) of an alert about a lead for the person working it: the number taken out of the text when it is hidden from
+    them, and the screen it opens in the right chair."""
+    who = worker_of(lead)
+    if who and phone_hidden(lead, who):
+        text = redact(text) or ""
+    return who, text, lead_ref(lead, path)
+
+
+async def worker_alert(db, to: str, text: str, ref: dict) -> Tuple[str, str, dict]:
+    """The same for an alert the chat modules send to the account a lead is with (`ref.lead_id`): when that account gave the lead to
+    a sales person, it goes to them instead. When the number is hidden from the account, it is not in the words, nor in the chat's id
+    (a WhatsApp chat's key ends in it). Anything else goes as it was."""
+    lead = await db.get_collection("contacts").find_one({"_id": ref["lead_id"]}) if (ref or {}).get("lead_id") else None
+    if not lead or lead.get("agent_id") != to or not (lead.get("assigned_to") or phone_hidden(lead, to)):
+        return to, text, ref
+    who, text, own = for_worker(lead, text)
+    return who, text, {**own, **({"silent": ref["silent"]} if ref.get("silent") else {})}
 
 
 def buyer_asked(lead: dict) -> Optional[str]:
@@ -105,11 +129,24 @@ async def _lead(db, lead_id: str) -> dict:
 
 async def state(db, lead: dict, viewer: str) -> dict:
     """What a screen needs about this lead's number for this viewer: hidden or not, whether the buyer asked for a call or visit,
-    and the request (asked, waiting, declined) for the person it is hidden from."""
+    and the request (asked, waiting, declined) for the person it is hidden from. For the agent, a request of their sales person that
+    waits for their answer is `request` (asked_by says whose it is), unless they are waiting for the house's answer themselves; what
+    the sales person asked last is always in `team_request`."""
+    worker = lead.get("assigned_to")
+    if worker and worker == viewer != lead.get("agent_id"):   # a sales person: hidden from them, asked of their agent
+        hidden = phone_hidden(lead, viewer)
+        req = await db.get_collection(REQUESTS).find_one({"_id": _rid(lead["_id"], viewer)})
+        if hidden and req and req.get("status") == APPROVED:   # shown to them once, before the lead went to someone else and back
+            req = None
+        return {"hidden": hidden, "hidden_from": viewer if hidden else None, "buyer_asked": buyer_asked(lead),
+                "request": _public(req) if req else None}
+    team = await db.get_collection(REQUESTS).find_one({"_id": _rid(lead["_id"], worker)}) if worker and lead.get("agent_id") == viewer else None
     holder = holder_of(lead)
     req = await db.get_collection(REQUESTS).find_one({"_id": _rid(lead["_id"], holder)}) if holder else None
+    if team and team.get("status") == WAITING and (req or {}).get("status") != WAITING:
+        req = team
     return {"hidden": phone_hidden(lead, viewer), "hidden_from": holder, "buyer_asked": buyer_asked(lead),
-            "request": _public(req) if req else None}
+            "request": _public(req) if req else None, **({"team_request": _public(team)} if team else {})}
 
 
 def _public(req: dict) -> dict:
@@ -118,13 +155,16 @@ def _public(req: dict) -> dict:
             "decided_at": req.get("decided_at"), "decided_by": req.get("decided_by"), "decided_note": req.get("decided_note")}
 
 
-async def ask(db, lead_id: str, by: str, now: datetime, note: str = "", viewer: Optional[str] = None) -> dict:
-    """The person holding a lead asks for its number. `viewer` is the account they work (their own), `by` the person signed in.
-    Asking again while waiting changes the note; after a no they may ask again."""
+async def ask(db, lead_id: str, by: str, now: datetime, note: str = "", viewer: Optional[str] = None,
+              only: Optional[str] = None) -> dict:
+    """The person holding a lead asks for its number. `viewer` is the account they work (their own), `by` the person signed in,
+    `only` the account's sales person asking their agent. Asking again while waiting changes the note; after a no they may ask
+    again."""
     lead = await _lead(db, lead_id)
     viewer = viewer or by
-    if lead.get("agent_id") != viewer:
+    if lead.get("agent_id") != viewer or (only and lead.get("assigned_to") != only):
         raise NumberError("Lead not found", 404)
+    viewer = only or viewer
     if not phone_hidden(lead, viewer):
         raise NumberError("You can already see this number", 409)
     note = " ".join((note or "").split())[:MAX_NOTE]
@@ -187,6 +227,33 @@ async def hide(db, lead_id: str, by: str, now: datetime, note: str = "") -> dict
         "$setOnInsert": {"why": None, "asked_by": None, "asked_at": None, "note": None}}, upsert=True)
     await _log(db, lead_id, "hidden", by, now, holder=holder, note=note)
     return {"lead_id": lead_id, "for": holder, "status": HIDDEN}
+
+
+async def show_to_team(db, account: str, lead_id: str, show: bool, by: str, now: datetime) -> dict:
+    """The agent shows this lead's number to the sales person working it, or hides it again (a request they had waiting is answered
+    either way). Only a number the agent can see can be shown. -> the lead as it was, for who to tell."""
+    lead = await db.get_collection("contacts").find_one({"_id": lead_id, "agent_id": account})
+    if not lead:
+        raise NumberError("Lead not found", 404)
+    person = lead.get("assigned_to")
+    if not person:
+        raise NumberError("Give the lead to a sales person first", 409)
+    if show and phone_hidden(lead, account):
+        raise NumberError("This number is hidden from you, so you can't show it. Ask the Avasetu team for it on the lead.", 409)
+    if show and not phone_hidden(lead, person):
+        return lead   # shown already: nothing to change, nothing to tell
+    shown_to = {"for": person, "by": by, "at": now}
+    # the person is in the filter: a lead given to someone else in between is not shown to the wrong one
+    await db.get_collection("contacts").update_one({"_id": lead_id, "agent_id": account, "assigned_to": person},
+                                                   {"$set": {"number_shown_to": shown_to}} if show else {"$unset": {"number_shown_to": ""}})
+    reqs = db.get_collection(REQUESTS)
+    had = await reqs.find_one({"_id": _rid(lead_id, person)}) or {}
+    status = APPROVED if show else DECLINED if had.get("status") == WAITING else HIDDEN
+    await reqs.update_one({"_id": _rid(lead_id, person)}, {
+        "$set": {"lead_id": lead_id, "for": person, "status": status, "decided_by": by, "decided_at": now, "decided_note": None},
+        "$setOnInsert": {"why": buyer_asked(lead) if show else None, "asked_by": None, "asked_at": None, "note": None}}, upsert=True)
+    await _log(db, lead_id, status, by, now, holder=person, where="team")
+    return lead
 
 
 async def waiting(db, passed_by: Iterable[str], limit: int = 200) -> List[dict]:

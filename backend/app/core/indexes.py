@@ -38,6 +38,13 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     ("contacts", [("agent_id", ASC), ("phone", ASC)], {}),
     ("contacts", [("agent_id", ASC), ("last_activity_at", DESC)], {}),
     ("contacts", [("agent_id", ASC), ("anon_ids", ASC)], {}),
+    # an agent's sales person reads only the leads assigned to them (onboarding/seats.py)
+    ("contacts", [("agent_id", ASC), ("assigned_to", ASC)], {}),
+    # an agent's sales people: a person's chairs on every request, and a team's people
+    ("team_members", [("user_id", ASC)], {}),
+    ("team_members", [("team_id", ASC)], {}),
+    # follow-up reminders that are due, read every minute (tracking.due.due_reminders); few leads carry one
+    ("contacts", [("reminder.at", ASC)], {"sparse": True}),
     # one-time codes: lookups by phone, and they clean themselves up after a day
     ("otp_codes", [("phone", ASC), ("created_at", DESC)], {}),
     ("otp_codes", [("created_at", ASC)], {"expireAfterSeconds": 86400}),
