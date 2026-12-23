@@ -129,7 +129,8 @@ async def youtube_short(db, ref: str, video: Path, meta: yt.VideoMeta, *, now: C
                         transport=None) -> Optional[Result]:
     """Uploads a reel to our YouTube channel once per `ref` (the ledger key 'youtube:<ref>'; docs/plan/visibility-base.md step 1).
     None, and nothing sent, when the upload is not set up (platform.youtube_upload), posting is paused, or today's uploads have
-    reached the daily cap (each costs 1,600 of 10,000 quota units). A ref already uploaded returns its earlier result."""
+    reached the daily cap (YOUTUBE_UPLOADS_PER_DAY; Google's review of 2026-12 allows 100 a day). A ref already uploaded
+    returns its earlier result."""
     cfg = yt.load()
     if not cfg.ready or await is_paused(db, "posting_paused"):
         return None
@@ -152,6 +153,18 @@ async def youtube_short(db, ref: str, video: Path, meta: yt.VideoMeta, *, now: C
             raise PublishError(sanitize(str(e), cfg.secrets)) from e
         return Result(external_id=vid, permalink=yt.watch_url(vid))
     return await send(db, key, publish, paused_flag="posting_paused", now=now)
+
+
+async def youtube_summary(db, since: datetime) -> dict:
+    """For Admin -> Health: YouTube uploads sent and failed since `since`, the newest failure's reason and the last upload's time.
+    Every upload failed from 22 Nov to 22 Dec 2026 (Google had cancelled our sign-in) and nothing anywhere said so."""
+    col = db.get_collection(COLLECTION)
+    mine = {"_id": {"$regex": "^" + YOUTUBE_PREFIX}}
+    sent = await col.count_documents({**mine, "status": "sent", "sent_at": {"$gte": since}})
+    failed = await col.find({**mine, "status": "failed", "failed_at": {"$gte": since}}).sort("failed_at", -1).to_list(None)
+    last = await col.find({**mine, "status": "sent"}).sort("sent_at", -1).limit(1).to_list(1)
+    return {"sent": sent, "failed": len(failed), "last_error": failed[0].get("error") if failed else None,
+            "last_sent_at": last[0].get("sent_at") if last else None}
 
 
 async def send(db, key: str, publish: Callable[[], Awaitable[Result]], *, dry_run: bool = False,

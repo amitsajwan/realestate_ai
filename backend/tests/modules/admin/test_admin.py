@@ -130,7 +130,7 @@ def test_overview_counts_waiting_agents_health_and_controls(monkeypatch):
     rows = {h["key"]: h for h in o["health"]}
     assert set(rows) == {"facebook", "instagram", "whatsapp", "messenger", "ai", "posting", "comments", "news", "indexnow", "google_index",
                          "neighbourhoods", "enrich", "freshness", "page_check", "google_search", "press", "area_pictures", "photo_scout",
-                         "system_watch", "from_above", "trackers", "disk",
+                         "system_watch", "from_above", "trackers", "disk", "youtube",
                          # the lead response spec (6 Dec 2026); Google impressions shows only with Search Console connected
                          "leads_overdue", "whatsapp_funds", "whatsapp_delivery", "robots", "memory"}
     assert rows["system_watch"]["status"] == "bad"   # no worker in a test: the watch never ran, and the screen says so

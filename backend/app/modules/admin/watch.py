@@ -35,7 +35,8 @@ from app.modules.whatsapp import health as wa_health
 from app.modules.newsroom import trackers
 from app.modules.newsroom.store import Store as NewsStore
 from app.modules.notifications import notify
-from app.platform import heartbeats
+from app.modules.social.distribution import youtube_summary
+from app.platform import heartbeats, youtube_upload
 from app.platform.heartbeats import heartbeat
 
 from . import health
@@ -61,10 +62,21 @@ async def health_rows(svc: AdminService, ai_ping: Callable = health.default_ai_p
     from app.modules.areastats.websearch import credits, provider
     rows.append(health.search_row(provider() is not None, await credits()))
     rows.append(await _press_row(svc))
+    rows.append(await _youtube_row(svc.db, datetime.now(timezone.utc)))
     rows.append(health.disk_row(*_disk_usage()))
     rows += await _watch_rows(svc.db, datetime.now(timezone.utc))
     rows += await lead_rows(svc.db, datetime.now(timezone.utc))
     return rows
+
+
+async def _youtube_row(db, now: datetime) -> dict:
+    cfg = youtube_upload.load()
+    try:
+        s = await youtube_summary(db, _naive(now) - timedelta(days=7)) if cfg.ready else None
+    except Exception:
+        log.exception("health: YouTube row not read")
+        s = None
+    return health.youtube_row(cfg.on, cfg.ready, cfg.privacy, s)
 
 
 def _naive(now: datetime) -> datetime:
