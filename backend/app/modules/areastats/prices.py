@@ -14,9 +14,10 @@ For one project (a tower group is read once, on its primary record):
    size priced under PLAUSIBLE of the page's own overall price is dropped (another project's line). When the line states the
    home's size in sq ft, the price per sq ft must be inside RATE_PER_SQFT (a misread unit, a whole building's price); `public`
    runs the same check on stored rows, so a price read before it goes from the pages at once.
-3. published per size when the builder's site states it; or two sites give prices within AGREE of each other (the lower one);
-   or one site gives it and another site's price for the project takes it in (its overall range, within AGREE). Both sites
-   are the sources. Never a price from the model's own knowledge.
+3. published per size when the builder's site states it; or two sites or more give prices within AGREE of each other, taxes
+   counted alike (the lowest of the prices the most sites agree on); or one site gives it and another site's price for the
+   project stands behind it (`_covers`: its overall range, or a neighbouring size in the right order; never the project's
+   "starting from" price or a smaller home's behind a bigger home). Those sites are the sources. Never a price from the model's own knowledge.
 Sites price a project, not one MahaRERA registration of it, so pages are matched on the whole project's name (pages.family_name:
 "Pristine O2 World" for "Pristine O2 World Part 3", whose exact name no page prints: 2026-11-02, 9 of 20 unpriced Upper Kharadi
 projects were losing most of their pages that way). The shorter name matches more, so a page must then also name the builder or
@@ -34,6 +35,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from statistics import median
 from typing import Any, Dict, List, Optional
 
 from app.modules.listings import homes as listing_homes, projectlive
@@ -287,31 +289,71 @@ async def read_prices(llm, src: dict, name: str, text: str) -> tuple:
     return kept, f"{len(kept)} prices" + (f", {refused} refused" if refused else "")
 
 
-def _covers(other: dict, r: dict) -> bool:
-    """Another site's price range for the project takes in this size's price (within AGREE)."""
-    top = other.get("to_inr") or other["from_inr"]
-    return other["from_inr"] * (1 - AGREE) <= r["from_inr"] <= top * (1 + AGREE)
+def _with_taxes(r: dict, key: str = "from_inr") -> int:
+    """A reading's price on the all-inclusive footing: two sites are compared like for like. ₹80 L before taxes and ₹90 L all
+    inclusive are one price, and ₹80 L all inclusive and ₹90 L before taxes are not (compared as printed until 2026-12-23)."""
+    q = str(r.get("quote") or "")
+    sqft = sqft_of(r, q)
+    if is_all_in(q, r.get("site"), r["from_inr"], sqft):
+        return r[key]
+    return pagefacts.add_taxes(r[key], sqft if key == "from_inr" else None, r["bhk"] == "Plot")
+
+
+def _near(a: int, b: int) -> bool:
+    return abs(a - b) <= AGREE * max(a, b)
+
+
+def _covers(other: dict, r: dict, smallest: Optional[str]) -> bool:
+    """Another site's price for the project stands behind this size's price: its range takes it in (within AGREE), and it is not
+    just another home's price. The project's "starting from" is its `smallest` home's, so for a bigger home the overall price must
+    be a range that starts lower; and another size must be in order, a smaller home cheaper and a bigger one dearer. Before
+    2026-12-23 one site's 1 BHK at ₹45 L stood behind another's 3 BHK at ₹45 L (the pattern on Ekaant, Ravet's page)."""
+    start, price = _with_taxes(other), _with_taxes(r)
+    top = _with_taxes(other, "to_inr") if other.get("to_inr") else start
+    if not start * (1 - AGREE) <= price <= top * (1 + AGREE):
+        return False
+    if other["bhk"] == "All homes":
+        return r["bhk"] in ("All homes", smallest) or (top > start and price > start)
+    if "Plot" in (other["bhk"], r["bhk"]) or r["bhk"] == "All homes":
+        return other["bhk"] == r["bhk"] or r["bhk"] == "All homes"
+    if other["bhk"] == r["bhk"]:
+        return True
+    return start < price if SIZES.index(other["bhk"]) < SIZES.index(r["bhk"]) else start > price
+
+
+def _agreeing(rs: List[dict]) -> List[dict]:
+    """The readings of one size that the most sites agree on, one a site, the lowest price first; [] when no two sites agree. The
+    first two that agreed were taken before 2026-12-23, so two old pages could outvote three with today's price."""
+    best: List[dict] = []
+    for a in rs:
+        by_site: Dict[str, dict] = {}
+        for b in rs:
+            if _near(_with_taxes(a), _with_taxes(b)) and (b["site"] not in by_site or _with_taxes(b) < _with_taxes(by_site[b["site"]])):
+                by_site[b["site"]] = b
+        group = sorted(by_site.values(), key=_with_taxes)
+        if len(group) > 1 and (len(group), -_with_taxes(group[0])) > (len(best), -_with_taxes(best[0]) if best else 0):
+            best = group
+    return best
 
 
 def agree(readings: List[dict]) -> List[dict]:
-    """One row per size: the builder's site's; else the lower of two sites within AGREE of each other; else one site's,
-    when another site's price for the project (its overall range or any size) takes it in."""
+    """One row per size: the builder's site's (its lowest, when it prices several kinds of that size); else the lowest of the
+    prices the most sites agree on (`_agreeing`); else one site's, when another site's price for the project stands behind it
+    (`_covers`). Every comparison is all inclusive (`_with_taxes`); the row keeps the price as its site printed it."""
     out = []
+    smallest = next((s for s in SIZES if s not in ("Plot", "All homes") and any(r["bhk"] == s for r in readings)), None)
     for size in SIZES:
         rs = [r for r in readings if r["bhk"] == size]
         own = [r for r in rs if r["official"]]
         pick = backing = None
         if own:
-            pick, backing = own[0], [own[0]]
-        for i, a in enumerate(rs if pick is None else []):
-            b = next((b for b in rs[i + 1:] if b["site"] != a["site"]
-                      and abs(a["from_inr"] - b["from_inr"]) <= AGREE * max(a["from_inr"], b["from_inr"])), None)
-            if b:
-                pick = a if a["from_inr"] <= b["from_inr"] else b
-                backing = [pick, b if pick is a else a]
-                break
+            pick = min(own, key=_with_taxes)
+            backing = [pick]
+        elif _agreeing(rs):
+            backing = _agreeing(rs)
+            pick = backing[0]
         for a in rs if pick is None else []:
-            b = next((b for b in readings if b["site"] != a["site"] and _covers(b, a)), None)
+            b = next((b for b in readings if b["site"] != a["site"] and _covers(b, a, smallest)), None)
             if b:
                 pick, backing = a, [a, b]
                 break
@@ -473,8 +515,8 @@ fresh = _fresh   # for areastats.sheets
 
 def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[dict]:
     """What a project page shows: each size's price with its sources (a link only to the builder's own site); None when none.
-    A size one site alone priced that another site prices far apart (`disputes`) is not shown: the chat and the page would
-    otherwise state it as the price (Namrata Vasudha, 2026-12-18)."""
+    A size one site alone priced that another site prices far apart, or that carries a smaller size's price (`disputes`), is not
+    shown: the chat and the page would otherwise state it as the price (Namrata Vasudha, 2026-12-18; Ekaant, 2026-12-23)."""
     rows, _ = split(prices, now)
     if not rows:
         return None
@@ -483,7 +525,8 @@ def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[d
 
 def disputes(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     """[{bhk, from_inr, other_low, other_high, sites}]: the sizes left off the page because other sites price them far apart,
-    each with the price we had (all inclusive) and what the other sites ask (all inclusive). For the chat, which says the team
+    each with the price we had (all inclusive) and what the other sites ask (all inclusive); or because the price is a smaller
+    size's, named in `same_as` (the other prices are then None). For the chat, which says the team
     will confirm that size's price instead of quoting one, and for the owner's price check."""
     return split(prices, now)[1]
 
@@ -496,7 +539,8 @@ DISPUTE = 0.3
 def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
     """(shown rows, disputed sizes): `public`'s rows, and the sizes held back from it (`disputes`). A row the builder's own site
     gave, or two sites agreeing, is never held back; a row one site alone gave is, when another site's reading of the same size
-    (`seen`) is more than DISPUTE away. The price sheets (areastats.sheets) publish one site's row without a second, so this is
+    (`seen`) is more than DISPUTE away. A size with a smaller size's very price is held back too, two sites or not (`_same_as`).
+    The price sheets (areastats.sheets) publish one site's row without a second, so this is
     the check they did not have."""
     if not prices or not prices.get("rows") or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return [], []
@@ -507,6 +551,11 @@ def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
         if not rate_ok(r, q):
             continue
         row = _shown(r, q)
+        same = _same_as(r, prices["rows"])
+        if same:
+            held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": None, "other_high": None, "same_as": same,
+                         "sites": [s["site"] for s in r.get("sources") or []], "other_sites": []})
+            continue
         other = _other_prices(r, row, prices.get("seen") or [])
         if other:
             low, high = min(x for x, _ in other), max(x for x, _ in other)
@@ -516,6 +565,23 @@ def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
         else:
             shown.append(row)
     return shown, held
+
+
+def _same_as(r: dict, rows: List[dict]) -> Optional[str]:
+    """The smaller size whose starting price this size repeats to the rupee, or None. Sites print a project's one "starting from"
+    price beside every size it has, so the figure is the smallest home's: Ekaant, Ravet showed its 1 BHK and its 3 BHK both at
+    ₹45 L (2026-12-23), under every other 3 BHK in Ravet. The builder's own price stands, and so does one whose line states a
+    larger home than the smaller size's line does."""
+    if r.get("official") or r["bhk"] not in SIZES or r["bhk"] in ("Plot", "All homes"):
+        return None
+    sqft = sqft_of(r, _quote(r))
+    for x in rows:
+        if x["bhk"] not in SIZES[:SIZES.index(r["bhk"])] or x["from_inr"] != r["from_inr"]:
+            continue
+        theirs = sqft_of(x, _quote(x))
+        if not (sqft and theirs and sqft > theirs):
+            return x["bhk"]
+    return None
 
 
 def _other_prices(r: dict, row: dict, seen: List[dict]) -> List[tuple]:
@@ -586,12 +652,16 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     rounded; [] when none or the reading is past KEEP_DAYS."""
     if not prices or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return []
-    shown = {r["bhk"] for r in (public(prices, now) or {}).get("rows") or []}
+    rows, held = split(prices, now)
+    shown = {r["bhk"] for r in rows}
+    # a smaller size's price is not an idea of this size's either, nor a starting price for the area's bands (`_same_as`)
+    repeated = {h["bhk"] for h in held if h.get("same_as")}
+    not_its_own = {(r["bhk"], r["from_inr"]) for r in prices.get("rows") or [] if r["bhk"] in repeated}
     per: dict = {}
     for r in prices.get("seen") or []:
         if r.get("bhk") in shown or r.get("bhk") in (None, "All homes", "Plot") or not r.get("from_inr"):
             continue
-        if not rate_ok(r, str(r.get("quote") or "")):
+        if (r["bhk"], r["from_inr"]) in not_its_own or not rate_ok(r, str(r.get("quote") or "")):
             continue
         lo, hi = per.get(r["bhk"], (None, None))
         q = str(r.get("quote") or "")
@@ -681,10 +751,14 @@ async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[di
         said = f"all-inclusive with GST and stamp duty added by us to the sites' prices, {said}"
     elif all(r.get("all_in") for r in shown["rows"]):
         said = f"all-inclusive, {said}"
-    # the sizes held back because sites price them far apart: the chat says the team confirms them, never a figure
-    held = [d["bhk"] for d in disputes(primary.get("prices"), now) if d["bhk"] != "All homes"]
-    if held:
-        said += f"; sites list very different prices for the {', '.join(held)}, so the team will confirm {'that price' if len(held) == 1 else 'those prices'}"
+    # the sizes held back because sites price them far apart, or at a smaller size's price: the chat says the team confirms
+    # them, never a figure
+    out = [d for d in disputes(primary.get("prices"), now) if d["bhk"] != "All homes"]
+    held = [d["bhk"] for d in out]
+    for sizes, why in (([d["bhk"] for d in out if not d.get("same_as")], "sites list very different prices for the {}"),
+                       ([d["bhk"] for d in out if d.get("same_as")], "sites give no separate price for the {}")):
+        if sizes:
+            said += f"; {why.format(', '.join(sizes))}, so the team will confirm {'that price' if len(sizes) == 1 else 'those prices'}"
     return {"lines": rows, "said": said, **({"disputed": held} if held else {})}
 
 
@@ -706,9 +780,11 @@ def _source_kind(r: dict) -> str:
 def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
     """The owner's price check over the project pages (docs): how many show a price; where each shown size's price came from;
     the pages that told an agreement price (a round rate times the size, `base_price`) as all inclusive before 2026-12-18; and
-    the sizes held back because sites price them far apart (`disputes`), with examples. Reads stored prices only: no page read,
-    no model call."""
+    the sizes held back because sites price them far apart or at a smaller size's price (`disputes`), with examples. Reads stored prices only: no page read,
+    no model call. And the sizes still shown whose price looks wrong (`odd_list`): a bigger home cheaper than a smaller one, or a
+    price far below the area's."""
     path_of = path_of or (lambda d: d.get("page_slug"))
+    odd = odd_list(docs, now, path_of)
     priced = 0
     by_source: Dict[str, int] = {}
     bare, held_pages, held_rows = [], [], 0
@@ -734,15 +810,82 @@ def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
         if held:
             held_rows += len(held)
             held_pages.append({"name": name, "page": path_of(d), "sizes": [
+                f"{h['bhk']}: we had {money(h['from_inr'])}, the same as the {h['same_as']}" if h.get("same_as") else
                 f"{h['bhk']}: we had {money(h['from_inr'])}, other sites {money(h['other_low'])}"
                 + (f" to {money(h['other_high'])}" if h["other_high"] != h["other_low"] else "") for h in held]})
     return {"pages_with_prices": priced, "sizes_by_source": dict(sorted(by_source.items(), key=lambda kv: -kv[1])),
             "agreement_price_said_all_in": {"pages": len(bare), "examples": bare[:AUDIT_EXAMPLES]},
-            "held_back_sites_disagree": {"pages": len(held_pages), "sizes": held_rows, "examples": held_pages[:AUDIT_EXAMPLES]}}
+            "held_back_sites_disagree": {"pages": len(held_pages), "sizes": held_rows, "examples": held_pages[:AUDIT_EXAMPLES]},
+            **{why: _odd_summary([o for o in odd if o["why"] == why]) for why in (CHEAPER_THAN_SMALLER, FAR_BELOW_AREA)}}
+
+
+CHEAPER_THAN_SMALLER = "bigger_home_cheaper"
+FAR_BELOW_AREA = "far_below_area"
+LOW_SHARE = 0.6                       # a price (and its rate, when known) under this share of the area's middle is looked at
+
+
+def _odd_summary(items: List[dict]) -> dict:
+    return {"pages": len({i["page"] for i in items}), "sizes": len(items),
+            "examples": [{"name": i["name"], "page": i["page"], "size": i["size"], "says": i["says"]} for i in items[:AUDIT_EXAMPLES]]}
+
+
+def odd_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
+    """Every price our pages show that looks wrong, one entry a size and reason, the worst first, for the owner to check (owner
+    2026-12-23, after Ekaant, Ravet showed a 3 BHK at its 1 BHK's price, under all 102 others in Ravet). Nothing is hidden by it: a
+    low price can be right (PRK Miracle's 2 BHK is a small flat).
+    - CHEAPER_THAN_SMALLER: a size starts under a smaller size of the same project; the smaller one may be the wrong one.
+    - FAR_BELOW_AREA: it starts under LOW_SHARE of the middle of the area's other projects still selling (priceidea.POSITION_MIN of
+      them or more, each priced project once). When its carpet size is known and the area has a usual rate, its price per sq ft must
+      be that far under too: a small flat is cheap for its size."""
+    path_of = path_of or (lambda d: d.get("page_slug"))
+    mine = [d for d in docs if d.get("page_slug") and d.get("prices") and pages.homes(d)
+            and not (d.get("cluster_primary") and d["cluster_primary"] != d["_id"])]
+    shown = {d["_id"]: [r for r in split(d["prices"], now)[0] if r["bhk"] not in ("Plot", "All homes")] for d in mine}
+    asked: Dict[tuple, List[tuple]] = {}   # (area, size) -> [(price family, starting price)]
+    rates: Dict[tuple, List[tuple]] = {}   # (area, size) -> [(price family, price per sq ft of carpet)]
+    for d in pages.one_price_each([d for d in mine if not pages.is_old(d, now.date())]):
+        field, _ = pages._area_of(d)
+        if not field:
+            continue
+        area, family = (field, d[field]), pages.price_family(d)
+        for bhk, inr in starts(d["prices"], now, on_all_in=True).items():
+            asked.setdefault((area, bhk), []).append((family, inr))
+        for r in shown[d["_id"]]:
+            if _carpet_rate(r):
+                rates.setdefault((area, r["bhk"]), []).append((family, r["per_sqft"]))
+    out = []
+    for d in mine:
+        rows, stored = shown[d["_id"]], {r["bhk"]: r for r in d["prices"]["rows"]}
+        field, place = pages._area_of(d)
+        family = pages.price_family(d)
+        for r in rows:
+            size, price = r["bhk"], r["from_inr"]
+            entry = {"name": d.get("name") or d["_id"], "regno": d["_id"], "page": path_of(d), "size": size, "price_inr": price,
+                     "sqft": r.get("sqft"), "source": _source_kind(stored[size])}
+            smaller = [x for x in rows if SIZES.index(x["bhk"]) < SIZES.index(size) and x["from_inr"] > price]
+            if smaller:
+                x = max(smaller, key=lambda x: x["from_inr"])
+                out.append({**entry, "why": CHEAPER_THAN_SMALLER, "compared_inr": x["from_inr"], "compared_with": x["bhk"],
+                            "compared_sqft": x.get("sqft"), "says": f"{size} {money(price)}, cheaper than the {x['bhk']} at {money(x['from_inr'])}"})
+            key = ((field, d[field]), size) if field else None
+            others = [v for f, v in asked.get(key, []) if f != family]
+            if len(others) < priceidea.POSITION_MIN or price >= LOW_SHARE * median(others):
+                continue
+            usual = [v for f, v in rates.get(key, []) if f != family]
+            if _carpet_rate(r) and len(usual) >= priceidea.SIZE_MIN and r["per_sqft"] >= LOW_SHARE * median(usual):
+                continue
+            middle = int(median(others))
+            out.append({**entry, "why": FAR_BELOW_AREA, "compared_inr": middle, "compared_with": place, "compared_projects": len(others),
+                        "says": f"{size} {money(price)}, the middle of {len(others)} other projects in {place} is {money(middle)}"})
+    return sorted(out, key=lambda o: o["price_inr"] / o["compared_inr"])
+
+
+def _carpet_rate(r: dict) -> bool:
+    return r.get("area_kind") == "carpet area" and bool(r.get("per_sqft"))
 
 
 def held_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
-    """Every size held back because sites price it far apart (`split`), one entry a size, for the owner's list (2026-12-18,
+    """Every size held back because sites price it far apart, or at a smaller size's price (`same_as`) (`split`), one entry a size, for the owner's list (2026-12-18,
     "list of pages for which now price is removed"): the project, its page, the size, the price we had and its site, the other
     sites' prices and sites, and whether the page still shows any price. Same pages as `audit`."""
     path_of = path_of or (lambda d: d.get("page_slug"))
@@ -755,7 +898,7 @@ def held_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
         for h in held:
             out.append({"name": d.get("name") or d["_id"], "regno": d["_id"], "page": path_of(d), "size": h["bhk"],
                         "our_price_inr": h["from_inr"], "our_sites": h["sites"], "other_low_inr": h["other_low"],
-                        "other_high_inr": h["other_high"], "other_sites": h["other_sites"],
+                        "other_high_inr": h["other_high"], "other_sites": h["other_sites"], "same_as": h.get("same_as"),
                         "page_still_shows_a_price": bool(shown)})
     return out
 

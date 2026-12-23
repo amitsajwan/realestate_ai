@@ -1579,6 +1579,13 @@ async def held_prices(store: Store, now: Optional[datetime] = None) -> dict:
     return {"at": now.isoformat(), "sizes": len(items), "pages": len({i["page"] for i in items}), "items": items}
 
 
+async def odd_prices(store: Store, now: Optional[datetime] = None) -> dict:
+    """Every price our project pages show that looks wrong (prices.odd_list), over the whole register."""
+    now = now or datetime.now(timezone.utc)
+    items = prices.odd_list(await store.all_projects(), now, paths.project_path)
+    return {"at": now.isoformat(), "sizes": len(items), "pages": len({i["page"] for i in items}), "items": items}
+
+
 async def enrich_now(db, regno: str, by: str = "campaign") -> bool:
     """Ask for a project's enrichment at once (the loop takes it within POLL_SECONDS). False when the register lacks it."""
     store = Store(db)
