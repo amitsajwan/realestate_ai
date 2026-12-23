@@ -473,8 +473,8 @@ fresh = _fresh   # for areastats.sheets
 
 def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[dict]:
     """What a project page shows: each size's price with its sources (a link only to the builder's own site); None when none.
-    A size one site alone priced that another site prices far apart (`disputes`) is not shown: the chat and the page would
-    otherwise state it as the price (Namrata Vasudha, 2026-12-18)."""
+    A size one site alone priced that another site prices far apart, or that carries a smaller size's price (`disputes`), is not
+    shown: the chat and the page would otherwise state it as the price (Namrata Vasudha, 2026-12-18; Ekaant, 2026-12-23)."""
     rows, _ = split(prices, now)
     if not rows:
         return None
@@ -483,7 +483,8 @@ def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[d
 
 def disputes(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     """[{bhk, from_inr, other_low, other_high, sites}]: the sizes left off the page because other sites price them far apart,
-    each with the price we had (all inclusive) and what the other sites ask (all inclusive). For the chat, which says the team
+    each with the price we had (all inclusive) and what the other sites ask (all inclusive); or because the price is a smaller
+    size's, named in `same_as` (the other prices are then None). For the chat, which says the team
     will confirm that size's price instead of quoting one, and for the owner's price check."""
     return split(prices, now)[1]
 
@@ -496,7 +497,8 @@ DISPUTE = 0.3
 def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
     """(shown rows, disputed sizes): `public`'s rows, and the sizes held back from it (`disputes`). A row the builder's own site
     gave, or two sites agreeing, is never held back; a row one site alone gave is, when another site's reading of the same size
-    (`seen`) is more than DISPUTE away. The price sheets (areastats.sheets) publish one site's row without a second, so this is
+    (`seen`) is more than DISPUTE away. A size with a smaller size's very price is held back too, two sites or not (`_same_as`).
+    The price sheets (areastats.sheets) publish one site's row without a second, so this is
     the check they did not have."""
     if not prices or not prices.get("rows") or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return [], []
@@ -507,6 +509,11 @@ def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
         if not rate_ok(r, q):
             continue
         row = _shown(r, q)
+        same = _same_as(r, prices["rows"])
+        if same:
+            held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": None, "other_high": None, "same_as": same,
+                         "sites": [s["site"] for s in r.get("sources") or []], "other_sites": []})
+            continue
         other = _other_prices(r, row, prices.get("seen") or [])
         if other:
             low, high = min(x for x, _ in other), max(x for x, _ in other)
@@ -516,6 +523,23 @@ def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
         else:
             shown.append(row)
     return shown, held
+
+
+def _same_as(r: dict, rows: List[dict]) -> Optional[str]:
+    """The smaller size whose starting price this size repeats to the rupee, or None. Sites print a project's one "starting from"
+    price beside every size it has, so the figure is the smallest home's: Ekaant, Ravet showed its 1 BHK and its 3 BHK both at
+    ₹45 L (2026-12-23), under every other 3 BHK in Ravet. The builder's own price stands, and so does one whose line states a
+    larger home than the smaller size's line does."""
+    if r.get("official") or r["bhk"] not in SIZES or r["bhk"] in ("Plot", "All homes"):
+        return None
+    sqft = sqft_of(r, _quote(r))
+    for x in rows:
+        if x["bhk"] not in SIZES[:SIZES.index(r["bhk"])] or x["from_inr"] != r["from_inr"]:
+            continue
+        theirs = sqft_of(x, _quote(x))
+        if not (sqft and theirs and sqft > theirs):
+            return x["bhk"]
+    return None
 
 
 def _other_prices(r: dict, row: dict, seen: List[dict]) -> List[tuple]:
@@ -586,12 +610,16 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     rounded; [] when none or the reading is past KEEP_DAYS."""
     if not prices or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return []
-    shown = {r["bhk"] for r in (public(prices, now) or {}).get("rows") or []}
+    rows, held = split(prices, now)
+    shown = {r["bhk"] for r in rows}
+    # a smaller size's price is not an idea of this size's either, nor a starting price for the area's bands (`_same_as`)
+    repeated = {h["bhk"] for h in held if h.get("same_as")}
+    not_its_own = {(r["bhk"], r["from_inr"]) for r in prices.get("rows") or [] if r["bhk"] in repeated}
     per: dict = {}
     for r in prices.get("seen") or []:
         if r.get("bhk") in shown or r.get("bhk") in (None, "All homes", "Plot") or not r.get("from_inr"):
             continue
-        if not rate_ok(r, str(r.get("quote") or "")):
+        if (r["bhk"], r["from_inr"]) in not_its_own or not rate_ok(r, str(r.get("quote") or "")):
             continue
         lo, hi = per.get(r["bhk"], (None, None))
         q = str(r.get("quote") or "")
@@ -681,10 +709,14 @@ async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[di
         said = f"all-inclusive with GST and stamp duty added by us to the sites' prices, {said}"
     elif all(r.get("all_in") for r in shown["rows"]):
         said = f"all-inclusive, {said}"
-    # the sizes held back because sites price them far apart: the chat says the team confirms them, never a figure
-    held = [d["bhk"] for d in disputes(primary.get("prices"), now) if d["bhk"] != "All homes"]
-    if held:
-        said += f"; sites list very different prices for the {', '.join(held)}, so the team will confirm {'that price' if len(held) == 1 else 'those prices'}"
+    # the sizes held back because sites price them far apart, or at a smaller size's price: the chat says the team confirms
+    # them, never a figure
+    out = [d for d in disputes(primary.get("prices"), now) if d["bhk"] != "All homes"]
+    held = [d["bhk"] for d in out]
+    for sizes, why in (([d["bhk"] for d in out if not d.get("same_as")], "sites list very different prices for the {}"),
+                       ([d["bhk"] for d in out if d.get("same_as")], "sites give no separate price for the {}")):
+        if sizes:
+            said += f"; {why.format(', '.join(sizes))}, so the team will confirm {'that price' if len(sizes) == 1 else 'those prices'}"
     return {"lines": rows, "said": said, **({"disputed": held} if held else {})}
 
 
@@ -706,7 +738,7 @@ def _source_kind(r: dict) -> str:
 def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
     """The owner's price check over the project pages (docs): how many show a price; where each shown size's price came from;
     the pages that told an agreement price (a round rate times the size, `base_price`) as all inclusive before 2026-12-18; and
-    the sizes held back because sites price them far apart (`disputes`), with examples. Reads stored prices only: no page read,
+    the sizes held back because sites price them far apart or at a smaller size's price (`disputes`), with examples. Reads stored prices only: no page read,
     no model call."""
     path_of = path_of or (lambda d: d.get("page_slug"))
     priced = 0
@@ -734,6 +766,7 @@ def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
         if held:
             held_rows += len(held)
             held_pages.append({"name": name, "page": path_of(d), "sizes": [
+                f"{h['bhk']}: we had {money(h['from_inr'])}, the same as the {h['same_as']}" if h.get("same_as") else
                 f"{h['bhk']}: we had {money(h['from_inr'])}, other sites {money(h['other_low'])}"
                 + (f" to {money(h['other_high'])}" if h["other_high"] != h["other_low"] else "") for h in held]})
     return {"pages_with_prices": priced, "sizes_by_source": dict(sorted(by_source.items(), key=lambda kv: -kv[1])),
@@ -742,7 +775,7 @@ def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
 
 
 def held_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
-    """Every size held back because sites price it far apart (`split`), one entry a size, for the owner's list (2026-12-18,
+    """Every size held back because sites price it far apart, or at a smaller size's price (`same_as`) (`split`), one entry a size, for the owner's list (2026-12-18,
     "list of pages for which now price is removed"): the project, its page, the size, the price we had and its site, the other
     sites' prices and sites, and whether the page still shows any price. Same pages as `audit`."""
     path_of = path_of or (lambda d: d.get("page_slug"))
@@ -755,7 +788,7 @@ def held_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
         for h in held:
             out.append({"name": d.get("name") or d["_id"], "regno": d["_id"], "page": path_of(d), "size": h["bhk"],
                         "our_price_inr": h["from_inr"], "our_sites": h["sites"], "other_low_inr": h["other_low"],
-                        "other_high_inr": h["other_high"], "other_sites": h["other_sites"],
+                        "other_high_inr": h["other_high"], "other_sites": h["other_sites"], "same_as": h.get("same_as"),
                         "page_still_shows_a_price": bool(shown)})
     return out
 

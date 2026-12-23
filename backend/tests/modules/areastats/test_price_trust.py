@@ -72,6 +72,44 @@ def test_two_sites_or_the_builder_behind_a_price_are_never_held_back():
     assert [r["bhk"] for r in prices.public(_prices([near], seen), NOW)["rows"]] == ["1 BHK"]
 
 
+def _agreed(bhk, inr, quote, official=False):
+    return {"bhk": bhk, "from_inr": inr, "to_inr": None, "official": official,
+            "sources": [{"site": "a.com", "url": "https://a/x", "official": official, "quote": quote},
+                        {"site": "b.com", "url": "https://b/x", "official": official, "quote": quote}]}
+
+
+def test_a_bigger_home_at_the_smaller_one_s_price_is_held_back():
+    # Ekaant, Ravet (2026-12-23): the project's one starting price stood against both its sizes, two sites or not
+    rows = [_agreed("1 BHK", 4_500_000, "1 BHK ₹45 L"), _agreed("3 BHK", 4_500_000, "3 BHK ₹45 L")]
+    seen = [{"bhk": b, "from_inr": 4_500_000, "to_inr": None, "site": s, "url": f"https://{s}/x", "quote": f"{b} ₹45 L"}
+            for b in ("1 BHK", "3 BHK") for s in ("a.com", "b.com")]
+    p = _prices(rows, seen)
+    assert [r["bhk"] for r in prices.public(p, NOW)["rows"]] == ["1 BHK"]
+    assert [(d["bhk"], d["same_as"]) for d in prices.disputes(p, NOW)] == [("3 BHK", "1 BHK")]
+    assert prices.ideas(p, NOW) == [] and list(prices.starts(p, NOW)) == ["1 BHK"]   # nor in the rough guide or the area's bands
+    # another site's own price for the bigger home is still an idea of it
+    p["seen"].append({"bhk": "3 BHK", "from_inr": 9_500_000, "to_inr": None, "site": "c.com", "url": "https://c/x", "quote": "3 BHK ₹95 L"})
+    assert [r["bhk"] for r in prices.ideas(p, NOW)] == ["3 BHK"] and prices.ideas(p, NOW)[0]["from_inr"] > 9_500_000
+    doc = {"_id": "P1", "name": "Ekaant", "page_slug": "ekaant-ravet", "prices": p}
+    assert prices.audit([doc], NOW)["held_back_sites_disagree"]["examples"][0]["sizes"] == ["3 BHK: we had ₹50.7 Lakh, the same as the 1 BHK"]
+    assert prices.held_list([doc], NOW)[0]["same_as"] == "1 BHK"
+
+
+def test_an_equal_price_stands_from_the_builder_or_with_a_larger_home_on_its_line():
+    one = _agreed("1 BHK", 4_500_000, "1 BHK 450 sq ft ₹45 L")
+    for two in (_agreed("2 BHK", 4_500_000, "2 BHK ₹45 L", official=True), _agreed("2 BHK", 4_500_000, "2 BHK 600 sq ft ₹45 L")):
+        assert [r["bhk"] for r in prices.public(_prices([one, two]), NOW)["rows"]] == ["1 BHK", "2 BHK"]
+
+
+async def test_the_chat_says_a_size_without_its_own_price_will_be_confirmed():
+    db = FakeDb()
+    rows = [_agreed("1 BHK", 4_500_000, "1 BHK ₹45 L"), _agreed("3 BHK", 4_500_000, "3 BHK ₹45 L")]
+    await db.get_collection("projects").insert_one({"_id": "P1", "name": "Ekaant", "page_slug": "ekaant-ravet", "prices": _prices(rows)})
+    got = await prices.for_chat(db, "ekaant-ravet", NOW)
+    assert len(got["lines"]) == 1 and got["disputed"] == ["3 BHK"]
+    assert "sites give no separate price for the 3 BHK, so the team will confirm that price" in got["said"]
+
+
 def test_a_builder_price_table_keeps_each_row_s_size_and_price_on_one_line():
     raw = ("<table><tr><th>Type</th><th>Price</th></tr><tr><td>1BHK</td><td><span>33.88 Lakh*</span></td></tr>"
            "<tr><td>2BHK</td><td>57 Lakh*</td></tr></table><p>Call now</p>")
