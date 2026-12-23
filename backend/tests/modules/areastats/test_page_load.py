@@ -138,3 +138,68 @@ async def test_a_new_shared_load_lets_the_old_one_go_before_it_reads(monkeypatch
     new = await shared.Store(db).shared_projects()
     assert new is not old and seen == [(False, False)]
     shared._SHARED.clear()
+
+
+# ---- an unchanged register is not read again (crawlers all day had every process index the same records once a minute, 2026-12-23) ---
+
+class CountedDb(FakeDb):
+    """A FakeDb whose register answers $collStats, as MongoDB does, with the writes it has counted."""
+    writes, reads = 7, 0
+
+    def count(self):
+        col, db = self.get_collection("projects"), self
+
+        class Rows:
+            async def to_list(self, n):
+                return [{"latencyStats": {"writes": {"ops": db.writes}}}]
+        col.aggregate = lambda pipeline: Rows()
+        find = col.find
+
+        def counted(*a, **k):
+            db.reads += 1
+            return find(*a, **k)
+        col.find = counted
+        return self
+
+
+async def test_an_unchanged_register_is_read_again_only_after_a_write_or_the_longest_wait(monkeypatch):
+    db = CountedDb()
+    db.get_collection("projects").docs = register()
+    db.count()
+    shared._SHARED.clear()
+    monkeypatch.setattr(shared, "SHARED_SECONDS", -1)   # every call finds the load past its seconds
+    first = await shared.Store(db).shared_projects()
+    index = pages.load_index(first)
+    assert await shared.Store(db).shared_projects() is first and db.reads == 1
+    assert pages.load_index(first) is index             # and what was worked out over it holds
+    db.writes += 1                                      # any process wrote to the register
+    second = await shared.Store(db).shared_projects()
+    assert second is not first and db.reads == 2
+    monkeypatch.setattr(shared, "SHARED_MAX_SECONDS", -1)
+    assert await shared.Store(db).shared_projects() is not second and db.reads == 3
+    shared._SHARED.clear()
+
+
+async def test_a_register_that_cannot_say_whether_it_changed_is_read_again(monkeypatch):
+    db = FakeDb()
+    db.get_collection("projects").docs = register()
+    shared._SHARED.clear()
+    monkeypatch.setattr(shared, "SHARED_SECONDS", -1)
+    first = await shared.Store(db).shared_projects()
+    assert await shared.Store(db).shared_projects() is not first
+    shared._SHARED.clear()
+
+
+async def test_land_sheets_read_again_unchanged_keep_what_was_worked_out_over_them(monkeypatch):
+    from app.modules.areastats import landview
+    db = FakeDb()
+    landview.forget()
+    monkeypatch.setattr(landview, "SHARED_SECONDS", -1)
+    await landview.all_sheets(db)
+    seen = landview.version()
+    await landview.all_sheets(db)
+    assert landview.version() == seen
+    db.get_collection(landview.SHEETS).docs = [{"_id": "P1", landview._KEEP[0]: 1}]
+    await landview.all_sheets(db)
+    assert landview.version() == seen + 1
+    landview.forget()

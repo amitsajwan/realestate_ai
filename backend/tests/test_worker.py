@@ -479,3 +479,34 @@ def test_the_watch_expects_only_the_loops_of_the_roles_that_run(monkeypatch):
     monkeypatch.setattr(worker.settings, "media_role", "nonsense")
     assert worker.deployed_roles()[-1] == "media"
 
+
+
+# ---- loops begin one after another (every deploy restarted them all in the same second, 2026-12-23) ---------------------------
+def test_loops_buyers_wait_on_begin_at_once_and_heavy_ones_in_turn():
+    for role in ("conversations", "newsroom", "dispatch"):
+        waits = worker.start_waits(worker.ROLE_LOOPS[role])
+        assert len(set(waits.values())) == len(waits)   # no two together
+    assert not {"engage", "inbound_messages", "lead_clock", "lead_followups", "calendar", "system_watch"} & set(worker.START_IN_TURN)
+    assert set(worker.START_IN_TURN) <= set(worker.ALL_LOOP_NAMES)
+    assert worker.start_waits(["seo", "geoip"]) == {"seo": 0, "geoip": worker.START_GAP_S}   # only this process's loops are counted
+
+
+def test_no_loop_waits_so_long_at_the_start_that_its_heartbeat_looks_stopped():
+    intervals = worker.expected_intervals()
+    for role in ("conversations", "newsroom"):
+        for name, wait in worker.start_waits(worker.ROLE_LOOPS[role]).items():
+            assert intervals[name] is None or wait <= intervals[name], name
+
+
+async def test_a_loop_waits_its_turn_before_its_first_round(monkeypatch):
+    slept, ran = [], []
+
+    async def sleep(s):
+        slept.append(s)
+
+    async def loop():
+        ran.append(list(slept))
+    monkeypatch.setattr(worker.asyncio, "sleep", sleep)
+    await worker._starting_after(60.0, loop)()
+    assert ran == [[60.0]]
+    assert worker._starting_after(0, loop) is loop

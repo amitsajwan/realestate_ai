@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.modules.newsroom import store
 from app.modules.areastats import router as area_router
 from app.modules.areastats import service
 from app.modules.areastats.service import area_stats
@@ -106,6 +107,7 @@ async def test_cached_for_a_short_while_and_copies_are_handed_out():
     again["recent"].clear()
     assert len((await area_stats(db, "wagholi"))["recent"]) == 1  # a caller's change never reaches the cache
     service.clear_cache()
+    store._SHARED.clear()   # the register load under it, shared with the public pages
     assert (await area_stats(db, "wagholi"))["projects"] == 2
 
 

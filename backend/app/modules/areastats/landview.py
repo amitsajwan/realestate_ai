@@ -78,13 +78,16 @@ async def all_sheets(db) -> Dict[str, dict]:
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
     sheets = {d["_id"]: {k: d[k] for k in _KEEP if k in d} async for d in db.get_collection(SHEETS).find({})}
+    if hit and hit[2] is db and hit[1] == sheets:   # nothing new: what pages worked out over them still holds (version)
+        sheets = hit[1]
+    else:
+        _VERSION[0] += 1
     _CACHE[key] = (time.monotonic() + SHARED_SECONDS, sheets, db)
-    _VERSION[0] += 1
     return sheets
 
 
 def version() -> int:
-    """Counts the sheet reloads: what pages works out over the sheets is remembered under it, so a new read is never answered
+    """Counts the reads that found the sheets changed: what pages works out over the sheets is remembered under it, so a new read is never answered
     from the old."""
     return _VERSION[0]
 
