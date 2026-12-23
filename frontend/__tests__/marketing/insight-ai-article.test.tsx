@@ -21,7 +21,7 @@ describe('the how-we-use-AI article', () => {
     expect(linkedin).toHaveAttribute('target', '_blank')
     expect(linkedin.getAttribute('href')).toMatch(/^https:\/\/www\.linkedin\.com\/pulse\//)
     const ld = Array.from(container.querySelectorAll('script[type="application/ld+json"]')).map((s) => JSON.parse(s.innerHTML))
-    expect(ld.find((x) => x['@type'] === 'Article')).toMatchObject({ author: { name: 'Avasetu team' }, dateModified: '2026-11-21' })
+    expect(ld.find((x) => x['@type'] === 'Article')).toMatchObject({ author: { name: 'Avasetu team' }, dateModified: '2026-12-23' })
   })
 
   it("is about how we work, so it is kept off agents' lists of buyer guides", () => {

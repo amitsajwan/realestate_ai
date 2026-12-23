@@ -28,7 +28,7 @@ export const INSIGHTS: Insight[] = [
     title: 'How we use AI on Pune property pages without letting it make things up',
     summary:
       'AI can write about any Pune project, including things that are not true. How every Avasetu page starts from MahaRERA and checked sources, what AI may and may not do, and two live pages that show it: Kohinoor Kaleido in Wagholi and Venkatesh Vanaya in Kharadi.',
-    updated: '2026-11-21',
+    updated: '2026-12-23',
     aboutUs: true,
     sections: [
       {
