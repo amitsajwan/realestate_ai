@@ -48,3 +48,12 @@ def test_the_scripts_lines_are_the_ones_read_here():
     assert vmcheck.parse(out.stdout.splitlines()) == {"backup_age_h": 9, "fails": ["container qdrant: not found", "site: no answer"]}
     empty = subprocess.run(["bash", "-uc", f"FAILS=()\n{block}"], capture_output=True, text=True)
     assert empty.returncode == 0 and vmcheck.parse(empty.stdout.splitlines()) == {"backup_age_h": None, "fails": []}
+
+
+def test_the_server_check_asks_for_the_site_by_our_own_name():
+    """The site answers 429 to plain curl while the machine is busy (frontend/proxy.ts), so a check without our name calls a busy
+    site a dead one."""
+    from pathlib import Path
+    script = (Path(__file__).resolve().parents[4] / "deploy" / "gcp" / "health_check.sh").read_text(encoding="utf-8")
+    asks = [line for line in script.splitlines() if "curl " in line and "https://$HOST/" in line]
+    assert asks and all("-A AvasetuHealth/1.0" in line for line in asks)

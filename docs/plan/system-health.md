@@ -1,6 +1,6 @@
 # One place that says what works, what does not, and why
 
-Status: **steps 1 to 4 built 2026-12-23, not yet deployed; step 5 waits for 30 days of data.** Owner: "how can we easily manage them
+Status: **steps 1 to 4 live since 2026-12-23; step 5 waits for 30 days of data.** Owner: "how can we easily manage them
 and find any issue, something not working: Gemini down, website down", then "this is an opportunity to refactor components if
 required. Go for all". Sections 1 to 6 are the plan as agreed, with readings from production and `main` at `baa39fd` that day.
 Section 8 says what was built and what was not. How it works now: ARCHITECTURE §6, "Components and Health".
@@ -118,6 +118,9 @@ output, its cause and its fix. The Studio assistant reads the same answer.
 Cloud Run, maps, MahaRERA and the satellite source (each shows through the component that uses it). A last output for components
 other than posts, news, YouTube, the AI providers and the replies. Making slow pages faster (finding 7): the Website row now times
 three pages, and the audit's 41 slow addresses are the place to start.
+
+**Found on the day it went live (2026-12-23).** The watchdog and the VM check asked for the site as plain `curl`, which the site turns
+away with a 429 while the machine is busy (`frontend/proxy.ts`): a busy site read as a dead one. Both now ask as `AvasetuHealth/1.0`.
 
 **Not confirmed.** That a kept bad answer is what stopped Site from above on production. After the deploy the row either clears within
 a day or two, or names the real cause.
