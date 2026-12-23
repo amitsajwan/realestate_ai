@@ -2,7 +2,8 @@
 import Link from 'next/link'
 import React, { useState } from 'react'
 import { adminApi, CONTROL_TEXT, setupHints } from '@/lib/app/admin'
-import type { AdminControls, AdminOverview, ControlFlag, HealthRow } from '@/lib/app/admin'
+import { HealthBoard } from './HealthBoard'
+import type { AdminControls, AdminOverview, ControlFlag } from '@/lib/app/admin'
 import { errorMessage } from '@/lib/app/client'
 import { timeAgo } from '@/lib/app/format'
 import { useAsync } from '@/lib/app/useAsync'
@@ -34,25 +35,6 @@ function Tile({ href, label, today, week, testId }: { href: string; label: strin
       <span className="text-3xl font-extrabold text-[#102340]">{today}</span>
       <span className="text-xs text-gray-500">{week} in 7 days ›</span>
     </Link>
-  )
-}
-
-const DOT: Record<HealthRow['status'], string> = { ok: 'bg-green-600', warn: 'bg-amber-500', bad: 'bg-red-600' }
-const WORD: Record<HealthRow['status'], string> = { ok: 'OK', warn: 'Check', bad: 'Fix now' }
-
-function HealthItem({ row }: { row: HealthRow }) {
-  return (
-    <li data-testid="health-row" data-status={row.status} className="flex gap-3 rounded-2xl border border-gray-200 bg-white p-3">
-      <span aria-hidden className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${DOT[row.status]}`} />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold text-gray-900">
-          {row.label} <span className="sr-only">{WORD[row.status]}</span>
-        </p>
-        <p className="text-sm text-gray-700">{row.text}</p>
-        {row.fix && row.status !== 'ok' && <p className="mt-1 text-xs text-gray-500">Fix: {row.fix}</p>}
-        {row.last_run_at && <p className="mt-1 text-xs text-gray-500">Last run {timeAgo(row.last_run_at)}</p>}
-      </div>
-    </li>
   )
 }
 
@@ -122,29 +104,6 @@ export function agentsLine(o: AdminOverview): string {
     .filter(Boolean).join(' · ')
 }
 
-const RANK: Record<HealthRow['status'], number> = { bad: 0, warn: 1, ok: 2 }
-
-/** Problems first, red before amber, and the checks that are fine folded into one line (owner review, 18 Dec 2026: the list mixed
- *  OK lines with problems, so "Fix now" could sit seventh). */
-function HealthList({ rows }: { rows: HealthRow[] }) {
-  const sorted = [...rows].sort((a, b) => RANK[a.status] - RANK[b.status])
-  const problems = sorted.filter((h) => h.status !== 'ok')
-  const fine = sorted.filter((h) => h.status === 'ok')
-  return (
-    <div className="space-y-2">
-      {problems.length > 0 && <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{problems.map((h) => <HealthItem key={h.key} row={h} />)}</ul>}
-      {fine.length > 0 && (
-        <details className="rounded-2xl bg-white p-3 text-sm" open={problems.length === 0}>
-          <summary className="cursor-pointer font-semibold text-gray-800" data-testid="health-ok">
-            {problems.length ? `${fine.length} more ${fine.length === 1 ? 'check is' : 'checks are'} OK` : 'Everything is OK'}: {fine.map((h) => h.label).join(', ')}
-          </summary>
-          <ul className="mt-2 space-y-2 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">{fine.map((h) => <HealthItem key={h.key} row={h} />)}</ul>
-        </details>
-      )}
-    </div>
-  )
-}
-
 /** Studio > Admin (owner only): the day's numbers, the agents and the site in a line each, and the system's health and switches. */
 export function AdminScreen() {
   const { data, error, loading, reload, setData } = useAsync(() => adminApi.overview(), [])
@@ -201,7 +160,7 @@ export function AdminScreen() {
       </Section>
 
       <Section title="Health" id="health">
-        <HealthList rows={o.health} />
+        <HealthBoard rows={o.health} />
         <WhatsAppBalance onSaved={reload} />
       </Section>
 

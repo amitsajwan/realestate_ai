@@ -195,9 +195,7 @@ LOOK_AGAIN = ("Look again. Compare the first January to March picture with the l
               "was not there a year before, and a summary of what changed from the first picture to the last, with where.")
 
 
-def _read(out: Any, shown: Sequence[fa.Season]) -> dict:
-    if not isinstance(out, dict) or not isinstance(out.get("seasons"), dict):
-        raise fa.Waiting("Gemini gave no usable answer")
+def _read(out: dict, shown: Sequence[fa.Season]) -> dict:
     said = {s.label: out["seasons"].get(s.label) for s in shown}
     lines = {k: ("" if fromabove_view.quiet(v) or v == "" else fa.checked(v, LINE_WORDS)) for k, v in said.items()}
     summary = fa.checked(out.get("summary"), SUMMARY_WORDS)
@@ -226,9 +224,9 @@ async def describe(ask: Any, area: areas.Area, view: Optional[dict], side: int, 
             content.append(_jpeg(s.ir))
     system = SYSTEM.format(km=_km(side))
     try:
-        words = _read(await ask.json(system, content), shown)
+        words = _read(await fa.answer(ask, system, content), shown)
         if _thin(words, shown):
-            again = _read(await ask.json(system, content + [{"type": "text", "text": LOOK_AGAIN}]), shown)
+            again = _read(await fa.answer(ask, system, content + [{"type": "text", "text": LOOK_AGAIN}]), shown)
             if sum(1 for v in again["lines"].values() if v) >= sum(1 for v in words["lines"].values() if v):
                 words = again
     except fa.Waiting:
@@ -416,7 +414,7 @@ async def every(db) -> List[dict]:
 
 async def _ask(store: Store, now: datetime) -> Any:
     reader = await ai_budget.reader(store.db, now)
-    return reader.ask(ai_budget.PLAIN, "area_from_space") if reader is not None else None
+    return reader.ask(ai_budget.PLAIN, "area_from_space", fa.has_seasons) if reader is not None else None
 
 
 async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, force: bool = False, sat: Any = None,
@@ -432,7 +430,8 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
     kept = AreaSpace(store.db)
     docs = await kept.every()
     todo = [a for a in areas.AREAS if due(docs.get(a.key), now)]
-    out: Dict[str, Any] = {"due": len(todo), "done": 0, "none": 0, "failed": 0, "requests": 0, "stopped": None}
+    out: Dict[str, Any] = {"due": len(todo), "done": 0, "none": 0, "failed": 0, "requests": 0, "stopped": None, "unread": 0}
+    unread = fa.Unread()
     if not todo:
         await _mark(store, now, out)
         return out
@@ -456,15 +455,20 @@ async def refresh(store: Store, now: datetime, budget: int = REQUESTS_PER_DAY, f
                 out["stopped"] = {"reason": fa.source(), "text": str(e), "since": now}
                 break
             except fa.Waiting as e:
-                out["stopped"] = {"reason": "gemini", "text": str(e), "since": now}
-                break
+                log.warning("area from space: %s has no words from Gemini: %s", a.key, e)
+                if unread.note(e):
+                    break
+                continue
             except Exception:
                 log.exception("area from space: %s failed", a.key)
                 out["failed"] += 1
                 continue
+            unread.answered()
             await kept.save(a.key, {**got, "at": now})
             out["none" if got.get("none") else "done"] += 1
     finally:
+        out["unread"] = unread.count
+        out["stopped"] = out["stopped"] or unread.stopped(now, out["done"] + out["none"])
         out["requests"] = sat.used
         if own:
             sat.client.close()

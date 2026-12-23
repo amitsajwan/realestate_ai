@@ -252,3 +252,47 @@ def test_install_puts_a_recorder_in_the_gateway():
 
 def test_the_six_outcomes():
     assert llm.OUTCOMES == ("ok", "timeout", "quota", "http_error", "bad_output", "no_answer")
+
+
+async def test_gemini_calls_outside_the_gateway_are_in_the_log(events, monkeypatch):
+    from app.platform import gemini
+    monkeypatch.setenv("GEMINI_API_KEY", "k-secret")
+    answers = [httpx.Response(429, text="quota"), httpx.Response(200, json={"candidates": []}),
+               httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"a": 1}'}]}}]})]
+    real = httpx.AsyncClient
+    monkeypatch.setattr(gemini.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda request: answers.pop(0))))
+    assert await gemini.read([b"x"], "what is it", models=("m1", "m2", "m3")) == {"a": 1}
+    assert [(e["model"], e["outcome"], e["status"]) for e in events] == [("m1", "quota", 429), ("m2", "no_answer", 200), ("m3", "ok", 200)]
+    assert {e["host"] for e in events} == {gemini.HOST} and "k-secret" not in json.dumps(events, default=str)
+
+
+def test_the_reel_voice_and_pictures_are_in_the_log(events, monkeypatch):
+    from app.modules.reels import pictures, voice
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(voice.httpx, "post", lambda *a, **kw: httpx.Response(403, text="no"))
+    with pytest.raises(voice.VoiceError):
+        voice.gemini_speech("Hello")
+    with pytest.raises(pictures.PictureError):
+        pictures.draw("a home")
+    assert {e["kind"] for e in events} == {"speech", "picture"} and {(e["outcome"], e["status"]) for e in events} == {("http_error", 403)}
+
+
+async def test_a_call_made_in_a_thread_is_written_too():
+    """The reels speak and draw in a worker thread, where there is no running loop of its own."""
+    db = FakeDb()
+    previous = llm._observer
+    recorder = llm_calls.install(lambda: db)
+
+    def draw():
+        with llm.observed("picture", "h", "m") as seen:
+            seen["status"] = 200
+    try:
+        await asyncio.to_thread(draw)
+        for _ in range(100):
+            if await db.get_collection(llm_calls.COLLECTION).count_documents({}):
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        llm.observe(previous)
+    assert await db.get_collection(llm_calls.COLLECTION).count_documents({"kind": "picture", "outcome": "ok"}) == 1 and recorder.dropped == 0

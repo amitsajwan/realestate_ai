@@ -6,6 +6,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Optional
 
+from app.platform.heartbeats import note
+
 from .config import load
 from .service import monthly_run
 from .store import Store
@@ -43,8 +45,9 @@ async def cycle(db, now: Optional[datetime] = None) -> Optional[dict]:
     if result.get("pitches") and _tell_owner is not None:
         try:
             await _tell_owner(result)
-        except Exception:
+        except Exception as e:
             log.exception("press: could not tell the owner the drafts are ready")
+            note("telling the owner", e)
     return result
 
 

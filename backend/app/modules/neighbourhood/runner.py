@@ -11,7 +11,7 @@ from typing import Dict, Optional
 import httpx
 
 from app.core.database import get_database
-from app.platform.heartbeats import heartbeat
+from app.platform.heartbeats import heartbeat, note
 
 from . import config, places
 from .budget import NotNow
@@ -84,6 +84,9 @@ async def loop() -> None:
             try:
                 async with heartbeat("neighbourhood", get_database):
                     counts = await run_once(get_database(), datetime.now(timezone.utc), cfg=cfg)
+                    for kind, c in counts.items():   # one place failing is noted on that place; a researcher that only fails is stopped
+                        if c.get("failed") and not c.get("stored"):
+                            note(kind, "every place failed")
                     log.info("neighbourhood: %s", counts)
             except Exception:
                 log.exception("neighbourhood: cycle failed")

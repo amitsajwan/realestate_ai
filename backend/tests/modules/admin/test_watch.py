@@ -6,9 +6,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.modules.admin import health, router as ar, watch
+from app.modules.admin.service import AdminService
 from app.modules.areastats import budget, owner
 from app.modules.areastats.webfacts import NO_ANSWER
 from app.platform import heartbeats
+from app.platform.components import GROUPS, finish
 
 from ..fakes import FakeDb
 
@@ -17,7 +19,14 @@ MORNING = datetime(2026, 11, 19, 4, 5, tzinfo=timezone.utc)  # 09:35 in India (t
 
 OUT = {"key": "google_search", "label": "Google search (Serper)", "status": "bad", "text": "Out of credits (0)", "fix": "Top up"}
 FINE = {"key": "google_search", "label": "Google search (Serper)", "status": "ok", "text": "2499 searches left", "fix": ""}
+LATE = {"key": "leads_overdue", "label": "Leads overdue", "status": "bad", "text": "15 overdue", "fix": "Call"}
+SILENT = {"key": "whatsapp", "label": "WhatsApp", "status": "bad", "text": "3 messages not answered", "fix": ""}
 OFF = {"key": "messenger", "label": "Messenger", "status": "warn", "text": "DM replies are off", "fix": ""}
+
+
+def as_read(*rows, now=NOW):
+    """Rows as the screen and the watch get them: with their component's level and what they wait for."""
+    return finish(rows, watch.components(), now)
 
 
 class Told:
@@ -43,13 +52,13 @@ async def test_a_problem_is_told_once_then_daily_while_it_lasts_then_fixed():
 async def test_a_switched_off_feature_is_no_alarm_but_low_credits_are():
     db, told = FakeDb(), Told()
     low = {**FINE, "status": "warn", "text": "120 searches left"}
-    await watch.watch_once(db, NOW, [OFF, low], told)
+    await watch.watch_once(db, NOW, as_read(OFF, low), told)
     assert [s for _, s in told.said] == ["Google search (Serper): 120 searches left"]
 
 
 async def test_a_problem_getting_worse_is_told_at_once():
     db, told = FakeDb(), Told()
-    await watch.watch_once(db, NOW, [{**OUT, "status": "warn", "text": "120 searches left"}], told)
+    await watch.watch_once(db, NOW, as_read({**OUT, "status": "warn", "text": "120 searches left"}), told)
     await watch.watch_once(db, NOW + timedelta(minutes=15), [OUT], told)
     assert len(told.said) == 2
 
@@ -122,13 +131,15 @@ async def test_the_watch_works_out_the_loops_row_and_tells_the_owner():
     assert out["alarms"] == ["loops"] and "seo" in told.said[0][1]
 
 
-async def test_the_outside_check_fails_when_the_watch_is_quiet_or_something_is_red():
+async def test_the_outside_check_fails_when_the_watch_is_quiet_or_buyers_are_stopped():
     db = FakeDb()
-    assert (await watch.alive(db, NOW)) == {"ok": False, "failing": ["system_watch"]}
+    assert (await watch.alive(db, NOW)) == {"ok": False, "failing": ["system_watch"], "degraded": []}
     await heartbeats.record(lambda: db, watch.NAME, {"last_ok_at": NOW - timedelta(minutes=10)})
     assert (await watch.alive(db, NOW))["ok"]
-    await watch.watch_once(db, NOW, [OUT], Told())
-    assert (await watch.alive(db, NOW)) == {"ok": False, "failing": ["google_search"]}
+    await watch.watch_once(db, NOW, as_read(OUT, LATE), Told())       # credits out and leads overdue: named or left out, never "down"
+    assert (await watch.alive(db, NOW)) == {"ok": True, "failing": [], "degraded": ["google_search"]}
+    await watch.watch_once(db, NOW, as_read(OUT, SILENT), Told())
+    assert (await watch.alive(db, NOW)) == {"ok": False, "failing": ["whatsapp"], "degraded": ["google_search"]}
     assert not (await watch.alive(db, NOW + timedelta(hours=1)))["ok"]     # the watch stopped: that alone fails the check
 
 
@@ -159,7 +170,7 @@ async def test_a_disk_past_80_percent_rings_the_owner_and_past_90_is_red():
     assert health.disk_row(92 * gb, 100 * gb)["status"] == health.BAD
     assert health.disk_row(None, None)["status"] == health.WARN
     db, told = FakeDb(), Told()
-    await watch.watch_once(db, NOW, [warn], told)
+    await watch.watch_once(db, NOW, as_read(warn), told)
     assert told.said == [("system_alert", "Server disk: " + warn["text"] + ". Fix: " + warn["fix"])]
 
 
@@ -186,3 +197,115 @@ def test_the_maharera_desk_row_says_when_nobody_reads_and_when_pages_are_refused
     assert refused["status"] == "warn" and "10 of 30" in refused["text"]
     assert health.desk_row({**base, "saved_3d": 1, "refused_3d": 3})["status"] == "ok"                              # too few to judge
     assert "2 stopped" in health.desk_row({**base, "stopped": 2})["text"]
+
+
+async def test_every_component_that_stops_buyers_fails_the_outside_check():
+    down = [c for c in watch.components() if c.level == "down"]
+    assert {c.key for c in down} == {"site", "whatsapp", "robots", "system_watch"}
+    for c in down:
+        db = FakeDb()
+        await heartbeats.record(lambda: db, watch.NAME, {"last_ok_at": NOW})
+        await watch.watch_once(db, NOW, as_read({**OUT, "key": c.key, "label": c.label}), Told())
+        assert (await watch.alive(db, NOW))["failing"] == [c.key]
+
+
+async def test_overdue_leads_leave_the_system_alarm_without_being_called_fixed():
+    db, told = FakeDb(), Told()
+    await db.get_collection(watch.COLLECTION).insert_one({"_id": "leads_overdue", "status": "bad", "label": "Leads overdue", "told_at": NOW})
+    await watch.watch_once(db, NOW, as_read(LATE), told)
+    assert told.said == [] and (await watch.alive(db, NOW))["degraded"] == []
+    assert await db.get_collection(watch.COLLECTION).count_documents({"_id": "leads_overdue"}) == 0
+
+
+async def test_one_failure_is_one_message_that_names_what_it_stops():
+    db, told = FakeDb(), Told()
+    gemini = {"key": "gemini", "label": "Gemini", "status": "bad", "text": "Not answering", "fix": "Check the cap"}
+    above = {"key": "from_above", "label": "Site from above", "status": "warn", "text": "Gemini is not answering for 13 days", "fix": ""}
+    rows = as_read(gemini, above)
+    assert rows[1]["waits_for"] == ["Gemini"]
+    await watch.watch_once(db, NOW, rows, told)
+    assert told.said == [("system_alert", "Gemini: Not answering. Also stopped by it: Site from above. Fix: Check the cap")]
+    # Gemini is back and Site from above still is not: now it rings for itself
+    await watch.watch_once(db, NOW, as_read({**gemini, "status": "ok"}, above), told)
+    assert [s.split(":")[0] for _, s in told.said[1:]] == ["Site from above", "Fixed"]
+
+
+async def test_a_source_that_cannot_be_read_says_so_and_its_alarms_are_not_called_fixed(monkeypatch):
+    class Broken:
+        COMPONENTS = ()
+
+        @staticmethod
+        async def rows(r):
+            raise RuntimeError("no")
+
+    async def none(r):
+        return []
+    monkeypatch.setattr(watch, "_server_rows", none)
+    monkeypatch.setattr(watch, "_lead_rows", none)
+    watch.configure({"areastats": Broken})
+    db, told = FakeDb(), Told()
+    await db.get_collection(watch.COLLECTION).insert_one({"_id": "google_search", "status": "bad", "label": "Google search", "told_at": NOW})
+
+    async def ping():
+        return {"ok": True}
+    rows = await watch.health_rows(AdminService(db), ping)
+    assert "unread_areastats" in {r["key"] for r in rows}
+    await watch.watch_once(db, NOW, rows, told)
+    assert not [s for _, s in told.said if s.startswith("Fixed")]
+
+
+def test_every_loop_of_the_worker_belongs_to_exactly_one_component():
+    """A new loop with no component would run, or stop, with no row of its own."""
+    from app import worker
+    claimed = [n for c in watch.components() for n in c.loops]
+    loops = set(worker.ALL_LOOP_NAMES) | {n for names in worker.ROLE_LOOPS.values() for n in names}
+    # the WhatsApp and Messenger rows both rest on the one loop that reads buyers' messages
+    assert set(claimed) == loops and [n for n in set(claimed) if claimed.count(n) > 1] == ["inbound_messages"]
+
+
+def test_every_component_is_well_formed():
+    known = watch.components()
+    keys = [c.key for c in known]
+    assert len(keys) == len(set(keys))
+    assert {c.group for c in known} == set(GROUPS)
+    assert all(n in keys for c in known for n in c.causes)
+
+
+async def test_every_row_on_the_screen_has_a_component():
+    async def ping():
+        return {"ok": True}
+    db = FakeDb()
+    from app.worker import expected_intervals
+    await db.get_collection(watch.COLLECTION).insert_one({"_id": "_loops", "row": None, "intervals": expected_intervals()})
+    rows = await watch.health_rows(AdminService(db), ping)
+    known = {c.key for c in watch.components()}
+    assert {r["key"] for r in rows} <= known
+    radar = next(r for r in rows if r["key"] == "radar")          # no row of its own in the module: read from its heartbeat
+    assert radar["off"] or radar["status"] == "bad"
+
+
+def test_something_that_runs_but_puts_nothing_out_is_amber_and_rings():
+    post = {"key": "posting", "label": "Posting", "status": "ok", "text": "Running", "fix": ""}
+    fresh, quiet = (as_read({**post, "last_output_at": NOW - timedelta(days=d)})[0] for d in (1, 9))
+    assert fresh["status"] == "ok" and not watch.alarms([fresh])
+    assert quiet["status"] == "warn" and "nothing has come out for 9 days" in quiet["text"] and watch.alarms([quiet])
+    paused = as_read({**post, "status": "warn", "text": "Paused by you", "last_output_at": NOW - timedelta(days=9)})[0]
+    assert paused["text"] == "Paused by you" and not watch.alarms([paused])
+
+
+def test_the_site_not_answering_is_red_and_a_slow_page_is_amber():
+    fine = {"path": "/", "status": 200, "seconds": 0.6}
+    assert health.site_row([fine])["status"] == "ok"
+    assert health.site_row([{**fine, "status": 502}])["status"] == health.site_row([])["status"] == "bad"
+    slow = health.site_row([fine, {"path": "/projects", "status": 200, "seconds": 11.2}])
+    assert slow["status"] == "warn" and "/projects took 11 s" in slow["text"]
+    assert "/studio (no answer)" in health.site_row([fine, {"path": "/studio", "status": None, "seconds": 20}])["text"]
+
+
+async def test_each_components_days_are_counted_so_it_can_be_judged_after_a_month():
+    db = FakeDb()
+    for i in range(96):
+        await watch.remember(db, NOW + timedelta(minutes=15 * i), as_read({**FINE, "status": "ok" if i % 4 else "bad"}, {**OFF, "off": True}))
+    await watch.remember(db, NOW, as_read(LATE))                                         # one round is no month
+    assert await watch.month(db, NOW + timedelta(days=2)) == {"google_search": 75}
+    assert await watch.month(db, NOW + timedelta(days=40)) == {}

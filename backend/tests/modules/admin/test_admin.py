@@ -15,6 +15,7 @@ from app.platform import controls
 from app.modules.admin import router as ar
 from app.modules.admin.service import AdminService, day_start
 from app.modules.concierge import router as cr
+from app.platform.components import GROUPS
 
 from ..concierge.helpers import make
 
@@ -130,9 +131,10 @@ def test_overview_counts_waiting_agents_health_and_controls(monkeypatch):
     rows = {h["key"]: h for h in o["health"]}
     assert set(rows) == {"facebook", "instagram", "whatsapp", "messenger", "ai", "posting", "comments", "news", "indexnow", "google_index",
                          "neighbourhoods", "enrich", "freshness", "page_check", "google_search", "press", "area_pictures", "photo_scout",
-                         "system_watch", "from_above", "trackers", "disk", "youtube",
+                         "system_watch", "from_above", "trackers", "disk", "youtube", "vm_check", "site",
                          # the lead response spec (6 Dec 2026); Google impressions shows only with Search Console connected
                          "leads_overdue", "whatsapp_funds", "whatsapp_delivery", "robots", "memory"}
+    assert all(r["group"] in GROUPS and r["level"] in ("down", "degraded", "todo") for r in rows.values())
     assert rows["system_watch"]["status"] == "bad"   # no worker in a test: the watch never ran, and the screen says so
     assert rows["press"]["status"] == "warn" and "PRESS_AGENT" in rows["press"]["fix"]   # off by default
     assert rows["area_pictures"]["status"] == "warn" and "AREA_FROM_ABOVE" in rows["area_pictures"]["fix"]   # off by default

@@ -241,6 +241,32 @@ def wire() -> None:
     # API wires its routes before the database is open
     from app.platform import llm_calls
     llm_calls.install(_database)
+    # Studio's Health screen and the system watch read each module's own rows (docs/plan/system-health.md)
+    from app.modules.admin import watch as system_watch
+    system_watch.configure(health_sources())
+
+
+def health_sources() -> dict:
+    """{name: health module} of every module with a `health.py`, in the order the Health screen lists them."""
+    from app.modules.areaphotos import health as areaphotos
+    from app.modules.areastats import health as areastats
+    from app.modules.calendar import health as calendar
+    from app.modules.communities import health as communities
+    from app.modules.engage import health as engage
+    from app.modules.inbox import health as inbox
+    from app.modules.insights import health as insights
+    from app.modules.knowledge import health as knowledge
+    from app.modules.neighbourhood import health as neighbourhood
+    from app.modules.newsroom import health as newsroom
+    from app.modules.press import health as press
+    from app.modules.propertyfacts import health as propertyfacts
+    from app.modules.radar import health as radar
+    from app.modules.seo import health as seo
+    from app.modules.social import health as social
+    from app.modules.whatsapp import health as whatsapp
+    return {"engage": engage, "whatsapp": whatsapp, "inbox": inbox, "knowledge": knowledge, "calendar": calendar, "newsroom": newsroom,
+            "seo": seo, "communities": communities, "areastats": areastats, "areaphotos": areaphotos, "neighbourhood": neighbourhood,
+            "press": press, "social": social, "insights": insights, "radar": radar, "propertyfacts": propertyfacts}
 
 
 def _database():

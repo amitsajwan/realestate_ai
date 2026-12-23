@@ -57,7 +57,7 @@ from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import numbers
 from app.modules.tracking.due import followup_due
-from app.platform.heartbeats import heartbeat
+from app.platform.heartbeats import heartbeat, note
 
 from . import appointments, handover, partners, promises, waiting
 from .board import LeadBoard
@@ -416,8 +416,9 @@ async def cycle(db, now: datetime) -> None:
             p = await partners.Partners(db, inbox, board, owner, now=lambda: now).run()
             if p["sent"]:
                 log.info("lead follow-ups: %d partner invitations and buyer messages to agents", p["sent"])
-        except Exception:
+        except Exception as e:
             log.exception("lead follow-ups: partner invitations failed")
+            note("partner invitations", e)
     n = await waiting_alerts(db, now)
     if n:
         log.info("lead follow-ups: %d waiting alerts", n)

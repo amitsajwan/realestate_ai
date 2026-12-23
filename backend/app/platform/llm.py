@@ -12,7 +12,8 @@ import logging
 import os
 import time
 import uuid
-from typing import Any, Callable, Optional, Protocol
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator, Optional, Protocol
 
 import httpx
 
@@ -138,6 +139,28 @@ class _Attempts:
                 fn(event)
             except Exception:   # the log must never cost the call
                 log.exception("LLM call observer failed")
+
+
+@contextmanager
+def observed(kind: str, host: str, model: str) -> Iterator[dict]:
+    """One provider call made outside the gateway (platform/gemini.py, the reel voice and pictures), told to the same observer: a
+    provider that refuses only those would otherwise read as fine. The caller sets `status` on the yielded row, and `outcome` when
+    a good status brought nothing usable; an exception is labelled as the gateway labels it, and goes on its way."""
+    calls = _Attempts(kind, host)
+    row: dict = {"model": model, "status": None, "error": None, "outcome": "ok"}
+    calls.rows.append(row)
+    start = time.monotonic()
+    try:
+        yield row
+    except Exception as e:
+        if row["outcome"] == "ok":
+            row.update(outcome="timeout" if isinstance(e, httpx.TimeoutException) else "http_error", error=type(e).__name__)
+        raise
+    finally:
+        if row["outcome"] == "ok" and (row["status"] or 0) >= 400:
+            row["outcome"] = _status_outcome(row["status"])
+        row["ms"] = int((time.monotonic() - start) * 1000)
+        calls.emit()
 
 
 def _report_usage(url: str, model: str, r: httpx.Response) -> None:
@@ -551,6 +574,11 @@ OPT_IN_TEXT_PROVIDERS = (("NVIDIA_API_KEY", NVIDIA_URL, "AI_NVIDIA_MODEL", "open
 # Cloudflare Workers AI (10,000 free neurons a day): the URL carries the account id.
 CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions"
 CLOUDFLARE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
+
+def provider_hosts() -> set[str]:
+    """The hosts of every AI provider with a key set (Studio's Health has a row for each)."""
+    return {p.host for p in text_providers()} | ({httpx.URL(GEMINI_BASE_URL).host} if os.environ.get("GEMINI_API_KEY") else set())
 
 
 def text_providers() -> list["GroqLLM"]:

@@ -21,7 +21,7 @@ import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.platform import llm as gateway
 
@@ -160,8 +160,8 @@ class Reader:
         now = self.now if self.now.tzinfo else self.now.replace(tzinfo=timezone.utc)
         return now - (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) < REFUSED_REST
 
-    def ask(self, tier: str, step: str) -> "Ask":
-        return Ask(self, tier, step)
+    def ask(self, tier: str, step: str, usable: Optional[Callable[[dict], bool]] = None) -> "Ask":
+        return Ask(self, tier, step, usable)
 
     # ---- room -----------------------------------------------------------------------------------------------------------
     def allowed(self, pool: str, tier: str) -> bool:
@@ -184,20 +184,28 @@ class Reader:
         return all(any(self.allowed(p, tier) for p in route(tier, s)) for s in ("web", "text"))
 
     # ---- asking ---------------------------------------------------------------------------------------------------------
-    async def json(self, tier: str, step: str, system: str, user: str, temperature: float = 0) -> Optional[dict]:
+    async def json(self, tier: str, step: str, system: str, user: str, temperature: float = 0,
+                   usable: Optional[Callable[[dict], bool]] = None) -> Optional[dict]:
+        """The answer, kept or new. `usable` says whether the caller can work with one: an answer it cannot use is never kept and
+        never given again from the kept ones (Site from above stopped 13 days in December 2026: the reply had no seasons in it,
+        and asking the same question each day got the same kept reply). It is still handed back, so the caller can say so."""
+        ok = usable or (lambda answer: True)
         key = question_key(system, user)
         answers = self.db.get_collection(ANSWERS)
         kept = await answers.find_one({"_id": key})
-        if kept is not None and isinstance(kept.get("answer"), dict):
+        if kept is not None and isinstance(kept.get("answer"), dict) and ok(kept["answer"]):
             await answers.update_one({"_id": key}, {"$set": {"used_at": self.now}})
             await self._count({"cached": 1, f"steps.{step}.cached": 1})
             return kept["answer"]
-        tried = False
+        tried, unusable = False, None
         for pool in route(tier, step):
             if not self.allowed(pool, tier):
                 continue
             tried = True
             out = await self._call(pool, step, system, user, temperature)
+            if isinstance(out, dict) and not ok(out):
+                unusable = out
+                continue
             if isinstance(out, dict):
                 await answers.update_one({"_id": key}, {"$set": {"answer": out, "step": step, "at": self.now, "used_at": self.now}},
                                          upsert=True)
@@ -205,7 +213,7 @@ class Reader:
         if not tried:   # no pool has room today: put off, not failed
             self.deferred += 1
             await self._count({"deferred": 1, f"steps.{step}.deferred": 1})
-        return None
+        return unusable
 
     async def forget(self, system: str, user: str) -> None:
         """A kept answer the caller refused (a page text that failed its checks): the next round asks again."""
@@ -264,11 +272,11 @@ class Ask:
 
     budgeted = True
 
-    def __init__(self, reader: Reader, tier: str, step: str):
-        self.reader, self.tier, self.step = reader, tier, step
+    def __init__(self, reader: Reader, tier: str, step: str, usable: Optional[Callable[[dict], bool]] = None):
+        self.reader, self.tier, self.step, self.usable = reader, tier, step, usable
 
     async def json(self, system: str, user: str, temperature: float = 0) -> Optional[dict]:
-        return await self.reader.json(self.tier, self.step, system, user, temperature)
+        return await self.reader.json(self.tier, self.step, system, user, temperature, self.usable)
 
     async def forget(self, system: str, user: str) -> None:
         await self.reader.forget(system, user)

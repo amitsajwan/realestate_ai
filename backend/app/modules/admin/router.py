@@ -31,7 +31,8 @@ public_router = APIRouter()
 
 @public_router.get("/alive")
 async def alive() -> JSONResponse:
-    """200 while the system watch runs and no Health row is red; 503 otherwise, so a scheduled check fails and GitHub emails."""
+    """200 while the system watch runs and nothing that stops buyers is red; 503 otherwise, so a scheduled check fails and
+    GitHub emails."""
     out = await watch.alive(get_database(), datetime.now(timezone.utc))
     return JSONResponse(out, status_code=200 if out["ok"] else 503, headers={"Cache-Control": "no-store"})
 

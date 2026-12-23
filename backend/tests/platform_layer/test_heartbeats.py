@@ -164,3 +164,23 @@ async def test_a_loop_that_beats_every_cycle_stops_when_cancelled():
         task.cancel()
         await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 1)
         assert task.cancelled()
+
+
+async def test_a_step_that_failed_inside_a_round_that_went_on_is_on_the_heartbeat():
+    db = HbDb()
+
+    async def step():   # as the loops do it: the step's own except lets the rest of the round go on
+        try:
+            raise KeyError("x")
+        except Exception as e:
+            heartbeats.note("prices", e)
+    async with heartbeats.heartbeat("enrich", lambda: db):
+        await step()
+        await step()
+        heartbeats.note("pictures", "Copernicus refused")
+    doc = (await heartbeats.read_all(db))["enrich"]
+    assert doc["last_error"] == "failed: prices (KeyError); pictures: Copernicus refused" and "last_ok_at" not in doc
+    async with heartbeats.heartbeat("enrich", lambda: db):
+        pass
+    assert (await heartbeats.read_all(db))["enrich"]["last_ok_at"]      # the next good round clears it
+    heartbeats.note("prices", "outside any round")                      # does nothing

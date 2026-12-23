@@ -16,6 +16,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import httpx
 
+from app.platform import gemini, llm
+
 log = logging.getLogger(__name__)
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -51,7 +53,9 @@ def _post(model: str, body: dict, timeout: float = 120.0) -> dict:
     if not key:
         raise PictureError("GEMINI_API_KEY is not set")
     try:
-        r = httpx.post(URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=timeout)
+        with llm.observed("picture", gemini.HOST, model) as seen:
+            r = httpx.post(URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=timeout)
+            seen["status"] = r.status_code
     except Exception as e:
         raise PictureError(f"{model} unreachable ({type(e).__name__})")
     if r.status_code >= 400:

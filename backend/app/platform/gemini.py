@@ -11,8 +11,11 @@ from typing import List, Sequence
 
 import httpx
 
+from . import llm
+
 log = logging.getLogger(__name__)
 
+HOST = "generativelanguage.googleapis.com"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 IMAGE_MODELS = ("gemini-3.1-flash-image", "gemini-3.1-flash-lite-image")   # 2.5-flash-image retires Mar 2027 (Google's named replacement)
 READ_MODELS = ("gemini-3.8-flash", "gemini-flash-latest")   # Google\'s recommended flash (2026-11-20), then its alias
@@ -43,13 +46,20 @@ async def _generate(model: str, body: dict, timeout: float) -> dict:
     if not key:
         raise GeminiError("GEMINI_API_KEY is not set")
     try:
-        async with httpx.AsyncClient(timeout=timeout) as c:
-            r = await c.post(URL.format(model=model), headers={"x-goog-api-key": key}, json=body)
+        with llm.observed("picture", HOST, model) as seen:
+            async with httpx.AsyncClient(timeout=timeout) as c:
+                r = await c.post(URL.format(model=model), headers={"x-goog-api-key": key}, json=body)
+            seen["status"] = r.status_code
+            answer = r.json() if r.status_code < 400 else {}
+            if r.status_code < 400 and not _parts(answer):
+                seen["outcome"] = "no_answer"
+    except ValueError:   # a good status whose body is not JSON: the callers read it as no answer
+        raise
     except Exception as e:
         raise GeminiError(f"{model} unreachable ({type(e).__name__})")
     if r.status_code >= 400:
         raise GeminiError(f"{model} HTTP {r.status_code}: {r.text[:160]}".replace(key, "[redacted]"))
-    return r.json()
+    return answer
 
 
 def _parts(answer: dict) -> list:

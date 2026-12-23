@@ -5,115 +5,113 @@ whose loops it watches) tells the owner when one goes wrong. One set of rows, so
 Serper sat at 0 credits on 2026-11-19 and the pages it feeds stopped growing while the Health row said so to nobody: the badge
 had 54 unread notifications and phone alerts were off.
 
-- Alarm: a BAD row, or a WARN row in ALARM_WARN, is told once (Studio badge and the owner's phones), again every REPEAT while it
-  lasts, and "working again" when it clears.
+- Alarm: a BAD row, or a WARN row whose component `tells`, is told once (Studio badge and the owner's phones), again every REPEAT
+  while it lasts, and "working again" when it clears. A row that waits for another (Site from above for Gemini) does not ring: the
+  cause does, and names it.
 - Daily report at DAILY_HOUR IST, problems or not: a missing morning report is itself the sign that something is down.
-- `alive()` for the outside check (.github/workflows/watchdog.yml): not OK when the watch has stopped or a row is BAD, so a dead
-  server or a dead watch still reaches the owner by GitHub's email.
+- `alive()` for the outside check (.github/workflows/watchdog.yml): not OK when the watch has stopped or a `down` row is red, so a
+  dead server or a dead watch still reaches the owner by GitHub's email, and nothing smaller does.
 
-State: collection `system_watch` (owned here): one document per row in alarm {_id: key, status, label, text, since, told_at},
-`_daily` {day} and `_loops` {row}, the background loops row worked out by the watch (it alone is given the worker's intervals).
+State: `component_days` (owned here: each component's rounds and fine rounds by day), and `system_watch` (owned here): one document per row in alarm {_id: key, status, label, text, since, told_at},
+`_daily` {day}, `_vm` (admin/vmcheck.py) and `_loops` {row, intervals}, the background loops row worked out by the watch (it alone
+is given the worker's intervals).
 """
 import asyncio
 import logging
 import shutil
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
-from app.core import brand, pune_infra
+from app.core import brand
 from app.core.database import get_database
-from app.modules.areastats import owner as areastats_owner
-from app.modules.areastats import reads as sheet_reads
-from app.modules.areastats.enrich import load as enrich_cfg
+from app.modules.areastats import searchconsole
 from app.modules.engage.config import load as engage_cfg
 from app.modules.inbox import clockloop, desk as lead_desk
-from app.modules.areastats import searchconsole
-from app.modules.onboarding.invites import login_code_failures
-from app.modules.whatsapp import health as wa_health
-from app.modules.newsroom import trackers
-from app.modules.newsroom.store import Store as NewsStore
 from app.modules.notifications import notify
-from app.modules.social.distribution import youtube_summary
-from app.platform import heartbeats, youtube_upload
+from app.platform import heartbeats
+from app.platform.components import DEGRADED, DOWN, TODO, Component, Round, finish, loop_only_rows
 from app.platform.heartbeats import heartbeat
 
-from . import health
+from . import health, vmcheck
 from .service import AdminService
 
 log = logging.getLogger(__name__)
 
 
+_sources: Dict[str, Any] = {}
+
+
+def configure(sources: Dict[str, Any]) -> None:
+    """Every module's `health.py`, by module name, in the order the screen lists them (app/wiring.py passes them): its COMPONENTS,
+    and `rows(Round)` when it has more to say than its loops' heartbeats."""
+    _sources.clear()
+    _sources.update(sources)
+
+
+def components() -> List[Component]:
+    return [c for m in (*_sources.values(), health) for c in m.COMPONENTS]
+
+
 async def health_rows(svc: AdminService, ai_ping: Callable = health.default_ai_ping, ctl: Optional[dict] = None) -> List[dict]:
-    """Every Health row, as /admin/overview returns them."""
-    from app.modules.calendar.config import load as load_calendar
-    from app.modules.engage.config import load as load_engage
-    from app.modules.newsroom.config import load as load_newsroom
-    from app.platform.meta_graph.config import load as load_social
-    from app.modules.whatsapp.config import load as load_wa
-    from app.modules.whatsapp.dm_config import load as load_dm
-    ctl = ctl if ctl is not None else await svc.controls()
-    cal_run, news_run = await svc.run_status("calendar_status"), await svc.run_status("newsroom_status")
-    rows = health.build_health(social=load_social(), wa=load_wa(), engage=load_engage(), calendar=load_calendar(), newsroom=load_newsroom(),
-                               meta=await svc.meta_status(), cal_run=cal_run, news_run=news_run, controls=ctl,
-                               ai=await health.ai_status(ai_ping), dm=load_dm())
-    rows += await _seo_rows(svc)
-    from app.modules.areastats.websearch import credits, provider
-    rows.append(health.search_row(provider() is not None, await credits()))
-    rows.append(await _press_row(svc))
-    rows.append(await _youtube_row(svc.db, datetime.now(timezone.utc)))
-    rows.append(health.disk_row(*_disk_usage()))
-    rows += await _watch_rows(svc.db, datetime.now(timezone.utc))
-    rows += await lead_rows(svc.db, datetime.now(timezone.utc))
-    return rows
+    """Every Health row, as /admin/overview returns them. Each source is read on its own: one that fails never hides the others,
+    and says so in a row of its own."""
+    loops = await svc.db.get_collection(COLLECTION).find_one({"_id": "_loops"}) or {}
+    now = svc.now()   # the service's clock, naive UTC
+    r = Round(svc.db, now if now.tzinfo else now.replace(tzinfo=timezone.utc), await heartbeats.read_all(svc.db),
+              ctl if ctl is not None else await svc.controls(), loops.get("intervals") or {})
 
+    async def ai(_: Round) -> List[dict]:
+        return [health.ai_row(await health.ai_status(ai_ping))] + await health.provider_rows(r.db, r.now)
 
-async def _youtube_row(db, now: datetime) -> dict:
-    cfg = youtube_upload.load()
-    try:
-        s = await youtube_summary(db, _naive(now) - timedelta(days=7)) if cfg.ready else None
-    except Exception:
-        log.exception("health: YouTube row not read")
-        s = None
-    return health.youtube_row(cfg.on, cfg.ready, cfg.privacy, s)
+    rows: List[dict] = []
+    own = {name: m.rows for name, m in _sources.items() if hasattr(m, "rows")}
+    for name, source in {**own, "ai": ai, "leads": _lead_rows, "server": _server_rows}.items():
+        try:
+            rows += [x for x in await source(r) if x]
+        except Exception:
+            log.exception("health: the %s rows were not read", name)
+            rows.append(health.row(f"{UNREAD}{name}", f"Checks of {name}", health.BAD, "Could not be read just now",
+                                   "If it stays: the server's log has the reason (health: the ... rows were not read)"))
+    known = components()
+    rows += loop_only_rows(known, [x["key"] for x in rows], r)
+    kept = await month(svc.db, r.now)
+    return [{**x, "fine_30d": kept.get(x["key"])} for x in finish(rows, known, r.now)]
 
 
 def _naive(now: datetime) -> datetime:
     return now.astimezone(timezone.utc).replace(tzinfo=None) if now.tzinfo else now
 
 
-async def lead_rows(db, now: datetime) -> List[dict]:
-    """The rows the lead response spec added (6 Dec 2026): leads overdue, WhatsApp balance and delivery, Google impressions,
-    robots.txt and server memory. Each is read on its own: one that fails to read never hides the others."""
-    rows: List[Optional[dict]] = []
-    utc = _naive(now)
-    try:
-        d = clockloop.desk_for(db, utc)
-        late = await d.overdue()
-        untouched = await db.get_collection(lead_desk.CLOCKS).count_documents({"responded_at": None, "closed_at": None})
-        rows.append(lead_desk.health_row(late, untouched, d.cfg.mode))
-    except Exception:
-        log.exception("health: leads overdue not read")
-    try:
-        st = await wa_health.status(db, utc)
-        rows += [wa_health.funds_row(st), wa_health.delivery_row(st, await login_code_failures(db, utc - timedelta(hours=24)))]
-    except Exception:
-        log.exception("health: WhatsApp rows not read")
-    try:
-        rows.append(health.desk_row(await sheet_reads.summary(db, now)))
-    except Exception:
-        log.exception("health: MahaRERA desk row not read")
-    for name, fn in (("impressions", _impressions_row), ("robots", _robots_row), ("memory", _memory_row)):
+async def _lead_rows(r: Round) -> List[dict]:
+    d = clockloop.desk_for(r.db, _naive(r.now))
+    late = await d.overdue()
+    untouched = await r.db.get_collection(lead_desk.CLOCKS).count_documents({"responded_at": None, "closed_at": None})
+    return [lead_desk.health_row(late, untouched, d.cfg.mode)]
+
+
+async def _server_rows(r: Round) -> List[Optional[dict]]:
+    """The machine and the watch itself: disk, memory, robots.txt, Google's impressions, the background loops (as the watch last
+    worked them out). One that fails to read never hides the others."""
+    rows: List[Optional[dict]] = [health.disk_row(*_disk_usage())]
+    for name, fn in (("site", _site_row), ("impressions", _impressions_row), ("robots", _robots_row), ("memory", _memory_row)):
         try:
-            rows.append(await fn(db, now))
+            rows.append(await fn(r.db, r.now))
         except Exception:
             log.exception("health: %s row not read", name)
-    return [r for r in rows if r]
+    kept = {d["_id"]: d for d in await r.db.get_collection(COLLECTION).find({"_id": {"$in": ["_loops", "_vm"]}}).to_list(2)}
+    rows += vmcheck.rows(kept.get("_vm"), r.now)
+    rows.append((kept.get("_loops") or {}).get("row"))
+    rows.append(health.loop_row(NAME, "System watch", r.beats.get(NAME), float(INTERVAL_S), r.now, "",
+                                "nobody is told when something stops"))
+    return rows
 
 
 GSC_EVERY = timedelta(hours=6)
 ROBOTS_EVERY = timedelta(minutes=14)
+SITE_RETRY_S = 20
 
 
 async def _cached(db, key: str, every: timedelta, now: datetime, fetch) -> Optional[dict]:
@@ -147,6 +145,29 @@ async def _robots_row(db, now: datetime) -> dict:
             return {"status": None, "text": "", "error": type(e).__name__}
     got = await _cached(db, "_robots", ROBOTS_EVERY, now, fetch) or {}
     return health.robots_row(got.get("status"), got.get("text") or "")
+
+
+SITE_PAGES = ("/", "/projects", "/studio")
+
+
+async def _site_row(db, now: datetime) -> dict:
+    """Our own pages, asked for as a visitor would. The home page gets a second try: a deploy restarts the site for some seconds."""
+    async def ask(c: httpx.AsyncClient, path: str) -> dict:
+        start = time.monotonic()
+        try:
+            status = (await c.get(f"{brand.SITE}{path}", headers={"User-Agent": "AvasetuHealth/1.0"})).status_code
+        except Exception:
+            status = None
+        return {"path": path, "status": status, "seconds": round(time.monotonic() - start, 2)}
+
+    async def fetch():
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
+            got = list(await asyncio.gather(*(ask(c, p) for p in SITE_PAGES)))
+            if got[0]["status"] != 200:
+                await asyncio.sleep(SITE_RETRY_S)
+                got[0] = await ask(c, "/")
+        return got
+    return health.site_row(await _cached(db, "_site", ROBOTS_EVERY, now, fetch) or [])
 
 
 def _swap_used(path: str = "/proc/meminfo") -> Optional[int]:
@@ -197,122 +218,37 @@ def _disk_usage(path: str = "/") -> Tuple[Optional[int], Optional[int]]:
     return u.used, u.total
 
 
-async def _watch_rows(db, now: datetime) -> List[dict]:
-    """Project reading, the background loops (as the watch last worked them out) and the watch itself."""
-    rows = [health.reading_row(enrich_cfg().enabled, await areastats_owner.reading(db, now))]
-    from app.modules.areastats import fromabove
-    rows.append(health.from_above_row(fromabove.enabled(), await db.get_collection("newsroom_status").find_one({"_id": fromabove.MARK}),
-                                      now))
-    rows.append(await _trackers_row(db, now))
-    kept = await db.get_collection(COLLECTION).find_one({"_id": "_loops"}) or {}
-    rows.append(kept.get("row"))
-    beat = (await heartbeats.read_all(db)).get(NAME)
-    rows.append(health.loop_row(NAME, "System watch", beat, float(INTERVAL_S), now, "",
-                                "nobody is told when something stops"))
-    return [r for r in rows if r]
-
-
-async def _seo_rows(svc: AdminService) -> list:
-    from app.modules.areastats.enrich import POLL_SECONDS as ENRICH_POLL_S
-    from app.modules.areastats.enrich import load as enrich_cfg
-    from app.modules.areastats.searchconsole import key as gsc_key
-    from app.modules.seo import freshness, review
-    from app.modules.seo.indexnow import key as indexnow_key
-    from app.modules.seo.runner import INTERVAL_S as SEO_INTERVAL_S
-    from app.modules.seo.runner import enabled as seo_on
-    from app.platform import heartbeats
-    names = ["indexnow", "gsc_coverage", "gsc_pages", freshness.MARK, review.MARK]
-    marks = {d["_id"]: d for d in await svc.c("newsroom_status").find({"_id": {"$in": names}}).to_list(len(names))}
-    beats, now = await heartbeats.read_all(svc.db), datetime.now(timezone.utc)
-    from app.modules.areaphotos.config import load as photo_scout_cfg
-    from app.modules.areaphotos.runner import INTERVAL_S as PHOTO_SCOUT_INTERVAL_S
-    loops = [health.loop_row("seo", "SEO loop", beats.get("seo"), float(SEO_INTERVAL_S) if seo_on() else None, now, "",
-                             "rankings, coverage and IndexNow are not being updated"),
-             health.loop_row("enrich", "Project page refresh", beats.get("project_enrich"),
-                             float(ENRICH_POLL_S) if enrich_cfg().enabled else None, now,
-                             "Set PROJECT_ENRICH_ENABLED=true in the server settings",
-                             "project pages are not re-read, so their dates and facts go old"),
-             health.loop_row("photo_scout", "Photo scout", beats.get("area_photo_scout"),
-                             float(PHOTO_SCOUT_INTERVAL_S) if photo_scout_cfg().enabled else None, now,
-                             "Set AREA_PHOTO_SCOUT=true in the server settings",
-                             "no new Commons photos are suggested for the area guides")]
-    from app.modules.communities.discover import COLLECTION as COMMUNITIES
-    from app.modules.communities.runner import enabled as articles_on
-    hoods = await svc.c(COMMUNITIES).find({}).to_list(None)
-    held = sorted((d for d in hoods if not d.get("published") and d.get("write_notes")), key=lambda d: d.get("written_at"), reverse=True)
-    articles = {"found": len(hoods), "published": sum(1 for d in hoods if d.get("published")),
-                "last_note": f"{held[0]['name']}: {held[0]['write_notes'][0]}" if held else None}
-    from app.modules.areastats.pictures import AreaPictures
-    from app.modules.areastats.picturesloop import enabled as pictures_on
-    pictures_summary = await AreaPictures(svc.db).health_summary()
-    return health.seo_rows(indexnow_on=indexnow_key() is not None, gsc_on=gsc_key() is not None, indexnow=marks.get("indexnow"),
-                           coverage=marks.get("gsc_coverage"), pages=marks.get("gsc_pages"), articles_on=articles_on(),
-                           articles=articles) + [r for r in loops if r] + [
-        health.freshness_row(marks.get(freshness.MARK), freshness.WINDOW.days), health.page_check_row(marks.get(review.MARK), now),
-        health.pictures_row(pictures_on(), pictures_summary)]
-
-
-async def _press_row(svc: AdminService) -> dict:
-    from app.modules.press.config import load as press_cfg
-    from app.modules.press.runner import INTERVAL_S as PRESS_INTERVAL_S
-    from app.modules.press.store import Store as PressStore
-    from app.platform import heartbeats
-    cfg, now = press_cfg(), datetime.now(timezone.utc)
-    month = now.strftime("%Y-%m")
-    story = await PressStore(svc.db).story(month) if cfg.enabled else None
-    beat = (await heartbeats.read_all(svc.db)).get("press") if cfg.enabled else None
-    return health.press_row(cfg.enabled, story is not None, beat, PRESS_INTERVAL_S if cfg.enabled else None, now, month)
-
-
 # ---- the system watch ---------------------------------------------------------------------------------------------------------
 NAME = "system_watch"                 # loop, lease and heartbeat name
 COLLECTION = "system_watch"
+DAYS = "component_days"               # one document per component and day (IST): rounds, and how many were fine
 INTERVAL_S = 15 * 60
 REPEAT = timedelta(hours=24)          # a problem that lasts is told again once a day, not every round
 DAILY_HOUR, DAILY_MINUTE = 9, 30      # IST: the owner's morning summary (leads first, then health; spec of 6 Dec 2026)
 IST = timezone(timedelta(hours=5, minutes=30))
-# warnings worth a phone alert: each turns into a stop within days (credits run out, reads keep coming back empty)
-ALARM_WARN = frozenset({"google_search", "reading", "from_above", "trackers", "disk", "whatsapp_funds", "google_impressions"})
+UNREAD = "unread_"                    # the key of a source that could not be read: its rows are missing, not fixed
 SCREEN = {"screen": "/studio/admin"}
 
 Tell = Callable[[str, str], Awaitable[None]]
 
 
-async def _trackers_row(db, now: datetime) -> dict:
-    """The Trackers row: lines held for the owner too long, big trackers gone quiet, reference facts due a check, statuses whose
-    day has gone by."""
-    store = NewsStore(db)
-    held, quiet = [], []
-    for st in await store.tracker_states():
-        sug = st.get("suggestion") or {}
-        at = sug.get("at")
-        at = at.replace(tzinfo=timezone.utc) if isinstance(at, datetime) and at.tzinfo is None else at
-        if sug.get("held") and not sug.get("applied_at") and isinstance(at, datetime) and now - at > timedelta(hours=health.HELD_HOURS):
-            held.append(st["_id"])
-    stale = []
-    for slug in ("pune-ring-road", "purandar-airport", "pune-metro-line-3"):
-        ref = pune_infra.get(slug)
-        if ref is None:
-            continue
-        if pune_infra.stale(ref, now.date()):
-            stale.append(slug)
-        latest = (await store.tracker_reports(slug, limit=1) or [{}])[0].get("date")
-        latest = latest.replace(tzinfo=timezone.utc) if isinstance(latest, datetime) and latest.tzinfo is None else latest
-        if not isinstance(latest, datetime) or now - latest > timedelta(days=health.QUIET_DAYS):
-            quiet.append(slug)
-    await trackers.refresh(store)
-    states = {st["_id"]: st for st in await store.tracker_states()}
-    passed = [slug for slug, defn in trackers.definitions().items() if trackers.date_passed(defn, states.get(slug), now)]
-    return health.trackers_row(sorted(held), quiet, stale, passed)
+def _rings(r: dict) -> bool:
+    if r.get("level") == DOWN:
+        return r.get("status") == health.BAD
+    if r.get("waits_for"):
+        return False              # its cause rings, and names it
+    if r.get("status") == health.WARN:
+        return bool(r.get("tells") or r.get("quiet"))
+    return r.get("status") == health.BAD and (r.get("level") != TODO or bool(r.get("tells")))   # overdue leads ring by the lead clock
 
 
 def alarms(rows: List[dict]) -> Dict[str, dict]:
-    return {r["key"]: r for r in rows
-            if r.get("status") == health.BAD or (r.get("status") == health.WARN and r.get("key") in ALARM_WARN)}
+    return {r["key"]: r for r in rows if _rings(r)}
 
 
 def _said(r: dict) -> str:
-    return f"{r['label']}: {r['text']}" + (f". Fix: {r['fix']}" if r.get("fix") else "")
+    return (f"{r['label']}: {r['text']}" + (f". Also stopped by it: {', '.join(r['stops'])}" if r.get("stops") else "")
+            + (f". Fix: {r['fix']}" if r.get("fix") else ""))
 
 
 def daily_report(rows: List[dict]) -> str:
@@ -339,9 +275,17 @@ async def watch_once(db, now: datetime, rows: List[dict], tell: Tell, brief: str
                       "since": (k or {}).get("since") or now}
         else:
             fields = {"text": r["text"]}
+        fields["level"] = r.get("level") or DEGRADED
         await coll.update_one({"_id": key}, {"$set": fields}, upsert=True)
+    by_key, unread = {r["key"]: r for r in rows}, any(r["key"].startswith(UNREAD) for r in rows)
     for key, k in known.items():
         if key.startswith("_") or key in current:
+            continue
+        if key not in by_key and unread:
+            continue                                   # not read this round: neither wrong nor fixed
+        now_ = by_key.get(key) or {}
+        if now_.get("waits_for") or now_.get("status") == health.BAD:   # still not working, but its cause (or the lead clock) rings
+            await coll.delete_one({"_id": key})
             continue
         await tell("system_alert", f"Fixed: {k.get('label') or key} is working again")
         await coll.delete_one({"_id": key})
@@ -357,13 +301,37 @@ async def watch_once(db, now: datetime, rows: List[dict], tell: Tell, brief: str
     return {"alarms": sorted(current), "told": told}
 
 
+async def remember(db, now: datetime, rows: List[dict]) -> None:
+    """Count this round in each component's day: with a month of these beside what a component costs, keeping, improving or retiring
+    it is a judgement and not a feeling (docs/plan/system-health.md, step 5)."""
+    day = now.astimezone(IST).date().isoformat()
+    for r in rows:
+        if r.get("off") or r["key"].startswith(UNREAD):
+            continue
+        await db.get_collection(DAYS).update_one({"_id": f"{day}|{r['key']}"}, {
+            "$inc": {"rounds": 1, "fine": int(r["status"] == health.OK)}, "$set": {"key": r["key"], "at": now}}, upsert=True)
+
+
+async def month(db, now: datetime) -> Dict[str, int]:
+    """{key: per cent of the last 30 days' rounds that were fine}, for what has at least a day of rounds."""
+    seen: Dict[str, List[int]] = {}
+    for d in await db.get_collection(DAYS).find({"at": {"$gte": now - timedelta(days=30)}}).to_list(5000):
+        n = seen.setdefault(d["key"], [0, 0])
+        n[0] += d.get("rounds", 0)
+        n[1] += d.get("fine", 0)
+    return {k: round(100 * fine / rounds) for k, (rounds, fine) in seen.items() if rounds >= 24 * 3600 // INTERVAL_S}
+
+
 async def alive(db, now: datetime) -> dict:
-    """For the outside check: OK while the watch runs and nothing is BAD. Names the rows, nothing more (it is a public answer)."""
+    """For the outside check: OK while the watch runs and no row that means "buyers cannot use us" (level `down`) is red. What else
+    has stopped is in `degraded` and does not fail it: 40 checks in a row failed on overdue leads in December 2026, so a real
+    outage would have looked like any other day. Names the rows, nothing more (it is a public answer)."""
     age = heartbeats.age_s((await heartbeats.read_all(db)).get(NAME), now)
     if age is None or age > 3 * INTERVAL_S:
-        return {"ok": False, "failing": [NAME]}
-    bad = [d["_id"] for d in await db.get_collection(COLLECTION).find({"status": health.BAD}).to_list(200)]
-    return {"ok": not bad, "failing": sorted(bad)}
+        return {"ok": False, "failing": [NAME], "degraded": []}
+    bad = await db.get_collection(COLLECTION).find({"status": health.BAD}).to_list(200)
+    down = sorted(d["_id"] for d in bad if d.get("level") == DOWN)
+    return {"ok": not down, "failing": down, "degraded": sorted(d["_id"] for d in bad if d.get("level") not in (DOWN, TODO))}
 
 
 async def _tell_owner(db, kind: str, summary: str) -> None:
@@ -383,8 +351,12 @@ async def cycle(db, now: datetime, intervals: Dict[str, Optional[float]], tell: 
                 rows_of: Optional[Callable[[], Awaitable[List[dict]]]] = None) -> dict:
     """One round: work out the loops row (stored for the Health screen), read every row, tell what changed."""
     loops = health.loops_row(await heartbeats.read_all(db), intervals, now)
-    await db.get_collection(COLLECTION).update_one({"_id": "_loops"}, {"$set": {"row": loops, "at": now}}, upsert=True)
+    await db.get_collection(COLLECTION).update_one({"_id": "_loops"}, {"$set": {"row": loops, "intervals": intervals, "at": now}}, upsert=True)
     rows = await (rows_of() if rows_of else health_rows(AdminService(db)))
+    try:
+        await remember(db, now, rows)
+    except Exception:
+        log.exception("system watch: the day's counts were not kept")
 
     async def to_owner(kind: str, summary: str) -> None:
         await _tell_owner(db, kind, summary)

@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from app.core.database import get_database
 from app.platform.controls import is_paused
-from app.platform.heartbeats import heartbeat
+from app.platform.heartbeats import heartbeat, note
 from app.platform.meta_graph.config import SocialConfig
 from app.platform.meta_graph.config import load as load_social
 from app.modules.social.distribution import graph_publisher, send
@@ -268,8 +268,9 @@ async def loop() -> None:
                             n = await delay_reels.autoplan(store.db, store, today, uploads_dir(), say=log.info)
                             if n:
                                 log.info("calendar: %s date-watch rows planned", n)
-                        except Exception:
+                        except Exception as e:
                             log.exception("calendar: date-watch planning failed")
+                            note("date-watch planning", e)
                     if cfg.number_reels and planned_numbers_on != today:
                         planned_numbers_on = today
                         try:   # the same: planned rows only, never holds up publishing
@@ -277,8 +278,9 @@ async def loop() -> None:
                             n = await number_reels.autoplan(store.db, store, today, uploads_dir(), say=log.info)
                             if n:
                                 log.info("calendar: %s number-of-the-week rows planned", n)
-                        except Exception:
+                        except Exception as e:
                             log.exception("calendar: number-of-the-week planning failed")
+                            note("number-of-the-week planning", e)
                     counts = await run_once(store, graph_publisher(social), social, cfg, now)
                     if any(counts.values()):
                         log.info("calendar: cycle done %s (dry_run=%s)", counts, social.dry_run)

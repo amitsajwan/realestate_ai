@@ -12,6 +12,8 @@ from xml.sax.saxutils import escape
 
 import httpx
 
+from app.platform import gemini, llm
+
 URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
 VOICES = {  # Charon: a calm male voice, an agent talking (owner, 2026-10-14: Aoede sounded "AI"); override with REEL_VOICE_<LANG>
     "en": ("en-IN", "en-IN-Chirp3-HD-Charon"),
@@ -197,7 +199,9 @@ def gemini_speech(text: str, lang: str = "en", gender: str = "female", greeting:
     why = "no model answered"
     for model in GEMINI_TTS_MODELS:
         try:
-            r = httpx.post(GEMINI_TTS_URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=90)
+            with llm.observed("speech", gemini.HOST, model) as seen:
+                r = httpx.post(GEMINI_TTS_URL.format(model=model), headers={"x-goog-api-key": key}, json=body, timeout=90)
+                seen["status"] = r.status_code
         except Exception as e:
             why = f"{model} unreachable ({type(e).__name__})"
             continue

@@ -172,7 +172,12 @@ def in_shard(regno: str, shard: Optional[Tuple[int, int]]) -> bool:
 # --- the satellite --------------------------------------------------------------------------------------------------------
 
 class Waiting(Exception):
-    """Gemini did not answer: stop, publish nothing with the code's words alone, try again tomorrow."""
+    """Gemini did not answer: publish nothing with the code's words alone, try again tomorrow. `reason` is what the Health row
+    says: "gemini" (no answer), "budget" (the day's rupees are spent) or "unusable" (an answer without the seasons)."""
+
+    def __init__(self, text: str, reason: str = "gemini"):
+        super().__init__(text)
+        self.reason = reason
 
 
 @dataclass
@@ -445,6 +450,51 @@ def checked(text: Any, words: int) -> Optional[str]:
     return t
 
 
+def has_seasons(out: Any) -> bool:
+    """An answer the pass can work with (areastats.budget keeps no other)."""
+    return isinstance(out, dict) and isinstance(out.get("seasons"), dict)
+
+
+async def answer(ask: Any, system: str, content: List[Dict[str, Any]]) -> dict:
+    """Gemini's answer with its seasons; Waiting, saying which of the three it was, when there is none."""
+    put_off = getattr(ask, "deferred", 0)
+    try:
+        out = await ask.json(system, content)
+    except Exception as e:
+        raise Waiting(f"Gemini failed ({type(e).__name__})")
+    if has_seasons(out):
+        return out
+    if out is not None:
+        raise Waiting("Gemini answered without the seasons it was asked for", "unusable")
+    if getattr(ask, "deferred", 0) > put_off:
+        raise Waiting("the day's Gemini budget is spent, or Gemini is resting after refusals", "budget")
+    raise Waiting("Gemini did not answer")
+
+
+class Unread:
+    """The pages of one pass Gemini gave no words for. One such page is skipped, so it never holds up the pages behind it; the
+    pass gives up when the budget is spent, or after IN_A_ROW pages without an answer."""
+    IN_A_ROW = 3
+
+    def __init__(self):
+        self.count = self.streak = 0
+        self.last: Optional[Waiting] = None
+
+    def note(self, e: Waiting) -> bool:
+        """Count one; True when the pass should stop."""
+        self.count, self.streak, self.last = self.count + 1, self.streak + 1, e
+        return e.reason == "budget" or self.streak >= self.IN_A_ROW
+
+    def answered(self) -> None:
+        self.streak = 0
+
+    def stopped(self, now: datetime, done: int) -> Optional[dict]:
+        """Why the pass stopped, for its mark: only when it got nowhere or gave up; a page skipped among pages done is not a stop."""
+        if self.last is None or (done and self.streak < self.IN_A_ROW and self.last.reason != "budget"):
+            return None
+        return {"reason": self.last.reason, "text": str(self.last), "since": now}
+
+
 async def describe(ask: Any, d: dict, docs: Sequence[dict], shown: Sequence[Season], pics: Dict[str, Image.Image]) -> dict:
     """{lines: {label: line}, summary, pin, pin_reason, checked: n kept, dropped: n} from one Gemini call; Waiting when Gemini
     is not there or does not answer."""
@@ -457,12 +507,7 @@ async def describe(ask: Any, d: dict, docs: Sequence[dict], shown: Sequence[Seas
         if s.key[1] == 1:
             content.append({"type": "text", "text": f"{s.label}, infrared (plant cover in the ring {s.plants}%):"})
             content.append(_jpeg(s.ir))
-    try:
-        out = await ask.json(SYSTEM, content)
-    except Exception as e:
-        raise Waiting(f"Gemini failed ({type(e).__name__})")
-    if not isinstance(out, dict) or not isinstance(out.get("seasons"), dict):
-        raise Waiting("Gemini gave no usable answer")
+    out = await answer(ask, SYSTEM, content)
     said = {s.label: out["seasons"].get(s.label) for s in shown}
     # "" (or a line saying nothing changed): the season has no line, and the code's own words do not stand in for it
     lines = {k: ("" if fromabove_view.quiet(v) or v == "" else checked(v, LINE_WORDS)) for k, v in said.items()}
@@ -570,8 +615,8 @@ async def look(d: dict, docs: Sequence[dict], pin: Tuple[float, float], sat: Sat
         return g.base
     try:
         words = await describe(ask, d, docs, g.shown, g.pics)
-    except Waiting:
-        if ask is None:
+    except Waiting as e:
+        if ask is None or e.reason == "budget":
             raise
         await asyncio.sleep(GEMINI_RETRY_S)   # "high demand" (503) passes in a minute or two: one more try, then stop
         words = await describe(ask, d, docs, g.shown, g.pics)
@@ -616,7 +661,7 @@ def _open(budget: int, start_account: int = 0) -> Satellite:
 
 async def _ask(store: Store, now: datetime) -> Any:
     reader = await ai_budget.reader(store.db, now)
-    return reader.ask(ai_budget.PLAIN, "site_from_above") if reader is not None else None
+    return reader.ask(ai_budget.PLAIN, "site_from_above", has_seasons) if reader is not None else None
 
 
 async def refresh(store: Store, now: datetime, budget: Optional[int] = None, force: bool = False,
@@ -624,7 +669,7 @@ async def refresh(store: Store, now: datetime, budget: Optional[int] = None, for
                   shard: Optional[Tuple[int, int]] = None, start_account: int = 0) -> Optional[dict]:
     """Look at the due pages from above until the day's requests are spent: {due, done, none, failed, requests, stopped}, or
     None when not due (ran in the last 24 hours) or the source is Copernicus with no account. Stops, and records why, when
-    the source is spent or does not answer, or Gemini does not answer."""
+    the source is spent or does not answer, or Gemini does not answer (one page without an answer is skipped: Unread)."""
     if sat is None and not enabled():
         return None
     budget = day_budget() if budget is None else budget
@@ -637,7 +682,8 @@ async def refresh(store: Store, now: datetime, budget: Optional[int] = None, for
     todo = [(d, pin) for d in _primaries(docs) if in_shard(d["_id"], shard) for pin in [due(d, docs, now)] if pin]
     todo.sort(key=lambda dp: (dp[0].get("locality") not in BY_KEY, -float(dp[0].get("hot_score") or 0)))
     out: Dict[str, Any] = {"due": len(todo), "done": 0, "none": 0, "failed": 0, "requests": 0, "stopped": None,
-                           "source": source()}
+                           "unread": 0, "source": source()}
+    unread = Unread()
     if ask == "default":
         ask = await _ask(store, now)
     own = sat is None
@@ -657,15 +703,20 @@ async def refresh(store: Store, now: datetime, budget: Optional[int] = None, for
                 out["stopped"] = {"reason": why, "text": str(e), "since": now}
                 break
             except Waiting as e:
-                out["stopped"] = {"reason": "gemini", "text": str(e), "since": now}
-                break
+                log.warning("from above: %s has no words from Gemini: %s", d["_id"], e)
+                if unread.note(e):
+                    break
+                continue
             except Exception:
                 log.exception("from above: %s failed", d["_id"])
                 out["failed"] += 1
                 continue
+            unread.answered()
             await store.set_project(d["_id"], from_above={**got, "at": now})
             out["none" if got.get("none") else "done"] += 1
     finally:
+        out["unread"] = unread.count
+        out["stopped"] = out["stopped"] or unread.stopped(now, out["done"] + out["none"])
         out["requests"] = sat.used
         out[ACCOUNTS_SWITCHED] = list(sat.switched)
         if own:

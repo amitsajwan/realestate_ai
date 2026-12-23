@@ -1,9 +1,10 @@
 name: Watchdog (live site)
 
 # Every 3 hours, from outside our server: the home page answers, and /api/v1/public/alive says the system watch
-# (backend/app/modules/admin/watch.py) is running with no red row on Studio's Admin -> Health. Fails, and GitHub emails the repo
-# owner, when the site is down, the watch has stopped, or a loop, the Serper credits or the project reading is red: the case
-# the watch cannot report itself (a dead server, a dead conversations worker). Three tries over two minutes first, so a deploy
+# (backend/app/modules/admin/watch.py) is running and nothing that stops buyers is red. Fails, and GitHub emails the repo owner,
+# when the site is down, the watch has stopped, or WhatsApp replies have: the case the watch cannot report itself (a dead server,
+# a dead conversations worker). What else has stopped is listed in the run's summary and does not fail it: until 2026-12-23 any
+# red row did, and 40 runs in a row failed on overdue leads, so a real outage would have looked like any other day. Three tries over two minutes first, so a deploy
 # restarting the containers does not count. Reads two URLs; free.
 # A second step reads the site as Google first does (2026-12-04): robots.txt answers 200 and does not shut the whole site to every
 # crawler, and the home page carries no noindex. Search Console's host status showed robots.txt fetch failures in mid October and
@@ -28,13 +29,16 @@ jobs:
             code=$(printf '%s' "$alive" | tail -n1)
             body=$(printf '%s' "$alive" | head -n -1)
             echo "try $try: home $home, alive $code $body"
-            if [ "$home" = "200" ] && [ "$code" = "200" ]; then exit 0; fi
+            if [ "$home" = "200" ] && [ "$code" = "200" ]; then
+              echo "The site and the system watch answer. $body" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             [ "$try" -lt 3 ] && sleep 60
           done
           {
             echo "### Avasetu needs a look"
             echo "Home page: $home. System watch: $code $body"
-            echo "Open Studio -> Admin -> Health. failing names the red rows; system_watch means the watch itself stopped."
+            echo "Open Studio -> Admin -> Health. failing names what stops buyers; system_watch means the watch itself stopped."
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 

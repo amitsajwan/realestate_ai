@@ -98,7 +98,7 @@ async def cycle(db, now: datetime, client: Optional[httpx.Client] = None, reader
 
 async def loop() -> None:
     from app.core.database import get_database
-    from app.platform.heartbeats import heartbeat
+    from app.platform.heartbeats import heartbeat, note
     log.info("area pictures: loop started")
     while True:
         on = enabled()
@@ -106,6 +106,8 @@ async def loop() -> None:
             async with heartbeat("area_pictures", get_database, on=on):
                 if on:
                     out = await cycle(get_database(), datetime.now(timezone.utc))
+                    if out.get("error"):
+                        note("satellite pictures", out["error"])
                     if out.get("kept") or out.get("error"):
                         log.info("area pictures: %s", out)
         except asyncio.CancelledError:
