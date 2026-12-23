@@ -3,11 +3,15 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 from app.platform import heartbeats
-from app.platform.components import BAD, OK, WARN, Round, row
+from app.platform.components import BAD, OK, WARN, Component, Round, row
 
 from .config import load
 from .runner import INTERVAL_S
 from .store import Store
+
+COMPONENTS = (
+    Component("press", "Press drafts", "content", needs=("ai",), loops=("press",)),
+)
 
 
 def press_row(enabled: bool, made_this_month: bool, beat: Optional[dict], interval_s: Optional[float], now: datetime,

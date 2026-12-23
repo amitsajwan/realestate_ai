@@ -4,11 +4,15 @@ from datetime import timedelta, timezone
 from typing import Dict, List, Optional
 
 from app.platform import youtube_upload
-from app.platform.components import BAD, OK, WARN, Round, iso, row
+from app.platform.components import BAD, OK, WARN, Component, Round, iso, row
 
 from .distribution import youtube_summary
 
 log = logging.getLogger(__name__)
+
+COMPONENTS = (
+    Component("youtube", "YouTube", "services"),
+)
 
 YOUTUBE_SIGN_IN_FIX = ("Run backend/scripts/youtube_token.py on a PC, signed in to the channel's Google account, and put the new "
                        "YOUTUBE_REFRESH_TOKEN in the VM's deploy/gcp/.env; the OAuth app must be 'In production' (Google Auth "
@@ -43,4 +47,4 @@ async def rows(r: Round) -> List[Dict]:
     except Exception:
         log.exception("health: YouTube row not read")
         s = None
-    return [youtube_row(cfg.on, cfg.ready, cfg.privacy, s)]
+    return [{**youtube_row(cfg.on, cfg.ready, cfg.privacy, s), "last_output_at": (s or {}).get("last_sent_at")}]

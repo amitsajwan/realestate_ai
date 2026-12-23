@@ -11,7 +11,7 @@ Fire-and-forget and bounded: each event becomes one insert task on the running l
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Dict, Optional
 
 from . import llm
 
@@ -34,21 +34,25 @@ class Recorder:
         self.get_db, self.clock, self.max_pending = get_db, clock, max_pending
         self.pending: set = set()
         self.dropped = 0
+        self.loop: Optional[asyncio.AbstractEventLoop] = None   # the last loop an event came on: where a worker thread's events go
 
     def __call__(self, event: dict) -> None:
         if len(self.pending) >= self.max_pending:
             self._drop()
             return
         try:
-            loop = asyncio.get_running_loop()
             db = self.get_db()
-        except Exception:   # no loop, or the database is not up (a script, a test, startup): nothing to write to
+        except Exception:   # the database is not up (a script, a test, startup): nothing to write to
+            db = None
+        try:
+            here = self.loop = asyncio.get_running_loop()
+        except RuntimeError:   # a thread (the reels draw and speak in one): written on the loop that started it
+            here = None
+        if db is None or (here is None and (self.loop is None or not self.loop.is_running())):
             self.dropped += 1
             return
-        if db is None:
-            self.dropped += 1
-            return
-        task = loop.create_task(self._write(db, {**event, "at": self.clock()}))
+        doc = self._write(db, {**event, "at": self.clock()})
+        task = here.create_task(doc) if here else asyncio.run_coroutine_threadsafe(doc, self.loop)
         self.pending.add(task)
         task.add_done_callback(self.pending.discard)
 
@@ -64,8 +68,33 @@ class Recorder:
             log.info("llm_calls: row not written (%s)", type(e).__name__)
 
 
+async def by_host(db, since: datetime) -> Dict[str, dict]:
+    """{host: {calls, ok, failing, outcomes, last_ok_at}} since `since`: `failing` counts the newest calls in a row that got no
+    answer, so an outage reads as one within a few calls and clears with the first answer. A call we cut short ourselves (another
+    provider answered first, the caller's time was up) says nothing about the provider."""
+    out: Dict[str, dict] = {}
+    rows = db.get_collection(COLLECTION).find({"at": {"$gte": since}}, {"host": 1, "outcome": 1, "error": 1, "at": 1})
+    for d in await rows.sort("at", -1).to_list(20000):
+        if d.get("error") == "CancelledError":
+            continue
+        h = out.setdefault(str(d.get("host") or ""), {"calls": 0, "ok": 0, "failing": 0, "outcomes": {}, "last_ok_at": None})
+        h["calls"] += 1
+        if d.get("outcome") == "ok":
+            h["ok"] += 1
+            h["last_ok_at"] = h["last_ok_at"] or d.get("at")
+            continue
+        h["outcomes"][str(d.get("outcome"))] = h["outcomes"].get(str(d.get("outcome")), 0) + 1
+        if not h["ok"]:
+            h["failing"] += 1
+    return out
+
+
 def install(get_db: Callable[[], Any]) -> Recorder:
     """Make every gateway call write its rows through a new recorder (startup, app/wiring.py); returns it."""
     recorder = Recorder(get_db)
+    try:
+        recorder.loop = asyncio.get_running_loop()   # a worker installs it from its loop, the API while it imports its routes
+    except RuntimeError:
+        pass
     llm.observe(recorder)
     return recorder

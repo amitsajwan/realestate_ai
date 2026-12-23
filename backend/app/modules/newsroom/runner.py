@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from app.core.database import get_database
 from app.platform.controls import is_paused
-from app.platform.heartbeats import heartbeat
+from app.platform.heartbeats import heartbeat, note
 
 from . import adapters, desk, digest, topic_finder, trackers
 from .config import load
@@ -33,8 +33,9 @@ async def _weekly_digest(store: Store, stages: dict, now: datetime, counts: dict
         counts["digest"] = 1 if built else 0
         if built and auto_approve:
             await store.move(built["_id"], "approved", "auto-approved: weekly digest passed the checks")
-    except Exception:
+    except Exception as e:
         log.exception("newsroom: digest failed")
+        note("weekly digest", e)
 
 
 async def _desk(store: Store, stages: dict, llm, now: datetime, cfg, counts: dict) -> None:
@@ -45,8 +46,9 @@ async def _desk(store: Store, stages: dict, llm, now: datetime, cfg, counts: dic
     try:
         got = await desk.run(store, llm, stages["check"], now, cfg.data_daily_cap, stages.get("cards"), cfg.auto_approve)
         counts.update(got)
-    except Exception:
+    except Exception as e:
         log.exception("newsroom: desk failed")
+        note("data stories", e)
 
 
 async def _area_records(store: Store, stages: dict, cfg, counts: dict) -> None:
@@ -62,8 +64,9 @@ async def _area_records(store: Store, stages: dict, cfg, counts: dict) -> None:
         counts["areas"] = await refresh.step(store, stages["get"], make_fetch(), datetime.now(timezone.utc),
                                              fetch_status=make_fetch_status(), fetch_extensions=make_fetch_extensions(),
                                              fetch_complaints=make_fetch_complaints())
-    except Exception:
+    except Exception as e:
         log.exception("newsroom: area records failed")
+        note("area records", e)
 
 
 async def _wide_cards(store: Store, counts: dict) -> None:
@@ -71,8 +74,9 @@ async def _wide_cards(store: Store, counts: dict) -> None:
     every public item has one (adapters.wide_cards). Never holds the newsroom back."""
     try:
         counts["wide"] = await adapters.wide_cards(store, WIDE_PER_CYCLE)
-    except Exception:
+    except Exception as e:
         log.exception("newsroom: wide cards step failed")
+        note("wide cards", e)
 
 
 async def _track(store: Store, llm, now: datetime, counts: dict, auto: bool = True) -> None:
@@ -85,12 +89,14 @@ async def _track(store: Store, llm, now: datetime, counts: dict, auto: bool = Tr
         counts["suggested"] = await trackers.suggest_due(store, llm, now)
         if auto:
             counts["tracker_updates"] = await trackers.apply_due(store, now)
-    except Exception:
+    except Exception as e:
         log.exception("newsroom: trackers step failed")
+        note("trackers", e)
     try:
         counts["topics_found"] = await topic_finder.find_due(store, llm, now)
-    except Exception:
+    except Exception as e:
         log.exception("newsroom: topic finder failed")
+        note("topic finder", e)
 
 
 async def cycle(store: Store, cfg, hb=None) -> dict:

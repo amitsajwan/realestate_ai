@@ -9,12 +9,13 @@ Cancellation records nothing. Recording never raises and never blocks a loop for
 `--check` mode (app/worker.py) uses it for deploy/gcp/health_check.sh.
 """
 import asyncio
+import contextvars
 import logging
 import os
 import socket
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from app.platform.meta_graph.publisher import sanitize
 
@@ -23,6 +24,18 @@ log = logging.getLogger(__name__)
 COLLECTION = "worker_heartbeats"
 WRITE_TIMEOUT_S = 5.0
 MAX_ERROR = 300
+
+_round: contextvars.ContextVar[Optional["heartbeat"]] = contextvars.ContextVar("heartbeat_round", default=None)
+
+
+def note(step: str, err: Any) -> None:
+    """Tell the round this code runs in that one of its steps failed, where the step's own `except` lets the rest go on. A loop
+    that runs and gets nothing done otherwise counts as healthy (every YouTube upload failed for a month that way). For a step
+    of the round, never for one item of many: an item keeps its own error. Outside a round it does nothing."""
+    hb = _round.get()
+    if hb is not None:
+        hb.steps.append(f"{step} ({type(err).__name__})" if isinstance(err, BaseException) else f"{step}: {err}")
+
 
 _last_write: Dict[tuple, float] = {}  # (name, field) -> monotonic time of the last start/ok write (the `every_s` throttle)
 
@@ -60,6 +73,8 @@ class heartbeat:
         self.name, self.get_db, self.on, self.every_s, self.clock = name, get_db, on, every_s, clock
         self.monotonic = monotonic
         self.error: Optional[str] = None
+        self.steps: List[str] = []
+        self._token: Any = None
 
     def failed(self, err: Any) -> None:
         """Mark this cycle failed without raising (for cycles that handle their own errors)."""
@@ -76,14 +91,18 @@ class heartbeat:
         await record(self.get_db, self.name, fields)
 
     async def __aenter__(self) -> "heartbeat":
+        self._token = _round.set(self)
         await self._write({"last_start_at": self.clock()})
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> bool:
+        _round.reset(self._token)
         if exc_type is not None and issubclass(exc_type, asyncio.CancelledError):
             return False
         if exc is not None:
             self.error = _short(exc)
+        elif self.steps and not self.error:
+            self.error = _short("failed: " + "; ".join(dict.fromkeys(self.steps)))
         if self.error:
             await self._write({"last_error_at": self.clock(), "last_error": self.error}, throttle=False)
         else:

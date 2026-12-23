@@ -553,7 +553,7 @@ BOOL = {"type": "boolean"}
 
 TOOLS: List[Dict[str, Any]] = [
     # health and server
-    {"name": "health", "description": "Every Health row (status, text, fix) and the site's counts, as Studio > Admin shows.",
+    {"name": "health", "description": "Every Health row (status, text, fix, level: down = buyers affected, waits_for = fix that first, stops = what it takes with it) and the site's counts, as Studio > Admin shows.",
      "schema": S(), "run": lambda a: get("/admin/overview")},
     {"name": "server_load", "description": "The VM now: load average (1/5/15 min), CPUs, memory, disk, each container's CPU "
      "and memory, restarts and OOM kills (gcloud on this PC).", "schema": S(), "run": server_load},

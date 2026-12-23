@@ -77,6 +77,11 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     ("content_metrics", [("tags.format", ASC), ("age_label", ASC), ("at", DESC)], {}),
     # verified Meta webhook payloads: durable intake and oldest queued work
     ("conversation_webhook_jobs", [("status", ASC), ("created_at", ASC)], {}),
+    # Studio's Health reads the newest of each: the last reply sent, the last post and story published
+    ("whatsapp_messages", [("direction", ASC), ("ts", DESC)], {}),
+    ("dm_messages", [("direction", ASC), ("ts", DESC)], {}),
+    ("content_calendar", [("status", ASC), ("published_at", DESC)], {}),
+    ("newsroom_items", [("status", ASC), ("published_at", DESC)], {}),
     ("conversation_webhook_jobs", [("finished_at", ASC)], {"expireAfterSeconds": 30 * 86400}),  # handled jobs go after 30 days
     # neighbourhood research (modules/neighbourhood): the loop reads one researcher's places (`tried`), a page one place's
     # results and the city's (`for_place`); the schools researcher reads one board's schools, or every listed one
@@ -89,6 +94,8 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     ("decisions", [("at", ASC)], {"expireAfterSeconds": 400 * 86400}),
     ("decision_outcomes", [("decision_id", ASC), ("at", ASC)], {}),
     ("decision_outcomes", [("at", ASC)], {"expireAfterSeconds": 400 * 86400}),
+    # each component's rounds and fine rounds by day (admin/watch.py); a season is enough to judge one by
+    ("component_days", [("at", ASC)], {"expireAfterSeconds": 100 * 86400}),
     # the AI call log (platform/llm_calls.py): read by task and time; rows go after 30 days
     ("llm_calls", [("task", ASC), ("at", DESC)], {}),
     ("llm_calls", [("at", ASC)], {"expireAfterSeconds": 30 * 86400}),

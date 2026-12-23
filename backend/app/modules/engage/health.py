@@ -1,10 +1,16 @@
 """Facebook, Instagram and Comments on Studio's Health, from `engage_status` (the Meta token's last check per channel)."""
 from typing import Dict, List, Optional
 
-from app.platform.components import BAD, OK, WARN, Round, iso, row, runner_row
+from app.platform.components import BAD, OK, WARN, Component, Round, iso, row, runner_row
 from app.platform.meta_graph.config import load as load_social
 
 from .config import load
+
+COMPONENTS = (
+    Component("facebook", "Facebook", "services"),
+    Component("instagram", "Instagram", "services"),
+    Component("comments", "Comments", "buyers", needs=("facebook", "ai"), loops=("engage",)),
+)
 
 
 def meta_row(key: str, label: str, configured: bool, state: Optional[dict]) -> Dict:

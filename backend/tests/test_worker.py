@@ -354,10 +354,18 @@ async def _spin(module, monkeypatch, db, loop=None):
     return db.hb.docs
 
 
+async def _nothing_planned(*_a, **_k):
+    return 0
+
+
 async def test_calendar_runner_records_a_heartbeat_only_while_enabled(monkeypatch):
     from app.modules.calendar import runner
     monkeypatch.setattr(runner, "run_once", _noop_counts)
     monkeypatch.setattr(runner, "prerender_reels", lambda *a, **k: asyncio.sleep(0))
+    # the day's planning reads collections this stand-in database has not got; a planning that fails is now on the heartbeat
+    from app.modules.calendar import delay_reels, number_reels
+    monkeypatch.setattr(delay_reels, "autoplan", _nothing_planned)
+    monkeypatch.setattr(number_reels, "autoplan", _nothing_planned)
     monkeypatch.delenv("CALENDAR_ENABLED", raising=False)
     assert await _spin(runner, monkeypatch, LoopDb()) == {}
     monkeypatch.setenv("CALENDAR_ENABLED", "true")

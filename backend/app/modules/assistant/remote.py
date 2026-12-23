@@ -106,7 +106,7 @@ DESCRIBE = {
     "message_send": "Send exactly what message_preview showed: the same body plus confirm. Only after the owner's yes.",
     "partners_list": "Area partner invitations: agents on the list, buyers per area, areas taken, what would go next.",
     "partners_add": "Add agents to the partner list: body {rows}, one 'Name, mobile, area; area' a line. Sends nothing.",
-    "health": "Every Health row and the site's counts.",
+    "health": "Every Health row (level down = buyers affected; waits_for = fix that first; stops = what it takes with it) and the site's counts.",
     "daily_brief": "The owner's morning summary.",
     "lead_board_owner": "Every lead (by ref, no names or numbers) and what each is waiting for.",
     "lead_detail": "One lead by ref (path_args: [ref]).",

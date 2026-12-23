@@ -3,11 +3,16 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Sequence
 
 from app.core import pune_infra
-from app.platform.components import OK, WARN, Round, iso, row, run_status, runner_row
+from app.platform.components import OK, TODO, WARN, Component, Round, iso, row, run_status, runner_row
 
 from . import trackers
 from .config import load
 from .store import Store
+
+COMPONENTS = (
+    Component("news", "News", "content", needs=("ai",), loops=("newsroom",), quiet_after=timedelta(days=3)),
+    Component("trackers", "Trackers", "content", level=TODO, tells=True),
+)
 
 HELD_HOURS = 48     # a tracker line waiting for the owner longer than this is told
 QUIET_DAYS = 21     # a tracker with reference facts and no new report this long: its searches likely stopped answering
@@ -62,4 +67,5 @@ async def trackers_now(db, now: datetime) -> dict:
 async def rows(r: Round) -> List[Dict]:
     run = await run_status(r.db, "newsroom_status")
     news = runner_row("news", "News", load().enabled, r.controls.get("news_paused"), run, "Set NEWSROOM_ENABLED=true on the server")
-    return [{**news, "last_run_at": iso(run.get("last_run_at"))}, await trackers_now(r.db, r.now)]
+    last = await r.db.get_collection("newsroom_items").find_one({"status": "published"}, sort=[("published_at", -1)])
+    return [{**news, "last_run_at": iso(run.get("last_run_at")), "last_output_at": (last or {}).get("published_at")}, await trackers_now(r.db, r.now)]

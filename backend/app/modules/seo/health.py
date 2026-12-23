@@ -4,11 +4,20 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from app.modules.areastats.searchconsole import key as gsc_key
-from app.platform.components import BAD, OK, WARN, Round, iso, loop_row, row
+from app.platform.components import BAD, OK, WARN, Component, Round, iso, loop_row, row
 
 from . import freshness, review
 from .indexnow import key as indexnow_key
 from .runner import INTERVAL_S, enabled
+
+COMPONENTS = (
+    Component("indexnow", "Bing and IndexNow", "search"),
+    Component("page_rebuild", "Saved pages remade", "search", loops=("page_rebuild",)),
+    Component("google_index", "Google index", "search"),
+    Component("seo", "SEO loop", "search", loops=("seo",)),
+    Component("freshness", "Project pages up to date", "search"),
+    Component("page_check", "Page check against sources", "search", needs=("ai",)),
+)
 
 
 def index_rows(*, indexnow_on: bool, gsc_on: bool, indexnow: Optional[dict], coverage: Optional[dict],

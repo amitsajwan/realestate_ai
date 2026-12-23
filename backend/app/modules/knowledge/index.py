@@ -22,6 +22,8 @@ from app.core import paths
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
+from app.platform.heartbeats import note
+
 from . import site, vectors
 from .areas import AREAS
 
@@ -56,8 +58,9 @@ async def research_chunks(db) -> List[dict]:
         return []
     try:
         rows = list(await fn(db) or [])
-    except Exception:
+    except Exception as e:
         log.exception("knowledge index: research passages failed")
+        note("research passages", e)
         return []
     return [_chunk(r["id"], "research", r.get("title") or "", r.get("text") or "", r.get("url") or "", r.get("area") or "")
             for r in rows if r.get("id")]

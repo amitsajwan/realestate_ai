@@ -1,14 +1,40 @@
-"""What a Health row is made of (docs/plan/system-health.md): the three statuses, the row itself, and the two rows any background
-loop can have. The rows about one domain live with it, in its `health.py`; admin/watch.py gathers them for Studio's Health screen
-and for the system watch.
+"""What a Health row is made of (docs/plan/system-health.md): the component it is about, the three statuses, the row itself.
+
+Each module's `health.py` declares its COMPONENTS and answers `rows(Round)`; admin/watch.py gathers them for Studio's Health screen
+and for the system watch. `finish` then says the same things about every row, whoever wrote it: who hears about it (`level`), what
+it waits for when the cause is elsewhere, and when something that should put work out has gone quiet.
 """
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app.platform import heartbeats
 
 OK, WARN, BAD = "ok", "warn", "bad"
+# who hears about a red row. down: buyers cannot use us, the outside check fails. degraded: something stopped, the site is fine;
+# the outside check names it and passes. todo: a person's work waits; not a fault, so the outside check does not name it.
+DOWN, DEGRADED, TODO = "down", "degraded", "todo"
+GROUPS = ("foundations", "services", "buyers", "search", "content", "facts")
+LOOPS = "loops"   # the row about every background loop: one dead container is one message, not one for each of its loops
+
+
+@dataclass(frozen=True)
+class Component:
+    """One thing we run. `needs`: keys of components it cannot work without. `loops`: the worker loops (app/worker.py) that do its
+    work. `quiet_after`: how long it may go without putting anything out. `tells`: an amber row is worth the owner's phone (each
+    turns into a stop within days: credits run out, reads keep coming back empty)."""
+    key: str
+    label: str
+    group: str
+    level: str = DEGRADED
+    needs: Tuple[str, ...] = ()
+    loops: Tuple[str, ...] = ()
+    quiet_after: Optional[timedelta] = None
+    tells: bool = False
+
+    @property
+    def causes(self) -> Tuple[str, ...]:
+        return self.needs + ((LOOPS,) if self.loops else ())
 
 
 @dataclass(frozen=True)
@@ -18,6 +44,7 @@ class Round:
     now: datetime
     beats: Dict[str, dict] = field(default_factory=dict)
     controls: Dict[str, Any] = field(default_factory=dict)
+    intervals: Dict[str, Optional[float]] = field(default_factory=dict)   # loop -> seconds between rounds, None when switched off
 
 
 def iso(dt) -> Optional[str]:
@@ -70,3 +97,52 @@ def loop_row(key: str, label: str, beat: Optional[dict], interval_s: Optional[fl
         return {**row(key, label, WARN, f"Last round had a problem: {str(beat.get('last_error') or '')[:140]}", log_fix),
                 "last_run_at": iso(ok_at)}
     return {**row(key, label, OK, "Running"), "last_run_at": iso(ok_at)}
+
+
+def loop_only_rows(components: Sequence[Component], have: Sequence[str], r: Round) -> List[Dict]:
+    """A row from the heartbeat alone for each component whose module writes none. Loops that run elsewhere (`intervals` does not
+    name them) say nothing."""
+    out = []
+    for c in components:
+        mine = [n for n in c.loops if n in r.intervals]
+        if c.key in have or not mine:
+            continue
+        on = [n for n in mine if r.intervals[n] is not None]
+        if not on:
+            out.append({**row(c.key, c.label, OK, "Switched off on the server"), "off": True})
+            continue
+        rows = [loop_row(c.key, c.label, r.beats.get(n), float(r.intervals[n] or 0), r.now, "", "its work is not being done") for n in on]
+        out.append(max((x for x in rows if x), key=lambda x: (OK, WARN, BAD).index(x["status"])))
+    return out
+
+
+def _quiet(x: Dict, c: Component, now: datetime) -> Dict:
+    at = x.get("last_output_at")
+    if c.quiet_after is None or x["status"] != OK or not isinstance(at, datetime):
+        return x
+    at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    if now - at <= c.quiet_after:
+        return x
+    return {**x, "status": WARN, "quiet": True, "text": f"Runs, but nothing has come out for {ago((now - at).total_seconds())}",
+            "fix": x["fix"] or "Open its screen: is anything approved and due? If yes, tell Claude"}
+
+
+def finish(rows: Sequence[Dict], components: Sequence[Component], now: datetime) -> List[Dict]:
+    """Every row with its component's group, level and `tells`; `waits_for`: the red components it needs, when it is not fine
+    itself; `stops`: on a red row, what needs it."""
+    by_key = {c.key: c for c in components}
+    out = []
+    for x in rows:
+        c = by_key.get(x["key"]) or Component(x["key"], x["label"], "foundations")
+        out.append({**_quiet(x, c, now), "group": c.group, "level": c.level, "tells": c.tells})
+    red = {x["key"]: x["label"] for x in out if x["status"] == BAD}
+    off = {x["key"] for x in out if x.get("off")}
+    shown = {x["key"]: x["label"] for x in out}
+    for x in out:
+        c = by_key.get(x["key"])
+        waits = [red[k] for k in (c.causes if c else ()) if k in red and k != x["key"]]
+        x["waits_for"] = waits if x["status"] != OK else []
+        x["stops"] = [shown[o.key] for o in components if x["key"] in o.needs and o.key in shown and o.key not in off] \
+            if x["status"] == BAD else []
+        x["last_output_at"] = iso(x.get("last_output_at"))
+    return out

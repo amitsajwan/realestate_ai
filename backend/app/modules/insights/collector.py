@@ -153,7 +153,7 @@ async def loop() -> None:
     from app.core.database import get_database
     from app.modules.notifications.service import notify
     from app.platform.controls import is_paused
-    from app.platform.heartbeats import heartbeat
+    from app.platform.heartbeats import heartbeat, note
     from app.platform.meta_graph.config import load as load_social
 
     log.info("insights: loop started")
@@ -172,6 +172,8 @@ async def loop() -> None:
                                 return r.status_code, {}
                         base = f"https://graph.facebook.com/{social.graph_version}"
                         counts = await Collector(get_database(), get, base, social.page_token, owner_ids(), notify).collect_once()
+                    if counts["failed"] and not counts["taken"]:
+                        note("reading results", f"Meta refused all {counts['failed']}")
                     if any(counts.values()):
                         log.info("insights: cycle done %s", counts)
         except asyncio.CancelledError:

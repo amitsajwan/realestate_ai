@@ -1712,7 +1712,7 @@ async def failed_round(store: Store, doc: dict, now: datetime, e: Exception) -> 
 
 async def loop() -> None:
     from app.core.database import get_database
-    from app.platform.heartbeats import heartbeat
+    from app.platform.heartbeats import heartbeat, note
 
     log.info("enrich: loop started")
     last_regular: Optional[datetime] = None
@@ -1731,25 +1731,29 @@ async def loop() -> None:
                         seen = await searchconsole.refresh(Store(get_database()), now)
                         if seen:
                             log.info("enrich: Search Console %s", seen)
-                    except Exception:
+                    except Exception as e:
                         log.exception("enrich: Search Console read failed")
+                        note("Search Console", e)
                     try:  # which projects are hot today, so they are enriched first
                         scored = await hot.refresh(Store(get_database()), now)
                         if scored:
                             log.info("enrich: hot projects %s", scored)
-                    except Exception:
+                    except Exception as e:
                         log.exception("enrich: hot projects scoring failed")
+                        note("hot projects", e)
                     for name, daily in _daily:   # passes other parts of areastats add (each keeps its own once-a-day mark)
                         try:
                             await daily(Store(get_database()), now)
-                        except Exception:
+                        except Exception as e:
                             log.exception("enrich: %s round failed", name)
+                            note(name, e)
                     if pruned_day != budget.day_of(now):
                         try:   # kept model answers nobody asked for in a long while
                             await budget.prune(get_database(), now)
                             pruned_day = budget.day_of(now)
-                        except Exception:
+                        except Exception as e:
                             log.exception("enrich: pruning kept answers failed")
+                            note("pruning kept answers", e)
                     # today's model budget (areastats.budget): None when no model key is set at all
                     llm = await budget.reader(get_database(), now)
                     out = await step(Store(get_database()), llm, now, last_regular, cfg.every, last_backfill)
@@ -1761,18 +1765,21 @@ async def loop() -> None:
                     try:   # a project whose reading was put off, when today's budget has room
                         if await read_step(Store(get_database()), llm, datetime.now(timezone.utc), last_read, cfg.read_every):
                             last_read = now
-                    except Exception:
+                    except Exception as e:
                         log.exception("enrich: reading round failed")
+                        note("reading", e)
                     try:   # prices on their own turn, Upper Kharadi, Kharadi and Wagholi first (areastats.pricing)
                         if await pricing.step(Store(get_database()), llm, datetime.now(timezone.utc), last_prices):
                             last_prices = now
-                    except Exception:
+                    except Exception as e:
                         log.exception("enrich: prices round failed")
+                        note("prices", e)
                     try:   # new pages into search a few a day, the richest first (areastats.entry)
                         if await entry.admit(Store(get_database()), datetime.now(timezone.utc), last_entry):
                             last_entry = now
-                    except Exception:
+                    except Exception as e:
                         log.exception("enrich: search entry failed")
+                        note("search entry", e)
         except asyncio.CancelledError:
             raise
         except Exception:

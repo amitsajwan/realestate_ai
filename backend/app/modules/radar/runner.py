@@ -6,7 +6,7 @@ import logging
 
 from app.core.database import get_database
 from app.platform.controls import is_paused
-from app.platform.heartbeats import heartbeat
+from app.platform.heartbeats import heartbeat, note
 from app.platform.llm import default_llm
 
 from . import discovery, examples, followup, learn, pipeline, store, themes
@@ -23,8 +23,9 @@ async def _job(db, name: str, every_h: float, coro_fn) -> dict:
         return {}
     try:
         res = await coro_fn()
-    except Exception:
+    except Exception as e:
         log.exception("radar: %s failed", name)
+        note(name, e)
         res = {"error": True}
     await store.note_run(db, name, res)
     return {name: res}
@@ -43,8 +44,9 @@ async def run_once(db, cfg: RadarConfig, llm) -> dict:
         try:
             await src.seed(db)
             out.update(await src.collect(db, cfg))
-        except Exception:
+        except Exception as e:
             log.exception("radar: source %s failed", name)
+            note(f"source {name}", e)
     out.update(await pipeline.process(db, llm, cfg, own=OWN_NAMES))
     out["redrafted"] = await pipeline.redraft(db, cfg, llm)
     out["followup"] = await followup.step(db, llm)

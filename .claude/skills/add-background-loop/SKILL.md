@@ -27,7 +27,10 @@ In `backend/app/modules/<module>/runner.py` (or `jobs.py`):
 2. Add it to exactly one role in `ROLE_LOOPS`: `conversations` for replies and messaging, `newsroom` for content and data
    refresh, `media` for CPU-heavy rendering.
 3. Add `name: loop` in `loops()`. The import inside the function is the established pattern there.
-4. Add its interval in `expected_intervals()`, returning `None` when config switches it off, so `--check` doesn't alert on it.
+4. Name it in the `loops` of a component in the module's `health.py` (`platform/components.py`; a new module's goes into
+   `wiring.health_sources()`), so Studio's Health shows it. `tests/modules/admin/test_watch.py` fails without this. A step whose
+   own `except` lets the round go on calls `heartbeats.note(step, error)`.
+5. Add its interval in `expected_intervals()`, returning `None` when config switches it off, so `--check` doesn't alert on it.
 
 ## 3. Test it
 

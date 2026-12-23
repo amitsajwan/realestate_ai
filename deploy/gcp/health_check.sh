@@ -161,6 +161,15 @@ else
   else ok backup "$(basename "$NEWEST"), ${AGE_H}h old"; fi
 fi
 
+# ---------------------------------------------------------------- tell Studio's Health (admin/vmcheck.py): works with no alert address set
+if [ "$DRY" -eq 0 ]; then
+  { [ -n "${AGE_H:-}" ] && echo "backup_age_h $AGE_H"
+    [ "${#FAILS[@]}" -gt 0 ] && printf 'fail %s\n' "${FAILS[@]}"
+    true
+  } | timeout 60 $DC exec -T backend python -m app.modules.admin.vmcheck >/dev/null 2>&1 \
+    || say "warn  studio-health: the result did not reach Studio (is the backend container up?)"
+fi
+
 # ---------------------------------------------------------------- log + alert with de-duplication
 NOW="$(date +%s)"; STAMP="$(date -u +%FT%TZ)"
 SIG=""; [ "${#FAILS[@]}" -gt 0 ] && SIG="$(printf '%s\n' "${FAILS[@]}" | cut -d: -f1 | sort | tr '\n' ',')"

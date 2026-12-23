@@ -4,13 +4,24 @@ import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from app.platform.components import BAD, OK, WARN, Round, loop_row, row
+from app.platform.components import BAD, OK, WARN, Component, Round, loop_row, row
 
 from . import enrich, fromabove, owner, reads, websearch
 from .pictures import AreaPictures
 from .picturesloop import enabled as pictures_on
 
 log = logging.getLogger(__name__)
+
+COMPONENTS = (
+    Component("enrich", "Project page refresh", "facts", needs=("ai",), loops=("project_enrich", "enrich_dispatch")),
+    Component("reading", "Project reading", "facts", needs=("gemini", "google_search"), tells=True),
+    Component("price_sheets", "Price sheets", "facts", loops=("price_sheets",)),
+    Component("from_above", "Site from above", "facts", needs=("gemini",), tells=True),
+    Component("area_pictures", "Pictures from above", "facts", needs=("gemini",), loops=("area_pictures",)),
+    Component("maharera_desk", "MahaRERA desk", "facts"),
+    Component("google_search", "Google search (Serper)", "services", tells=True),
+    Component("google_impressions", "Google impressions", "search", tells=True),
+)
 
 PICTURES_FRESH_DAYS = 400   # a dry season (Feb-Apr) plus slack: a year not refreshed within this is overdue
 

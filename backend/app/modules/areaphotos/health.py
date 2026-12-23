@@ -1,10 +1,14 @@
 """The photo scout's row on Studio's Health."""
 from typing import Dict, List
 
-from app.platform.components import Round, loop_row
+from app.platform.components import Component, Round, loop_row
 
 from .config import load
 from .runner import INTERVAL_S
+
+COMPONENTS = (
+    Component("photo_scout", "Photo scout", "facts", loops=("area_photo_scout",)),
+)
 
 
 async def rows(r: Round) -> List[Dict]:
