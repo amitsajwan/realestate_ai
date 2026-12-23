@@ -9,7 +9,7 @@
   "stages": ["Being built", "Built, waiting to open", "Open"],
   "match": {"all": ["lohe?gaon"], "any": ["hospital|opd"]},
   "queries": ["Lohegaon hospital"],
-  "means": "Until it opens, plan on the hospitals you can reach today; check this page before you count it in a Lohegaon home's location.",
+  "means": "Before you count the hospital in a Lohegaon home's location, ask it which departments run today and whether emergency care is open at night.",
   "history": [
     {"date": "2026-10-13", "stage": 1, "status": "The hospital was reported ready to start OPD services.", "sources": ["Hindustan Times", "Pune Mirror"]},
     {"date": "2026-10-19", "stage": 1, "status": "Built and staffed, with ambulances ready, but not open: it is still waiting for permission to be inaugurated.",
