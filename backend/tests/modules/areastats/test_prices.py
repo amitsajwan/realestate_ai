@@ -164,7 +164,7 @@ def _reading_sites(monkeypatch, read):
         return read(s), "ok"
     monkeypatch.setattr(prices.webfacts, "results_for", results_for)
     monkeypatch.setattr(prices.webfacts, "sources_for", lambda *a, **k: src)
-    monkeypatch.setattr(prices.webfacts, "about_project", lambda *a, **k: (True, None))
+    monkeypatch.setattr(prices.webfacts, "about_whole_project", lambda *a, **k: (True, None))
     monkeypatch.setattr(prices.webfacts, "page_text", lambda raw, cells=False: "2 BHK 69 L")
     monkeypatch.setattr(prices, "read_prices", read_prices)
     return fetch
@@ -301,3 +301,31 @@ def test_no_answer_from_the_model_is_not_a_page_with_nothing_on_it(monkeypatch):
         assert enrich.unanswered({"enrichment": {"steps": {key: st}}})      # tried again after RETRY_DAYS
     assert "0 facts" in _web(monkeypatch, doc, urls, results, _Llm({"facts": []}))[1]["web_facts"]["read"][0]["why"]
     assert not enrich.unanswered({"enrichment": {"steps": {"web": _web(monkeypatch, doc, urls, results, _Llm({"facts": []}))[0]}}})
+
+
+EKAANT = {"_id": "P52100047560", "regno": "P52100047560", "name": "Ekaant", "promoter": "SHREE BALAJI ASSOCIATES", "pune_place": "ravet",
+          "pune_place_name": "Ravet", "pincode": "412101"}
+ONE_BHK = "1 BHK ₹ 45 Lakh"
+COTTAGES = f"<html><body>Ekaant forest homes in Guhagar, Konkan. 1 BHK cottage. Site visit Pune to Pune. Shree Ganesh.\n{ONE_BHK}</body></html>"
+
+
+def test_a_project_of_the_same_name_elsewhere_is_not_a_source():
+    # ekaant.in (2026-12-23): cottages in Guhagar that say "Pune to Pune" stood behind the prices of Ekaant, Ravet
+    about = lambda text, src=None: prices.webfacts.about_whole_project(EKAANT, "Ekaant", text, src)
+    assert about(prices.webfacts.page_text(COTTAGES)) == (False, "page names another project of that name")
+    for text in ("Ekaant by Shree Balaji, 1 BHK in Mamurdi, Pune", "Ekaant 1 BHK, Ravet, Pune", "Ekaant 1 BHK Pune 412101", "Ekaant P52100047560"):
+        assert about(text)[0], text
+    assert about("Ekaant 1 BHK in Pune", {"official": True})[0]
+
+
+def test_prices_a_same_named_project_stood_behind_are_not_kept(monkeypatch):
+    said = [{"site": "ekaant.example", "url": "https://ekaant.example/", "official": False, "quote": ONE_BHK},
+            {"site": "a.example", "url": "https://a.example/p", "official": False, "quote": ONE_BHK}]
+    old = {"at": NOW - timedelta(days=1), "rows": [{"bhk": "1 BHK", "from_inr": 4_500_000, "to_inr": None, "official": False, "sources": said}],
+           "seen": [{"bhk": "3 BHK", "from_inr": 4_500_000, "site": "ekaant.example", "quote": "3 BHK ₹ 45 Lakh"}]}
+    results = [_result("https://ekaant.example/", "Ekaant Pune")]
+    _, fields = _gather(monkeypatch, {**EKAANT, "prices": old}, {"https://ekaant.example/": COTTAGES}, results, _Llm({"prices": []}))
+    assert fields["prices"]["rows"] == [] and fields["prices"]["seen"] == []
+    # a site that is only down keeps them
+    _, fields = _gather(monkeypatch, {**EKAANT, "prices": old}, {}, results, _Llm({"prices": []}))
+    assert fields["prices"]["rows"] == old["rows"]

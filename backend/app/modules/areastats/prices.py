@@ -417,13 +417,16 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     rows = overlay(agree(readings), [r for r in old.get("rows") or [] if isinstance(r.get("sheet"), datetime) and fresh(r["sheet"], now)])
     rows = lay_checked(doc.get("_id"), rows, now)
     seen = [{k: r.get(k) for k in ("bhk", "from_inr", "to_inr", "site", "url", "quote")} for r in readings]
-    if not rows and old.get("rows") and _fresh(old.get("at"), now):
-        rows, at = old["rows"], old["at"]   # a site down for a day: keep the last good prices a while
-        seen = seen or old.get("seen") or []
+    others = webfacts.other_project_sites(read)   # another project's site: what it gave or stood behind before goes
+    kept = webfacts.without_sites(old.get("rows"), others)
+    if not rows and kept and _fresh(old.get("at"), now):
+        rows, at = kept, old["at"]   # a site down for a day: keep the last good prices a while
+        seen = seen or webfacts.without_sites(old.get("seen"), others)
     else:
         at = now
     checked = f"{len(rows)} prices from {sum(1 for r in read if r['ok'])} of {len(read)} sites" + webfacts.no_answer_note(read)
-    fields = {"prices": {"at": at, "name": name, "rows": rows, "read": read, "seen": seen}}
+    fields = {"prices": {"at": at, "name": name, "rows": rows, "read": read, "seen": seen,
+                         **({"far_off": old["far_off"]} if old.get("far_off") else {})}}   # matched by price: a new one is judged anew
     if at == now:   # read this round, not the last good prices kept while a site is down
         fields.update(history(doc, rows, now))
     return {"ok": bool(rows), "at": now, "checked": checked}, fields
@@ -526,7 +529,7 @@ def public(prices: Optional[dict], now: Optional[datetime] = None) -> Optional[d
 def disputes(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     """[{bhk, from_inr, other_low, other_high, sites}]: the sizes left off the page because other sites price them far apart,
     each with the price we had (all inclusive) and what the other sites ask (all inclusive); or because the price is a smaller
-    size's, named in `same_as` (the other prices are then None). For the chat, which says the team
+    size's, named in `same_as`, or far too low for the area, in `far_off` (the other prices are then None). For the chat, which says the team
     will confirm that size's price instead of quoting one, and for the owner's price check."""
     return split(prices, now)[1]
 
@@ -539,18 +542,25 @@ DISPUTE = 0.3
 def split(prices: Optional[dict], now: Optional[datetime] = None) -> tuple:
     """(shown rows, disputed sizes): `public`'s rows, and the sizes held back from it (`disputes`). A row the builder's own site
     gave, or two sites agreeing, is never held back; a row one site alone gave is, when another site's reading of the same size
-    (`seen`) is more than DISPUTE away. A size with a smaller size's very price is held back too, two sites or not (`_same_as`).
+    (`seen`) is more than DISPUTE away. A size with a smaller size's very price is held back too, two sites or not (`_same_as`), and
+    so is one marked far too low for its area (`far_off`, areastats.sheets.mark_far_off).
     The price sheets (areastats.sheets) publish one site's row without a second, so this is
     the check they did not have."""
     if not prices or not prices.get("rows") or not _fresh(prices.get("at"), now or datetime.now(timezone.utc)):
         return [], []
     # rows read before the size check are checked here too, on the line they were read from (no re-read needed)
     rows = [(r, _quote(r)) for r in prices["rows"]]
+    far_off = {(f["bhk"], f["from_inr"]): f for f in prices.get("far_off") or []}
     shown, held = [], []
     for r, q in rows:
         if not rate_ok(r, q):
             continue
         row = _shown(r, q)
+        off = far_off.get((r["bhk"], row["from_inr"]))
+        if off and not r.get("official"):
+            held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": None, "other_high": None, "far_off": off,
+                         "sites": [s["site"] for s in r.get("sources") or []], "other_sites": []})
+            continue
         same = _same_as(r, prices["rows"])
         if same:
             held.append({"bhk": r["bhk"], "from_inr": row["from_inr"], "other_low": None, "other_high": None, "same_as": same,
@@ -655,7 +665,7 @@ def ideas(prices: Optional[dict], now: Optional[datetime] = None) -> List[dict]:
     rows, held = split(prices, now)
     shown = {r["bhk"] for r in rows}
     # a smaller size's price is not an idea of this size's either, nor a starting price for the area's bands (`_same_as`)
-    repeated = {h["bhk"] for h in held if h.get("same_as")}
+    repeated = {h["bhk"] for h in held if h.get("same_as") or h.get("far_off")}
     not_its_own = {(r["bhk"], r["from_inr"]) for r in prices.get("rows") or [] if r["bhk"] in repeated}
     per: dict = {}
     for r in prices.get("seen") or []:
@@ -755,8 +765,9 @@ async def for_chat(db, slug: str, now: Optional[datetime] = None) -> Optional[di
     # them, never a figure
     out = [d for d in disputes(primary.get("prices"), now) if d["bhk"] != "All homes"]
     held = [d["bhk"] for d in out]
-    for sizes, why in (([d["bhk"] for d in out if not d.get("same_as")], "sites list very different prices for the {}"),
-                       ([d["bhk"] for d in out if d.get("same_as")], "sites give no separate price for the {}")):
+    for sizes, why in (([d["bhk"] for d in out if not d.get("same_as") and not d.get("far_off")], "sites list very different prices for the {}"),
+                       ([d["bhk"] for d in out if d.get("same_as")], "sites give no separate price for the {}"),
+                       ([d["bhk"] for d in out if d.get("far_off")], "the price sites give for the {} does not look right")):
         if sizes:
             said += f"; {why.format(', '.join(sizes))}, so the team will confirm {'that price' if len(sizes) == 1 else 'those prices'}"
     return {"lines": rows, "said": said, **({"disputed": held} if held else {})}
@@ -811,6 +822,7 @@ def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
             held_rows += len(held)
             held_pages.append({"name": name, "page": path_of(d), "sizes": [
                 f"{h['bhk']}: we had {money(h['from_inr'])}, the same as the {h['same_as']}" if h.get("same_as") else
+                f"{h['bhk']}: we had {money(h['from_inr'])}, the area's middle is {money(h['far_off']['middle_inr'])}" if h.get("far_off") else
                 f"{h['bhk']}: we had {money(h['from_inr'])}, other sites {money(h['other_low'])}"
                 + (f" to {money(h['other_high'])}" if h["other_high"] != h["other_low"] else "") for h in held]})
     return {"pages_with_prices": priced, "sizes_by_source": dict(sorted(by_source.items(), key=lambda kv: -kv[1])),
@@ -822,22 +834,27 @@ def audit(docs: List[dict], now: datetime, path_of=None) -> dict:
 CHEAPER_THAN_SMALLER = "bigger_home_cheaper"
 FAR_BELOW_AREA = "far_below_area"
 LOW_SHARE = 0.6                       # a price (and its rate, when known) under this share of the area's middle is looked at
+HIDE_SHARE = 0.5                      # and under this one, hidden
 
 
 def _odd_summary(items: List[dict]) -> dict:
     return {"pages": len({i["page"] for i in items}), "sizes": len(items),
-            "examples": [{"name": i["name"], "page": i["page"], "size": i["size"], "says": i["says"]} for i in items[:AUDIT_EXAMPLES]]}
+            "examples": [{"name": i["name"], "page": i["page"], "size": i["size"], "says": i["says"], "hidden": i["hide"]} for i in items[:AUDIT_EXAMPLES]]}
 
 
 def odd_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
     """Every price our pages show that looks wrong, one entry a size and reason, the worst first, for the owner to check (owner
-    2026-12-23, after Ekaant, Ravet showed a 3 BHK at its 1 BHK's price, under all 102 others in Ravet). Nothing is hidden by it: a
-    low price can be right (PRK Miracle's 2 BHK is a small flat).
+    2026-12-23, after Ekaant, Ravet showed a 3 BHK at its 1 BHK's price, under all 102 others in Ravet). A low price can be right
+    (PRK Miracle's 2 BHK is a small flat), so most are only listed. `hide` marks the hugely wrong ones, taken off the pages by
+    areastats.sheets.mark_far_off (owner, the same day: "fix for projects that show totally incorrect"): under HIDE_SHARE of the
+    area's middle price and, when both are known, of its rate too, never the builder's own price; and with one, the project's other
+    listed low prices from the same site. Prices already hidden are judged and listed like the rest, so one comes back by itself.
     - CHEAPER_THAN_SMALLER: a size starts under a smaller size of the same project; the smaller one may be the wrong one.
     - FAR_BELOW_AREA: it starts under LOW_SHARE of the middle of the area's other projects still selling (priceidea.POSITION_MIN of
       them or more, each priced project once). When its carpet size is known and the area has a usual rate, its price per sq ft must
       be that far under too: a small flat is cheap for its size."""
     path_of = path_of or (lambda d: d.get("page_slug"))
+    docs = [{**d, "prices": {k: v for k, v in d["prices"].items() if k != "far_off"}} for d in docs if d.get("prices")]
     mine = [d for d in docs if d.get("page_slug") and d.get("prices") and pages.homes(d)
             and not (d.get("cluster_primary") and d["cluster_primary"] != d["_id"])]
     shown = {d["_id"]: [r for r in split(d["prices"], now)[0] if r["bhk"] not in ("Plot", "All homes")] for d in mine}
@@ -858,10 +875,11 @@ def odd_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
         rows, stored = shown[d["_id"]], {r["bhk"]: r for r in d["prices"]["rows"]}
         field, place = pages._area_of(d)
         family = pages.price_family(d)
+        low: List[dict] = []
         for r in rows:
             size, price = r["bhk"], r["from_inr"]
             entry = {"name": d.get("name") or d["_id"], "regno": d["_id"], "page": path_of(d), "size": size, "price_inr": price,
-                     "sqft": r.get("sqft"), "source": _source_kind(stored[size])}
+                     "sqft": r.get("sqft"), "source": _source_kind(stored[size]), "hide": False}
             smaller = [x for x in rows if SIZES.index(x["bhk"]) < SIZES.index(size) and x["from_inr"] > price]
             if smaller:
                 x = max(smaller, key=lambda x: x["from_inr"])
@@ -872,12 +890,22 @@ def odd_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
             if len(others) < priceidea.POSITION_MIN or price >= LOW_SHARE * median(others):
                 continue
             usual = [v for f, v in rates.get(key, []) if f != family]
-            if _carpet_rate(r) and len(usual) >= priceidea.SIZE_MIN and r["per_sqft"] >= LOW_SHARE * median(usual):
+            rate = r["per_sqft"] / median(usual) if _carpet_rate(r) and len(usual) >= priceidea.SIZE_MIN else None
+            if rate is not None and rate >= LOW_SHARE:
                 continue
             middle = int(median(others))
-            out.append({**entry, "why": FAR_BELOW_AREA, "compared_inr": middle, "compared_with": place, "compared_projects": len(others),
+            entry["hide"] = not r["official"] and price < HIDE_SHARE * middle and (rate is None or rate < HIDE_SHARE)
+            low.append({**entry, "why": FAR_BELOW_AREA, "compared_inr": middle, "compared_with": place, "compared_projects": len(others),
                         "says": f"{size} {money(price)}, the middle of {len(others)} other projects in {place} is {money(middle)}"})
+        bad = {_first_site(stored[o["size"]]) for o in low if o["hide"]}
+        for o in low:
+            o["hide"] = o["hide"] or (not stored[o["size"]].get("official") and _first_site(stored[o["size"]]) in bad)
+        out += low
     return sorted(out, key=lambda o: o["price_inr"] / o["compared_inr"])
+
+
+def _first_site(row: dict) -> Optional[str]:
+    return ((row.get("sources") or [{}])[0]).get("site")
 
 
 def _carpet_rate(r: dict) -> bool:
@@ -899,7 +927,7 @@ def held_list(docs: List[dict], now: datetime, path_of=None) -> List[dict]:
             out.append({"name": d.get("name") or d["_id"], "regno": d["_id"], "page": path_of(d), "size": h["bhk"],
                         "our_price_inr": h["from_inr"], "our_sites": h["sites"], "other_low_inr": h["other_low"],
                         "other_high_inr": h["other_high"], "other_sites": h["other_sites"], "same_as": h.get("same_as"),
-                        "page_still_shows_a_price": bool(shown)})
+                        "area_middle_inr": (h.get("far_off") or {}).get("middle_inr"), "page_still_shows_a_price": bool(shown)})
     return out
 
 

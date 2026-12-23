@@ -43,11 +43,11 @@ BASELINE = {
                                            "pune_place pune_place_name",
     "app/modules/areastats/placement.py": "also_areas locality locality_from position pune_place pune_place_name",
     "app/modules/areastats/planlibrary.py": "approved_plan_sources rejected_plan_sources updated_at",
-    "app/modules/areastats/pricing.py": "prices_checked prices_read_as prices_tried_at",
+    "app/modules/areastats/pricing.py": "prices_checked prices_read_as prices_rule prices_tried_at",
     "app/modules/areastats/refresh.py": "<record_projects> completion_history details_checked_at details_error details_ok locality "
                                         "locality_from maharera_abeyance maharera_certificate_at maharera_deregistered "
                                         "maharera_status maharera_status_at page_text_version promoter",
-    "app/modules/areastats/sheets.py": "prices",
+    "app/modules/areastats/sheets.py": "prices shown_changed_at",
     "app/modules/areastats/searchconsole.py": "gsc_clicks gsc_history gsc_impressions gsc_impressions_prev gsc_position gsc_read_at "
                                               "gsc_week gsc_week_before",
     "app/modules/areastats/watch.py": "<record_projects> watched_by",

@@ -95,7 +95,7 @@ LAUNCH_RETRY_DAYS = 1                 # a new launch with too little to show is 
 THIN_RETRY_DAYS = 7                   # a page kept out of search as thin (pages.searchable) is tried again after this, not
                                       # REFRESH_DAYS (owner 2026-10-31: "make cycle bit faster", only pages with proper text in search)
 POLL_SECONDS = 60
-REQUESTS = "enrich_requests"          # {_id: regno, at, by}: urgent enrichments asked for by campaigns
+REQUESTS = pricing.REQUESTS          # {_id: regno, at, by}: urgent enrichments asked for by campaigns
 MAX_SUMMARY = 160                     # the one-line summary search results may show
 # 2 (owner 2026-10-17, "more content, good summary, good SEO"): a summary, then sections under fixed headings, then a one-line
 # summary for search results. A page whose text an older writer wrote is due for a round again (`priority`).

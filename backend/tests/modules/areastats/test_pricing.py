@@ -122,3 +122,22 @@ def test_a_big_project_google_shows_with_no_price_read_yet_goes_first_wherever_i
     near = doc(4, "upper_kharadi")
     got = order([near, small, big, read])
     assert got[0] == "P1" and got.index("P4") < got.index("P2")   # then the usual order: Upper Kharadi before Hinjawadi
+
+
+def test_a_price_two_sites_gave_is_read_once_more_under_the_same_name_rule():
+    row = {"bhk": "2 BHK", "from_inr": 7_000_000, "official": False, "sources": []}
+    def read(r, **kw):
+        return doc(1, "kharadi", prices_tried_at=NOW - timedelta(days=2), prices={"at": NOW - timedelta(days=2), "rows": [r]}, **kw)
+    assert pricing.priority(read(row), NOW) is not None
+    assert pricing.priority(read(row, prices_rule=pricing.SOURCE_RULE), NOW) is None                    # once
+    assert pricing.priority(read({**row, "official": True}), NOW) is None                              # the builder's own
+    assert pricing.priority(read({**row, "sheet": NOW - timedelta(days=2)}), NOW) is None              # matched by MahaRERA number
+
+
+async def test_facts_from_another_project_s_site_ask_for_the_page_to_be_enriched_again():
+    store = Store(FakeDb())
+    fields = {"prices": {"read": [{"site": "ekaant.example", "why": "page names another project of that name"}]}}
+    facts = lambda site: {"web_facts": {"facts": [{"key": "towers", "sources": [{"site": site}]}]}}
+    assert not await pricing.clean_other_project(store, doc(1, "ravet", **facts("a.example")), fields)
+    assert await pricing.clean_other_project(store, doc(2, "ravet", **facts("ekaant.example")), fields)
+    assert [r["_id"] for r in await store.db.get_collection(pricing.REQUESTS).find({}).to_list(10)] == ["P2"]

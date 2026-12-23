@@ -48,7 +48,7 @@ async def collect(store, doc: dict, now: datetime, fetch: Optional[webfacts.Fetc
         if not raw:
             read.append({"site": src["site"], "url": src["url"], "ok": False, "why": "page not read"})
             continue
-        ok, not_ok = webfacts.about_project(doc, name, webfacts.page_text(raw), src)
+        ok, not_ok = webfacts.about_whole_project(doc, name, webfacts.page_text(raw), src)
         if not ok:
             read.append({"site": src["site"], "url": src["url"], "ok": False, "why": not_ok})
             continue
