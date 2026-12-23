@@ -11,12 +11,16 @@ WHATSAPP_NUMBER_AGENTS    JSON {"<phone_number_id>": "<agent_id>"}: an agent's o
 WHATSAPP_GRAPH_VERSION    default v23.0 (Meta's docs currently show v25.0; any vNN.N is accepted)
 WHATSAPP_TURN_PLANNER     default true: the model plans each turn (answer, ask, book a visit, hand to a person) before the fixed
                           questions fill the gaps (brain.PLAN); false: the questions lead, as before 2026-12-05
+WHATSAPP_REPLY_WAIT_S     default 30 (0 to 300): how long the buyer must be quiet before the reply is worked on, so messages sent
+                          seconds apart are read together (turns.py); 0 answers each at once
 """
 import json
 import os
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List
+
+from .turns import REPLY_WAIT_S, wait_seconds
 
 DEFAULT_GRAPH_VERSION = "v23.0"
 _VERSION_RE = re.compile(r"^v\d{1,3}\.\d{1,2}$")
@@ -51,6 +55,7 @@ class WhatsAppConfig:
     verify_token: str = field(default="", repr=False)
     app_secret: str = field(default="", repr=False)
     turn_planner: bool = True
+    reply_wait_s: int = REPLY_WAIT_S
 
     @property
     def secrets(self) -> List[str]:
@@ -74,4 +79,5 @@ def load() -> WhatsAppConfig:
         verify_token=_env("WHATSAPP_VERIFY_TOKEN"),
         app_secret=_env("WHATSAPP_APP_SECRET"),
         turn_planner=_env("WHATSAPP_TURN_PLANNER", "true").lower() not in ("false", "0", "no", "off"),
+        reply_wait_s=wait_seconds(_env("WHATSAPP_REPLY_WAIT_S", str(REPLY_WAIT_S))),
     )

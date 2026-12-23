@@ -17,6 +17,7 @@ from app.platform.components import BAD, DOWN, OK, WARN, Component, Round, row
 
 from . import config, dm_config
 from .jobs import COLLECTION as JOBS
+from .turns import COLLECTION as TURNS
 
 COMPONENTS = (
     Component("whatsapp", "WhatsApp", "buyers", level=DOWN, loops=("inbound_messages",)),
@@ -111,7 +112,7 @@ def delivery_row(s: dict, login_failures: int) -> dict:
             if status != "ok" else ""}
 
 
-WAITING_LIMIT = timedelta(minutes=10)   # the intake answers within seconds; a message still queued after this has nobody at work on it
+WAITING_LIMIT = timedelta(minutes=10)   # a reply comes within a minute or two; a message still waiting after this has nobody at work on it
 FAILED_JOBS_BAD = 3                      # in an hour, each after all its tries
 
 
@@ -123,8 +124,14 @@ async def intake(db, channels: tuple, now: datetime) -> dict:
                             "created_at": {"$lt": now - WAITING_LIMIT}}).sort("created_at", 1).to_list(500)
     failed = await jobs.count_documents({"channel": {"$in": list(channels)}, "status": "failed",
                                          "finished_at": {"$gte": now - timedelta(hours=1)}})
-    return {"waiting": len(late), "failed": failed,
-            "oldest_min": int((now - late[0]["created_at"]).total_seconds() // 60) if late else 0}
+    turns = db.get_collection(TURNS)   # taken in, then waiting for the buyer to go quiet: late only past the time it was due
+    due = await turns.find({"channel": {"$in": list(channels)}, "status": {"$in": ["waiting", "working"]},
+                            "due_at": {"$lt": now - WAITING_LIMIT}}).to_list(500)
+    failed += await turns.count_documents({"channel": {"$in": list(channels)}, "status": "failed",
+                                           "finished_at": {"$gte": now - timedelta(hours=1)}})
+    since = [d["created_at"] for d in late] + [t["first_at"] for t in due]
+    return {"waiting": len(late) + sum(len(t["items"]) for t in due), "failed": failed,
+            "oldest_min": int((now - min(since)).total_seconds() // 60) if since else 0}
 
 
 def intake_quiet_min(r: Round) -> Optional[int]:

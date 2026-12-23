@@ -77,6 +77,10 @@ INDEXES: Iterable[Tuple[str, list, dict]] = [
     ("content_metrics", [("tags.format", ASC), ("age_label", ASC), ("at", DESC)], {}),
     # verified Meta webhook payloads: durable intake and oldest queued work
     ("conversation_webhook_jobs", [("status", ASC), ("created_at", ASC)], {}),
+    # a buyer's messages waiting to be answered together (whatsapp/turns.py): the due one, and this chat's waiting one
+    ("conversation_turns", [("status", ASC), ("due_at", ASC)], {}),
+    ("conversation_turns", [("key", ASC), ("status", ASC)], {}),
+    ("conversation_turns", [("finished_at", ASC)], {"expireAfterSeconds": 30 * 86400}),  # only the ones given up on have it
     # Studio's Health reads the newest of each: the last reply sent, the last post and story published
     ("whatsapp_messages", [("direction", ASC), ("ts", DESC)], {}),
     ("dm_messages", [("direction", ASC), ("ts", DESC)], {}),

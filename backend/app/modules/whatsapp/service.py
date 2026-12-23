@@ -30,7 +30,7 @@ from typing import Callable, Optional
 
 from app.modules.tracking import delivery
 
-from . import adapters, agentreport, alerts, checkin, intents, lang as L
+from . import adapters, agentreport, alerts, checkin, intents, lang as L, turns
 from .brain import ChatBrain
 from .config import WhatsAppConfig
 from .graph import MAX_BUTTON_BODY, WhatsAppGraphError
@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 
 WINDOW = timedelta(hours=24)
 MAX_KEPT = 20
-MAX_TEXT = 500
+MAX_TEXT = 1000                       # a few messages read together (turns.py) make one text; it was 500 for one message
 MAX_REPLIES_PER_HOUR = 30
 AGENT_REMINDER_TEMPLATES = frozenset({"lead_report_v1", "agent_post_results_v1"})
 AGENT_REMINDER_COOLDOWN = timedelta(hours=24)
@@ -131,6 +131,45 @@ class WhatsAppService(ChatBrain):
             return False
         return True
 
+    # ---- which messages wait, and which are read together (turns.py, jobs.py) ---------------------------------------
+    def at_once(self, msg: dict, value: dict) -> bool:
+        """STOP is obeyed the moment it comes; a reaction gets no reply, so it has nothing to wait for."""
+        return msg.get("type") == "reaction" or bool(STOP_RX.match(self._text_of(msg).strip()))
+
+    async def unanswered(self, msg: dict, value: dict) -> bool:
+        mid = str(msg.get("id") or "")
+        seen = await self.messages.find_one({"_id": mid}) if mid else None
+        return bool(mid) and (seen is None or seen.get("status") == "received")
+
+    def for_turn(self, msg: dict, value: dict) -> tuple:
+        """(message id, the chat it belongs to, when they sent it, what handle_turn needs of it)."""
+        pid = str((value.get("metadata") or {}).get("phone_number_id") or self.cfg.phone_number_id)
+        kept = {k: value[k] for k in ("metadata", "contacts") if k in value}
+        return str(msg.get("id") or ""), f"whatsapp:{pid}:{msg.get('from')}", _ts(msg.get("timestamp")), {"message": msg, "value": kept}
+
+    def _alone(self, item: dict) -> bool:
+        """Read by itself: a photo or file, a tap on a template (it answers that template), and the texts a rule reads whole (the page's
+        and the codes' own words, TRIAL, ALERT, START, CANCEL)."""
+        msg = item["payload"]["message"]
+        text = self._text_of(msg).strip()
+        return msg.get("type") not in ("text", "interactive") or bool(
+            PREFILLED_RX.search(text) or TRIAL_RX.match(text) or START_RX.match(text) or SOFT_STOP_RX.match(text) or alerts.asked(text))
+
+    async def handle_turn(self, items: list) -> list:
+        """What a buyer wrote before they went quiet, oldest first: pieces of one thought get one answer."""
+        waiting = [i for i in sorted(items, key=lambda i: i["at"]) if await self.unanswered(i["payload"]["message"], {})]
+        out = []
+        for group in turns.groups(waiting, self._alone):
+            msg, value = group[-1]["payload"]["message"], group[-1]["payload"]["value"]
+            parts = [{"mid": i["mid"], "text": self._text_of(i["payload"]["message"]).strip(), "at": i["at"]} for i in group]
+            if len(group) > 1:
+                referral = next((i["payload"]["message"]["referral"] for i in group if i["payload"]["message"].get("referral")), None)
+                msg = {k: v for k, v in msg.items() if k != "interactive"} | {"type": "text", "text": {"body": turns.joined([p["text"] for p in parts])}}
+                if referral:
+                    msg["referral"] = referral
+            out.append(await self.handle(msg, value, parts))
+        return out
+
     async def status_update(self, st: dict) -> None:
         """Delivery receipts for what we sent (sent / delivered / read / failed). A failure keeps Meta's own explanation
         (error_data.details) and is logged: on 14 Dec 2026, 17 alerts failed with "131000 Something went wrong" and nothing said why,
@@ -210,17 +249,17 @@ class WhatsAppService(ChatBrain):
             conv["agent_id"], conv["routed_by"] = self.cfg.owner_agent_id or None, "owner"
 
     # ---- one message (background task) ------------------------------------------------------------------------------
-    async def handle(self, msg: dict, value: dict) -> dict:
+    async def handle(self, msg: dict, value: dict, parts: Optional[list] = None) -> dict:
+        """`parts`: the messages `msg` was joined from ([{mid, text, at}]), each kept in the chat and marked handled on its own."""
         try:
-            return await self._handle(msg, value)
+            return await self._handle(msg, value, parts)
         except Exception as e:
             log.error("whatsapp: could not handle message: %s", self._clean(f"{type(e).__name__}: {e}"))
-            mid = str(msg.get("id") or "")
-            if mid:
+            for mid in [p["mid"] for p in parts or []] or [str(msg.get("id") or "")]:
                 await self.messages.update_one({"_id": mid}, {"$set": {"status": "error", "error": self._clean(str(e))}})
             return {"status": "error"}
 
-    async def _handle(self, msg: dict, value: dict) -> dict:
+    async def _handle(self, msg: dict, value: dict, parts: Optional[list] = None) -> dict:
         now = self.now()
         pid = str((value.get("metadata") or {}).get("phone_number_id") or self.cfg.phone_number_id)
         wa_id = "".join(ch for ch in str(msg.get("from") or "") if ch.isdigit())
@@ -244,6 +283,7 @@ class WhatsAppService(ChatBrain):
             conv = {"_id": cid, "wa_id": wa_id, "phone_number_id": pid, "agent_id": None, "routed_by": None, "name": (profile.get("name") or "")[:60],
                     "data": adapters.new_chat_state("+" + wa_id, profile.get("name")), "messages": [], "created_at": now, "opted_out": False,
                     "notice_sent_at": None, "lead_id": None, "context": None, "language": None, "needs_human_notified": False, "replies": []}
+        conv["_parts"] = parts   # _finish keeps each message they sent
         last_in = conv.get("last_inbound_at")
         conv["last_inbound_at"] = max(sent_at, last_in) if last_in else sent_at
         await self._route(conv, pid, text, now, msg.get("referral"))
@@ -269,7 +309,10 @@ class WhatsAppService(ChatBrain):
             log.info("whatsapp: buyer %s has opted out; message stored, no reply", mask(wa_id))
             return await self._finish(conv, mid, None, "opted_out", now, text, mtype)
 
-        await self._mark_read(pid, mid)
+        quiet = bool(conv.get("human_until") and conv["human_until"] > now) or bool(conv.get("auto_sender") or conv.get("auto_until"))
+        await self._mark_read(pid, mid, typing=not quiet)
+        if turns.says_nothing(text) and conv.get("messages"):   # "." in the middle of a chat: nothing was asked, nothing is answered
+            return await self._finish(conv, mid, None, "ignored", now, text, mtype)
         # an agent we invited to be an area partner (inbox/partners.py): their taps and words are answered there, never a buyer lead
         partner = await adapters.partner_answer(self.db, wa_id, text, conv.get("name") or "")
         if partner is not None:
@@ -313,7 +356,7 @@ class WhatsAppService(ChatBrain):
         # +91 80100 00535's bot started the loop again); a person can still answer it from the Studio inbox
         if conv.get("auto_sender") or conv.get("auto_until"):
             return await self._finish(conv, mid, None, "auto_sender", now, text, mtype)
-        if self._auto_sender(conv, text, now):
+        if self._auto_sender(conv, text, now, parts):
             conv["auto_sender"], conv["auto_until"] = True, now + AUTO_QUIET
             return await self._block(conv, mid, "auto_reply_bot", f"looks like an auto-reply bot (\"{(text or '')[:80]}\")", now, text, mtype)
         ending = intents.not_a_lead(text, adapters.states_requirement(text)) if text else None
@@ -360,15 +403,17 @@ class WhatsAppService(ChatBrain):
         return await self._finish(conv, mid, reply, "answered", now, text, mtype)
 
     @staticmethod
-    def _auto_sender(conv: dict, text: str, now: datetime) -> bool:
+    def _auto_sender(conv: dict, text: str, now: datetime, parts: Optional[list] = None) -> bool:
         """True when this message (with the kept history) reads like another business's auto-reply bot: the same text AUTO_SAME times
-        within AUTO_SPAN, or AUTO_BURST messages within BURST_SPAN. A person saying 'ok' again and again is not one."""
+        within AUTO_SPAN, or AUTO_BURST messages within BURST_SPAN. A person saying 'ok' again and again is not one. The burst is
+        counted by when they sent each message (`at`): two waits' worth of a buyer's short lines, answered together, is no burst."""
         said = [m for m in conv.get("messages") or [] if m.get("role") == "user" and m.get("ts") and m["ts"] > now - AUTO_SPAN]
         norm = lambda t: re.sub(r"\W+", " ", (t or "").lower()).strip()
         # the site's own pre-filled WhatsApp text, sent again by a buyer tapping the page's button again, is a person (18 Dec 2026 review)
-        if len(norm(text)) >= AUTO_MIN_CHARS and not PREFILLED_RX.search(text or "") and sum(1 for m in said if norm(m.get("text")) == norm(text)) + 1 >= AUTO_SAME:
+        if len(norm(text)) >= AUTO_MIN_CHARS and not PREFILLED_RX.search(text or "") and sum(1 for m in said if norm(m.get("text")) == norm(text)) + sum(1 for p in parts or [{"text": text}] if norm(p["text"]) == norm(text)) >= AUTO_SAME:
             return True
-        return sum(1 for m in said if m["ts"] > now - BURST_SPAN) + 1 >= AUTO_BURST
+        sent = [m.get("at") or m["ts"] for m in said] + [p["at"] for p in parts or [{"at": now}]]
+        return any(sum(1 for x in sent if end - BURST_SPAN < x <= end) >= AUTO_BURST for end in sent)
 
     async def _block(self, conv: dict, mid: str, reason: str, what: str, now: datetime, text: str, mtype: str) -> dict:
         """Not a buyer (a sales pitch, another business's bot): no reply, and from now on nothing from us either, templates and check-ins
@@ -445,11 +490,11 @@ class WhatsAppService(ChatBrain):
                                       f"{who} asked for a call on WhatsApp at: {(t.get('when') or '')[:100]}.", ref, now)
 
     # ---- sending ----------------------------------------------------------------------------------------------------
-    async def _mark_read(self, pid: str, mid: str) -> None:
+    async def _mark_read(self, pid: str, mid: str, typing: bool = False) -> None:
         if self.cfg.dry_run or not mid or self.graph is None or not self.cfg.can_send:
             return
         try:
-            await self.graph.mark_read(pid, mid)
+            await self.graph.mark_read(pid, mid, typing)
         except WhatsAppGraphError as e:
             log.info("whatsapp: mark read failed: %s", self._clean(e))
 
@@ -546,7 +591,10 @@ class WhatsAppService(ChatBrain):
         return rec
 
     async def _finish(self, conv: dict, mid: str, reply: Optional[str], outcome: str, now: datetime, text: str, mtype: str) -> dict:
-        conv["messages"] = conv.get("messages", []) + [{"role": "user", "text": text or f"[{mtype}]", "ts": now}]
+        parts = conv.pop("_parts", None) or []
+        said = [{"role": "user", "text": p["text"][:MAX_TEXT] or f"[{mtype}]", "ts": now, "at": p["at"]} for p in parts] if len(parts) > 1 else \
+            [{"role": "user", "text": text or f"[{mtype}]", "ts": now, **({"at": parts[0]["at"]} if parts else {})}]
+        conv["messages"] = conv.get("messages", []) + said
         buttons = conv.pop("_buttons", None) if reply else None   # what this reply offers to tap (brain, sales.py, the flows)
         conv.pop("_buttons", None)
         status = None
@@ -562,8 +610,8 @@ class WhatsAppService(ChatBrain):
             await self.convs.update_one({"_id": conv["_id"]}, {"$set": {k: v for k, v in conv.items() if k != "_id"}})
         else:
             await self.convs.insert_one(conv)
-        if mid:
-            await self.messages.update_one({"_id": mid}, {"$set": {"status": outcome, "agent_id": conv.get("agent_id"), "processed_at": now}})
+        for m in [p["mid"] for p in parts] or ([mid] if mid else []):
+            await self.messages.update_one({"_id": m}, {"$set": {"status": outcome, "agent_id": conv.get("agent_id"), "processed_at": now}})
         return {"status": outcome, "reply": reply, "buttons": buttons, "send_status": status, "agent_id": conv.get("agent_id"),
                 "lead_id": conv.get("lead_id")}
 

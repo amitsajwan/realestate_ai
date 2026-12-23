@@ -259,12 +259,13 @@ def client(monkeypatch):
 
 
 def post(c, payload, secret=SECRET):
-    from app.modules.whatsapp import jobs
+    from app.modules.whatsapp import jobs, turns
 
     b = body_of(payload)
     response = c.post("/messenger/webhook", content=b, headers={"x-hub-signature-256": sign(b, secret), "content-type": "application/json"})
     if response.status_code == 200:
-        asyncio.run(jobs.run_once(c.app.state.webhook_db, dm_factory=c.app.state.dm_factory, now=lambda: NOW))
+        for clock in (NOW, NOW + turns.timedelta(seconds=turns.REPLY_WAIT_S)):   # taken in, then answered once they have been quiet
+            asyncio.run(jobs.run_once(c.app.state.webhook_db, dm_factory=c.app.state.dm_factory, now=lambda: clock))
     return response
 
 
