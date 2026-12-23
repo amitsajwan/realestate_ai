@@ -30,6 +30,7 @@ from app.modules.onboarding import roles
 from app.modules.tracking import leadcount
 from app.modules.tracking.live import build_live
 from app.modules.tracking.service import TrackingService
+from app.modules.knowledge.review import STATUSES
 from app.modules.whatsapp import brain as wa_brain
 from app.modules.whatsapp import checkin as wa_checkin
 
@@ -217,14 +218,27 @@ async def agents(db) -> List[dict]:
 
 async def bot_quality(db, since: datetime, now: datetime) -> dict:
     """Per India day on WhatsApp: buyer messages, the bot's replies and its fallbacks, buttons followed by a fallback, chats handed
-    to a person; and website chats with and without a message."""
+    to a person; and website chats with and without a message. `checks`: how the replies the model wrote were checked before they went
+    (knowledge/review.py), on WhatsApp, the DMs and the website, with the latest few that were held back and why."""
     days: Dict[str, dict] = {}
 
     def day(ts: datetime) -> dict:
         k = (_naive(ts) + IST).date().isoformat()
         return days.setdefault(k, {"date": k, "buyer_messages": 0, "bot_replies": 0, "fallbacks": 0, "buttons_ignored": 0,
                                    "handed_to_person": 0, "website_chats": 0, "website_chats_with_a_message": 0})
+    checks, wrong = {s: 0 for s in STATUSES}, []
+
+    def count_checks(messages: list) -> None:
+        for m in messages or []:
+            c = m.get("check") if m.get("role") == "bot" else None
+            if c and c.get("status") in checks and isinstance(m.get("ts"), datetime) and _naive(m["ts"]) >= since:
+                checks[c["status"]] += 1
+                if c.get("why"):
+                    wrong.append({"at": m["ts"], "status": c["status"], "why": scrub(c["why"])})
+    for c in await db.get_collection("dm_conversations").find({"updated_at": {"$gte": since}}).to_list(2000):
+        count_checks(c.get("messages"))
     for c in await db.get_collection("whatsapp_conversations").find({"updated_at": {"$gte": since}}).to_list(2000):
+        count_checks(c.get("messages"))
         if c.get("role") == "agent":   # an agent's own chat with us is not the bot serving buyers
             continue
         msgs = [m for m in c.get("messages") or [] if isinstance(m.get("ts"), datetime) and _naive(m["ts"]) >= since]
@@ -242,13 +256,15 @@ async def bot_quality(db, since: datetime, now: datetime) -> dict:
         if c.get("needs_human") and isinstance(c.get("updated_at"), datetime):
             day(c["updated_at"])["handed_to_person"] += 1
     for s in await db.get_collection("chat_sessions").find({"created_at": {"$gte": since}}, {"messages": 1, "created_at": 1}).to_list(5000):
+        count_checks(s.get("messages"))
         d = day(s["created_at"])
         d["website_chats"] += 1
         d["website_chats_with_a_message"] += any(m.get("role") == "user" for m in s.get("messages") or [])
     rows = sorted(days.values(), key=lambda r: r["date"])
     tot = {k: sum(r[k] for r in rows) for k in ("buyer_messages", "bot_replies", "fallbacks", "buttons_ignored", "handed_to_person")}
     tot["fallback_share"] = round(tot["fallbacks"] / tot["bot_replies"], 3) if tot["bot_replies"] else None
-    return {"days": rows, "total": tot, "fallback_texts": "the bot's 'I cannot answer' replies (whatsapp/brain.py NOT_IN_POST, PERSON_WILL_ANSWER)"}
+    wrong.sort(key=lambda w: _naive(w["at"]), reverse=True)
+    return {"days": rows, "total": tot, "checks": checks, "put_right_or_held": wrong[:20], "fallback_texts": "the bot's 'I cannot answer' replies (whatsapp/brain.py NOT_IN_POST, PERSON_WILL_ANSWER)"}
 
 
 # ---- routes ----------------------------------------------------------------------------------------------------------------

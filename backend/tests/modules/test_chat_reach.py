@@ -13,7 +13,7 @@ from app.modules.chat.service import ChatService
 from app.modules.newsroom.store import Store
 from app.modules.tracking.service import TrackingService
 
-from .fakes import FakeDb
+from .fakes import FakeDb, reviewing
 
 pytestmark = pytest.mark.asyncio
 NOW = datetime(2026, 11, 6, 12, 0, 0)
@@ -43,6 +43,8 @@ class Scripted:
         self.calls = []
 
     async def json(self, system, user):
+        if reviewing(system):
+            return None
         self.calls.append((system, user))
         return self.u if len(self.calls) % 2 == 1 else self.r
 

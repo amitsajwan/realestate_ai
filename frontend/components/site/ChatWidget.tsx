@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL } from '@/lib/config/api'
 import { getAnonId, readAttribution, readVisitPages, trackEvent } from '@/lib/site/tracking'
 import { chatContextFromPath, type ChatContext } from '@/lib/site/chatContext'
-import { cardFacts, parseChatReply, WHATSAPP_QUICK, type ChatCard, type ChatLink } from '@/lib/site/chatApi'
+import { cardFacts, parseChatReply, WHATSAPP_QUICK, type ChatCard, type ChatLink, type ChatReply } from '@/lib/site/chatApi'
+import { takeBatch, waitLeft, type Waiting } from '@/lib/site/chatWait'
 import { addSeconds, askNow, isMuted, mute, nudgeAllowed, parseNudge, TICK_SECONDS, type Nudge } from '@/lib/site/chatNudge'
 import { BRAND_NAME } from '@/lib/brand'
 import { latestAt, parseTeam, TEAM_EVERY_SECONDS, TEAM_SEEN_KEY, teamQuery } from '@/lib/site/chatTeam'
@@ -17,6 +18,16 @@ const LOG_KEY = 'pp_chat_log'
 /** Dispatched on window with { message, context? } to open the bubble and ask that question; `context` (a card's project on a
  *  list page) replaces the one read from the page path for the rest of the visit to this page. */
 export const OPEN_CHAT_EVENT = 'avasetu:open-chat'
+
+/** A reply that came after the visitor moved to another page: the widget there shows it (cancelable: cancelled means shown). */
+const LATE_REPLY_EVENT = 'avasetu:chat-reply'
+
+/** An empty reply says nothing: a person on our team is answering this chat (backend chat/team.py), or a bare 'ok' after the closing line. */
+function botMessages(data: ChatReply): Msg[] {
+  const bot: Msg[] = data.reply || data.cards.length ? [{ role: 'bot', text: data.reply, ...(data.cards.length ? { cards: data.cards } : {}) }] : []
+  if (data.follow_up) bot.push({ role: 'bot', text: data.follow_up })
+  return bot
+}
 
 function sessionId(): string {
   try {
@@ -108,38 +119,115 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
     try { if (msgs.length) window.localStorage.setItem(LOG_KEY, JSON.stringify(msgs.slice(-30))) } catch { /* ignore */ }
   }, [msgs, open, anchorAt])
 
-  async function send(message: string) {
-    const m = message.trim()
-    if (!m || busy) return
+  // what they wrote and we have not sent yet: it goes after five quiet seconds, together (lib/site/chatWait.ts)
+  const waiting = useRef<{ texts: Waiting[]; firstAt: number; lastAt: number; about: object } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const answering = useRef(0)   // requests on their way: two when they left with a message waiting
+  const mounted = useRef(true)
+
+  function show(data: ChatReply) {
+    setMsgs((x) => [...x, ...botMessages(data)])
+    // buttons under what they are already writing would answer the question before it
+    setQuick(waiting.current ? [] : data.quick_replies)
+    setWaUrl(data.whatsapp_url)
+    setLink(data.link ?? null)
+  }
+
+  async function ask(message: string, about: object) {
+    answering.current += 1
     setBusy(true)
+    let data: ChatReply
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/chat/message`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,   // it arrives even when they leave the page
+        body: JSON.stringify({ session_id: sessionId(), agent_slug: agentSlug, message, ...about }),
+      })
+      if (!res.ok) throw new Error(String(res.status))
+      data = parseChatReply(await res.json())
+    } catch {
+      data = parseChatReply({ reply: 'Sorry, I could not reach the team just now. Please try again in a moment.' })
+    }
+    if (!mounted.current) {
+      if (!window.dispatchEvent(new CustomEvent(LATE_REPLY_EVENT, { detail: data, cancelable: true }))) return
+      try {   // no chat on the page they went to: it is there when they next open one
+        const log = JSON.parse(window.localStorage.getItem(LOG_KEY) || '[]')
+        window.localStorage.setItem(LOG_KEY, JSON.stringify([...log, ...botMessages(data)].slice(-30)))
+      } catch { /* ignore */ }
+      return
+    }
+    show(data)
+    answering.current -= 1
+    setBusy(answering.current > 0)
+    schedule()
+  }
+
+  /** What is waiting, sent now. */
+  function flush(leaving = false) {
+    window.clearTimeout(timer.current)
+    const w = waiting.current
+    if (!w) return
+    const { message, rest } = takeBatch(w.texts, leaving)
+    waiting.current = rest.length ? { ...w, texts: rest } : null
+    void ask(message, w.about)
+  }
+
+  function schedule() {
+    window.clearTimeout(timer.current)
+    const w = waiting.current
+    if (w && !answering.current) timer.current = window.setTimeout(() => flush(), waitLeft(w.firstAt, w.lastAt, Date.now()))
+  }
+
+  /** A message of theirs: shown at once, sent when they are quiet. `tap`: a button's words. `opening`: the widget's own
+   *  "hi", nobody's message, does not wait. */
+  function send(message: string, { tap = false, opening = false } = {}) {
+    const m = message.trim()
+    if (!m) return
+    if (opening && (answering.current || waiting.current)) return
     setQuick([])
-    setText('')
     setMsgs((x) => [...x, ...(m === 'hi' && !started.current ? [] : [{ role: 'you' as const, text: m }])])
     started.current = true
     if (!counted.current) {
       counted.current = true
       trackEvent('chat_open', agentSlug)
     }
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/chat/message`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionId(), agent_slug: agentSlug, message: m, source: readAttribution().source, context: asked.current ?? chatContextFromPath(window.location.pathname), anon_id: getAnonId(), ...readVisitPages() }),
-      })
-      if (!res.ok) throw new Error(String(res.status))
-      const data = parseChatReply(await res.json())
-      // an empty reply: a person on our team is answering this chat, so the bot says nothing (backend chat/team.py), or a bare 'ok' after the closing line
-      const bot: Msg[] = data.reply || data.cards.length ? [{ role: 'bot', text: data.reply, ...(data.cards.length ? { cards: data.cards } : {}) }] : []
-      if (data.follow_up) bot.push({ role: 'bot', text: data.follow_up })
-      setMsgs((x) => [...x, ...bot])
-      setQuick(data.quick_replies)
-      setWaUrl(data.whatsapp_url)
-      setLink(data.link ?? null)
-    } catch {
-      setMsgs((x) => [...x, { role: 'bot', text: 'Sorry, I could not reach the team just now. Please try again in a moment.' }])
-    } finally {
-      setBusy(false)
+    // the page they asked from, not the one they may be on when it is sent
+    const about = { source: readAttribution().source, context: asked.current ?? chatContextFromPath(window.location.pathname), anon_id: getAnonId(), ...readVisitPages() }
+    if (opening) {
+      void ask(m, about)
+      return
+    }
+    const now = Date.now()
+    waiting.current = waiting.current ? { ...waiting.current, texts: [...waiting.current.texts, { text: m, tap }], lastAt: now, about } : { texts: [{ text: m, tap }], firstAt: now, lastAt: now, about }
+    schedule()
+  }
+
+  function type(value: string) {
+    setText(value)
+    if (waiting.current) {   // still writing: not quiet yet
+      waiting.current.lastAt = Date.now()
+      schedule()
     }
   }
+
+  // leaving the page, or the phone's screen, does not lose what is waiting: it goes at once
+  const leave = useRef(() => {})
+  leave.current = () => { while (waiting.current) flush(true) }
+  useEffect(() => {
+    mounted.current = true
+    const away = () => { if (document.visibilityState === 'hidden') leave.current() }
+    const gone = () => leave.current()
+    const late = (e: Event) => { e.preventDefault(); show((e as CustomEvent<ChatReply>).detail) }
+    document.addEventListener('visibilitychange', away)
+    window.addEventListener('pagehide', gone)
+    window.addEventListener(LATE_REPLY_EVENT, late)
+    return () => {
+      document.removeEventListener('visibilitychange', away)
+      window.removeEventListener('pagehide', gone)
+      window.removeEventListener(LATE_REPLY_EVENT, late)
+      mounted.current = false
+      leave.current()
+    }
+  }, [])
 
   // our team's replies from Studio: asked for on load, every half minute while the page is in view, and when it comes back into view
   useEffect(() => {
@@ -171,7 +259,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
       if (detail?.context) asked.current = detail.context
       setOpen(true)
       started.current = true
-      void send(q)
+      send(q, { tap: true, opening: !detail?.message })
     }
     window.addEventListener(OPEN_CHAT_EVENT, onAsk)
     return () => window.removeEventListener(OPEN_CHAT_EVENT, onAsk)
@@ -202,7 +290,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
     setMsgs((x) => [...x, { role: 'bot', text: n.text }])
     setQuick(n.quick_replies)
     setLink(n.link)
-    if (tapped) void send(tapped)
+    if (tapped) send(tapped, { tap: true })
   }
 
   function dismissNudge() {
@@ -214,7 +302,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
     const next = !open
     setOpen(next)
     setTeamNote(null)
-    if (next && msgs.length === 0) void send('hi')
+    if (next && msgs.length === 0) send('hi', { opening: true })
   }
 
   return (
@@ -227,7 +315,7 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
               <p className="text-xs text-[var(--site-accent,#f0b440)]">Ask us anything about homes in Pune</p>
               <div role="group" aria-label="Choose a language" className="mt-1 flex gap-1">
                 {LANGUAGES.map((l) => (
-                  <button key={l} type="button" onClick={() => send(l)} disabled={busy}
+                  <button key={l} type="button" onClick={() => send(l, { tap: true })}
                     className="min-h-[28px] rounded-full border border-white/40 px-2 text-xs text-white hover:bg-white/10">{l}</button>
                 ))}
               </div>
@@ -261,14 +349,14 @@ export default function ChatWidget({ agentSlug, bottomBar = true }: { agentSlug:
                     className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-full bg-[#1f7a4d] px-3 text-sm font-semibold text-white no-underline">{q}</a>
                 )
               ) : (
-                <button key={q} type="button" onClick={() => send(q)} className="min-h-[40px] shrink-0 whitespace-nowrap rounded-full border border-[#102340] px-3 text-sm font-semibold text-[#102340]">{q}</button>
+                <button key={q} type="button" onClick={() => send(q, { tap: true })} className="min-h-[40px] shrink-0 whitespace-nowrap rounded-full border border-[#102340] px-3 text-sm font-semibold text-[#102340]">{q}</button>
               ))}
             </div>
           )}
-          <form onSubmit={(e) => { e.preventDefault(); void send(text) }} className="flex gap-2 border-t border-slate-200 bg-white p-2">
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label="Your message" placeholder="Type your message"
+          <form onSubmit={(e) => { e.preventDefault(); send(text); setText('') }} className="flex gap-2 border-t border-slate-200 bg-white p-2">
+            <input value={text} onChange={(e) => type(e.target.value)} maxLength={500} aria-label="Your message" placeholder="Type your message"
               className="min-h-[44px] flex-1 rounded-full border border-slate-300 px-4 text-[15px]" />
-            <button type="submit" disabled={busy || !text.trim()} className="min-h-[44px] rounded-full bg-[#f0b440] px-4 font-bold text-[#18202c] disabled:opacity-50">Send</button>
+            <button type="submit" disabled={!text.trim()} className="min-h-[44px] rounded-full bg-[#f0b440] px-4 font-bold text-[#18202c] disabled:opacity-50">Send</button>
           </form>
         </section>
       )}

@@ -83,6 +83,16 @@ def clean_llm_text(out: str) -> str:
 
 
 # ---- Indian number formatting ------------------------------------------------------------------------------------------
+def model_text(value) -> str:
+    """The text in one field of a model's JSON answer. A model sometimes gives a list of sentences where one string was asked for;
+    str() of that sent a buyer "['2 chi site visit ...']", brackets and quotes and all (Dec 2026). Anything else is no text."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (list, tuple)):
+        return " ".join(v.strip() for v in value if isinstance(v, str) and v.strip())
+    return ""
+
+
 LAKH = 100_000
 CRORE = 10_000_000
 

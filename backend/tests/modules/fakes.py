@@ -8,6 +8,13 @@ from pymongo.errors import DuplicateKeyError
 _ids = itertools.count(1)
 
 
+def reviewing(system: str) -> bool:
+    """True for the reviewer's call (knowledge/review.py). A scripted model that gives its answers in turn leaves this one out of the
+    count and returns None: no reviewer, so the code's own checks stand alone (tests/modules/knowledge/test_review.py tests it)."""
+    return system.startswith("You check a reply before it is sent")
+
+
+
 def _get(doc, key):
     """A field, following dotted paths ("dm.id") as Mongo does; through a list of documents ("news.item_id") it gives the list of
     their values, which the array-membership match in `_match` then reads."""

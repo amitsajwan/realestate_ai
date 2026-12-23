@@ -90,6 +90,19 @@ async def test_bot_quality_counts_fallbacks_and_a_button_the_bot_did_not_act_on(
     assert (d["website_chats"], d["website_chats_with_a_message"]) == (1, 0) and got["total"]["fallback_share"] == 0.5
 
 
+async def test_bot_quality_counts_how_the_written_replies_were_checked():
+    db = FakeDb()
+    t = NOW - timedelta(days=2)
+    bot = lambda status, why="": {"role": "bot", "text": "x", "ts": t, "check": {"status": status, **({"why": why} if why else {})}}
+    await db.get_collection("whatsapp_conversations").insert_one({"_id": "c1", "updated_at": t, "messages": [
+        bot("ok"), bot("held", "the price is the 2 BHK one, call 9876543210"), {"role": "bot", "text": "a rule's reply", "ts": t}]})
+    await db.get_collection("dm_conversations").insert_one({"_id": "d1", "updated_at": t, "messages": [bot("rewritten", "it does not answer")]})
+    await db.get_collection("chat_sessions").insert_one({"_id": "s1", "created_at": t, "messages": [bot("ok"), bot("unchecked")]})
+    got = await reads.bot_quality(db, SINCE, NOW)
+    assert got["checks"] == {"ok": 2, "rewritten": 1, "held": 1, "unchecked": 1, "no_claim": 0}
+    assert {w["status"] for w in got["put_right_or_held"]} == {"held", "rewritten"} and "9876543210" not in str(got)
+
+
 def test_every_new_read_is_on_the_allowlist_as_a_read():
     acts = {r.action: r.tier for r in allowlist.RULES}
     for name in ("conversations", "followups_due", "lead_board_owner", "lead_detail", "lead_stats", "agents", "agent_rera_check", "bot_quality"):

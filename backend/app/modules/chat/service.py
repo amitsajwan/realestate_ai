@@ -454,8 +454,10 @@ class ChatService:
 
         await self._booking(data, t, agent_id, ref, now)
 
+        check = data.pop("reply_check", None)   # how the reply was checked (knowledge/review.py), counted by assistant reads.bot_quality
         s["messages"] = (s.get("messages", []) + [
-            {"role": "user", "text": text, "ts": now}, {"role": "bot", "text": " ".join(x for x in (t.reply, t.follow_up) if x), "ts": now, **({"cards": [c["id"] for c in t.cards]} if t.cards else {})}])[-MAX_MESSAGES_KEPT:]
+            {"role": "user", "text": text, "ts": now}, {"role": "bot", "text": " ".join(x for x in (t.reply, t.follow_up) if x), "ts": now,
+                                                        **({"check": check} if check else {}), **({"cards": [c["id"] for c in t.cards]} if t.cards else {})}])[-MAX_MESSAGES_KEPT:]
         s.update(updated_at=now, needs_human=bool(data.get("needs_human")), lead_created=bool(s.get("lead_created") or lead_created))
         offers_wa = wa_number and engine.WHATSAPP_LABEL in t.quick
         if offers_wa and not s.get("wa_ref"):
