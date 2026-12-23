@@ -32,6 +32,7 @@ from app.modules.inbox import clockloop, desk as lead_desk
 from app.modules.areastats import searchconsole
 from app.modules.onboarding.invites import login_code_failures
 from app.modules.whatsapp import health as wa_health
+from app.modules.newsroom import trackers
 from app.modules.newsroom.store import Store as NewsStore
 from app.modules.notifications import notify
 from app.platform import heartbeats
@@ -266,7 +267,8 @@ Tell = Callable[[str, str], Awaitable[None]]
 
 
 async def _trackers_row(db, now: datetime) -> dict:
-    """The Trackers row: lines held for the owner too long, big trackers gone quiet, reference facts due a check."""
+    """The Trackers row: lines held for the owner too long, big trackers gone quiet, reference facts due a check, statuses whose
+    day has gone by."""
     store = NewsStore(db)
     held, quiet = [], []
     for st in await store.tracker_states():
@@ -286,7 +288,10 @@ async def _trackers_row(db, now: datetime) -> dict:
         latest = latest.replace(tzinfo=timezone.utc) if isinstance(latest, datetime) and latest.tzinfo is None else latest
         if not isinstance(latest, datetime) or now - latest > timedelta(days=health.QUIET_DAYS):
             quiet.append(slug)
-    return health.trackers_row(sorted(held), quiet, stale)
+    await trackers.refresh(store)
+    states = {st["_id"]: st for st in await store.tracker_states()}
+    passed = [slug for slug, defn in trackers.definitions().items() if trackers.date_passed(defn, states.get(slug), now)]
+    return health.trackers_row(sorted(held), quiet, stale, passed)
 
 
 def alarms(rows: List[dict]) -> Dict[str, dict]:

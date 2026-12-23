@@ -10,7 +10,7 @@ import { PAGE_DATA_MS, serverApiBase, KEEP_S } from '@/lib/site/api'
 import type { ActiveProject } from '@/lib/site/hubs'
 import type { ReferencePoint } from './trackers'
 
-export interface NearReference extends ActiveProject { path?: string; near: string }
+export interface NearReference extends ActiveProject { near: string }
 
 const SLUG = /^[a-z0-9-]{2,80}$/
 

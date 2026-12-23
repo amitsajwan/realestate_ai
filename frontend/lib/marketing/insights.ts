@@ -28,7 +28,7 @@ export const INSIGHTS: Insight[] = [
     title: 'How we use AI on Pune property pages without letting it make things up',
     summary:
       'AI can write about any Pune project, including things that are not true. How every Avasetu page starts from MahaRERA and checked sources, what AI may and may not do, and two live pages that show it: Kohinoor Kaleido in Wagholi and Venkatesh Vanaya in Kharadi.',
-    updated: '2026-11-21',
+    updated: '2026-12-23',
     aboutUs: true,
     sections: [
       {
@@ -76,7 +76,7 @@ export const INSIGHTS: Insight[] = [
           "Kohinoor Kaleido (MahaRERA P52100046027) is sold as a Kharadi project by five property sites. Its MahaRERA record gives the pincode 412207, which is Wagholi's, so its page lists it under Wagholi and says so in one line at the top. A model that learned from listings would have repeated \"Kharadi\".",
           "The page's sources panel shows where each part came from: the registration, dates and bookings from MahaRERA, prices from the builder's site or two property sites that agree, each with the date it was checked. On 21 November 2026 it also showed the description as \"Not checked yet\". Saying what is not checked is part of the job.",
         ],
-        links: [{ label: 'Kohinoor Kaleido, Wagholi', href: '/projects/kohinoor-kaleido-wagholi' }],
+        links: [{ label: 'Kohinoor Kaleido, Wagholi', href: '/pune/wagholi/kohinoor-kaleido-wagholi' }],
       },
       {
         heading: 'Example: Venkatesh Vanaya, Kharadi. One registration is not the whole project',
@@ -84,7 +84,7 @@ export const INSIGHTS: Insight[] = [
           "Venkatesh Vanaya is filed with MahaRERA as several registrations, one for each phase, and each has its own homes, bookings and completion date. Putting one phase's numbers in a headline would mislead, so the page gives the whole development's figures and says what they cover: on 20 November 2026, not one of 745 homes across 6 of its 7 registrations had been booked.",
           'The completion date shows why the history matters. The phase the page is built on has a completion date of 30 April 2031, after a MahaRERA order added months to the 31 December 2030 first filed. A brochure shows one date; the register shows how it got there. The page also shows satellite pictures of the site from November 2022 to April 2026, centred on the checked pin, so anyone can see how far work has gone.',
         ],
-        links: [{ label: 'Venkatesh Vanaya, Kharadi', href: '/projects/venkatesh-vanaya-wing-i-j-phase-2-kharadi' }],
+        links: [{ label: 'Venkatesh Vanaya, Kharadi', href: '/pune/kharadi/venkatesh-vanaya-kharadi' }],
       },
       {
         heading: 'Where people still come in',

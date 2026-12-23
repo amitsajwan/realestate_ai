@@ -36,6 +36,8 @@ export interface FacetLink {
 export interface FacetRow {
   rank: number
   slug: string
+  /** the page's address, as the backend sends it for every project it names (core.paths.fill_project_paths) */
+  path?: string | null
   name: string
   legal_name: string
   regno: string
@@ -73,10 +75,10 @@ export interface FacetRow {
   logo?: BuilderLogo | null
 }
 
-export interface FacetChange { at: string; text: string; slug: string; source: string }
+export interface FacetChange { at: string; text: string; slug: string; path?: string | null; source: string }
 
 /** "top" only: the list read by what a buyer needs, one project and the fact that puts it there (backend seo/facets.picks). */
-export interface FacetPick { need: string; slug: string; name: string; builder_name: string | null; fact: string }
+export interface FacetPick { need: string; slug: string; path?: string | null; name: string; builder_name: string | null; fact: string }
 
 export interface FacetPage {
   key: string

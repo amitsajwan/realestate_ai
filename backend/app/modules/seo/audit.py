@@ -2,11 +2,13 @@
 
     python -m app.modules.seo.audit https://avasetu.in [--max-pages 300]
 
-Reads robots.txt and the sitemap, then up to --max-pages pages from the sitemap (all of them when there are fewer, else an even
-spread), and reports:
+Reads robots.txt and the sitemap, then up to --max-pages pages from the sitemap (all of them when there are fewer, else every
+one-of-a-kind page (`/`, /agents, /news ...) and an even spread of the rest that moves on each week), and reports:
   errors   (exit 1): a sitemap page that is not a plain 200 (a 5xx or unreadable page is read once more after RETRY_S, so a
            restart during the run is a warning, not a failure), is blocked by robots.txt, says noindex, names another page as
            canonical, has no <title>, or has structured data (JSON-LD) that does not parse; robots.txt without the sitemap;
+           a page that links one of our old addresses (/projects/..., /projects/area/...) that answers a redirect; a label with
+           nothing after it ("WhatsApp: 🌐 Website: ...": `empty_labels`);
            more than STRAINED_MAX of the pages read slow (over SLOW_S) or answering 5xx at the first read
   warnings (exit 0): a long or duplicate title, a missing or odd-length description, not exactly one <h1>, images without alt,
            each page read slow; words a person would not write (`page_words`): alt text that is a code or a file name
@@ -192,6 +194,36 @@ def _visible(html: str) -> str:
     return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", "", body)))
 
 
+_ICON = r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"
+_LABEL = r"(?:WhatsApp|Call|Phone|Email|Website)"
+_EMPTY_LABEL = re.compile(rf"\b{_LABEL}\s?:\s*(?:{_ICON}|{_LABEL}\s?:)")
+
+
+def empty_labels(path: str, html: str) -> List[str]:
+    """An error when a contact label has nothing after it: the next thing is another label or its icon. /agents read
+    "WhatsApp: 🌐 Website: house-deal.com" until 2026-12-23, the number having been taken out and its label left."""
+    text = _visible(html)
+    m = _EMPTY_LABEL.search(text)
+    return [f"`{path}` has a label with nothing after it: \"…{text[max(0, m.start() - 20):m.end() + 25].strip()}…\""] if m else []
+
+
+_HREF = re.compile(r"<a\b[^>]*?\bhref=\"([^\"#?]+)", re.I)
+_OLD_ADDRESS = re.compile(r"^/projects/(?!(?:upcoming|from-space|details-coming)(?:/|$))[a-z0-9-]+(?:/[a-z0-9-]+)*/?$")
+OLD_LINKS_MAX = 60    # old addresses asked for each run
+
+
+def old_links(site: str, html: str) -> List[str]:
+    """The links on a page to addresses from before 2026-12-04 (/projects/<slug>, /projects/area/<place>). Most forward to
+    /pune/...; a project with no Pune place still lives there, so the audit asks each before it calls it a fault."""
+    out = []
+    for href in _HREF.findall(html):
+        path = _html.unescape(href)
+        path = path[len(site):] if path.startswith(site + "/") else path
+        if _OLD_ADDRESS.match(path) and path not in out:
+            out.append(path)
+    return out
+
+
 def page_words(path: str, html: str) -> List[str]:
     """Warnings for words a person would not write: alt text that is a code, a file name or a widget's name, and a sentence
     with a word left out. Reported once per kind per page, with the first example."""
@@ -244,6 +276,7 @@ def check_page(url: str, status: int, headers: Dict[str, str], html: str, robots
         warns.append(f"`{path}` has {p.h1} <h1> headings (one is clearest)")
     if p.img_no_alt:
         warns.append(f"`{path}` has {p.img_no_alt} image(s) without alt text")
+    errs += empty_labels(path, html)
     warns += page_words(path, html)
     return errs, warns, title or None
 
@@ -260,7 +293,24 @@ def spread(urls: List[str], most: int) -> List[str]:
     return [urls[int(i * step)] for i in range(most)]
 
 
-async def audit(site: str, max_pages: int = 300, transport: Optional[httpx.AsyncBaseTransport] = None) -> Report:
+def pick(urls: List[str], most: int, turn: int = 0) -> List[str]:
+    """The pages one run reads: every page one level deep (`/`, /agents, /news: each is a template of its own) and an even spread
+    of the rest, started one page further on each `turn` (the week's number). An even spread of a long sitemap alone read the
+    same pages every week and never the others."""
+    if len(urls) <= most:
+        return urls
+    first = [u for u in urls if urlparse(u).path.strip("/").count("/") == 0][:most]
+    kept = set(first)
+    rest = [u for u in urls if u not in kept]
+    room = most - len(first)
+    if room <= 0 or not rest:
+        return first
+    step = max(1, len(rest) // room)
+    shift = turn % step
+    return first + spread(rest[shift:] + rest[:shift], room)
+
+
+async def audit(site: str, max_pages: int = 300, transport: Optional[httpx.AsyncBaseTransport] = None, turn: int = 0) -> Report:
     site = site.rstrip("/")
     rep = Report()
     async with httpx.AsyncClient(timeout=30, transport=transport, headers={"User-Agent": AGENT}) as c:
@@ -325,7 +375,7 @@ async def audit(site: str, max_pages: int = 300, transport: Optional[httpx.Async
 
         read_ok: Dict[str, str] = {}
         slow: List[str] = []
-        for errs, warns, title in await asyncio.gather(*(one(u) for u in spread(urls, max_pages))):
+        for errs, warns, title in await asyncio.gather(*(one(u) for u in pick(urls, max_pages, turn))):
             rep.errors += errs
             rep.warnings += warns
             rep.checked += 1
@@ -337,6 +387,18 @@ async def audit(site: str, max_pages: int = 300, transport: Optional[httpx.Async
             rep.errors.append(f"{rep.strained} of {rep.checked} pages were slow (over {SLOW_S:.0f} s) or answered 5xx at the first "
                               f"read, {CONCURRENCY} at a time: the server does not keep up with a crawler, and Google slows its "
                               f"crawl for a site that stalls (more than {STRAINED_MAX:.0%} is an error)")
+
+        # links to our old addresses: each that forwards costs the reader and the crawler a second request
+        linked: Dict[str, List[str]] = {}
+        for u, html in read_ok.items():
+            for old in old_links(site, html):
+                linked.setdefault(old, []).append(urlparse(u).path or "/")
+        asked = sorted(linked, key=lambda p: -len(linked[p]))[:OLD_LINKS_MAX]
+        for old, (res, _, _) in zip(asked, await asyncio.gather(*(read(site + p) for p in asked))):
+            if res is not None and 300 <= res.status_code < 400:
+                on = linked[old]
+                rep.errors.append(f"`{on[0]}`" + (f" and {len(on) - 1} more pages link" if len(on) > 1 else " links")
+                                  + f" the old address `{old}`, which redirects to `{res.headers.get('location', '')}`")
 
         # the AI search fetchers: same robots.txt answer, same page, its text in the HTML
         sample = spread(list(read_ok), AI_SAMPLE)
@@ -432,7 +494,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("site")
     ap.add_argument("--max-pages", type=int, default=300)
     args = ap.parse_args(argv)
-    rep = asyncio.run(audit(args.site, args.max_pages))
+    rep = asyncio.run(audit(args.site, args.max_pages, turn=int(time.time() // (7 * 86400))))
     text = markdown(args.site.rstrip("/"), rep)
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

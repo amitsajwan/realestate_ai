@@ -33,6 +33,9 @@ export interface Tracker {
    *  what the title and "Status as of" say, so a status that still holds does not look weeks old. */
   as_of: string
   status_sources: string[]
+  /** The day a date the status waited for went by with nothing confirmed since (backend trackers.date_passed; the status then says
+   *  so itself), or null. */
+  date_passed: string | null
   next: TrackerNext | null
   means: string
   updated: string
@@ -88,6 +91,7 @@ export function cleanTracker(raw: unknown): Tracker | null {
     }),
     next: nextOf(r.next),
     stages, stage, status: str(r.status).trim(), status_date: day(r.status_date), as_of: day(r.as_of) || day(r.status_date), status_sources: names(r.status_sources),
+    date_passed: day(r.date_passed) || null,
     means: str(r.means), updated: day(r.updated), report_count: num(r.report_count), newer_reports: num(r.newer_reports),
     latest: report(r.latest),
     history: (Array.isArray(r.history) ? r.history : []).flatMap((h): TrackerStatusRow[] => {
@@ -137,6 +141,12 @@ export async function fetchTrackers(area?: string, keep = 60): Promise<Tracker[]
   const res = await getJson(area ? `?area=${encodeURIComponent(area)}` : '', keep)
   if (!res || res.status >= 400) { await dontCacheThisRender(); return [] }
   return (Array.isArray(res.body) ? res.body : []).flatMap((t) => { const x = cleanTracker(t); return x ? [x] : [] })
+}
+
+/** The home page's few: the newest statuses, leaving out one whose date has gone by unconfirmed. `/news/track` has them all. */
+export const HOME_TRACKERS = 4
+export function homeTrackers(all: Tracker[]): Tracker[] {
+  return all.filter((t) => !t.date_passed).sort((a, b) => b.status_date.localeCompare(a.status_date)).slice(0, HOME_TRACKERS)
 }
 
 export type TrackerResult = { ok: true; tracker: Tracker } | { ok: false; notFound: boolean }

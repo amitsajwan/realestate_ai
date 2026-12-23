@@ -75,7 +75,8 @@ export function ownFirst<T extends Pick<NewsItem, 'kind' | 'story_kind'>>(items:
 export interface NewsRecord { name: string; url: string | null }
 export interface NewsCorrection { date: string; text: string }
 /** One project near the place the story is about, as our check measured it. */
-export interface CheckedProject { name: string; slug: string | null; distance_km: number | null; homes: number | null; possession: string | null }
+/** `path` is the project page's address as the newsroom sends it (backend newsroom/our_check). */
+export interface CheckedProject { name: string; slug: string | null; path: string | null; distance_km: number | null; homes: number | null; possession: string | null }
 export interface OurCheck { projects: CheckedProject[]; drive_time: string; maharera: string; lines: string[] }
 export interface NewsTable { caption: string; columns: string[]; rows: string[][] }
 
@@ -107,7 +108,7 @@ export function cleanOurCheck(v: unknown): OurCheck | undefined {
     const p = x as Record<string, unknown>
     if (!p || typeof p !== 'object' || !str(p.name).trim()) return []
     const slug = str(p.slug)
-    return [{ name: str(p.name).trim(), slug: /^[a-z0-9-]+$/.test(slug) ? slug : null, distance_km: num(p.distance_km ?? p.km),
+    return [{ name: str(p.name).trim(), slug: /^[a-z0-9-]+$/.test(slug) ? slug : null, path: /^\/pune\/[a-z0-9-]+\/[a-z0-9-]+$/.test(str(p.path)) ? str(p.path) : null, distance_km: num(p.distance_km ?? p.km),
       homes: num(p.homes ?? p.units_total), possession: str(p.possession ?? p.completion).trim() || null }]
   }
   // the newsroom (backend newsroom/our_check) sends `places`: [{name, nearest: [...], drive: {from, rows: [{hub, am, pm}]}}]

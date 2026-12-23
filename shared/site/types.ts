@@ -234,6 +234,8 @@ export interface ProjectAgent {
 
 /** One project on Avasetu's shared pages (/projects/<slug>), with every public agent who handles it. */
 export interface CatalogProject extends PublicProject {
+  /** the page's address when the caller knows it; the agents' catalog itself has none, and its page is then /projects/<slug> */
+  path?: string | null
   agents: ProjectAgent[]
 }
 

@@ -65,7 +65,7 @@ async def _tracker_facts(db, now: datetime) -> List[dict]:
         if row.get("kind") == "project" and not (area_keys & set(AREA_KEYS)):
             continue
         updated = row.get("status_date") or ""
-        if not updated:
+        if not updated or row.get("date_passed"):   # a line whose day went by unconfirmed is not news
             continue
         try:
             age = (today - date.fromisoformat(updated)).days

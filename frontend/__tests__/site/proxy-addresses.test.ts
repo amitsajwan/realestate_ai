@@ -115,7 +115,7 @@ describe('the address helpers', () => {
     expect(projectPath({ slug: 'x-wagholi', pune_place: { key: 'wagholi' } })).toBe('/pune/wagholi/x-wagholi')
     expect(projectPath({ slug: 'x-kharadi', area: { slug: 'kharadi' } })).toBe('/pune/kharadi/x-kharadi')
     expect(projectPath({ slug: 'x', path: '/pune/baner/x' })).toBe('/pune/baner/x')
-    expect(projectPath({ slug: 'gulmohar-city-pune' })).toBe('/projects/gulmohar-city-pune')
+    expect(projectPath({ slug: 'gulmohar-city-pune', path: null })).toBe('/projects/gulmohar-city-pune')
   })
 
   it('reads a project slug from either address and never from a list', () => {

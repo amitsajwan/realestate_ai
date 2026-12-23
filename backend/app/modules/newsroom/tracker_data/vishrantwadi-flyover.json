@@ -12,7 +12,7 @@
   "means": "Until it opens, the Vishrantwadi Chowk junction stays a slow point between Dhanori, Lohegaon and the city. Count the flyover in a home's commute only once this page says it is open.",
   "next": {"date": "2027-01", "what": "The Pune Municipal Corporation's target to open the flyover; the grade separator is due about two months later."},
   "faq": [
-    {"q": "When will the Vishrantwadi flyover open?", "a": "The Pune Municipal Corporation's target is January 2027, as reported in November 2026. This page changes when it opens."},
+    {"q": "When will the Vishrantwadi flyover open?", "a": "{status}"},
     {"q": "What is the Vishrantwadi grade separator?", "a": "A separate structure at the same junction for traffic from Alandi towards the RTO and the Bombay Engineer Group. It is being built at the same time and is due about two months after the flyover."}
   ],
   "history": [

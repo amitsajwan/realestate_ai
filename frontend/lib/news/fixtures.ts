@@ -132,8 +132,8 @@ export const FIXTURE_NEWS: NewsItem[] = [
     what_to_check: 'Ask PMC for the road line map before you rely on the road.', buyer_line: LINE.transport,
     our_check: {
       projects: [
-        { name: 'Sample Towers', slug: 'sample-towers', distance_km: 0.8, homes: 412, possession: 'Dec 2028' },
-        { name: 'Sample Residency', slug: null, distance_km: 1.6, homes: 180, possession: 'Jun 2027' },
+        { name: 'Sample Towers', slug: 'sample-towers', path: '/pune/viman-nagar/sample-towers', distance_km: 0.8, homes: 412, possession: 'Dec 2028' },
+        { name: 'Sample Residency', slug: null, path: null, distance_km: 1.6, homes: 180, possession: 'Jun 2027' },
       ],
       drive_time: 'Kharadi bypass to the planned Viman Nagar ramp: 12 minutes at 9 am on a weekday (Google Maps).',
       maharera: 'Both projects are registered with MahaRERA and neither filed a later possession date this year.',

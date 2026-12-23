@@ -31,7 +31,7 @@ export interface RegisterProject {
   /** newest date this page's facts changed (our crawler or MahaRERA); null when unknown */
   page_updated?: string | null
   /** the promoter's other projects in our register */
-  same_promoter?: { name: string; marketed_name?: string | null; search_name?: string | null; market_name?: string | null; slug: string; completion_now: string | null
+  same_promoter?: { name: string; marketed_name?: string | null; search_name?: string | null; market_name?: string | null; slug: string; path?: string | null; completion_now: string | null
     /** its lowest published size price and the sizes priced (backend pages.project_page), like same_area */
     price_from?: number | null; bhk?: string | null; price_all_in?: boolean | null; price_cmp?: number | null }[]
   regno: string
@@ -62,7 +62,7 @@ export interface RegisterProject {
   alternatives?: Alternatives | null
   /** the projects near it by straight line, the first few (backend areastats/around.py for_page); null with none, or without a checked position */
   nearby?: NearbyList | null
-  same_area: { name: string; slug: string; completion_now: string | null; price_from?: number | null; bhk?: string | null
+  same_area: { name: string; slug: string; path?: string | null; completion_now: string | null; price_from?: number | null; bhk?: string | null
     /** whether price_from includes the taxes, and the lowest price on the all-inclusive footing (backend pagefacts.card_price) */
     price_all_in?: boolean | null; price_cmp?: number | null }[]
   source: string
@@ -288,7 +288,7 @@ export interface BuilderRecord {
   with_dates: number
   moved_later: number
   avg_months_later: number | null
-  projects: { name: string; regno: string; slug: string | null; completion_now: string | null; months_later: number | null; this: boolean }[]
+  projects: { name: string; regno: string; slug: string | null; path?: string | null; completion_now: string | null; months_later: number | null; this: boolean }[]
   /** the builder's logo from its own home page (backend areastats/logos.py); tone 'light' is drawn for a dark background */
   logo?: BuilderLogo | null
 }
@@ -942,6 +942,7 @@ export interface RegisterPlace {
 /** A project page showing its site from space (backend areastats.pages.from_space): the video sitemap and the hub page. */
 export interface FromSpaceItem {
   slug: string
+  path?: string | null
   name: string
   place: string | null
   story: string
