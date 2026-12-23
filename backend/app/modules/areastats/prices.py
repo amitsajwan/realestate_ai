@@ -14,9 +14,10 @@ For one project (a tower group is read once, on its primary record):
    size priced under PLAUSIBLE of the page's own overall price is dropped (another project's line). When the line states the
    home's size in sq ft, the price per sq ft must be inside RATE_PER_SQFT (a misread unit, a whole building's price); `public`
    runs the same check on stored rows, so a price read before it goes from the pages at once.
-3. published per size when the builder's site states it; or two sites give prices within AGREE of each other (the lower one);
-   or one site gives it and another site's price for the project takes it in (its overall range, within AGREE). Both sites
-   are the sources. Never a price from the model's own knowledge.
+3. published per size when the builder's site states it; or two sites or more give prices within AGREE of each other, taxes
+   counted alike (the lowest of the prices the most sites agree on); or one site gives it and another site's price for the
+   project stands behind it (`_covers`: its overall range, or a neighbouring size in the right order; never the project's
+   "starting from" price or a smaller home's behind a bigger home). Those sites are the sources. Never a price from the model's own knowledge.
 Sites price a project, not one MahaRERA registration of it, so pages are matched on the whole project's name (pages.family_name:
 "Pristine O2 World" for "Pristine O2 World Part 3", whose exact name no page prints: 2026-11-02, 9 of 20 unpriced Upper Kharadi
 projects were losing most of their pages that way). The shorter name matches more, so a page must then also name the builder or
@@ -287,31 +288,71 @@ async def read_prices(llm, src: dict, name: str, text: str) -> tuple:
     return kept, f"{len(kept)} prices" + (f", {refused} refused" if refused else "")
 
 
-def _covers(other: dict, r: dict) -> bool:
-    """Another site's price range for the project takes in this size's price (within AGREE)."""
-    top = other.get("to_inr") or other["from_inr"]
-    return other["from_inr"] * (1 - AGREE) <= r["from_inr"] <= top * (1 + AGREE)
+def _with_taxes(r: dict, key: str = "from_inr") -> int:
+    """A reading's price on the all-inclusive footing: two sites are compared like for like. ₹80 L before taxes and ₹90 L all
+    inclusive are one price, and ₹80 L all inclusive and ₹90 L before taxes are not (compared as printed until 2026-12-23)."""
+    q = str(r.get("quote") or "")
+    sqft = sqft_of(r, q)
+    if is_all_in(q, r.get("site"), r["from_inr"], sqft):
+        return r[key]
+    return pagefacts.add_taxes(r[key], sqft if key == "from_inr" else None, r["bhk"] == "Plot")
+
+
+def _near(a: int, b: int) -> bool:
+    return abs(a - b) <= AGREE * max(a, b)
+
+
+def _covers(other: dict, r: dict, smallest: Optional[str]) -> bool:
+    """Another site's price for the project stands behind this size's price: its range takes it in (within AGREE), and it is not
+    just another home's price. The project's "starting from" is its `smallest` home's, so for a bigger home the overall price must
+    be a range that starts lower; and another size must be in order, a smaller home cheaper and a bigger one dearer. Before
+    2026-12-23 one site's 1 BHK at ₹45 L stood behind another's 3 BHK at ₹45 L (the pattern on Ekaant, Ravet's page)."""
+    start, price = _with_taxes(other), _with_taxes(r)
+    top = _with_taxes(other, "to_inr") if other.get("to_inr") else start
+    if not start * (1 - AGREE) <= price <= top * (1 + AGREE):
+        return False
+    if other["bhk"] == "All homes":
+        return r["bhk"] in ("All homes", smallest) or (top > start and price > start)
+    if "Plot" in (other["bhk"], r["bhk"]) or r["bhk"] == "All homes":
+        return other["bhk"] == r["bhk"] or r["bhk"] == "All homes"
+    if other["bhk"] == r["bhk"]:
+        return True
+    return start < price if SIZES.index(other["bhk"]) < SIZES.index(r["bhk"]) else start > price
+
+
+def _agreeing(rs: List[dict]) -> List[dict]:
+    """The readings of one size that the most sites agree on, one a site, the lowest price first; [] when no two sites agree. The
+    first two that agreed were taken before 2026-12-23, so two old pages could outvote three with today's price."""
+    best: List[dict] = []
+    for a in rs:
+        by_site: Dict[str, dict] = {}
+        for b in rs:
+            if _near(_with_taxes(a), _with_taxes(b)) and (b["site"] not in by_site or _with_taxes(b) < _with_taxes(by_site[b["site"]])):
+                by_site[b["site"]] = b
+        group = sorted(by_site.values(), key=_with_taxes)
+        if len(group) > 1 and (len(group), -_with_taxes(group[0])) > (len(best), -_with_taxes(best[0]) if best else 0):
+            best = group
+    return best
 
 
 def agree(readings: List[dict]) -> List[dict]:
-    """One row per size: the builder's site's; else the lower of two sites within AGREE of each other; else one site's,
-    when another site's price for the project (its overall range or any size) takes it in."""
+    """One row per size: the builder's site's (its lowest, when it prices several kinds of that size); else the lowest of the
+    prices the most sites agree on (`_agreeing`); else one site's, when another site's price for the project stands behind it
+    (`_covers`). Every comparison is all inclusive (`_with_taxes`); the row keeps the price as its site printed it."""
     out = []
+    smallest = next((s for s in SIZES if s not in ("Plot", "All homes") and any(r["bhk"] == s for r in readings)), None)
     for size in SIZES:
         rs = [r for r in readings if r["bhk"] == size]
         own = [r for r in rs if r["official"]]
         pick = backing = None
         if own:
-            pick, backing = own[0], [own[0]]
-        for i, a in enumerate(rs if pick is None else []):
-            b = next((b for b in rs[i + 1:] if b["site"] != a["site"]
-                      and abs(a["from_inr"] - b["from_inr"]) <= AGREE * max(a["from_inr"], b["from_inr"])), None)
-            if b:
-                pick = a if a["from_inr"] <= b["from_inr"] else b
-                backing = [pick, b if pick is a else a]
-                break
+            pick = min(own, key=_with_taxes)
+            backing = [pick]
+        elif _agreeing(rs):
+            backing = _agreeing(rs)
+            pick = backing[0]
         for a in rs if pick is None else []:
-            b = next((b for b in readings if b["site"] != a["site"] and _covers(b, a)), None)
+            b = next((b for b in readings if b["site"] != a["site"] and _covers(b, a, smallest)), None)
             if b:
                 pick, backing = a, [a, b]
                 break

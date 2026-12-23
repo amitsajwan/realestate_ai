@@ -72,6 +72,45 @@ def test_two_sites_or_the_builder_behind_a_price_are_never_held_back():
     assert [r["bhk"] for r in prices.public(_prices([near], seen), NOW)["rows"]] == ["1 BHK"]
 
 
+def _read(bhk, lakh, site, to=None, official=False, quote=None):
+    return {"bhk": bhk, "from_inr": lakh * 100_000, "to_inr": to and to * 100_000, "site": site, "url": f"https://{site}/x",
+            "official": official, "quote": quote or f"{bhk} ₹{lakh} L"}
+
+
+def _picked(*readings):
+    return [(r["bhk"], r["from_inr"] // 100_000, sorted(s["site"] for s in r["sources"])) for r in prices.agree(list(readings))]
+
+
+def test_a_smaller_home_s_price_or_the_project_s_starting_price_does_not_stand_behind_a_bigger_home():
+    assert _picked(_read("1 BHK", 45, "a.com"), _read("3 BHK", 45, "b.com")) == []
+    got = _picked(_read("All homes", 45, "a.com"), _read("1 BHK", 45, "b.com"), _read("3 BHK", 45, "b.com"))
+    assert got == [("1 BHK", 45, ["a.com", "b.com"])]
+
+
+def test_a_range_or_a_neighbouring_size_in_order_still_stands_behind_a_price():
+    assert _picked(_read("All homes", 45, "a.com", to=120), _read("3 BHK", 100, "b.com")) == [("3 BHK", 100, ["a.com", "b.com"])]
+    assert _picked(_read("2 BHK", 80, "a.com", to=100), _read("3 BHK", 105, "b.com")) == [("3 BHK", 105, ["a.com", "b.com"])]
+
+
+def test_the_price_most_sites_agree_on_wins_over_the_first_two_that_agree():
+    got = _picked(_read("2 BHK", 50, "a.com"), _read("2 BHK", 52, "b.com"), _read("2 BHK", 81, "c.com"), _read("2 BHK", 80, "d.com"),
+                  _read("2 BHK", 82, "e.com"))
+    assert got == [("2 BHK", 80, ["c.com", "d.com", "e.com"])]
+    # one site saying a price twice is one site
+    assert _picked(_read("2 BHK", 50, "a.com"), _read("2 BHK", 51, "a.com")) == []
+
+
+def test_two_sites_are_compared_with_the_taxes_counted_alike():
+    before, all_in = _read("2 BHK", 80, "a.com"), _read("2 BHK", 95, "b.com", quote="2 BHK ₹95 L all inclusive")
+    assert _picked(before, all_in) == [("2 BHK", 80, ["a.com", "b.com"])]                     # ₹80 L is about ₹90 L all in
+    assert _picked(_read("2 BHK", 80, "a.com", quote="2 BHK ₹80 L all inclusive"), _read("2 BHK", 90, "b.com")) == []
+
+
+def test_the_builder_s_lowest_price_for_a_size_is_where_it_starts():
+    own = [_read("3 BHK", n, "builder.com", official=True) for n in (150, 120)]
+    assert _picked(*own, _read("3 BHK", 90, "a.com"), _read("3 BHK", 91, "b.com")) == [("3 BHK", 120, ["builder.com"])]
+
+
 def _agreed(bhk, inr, quote, official=False):
     return {"bhk": bhk, "from_inr": inr, "to_inr": None, "official": official,
             "sources": [{"site": "a.com", "url": "https://a/x", "official": official, "quote": quote},
