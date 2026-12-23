@@ -95,6 +95,7 @@ AREA_NAMES = sorted({a.name for a in area_registry.AREAS})
 
 UNDERSTAND = f"""You read one message from a visitor in the {brand.NAME} website chat ({{site}}) and say what it means.
 Use the conversation so far to understand short replies: "you tell", "not sure", "10 years", "no name" answer the assistant's last question.
+MESSAGE may be several short messages sent one after the other, a line each: read them together, as one thought or as several asks.
 
 Return ONE JSON object:
 {{"intent": one of {list(INTENTS)},
@@ -132,7 +133,7 @@ refer to them ("the two projects you looked at"), but say nothing about them tha
 what the buyer read on our website: never ask again for anything in BUYER.
 
 How to reply:
-1. First respond to what they just said. Answer a question from KNOWLEDGE or HOMES. If they do not know their budget or ask what homes cost,
+1. First respond to what they just said, every line of it when they sent several. Answer a question from KNOWLEDGE or HOMES. If they do not know their budget or ask what homes cost,
    tell them what the HOMES cost. If they skip a question, accept it lightly ("No problem") and move on. If they gave a detail, do not repeat
    it back word by word.
 2. Use ONLY what KNOWLEDGE, HOMES and BUYER contain. Never invent or estimate prices, price trends, rates per sq ft, distances, travel times,

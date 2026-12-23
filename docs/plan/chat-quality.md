@@ -33,7 +33,11 @@ WhatsApp: 92 buyer messages, 90 replies, 12 of them "a person will answer" (13.3
    the same project and size? Does it answer what was asked, all of it?
 7. A reply that fails is **written once more** with the reason and checked again. Failing twice it is **held**: a person answers.
 
-The website chat goes through steps 4 to 7. It has no wait: one request is one message, and its box is closed while a reply is written.
+The website chat goes through steps 4 to 7. It waits too (owner, 23 Dec 2026: "add 5 sec
+wait on website chat too"): 5 quiet seconds, 15 from the first message at most, and a key typed counts as not quiet
+(`frontend/lib/site/chatWait.ts`, `QUIET_MS`). The wait is in the visitor's page, so there is no server setting. The Send button stays open while
+a reply is written; what is sent then is answered next. A tapped button waits too but is sent on its own, because the server knows it
+by its exact words. Leaving the page, or the phone's screen, sends what is waiting at once. The chat's own opening "hi" does not wait.
 
 ## Reading the result
 
