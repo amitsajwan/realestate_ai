@@ -114,7 +114,7 @@ scanned.
 | `owner_group` | seo/splits.py:decide | 1 |
 | `page_slug` | areastats/pages.py:assign_slug, areastats/pages.py:rename_addresses | 49 |
 | `search_state` | areastats/enrich.py:_round, areastats/entry.py:admit | 1 |
-| `shown_changed_at` | areastats/clusters.py:_date_changed_groups, areastats/enrich.py:enrich_one, areastats/names.py:accept_name, areastats/names.py:undo_name | 2 |
+| `shown_changed_at` | areastats/clusters.py:_date_changed_groups, areastats/enrich.py:enrich_one, areastats/names.py:accept_name, areastats/names.py:undo_name, areastats/sheets.py:mark_far_off (a price hidden or shown again) | 2 |
 | `split_apart` | seo/splits.py:decide | 2 |
 
 ### Page text and enrichment
@@ -182,9 +182,10 @@ scanned.
 | `listing_shown_at` | areastats/listingshown.py:stamp | 1 |
 | `listing_shown_key` | areastats/listingshown.py:stamp | 0 |
 | `photos_changed_at` | projectphotos/service.py:_dated | 1 |
-| `prices` | areastats/sheets.py:apply | 29 |
+| `prices` | areastats/sheets.py:apply, areastats/sheets.py:mark_far_off (`prices.far_off` only) | 29 |
 | `prices_checked` | areastats/pricing.py:step | 0 |
 | `prices_read_as` | areastats/pricing.py:step | 0 |
+| `prices_rule` | areastats/pricing.py:step | 0 |
 | `prices_tried_at` | areastats/pricing.py:step | 0 |
 | `rejected_plan_sources` | areastats/planlibrary.py:decide | 0 |
 | `updated_at` | areastats/planlibrary.py:decide | 66 |
@@ -197,7 +198,7 @@ scanned.
 | `areastats/enrich.py:model_step` | what each model step gathered: identity (names, builder), web facts, profile |
 | `areastats/placecheck.py:readdress` | a new `page_slug` (old one in `old_slugs`), and unsets what the old place built |
 | `areastats/planfind.py:refresh` | `plan_sources` (where the floor and site plans were found) |
-| `areastats/pricing.py:step` | `prices` and `price_history`, beside `prices_tried_at`, `prices_checked`, `prices_read_as` |
+| `areastats/pricing.py:step` | `prices` and `price_history`, beside `prices_tried_at`, `prices_checked`, `prices_read_as`, `prices_rule` |
 | `areastats/refresh.py:details` | MahaRERA project API details (the same card fields enrich's round writes) |
 | `areastats/refresh.py:relabel` | `locality`, `locality_from` and the place fields |
 | `areastats/sheets.py:apply` | `price_history`, beside `prices` |

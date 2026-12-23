@@ -662,12 +662,42 @@ def about_project(doc: dict, name: str, text: str, src: Optional[dict] = None) -
 
 
 def about_whole_project(doc: dict, name: str, text: str, src: Optional[dict] = None) -> Tuple[bool, str]:
-    """about_project under the whole project's name (pages.family_name): a shorter name is one others use too, so a page that
-    is not the builder's own must also name the builder or the place."""
+    """about_project, and the page is not another project's of the same name: one that is not the builder's own must also print the
+    MahaRERA number or name the builder or the place. Only the shorter whole-project name (pages.family_name) was held to this
+    until 2026-12-23: ekaant.in, forest cottages in Guhagar with "Pune to Pune" site visits, then stood behind the prices of
+    Ekaant, Ravet and gave it amenities."""
     ok, why = about_project(doc, name, text, src)
-    if ok and name != pages.names(doc)[0] and not (src or {}).get("official") and not prints_regno(doc, text) and not same_builder_or_place(doc, text):
-        return False, "page names another project of that name"
-    return ok, why
+    if not ok or (src or {}).get("official") or (src or {}).get("pinned") or prints_regno(doc, text):
+        return ok, why
+    names_it = same_builder_or_place(doc, text) if name != pages.names(doc)[0] else names_builder_or_place(doc, text)
+    return (True, "") if names_it else (False, OTHER_PROJECT)
+
+
+OTHER_PROJECT = "page names another project of that name"
+# first words of many builders' names: on their own they do not say which builder a page means
+COMMON_FIRST_WORDS = {"shree", "shri", "sri", "shiv", "sai", "om", "new", "the", "m", "ms", "s", "a", "pune", "royal", "green", "city"}
+
+
+def names_builder_or_place(doc: dict, text: str) -> bool:
+    """The page names the builder, the place or the pincode. The builder's whole name counts however it is spaced ("Shree Balaji"
+    for shreebalaji); a first word many builders share does not count alone."""
+    low = (text or "").lower()
+    run = re.sub(r"[^a-z0-9]+", "", low)
+    for w in builder_words(doc):
+        if w not in COMMON_FIRST_WORDS and (re.search(rf"\b{re.escape(w)}\b", low) or (len(w) >= OWN_NAME_CHARS and w in run)):
+            return True
+    places = [str(doc.get(k) or "").replace("_", " ").lower() for k in ("pune_place_name", "pune_place", "locality", "pincode")]
+    return any(p and re.search(rf"\b{re.escape(p)}\b", low) for p in places)
+
+
+def other_project_sites(read: List[dict]) -> set:
+    """The sites this round found to be about another project of the same name."""
+    return {r["site"] for r in read if r.get("why") == OTHER_PROJECT}
+
+
+def without_sites(items: Optional[List[dict]], sites: set) -> List[dict]:
+    """`items` (price rows, readings, highlights) without those a site in `sites` gave or stands behind."""
+    return [x for x in items or [] if x.get("site") not in sites and not sites & {s.get("site") for s in x.get("sources") or []}]
 
 
 # what a page read says when the model gave no answer at all (every pool failed, or none had room): one of enrich._UNANSWERED, so

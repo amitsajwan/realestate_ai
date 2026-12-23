@@ -878,7 +878,8 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
             why += f"; brochure search on {domain}: {len(links)} found"
     profile = {"at": now, "name": name, "read": read, "pictures": why, "brochure_searched_at": searched_at,
                # a round that finds nothing keeps the last good ones (a builder's site that is down for a day)
-               "highlights": highlights or old.get("highlights") or [],
+               # but never one that came from a site now known to be another project's
+               "highlights": highlights or webfacts.without_sites(old.get("highlights"), webfacts.other_project_sites(read)),
                "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans")),
                "brochure_links": links or old.get("brochure_links") or [],
                "brochure": b_file or old.get("brochure"),

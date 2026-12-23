@@ -367,6 +367,36 @@ def _aware(d: datetime) -> datetime:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+FAR_OFF_MARK = "prices_far_off"
+FAR_OFF_EVERY = timedelta(hours=1)
+
+
+async def mark_far_off(store: Store, now: datetime) -> int:
+    """`prices.far_off` on each record whose price is far too low for its area (prices.odd_list, `hide`), which prices.split then
+    keeps off every page, list and chat: how many records changed. It needs the whole register, so it is worked out here once an
+    hour and not on a page view. A record is written, and its page dated so its kept copy is remade, only when the prices hidden
+    change, not when the area's middle moves a little."""
+    last = (await store.get_mark(FAR_OFF_MARK)).get("at")
+    if isinstance(last, datetime) and now - _aware(last) < FAR_OFF_EVERY:
+        return 0
+    docs = await store.projects.find({"prices": {"$exists": True}}).to_list(20000)
+    odd = await asyncio.to_thread(prices.odd_list, docs, now)
+    want: Dict[str, List[dict]] = {}
+    for o in odd:
+        if o["hide"] and o["why"] == prices.FAR_BELOW_AREA:
+            want.setdefault(o["regno"], []).append({"bhk": o["size"], "from_inr": o["price_inr"], "middle_inr": o["compared_inr"],
+                                                    "projects": o["compared_projects"]})
+    changed = 0
+    for d in docs:
+        new, had = want.get(d["_id"], []), (d.get("prices") or {}).get("far_off") or []
+        if {(f["bhk"], f["from_inr"]) for f in new} == {(f["bhk"], f["from_inr"]) for f in had}:
+            continue
+        await store.projects.update_one({"_id": d["_id"]}, {"$set": {"prices.far_off": new, "shown_changed_at": now}})
+        changed += 1
+    await store.set_mark(FAR_OFF_MARK, at=now, hidden=sum(len(v) for v in want.values()))
+    return changed
+
+
 async def loop() -> None:
     from app.core.database import get_database
     from app.platform.heartbeats import heartbeat
@@ -379,7 +409,8 @@ async def loop() -> None:
                     now = datetime.now(timezone.utc)
                     out = await cycle(get_database(), now)
                     out["checked"] = await apply_checked(Store(get_database()), now)
-                    if out["read"] or out["failed"] or out["checked"]:
+                    out["far_off"] = await mark_far_off(Store(get_database()), now)
+                    if out["read"] or out["failed"] or out["checked"] or out["far_off"]:
                         log.info("price sheets: %s", out)
         except asyncio.CancelledError:
             raise

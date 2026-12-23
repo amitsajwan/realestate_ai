@@ -27,7 +27,7 @@ from typing import List, Optional
 from app.core.areas import AREAS
 from app.modules.newsroom.store import Store
 
-from . import budget, hot, launches, pages, prices, websearch
+from . import budget, hot, launches, pages, prices, webfacts, websearch
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +49,8 @@ SEARCHES_PER_DAY = 10
 BIG_HOMES = 200                       # a project this big in search with no price read yet goes first (big_gap)
 ROUND_SECONDS = 240
 MARK = "prices_round"
+REQUESTS = "enrich_requests"          # areastats.enrich's urgent list
+SOURCE_RULE = 1                       # moves when a page must prove more to be the project's (webfacts.about_whole_project)
 
 
 def every() -> timedelta:
@@ -132,6 +134,26 @@ def unread_by_family(d: dict) -> bool:
     return (family != pages.names(d)[0] and d.get("prices_read_as") != family and not (d.get("prices") or {}).get("rows"))
 
 
+def old_rule(d: dict) -> bool:
+    """Shows a price property sites agreed on, read before a page had to prove it is not another project's of the same name
+    (2026-12-23: Ekaant, Ravet): read once more now, not at the end of REFRESH_DAYS. A price sheet is matched by MahaRERA number
+    and the builder's own price by its site, so those stand."""
+    return d.get("prices_rule") != SOURCE_RULE and any(not r.get("sheet") and not r.get("official") for r in (d.get("prices") or {}).get("rows") or [])
+
+
+async def clean_other_project(store: Store, d: dict, fields: dict) -> bool:
+    """A site this round found to be another project's also gave this page facts or highlights: its page is enriched again at
+    once, which drops them. True when asked."""
+    sites = webfacts.other_project_sites((fields.get("prices") or {}).get("read") or [])
+    shown = ((d.get("web_facts") or {}).get("facts") or []) + ((d.get("profile") or {}).get("highlights") or [])
+    if not sites or len(webfacts.without_sites(shown, sites)) == len(shown):
+        return False
+    reqs, regno = store.db.get_collection(REQUESTS), d.get("regno") or d["_id"]
+    if await reqs.find_one({"_id": regno}) is None:
+        await reqs.insert_one({"_id": regno, "at": datetime.now(timezone.utc), "by": "another project's site"})
+    return True
+
+
 def big_gap(d: dict, never: bool, now: datetime) -> bool:
     """A big project (BIG_HOMES or more) Google already shows, never read for prices: first in the round, whatever its place
     (2026-11-30: 56 of the 76 big projects in search without a price had never been read; the round reaches about 96 projects a
@@ -146,7 +168,7 @@ def priority(d: dict, now: datetime) -> Optional[tuple]:
     tried = _aware(d.get("prices_tried_at"))
     got = (d.get("prices") or {}).get("rows")
     read_at = _aware((d.get("prices") or {}).get("at"))
-    if no_seen(d) or unread_by_family(d):
+    if no_seen(d) or unread_by_family(d) or old_rule(d):
         tried = read_at = None   # due now, ordered like a project never read
     elif tried is not None:
         wait = timedelta(days=RETRY_DAYS if unanswered(d) else REFRESH_DAYS if got else EMPTY_DAYS)
@@ -218,7 +240,9 @@ async def step(store: Store, llm, now: datetime, last: Optional[datetime], busy:
     if int(getattr(llm, "deferred", 0) or 0) > put_off:   # the day's budget ran out half way: read again when it has room
         log.info("prices: %s put off, the model budget for today is spent", regno)
         return None
-    await store.set_project(doc["_id"], **fields, prices_tried_at=now, prices_checked=st.get("checked"), prices_read_as=pages.family_name(doc))
+    await store.set_project(doc["_id"], **fields, prices_tried_at=now, prices_checked=st.get("checked"), prices_read_as=pages.family_name(doc),
+                            prices_rule=SOURCE_RULE)
+    await clean_other_project(store, doc, fields)
     docs = [({**d, **fields, "prices_tried_at": now} if d["_id"] == doc["_id"] else d) for d in docs]
     await store.set_mark(MARK, at=now, day=day, searches=used + counted["n"], last={"regno": regno, "place": place_of(doc),
                          "ok": bool(st.get("ok")), "checked": st.get("checked")}, coverage=coverage(docs, now))

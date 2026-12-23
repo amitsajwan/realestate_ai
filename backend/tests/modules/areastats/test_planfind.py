@@ -28,7 +28,7 @@ async def test_plan_pictures_of_pages_about_the_project_are_kept_as_web_sources(
     monkeypatch.setattr(webfacts, "sources_for", lambda d, r, n, limit=0: [
         {"url": "https://housiey.com/projects/sun-emerald", "site": "housiey.com", "official": False},
         {"url": "https://other.example/x", "site": "other.example", "official": False}])
-    monkeypatch.setattr(webfacts, "about_project", lambda d, n, text, src: (src["site"] == "housiey.com", "page does not name the project"))
+    monkeypatch.setattr(webfacts, "about_whole_project", lambda d, n, text, src: (src["site"] == "housiey.com", "page does not name the project"))
     pages = {"https://housiey.com/projects/sun-emerald": '<img src="/img/sun-emerald-2bhk-floor-plan.jpg" alt="2 BHK floor plan">'
              '<img src="/img/clubhouse.jpg" alt="clubhouse">', "https://other.example/x": '<img src="/p/floor-plan.jpg">'}
 

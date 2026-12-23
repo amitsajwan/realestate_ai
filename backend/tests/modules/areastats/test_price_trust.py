@@ -286,3 +286,45 @@ def test_the_price_check_counts_the_prices_that_look_wrong():
     got = prices.audit([_priced("Upside", _flat("2 BHK", 80), _flat("3 BHK", 60))], NOW)
     assert (got["bigger_home_cheaper"]["pages"], got["bigger_home_cheaper"]["sizes"]) == (1, 1)
     assert got["far_below_area"] == {"pages": 0, "sizes": 0, "examples": []}
+
+
+def _hidden(docs):
+    return [(o["name"], o["size"]) for o in prices.odd_list(docs, NOW) if o["hide"]]
+
+
+def test_only_a_hugely_low_price_is_hidden_and_never_the_builder_s_own():
+    area = [_priced(f"P{i}", _flat("2 BHK", 100 + i, 800)) for i in range(8)]
+    assert _hidden([*area, _priced("Huge", _flat("2 BHK", 35, 800))]) == [("Huge", "2 BHK")]
+    assert _hidden([*area, _priced("Unsized", _flat("2 BHK", 35))]) == [("Unsized", "2 BHK")]
+    assert _hidden([*area, _priced("Low", _flat("2 BHK", 58, 800))]) == []                 # listed only
+    assert _hidden([*area, _priced("SmallCheap", _flat("2 BHK", 45, 620))]) == []          # its rate is over half the area's
+    assert _hidden([*area, _priced("Builder", {**_flat("2 BHK", 35, 800), "official": True})]) == []
+
+
+def test_a_project_s_other_low_prices_from_the_same_site_go_with_its_hugely_low_one():
+    area = [_priced(f"P{i}", _flat("2 BHK", 100 + i, 800), _flat("3 BHK", 150 + i, 1100)) for i in range(8)]
+    both = _priced("Both", _flat("2 BHK", 55, 800), _flat("3 BHK", 60, 1100))
+    assert sorted(_hidden([*area, both])) == [("Both", "2 BHK"), ("Both", "3 BHK")]
+
+
+async def test_a_hugely_low_price_leaves_the_page_and_comes_back_when_it_is_right():
+    store = Store(FakeDb())
+    for d in [*(_priced(f"P{i}", _flat("2 BHK", 100 + i)) for i in range(8)), _priced("Huge", _flat("1 BHK", 40), _flat("2 BHK", 35))]:
+        await store.projects.insert_one(d)
+
+    async def shown():
+        d = await store.projects.find_one({"_id": "Huge"})
+        return [r["bhk"] for r in (prices.public(d["prices"], NOW) or {}).get("rows") or []], d
+    assert await sheets.mark_far_off(store, NOW) == 1
+    rows, d = await shown()
+    assert rows == ["1 BHK"] and d["shown_changed_at"] == NOW                               # its kept page is remade
+    seen = {**d["prices"], "seen": [{"bhk": "2 BHK", "from_inr": 3_500_000, "site": "a.com", "quote": "2 BHK ₹35 Lakh all inclusive"}]}
+    assert "2 BHK" not in prices.starts(seen, NOW)                                          # nor in the guide or the area's bands
+    assert "does not look right" in (await prices.for_chat(store.db, "huge", NOW))["said"]
+    assert prices.held_list([d], NOW)[0]["area_middle_inr"] == 10_350_000
+    assert await sheets.mark_far_off(store, NOW + timedelta(minutes=10)) == 0               # once an hour
+    assert await sheets.mark_far_off(store, NOW + timedelta(hours=1)) == 0                  # still hidden, nothing to write
+    await store.projects.update_one({"_id": "Huge"}, {"$set": {"prices.rows": [_flat("2 BHK", 95)]}})
+    assert (await shown())[0] == ["2 BHK"]                                                  # a new price is judged anew
+    assert await sheets.mark_far_off(store, NOW + timedelta(hours=2)) == 1
+    assert (await shown())[1]["prices"]["far_off"] == []
