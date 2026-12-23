@@ -22,7 +22,7 @@ import { getLocality } from '@/lib/marketing/localities'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
-import { getCatalog } from '@/lib/site/api'
+import { getCatalog, KEEP_S } from '@/lib/site/api'
 import { getFacetQuiet, getFacets, getPlacePrices, placeChips } from '@/lib/site/facets'
 import type { PlacePrices } from '@/lib/site/facets'
 import { finderCount, placeAnswer, placeFaq, placeGoodToKnow, placeStats, placeUpdated } from '@/lib/site/placeFacts'
@@ -154,7 +154,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
   const live = (intent: string) => facets.some((f) => f.place === place.key && f.intent === intent && !f.possession && !f.builder && !f.bhk && f.indexable)
   const [topList, offers] = await Promise.all([live('top') ? getFacetQuiet(place.slug, ['top']) : Promise.resolve(null),
     // an agent's sheet is a bonus on a card: without it (an outage) the register's own facts still make the directory
-    agentOffers().catch(() => new Map<string, AgentOffer>())])
+    agentOffers(KEEP_S).catch(() => new Map<string, AgentOffer>())])
   const building = projects.filter((r) => r.active !== false && !r.sold_out).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   // the directory: this place's projects still being sold, each card named for this place so the finder's area choice matches
   const finderItems = fromRegister(building.filter((r) => inFinder(r, offers)), offers).map((i) => ({ ...i, area: place.name }))

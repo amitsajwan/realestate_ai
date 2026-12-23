@@ -24,8 +24,11 @@ services:
     # auth as always; no public port: GCP's firewall only lets the private ranges in). Default: this machine only.
     ports:
       - "${MONGO_BIND:-127.0.0.1}:27017:27017"
+    # Does it take connections, asked with bash alone: mongosh is a whole Node program, ~0.5 s of CPU each time, every 15 s, all day
+    # (measured 2026-12-23; this check costs a tenth). By the container's own address, not localhost: on a new volume the image
+    # first runs a temporary server on localhost only, which must not count as ready.
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "bash", "-c", 'exec 3<>"/dev/tcp/$$(hostname -i | cut -d" " -f1)/27017"']
       interval: 15s
       timeout: 10s
       retries: 5
@@ -192,6 +195,12 @@ services:
       # removed and made again on their next visit (frontend lib/site/pageCacheCap.ts). They took 6.3 GB in 12 hours and the
       # disk to 92% after the 2026-12-04 deploy. 0 = no cap.
       PAGE_CACHE_MB: ${FRONTEND_PAGE_CACHE_MB:-6144}
+      # A copy of every kept page outlives the container, so a release of the site no longer starts with none (frontend
+      # cache-handler.js, 2026-12-23). FRONTEND_KEPT_PAGES_DIR= (empty) in .env turns it off.
+      KEPT_PAGES_DIR: ${FRONTEND_KEPT_PAGES_DIR-/kept}
+      KEPT_PAGES_MB: ${FRONTEND_KEPT_PAGES_MB:-1024}
+    volumes:
+      - kept_pages:/kept
     mem_limit: ${FRONTEND_MEMORY_LIMIT:-1536m}
     depends_on:
       - backend
@@ -238,5 +247,6 @@ volumes:
   mongo_data:
   qdrant_data:
   uploads:
+  kept_pages:
   caddy_data:
   caddy_config:

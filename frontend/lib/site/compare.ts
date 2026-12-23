@@ -42,7 +42,6 @@ export interface AreaCompare {
 
 export const PAIR_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*-vs-[a-z0-9]+(?:-[a-z0-9]+)*$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const PAIR_LIST_TTL_S = 300
 const MAPS = /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=-?\d+(\.\d+)?,-?\d+(\.\d+)?$/
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 const km = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
@@ -108,12 +107,12 @@ export function cleanAreaCompare(raw: unknown, slug: string): AreaCompare | null
   }
 }
 
-async function read(path: string, revalidate = KEEP_S): Promise<Response | null> {
+async function read(path: string): Promise<Response | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 5000)
   try {
     return await fetch(serverApiBase() + '/api/v1/public/areas/compare' + path, {
-      headers: { Accept: 'application/json' }, next: { revalidate }, signal: ctrl.signal,
+      headers: { Accept: 'application/json' }, next: { revalidate: KEEP_S }, signal: ctrl.signal,
     })
   } catch {
     return null
@@ -147,10 +146,11 @@ export async function getAreaCompare(slug: string): Promise<AreaCompare | { redi
   return typeof to === 'string' && PAIR_SLUG.test(to) && to !== slug ? { redirect: to } : null
 }
 
-/** Every pair we compare; [] when the API cannot be read. */
+/** Every pair we compare; [] when the API cannot be read. Read for KEEP_S like the rest of a kept page: its own 300 s had every area
+ *  guide and place page that links the pairs rendered again every 5 minutes (2026-12-23). */
 export async function getAreaPairs(): Promise<AreaPair[]> {
   if (fixturesForced()) return []
-  const res = await read('', PAIR_LIST_TTL_S)
+  const res = await read('')
   if (!res || !res.ok) return []
   try {
     return cleanPairs(await res.json())
