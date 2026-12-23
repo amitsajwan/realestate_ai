@@ -536,9 +536,9 @@ function PublishedEmi({ p, stage }: { p: RegisterProject; stage: Stage }) {
 /** Prices and sizes ("<name> price"): the agent's offer first when there is one (the page's one price), else the published asked
  *  prices per home size, then the rough price guide (sizes one site prices, the area's usual bands); the area's ₹ per sq ft
  *  beside them, then what the buyer gets by asking. */
-function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
+function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists }: {
   p: RegisterProject; shown: string; offer: Offer | null; priced: boolean; numbers: PropertyFactsView['numbers']; stage: Stage
-  help: PriceHelpText | null
+  help: PriceHelpText | null; lists: FacetLink[]
 }) {
   const rows = !priced && (p.prices?.rows ?? []).length > 0
   const besides = priced ? pricesBesideOffer(p.prices, offer) : null
@@ -560,7 +560,7 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help }: {
         )}
         {!offer && rows && <PublishedEmi p={p} stage={stage} />}
         {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
-        {idea && <PriceIdea idea={idea} shown={shown} />}
+        {idea && <PriceIdea idea={idea} shown={shown} lists={lists} />}
         {rate && (
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-800" data-testid="area-rate">
             <span className="font-semibold">{rate.place} middle rate {perSqft(rate.per_sqft)}</span>, all inclusive, across {rate.projects} projects
@@ -1553,7 +1553,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
           {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
-          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} /></div>}
+          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} /></div>}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
           {/* One form for the hero's two actions (two side-by-side copies read as a duplicate): the buyer picks price sheet or visit in
               it, `#visit` opens it on the visit, and a visit carries its own topic so the team knows what to arrange. Right after the
