@@ -348,15 +348,18 @@ async def project_enrichment(status: Optional[str] = None, limit: int = 300, vie
                              user: User = Depends(owner_only), store: Store = Depends(get_store)) -> dict:
     """Our project pages and what their enrichment found and checked (areastats.enrich): counts ok / partial / failed /
     waiting, and the projects, optionally one status's. view=prices: the price check instead (where the prices our pages show
-    came from, agreement prices once told as all inclusive, sizes held back because sites disagree); view=prices_held: every
-    size held back, with both sides' prices and sites."""
+    came from, agreement prices once told as all inclusive, sizes held back because sites disagree, shown prices that look
+    wrong); view=prices_held: every size held back, with both sides' prices and sites; view=prices_odd: every shown price that
+    looks wrong (a bigger home cheaper than a smaller one, or far below the area)."""
     from app.modules.areastats import enrich
     if view == "prices":
         return await enrich.price_audit(store)
     if view == "prices_held":
         return await enrich.held_prices(store)
+    if view == "prices_odd":
+        return await enrich.odd_prices(store)
     if view:
-        raise HTTPException(422, "view is prices or prices_held")
+        raise HTTPException(422, "view is prices, prices_held or prices_odd")
     if status and status not in enrich.STATUSES:
         raise HTTPException(422, "status is one of " + ", ".join(enrich.STATUSES))
     return await enrich.status_list(store, status, max(1, min(limit, 2000)))

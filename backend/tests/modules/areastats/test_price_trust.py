@@ -240,3 +240,49 @@ def test_the_held_list_names_every_held_size_with_both_sides_and_whether_the_pag
         ("Namrata Vasudha", "1 BHK", True), ("Nothing Left", "1 BHK", False)]
     assert got[0]["our_sites"] == ["beyondwalls.com"] and got[0]["other_sites"] == ["squareyards.com"]
     assert got[0]["other_low_inr"] == got[0]["other_high_inr"] == 3_388_000
+
+
+def _priced(name, *rows, **more):
+    return {"_id": name, "name": name, "page_slug": name.lower(), "pune_place": "ravet", "pune_place_name": "Ravet", "promoter": name,
+            "prices": _prices(rows), **more}
+
+
+def _flat(bhk, lakh, sqft=None):
+    size = f"carpet {sqft} sq ft " if sqft else ""
+    return {"bhk": bhk, "from_inr": lakh * 100_000, "to_inr": None, "official": False,
+            "sources": [{"site": s, "url": f"https://{s}/x", "official": False, "quote": f"{bhk} {size}₹{lakh} Lakh all inclusive"}
+                        for s in ("a.com", "b.com")]}
+
+
+def _odd(docs, why):
+    return [(o["name"], o["size"], o["says"]) for o in prices.odd_list(docs, NOW) if o["why"] == why]
+
+
+def test_a_bigger_home_cheaper_than_a_smaller_one_is_listed_and_still_shown():
+    doc = _priced("Upside", _flat("2 BHK", 80), _flat("3 BHK", 60))
+    assert _odd([doc, _priced("Fine", _flat("2 BHK", 80), _flat("3 BHK", 110))], prices.CHEAPER_THAN_SMALLER) == [
+        ("Upside", "3 BHK", "3 BHK ₹60 Lakh, cheaper than the 2 BHK at ₹80 Lakh")]
+    assert [r["bhk"] for r in prices.public(doc["prices"], NOW)["rows"]] == ["2 BHK", "3 BHK"]
+
+
+def test_a_price_far_below_the_area_is_listed_when_enough_projects_are_priced():
+    area = [_priced(f"P{i}", _flat("3 BHK", 100 + i)) for i in range(8)]
+    low = _priced("Low", _flat("3 BHK", 50))
+    assert _odd([*area, low], prices.FAR_BELOW_AREA) == [
+        ("Low", "3 BHK", "3 BHK ₹50 Lakh, the middle of 8 other projects in Ravet is ₹1.03 Cr")]
+    assert _odd([*area[:7], low], prices.FAR_BELOW_AREA) == []                          # seven projects are not an area
+    assert _odd([*area, _priced("Near", _flat("3 BHK", 70))], prices.FAR_BELOW_AREA) == []
+    elsewhere = {**low, "pune_place": "baner", "pune_place_name": "Baner"}
+    assert _odd([*area, elsewhere], prices.FAR_BELOW_AREA) == []
+
+
+def test_a_small_flat_at_the_area_s_usual_rate_is_not_far_below_it():
+    area = [_priced(f"P{i}", _flat("2 BHK", 80 + i, 800)) for i in range(8)]
+    assert _odd([*area, _priced("Small", _flat("2 BHK", 45, 450))], prices.FAR_BELOW_AREA) == []
+    assert [o[0] for o in _odd([*area, _priced("Cheap", _flat("2 BHK", 45, 800))], prices.FAR_BELOW_AREA)] == ["Cheap"]
+
+
+def test_the_price_check_counts_the_prices_that_look_wrong():
+    got = prices.audit([_priced("Upside", _flat("2 BHK", 80), _flat("3 BHK", 60))], NOW)
+    assert (got["bigger_home_cheaper"]["pages"], got["bigger_home_cheaper"]["sizes"]) == (1, 1)
+    assert got["far_below_area"] == {"pages": 0, "sizes": 0, "examples": []}
