@@ -1,5 +1,6 @@
 import React from 'react'
 import { render, screen } from '@testing-library/react'
+import type { FacetLink } from '@/lib/site/facets'
 import PriceIdea, { bandText, positionText } from '@/components/site/PriceIdea'
 
 describe('bandText', () => {
@@ -55,5 +56,28 @@ describe('where a price sits in its area, and why', () => {
     expect(screen.getByText('Where most new homes in Moshi start, all inclusive')).toBeInTheDocument()
     expect(screen.getByTestId('usual-bands')).toHaveTextContent('A quarter of the projects start below each band')
     expect(screen.getByTestId('price-position-row')).toHaveTextContent('starts below 150 of the 168 projects in Moshi')
+  })
+})
+
+// owner 2026-12-23: "4 projects, 16 projects etc can be links?"
+describe('the links beside the bands', () => {
+  const list = (bhk: number, over: Partial<FacetLink> = {}): FacetLink => ({ key: `deccan|all|bhk=${bhk}`, path: `/pune/deccan/${bhk}-bhk`,
+    place: 'deccan', place_slug: 'deccan', intent: 'all', possession: null, builder: null, bhk, label: `${bhk} BHK flats`, count: 20,
+    indexable: true, page_updated: null, ...over })
+  const area = [{ bhk: '2 BHK', low: 13_000_000, high: 23_000_000, projects: 16 }, { bhk: '3 BHK', low: 20_000_000, high: 40_000_000, projects: 21 },
+    { bhk: '3.5 BHK', low: 30_000_000, high: 40_000_000, projects: 3 }]
+  const idea = { place: 'Deccan', read_at: null, rows: [], area }
+
+  it('links a size whose list is live with the list\'s own count, and leaves the others as text', () => {
+    render(<PriceIdea idea={idea} shown="Suman" lists={[list(3)]} />)
+    const links = screen.getAllByRole('link')
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['See 20 projects with 3 BHK prices', '/pune/deccan/3-bhk']])
+    expect(screen.getByTestId('usual-bands')).toHaveTextContent('(21 other projects)')
+    expect(screen.getByTestId('usual-bands')).toHaveTextContent('The counts include prices only one site gives, which we do not list')
+  })
+
+  it('never links a narrower list or one that is not in search', () => {
+    render(<PriceIdea idea={idea} shown="Suman" lists={[list(2, { indexable: false }), list(3, { intent: 'top' }), list(3, { possession: 2027 }), list(3, { builder: 'x' })]} />)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })

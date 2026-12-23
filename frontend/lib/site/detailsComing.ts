@@ -8,12 +8,22 @@ import type { RegisterListItem, RegisterProject } from './register'
 
 export const DETAILS_COMING_PATH = '/projects/details-coming'
 
+/** Whether the home finder (/projects and each place page) holds a project: an agent sells it, or it is still being built and its page
+ *  is in search or it has a published price and homes left. Being in search alone was the rule, so a priced project waiting its turn
+ *  for Google was missing from the finder while the place's size list showed it: 2 BHK in Deccan was 6 projects in one and 15 in the
+ *  other, and 802 priced projects across Pune were left out (owner 2026-12-23). Search is Google's question, not the buyer's. */
+export function inFinder(r: RegisterListItem, offered: { has(regno: string): boolean } = new Set<string>()): boolean {
+  if (offered.has(r.regno.toUpperCase())) return true
+  return r.active !== false && (!!r.indexable || (!r.sold_out && (r.homes ?? []).length > 0))
+}
+
 export interface DetailsComingGroup { area: string; key: string; items: RegisterListItem[] }
 
-/** Our areas' projects still being built whose page is not in search, by area in the site's area order, newest record first. An
- *  agent's live offer makes a page listed already (`offered`), and a sold-out project has nothing left to book. */
+/** Our areas' projects still being built that the finder does not hold (`inFinder`: not in search and no published price), by area in
+ *  the site's area order, newest record first. An agent's live offer makes a page listed already (`offered`), and a sold-out project
+ *  has nothing left to book. */
 export function detailsComing(all: RegisterListItem[], offered: Set<string> = new Set()): DetailsComingGroup[] {
-  const waiting = all.filter((r) => r.area && !r.indexable && r.active !== false && !r.sold_out && !offered.has(r.regno.toUpperCase()))
+  const waiting = all.filter((r) => r.area && r.active !== false && !r.sold_out && !inFinder(r, offered))
   return LOCALITIES.map((l) => ({
     area: l.name, key: l.key,
     items: waiting.filter((r) => r.area === l.key).sort((a, b) => (b.listed_or_updated ?? '').localeCompare(a.listed_or_updated ?? '')),

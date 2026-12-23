@@ -1,4 +1,6 @@
 import React from 'react'
+import Link from 'next/link'
+import { bandList, type FacetLink } from '@/lib/site/facets'
 import { formatPrice } from '@/lib/site/format'
 import { formatDay } from '@/lib/site/projects'
 import type { PriceBand, PriceIdea as Idea, PricePosition } from '@/lib/site/register'
@@ -12,21 +14,35 @@ export function bandText(b: { low: number; high: number }): string {
 }
 
 /** The area's usual asking band per home size (backend areastats/priceidea.py area_bands): projects being sold there, published
- *  prices and single-site ones, middle half, rounded. Used on project pages and the area page. */
-export function UsualBands({ place, rows, testId = 'usual-bands' }: { place: string; rows: PriceBand[]; testId?: string }) {
+ *  prices and single-site ones, middle half, rounded. Used on project pages and the area page.
+ *  `lists`: the place's live lists. The band's count is plain text and the link beside it says its list's own count: the band also
+ *  counts single-site prices, which no list shows (21 against 20 for 3 BHK in Deccan, owner 2026-12-23). `others`: a project page's
+ *  bands leave the project itself out, so its counts are of the other projects. The area page links from its price table instead. */
+export function UsualBands({ place, rows, testId = 'usual-bands', lists = [], others = false }: { place: string; rows: PriceBand[]; testId?: string; lists?: FacetLink[]; others?: boolean }) {
   if (!rows.length) return null
   return (
     <div className="rounded-2xl bg-slate-50 p-4" data-testid={testId}>
       <p className="text-sm font-semibold text-slate-700">Where most new homes in {place} start, all inclusive</p>
       <ul className="mt-2 grid list-none gap-1 p-0 text-sm text-slate-800 sm:grid-cols-2">
-        {rows.map((r) => (
-          <li key={r.bhk}><span className="font-semibold">{r.bhk}</span> {bandText(r)} <span className="text-slate-600">({r.projects} projects)</span></li>
-        ))}
+        {rows.map((r) => {
+          const list = bandList(lists, r.bhk)
+          return (
+            <li key={r.bhk}>
+              <span className="font-semibold">{r.bhk}</span> {bandText(r)} <span className="text-slate-600">({r.projects} {others ? 'other ' : ''}projects)</span>
+              {list && (
+                <Link href={list.path} className="flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2" data-testid="band-list">
+                  See {list.count} projects with {r.bhk} prices
+                </Link>
+              )}
+            </li>
+          )
+        })}
       </ul>
       <p className="mt-2 text-xs text-slate-600">
         Our own guide: the middle half of the starting prices we have read for projects being sold in {place}, rounded, with GST,
         stamp duty and registration in (added where a site quoted a price before taxes). A quarter of the projects start below
         each band and a quarter above it, so a price outside it is not wrong by itself. Use it to judge an offer, not as a price.
+        The counts include prices only one site gives, which we do not list, so a list of projects can be shorter.
       </p>
     </div>
   )
@@ -63,7 +79,7 @@ export function positionText(x: PricePosition, place: string): string[] {
  *  site only), as rounded bands checked against the area, then the area's usual bands. Never in the hero price, the compare list
  *  or the JSON-LD offers. Who gets the exact price is the panel under it; where the band came from is in the Sources panel. A
  *  guide pricing only the bigger homes says so (`larger_only`): Vraja Vilas Tower's lone 4 BHK band read as the project's price. */
-export default function PriceIdea({ idea, shown }: { idea: Idea | null | undefined; shown: string }) {
+export default function PriceIdea({ idea, shown, lists = [] }: { idea: Idea | null | undefined; shown: string; lists?: FacetLink[] }) {
   if (!idea || (!idea.rows.length && !idea.area.length)) return null
   const read = idea.read_at ? formatDay(idea.read_at) : ''
   return (
@@ -87,7 +103,7 @@ export default function PriceIdea({ idea, shown }: { idea: Idea | null | undefin
           </p>
         </div>
       )}
-      {idea.place && <UsualBands place={idea.place} rows={idea.area} />}
+      {idea.place && <UsualBands place={idea.place} rows={idea.area} lists={lists} others />}
       {idea.place && (idea.position ?? []).length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4" data-testid="price-position">
           <p className="text-sm font-semibold text-slate-700">How this project&apos;s price compares</p>

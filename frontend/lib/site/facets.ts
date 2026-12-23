@@ -305,6 +305,13 @@ export function sizePage(all: FacetLink[], placeSlug: string, bhk: number): Face
   return all.find((f) => f.place_slug === placeSlug && f.bhk === bhk && f.intent === 'all' && !f.possession && !f.builder && f.indexable) ?? null
 }
 
+/** The live list for a price band's size among a place's lists ("2 BHK" -> its "2 BHK flats" list); null while that list is not in
+ *  search, when its address is a 404. Half sizes have no list of their own: the "2 BHK" list takes in 2.5. */
+export function bandList(lists: FacetLink[], bhk: string): FacetLink | null {
+  const n = /^(\d) BHK$/.exec(bhk)
+  return n ? lists.find((f) => f.bhk === Number(n[1]) && f.intent === 'all' && !f.possession && !f.builder && f.indexable) ?? null : null
+}
+
 /** The agents' listing pages (filters.livePages) less the size pages that now answer at /projects/area/<place>/<n>-bhk: an old
  *  /2-bhk/<area> URL redirects there once that page is in search, so one page answers "2 bhk flats in <area>". */
 export function withoutMovedSizePages<T extends { path: string }>(pages: T[], all: FacetLink[]): T[] {

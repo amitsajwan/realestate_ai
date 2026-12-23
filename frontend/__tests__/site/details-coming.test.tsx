@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react'
 import React from 'react'
 import RegisterProjectPage from '@/components/site/RegisterProjectPage'
-import { detailsComing, elsewhereComing, missingDetails, sayList } from '@/lib/site/detailsComing'
+import { detailsComing, elsewhereComing, inFinder, missingDetails, sayList } from '@/lib/site/detailsComing'
 import type { RegisterListItem, RegisterProject } from '@/lib/site/register'
 
 jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: () => <section id="enquire" /> }))
@@ -21,6 +21,22 @@ describe('the details-coming list', () => {
       item('elsewhere', { area: null }), item('offered'), item('wagholi-one', { area: 'wagholi' }),
     ], new Set([item('offered').regno]))
     expect(groups.map((g) => [g.area, g.items.map((r) => r.slug)])).toEqual([['Kharadi', ['newer', 'older']], ['Wagholi', ['wagholi-one']]])
+  })
+})
+
+// 2 BHK in Deccan was 6 projects in the finder and 15 on the size list: priced projects waiting for search were left out (2026-12-23)
+describe('which projects the finder holds', () => {
+  const homes = [{ bhk: '2 BHK', from_inr: 10_826_464, all_in: true }]
+  it('holds a priced project whose page is not in search yet, and the details-coming list then leaves it out', () => {
+    expect(inFinder(item('eka-sattva', { homes }))).toBe(true)
+    expect(detailsComing([item('eka-sattva', { homes })])).toEqual([])
+  })
+  it('leaves out one with nothing to show, a finished one and a sold-out one not in search; an agent\'s offer always counts', () => {
+    expect(inFinder(item('thin'))).toBe(false)
+    expect(inFinder(item('finished', { homes, active: false, indexable: true }))).toBe(false)
+    expect(inFinder(item('sold', { homes, sold_out: true }))).toBe(false)
+    expect(inFinder(item('in-search', { indexable: true }))).toBe(true)
+    expect(inFinder(item('thin'), new Set([item('thin').regno]))).toBe(true)
   })
 })
 

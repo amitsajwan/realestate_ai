@@ -13,7 +13,7 @@ import { parseQuery } from '@/lib/site/finder'
 import { fromRegister } from '@/lib/site/finderItems'
 import { agentOffers } from '@/lib/site/offers'
 import { getAreaMap } from '@/lib/site/hubs'
-import { DETAILS_COMING_PATH, detailsComing } from '@/lib/site/detailsComing'
+import { DETAILS_COMING_PATH, detailsComing, inFinder } from '@/lib/site/detailsComing'
 import { getRegisterPlaces, getRegisterProjects, placePath, searchPlace, searchRegister } from '@/lib/site/register'
 import type { RegisterPlace } from '@/lib/site/register'
 
@@ -48,8 +48,8 @@ export default async function ProjectsPage({ searchParams }: Props) {
   }, [])
   // a place outside our areas joins the finder when the address asks for it: the WhatsApp bot sent "?area=ravet" (2026-11-30)
   const askedPlace = fq.area ? fq.area.replace(/-/g, '_') : null
-  const inFinder = (r: (typeof all)[number]) => !!r.area || (!!askedPlace && r.place === askedPlace)
-  const ours = all.filter((r) => inFinder(r) && ((r.indexable && r.active !== false) || offers.has(r.regno.toUpperCase())))
+  const inAreas = (r: (typeof all)[number]) => !!r.area || (!!askedPlace && r.place === askedPlace)
+  const ours = all.filter((r) => inAreas(r) && inFinder(r, offers))
   const finished = all.filter((r) => r.area && r.active === false).length
   const items = fromRegister(ours, offers)
   // the new projects left out above are not hidden: one page shows what we have of them (owner 2026-11-19)

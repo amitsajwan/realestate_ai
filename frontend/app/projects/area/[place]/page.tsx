@@ -15,6 +15,7 @@ import ProjectRail from '@/components/site/ProjectRail'
 import HomeFinder from '@/components/site/finder/HomeFinder'
 import { BRAND_NAME } from '@/lib/brand'
 import { areaSlug } from '@/lib/site/finder'
+import { inFinder } from '@/lib/site/detailsComing'
 import { fromRegister, type AgentOffer } from '@/lib/site/finderItems'
 import { agentOffers } from '@/lib/site/offers'
 import { getLocality } from '@/lib/marketing/localities'
@@ -156,7 +157,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
     agentOffers().catch(() => new Map<string, AgentOffer>())])
   const building = projects.filter((r) => r.active !== false && !r.sold_out).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   // the directory: this place's projects still being sold, each card named for this place so the finder's area choice matches
-  const finderItems = fromRegister(building.filter((r) => r.indexable || offers.has(r.regno.toUpperCase())), offers).map((i) => ({ ...i, area: place.name }))
+  const finderItems = fromRegister(building.filter((r) => inFinder(r, offers)), offers).map((i) => ({ ...i, area: place.name }))
   const finderMaps = showsMap(map) && map ? { [areaSlug(place.name)]: { name: map.name, map: map.map, box: map.box, attribution: map.attribution } } : {}
   const soldOut = projects.filter((r) => r.active !== false && r.sold_out).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   // Housiey-style stage groups (docs/plan/project-pages.md): by dates, with the ones we cannot place last
