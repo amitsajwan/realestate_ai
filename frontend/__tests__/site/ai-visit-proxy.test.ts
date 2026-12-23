@@ -3,7 +3,7 @@
 jest.mock('os', () => ({ ...jest.requireActual('os'), loadavg: () => [0, 0, 0] }))   // an idle machine: robots are not shed here
 jest.mock('next/server', () => {
   class Res { constructor(_body: string, init: { status: number; headers: unknown }) { Object.assign(this, init) } }
-  return { NextResponse: Object.assign(Res, { next: () => 'next' }) }
+  return { NextResponse: Object.assign(Res, { next: () => 'next', rewrite: () => 'next' }) }
 })   // routing: proxy-addresses.test.ts
 import type { NextFetchEvent, NextRequest } from 'next/server'
 import { overPace, proxy, ROBOT_READS_A_MINUTE, shedRobot, shouldLog } from '@/proxy'
@@ -86,6 +86,13 @@ describe('robots wait while the machine is busy', () => {
     expect(shedRobot(OAI, 5, '/robots.txt')).toBe(false)
     expect(shedRobot('curl/8.5.0', 5, '/')).toBe(true)
   })
+
+  it('always answers the deploy, which asks with curl, on a busy machine, for the pages built without data to be remade', () => {
+    for (let i = 0; i < 20; i++) {
+      expect(shedRobot('curl/8.5.0', 5, '/internal/remake-built-pages')).toBe(false)
+      expect(overPace('curl/8.5.0', '/internal/rebuild')).toBe(0)
+    }
+  })
 })
 
 describe('every other robot has a pace, busy machine or not', () => {
@@ -104,6 +111,7 @@ describe('every other robot has a pace, busy machine or not', () => {
   it('never counts people, Google, Bing, other search engines, AI answers, link previews or our own readers', () => {
     const now = 60_000 * 2000
     for (const ua of [CHROME, '', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'GoogleOther', 'AdsBot-Google',
+      'Amzn-SearchBot/0.1', 'AzureAI-SearchBot/1.0', 'ExaSearchBot/1.0',
       'Mozilla/5.0 (compatible; YandexBot/3.0)', 'DuckDuckBot/1.1', 'Mozilla/5.0 (Macintosh) Safari/605.1.15 (Applebot/0.1)', 'ChatGPT-User/1.0',
       'OAI-SearchBot/1.4', 'PerplexityBot/1.0', 'Claude-User/1.0', 'WhatsApp/2.23', 'facebookexternalhit/1.1', 'avasetu-rebuild',
       'Mozilla/5.0 (compatible; AvasetuSeoAudit-Google)', 'Mozilla/5.0 (Linux; Android 11; Cubot X30) Chrome/120 Mobile Safari/537.36']) {

@@ -98,6 +98,7 @@ const call = (host: string, body: unknown, token?: string) => ({
 test('a page is kept under the route that serves its address', () => {
   expect(routeOf('/')).toBe('/')
   expect(routeOf('/news/n1')).toBe('/news/n1')
+  expect(routeOf('/projects')).toBe('/projects/all')
   expect(routeOf('/pune/kharadi')).toBe('/projects/area/kharadi')
   expect(routeOf('/pune/kharadi/ready-to-move')).toBe('/projects/area/kharadi/ready-to-move')
   expect(routeOf('/pune/kharadi/2-bhk')).toBe('/projects/area/kharadi/2-bhk')

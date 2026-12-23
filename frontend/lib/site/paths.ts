@@ -21,7 +21,7 @@ const RESEARCH = ['schools', 'commute', 'rent']
 /** The first segment of a list or research page under a place; anything else there is a project (backend paths.LIST_SEGMENT). */
 export const LIST_SEGMENT = new RegExp(`^(?:new-launches|top|ready-to-move|all|[1-9]-bhk|possession-\\d{4}|by-[a-z0-9-]+|${[...BUDGETS, ...RESEARCH].join('|')})$`)
 /** Pages under /projects that are not a project. */
-export const NOT_PROJECTS = new Set(['area', 'upcoming', 'from-space', 'details-coming'])
+export const NOT_PROJECTS = new Set(['area', 'upcoming', 'from-space', 'details-coming', 'all'])
 
 /** An address in its current form: a place page's old address (`/projects/area/<place>/...`) as `/pune/<place>/...`, a page folded
  *  into a place hub (lib/site/placeHub.ts) as the hub's section, anything else as it is. For addresses the backend sends before it

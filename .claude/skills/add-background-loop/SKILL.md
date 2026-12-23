@@ -31,6 +31,8 @@ In `backend/app/modules/<module>/runner.py` (or `jobs.py`):
    `wiring.health_sources()`), so Studio's Health shows it. `tests/modules/admin/test_watch.py` fails without this. A step whose
    own `except` lets the round go on calls `heartbeats.note(step, error)`.
 5. Add its interval in `expected_intervals()`, returning `None` when config switches it off, so `--check` doesn't alert on it.
+6. If its round is heavy (reads the whole register, renders, fetches many pages), add it to `START_IN_TURN`, so a deploy does not
+   start it in the same second as the others. What a buyer waits on stays out of that list.
 
 ## 3. Test it
 
