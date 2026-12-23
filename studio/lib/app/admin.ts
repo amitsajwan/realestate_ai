@@ -52,7 +52,20 @@ export interface HealthRow {
   text: string
   fix: string
   last_run_at?: string | null
+  /** The rest is said by the server for every row (backend platform/components.py): where it belongs, how much it matters. */
+  group?: HealthGroup
+  level?: 'down' | 'degraded' | 'todo'
+  /** When it last put something out: a reply sent, a post published. */
+  last_output_at?: string | null
+  /** The failing things this one needs: they are what to fix. */
+  waits_for?: string[]
+  /** On a red row, what cannot work without it. */
+  stops?: string[]
+  off?: boolean
+  /** Per cent of the last 30 days' checks that were fine; null until there is a day of them. */
+  fine_30d?: number | null
 }
+export type HealthGroup = 'foundations' | 'services' | 'buyers' | 'search' | 'content' | 'facts'
 export type ControlFlag = 'posting_paused' | 'comments_paused' | 'news_paused'
 export interface AdminControls {
   posting_paused: boolean
@@ -263,13 +276,13 @@ export function fixtureOverview(): AdminOverview {
     ],
     agents: [],
     health: [
-      { key: 'facebook', label: 'Facebook', status: 'ok', text: 'Connected', fix: '' },
-      { key: 'instagram', label: 'Instagram', status: 'bad', text: 'Instagram disconnected: Meta rejected our token', fix: 'Run deploy/gcp/meta_connect.ps1 to reconnect (docs/META_SETUP.md)' },
-      { key: 'whatsapp', label: 'WhatsApp', status: 'warn', text: 'On, in practice mode: replies are worked out but not sent', fix: 'Set WHATSAPP_DRY_RUN=false on the server to send replies' },
-      { key: 'ai', label: 'AI', status: 'ok', text: 'Answering', fix: '' },
-      { key: 'posting', label: 'Posting', status: 'ok', text: 'Running (practice mode: nothing is sent)', fix: '', last_run_at: '2026-10-02T05:55:00Z' },
-      { key: 'comments', label: 'Comments', status: 'ok', text: 'Running', fix: '', last_run_at: '2026-10-02T05:59:00Z' },
-      { key: 'news', label: 'News', status: 'warn', text: 'Switched off on the server', fix: 'Set NEWSROOM_ENABLED=true on the server', last_run_at: null },
+      { key: 'facebook', group: 'services', level: 'degraded', label: 'Facebook', status: 'ok', text: 'Connected', fix: '' },
+      { key: 'instagram', group: 'services', level: 'degraded', label: 'Instagram', status: 'bad', text: 'Instagram disconnected: Meta rejected our token', fix: 'Run deploy/gcp/meta_connect.ps1 to reconnect (docs/META_SETUP.md)' },
+      { key: 'whatsapp', group: 'buyers', level: 'down', label: 'WhatsApp', status: 'warn', text: 'On, in practice mode: replies are worked out but not sent', fix: 'Set WHATSAPP_DRY_RUN=false on the server to send replies' },
+      { key: 'ai', group: 'services', level: 'degraded', label: 'AI', status: 'ok', text: 'Answering', fix: '' },
+      { key: 'posting', group: 'content', level: 'degraded', label: 'Posting', status: 'ok', text: 'Running (practice mode: nothing is sent)', fix: '', last_run_at: '2026-10-02T05:55:00Z' },
+      { key: 'comments', group: 'buyers', level: 'degraded', label: 'Comments', status: 'ok', text: 'Running', fix: '', last_run_at: '2026-10-02T05:59:00Z' },
+      { key: 'news', group: 'content', level: 'degraded', label: 'News', status: 'warn', text: 'Switched off on the server', fix: 'Set NEWSROOM_ENABLED=true on the server', last_run_at: null },
     ],
     controls: { posting_paused: false, comments_paused: false, news_paused: false, updated_at: null, updated_by: null },
   }

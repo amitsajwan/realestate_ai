@@ -85,14 +85,47 @@ describe('Admin home', () => {
   it('health rows are green, amber or red with the fix text', async () => {
     render(<AdminPage />)
     const rows = await screen.findAllByTestId('health-row')
-    // problems first, red before amber; the fine ones folded under one line (owner review, 18 Dec 2026)
-    expect(rows.map((r) => r.textContent?.split(' ')[0])).toEqual(['Instagram', 'WhatsApp', 'News', 'Facebook', 'AI', 'Posting', 'Comments'])
+    // problems first, red before amber; the fine ones folded by group (owner review, 18 Dec 2026)
+    expect(rows.map((r) => r.textContent?.split(' ')[0])).toEqual(['Instagram', 'WhatsApp', 'News', 'Facebook', 'AI', 'Comments', 'Posting'])
     const ig = rows[0]
     expect(ig).toHaveAttribute('data-status', 'bad')
     expect(ig).toHaveTextContent('Fix: Run deploy/gcp/meta_connect.ps1')
     expect(rows[3]).toHaveAttribute('data-status', 'ok')
     expect(rows[3]).not.toHaveTextContent('Fix:')
-    expect(screen.getByTestId('health-ok')).toHaveTextContent('4 more checks are OK: Facebook, AI, Posting, Comments')
+    expect(screen.getByTestId('health-group-services')).toHaveTextContent('Outside services: 2 of 3 fine')
+    expect(screen.getByTestId('health-group-buyers')).toHaveTextContent('Buyers: 1 of 2 fine')
+    expect(screen.getByTestId('health-verdict')).toHaveTextContent('Nothing is down for buyersStopped behind it: Instagram')
+  })
+
+  it('says first whether anything is down for buyers', async () => {
+    const health = fixtureOverview().health.map((h) => (h.key === 'whatsapp' ? { ...h, status: 'bad' as const, text: '3 buyer message(s) not answered' } : h))
+    mockAdmin.overview.mockResolvedValue(overview({ health }))
+    render(<AdminPage />)
+    expect(await screen.findByTestId('health-verdict')).toHaveTextContent('Down: WhatsApp')
+    expect(screen.getAllByTestId('health-row')[0]).toHaveTextContent('3 buyer message(s) not answered')
+  })
+
+  it('shows a cause with what it stops, and what waits for it after, without a fix of its own', async () => {
+    mockAdmin.overview.mockResolvedValue(overview({ health: [
+      { key: 'from_above', label: 'Site from above', status: 'bad', text: 'No words', fix: 'Do this', group: 'facts', level: 'degraded', waits_for: ['Gemini'] },
+      { key: 'gemini', label: 'Gemini', status: 'bad', text: 'Not answering', fix: 'Check the cap', group: 'services', level: 'degraded', stops: ['Site from above'], fine_30d: 82 },
+      { key: 'radar', label: 'Radar', status: 'ok', text: 'Switched off on the server', fix: '', group: 'content', level: 'degraded', off: true },
+    ] }))
+    render(<AdminPage />)
+    const rows = await screen.findAllByTestId('health-row')
+    expect(rows[0]).toHaveTextContent('Also stopped by it: Site from above')
+    expect(rows[0]).toHaveTextContent('Fine in 82% of the last 30 days')
+    expect(rows[1]).toHaveTextContent('Waiting for Gemini: fix that first')
+    expect(rows[1]).not.toHaveTextContent('Do this')
+    expect(screen.getByTestId('health-verdict')).toHaveTextContent('Stopped behind it: Gemini')
+    expect(screen.getByTestId('health-verdict')).not.toHaveTextContent('Site from above')
+    expect(screen.getByTestId('health-group-content')).toHaveTextContent('0 of 0 fine, 1 off')
+  })
+
+  it('says nothing is down when everything is fine', async () => {
+    mockAdmin.overview.mockResolvedValue(overview({ health: fixtureOverview().health.map((h) => ({ ...h, status: 'ok' as const })) }))
+    render(<AdminPage />)
+    expect(await screen.findByTestId('health-verdict')).toHaveTextContent('Nothing is downThe site')
   })
 
   it('pause switches ask for confirmation before changing anything', async () => {
