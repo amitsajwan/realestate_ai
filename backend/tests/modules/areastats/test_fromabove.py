@@ -417,3 +417,44 @@ async def test_when_aws_does_not_answer_the_pass_stops_and_health_says_so(tmp_pa
     await fa.refresh(store, later, sat=Sat(), ask=Gemini(), out_dir=tmp_path)
     row = health.from_above_row(True, await store.status.find_one({"_id": fa.MARK}), later)
     assert row["status"] == "ok" and "months read from AWS" in row["text"]
+
+
+class NoSeasons(Gemini):
+    """Answers, but for the first page it is asked about the answer has no seasons in it."""
+
+    async def json(self, system, content):
+        out = await super().json(system, content)
+        return {"summary": "fine"} if "P1" in content[0]["text"] else out
+
+
+async def test_a_page_gemini_answers_badly_for_does_not_hold_up_the_pages_behind_it(tmp_path):
+    fa.configure(render=render)
+    store = await seeded(("P1", PIN), ("P2", PIN))
+    got = await fa.refresh(store, NOW, sat=Sat(), ask=NoSeasons(), out_dir=tmp_path)
+    assert (got["done"], got["unread"], got["stopped"]) == (1, 1, None)
+    assert (await store.projects.find_one({"_id": "P1"})).get("from_above") is None      # nothing published without its words
+    assert (await store.projects.find_one({"_id": "P2"}))["from_above"]["seasons"]
+    row = health.from_above_row(True, await store.status.find_one({"_id": fa.MARK}), NOW)
+    assert row["status"] == health.OK and "1 got no words from Gemini" in row["text"]
+
+
+async def test_a_pass_with_only_bad_answers_says_the_answers_are_bad_not_that_gemini_is_down(tmp_path):
+    fa.configure(render=render)
+    store = await seeded(("P1", PIN))
+    await fa.refresh(store, NOW, sat=Sat(), ask=NoSeasons(), out_dir=tmp_path)
+    row = health.from_above_row(True, await store.status.find_one({"_id": fa.MARK}), NOW)
+    assert row["status"] == health.WARN and "not with what was asked" in row["text"] and "is not answering" not in row["text"]
+
+
+async def test_a_spent_budget_stops_the_pass_and_is_named(tmp_path):
+    class Spent(Gemini):
+        deferred = 0
+
+        async def json(self, system, content):
+            self.deferred += 1
+            self.calls.append(content)
+
+    fa.configure(render=render)
+    store, ask = await seeded(("P1", PIN), ("P2", PIN)), Spent()
+    got = await fa.refresh(store, NOW, sat=Sat(), ask=ask, out_dir=tmp_path)
+    assert got["stopped"]["reason"] == "budget" and len(ask.calls) == 1

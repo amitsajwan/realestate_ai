@@ -170,9 +170,12 @@ def from_above_row(on: bool, mark: Optional[Dict], now: datetime) -> Dict:
         since = stopped.get("since")
         since = since if not isinstance(since, datetime) or since.tzinfo else since.replace(tzinfo=timezone.utc)
         days = (now - since).total_seconds() / 86400 if isinstance(since, datetime) else 0
-        what = {"gemini": "Gemini is not answering", "copernicus": "Copernicus refused every account",
+        what = {"gemini": "Gemini is not answering", "budget": "no Gemini budget left for it",
+                "unusable": "Gemini answers, but not with what was asked", "copernicus": "Copernicus refused every account",
                 "aws": "AWS open data did not answer"}.get(stopped.get("reason"), "stopped")
         fix = {"gemini": "Check the Gemini key and the day's Gemini budget (ENRICH_GEMINI_INR_PER_DAY); https://ai.studio/spend",
+               "budget": "Raise ENRICH_GEMINI_INR_PER_DAY, or wait: other project work spends the day's rupees first",
+               "unusable": "Tell Claude: the prompt or the model's answer changed (areastats/fromabove.py); the log names the pages",
                "aws": "Tried again by itself the next day; if it lasts, set SENTINEL_SOURCE=copernicus to use the accounts"}.get(
             stopped.get("reason"),
             "The month's free quota is spent on every account: it comes back on the 1st, or add an account (keys.ps1)")
@@ -183,7 +186,9 @@ def from_above_row(on: bool, mark: Optional[Dict], now: datetime) -> Dict:
     if not isinstance(at, datetime):
         return _row("from_above", label, OK, "On, not run yet: the first pass comes with the next enrichment round")
     return _row("from_above", label, OK, f"{showing} pages showing; last pass did {done.get('done', 0)}, "
-                                         f"{done.get('due', 0)} were waiting, {done.get('requests', 0)} "
+                                         f"{done.get('due', 0)} were waiting, "
+                                         + (f"{done['unread']} got no words from Gemini, " if done.get("unread") else "")
+                                         + f"{done.get('requests', 0)} "
                                          + ("months read from AWS" if done.get("source") == "aws" else "Copernicus requests"))
 
 

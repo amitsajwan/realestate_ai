@@ -85,6 +85,21 @@ async def test_a_refused_answer_is_forgotten_and_asked_again():
     assert free.calls == 2
 
 
+async def test_an_answer_the_caller_cannot_use_is_neither_kept_nor_given_again():
+    """Site from above, 10 to 23 December 2026: a reply without its seasons was kept, and given again every day after."""
+    db, (free, gemini, lite) = FakeDb(), models()
+    fine = lambda answer: answer.get("by") == "lite"   # noqa: E731
+    r = await reader(db, free, gemini, lite)
+    assert await r.ask(budget.PLAIN, "site_from_above", fine).json("s", "u") == {"by": "lite"}   # Gemini's was no use: the next was asked
+    assert gemini.calls == 1
+    never = r.ask(budget.PLAIN, "site_from_above", lambda answer: False)
+    assert await never.json("s", "other") == {"by": "lite"}                                      # handed back, so the caller can say why
+    assert await db.get_collection(budget.ANSWERS).count_documents({}) == 1                      # but not kept
+    # one kept before the rule: asked again, not repeated
+    await db.get_collection(budget.ANSWERS).insert_one({"_id": budget.question_key("s", "old"), "answer": {"by": "bad"}})
+    assert await r.ask(budget.PLAIN, "site_from_above", fine).json("s", "old") == {"by": "lite"}
+
+
 async def test_gemini_stops_at_the_days_rupees_and_plain_work_only_spends_the_unreserved_half():
     db = FakeDb()
     free, gemini, lite = Model("free", resting=True), Model("gemini", "gemini-3-flash-preview", tokens=(200_000, 50_000)), \
