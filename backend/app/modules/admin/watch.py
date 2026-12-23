@@ -22,21 +22,14 @@ from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
-from app.core import brand, pune_infra
+from app.core import brand
 from app.core.database import get_database
-from app.modules.areastats import owner as areastats_owner
-from app.modules.areastats import reads as sheet_reads
-from app.modules.areastats.enrich import load as enrich_cfg
+from app.modules.areastats import searchconsole
 from app.modules.engage.config import load as engage_cfg
 from app.modules.inbox import clockloop, desk as lead_desk
-from app.modules.areastats import searchconsole
-from app.modules.onboarding.invites import login_code_failures
-from app.modules.whatsapp import health as wa_health
-from app.modules.newsroom import trackers
-from app.modules.newsroom.store import Store as NewsStore
 from app.modules.notifications import notify
-from app.modules.social.distribution import youtube_summary
-from app.platform import heartbeats, youtube_upload
+from app.platform import heartbeats
+from app.platform.components import Round
 from app.platform.heartbeats import heartbeat
 
 from . import health
@@ -45,71 +38,57 @@ from .service import AdminService
 log = logging.getLogger(__name__)
 
 
+Source = Callable[[Round], Awaitable[List[dict]]]
+_sources: Dict[str, Source] = {}
+
+
+def configure(sources: Dict[str, Source]) -> None:
+    """The modules' own Health rows, by module name, in the order the screen lists them (app/wiring.py passes them)."""
+    _sources.clear()
+    _sources.update(sources)
+
+
 async def health_rows(svc: AdminService, ai_ping: Callable = health.default_ai_ping, ctl: Optional[dict] = None) -> List[dict]:
-    """Every Health row, as /admin/overview returns them."""
-    from app.modules.calendar.config import load as load_calendar
-    from app.modules.engage.config import load as load_engage
-    from app.modules.newsroom.config import load as load_newsroom
-    from app.platform.meta_graph.config import load as load_social
-    from app.modules.whatsapp.config import load as load_wa
-    from app.modules.whatsapp.dm_config import load as load_dm
-    ctl = ctl if ctl is not None else await svc.controls()
-    cal_run, news_run = await svc.run_status("calendar_status"), await svc.run_status("newsroom_status")
-    rows = health.build_health(social=load_social(), wa=load_wa(), engage=load_engage(), calendar=load_calendar(), newsroom=load_newsroom(),
-                               meta=await svc.meta_status(), cal_run=cal_run, news_run=news_run, controls=ctl,
-                               ai=await health.ai_status(ai_ping), dm=load_dm())
-    rows += await _seo_rows(svc)
-    from app.modules.areastats.websearch import credits, provider
-    rows.append(health.search_row(provider() is not None, await credits()))
-    rows.append(await _press_row(svc))
-    rows.append(await _youtube_row(svc.db, datetime.now(timezone.utc)))
-    rows.append(health.disk_row(*_disk_usage()))
-    rows += await _watch_rows(svc.db, datetime.now(timezone.utc))
-    rows += await lead_rows(svc.db, datetime.now(timezone.utc))
+    """Every Health row, as /admin/overview returns them. Each source is read on its own: one that fails never hides the others."""
+    r = Round(svc.db, datetime.now(timezone.utc), await heartbeats.read_all(svc.db), ctl if ctl is not None else await svc.controls())
+
+    async def ai(_: Round) -> List[dict]:
+        return [health.ai_row(await health.ai_status(ai_ping))]
+
+    rows: List[dict] = []
+    for name, source in {**_sources, "ai": ai, "leads": _lead_rows, "server": _server_rows}.items():
+        try:
+            rows += [x for x in await source(r) if x]
+        except Exception:
+            log.exception("health: the %s rows were not read", name)
     return rows
-
-
-async def _youtube_row(db, now: datetime) -> dict:
-    cfg = youtube_upload.load()
-    try:
-        s = await youtube_summary(db, _naive(now) - timedelta(days=7)) if cfg.ready else None
-    except Exception:
-        log.exception("health: YouTube row not read")
-        s = None
-    return health.youtube_row(cfg.on, cfg.ready, cfg.privacy, s)
 
 
 def _naive(now: datetime) -> datetime:
     return now.astimezone(timezone.utc).replace(tzinfo=None) if now.tzinfo else now
 
 
-async def lead_rows(db, now: datetime) -> List[dict]:
-    """The rows the lead response spec added (6 Dec 2026): leads overdue, WhatsApp balance and delivery, Google impressions,
-    robots.txt and server memory. Each is read on its own: one that fails to read never hides the others."""
-    rows: List[Optional[dict]] = []
-    utc = _naive(now)
-    try:
-        d = clockloop.desk_for(db, utc)
-        late = await d.overdue()
-        untouched = await db.get_collection(lead_desk.CLOCKS).count_documents({"responded_at": None, "closed_at": None})
-        rows.append(lead_desk.health_row(late, untouched, d.cfg.mode))
-    except Exception:
-        log.exception("health: leads overdue not read")
-    try:
-        st = await wa_health.status(db, utc)
-        rows += [wa_health.funds_row(st), wa_health.delivery_row(st, await login_code_failures(db, utc - timedelta(hours=24)))]
-    except Exception:
-        log.exception("health: WhatsApp rows not read")
-    try:
-        rows.append(health.desk_row(await sheet_reads.summary(db, now)))
-    except Exception:
-        log.exception("health: MahaRERA desk row not read")
+async def _lead_rows(r: Round) -> List[dict]:
+    d = clockloop.desk_for(r.db, _naive(r.now))
+    late = await d.overdue()
+    untouched = await r.db.get_collection(lead_desk.CLOCKS).count_documents({"responded_at": None, "closed_at": None})
+    return [lead_desk.health_row(late, untouched, d.cfg.mode)]
+
+
+async def _server_rows(r: Round) -> List[Optional[dict]]:
+    """The machine and the watch itself: disk, memory, robots.txt, Google's impressions, the background loops (as the watch last
+    worked them out). One that fails to read never hides the others."""
+    rows: List[Optional[dict]] = [health.disk_row(*_disk_usage())]
     for name, fn in (("impressions", _impressions_row), ("robots", _robots_row), ("memory", _memory_row)):
         try:
-            rows.append(await fn(db, now))
+            rows.append(await fn(r.db, r.now))
         except Exception:
             log.exception("health: %s row not read", name)
-    return [r for r in rows if r]
+    kept = await r.db.get_collection(COLLECTION).find_one({"_id": "_loops"}) or {}
+    rows.append(kept.get("row"))
+    rows.append(health.loop_row(NAME, "System watch", r.beats.get(NAME), float(INTERVAL_S), r.now, "",
+                                "nobody is told when something stops"))
+    return rows
 
 
 GSC_EVERY = timedelta(hours=6)
@@ -197,73 +176,6 @@ def _disk_usage(path: str = "/") -> Tuple[Optional[int], Optional[int]]:
     return u.used, u.total
 
 
-async def _watch_rows(db, now: datetime) -> List[dict]:
-    """Project reading, the background loops (as the watch last worked them out) and the watch itself."""
-    rows = [health.reading_row(enrich_cfg().enabled, await areastats_owner.reading(db, now))]
-    from app.modules.areastats import fromabove
-    rows.append(health.from_above_row(fromabove.enabled(), await db.get_collection("newsroom_status").find_one({"_id": fromabove.MARK}),
-                                      now))
-    rows.append(await _trackers_row(db, now))
-    kept = await db.get_collection(COLLECTION).find_one({"_id": "_loops"}) or {}
-    rows.append(kept.get("row"))
-    beat = (await heartbeats.read_all(db)).get(NAME)
-    rows.append(health.loop_row(NAME, "System watch", beat, float(INTERVAL_S), now, "",
-                                "nobody is told when something stops"))
-    return [r for r in rows if r]
-
-
-async def _seo_rows(svc: AdminService) -> list:
-    from app.modules.areastats.enrich import POLL_SECONDS as ENRICH_POLL_S
-    from app.modules.areastats.enrich import load as enrich_cfg
-    from app.modules.areastats.searchconsole import key as gsc_key
-    from app.modules.seo import freshness, review
-    from app.modules.seo.indexnow import key as indexnow_key
-    from app.modules.seo.runner import INTERVAL_S as SEO_INTERVAL_S
-    from app.modules.seo.runner import enabled as seo_on
-    from app.platform import heartbeats
-    names = ["indexnow", "gsc_coverage", "gsc_pages", freshness.MARK, review.MARK]
-    marks = {d["_id"]: d for d in await svc.c("newsroom_status").find({"_id": {"$in": names}}).to_list(len(names))}
-    beats, now = await heartbeats.read_all(svc.db), datetime.now(timezone.utc)
-    from app.modules.areaphotos.config import load as photo_scout_cfg
-    from app.modules.areaphotos.runner import INTERVAL_S as PHOTO_SCOUT_INTERVAL_S
-    loops = [health.loop_row("seo", "SEO loop", beats.get("seo"), float(SEO_INTERVAL_S) if seo_on() else None, now, "",
-                             "rankings, coverage and IndexNow are not being updated"),
-             health.loop_row("enrich", "Project page refresh", beats.get("project_enrich"),
-                             float(ENRICH_POLL_S) if enrich_cfg().enabled else None, now,
-                             "Set PROJECT_ENRICH_ENABLED=true in the server settings",
-                             "project pages are not re-read, so their dates and facts go old"),
-             health.loop_row("photo_scout", "Photo scout", beats.get("area_photo_scout"),
-                             float(PHOTO_SCOUT_INTERVAL_S) if photo_scout_cfg().enabled else None, now,
-                             "Set AREA_PHOTO_SCOUT=true in the server settings",
-                             "no new Commons photos are suggested for the area guides")]
-    from app.modules.communities.discover import COLLECTION as COMMUNITIES
-    from app.modules.communities.runner import enabled as articles_on
-    hoods = await svc.c(COMMUNITIES).find({}).to_list(None)
-    held = sorted((d for d in hoods if not d.get("published") and d.get("write_notes")), key=lambda d: d.get("written_at"), reverse=True)
-    articles = {"found": len(hoods), "published": sum(1 for d in hoods if d.get("published")),
-                "last_note": f"{held[0]['name']}: {held[0]['write_notes'][0]}" if held else None}
-    from app.modules.areastats.pictures import AreaPictures
-    from app.modules.areastats.picturesloop import enabled as pictures_on
-    pictures_summary = await AreaPictures(svc.db).health_summary()
-    return health.seo_rows(indexnow_on=indexnow_key() is not None, gsc_on=gsc_key() is not None, indexnow=marks.get("indexnow"),
-                           coverage=marks.get("gsc_coverage"), pages=marks.get("gsc_pages"), articles_on=articles_on(),
-                           articles=articles) + [r for r in loops if r] + [
-        health.freshness_row(marks.get(freshness.MARK), freshness.WINDOW.days), health.page_check_row(marks.get(review.MARK), now),
-        health.pictures_row(pictures_on(), pictures_summary)]
-
-
-async def _press_row(svc: AdminService) -> dict:
-    from app.modules.press.config import load as press_cfg
-    from app.modules.press.runner import INTERVAL_S as PRESS_INTERVAL_S
-    from app.modules.press.store import Store as PressStore
-    from app.platform import heartbeats
-    cfg, now = press_cfg(), datetime.now(timezone.utc)
-    month = now.strftime("%Y-%m")
-    story = await PressStore(svc.db).story(month) if cfg.enabled else None
-    beat = (await heartbeats.read_all(svc.db)).get("press") if cfg.enabled else None
-    return health.press_row(cfg.enabled, story is not None, beat, PRESS_INTERVAL_S if cfg.enabled else None, now, month)
-
-
 # ---- the system watch ---------------------------------------------------------------------------------------------------------
 NAME = "system_watch"                 # loop, lease and heartbeat name
 COLLECTION = "system_watch"
@@ -276,34 +188,6 @@ ALARM_WARN = frozenset({"google_search", "reading", "from_above", "trackers", "d
 SCREEN = {"screen": "/studio/admin"}
 
 Tell = Callable[[str, str], Awaitable[None]]
-
-
-async def _trackers_row(db, now: datetime) -> dict:
-    """The Trackers row: lines held for the owner too long, big trackers gone quiet, reference facts due a check, statuses whose
-    day has gone by."""
-    store = NewsStore(db)
-    held, quiet = [], []
-    for st in await store.tracker_states():
-        sug = st.get("suggestion") or {}
-        at = sug.get("at")
-        at = at.replace(tzinfo=timezone.utc) if isinstance(at, datetime) and at.tzinfo is None else at
-        if sug.get("held") and not sug.get("applied_at") and isinstance(at, datetime) and now - at > timedelta(hours=health.HELD_HOURS):
-            held.append(st["_id"])
-    stale = []
-    for slug in ("pune-ring-road", "purandar-airport", "pune-metro-line-3"):
-        ref = pune_infra.get(slug)
-        if ref is None:
-            continue
-        if pune_infra.stale(ref, now.date()):
-            stale.append(slug)
-        latest = (await store.tracker_reports(slug, limit=1) or [{}])[0].get("date")
-        latest = latest.replace(tzinfo=timezone.utc) if isinstance(latest, datetime) and latest.tzinfo is None else latest
-        if not isinstance(latest, datetime) or now - latest > timedelta(days=health.QUIET_DAYS):
-            quiet.append(slug)
-    await trackers.refresh(store)
-    states = {st["_id"]: st for st in await store.tracker_states()}
-    passed = [slug for slug, defn in trackers.definitions().items() if trackers.date_passed(defn, states.get(slug), now)]
-    return health.trackers_row(sorted(held), quiet, stale, passed)
 
 
 def alarms(rows: List[dict]) -> Dict[str, dict]:

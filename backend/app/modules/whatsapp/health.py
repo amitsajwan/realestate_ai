@@ -8,8 +8,13 @@ payment issue"), on the send itself or later on the status webhook: one of those
 
 Read from `whatsapp_messages` (this module's): our outgoing records, `status` failed at send time or `delivery` failed by webhook.
 """
-from datetime import datetime, timedelta
-from typing import Optional
+from datetime import datetime, timedelta, timezone
+from typing import Dict, List, Optional
+
+from app.modules.onboarding.invites import login_code_failures
+from app.platform.components import BAD, OK, WARN, Round, row
+
+from . import config, dm_config
 
 BALANCE = "whatsapp_balance"
 FUNDS_CODES = ("131042",)                 # Meta: payment issue (prepaid funds out, card declined)
@@ -94,3 +99,37 @@ def delivery_row(s: dict, login_failures: int) -> dict:
     return {"key": "whatsapp_delivery", "label": "WhatsApp delivery", "status": status, "text": "; ".join(bits),
             "fix": "Open Meta Business Manager > WhatsApp Manager: check the balance, the number's quality and template status"
             if status != "ok" else ""}
+
+
+def replies_row(wa) -> Dict:
+    """WhatsApp replies: the switch, practice mode and the token."""
+    if not wa.enabled:
+        return (row("whatsapp", "WhatsApp", WARN, "WhatsApp replies are off", "Run deploy/gcp/whatsapp_connect.ps1 when ready"))
+    elif wa.dry_run:
+        return (row("whatsapp", "WhatsApp", WARN, "On, in practice mode: replies are worked out but not sent",
+                         "Set WHATSAPP_DRY_RUN=false on the server to send replies"))
+    elif not wa.can_send:
+        return (row("whatsapp", "WhatsApp", BAD, "On, but no access token", "Run deploy/gcp/whatsapp_connect.ps1"))
+    else:
+        return (row("whatsapp", "WhatsApp", OK, "On and sending replies"))
+
+
+def dm_row(dm) -> Dict:
+    """Messenger and Instagram DMs: the switch, practice mode and the token."""
+    if not dm.enabled:
+        return (row("messenger", "Messenger and Instagram DMs", WARN, "DM replies are off",
+                         "Subscribe the Page and Instagram to the /messenger/webhook, then set MESSENGER_ENABLED=true"))
+    elif dm.dry_run:
+        return (row("messenger", "Messenger and Instagram DMs", WARN, "On, in practice mode: replies are worked out but not sent",
+                         "Set MESSENGER_DRY_RUN=false on the server to send replies"))
+    elif not dm.can_send:
+        return (row("messenger", "Messenger and Instagram DMs", BAD, "On, but no Page token", "Set META_PAGE_ACCESS_TOKEN"))
+    else:
+        return (row("messenger", "Messenger and Instagram DMs", OK, "On and sending replies"))
+
+
+async def rows(r: Round) -> List[Dict]:
+    utc = r.now.astimezone(timezone.utc).replace(tzinfo=None)
+    st = await status(r.db, utc)
+    return [replies_row(config.load()), dm_row(dm_config.load()), funds_row(st),
+            delivery_row(st, await login_code_failures(r.db, utc - timedelta(hours=24)))]

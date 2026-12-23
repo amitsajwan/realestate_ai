@@ -241,6 +241,26 @@ def wire() -> None:
     # API wires its routes before the database is open
     from app.platform import llm_calls
     llm_calls.install(_database)
+    # Studio's Health screen and the system watch read each module's own rows (docs/plan/system-health.md)
+    from app.modules.admin import watch as system_watch
+    system_watch.configure(health_sources())
+
+
+def health_sources() -> dict:
+    """{name: rows} of every module with a `health.py`, in the order the Health screen lists them."""
+    from app.modules.areaphotos import health as areaphotos
+    from app.modules.areastats import health as areastats
+    from app.modules.calendar import health as calendar
+    from app.modules.communities import health as communities
+    from app.modules.engage import health as engage
+    from app.modules.newsroom import health as newsroom
+    from app.modules.press import health as press
+    from app.modules.seo import health as seo
+    from app.modules.social import health as social
+    from app.modules.whatsapp import health as whatsapp
+    return {"engage": engage.rows, "whatsapp": whatsapp.rows, "calendar": calendar.rows, "newsroom": newsroom.rows, "seo": seo.rows,
+            "communities": communities.rows, "areastats": areastats.rows, "areaphotos": areaphotos.rows, "press": press.rows,
+            "social": social.rows}
 
 
 def _database():

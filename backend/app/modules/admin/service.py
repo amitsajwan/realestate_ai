@@ -97,19 +97,6 @@ class AdminService:
             "invite_requests": await self.c("invite_requests").count_documents({"status": "new"}),
         }
 
-    # ---- health inputs -----------------------------------------------------------------------------------------
-    async def meta_status(self) -> Dict[str, Optional[dict]]:
-        out = {}
-        for ch in ("facebook", "instagram"):
-            d = await self.c("engage_status").find_one({"_id": ch})
-            out[ch] = {"ok": bool(d.get("ok")), "reconnect": bool(d.get("reconnect")), "code": d.get("code"),
-                       "checked_at": d.get("checked_at")} if d else None
-        return out
-
-    async def run_status(self, coll: str) -> dict:
-        d = await self.c(coll).find_one({"_id": "runner"}) or {}
-        return {"last_run_at": d.get("last_run_at"), "last_error": d.get("last_error")}
-
     # ---- invite requests ---------------------------------------------------------------------------------------
     @staticmethod
     def _request_view(r: dict) -> dict:
