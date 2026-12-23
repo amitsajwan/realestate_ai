@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { areaDistances, project, type NearReference } from '@/lib/news/reference'
 import { trackerDate, type TrackerReference as Ref } from '@/lib/news/trackers'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { projectPath } from '@/lib/site/paths'
 
 /**
  * A tracker's reference section: our own map, drawn from the checked positions (to scale, never a picture of something not
@@ -166,7 +167,7 @@ export default function TrackerReference({ r, near }: { r: Ref; near: NearRefere
           <ul className="mt-2 space-y-2" data-testid="reference-near">
             {near.map((n) => (
               <li key={n.slug} className="text-sm">
-                <Link href={n.path || `/projects/${n.slug}`} className="font-semibold text-[#0f2340] underline-offset-2 hover:underline">{n.name}</Link>
+                <Link href={projectPath(n)} className="font-semibold text-[#0f2340] underline-offset-2 hover:underline">{n.name}</Link>
                 <span className="text-slate-700">: {n.km} km from {n.near}{n.fact ? `. ${n.fact}` : ''}</span>
               </li>
             ))}

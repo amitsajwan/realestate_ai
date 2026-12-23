@@ -11,8 +11,8 @@
   "queries": ["MHADA Pune lottery", "MHADA Pune draw date"],
   "means": "Apply and pay only on MHADA's own website. Nobody can get you a home outside the draw: people offering that have cheated applicants in Pune.",
   "faq": [
-    {"q": "When is the MHADA Pune lottery draw?", "a": "It was delayed beyond 10 December 2026, as reported on 21 October. This page changes when MHADA gives the date."},
-    {"q": "How many applied?", "a": "Over 2.11 lakh applications for 4,462 homes, about 61 applicants for every home, a record response."}
+    {"q": "When is the MHADA Pune lottery draw?", "a": "{status}"},
+    {"q": "How many applied?", "a": "2,72,543 applicants were cleared for 4,462 homes, about 61 for every home, as reported on 29 November 2026."}
   ],
   "history": [
     {"date": "2026-10-20", "stage": 0, "status": "The application deadline was extended again, to 30 October.", "sources": ["Punekar News"]},

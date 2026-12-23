@@ -38,10 +38,13 @@ const API: Record<string, unknown> = {
   '/public/facets/moshi/top': { key: 'moshi|top', path: '/pune/moshi/top', place: { key: 'moshi', slug: 'moshi', name: 'Moshi' },
     intent: 'top', count: 40, rows: [{ rank: 1, slug: 'moshi-one', name: 'Moshi One', units_total: 200, units_booked: 150, units_open: 50,
       completion_now: '2028-12-31', stage: 'under-construction', price: null, photo: null }] },
-  '/public/project-videos': { items: [{ slug: 'the-strand-kharadi', name: 'The Strand', video: { url: '/v/a.mp4', poster: '/v/a.jpg' } },
+  '/public/project-videos': { items: [{ slug: 'the-strand-kharadi', path: '/pune/kharadi/the-strand-kharadi', name: 'The Strand', video: { url: '/v/a.mp4', poster: '/v/a.jpg' } },
     { slug: 'no-picture', name: 'No Picture', video: { url: '/v/b.mp4', poster: null } }] },
   '/public/register/from-space': [{ slug: 'zen-elite', name: 'Zen Elite', place: 'Kharadi', story: 's', video: null, picture: '/space/zen.jpg', years: [2021, 2026], updated: null, seasons: 4 }],
-  '/public/trackers': [{ slug: 'purandar-airport', name: 'Purandar airport', status: 'Land being bought', kind: 'project', areas: [], stages: [] }],
+  // oldest status first, as the API may send them; the newest status is one whose day has gone by unconfirmed
+  '/public/trackers': [['ring-road', 'Ring Road', '2026-11-01'], ['metro', 'Metro', '2026-12-10'], ['purandar-airport', 'Purandar airport', '2026-12-17'],
+    ['loan-rates', 'Loan rates', '2026-12-08'], ['property-tax', 'Property tax', '2026-12-16'], ['mhada', 'MHADA lottery', '2026-12-20', '2026-12-21']]
+    .map(([slug, name, status_date, date_passed]) => ({ slug, name, status: 'Land being bought', status_date, date_passed: date_passed ?? null, kind: 'project', areas: [], stages: [] })),
   '/public/register/spotlight': [{ slug: 'lodha-camelot-kharadi', name: 'Lodha Camelot', area: 'Kharadi', area_slug: 'kharadi', note: 'New tower registered', fact: 'f', source: 'MahaRERA', picked: true,
     photos: [{ url: '/uploads/p1/a.webp', alt: 'Towers', source: 'builder' }, { url: '/uploads/p1/b.webp', alt: 'Clubhouse', source: 'builder' }] }],
   '/public/builders': [{ slug: 'lodha', name: 'Lodha', projects: 9, indexable: true, page_updated: null, brand: true },
@@ -178,12 +181,14 @@ describe("buyers' home", () => {
     expect(tiles).toEqual(['/projects/from-space', '/check', '#lists-title'])
   })
 
-  it('shows the videos that have a picture, the projects from space and every tracker', async () => {
+  it('shows the videos that have a picture, the projects from space, and the four newest trackers with a link to the rest', async () => {
     render(await BuyerHome())
     const videos = within(screen.getByTestId('home-videos')).getAllByRole('link')
-    expect(videos.map((a) => a.getAttribute('href'))).toEqual(['/projects/the-strand-kharadi/video'])
+    expect(videos.map((a) => a.getAttribute('href'))).toEqual(['/pune/kharadi/the-strand-kharadi/video'])
     expect(screen.getByRole('link', { name: /pune projects from space/i })).toHaveAttribute('href', '/projects/from-space')
-    expect(within(screen.getByTestId('home-trackers')).getByRole('link', { name: /Purandar airport/ })).toHaveAttribute('href', '/news/track/purandar-airport')
+    const tracked = within(screen.getByTestId('home-trackers')).getAllByRole('link').map((a) => a.getAttribute('href'))
+    expect(tracked).toEqual(['/news/track/purandar-airport', '/news/track/property-tax', '/news/track/metro', '/news/track/loan-rates'])
+    expect(screen.getByRole('link', { name: 'All 6 works and rules we follow' })).toHaveAttribute('href', '/news/track')
   })
 
   it('names the search box target for Google and sends agents to /agents', async () => {

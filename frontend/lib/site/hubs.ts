@@ -10,13 +10,13 @@
 import { PAGE_DATA_MS, serverApiBase, KEEP_S } from './api'
 import type { BuilderLogo } from './register'
 
-export interface ActiveProject { slug: string; name: string; fact: string; source: string; km?: number }
+export interface ActiveProject { slug: string; path?: string | null; name: string; fact: string; source: string; km?: number }
 
 /** One project on an area's map. x, y: where its checked position falls on the drawn map (0..1 of its width and height);
  *  stage is by dates (backend pages.stage); booked/total add up `phases` phases sold under the name, while slug/page_name are
  *  the one phase's page the card links. */
 export interface AreaMapItem {
-  n: number; slug: string; name: string; page_name?: string; phases?: number; builder: string | null; regnos: string[]
+  n: number; slug: string; path?: string | null; name: string; page_name?: string; phases?: number; builder: string | null; regnos: string[]
   lat: number; lon: number; x: number; y: number
   stage: 'new' | 'early' | 'mid' | 'advanced' | 'passed' | null; stage_label: string
   booked: number | null; total: number | null; completion: string | null; price_from: number | null
@@ -92,7 +92,7 @@ export interface BuilderPage {
   companies: { name: string; projects: number }[]
   /** every completion date the builder filed later, as we saw it, newest first; MahaRERA's 2026 order left out (backend
    *  hubs.date_moves). Absent on pages built before it. */
-  date_moves?: { slug: string; name: string; seen_on: string | null; from: string; to: string }[]
+  date_moves?: { slug: string; path?: string | null; name: string; seen_on: string | null; from: string; to: string }[]
   indexable: boolean
   page_updated: string | null
   source: string
@@ -162,7 +162,7 @@ export function linkListed<T extends { slug: string; regnos?: string[] }>(items:
 
 /** The same, with the listing's lowest price: an area map's card quotes the agent's own "from" price for a listed project, as its
  *  page and the banner do (the register's lowest asked price can differ: Camelot ₹2.77 Cr vs the listing's ₹2.24 Cr). */
-export interface ListedProject { slug: string; price_min: number | null }
+export interface ListedProject { slug: string; path?: string | null; price_min: number | null }
 export async function getListed(): Promise<Map<string, ListedProject>> {
   const r = await get<{ items: { slug: string; rera_no?: string | null; agents?: unknown[]; price_min?: number | null }[] }>('/api/v1/public/projects')
   const items = r.ok && Array.isArray(r.data?.items) ? r.data.items : []

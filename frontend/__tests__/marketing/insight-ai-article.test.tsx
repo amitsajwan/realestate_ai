@@ -13,8 +13,8 @@ describe('the how-we-use-AI article', () => {
     const { container } = render(await InsightPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/without letting it make things up/)
     expect(screen.getByText(/^By the Avasetu team/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Kohinoor Kaleido, Wagholi/ })).toHaveAttribute('href', '/projects/kohinoor-kaleido-wagholi')
-    expect(screen.getByRole('link', { name: /Venkatesh Vanaya, Kharadi/ })).toHaveAttribute('href', '/projects/venkatesh-vanaya-wing-i-j-phase-2-kharadi')
+    expect(screen.getByRole('link', { name: /Kohinoor Kaleido, Wagholi/ })).toHaveAttribute('href', '/pune/wagholi/kohinoor-kaleido-wagholi')
+    expect(screen.getByRole('link', { name: /Venkatesh Vanaya, Kharadi/ })).toHaveAttribute('href', '/pune/kharadi/venkatesh-vanaya-kharadi')
     expect(screen.getByRole('link', { name: /Tell us a page is wrong/ })).toHaveAttribute('href', '/contact')
     // the LinkedIn version is a source, opened in a new tab
     const linkedin = screen.getByRole('link', { name: /on LinkedIn/ })

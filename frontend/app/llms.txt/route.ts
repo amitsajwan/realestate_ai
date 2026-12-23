@@ -39,7 +39,7 @@ export async function GET(): Promise<Response> {
   const registerByRegno = new Map(register.map((r) => [r.regno, r]))
   const pageOf = (p: (typeof sold)[number]) => {
     const row = [p.rera_no, ...(p.registrations ?? []).map((r) => r.regno)].map((n) => registerByRegno.get(n)).find(Boolean)
-    return projectPath(row ?? p)
+    return row ? projectPath(row) : projectPath(p)
   }
   const built = register.filter((r) => r.indexable && r.active !== false && !r.sold_out && r.area && areaKeys.has(r.area) && !soldRegnos.has(r.regno))
     .sort((a, b) => Number(!a.price_from) - Number(!b.price_from) || (b.page_updated ?? '').localeCompare(a.page_updated ?? ''))

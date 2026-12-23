@@ -5,7 +5,7 @@ the environment (enabled and dry-run switches) and a cached AI ping. Never retur
 """
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable, Dict, List, Optional
+from typing import Awaitable, Callable, Dict, List, Optional, Sequence
 
 from app.platform import heartbeats
 
@@ -138,15 +138,19 @@ HELD_HOURS = 48     # a tracker line waiting for the owner longer than this is t
 QUIET_DAYS = 21     # a tracker with reference facts and no new report this long: its searches likely stopped answering
 
 
-def trackers_row(held: List[str], quiet: List[str], stale: List[str]) -> Dict:
+def trackers_row(held: List[str], quiet: List[str], stale: List[str], passed: Sequence[str] = ()) -> Dict:
     """Trackers that stopped moving (2026-12-04: Line 3's lines waited a month for the owner, Purandar had no report for 16 days):
     `held` lines waiting for the owner over HELD_HOURS, `quiet` trackers with reference facts and no report in QUIET_DAYS,
-    `stale` reference facts (core/pune_infra) not checked in 90 days."""
+    `stale` reference facts (core/pune_infra) not checked in 90 days, `passed` trackers whose status waits for a day that has gone by
+    (trackers.date_passed: MHADA's draw "set for December 1" was still on the home page on 23 December 2026)."""
     label = "Trackers"
-    parts = ([f"waiting for you: {', '.join(held)}"] if held else []) + ([f"no new report in {QUIET_DAYS} days: {', '.join(quiet)}"] if quiet else [])         + ([f"facts to check again: {', '.join(stale)}"] if stale else [])
+    parts = [f"{what}: {', '.join(names)}" for what, names in (
+        ("waiting for you", held), ("date passed, not confirmed", passed),
+        (f"no new report in {QUIET_DAYS} days", quiet), ("facts to check again", stale)) if names]
     if not parts:
         return _row("trackers", label, OK, "Every tracker is moving")
     fix = "; ".join(x for x in ([("Studio > News > Trackers: put the waiting line live or dismiss it") if held else ""]
+                                + [("Studio > News > Trackers: write what happened on the day, or that it slipped") if passed else ""]
                                 + [("check the tracker's searches in the newsroom log (google_news: searches failed)") if quiet else ""]
                                 + [("re-read the sources and edit backend/app/core/data/infra/<tracker>.json, then its checked_on") if stale else ""]) if x)
     return _row("trackers", label, WARN, "; ".join(parts), fix)

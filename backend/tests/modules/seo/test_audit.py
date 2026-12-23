@@ -199,3 +199,40 @@ def test_words_a_person_would_not_write_are_warnings():
 def test_plain_words_and_real_alt_text_pass():
     html = '<p>105 projects in Wagholi, for 2 BHK flats.</p><img src="a.webp" alt="Kanchanpuram"><img src="b.webp" alt="Tower A at night">'
     assert audit.page_words("/pune/wagholi", html) == []
+
+
+async def test_a_link_to_an_old_address_is_an_error_even_though_it_forwards():
+    """The home page's videos and the projects in news stories linked /projects/<slug>, which only forwards (2026-12-23)."""
+    links = '<a class="x" href="/projects/the-strand-kharadi/video">a</a><a href="/projects/details-coming">b</a><a href="/projects/no-place">c</a>'
+    pages = {"/": page("/", title="Avasetu").replace("</body>", links + "</body>")}
+    inner = site(pages)
+
+    async def handler(req):
+        if req.url.path == "/projects/the-strand-kharadi/video":
+            return httpx.Response(308, headers={"location": "/pune/kharadi/the-strand-kharadi/video"})
+        if req.url.path == "/projects/no-place":
+            return httpx.Response(200, text=page("/projects/no-place"), headers={"content-type": "text/html"})
+        return await inner.handle_async_request(req)
+    rep = await audit.audit(SITE, transport=httpx.MockTransport(handler))
+    assert rep.errors == ["`/` links the old address `/projects/the-strand-kharadi/video`, which redirects to `/pune/kharadi/the-strand-kharadi/video`"]
+
+
+def test_old_links_reads_our_own_addresses_and_leaves_the_pages_that_still_live_there():
+    html = (f'<a href="{SITE}/projects/x-wagholi?a=1">1</a><a href="/projects/area/kharadi">2</a><a href="/projects">3</a><a href="/projects/upcoming/y">4</a>'
+            '<a href="/projects/from-space">5</a><a href="https://other.in/projects/z">6</a><a href="/pune/wagholi/x-wagholi">7</a>')
+    assert audit.old_links(SITE, html) == ["/projects/x-wagholi", "/projects/area/kharadi"]
+
+
+def test_a_label_with_nothing_after_it_is_an_error():
+    assert audit.empty_labels("/agents", "<p>💬 WhatsApp: 🌐 Website: house-deal.com</p>")
+    assert audit.empty_labels("/agents", "<p>💬 WhatsApp: 98765 43210 🌐 Website: house-deal.com</p>") == []
+    assert audit.empty_labels("/agents", "<p>Ask on WhatsApp: we answer the same day.</p>") == []
+
+
+def test_every_week_reads_the_one_of_a_kind_pages_and_other_ones_of_the_rest():
+    urls = [f"{SITE}/", f"{SITE}/agents"] + [f"{SITE}/pune/a/p-{i}" for i in range(100)]
+    one, two = audit.pick(urls, 22, 0), audit.pick(urls, 22, 1)
+    assert len(one) == len(two) == 22
+    assert set(one[:2]) == set(two[:2]) == {f"{SITE}/", f"{SITE}/agents"}
+    assert not set(one[2:]) & set(two[2:])
+    assert {u for t in range(5) for u in audit.pick(urls, 22, t)} == set(urls)

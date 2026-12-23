@@ -243,3 +243,15 @@ async def test_limit_goes_up_to_500():
         await post(store, clock, f"k{i}", "facebook_page", f"P{i}", when=NOW - timedelta(days=i), link=f"https://fb/{i}")
     assert len(c.get("/public/posts?limit=500").json()) == 3
     assert len({p["slug"] for p in c.get("/public/posts?limit=500").json()}) == 3
+
+
+async def test_a_contact_label_goes_with_the_number_or_link_taken_from_it():
+    """/agents read "💬 WhatsApp: 🌐 Website: ..." (2026-12-23): the number was taken out and its label left."""
+    c, store, clock = setup()
+    cap = "Rhythm County, Hadapsar\n2 & 3 BHK from ₹70 Lakh\n💬 WhatsApp: +91 98765 43210\n🌐 Website: https://example.com/x\nAmenities:\nPool and gym"
+    await post(store, clock, "l", "facebook_page", cap, when=NOW)
+    p = c.get("/public/posts").json()[0]
+    assert "WhatsApp" not in p["excerpt"] and "Website" not in p["excerpt"]
+    assert "Amenities:" in p["excerpt"] and "Pool and gym" in p["excerpt"]   # a heading that ends in a colon stays
+    one = c.get(f"/public/posts/{p['slug']}").json()
+    assert "WhatsApp" not in one["text"] and "98765" not in one["text"] and "Amenities:" in one["text"]

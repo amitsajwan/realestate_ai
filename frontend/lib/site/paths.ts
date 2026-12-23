@@ -59,8 +59,13 @@ const field = (o: unknown, k: string): string | null => {
   return typeof v === 'string' && /^[a-z0-9_-]+$/.test(v) ? v : null
 }
 
-/** A project's address: the one the backend sent, else from its place, else `/projects/<slug>` (proxy.ts moves that on). */
-export function projectPath(p: ProjectRef): string {
+type PlaceField = 'path' | 'pune_place' | 'area'
+
+/** A project's address: the one the backend sent, else from its place, else `/projects/<slug>` (proxy.ts moves that on).
+ *  What is passed must at least have a field for its address or place: an object cut down to {slug, name} on the way to a link
+ *  loses both, and the link then goes to the old address and through a 308 (the home page's videos and the projects a news
+ *  story names, until 2026-12-23). The build stops on such a call. */
+export function projectPath<T extends ProjectRef>(p: T & (Extract<keyof T, PlaceField> extends never ? { path: string | null } : unknown)): string {
   if (p.path && (p.path.startsWith(PUNE_ROOT + '/') || p.path.startsWith('/projects/'))) return p.path
   return projectPathFor(p.slug ?? '', field(p.pune_place, 'key') ?? field(p.area, 'slug'))
 }

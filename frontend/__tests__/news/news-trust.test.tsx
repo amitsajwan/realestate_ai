@@ -158,7 +158,7 @@ describe('story kinds from the API', () => {
     expect(item.records).toEqual([{ name: 'MahaRERA', url: 'https://maharera.maharashtra.gov.in/x' }, { name: 'Bad', url: null }])
     expect(item.corrections).toEqual([{ date: '2026-11-27', text: 'Fixed.' }])
     const check = cleanNewsItem({ id: '1', headline: 'H', our_check: { nearby: [{ name: 'P', slug: 'Bad Slug!', km: '1.2', units_total: 300 }], drive: '12 min' } })!
-    expect(check.our_check).toEqual({ projects: [{ name: 'P', slug: null, distance_km: 1.2, homes: 300, possession: null }], drive_time: '12 min', maharera: '', lines: [] })
+    expect(check.our_check).toEqual({ projects: [{ name: 'P', slug: null, path: null, distance_km: 1.2, homes: 300, possession: null }], drive_time: '12 min', maharera: '', lines: [] })
     // without them, an item is exactly as before
     const plain = cleanNewsItem({ id: '1', headline: 'H', table: 'x', our_check: {}, records: [], corrections: null })!
     for (const k of ['story_kind', 'table', 'our_check', 'records', 'corrections']) expect(plain).not.toHaveProperty(k)
@@ -225,7 +225,7 @@ describe('the article page by kind', () => {
     render(<NewsArticle item={analysis} />)
     const box = screen.getByTestId('avasetu-checked')
     expect(within(box).getByRole('heading')).toHaveTextContent('Avasetu checked')
-    expect(within(box).getByRole('link', { name: 'Sample Towers' })).toHaveAttribute('href', '/projects/sample-towers')
+    expect(within(box).getByRole('link', { name: 'Sample Towers' })).toHaveAttribute('href', '/pune/viman-nagar/sample-towers')
     expect(box).toHaveTextContent('Sample Towers: 0.8 km away, 412 homes, possession Dec 2028 (filed with MahaRERA)')
     expect(box).toHaveTextContent(/12 minutes at 9 am/)
     expect(screen.getByTestId('news-sources')).toHaveTextContent('Punekar News')

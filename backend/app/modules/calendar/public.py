@@ -57,6 +57,12 @@ def _clean(text: str) -> str:
     return _PHONE.sub("", _TAG.sub("", _URL.sub("", text)))
 
 
+def _emptied(before: str, after: str) -> bool:
+    """A line that was only a label for the phone number or link we took out ("💬 WhatsApp: +91 ..." leaves "💬 WhatsApp:"): on
+    /agents it read "WhatsApp: 🌐 Website: ..." (2026-12-23)."""
+    return bool((_PHONE.search(before) or _URL.search(before)) and after.rstrip().endswith((":", "：", "-", "–", "—")))
+
+
 def _title(caption: str) -> str:
     for line in _clean(caption).splitlines():
         line = re.sub(r"\s+", " ", line).strip(" -–—:·•")
@@ -67,7 +73,8 @@ def _title(caption: str) -> str:
 
 def _excerpt(caption: str) -> str:
     """The caption after its first line (the card already shows that line as the title)."""
-    lines = [ln for ln in _clean(caption).splitlines() if ln.strip(" -–—:·•")]
+    kept = [(ln, _clean(ln)) for ln in _FOOTER.sub("", caption or "").splitlines()]
+    lines = [after for before, after in kept if after.strip(" -–—:·•") and not _emptied(before, after)]
     text = re.sub(r"\s+", " ", " ".join(lines[1:] if len(lines) > 1 else lines)).strip()
     if len(text) <= EXCERPT_MAX:
         return text
@@ -87,11 +94,13 @@ def _text(caption: str) -> str:
     short label left without its link ('Interested?') goes too."""
     site = brand.site()
     out = []
-    for line in _FOOTER.sub("", caption or "").splitlines():
-        had = bool(_URL.search(line))
+    for before in _FOOTER.sub("", caption or "").splitlines():
+        line, had = before, bool(_URL.search(before))
         line = _URL.sub(lambda m: _own(m.group(0), site), line)
         line = re.sub(r"[ \t]+", " ", _PHONE.sub("", _TAG.sub("", line))).strip()
         if had and not _URL.search(line) and len(line.strip(" -–—:·•?")) < 40:
+            continue
+        if _emptied(before, line):
             continue
         out.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()

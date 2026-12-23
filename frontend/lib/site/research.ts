@@ -96,7 +96,7 @@ export interface BeingBuiltBlock extends BlockBase {
   homes: number
   due_from: number // year
   due_to: number
-  biggest: Array<{ slug: string; name: string; homes: number; due: string }> // due "YYYY-MM"
+  biggest: Array<{ slug: string; path?: string | null; name: string; homes: number; due: string }> // due "YYYY-MM"
   measured_from?: 'place' | 'pin' // "place": filed under the place plus pinned ones within_km of its centre; "pin": pinned ones within_km of the project
   note?: string // says which of the two, in words
 }
@@ -168,7 +168,7 @@ export interface HubPage extends HubCard {
   companies: string[]
   companies_source?: Source
   commute_from: Array<{ place: string; name: string; am: [number, number]; pm: [number, number] }>
-  homes_nearby: Array<{ slug: string; name: string; km: number; price_from?: number; possession?: string }>
+  homes_nearby: Array<{ slug: string; path?: string | null; name: string; km: number; price_from?: number; possession?: string }>
   rent_nearby?: RentRow[]
   changes: ChangeLine[]
   sources: Source[]

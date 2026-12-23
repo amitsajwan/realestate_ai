@@ -12,7 +12,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { LOCALITIES } from '@/lib/marketing/localities'
 import { jsonLdString, organizationJsonLd, pageMetadata } from '@/lib/marketing/seo'
 import { brandProfiles } from '@/lib/marketing/social'
-import { fetchTrackers, trackerPath } from '@/lib/news/trackers'
+import { fetchTrackers, homeTrackers, TRACKERS_PATH, trackerPath } from '@/lib/news/trackers'
 import { organizationId, teamForOrganization } from '@/lib/site/team'
 import { BRAND_NAME, BRAND_NAME_DEVANAGARI } from '@/lib/brand'
 import { getFacetQuiet, getFacets, type FacetLink, type FacetPage } from '@/lib/site/facets'
@@ -27,7 +27,7 @@ import { projectPath } from '@/lib/site/paths'
 
 // The buyers' home (2026-10-22; the agents' home moved to /agents), and since 2026-11-21 the page every profile links to
 // (LinkedIn, Instagram, Facebook), so it speaks for all of Pune: each zone and its areas, the lists by size and stage, videos,
-// trackers. East Pune, where we work first, still leads each list; its corridor diagram moved to the east area guides (before,
+// the four newest trackers (all 20 read as a wall of news: 2026-12-23). East Pune, where we work first, still leads each list; its corridor diagram moved to the east area guides (before,
 // it filled the hero and a second section, and the page read as an east Pune site). Every block hides itself when its data is
 // not there (an outage, or the build with no API), so the page never breaks; kept 5 minutes like the lists it links.
 export const revalidate = 300
@@ -121,9 +121,10 @@ export default async function BuyerHome() {
   // a video shows its picture before it plays: only the ones with a picture make the row
   const clips = videos.flatMap((v) => {
     const poster = v.video?.poster || v.agent_videos?.find((a) => a.poster)?.poster
-    return poster ? [{ slug: v.slug, name: v.name, poster }] : []
+    return poster ? [{ slug: v.slug, path: v.path, name: v.name, poster }] : []
   }).slice(0, 4)
   const seen = space.find((x) => x.video) ?? space[0]
+  const changing = homeTrackers(trackers)
   const ld = [
     { ...organizationJsonLd(cfg, ABOUT, brandProfiles()), alternateName: [BRAND_NAME_DEVANAGARI], ...teamForOrganization(cfg.siteUrl) },
     // Google retired the sitelinks search box in 2024, so the SearchAction draws no box in results; it still names the search,
@@ -387,22 +388,25 @@ export default async function BuyerHome() {
             ))}
           </ul>
           {/* the works and rules that move prices, each with the stage it has actually reached (newsroom trackers) */}
-          {trackers.length > 0 && (
+          {changing.length > 0 && (
             <div className="mt-10">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-white/60">What is changing in Pune</h3>
               <ul className="mt-2 grid list-none gap-x-10 border-t border-white/15 p-0 sm:grid-cols-2" data-testid="home-trackers">
-                {trackers.map((t) => (
+                {changing.map((t) => (
                   <li key={t.slug} className="border-b border-white/10">
                     <Link href={trackerPath(t.slug)} className="group flex min-h-[52px] items-center gap-3 py-3 text-white no-underline">
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium group-hover:underline group-hover:underline-offset-4">{t.name}</span>
-                        {t.status && <span className="mt-0.5 line-clamp-2 text-sm text-white/65">{t.status}</span>}
+                        {t.status && <span className="mt-0.5 line-clamp-1 text-sm text-white/65">{t.status}</span>}
                       </span>
                       <Chevron className="text-white/40 group-hover:text-white" />
                     </Link>
                   </li>
                 ))}
               </ul>
+              <Link href={TRACKERS_PATH} className="mt-3 inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-4">
+                {trackers.length > changing.length ? `All ${trackers.length} works and rules we follow` : 'Works and rules we follow'}
+              </Link>
             </div>
           )}
         </div>

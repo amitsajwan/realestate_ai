@@ -26,5 +26,7 @@ async def test_the_watch_finds_a_held_line_and_a_quiet_big_tracker():
     for slug, days in (("pune-ring-road", 2), ("pune-metro-line-3", 1), ("purandar-airport", 30)):
         await store.tracker_rows.insert_one({"_id": f"{slug}|x", "slug": slug, "date": NOW - timedelta(days=days)})
     row = await watch._trackers_row(db, NOW)
-    assert "waiting for you: pune-metro-line-3" in row["text"] and "hcmtr" not in row["text"]
+    assert "waiting for you: pune-metro-line-3;" in row["text"]   # hcmtr's line is two hours old: not yet
+    # hcmtr is there for another reason: its status waits for the 30 October deadline
+    assert "date passed, not confirmed: hcmtr;" in row["text"]
     assert "no new report in 21 days: purandar-airport" in row["text"] and "pune-ring-road" not in row["text"]

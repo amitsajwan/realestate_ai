@@ -18,12 +18,15 @@ in Mongo (store.py):
   line stays in the history. The model never decides that a thing is open: a move to the tracker's last stage, or a line that
   says it opened, was inaugurated, runs or started operations, waits for the owner in Studio (`needs_owner`). The owner can
   still write any line in Studio, and it wins over the model's on the same day.
+A status can go wrong with no new report at all: the day it waits for goes by ("the draw is set for December 1", still up on 23
+December 2026). `date_passed` finds that, the public status then says it is not confirmed, and Health tells the owner.
 """
+import calendar
 import json
 import logging
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -50,6 +53,8 @@ PUBLIC_GROUPS = 15
 MARK = "trackers"
 SUGGEST_PER_RUN = 3  # model calls per newsroom cycle at most
 SUGGEST_REPORTS = 12  # newest new reports the model reads
+SUGGEST_RETRY = timedelta(days=3)  # a failed answer is asked for again after this
+IST = timezone(timedelta(hours=5, minutes=30))
 _PUBLISHER_TAIL = re.compile(r"\s+[-|–—]\s+[^-|–—]{2,40}$")  # "... | Hindustan Times"
 _CITY_HEAD = re.compile(r"^(pune|pimpri[- ]chinchwad)\s*:\s*", re.I)  # "Pune: ..."
 
@@ -222,9 +227,92 @@ def current_stage(defn: dict, hist: List[dict]) -> Optional[int]:
     return next((_stage(defn, h.get("stage")) for h in reversed(hist) if _stage(defn, h.get("stage")) is not None), None)
 
 
-def _next(defn: dict, status_day: str) -> Optional[dict]:
-    """The next date the file expects ({date: 'YYYY-MM[-DD]', what}), shown only while it is still ahead of the status: once the
-    status is newer than it, whatever was expected has happened or slipped, and the status says which."""
+_MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m}
+_MONTHS.update({m.lower(): i for i, m in enumerate(calendar.month_abbr) if m}, sept=9)
+_MONTH = r"(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?"
+_DATES = (re.compile(rf"\b(?P<d>\d{{1,2}})(?:st|nd|rd|th)? (?P<m>{_MONTH})(?:,? (?P<y>20\d\d))?"),
+          re.compile(rf"\b(?P<m>{_MONTH}) (?P<d>\d{{1,2}})(?:st|nd|rd|th)?\b(?:,? (?P<y>20\d\d))?"),
+          re.compile(rf"\b(?P<m>{_MONTH}),? (?P<y>20\d\d)\b"),
+          re.compile(rf"\b(?:in|by|for|until|till|before|after|to|early|late|mid) (?P<m>(?!May\b){_MONTH})(?! \d)"))
+# a sentence that looks ahead: a date in any other sentence is the day something happened ("approved on 5 November")
+_AHEAD = re.compile(r"\b(due|expect\w*|set (?:for|to)|scheduled|target\w*|deadline|will|to be|is to|are to|until|till|by|likely|plan\w*|extended|after)\b", re.I)
+
+
+def expected_days(text: str, written: str) -> List[date]:
+    """The days a status line written on `written` (YYYY-MM-DD) waits for: the dates in its sentences that look ahead, on or after
+    that day. A month alone counts to its last day; a day or month with no year is the next one after the line was written."""
+    start = date.fromisoformat(written)
+    out = set()
+    for sentence in re.split(r"(?<=[.;!?])\s+", text or ""):
+        if not _AHEAD.search(sentence):
+            continue
+        taken: List[tuple] = []   # "10 December 2026" is one date, not also "December 2026"
+        for rx in _DATES:
+            for m in rx.finditer(sentence):
+                if any(m.start("m") < b and a < m.end("m") for a, b in taken):
+                    continue
+                taken.append(m.span("m"))
+                g = m.groupdict()
+                month = _MONTHS[g["m"].rstrip(".").lower()]
+                for year in ([int(g["y"])] if g.get("y") else [start.year, start.year + 1]):
+                    last = calendar.monthrange(year, month)[1]
+                    day = int(g["d"]) if g.get("d") else last
+                    if 1 <= day <= last and date(year, month, day) >= start:
+                        out.add(date(year, month, day))
+                        break
+    return sorted(out)
+
+
+def _next_day(defn: dict) -> Optional[date]:
+    """The last day of what the file's `next` expects ('2027-01' is to 31 January)."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})(?:-(\d{2}))?", str((defn.get("next") or {}).get("date") or ""))
+    if not m:
+        return None
+    try:
+        y, mo = int(m[1]), int(m[2])
+        return date(y, mo, int(m[3]) if m[3] else calendar.monthrange(y, mo)[1])
+    except ValueError:
+        return None
+
+
+def date_passed(defn: dict, state: Optional[dict], now: datetime) -> Optional[date]:
+    """The latest day the current status (or the file's `next`) waited for that has gone by, or None. None too once the owner has
+    checked the status after that day. The model's own update is no such check: it read headlines, not the calendar."""
+    row = history(defn, state)[-1]
+    written = _day(row.get("date"))
+    if not written:
+        return None
+    days = expected_days(pr.one_line(row["status"]), written)
+    ahead = _next_day(defn)
+    if ahead and ahead >= date.fromisoformat(written):
+        days.append(ahead)
+    today = _utc(now).astimezone(IST).date()
+    gone = [d for d in days if d < today]
+    if not gone:
+        return None
+    s = state or {}
+    checked, last = _utc(s.get("checked_at")), (s.get("updates") or [{}])[-1]
+    by_model = last.get("by") == AUTO_BY and _utc(last.get("at")) == checked
+    if checked and not by_model and checked.astimezone(IST).date() > max(gone):
+        return None
+    return max(gone)
+
+
+def public_status(defn: dict, state: Optional[dict], now: datetime) -> str:
+    """The status line as every public page says it: once the day it waits for has gone by, it says that is not confirmed."""
+    text = pr.one_line(history(defn, state)[-1]["status"])
+    gone = date_passed(defn, state, now)
+    if gone is None:
+        return text
+    return f"{text.rstrip('.')}. {gone.day} {gone:%B %Y} has passed and we have not confirmed what happened."
+
+
+def _next(defn: dict, status_day: str, now: datetime) -> Optional[dict]:
+    """The next date the file expects ({date: 'YYYY-MM[-DD]', what}), shown only while it is still ahead, of the status and of
+    today: once the status is newer than it, whatever was expected has happened or slipped, and the status says which."""
+    day = _next_day(defn)
+    if day is None or day < _utc(now).astimezone(IST).date():
+        return None
     n = defn.get("next")
     if not isinstance(n, dict) or not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", str(n.get("date") or "")) or not n.get("what"):
         return None
@@ -233,9 +321,14 @@ def _next(defn: dict, status_day: str) -> Optional[dict]:
     return {"date": str(n["date"]), "what": pr.one_line(str(n["what"]))[:NEXT_MAX]}
 
 
-def _faq(defn: dict) -> List[dict]:
-    return [{"q": pr.one_line(str(f["q"])), "a": pr.one_line(str(f["a"]))} for f in (defn.get("faq") or [])[:FAQ_MAX]
-            if isinstance(f, dict) and f.get("q") and f.get("a")]
+FROM_STATUS = "{status}"
+
+
+def _faq(defn: dict, status: str) -> List[dict]:
+    """The tracker's questions. An answer that moves with the status ("When is the draw?") is written as FROM_STATUS and is the
+    status line itself: a date typed into the file stayed as it was while the status above it changed (MHADA, 2026-12-23)."""
+    return [{"q": pr.one_line(str(f["q"])), "a": pr.one_line(str(f["a"])).replace(FROM_STATUS, status)}
+            for f in (defn.get("faq") or [])[:FAQ_MAX] if isinstance(f, dict) and f.get("q") and f.get("a")]
 
 
 def as_of(status_day: str, state: Optional[dict]) -> str:
@@ -250,8 +343,10 @@ def as_of(status_day: str, state: Optional[dict]) -> str:
     return max(d for d in days if d)
 
 
-def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = True) -> dict:
+def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = True, now: Optional[datetime] = None) -> dict:
     """The public shape of one tracker. `full` adds the history and the timeline the tracker page shows."""
+    now = now or datetime.now(timezone.utc)
+    status, gone = public_status(defn, state, now), date_passed(defn, state, now)
     hist = history(defn, state)
     now_row = hist[-1]
     stage = current_stage(defn, hist)
@@ -264,8 +359,9 @@ def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = Tr
         "areas": [{"key": a, "slug": core_areas.BY_KEY[a].slug, "name": core_areas.BY_KEY[a].name} for a in defn.get("areas", []) if a in core_areas.BY_KEY],
         "places": [{"slug": p, "name": pune_places.BY_SLUG[p].name} for p in place_slugs(defn)],
         "stages": list(defn.get("stages") or []), "stage": stage,
-        "status": pr.one_line(now_row["status"]), "status_date": status_day, "status_sources": list(now_row.get("sources") or []),
-        "next": _next(defn, status_day),
+        "status": status, "status_date": status_day, "status_sources": list(now_row.get("sources") or []),
+        "date_passed": gone.isoformat() if gone else None,
+        "next": _next(defn, status_day, now),
         "means": pr.one_line(defn.get("means", "")),
         "updated": max([status_day] + [g["date"] for g in tl[:1]]),
         "report_count": sum(1 + len(g["also"]) for g in tl), "newer_reports": len(newer),
@@ -277,7 +373,7 @@ def view(defn: dict, state: Optional[dict], reports: List[dict], full: bool = Tr
         out["history"] = [{"date": _day(h.get("date")), "stage": _stage(defn, h.get("stage")), "status": pr.one_line(h["status"]),
                            "sources": list(h.get("sources") or [])} for h in reversed(hist)]
         out["timeline"] = tl[:PUBLIC_GROUPS]
-        out["faq"] = _faq(defn)
+        out["faq"] = _faq(defn, status)
         # villages, the site, the stations (core/pune_infra): the lists and the map people search for beside the news
         out["reference"] = pune_infra.public(defn["slug"])
     return out
@@ -336,6 +432,7 @@ def studio_view(defn: dict, state: Optional[dict], reports: List[dict]) -> dict:
     """What the owner sees: the public view, plus every attached report (hidden ones too, so a hide can be undone), the reports
     that came in since the status was last checked, and the model's suggestion for those reports (none when it failed)."""
     v = view(defn, state, reports)
+    v["status"] = pr.one_line(history(defn, state)[-1]["status"])   # the line as written, for the edit box (`date_passed` says the rest)
     fresh = {r["item_id"] for r in new_reports(defn, state, reports)}
     rows = sorted(reports, key=lambda r: _utc(r.get("date")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     v["reports"] = [{"id": r["item_id"], "date": _day(_utc(r.get("date"))), "title": clean_headline(r.get("title", "")),
@@ -367,12 +464,14 @@ Rules:
   the stage moves only when a headline shows it moved."""
 
 
-def _prompt(defn: dict, state: Optional[dict], fresh: List[dict]) -> str:
+def _prompt(defn: dict, state: Optional[dict], fresh: List[dict], gone: Optional[date] = None) -> str:
     now = history(defn, state)[-1]
     stages = defn.get("stages") or []
     lines = [f"Thing: {defn['name']} ({defn.get('summary', '')})",
              "Stages: " + (", ".join(f"{i}={s}" for i, s in enumerate(stages)) if stages else "none (answer stage null)"),
              f"Current status ({_day(now.get('date'))}, stage {now.get('stage')}): {pr.one_line(now['status'])}",
+             *([f"The status waits for {gone.day} {gone:%B %Y}, and that day has passed. Say what the reports show since; never "
+                "that the thing happened only because its day has passed."] if gone else []),
              "New reports, newest first:"]
     lines += [f"- {_day(_utc(r.get('date')))} | {r.get('source', '')} | {clean_headline(r.get('title', ''))}" for r in fresh]
     return "\n".join(lines)
@@ -408,7 +507,9 @@ def check_suggestion(defn: dict, state: Optional[dict], fresh: List[dict], out: 
 
 async def suggest_due(store: Store, llm, now: datetime) -> int:
     """Ask the model about the trackers whose new reports it has not read yet (at most SUGGEST_PER_RUN a run); returns how many
-    suggestions passed. A failed answer is remembered for those reports, so it is not asked again until more arrive."""
+    suggestions passed. The same reports are read again only when the answer failed SUGGEST_RETRY ago (the model down or refusing
+    that day: a failure kept for good left a status nobody looked at again), or when the day the status waits for has gone by
+    since they were read."""
     if llm is None:
         return 0
     states = {d["_id"]: d for d in await store.tracker_states()}
@@ -422,11 +523,15 @@ async def suggest_due(store: Store, llm, now: datetime) -> int:
         state = states.get(slug)
         fresh = new_reports(defn, state, await store.tracker_reports(slug))[:SUGGEST_REPORTS]
         ids = sorted(r["item_id"] for r in fresh)
-        if not fresh or sorted(((state or {}).get("suggestion") or {}).get("for_ids") or []) == ids:
+        sug, gone = (state or {}).get("suggestion") or {}, date_passed(defn, state, now)
+        read_at = _utc(sug.get("at"))
+        again = read_at is not None and not sug.get("held") and (
+            (not sug.get("ok") and now - read_at >= SUGGEST_RETRY) or (gone is not None and read_at.astimezone(IST).date() <= gone))
+        if not fresh or (sorted(sug.get("for_ids") or []) == ids and not again):
             continue
         asked += 1
         try:
-            out = await llm.json(SUGGEST_SYSTEM, _prompt(defn, state, fresh))
+            out = await llm.json(SUGGEST_SYSTEM, _prompt(defn, state, fresh, gone))
         except Exception as e:
             log.warning("trackers: suggestion for %s failed: %s", slug, e)
             out = None
@@ -510,7 +615,7 @@ async def changes_for_place(db, place: str) -> List[dict]:
         if found.slug not in place_slugs(defn):
             continue
         hist = history(defn, states.get(slug))
-        row = {"slug": slug, "name": defn["name"], "status": pr.one_line(hist[-1]["status"]), "date": _day(hist[-1].get("date"))}
+        row = {"slug": slug, "name": defn["name"], "status": public_status(defn, states.get(slug), datetime.now(timezone.utc)), "date": _day(hist[-1].get("date"))}
         stage = current_stage(defn, hist)
         if stage is not None:
             row["stage"] = defn["stages"][stage]
