@@ -644,17 +644,23 @@ while it lasts, and once on recovery. In the app, **Admin → Health** shows the
 (pinged at most every 10 minutes), Posting, Comments and News, with the fix in plain words.
 
 **The system watch (LIVE 2026-11-19)** tells the owner without anyone opening a screen (`backend/app/modules/admin/watch.py`, a
-loop in the conversations worker). Every 15 minutes it reads the same rows as **Admin → Health**, plus three of its own:
-**Background loops** (every loop of the roles that run, `app.worker.deployed_intervals`; `MEDIA_ROLE=dispatch` leaves out the
-three reel-drawing loops), **Project reading** (reads in 24 hours, how many the AI gave no answer for, pages that went into
-search) and **System watch** (itself). A red row, or low Serper credits, or reads coming back empty, is told once on the Studio
-badge and the owner's phones ("Avasetu needs a fix"), again once a day while it lasts, and "working again" when it clears. Every
-morning after 09:00 IST comes "Avasetu daily check", problems or not: **no morning check means something is down.**
+loop in the conversations worker). Every 15 minutes it reads the same rows as **Admin → Health**. A red row, or an amber one that
+soon becomes a stop (low Serper credits, reads coming back empty, nothing published for days), is told once on the Studio
+badge and the owner's phones ("Avasetu needs a fix"), again once a day while it lasts, and "working again" when it clears. When
+one thing stops others (Gemini, a worker container), only the cause rings and it names the rest. Every
+morning after 09:30 IST comes "Avasetu daily check", problems or not: **no morning check means something is down.**
 Phone alerts need `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (set 2026-11-19 with `keys.ps1`) and the owner turning on alerts once in
 Studio on the phone. From outside, `.github/workflows/watchdog.yml` reads `/api/v1/public/alive` every 3 hours (503 when the watch
-stopped or a row is red) and the home page; a failure is a failed GitHub run, which GitHub emails to the repo owner, so a dead
-server or a dead conversations worker is still heard. `health_check.sh` below only writes `~/health.log` until `ALERT_WEBHOOK_URL`
-or `ALERT_EMAIL` is set (neither was, 2026-11-19).
+stopped, or the site or WhatsApp replies are red) and the home page; a failure is a failed GitHub run, which GitHub emails to the repo owner, so a dead
+server or a dead conversations worker is still heard. Everything else that has stopped is in the run's summary (`degraded`) and does
+not fail it; overdue leads are not in it at all (the lead clock reminds of those). `health_check.sh` also hands its result to Studio
+after every run (**Server check** and **Backups** on Admin → Health; amber "Has not reported yet" means its cron line is missing),
+so it is heard even with no `ALERT_WEBHOOK_URL` or `ALERT_EMAIL` set.
+
+**Reading the Health screen.** The first box answers "is anything down for buyers?". Below it, what needs somebody: red before
+amber, and "Waiting for Gemini" means fix Gemini, not that row. The six folded groups hold what is fine, each with when it last
+did its work. **Gemini** and each free AI provider have their own row, from the calls of the last 6 hours: a free one out of quota is
+normal and rings nobody.
 
 ### 6.2 Backups and the restore test ✅
 - `backup.sh` (cron, nightly 21:30 UTC = 03:00 IST) dumps the database with `mongodump --archive --gzip` into

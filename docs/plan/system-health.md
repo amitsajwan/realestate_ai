@@ -1,7 +1,9 @@
 # One place that says what works, what does not, and why
 
-Status: **proposed 2026-12-23, waiting for the owner.** Owner: "how can we easily manage them and find any issue, something not
-working: Gemini down, website down". Nothing here is built. Readings are from production and `main` at `baa39fd` that day.
+Status: **steps 1 to 4 built 2026-12-23, not yet deployed; step 5 waits for 30 days of data.** Owner: "how can we easily manage them
+and find any issue, something not working: Gemini down, website down", then "this is an opportunity to refactor components if
+required. Go for all". Sections 1 to 6 are the plan as agreed, with readings from production and `main` at `baa39fd` that day.
+Section 8 says what was built and what was not. How it works now: ARCHITECTURE §6, "Components and Health".
 
 ## 1. The answer in short
 
@@ -101,3 +103,24 @@ output, its cause and its fix. The Studio assistant reads the same answer.
 2. Top up Serper: 23 searches left.
 3. YouTube: publish the Google sign-in app ("In production"), then run `backend/scripts/youtube_token.py`.
 4. Say whether `ALERT_WEBHOOK_URL` or `ALERT_EMAIL` is set in the VM's `.env`.
+
+## 8. What was built, and what was not
+
+| Step | Built | Where |
+|---|---|---|
+| 1 | Levels; `/public/alive` fails only for the site, robots.txt, WhatsApp replies or the watch itself, and lists the rest as `degraded`. An AI answer its caller cannot use is never kept, and an old one is asked again; Site from above and the area pictures from space skip a page without an answer and stop after three in a row; the row says no answer, no budget or a bad answer | `admin/watch.py`, `areastats/budget.py`, `areastats/fromabove.py` |
+| 2 | A row for Gemini and each free provider from `llm_calls`; native Gemini, reel voice and reel pictures in that log; WhatsApp and Messenger red when a message waits over 10 minutes, fails three times in an hour, or the loop that answers goes quiet; the site's own answer and speed; the VM check and backup age | `admin/health.py`, `platform/llm_calls.py`, `whatsapp/health.py`, `admin/vmcheck.py` |
+| 3 | Components declared by 16 modules; causes before symptoms; every worker loop has one (tested); steps that fail inside a round reach the heartbeat (`heartbeats.note`); "runs, but nothing has come out" for posts and news after 3 days | `platform/components.py`, each module's `health.py` |
+| 4 | "Is anything down?" first, then problems, then six groups; the assistant's `health` tool gets the same rows | `studio/components/app/admin/HealthBoard.tsx` |
+| 5 | The counting has a place: `component_days`, and "Fine in N% of the last 30 days' checks" on a row | `admin/watch.py` |
+
+**Not built.** Rows of their own for MongoDB (the API and the watch both fail without it), the certificate, the backup restore test,
+Cloud Run, maps, MahaRERA and the satellite source (each shows through the component that uses it). A last output for components
+other than posts, news, YouTube, the AI providers and the replies. Making slow pages faster (finding 7): the Website row now times
+three pages, and the audit's 41 slow addresses are the place to start.
+
+**Not confirmed.** That a kept bad answer is what stopped Site from above on production. After the deploy the row either clears within
+a day or two, or names the real cause.
+
+**Judge after 30 days** (from about 25 January 2027): radar, press and the pace of posts and reels first, each by its fine days and
+what it put out, beside its cost and the leads it brought. Nothing is retired without the owner.

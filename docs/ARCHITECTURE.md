@@ -98,7 +98,7 @@ service `qdrant`) with two vectors each: meaning (`embedder` service, multilingu
 and the reply checks still refuse any number not in them. Unset `QDRANT_URL`/`EMBEDDER_URL` = off; any failure = answer without it.
 
 **Apps** (top layer, may use any domain): operator console (concierge, admin), public site API, HTTP routers.
-The operator console owns `concierge_agents` and `concierge_audit`; the platform owns `admin_settings` (controls) and
+The operator console owns `concierge_agents`, `concierge_audit`, `system_watch` and `component_days`; the platform owns `admin_settings` (controls) and
 `worker_leases`.
 The owner's assistant (`assistant`, the top layer, docs/plan/studio-assistant.md) owns `assistant_actions` (every call its key
 made), `assistant_ops` (its restarts, for the guards) and `assistant_index_asks` (the owner's "Request indexing" list). Its gate
@@ -127,7 +127,23 @@ Enforcement: `import-linter` in CI with today's violations recorded as a baselin
   We do not add Temporal, Inngest or a general job framework.
 - Each loop records a heartbeat (last cycle start, last success, last error) in `worker_heartbeats`. `deploy/gcp/health_check.sh`
   checks each role's owned loops and alerts when a heartbeat is older than twice its interval
-  (`python -m app.worker --check --role <role>`).
+  (`python -m app.worker --check --role <role>`). A step that fails inside a round that goes on calls `heartbeats.note(step, error)`,
+  so a loop that runs and gets nothing done does not read as healthy.
+
+### Components and Health
+
+Every thing we run is a **component** (`platform/components.py`): a key, a group, a level, what it needs, the worker loops that do its
+work and how long it may go without putting anything out. Each module declares its own in its `health.py` (`COMPONENTS`, and
+`rows(Round)` when it has more to say than its loops' heartbeats); `wiring.health_sources()` passes them to `admin/watch.py`, which
+serves Studio's Health screen and rings the owner from the same rows.
+
+- **Level** says who hears of a red row. `down` (site, robots.txt, WhatsApp replies, the watch itself): `/public/alive` answers 503
+  and the GitHub watchdog fails. `degraded`: the owner is told, the watchdog passes and names it. `todo`: a person's work is waiting.
+- **Causes before symptoms.** A failing row whose `needs` (or its loops) are red says what it waits for and does not ring; the cause
+  rings and names what it stops.
+- Outside services are judged by the calls made to them (`llm_calls` for AI), not by their settings. The VM's own check reports
+  through `admin/vmcheck.py`. `component_days` (admin) counts each component's fine rounds by day.
+- `tests/modules/admin/test_watch.py` fails when a loop in `worker.py` belongs to no component.
 
 ## 7. Publishing
 
