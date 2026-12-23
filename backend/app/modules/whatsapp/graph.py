@@ -153,8 +153,12 @@ class WhatsAppGraph:
             raise WhatsAppGraphError(self._clean(f"The photo could not be read ({type(e).__name__})"))
         return body, kind
 
-    async def mark_read(self, phone_number_id: str, message_id: str) -> None:
-        await self._request("POST", self._url(phone_number_id), json={"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
+    async def mark_read(self, phone_number_id: str, message_id: str, typing: bool = False) -> None:
+        """Blue ticks for this message and those before it; `typing` also shows "typing..." until our reply (25 seconds at most)."""
+        body = {"messaging_product": "whatsapp", "status": "read", "message_id": message_id}
+        if typing:
+            body["typing_indicator"] = {"type": "text"}
+        await self._request("POST", self._url(phone_number_id), json=body)
 
     async def phone_info(self, phone_number_id: str) -> dict:
         return await self._request("GET", self._url(phone_number_id, ""), params={"fields": "display_phone_number,verified_name,quality_rating"})

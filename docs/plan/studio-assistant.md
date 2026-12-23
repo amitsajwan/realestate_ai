@@ -160,7 +160,7 @@ on the tool): the rules the owner's assistant used on 2026-12-04.
 | `lead_detail` | one lead by ref: what happened and who did each step (calls, status changes, passes, check-in), words masked | `GET /assistant/leads/{ref}` |
 | `lead_stats` | leads per India day by channel and source with the one definition (tracking/leadcount.py), contact-only and wrong numbers | `GET /assistant/lead-stats` |
 | `agents`, `agent_rera_check` | agents with their MahaRERA number, its shape (digits missing), our check and listings; a number or name checked against ours, with the register's link (the register itself is not read by code) | `GET /assistant/agents`, `/assistant/rera-check` |
-| `bot_quality` | per day: buyer messages, bot replies, fallback replies, buttons the bot did not act on, hand-offs, website chats with and without a message | `GET /assistant/bot-quality` |
+| `bot_quality` | per day: buyer messages, bot replies, fallback replies, buttons the bot did not act on, hand-offs, website chats with and without a message; `checks`: how the replies the model wrote were checked before they went, and why some were put right or held | `GET /assistant/bot-quality` |
 | `site_visits` | visits today: pages read, from where, devices; robots apart | `GET /admin/site-visits` |
 | `enrichment_status` | the enrichment queue, what is stuck and why | `GET /newsroom/project-enrichment` |
 

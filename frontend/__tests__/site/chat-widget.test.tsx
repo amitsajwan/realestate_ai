@@ -18,9 +18,15 @@ function reply(body: object) {
   return Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response)
 }
 
+/** Runs a test's clock past the five quiet seconds the chat waits before it sends (chatWait.ts). */
+async function quiet(ms = 5000) {
+  await act(async () => { jest.advanceTimersByTime(ms) })
+}
+
 beforeEach(() => {
   window.localStorage.clear()
 })
+afterEach(() => { jest.useRealTimers() })
 
 describe('chat reply parsing', () => {
   it('keeps at most three safe cards and never a price on a sample', () => {
@@ -61,6 +67,7 @@ describe('ChatHomeCard', () => {
 
 describe('ChatWidget', () => {
   it('renders home cards and quick replies from the reply, and WhatsApp as a link only with a URL', async () => {
+    jest.useFakeTimers()
     const fetchMock = jest.fn()
       .mockImplementationOnce(() => reply({ reply: 'Asking about the 2 BHK in Kharadi, 780 sq ft?', quick_replies: ['Tell me about it', 'Similar homes', 'Continue on WhatsApp'],
         whatsapp_url: 'https://wa.me/919876543210?text=Hi%20(ref%20abcd234)' }))
@@ -74,6 +81,7 @@ describe('ChatWidget', () => {
     expect(wa).toHaveAttribute('href', 'https://wa.me/919876543210?text=Hi%20(ref%20abcd234)')
     expect(wa).toHaveAttribute('target', '_blank')
     fireEvent.click(screen.getByRole('button', { name: 'Similar homes' }))
+    await quiet()
     const list = await screen.findByRole('list', { name: 'Matching homes' })
     const cards = within(list).getAllByTestId('chat-home-card')
     expect(cards).toHaveLength(2)
@@ -92,6 +100,7 @@ describe('ChatWidget', () => {
 
 describe('ChatWidget after the closing line', () => {
   it('shows no empty bubble when a bare "ok" gets no reply', async () => {
+    jest.useFakeTimers()
     global.fetch = jest.fn()
       .mockImplementationOnce(() => reply({ reply: 'Thank you! I am here if anything else comes up.', quick_replies: [] }))
       .mockImplementationOnce(() => reply({ reply: '', quick_replies: [] })) as unknown as typeof fetch
@@ -102,6 +111,7 @@ describe('ChatWidget after the closing line', () => {
     fireEvent.change(input, { target: { value: 'ok' } })
     fireEvent.submit(input.closest('form') as HTMLFormElement)
     await screen.findByText('ok')
+    await quiet()
     await waitFor(() => expect((global.fetch as jest.Mock).mock.calls).toHaveLength(2))
     await act(async () => { await Promise.resolve() })
     const said = Array.from(screen.getByRole('log').querySelectorAll('p')).map((p) => (p.textContent || '').trim())
@@ -166,6 +176,7 @@ describe('the note beside the chat button', () => {
     await until(asked)
     await act(async () => { await Promise.resolve() })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Compare them' })) })
+    await quiet()
     expect(within(screen.getByRole('log')).getByText('Comparing A and B?')).toBeInTheDocument()
     expect(within(screen.getByRole('log')).getByText('Compare them')).toBeInTheDocument()
     expect(asked.mock.calls.some((c) => String(c[0]).endsWith('/chat/message'))).toBe(true)
@@ -201,11 +212,13 @@ describe('the note beside the chat button', () => {
 
 describe('the chat header', () => {
   it('offers Hindi and Marathi at any time', async () => {
+    jest.useFakeTimers()
     const asked = jest.fn(() => reply({ reply: 'नमस्कार', quick_replies: [] }))
     global.fetch = asked as unknown as typeof fetch
     render(<ChatWidget agentSlug="avasetu" />)
     await act(async () => { fireEvent.click(screen.getByTestId('chat-open')) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'मराठी' })) })
+    await quiet()
     const calls = asked.mock.calls as unknown[][]
     expect(JSON.parse(String((calls[calls.length - 1][1] as RequestInit).body)).message).toBe('मराठी')
   })

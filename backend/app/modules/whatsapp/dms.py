@@ -6,6 +6,7 @@ Collections
                     is Meta's id once sent)
   dm_conversations  _id = "<platform>:<sender id>" (platform = messenger | instagram): agent, engine state, last 20 messages, opt-out, lead id,
                     human_until (a person replied from the Page inbox: the assistant stays quiet until then)
+A message waits for the buyer to go quiet and is answered with what they wrote around it (turns.py).
 
 Rules
   - Routing: the lead this sender already has (the comment assistant's private reply, or an earlier DM) > an interest code in the text > the
@@ -20,7 +21,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from . import adapters, lang as L
+from . import adapters, lang as L, turns
 from .brain import SHARED_ASK, UNDERSTAND, ChatBrain  # noqa: F401  (UNDERSTAND: the tests read it here)
 from .dm_config import DmConfig
 from .dm_graph import BOT_TAG, DmGraphError
@@ -128,6 +129,40 @@ class DmService(ChatBrain):
             return False
         return True
 
+    # ---- which messages wait, and which are read together (turns.py, jobs.py) -------------------------------------------
+    def at_once(self, platform: str, m: dict) -> bool:
+        """STOP is obeyed the moment it comes."""
+        return bool(STOP_RX.match((m.get("text") or "").strip()))
+
+    async def unanswered(self, platform: str, m: dict) -> bool:
+        if m["kind"] != "message" or not m["mid"] or not m["sender"] or self._ours(m["sender"]):
+            return False
+        seen = await self.messages.find_one({"_id": m["mid"]})
+        return seen is None or seen.get("status") == "received"
+
+    def for_turn(self, platform: str, m: dict) -> tuple:
+        """(message id, the chat it belongs to, when they sent it, what handle_turn needs of it)."""
+        return m["mid"], f"dm:{platform}:{m['sender']}", m["ts"], {"platform": platform, "message": m}
+
+    @staticmethod
+    def _alone(item: dict) -> bool:
+        """A shared post or a photo without words, and START, are read by themselves."""
+        m = item["payload"]["message"]
+        return bool(m["media"]) or not (m["text"] or "").strip() or bool(START_RX.match(m["text"].strip()))
+
+    async def handle_turn(self, items: list) -> list:
+        """What they wrote before they went quiet, oldest first: pieces of one thought get one answer."""
+        waiting = [i for i in sorted(items, key=lambda i: i["at"]) if await self.unanswered(i["payload"]["platform"], i["payload"]["message"])]
+        out = []
+        for group in turns.groups(waiting, self._alone):
+            platform, m = group[-1]["payload"]["platform"], group[-1]["payload"]["message"]
+            parts = [{"mid": i["mid"], "text": (i["payload"]["message"]["text"] or "").strip(), "at": i["at"]} for i in group]
+            if len(group) > 1:
+                m = {**m, "text": turns.joined([p["text"] for p in parts]),
+                     "refs": next((i["payload"]["message"]["refs"] for i in group if i["payload"]["message"].get("refs")), {})}
+            out.append(await self.handle(platform, m, parts))
+        return out
+
     async def echo(self, platform: str, m: dict) -> bool:
         """A message the Page sent. Ours (tagged, or the reply we just sent) is ignored; anything else is a person answering from the Page
         inbox, so the assistant steps back in that chat. Returns True when it paused the chat."""
@@ -194,21 +229,23 @@ class DmService(ChatBrain):
             conv["agent_id"], conv["routed_by"] = self.cfg.owner_agent_id or None, "owner"
 
     # ---- one message (background task) -------------------------------------------------------------------------------
-    async def handle(self, platform: str, m: dict) -> dict:
+    async def handle(self, platform: str, m: dict, parts: Optional[list] = None) -> dict:
+        """`parts`: the messages `m` was joined from, as on WhatsApp (service.handle)."""
         try:
-            return await self._handle(platform, m)
+            return await self._handle(platform, m, parts)
         except Exception as e:
             log.error("dm: could not handle message: %s", self._clean(f"{type(e).__name__}: {e}"))
-            if m.get("mid"):
-                await self.messages.update_one({"_id": m["mid"]}, {"$set": {"status": "error", "error": self._clean(str(e))}})
+            for mid in [p["mid"] for p in parts or []] or [m.get("mid") or ""]:
+                await self.messages.update_one({"_id": mid}, {"$set": {"status": "error", "error": self._clean(str(e))}})
             return {"status": "error"}
 
-    async def _handle(self, platform: str, m: dict) -> dict:
+    async def _handle(self, platform: str, m: dict, parts: Optional[list] = None) -> dict:
         now = self.now()
         text = (m["text"] or "").strip()[:MAX_TEXT]
         cid = f"{platform}:{m['sender']}"
         conv = await self.convs.find_one({"_id": cid}) or self._new_conv(cid, platform, m["sender"], now)
         sent_at = m["ts"] or now
+        conv["_parts"] = parts   # _finish keeps each message they sent
         last_in = conv.get("last_inbound_at")
         conv["last_inbound_at"] = max(sent_at, last_in) if last_in else sent_at
         refs, conv["pending_refs"] = m.get("refs") or conv.get("pending_refs"), None
@@ -227,6 +264,8 @@ class DmService(ChatBrain):
                 return await self._finish(conv, m["mid"], L.pick(L.RESTARTED, lang), "restarted", now, text)
             return await self._finish(conv, m["mid"], None, "opted_out", now, text)
 
+        if turns.says_nothing(text) and not m["media"] and conv.get("messages"):   # ".": nothing was asked
+            return await self._finish(conv, m["mid"], None, "ignored", now, text)
         human = conv.get("human_until") and conv["human_until"] > now
         reply = None
         if not human:
@@ -308,12 +347,15 @@ class DmService(ChatBrain):
         return rec
 
     async def _finish(self, conv: dict, mid: str, reply: Optional[str], outcome: str, now: datetime, text: str) -> dict:
-        conv["messages"] = conv.get("messages", []) + [{"role": "user", "text": text or "[attachment]", "ts": now}]
+        parts = conv.pop("_parts", None) or []
+        said = [p["text"][:MAX_TEXT] for p in parts] if len(parts) > 1 else [text]
+        conv["messages"] = conv.get("messages", []) + [{"role": "user", "text": t or "[attachment]", "ts": now} for t in said]
+        check = self._take_check(conv)
         status = None
         if reply:
             rec = await self._send(conv, reply, now)
             status = rec["status"]
-            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status})
+            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status, **check})
         conv["messages"] = conv["messages"][-MAX_KEPT:]
         conv["updated_at"] = now
         conv["needs_human"] = bool(conv["data"].get("needs_human"))
@@ -321,8 +363,8 @@ class DmService(ChatBrain):
             await self.convs.update_one({"_id": conv["_id"]}, {"$set": {k: v for k, v in conv.items() if k != "_id"}})
         else:
             await self.convs.insert_one(conv)
-        if mid:
-            await self.messages.update_one({"_id": mid}, {"$set": {"status": outcome, "agent_id": conv.get("agent_id"), "processed_at": now}})
+        for x in [p["mid"] for p in parts] or ([mid] if mid else []):
+            await self.messages.update_one({"_id": x}, {"$set": {"status": outcome, "agent_id": conv.get("agent_id"), "processed_at": now}})
         return {"status": outcome, "reply": reply, "send_status": status, "agent_id": conv.get("agent_id"), "lead_id": conv.get("lead_id")}
 
     # ---- Studio -------------------------------------------------------------------------------------------------------------

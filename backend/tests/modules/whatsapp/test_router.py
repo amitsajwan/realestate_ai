@@ -49,7 +49,7 @@ def client(db, user_id="OWNER"):
 
 
 def post(c, p, secret=SECRET, header=True, drain=True):
-    from app.modules.whatsapp import jobs
+    from app.modules.whatsapp import jobs, turns
 
     b = body_of(p)
     headers = {"Content-Type": "application/json"}
@@ -57,7 +57,8 @@ def post(c, p, secret=SECRET, header=True, drain=True):
         headers["X-Hub-Signature-256"] = sign(b, secret)
     response = c.post("/whatsapp/webhook", content=b, headers=headers)
     if drain and response.status_code == 200:
-        asyncio.run(jobs.run_once(c.app.state.webhook_db, whatsapp_factory=c.app.state.whatsapp_factory, now=lambda: NOW))
+        for clock in (NOW, NOW + turns.timedelta(seconds=turns.REPLY_WAIT_S)):   # taken in, then answered once they have been quiet
+            asyncio.run(jobs.run_once(c.app.state.webhook_db, whatsapp_factory=c.app.state.whatsapp_factory, now=lambda: clock))
     return response
 
 

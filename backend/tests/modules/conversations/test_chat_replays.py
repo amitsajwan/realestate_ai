@@ -3,6 +3,8 @@ import pytest
 
 from app.modules.chat import agent as chat_agent, engine
 
+from ..fakes import reviewing
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -12,6 +14,8 @@ class Scripted:
         self.understand, self.reply, self.calls = understand, reply or {"reply": "Okay.", "question": "Which area?", "needs_team": False}, []
 
     async def json(self, system, user):
+        if reviewing(system):
+            return None
         self.calls.append((system, user))
         return self.understand if len(self.calls) % 2 == 1 else self.reply
 
@@ -54,3 +58,19 @@ async def test_a_project_page_says_what_it_knows_before_it_asks_for_the_number()
     s = await service(agent=True, projects=[IVARA])
     r = (await talk(s, ["hi", "Site visit"], context={"page": "project", "project": "godrej-ivara-kharadi"}))[-1]
     assert r["reply"].index(IVARA_SAYS) < r["reply"].index("Share your mobile number")
+
+
+async def test_messages_the_website_chat_joined_reach_the_model_whole_and_are_read_together():
+    """The page sends what was written within five seconds as one message, a line each (frontend lib/site/chatWait.ts)."""
+    d, llm = engine.new_data(), Scripted({"intent": "homes"})
+    d["greeted"] = True
+    await chat_agent.turn(d, "2 bhk\n80 lakh\nWakad", llm)
+    assert (d["bhk"], d["budget_max"], d["locality"]) == (2, 8000000, "Wakad")
+    assert "MESSAGE:\n2 bhk\n80 lakh\nWakad" in llm.calls[0][1] and "a line each" in llm.calls[0][0]
+
+
+async def test_a_number_sent_right_after_a_question_is_still_the_lead_s_number():
+    from ..test_chat_pages import service, talk
+    s = await service(projects=[])
+    r = (await talk(s, ["hi", "2 bhk price in Wakad\n98765 40012"], sid="session-joined-number-1"))[-1]
+    assert r["reply"] and "98765" in str((await s.sessions.find_one({"_id": "session-joined-number-1"}))["data"])

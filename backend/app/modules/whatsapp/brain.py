@@ -10,7 +10,7 @@ from app.core import keywords
 from app.modules.engage.brain import PRICE_DOUBT
 from app.modules.engage.config import quiet_topic
 
-from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, sales, visit_flow
+from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, project_asks, sales, visit_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -19,6 +19,9 @@ WHO = ("buyer", "agent", "seller", "other")
 NEEDS = ("question", "homes", "person", "greeting", "complaint", "spam", "other")
 UNDERSTAND = f"""You read one message sent to {adapters.brand_name()} on Facebook Messenger, Instagram or WhatsApp. {adapters.brand_name()} posts about homes
 in Pune, guides (government housing schemes such as the MHADA lottery, buying tips, area news) and offers a service to real estate agents.
+People type fast, in English, Hindi, Marathi or a mix, with misspellings, and send one thought as several short lines: read all the lines of
+MESSAGE together. "passion", "posession", "taba", "kabza" mean possession (when the builder hands over the home): "passion kadhi milel" asks
+the possession date, it is a question and never a visit. "kimat", "bhav", "daam", "rate" mean the price.
 Use WHERE THEY CAME FROM and the CONVERSATION to understand short or unclear messages ("is it in Nashik?" after a MHADA post asks about MHADA).
 
 Return ONE JSON object: {{"who": one of {list(WHO)}, "need": one of {list(NEEDS)}, "about": "what they ask about, in a few English words"}}
@@ -39,7 +42,7 @@ PLAN = """
 Also plan this turn: add "action", one of {actions}:
 answer = they ask something (about the page or project they came from, a home, an area, prices, buying): answer it and ask nothing else;
 ask = they tell us what they want, want homes or options, or reply to our last question: carry on finding out what they need;
-visit = they want to see the site or the home, or to fix a visit time;
+visit = they want to see the site or the home, or to fix a visit time (a question about possession or a date is answer, not visit);
 handoff = only a person can do it (send a document or floor plans we do not have, call them back, negotiate, a complaint);
 number = they ask for OUR phone or contact number.
 WHAT WE KNOW and the CONVERSATION decide short replies: "2" after "how many bedrooms?" is ask; "contact number?" is number."""
@@ -218,7 +221,7 @@ def card_facts(facts) -> list:
 def person_awaited(conv: dict) -> bool:
     """True when our last word in this chat was that a person will answer, and no person has written since (15 Dec 2026: "Yes please"
     and "Alright" after "I'll get a person from our team to answer this here." were each handed on again, with a note and an alert)."""
-    told = tuple(v for d in (PERSON_WILL_ANSWER, NOT_IN_POST) for v in d.values())
+    told = tuple(v for d in (PERSON_WILL_ANSWER, NOT_IN_POST) for v in d.values()) + tuple(v.split("{by}")[0] for v in project_asks.WHEN_TEXT.values())
     for m in reversed(conv.get("messages") or []):
         if m.get("role") == "agent" and m.get("sent_by") not in ("auto", "materials"):
             return False
@@ -249,6 +252,25 @@ class ChatBrain:
     channel = "dm"      # "whatsapp" (WhatsAppService) or "dm" (Messenger and Instagram)
 
     async def _answer(self, conv: dict, text: str, lang: str) -> str:
+        """The reply to what they wrote, which may be several messages joined, a line each (turns.py). "Price?", "Location?" and
+        "Possession?" sent one after the other are three asks, and the first rule to know one used to answer it and drop the rest: the
+        lines that ask the place or the possession date are answered each, after the rest."""
+        lines = [x.strip() for x in text.split("\n") if x.strip()]
+        apart = [x for x in lines if len(x.split()) <= 8 and (project_asks.asks_possession(x) or sales.WHERE.search(x)) and not visit_flow.asks_visit(x)]
+        if not project_asks.slug_of(conv) or not apart or len(lines) < 2:
+            return await self._answer_one(conv, text, lang)
+        rest = "\n".join(x for x in lines if x not in apart)
+        said, buttons = [], None
+        for ask in ([rest] if rest else []) + apart:
+            reply = await self._answer_one(conv, ask, conv.get("language") or lang)
+            buttons = buttons or conv.pop("_buttons", None)
+            if reply and reply not in said:
+                said.append(reply)
+        if buttons:
+            conv["_buttons"] = buttons
+        return "\n\n".join(said)
+
+    async def _answer_one(self, conv: dict, text: str, lang: str) -> str:
         """Who is writing and what they ask, read with where they came from; then the answer from the knowledge that fits:
         an agent gets our service for agents, a question about a post, guide or project gets that post's own answer sheet (as a comment
         would), and only someone looking for a home goes through the buyer conversation."""
@@ -288,6 +310,9 @@ class ChatBrain:
                 return await materials.page_ask_reply(self, conv, lang, "", was_needed, requested=requested)
         if PAGE_ASK.search(text):
             text = PAGE_ASK.sub(" ", text).strip()
+        when = await project_asks.possession(self, conv, text, lang)   # before the visit: "when will I get possession" is not one
+        if when is not None:
+            return when
         # a day and time for the visit or call we offered (a tapped button comes as its words), then a new ask for either
         now = self.now()
         booked = appointments.turn(conv, text, lang, now)   # an answer to our visit reminder or our "how was the visit?"
@@ -309,9 +334,15 @@ class ChatBrain:
         where = await sales.where(self, conv, text, lang)   # "Address", "location": the map pin
         if where is not None:
             return where
+        project = await project_asks.details(self, conv, text, lang)   # "send all details": the project card
+        if project is not None:
+            return project
         checked = await check_flow.turn(self.db, conv, text, lang)   # "check my project's status" (docs/plan/project-check.md)
         if checked is not None:
             return checked
+        project = await project_asks.named(self, conv, text, lang)   # a project's name alone
+        if project is not None:
+            return project
         code = (conv.get("context") or {}).get("code")
         named = None
         if not (code and re.search(rf"\b{re.escape(code)}\b", text, re.I)) and not adapters.codes_in(text):
@@ -342,6 +373,9 @@ class ChatBrain:
                 text = SHARED_ASK
         if intents.acknowledges(text) and person_awaited(conv):
             return ""   # "Yes please", "Alright" while a person is to answer: no second hand-off, no new task, no reply
+        soon = project_asks.when_answered(conv, text, lang, now) if person_awaited(conv) else None
+        if soon:
+            return soon
         u = await self._understand(conv, text)
         who, need = (u or {}).get("who"), (u or {}).get("need")
         action = (u or {}).get("action") if self._planning() else None
@@ -370,7 +404,7 @@ class ChatBrain:
         if need in ("question", "other", None) and ctx.get("kind") != "listing":
             groundings = await self._topic_groundings(conv, text)
             for g in groundings:  # the post they came from first, then our other posts on it: the first that answers
-                said = await adapters.facts_reply(text, g, lang, self.llm, self._history(conv))
+                said = await adapters.facts_reply(text, g, lang, self.llm, self._history(conv), self._checks(conv))
                 if said and getattr(g, "loose", False) and not (conv.get("context") or {}).get("kind"):
                     found = g.found
                     conv["context"] = {**found, "came_from": (conv.get("context") or {}).get("came_from") or found["came_from"]}
@@ -383,7 +417,7 @@ class ChatBrain:
             own = [g for g in groundings if not getattr(g, "loose", False)]
             asks = (need == "question" or adapters.asks_something(text)) and not adapters.states_requirement(text)
             if own:
-                r = await adapters.grounded_answer(text, own[0], self.llm)
+                r = await adapters.grounded_answer(text, own[0], self.llm, self._history(conv), self._checks(conv))
                 if r.confident:
                     return self._grounded_text(conv, own[0], r.text, True, text)
                 if asks:
@@ -423,7 +457,7 @@ class ChatBrain:
     async def _planned(self, conv: dict, text: str, lang: str, action: Optional[str]) -> Optional[str]:
         """The turn the model planned, for the plans the rules carry out themselves: a visit booked, our number given, a person
         asked to answer. "answer" lets this turn answer without the next fixed question; "ask" (or no plan) goes on as before."""
-        if action == "visit":
+        if action == "visit" and not project_asks.asks_possession(text):
             return await self._with_pin(conv, visit_flow.start(conv, text, lang, self.now(), self.channel), lang)
         if action == "number":
             data = conv["data"]
@@ -440,6 +474,18 @@ class ChatBrain:
         return None
 
     @staticmethod
+    def _checks(conv: dict) -> list:
+        """How this turn's written replies were checked (knowledge/review.py), kept on the bot's message by _finish."""
+        return conv.setdefault("_checks", [])
+
+    @staticmethod
+    def _take_check(conv: dict) -> dict:
+        """{"check": {status, why}} for the message being sent: the last look decides, since an answer held from one source may be
+        given from the next. {} when no reply was written by the model."""
+        checks = conv.pop("_checks", None)
+        return {"check": checks[-1]} if checks else {}
+
+    @staticmethod
     def _history(conv: dict) -> str:
         return "\n".join(f"{'Person' if x['role'] == 'user' else 'Us'}: {x['text'][:300]}" for x in (conv.get("messages") or [])[-8:])
 
@@ -452,7 +498,7 @@ class ChatBrain:
         try:
             u = await self.llm.json(system, f"WHERE THEY CAME FROM: {ctx.get('came_from') or 'they wrote to us directly'}\n"
                                                 f"WHAT WE KNOW: {conv.get('role') or 'nothing yet'}\nCONVERSATION:\n{history or '(first message)'}\n\n"
-                                                f"MESSAGE:\n{text[:600]}")
+                                                f"MESSAGE:\n{text[:1000]}")
         except Exception as e:
             log.info("dm: understand failed: %s", self._clean(type(e).__name__))
             return None
@@ -551,10 +597,10 @@ class ChatBrain:
     async def _agent_answer(self, conv: dict, text: str) -> str:
         g = adapters.agents_grounding()
         lang = adapters.detect_language(text)
-        out = await adapters.facts_reply(text, g, lang, self.llm, self._history(conv))
+        out = await adapters.facts_reply(text, g, lang, self.llm, self._history(conv), self._checks(conv))
         confident = bool(out)
         if not out:
-            r = await adapters.grounded_answer(text, g, self.llm)
+            r = await adapters.grounded_answer(text, g, self.llm, self._history(conv), self._checks(conv))
             out, confident = r.text, r.confident
         if not conv.get("trial_sent") and adapters.trial_url():
             conv["trial_sent"] = True
@@ -601,6 +647,9 @@ class ChatBrain:
                 data["callback_task_saved"] = True
         finally:
             data.pop("no_ask", None)
+            said = data.pop("reply_check", None)
+            if said:
+                self._checks(conv).append(said)
         # the homes sit between what we found and what we ask next, as on the website; the links are never translated
         parts = [await self._say(t.reply, lang), adapters.card_lines(t.cards), await self._say(t.follow_up, lang) if t.follow_up else ""]
         reply = _once("\n".join(p for p in [gone] + parts if p))
