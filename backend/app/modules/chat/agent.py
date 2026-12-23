@@ -7,7 +7,8 @@ One turn, when an LLM is configured:
   3. reply: the model writes the answer from our vetted knowledge (knowledge/site.py, the area's facts, the page's facts, and the passages a
      search of everything we publish finds: knowledge/vectors.py) and the homes found,
      then the one next question our code chose. The reply is checked before it goes out: no number, price or name that our data does not
-     contain, no phone, link, hype or prediction.
+     contain, no phone, link, hype or prediction, no price said of the wrong size; then a second call reads it against the same facts
+     and the question (knowledge/review.py). A reply that fails is written once more with the reason; failing again, the team answers.
 
 The page (2026-10-29): both prompts are told the page the visitor is on (its kind and subject) and who they are. On avasetu.in's own pages
 the voice is "our team"; on an agent's own site it stays "the agent". On a page for buyers the agents' answers are left out of KNOWLEDGE,
@@ -36,9 +37,9 @@ from app.core import areas as area_registry
 from app.core import brand
 from app.modules.engage.brain import INSULT, PRICE_DOUBT, TRUST_ASK
 from app.modules.knowledge import areas as area_kb
-from app.modules.knowledge import site, vectors
+from app.modules.knowledge import review, site, vectors
 from app.modules.knowledge.reply import LANG_NAME, _facts_block, _nums, valid_text
-from app.platform.text import made_up_mobile
+from app.platform.text import made_up_mobile, model_text
 from app.modules.tracking import requirement as rq
 
 from . import engine, phrases, places, plan as home_plan
@@ -162,7 +163,7 @@ Return ONE JSON object: {{"reply": "...", "question": "...", "needs_team": true 
 
 def _plain(v) -> str:
     """Model typography to plain text: narrow and no-break spaces, non-breaking hyphens, curly quotes."""
-    t = str(v or "").translate(str.maketrans({" ": " ", " ": " ", "‑": "-", "‐": "-", "’": "'", "‘": "'"}))
+    t = model_text(v).translate(str.maketrans({" ": " ", " ": " ", "‑": "-", "‐": "-", "’": "'", "‘": "'"}))
     return " ".join(t.split())
 
 
@@ -515,6 +516,7 @@ def _apply(d: dict, u: dict, text: str, rules_new: List[str]) -> None:
 
 # ---- 2 + 3. homes and the reply --------------------------------------------------------------------------------------------------------
 
+CHECKED_INTENTS = ("question", "suggest", "homes")   # their replies are always read by the reviewer (knowledge/review.py)
 SEARCH_INTENTS = ("question", "suggest", "agent", "chat")
 PASSAGES = 6
 
@@ -624,7 +626,7 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     voice = _voice(d)
     u = await llm.json(UNDERSTAND.replace("{site}", voice["site"]),
                        f"PAGE: {_page_text(d)}\nEARLIER IN THIS VISIT THEY READ: {_visit_text(d)}\nASSISTANT'S LAST QUESTION: {FIELD_WORDS.get(asked_before or '', asked_before or 'none')}\n"
-                       f"WHAT WE KNOW: {_buyer_text(d)}\nCONVERSATION:\n{_history_text(history)}\n\nMESSAGE:\n{text[:500]}")
+                       f"WHAT WE KNOW: {_buyer_text(d)}\nCONVERSATION:\n{_history_text(history)}\n\nMESSAGE:\n{text[:1000]}")
     if not isinstance(u, dict) or u.get("intent") not in INTENTS:
         return None
     intent = u["intent"]
@@ -705,18 +707,41 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     buyer = _buyer_text(d)
     earlier = _visit_text(d)
     user = (f"PAGE: {_page_text(d)}\nEARLIER IN THIS VISIT THEY READ: {earlier}\n\nKNOWLEDGE:\n{knowledge}\n\nHOMES (shown under your message):\n{homes}\n\nBUYER: {buyer}\n\n"
-            f"NEXT: {_next_text(nxt, d)}\n\nCONVERSATION:\n{_history_text(history)}\n\nVISITOR NOW: {text[:500]}")
+            f"NEXT: {_next_text(nxt, d)}\n\nCONVERSATION:\n{_history_text(history)}\n\nVISITOR NOW: {text[:1000]}")
     system = REPLY.replace("{lang}", LANG_NAME.get(lang, "English")).replace("{site}", voice["site"]).replace("{team}", voice["team"])
-    r = await llm.json(system, user)
-    if not isinstance(r, dict):
-        return None
-    reply, question = _plain(r.get("reply")), _plain(r.get("question"))
     # the visitor's own words count as a source here (a 1:1 chat may say back '10 years' or '80 lakh'); phones and links are still refused
     source = " ".join([knowledge, homes, buyer, brand.NAME, " ".join(AREA_NAMES), earlier, text])
-    for part, limit in ((reply, MAX_REPLY), (question, 300)):
-        if part and not valid_text(part, source, "chat", limit):
-            log.info("chat agent reply failed the checks (numbers not in our data: %s): %r", sorted(_nums(part) - _nums(source)), part[:300])
-            return None
+    draft: dict = {}
+
+    async def write(note: str) -> Optional[str]:
+        r = await llm.json(system, user + note)
+        draft.clear()
+        draft.update(r if isinstance(r, dict) else {})
+        return _plain(draft.get("reply"))
+
+    def problem(reply: str) -> str:
+        for part, limit in ((reply, MAX_REPLY), (_plain(draft.get("question")), 300)):
+            if part and not valid_text(part, source, "chat", limit):
+                made_up = sorted(_nums(part) - _nums(source))
+                log.info("chat agent reply failed the checks (numbers not in our data: %s): %r", made_up, part[:300])
+                return f"it says {', '.join(made_up)}, which our data does not have" if made_up else \
+                    "it is too long, or has a name, a link, a phone number, a promise or a word the rules forbid"
+        return review.wrong_size_price(reply, f"{knowledge}\n{homes}", f"{text}\n{buyer}")
+
+    checked = await review.write_checked(
+        write, problem, question=text, conversation=_history_text(history), facts=f"{knowledge}\n\nHOMES:\n{homes}\n\nBUYER: {buyer}", llm=llm,
+        must_answer=lambda: draft.get("needs_team") is not True,   # 'we do not have that' is an honest answer; the team is told
+        claims=lambda t: intent in CHECKED_INTENTS or bool(_nums(t)))   # 'No problem.' states nothing: not worth a second call
+    d["reply_check"] = checked.note()
+    if checked.status == review.HELD and not checked.refused:   # our own checks alone: the rules may still know the answer
+        return None
+    if checked.status == review.HELD:   # read as wrong or as no answer: nothing of it is said, the team answers this one
+        d.pop("then_handoff", None)
+        d["ask_for"] = _ask_for(text)
+        d.setdefault("missing", []).append(text[:100])
+        d["gaps"] = (d.get("gaps") or [])[-19:] + [{"q": text[:200], "topics": ["other"]}]
+        return _handoff(d, channel, "", cards)
+    r, reply, question = draft, checked.text or "", _plain(draft.get("question"))
     if question:  # the model sometimes asks in the reply too: the question is said once, at the end
         reply = " ".join(x for x in re.split(r"(?<=[.!?।])\s+", reply) if not x.rstrip().endswith("?")).strip() or reply
     if not cards:   # 'the home below' with no card under the message (seen 2026-10-20): that sentence goes

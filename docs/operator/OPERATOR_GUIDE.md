@@ -356,6 +356,7 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `AREA_PHOTO_SCOUT` | `false` | `true` = the photo scout loop (newsroom role, `modules/areaphotos/scout.py`) looks for free-licensed Commons photos of each area, judges them with Gemini vision and suggests up to 8 per area in Studio → Area photos; off = no Commons calls, no extra Gemini spend, Studio shows only what agents upload by hand. Spends from the same daily Gemini rupee cap as project pages (`ENRICH_GEMINI_INR_PER_DAY`); never publishes anything itself. |
 | `WHATSAPP_NUMBER_AGENTS` | `{}` | JSON map `{"<phone number id>": "<agent id>"}` for agents' own numbers (coexistence, later). |
 | `WHATSAPP_GRAPH_VERSION` | `v23.0` | Graph API version. |
+| `WHATSAPP_REPLY_WAIT_S` | `30` (0 to 300) | How long a buyer must be quiet before we reply; their messages are answered together (90 seconds from the first at most). `0` answers each at once. |
 | `WHATSAPP_PUBLIC_NUMBER` | falls back to `NEXT_PUBLIC_WHATSAPP_NUMBER` | Number the website chat offers for "Continue on WhatsApp". Empty = never offered. |
 
 ### AI (text and voice notes)
@@ -429,6 +430,7 @@ Steps: `docs/MESSENGER_SETUP.md`. Same Meta app and Page token as posting.
 | `MESSENGER_APP_SECRET` | falls back to `WHATSAPP_APP_SECRET` | **Secret.** Every webhook POST is signature-checked. |
 | `MESSENGER_OWNER_AGENT_ID` | falls back to the WhatsApp, interest, engage owner | Receives chats that name no agent. |
 | `MESSENGER_HUMAN_PAUSE_HOURS` | `12` (0 to 168) | After a person answers from the Page inbox, the assistant stays quiet in that chat this long. |
+| `MESSENGER_REPLY_WAIT_S` | falls back to `WHATSAPP_REPLY_WAIT_S`, `30` (0 to 300) | How long a buyer must be quiet before we reply; their messages are answered together. `0` answers each at once. |
 | `MESSENGER_GRAPH_VERSION` | `v23.0` | Graph API version. |
 
 ### Project pages and hot projects

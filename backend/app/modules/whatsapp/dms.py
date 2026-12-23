@@ -350,11 +350,12 @@ class DmService(ChatBrain):
         parts = conv.pop("_parts", None) or []
         said = [p["text"][:MAX_TEXT] for p in parts] if len(parts) > 1 else [text]
         conv["messages"] = conv.get("messages", []) + [{"role": "user", "text": t or "[attachment]", "ts": now} for t in said]
+        check = self._take_check(conv)
         status = None
         if reply:
             rec = await self._send(conv, reply, now)
             status = rec["status"]
-            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status})
+            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status, **check})
         conv["messages"] = conv["messages"][-MAX_KEPT:]
         conv["updated_at"] = now
         conv["needs_human"] = bool(conv["data"].get("needs_human"))

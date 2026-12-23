@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from app.platform.text import HYPE, PHONE
+from app.platform.text import HYPE, PHONE, model_text
 
 from .grounding import INTEREST, URL, Grounding
 
@@ -405,7 +405,7 @@ async def _llm_answer(question: str, g: Grounding, lang: str, channel: str, llm)
         return "fail", None
     if raw["answerable"] is False:
         return "no", None
-    text = str(raw.get("answer") or "").strip()
+    text = model_text(raw.get("answer"))
     # a guide's sheet is prose written for these answers: numbers and names stay checked, plain words ('resume', 'complete') may be the
     # model's own; a home's facts keep the word check that catches invented claims
     if not valid_text(text, g.corpus(), channel, MAX_BODY[channel], strict=not g.guide) or (g.sample and not SAMPLE_WORD.search(text)):
@@ -422,7 +422,7 @@ async def _localise(body: str, lang: str, channel: str, llm) -> Tuple[str, bool]
         raw = await llm.json(TRANSLATE_SYSTEM.replace("{lang}", LANG_NAME[lang]), f"TEXT:\n{body}")
     except Exception:
         return body, False
-    text = str(raw.get("text") or "").strip() if isinstance(raw, dict) else ""
+    text = model_text(raw.get("text")) if isinstance(raw, dict) else ""
     if not valid_text(text, body, channel, MAX_BODY[channel] * 2) or (SAMPLE_WORD.search(body) and not SAMPLE_WORD.search(text)):
         return body, False
     return text, True
@@ -461,7 +461,7 @@ async def understand(question: str, llm) -> Optional[Understanding]:
         return None
     if not isinstance(raw, dict):
         return None
-    english = " ".join(str(raw.get("english") or "").split())[:400]
+    english = " ".join(model_text(raw.get("english")).split())[:400]
     topics = [t for t in (raw.get("topics") if isinstance(raw.get("topics"), list) else []) if t in TOPICS]
     if not english or DEV.search(english) or not (_nums(english) <= _nums(question)):   # a number the buyer did not write is a misreading
         return None

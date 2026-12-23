@@ -10,7 +10,7 @@ from app.modules.chat.service import ChatService
 from app.modules.newsroom.store import Store
 from app.modules.tracking.service import TrackingService
 
-from ..fakes import FakeDb
+from ..fakes import FakeDb, reviewing
 from .helpers import BUYER, NOW, PID, make, say
 
 pytestmark = pytest.mark.asyncio
@@ -25,6 +25,8 @@ class Prompted:
         self.calls = []
 
     async def json(self, system, user):
+        if reviewing(system):
+            return None
         self.calls.append((system, user))
         return {"intent": "question"} if len(self.calls) % 2 == 1 else {"reply": "Sure.", "question": "", "needs_team": False}
 

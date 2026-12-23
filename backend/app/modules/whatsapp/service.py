@@ -597,12 +597,13 @@ class WhatsAppService(ChatBrain):
         conv["messages"] = conv.get("messages", []) + said
         buttons = conv.pop("_buttons", None) if reply else None   # what this reply offers to tap (brain, sales.py, the flows)
         conv.pop("_buttons", None)
+        check = self._take_check(conv)
         status = None
         if reply:
             rec = await self._send(conv, reply, now, buttons)
             status = rec["status"]
             reply, buttons = rec["text"], rec.get("buttons")
-            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status, **({"buttons": buttons} if buttons else {})})
+            conv["messages"].append({"role": "bot", "text": reply, "ts": now, "status": status, **check, **({"buttons": buttons} if buttons else {})})
         conv["messages"] = conv["messages"][-MAX_KEPT:]
         conv["updated_at"] = now
         conv["needs_human"] = bool(conv["data"].get("needs_human"))

@@ -11,7 +11,7 @@ from app.modules.knowledge import site
 from app.modules.newsroom.store import Store
 from app.modules.tracking.service import TrackingService
 
-from .fakes import FakeDb
+from .fakes import FakeDb, reviewing
 
 pytestmark = pytest.mark.asyncio
 NOW = datetime(2026, 10, 29, 12, 0, 0)
@@ -29,6 +29,8 @@ class PromptLLM:
         self.understand, self.reply, self.calls = understand, reply, []
 
     async def json(self, system, user):
+        if reviewing(system):
+            return None
         self.calls.append((system, user))
         return self.understand if len(self.calls) % 2 == 1 else self.reply
 

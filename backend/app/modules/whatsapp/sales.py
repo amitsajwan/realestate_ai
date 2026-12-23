@@ -199,10 +199,20 @@ def _month(day: Optional[str]) -> Optional[str]:
         return None
 
 
+def possession_line(p: Optional[dict], lang: str) -> str:
+    """The date(s) filed with MahaRERA as one sentence, '' when the page has none (`p`: areastats.materials.possession)."""
+    if not p or not _month(p.get("first")):
+        return ""
+    said = _month(p["first"]) if p["first"] == p["last"] or not _month(p.get("last")) else \
+        L.pick(POSSESSION_PARTS, lang, first=_month(p["first"]), last=_month(p["last"]), n=p.get("registrations") or 2)
+    return L.pick(POSSESSION, lang, when=said)
+
+
 # ---- the card ------------------------------------------------------------------------------------------------------------------
-async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
+async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional[str]:
     """The first reply to a project page's WhatsApp opener: the project at once, then what they need. None when the page cannot be
-    read (the caller keeps its old reply)."""
+    read (the caller keeps its old reply). `again`: they asked for everything on a project they are already talking about, so a size and
+    budget they gave are answered, not asked for once more."""
     ctx = conv.get("context") or {}
     now = svc.now()
     try:
@@ -238,18 +248,18 @@ async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
         due, by = materials.by_when(now, lang)
         out.append(L.pick(NO_PRICES, lang, name=name, by=by))
         materials._promise(conv, ["price sheet"], name, now, due=due)
-    p = m.get("possession")
-    if p and _month(p.get("first")):
-        said = _month(p["first"]) if p["first"] == p["last"] or not _month(p.get("last")) else \
-            L.pick(POSSESSION_PARTS, lang, first=_month(p["first"]), last=_month(p["last"]), n=p.get("registrations") or 2)
-        out.append(L.pick(POSSESSION, lang, when=said))
-    out += [x for x in (doc_line, pin_line) if x]
+    out += [x for x in (possession_line(m.get("possession"), lang), doc_line, pin_line) if x]
     if m.get("page"):
         out.append(L.pick(PAGE, lang, page=m["page"]))
         conv["page_sent"] = True
     conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "card": True, "at": now}]
     out.append("")
     top = conv["data"].get("budget_max")
+    if again and top and conv["data"].get("bhk"):
+        line, fits = fit_line(conv["sales"], conv["data"]["bhk"], top, lang)
+        if line:
+            conv["sales"]["stage"] = "done"
+            return "\n".join([*out, line] + ([visit_flow.offer(conv, name, lang, now)] if fits else []))
     out.append(L.pick(ASK_SIZE, lang, b=money(top)) if top else L.pick(ASK_NEED, lang))
     labelled = [s["label"] for s in sizes if s.get("bhk")]
     conv["_buttons"] = list(dict.fromkeys(labelled))[:MAX_SIZE_BUTTONS] or ["1 BHK", "2 BHK", "3 BHK"]

@@ -11,16 +11,17 @@ from datetime import datetime
 from typing import Optional
 
 from app.core import brand
-from app.modules.areastats import materials as _materials
+from app.modules.areastats import materials as _materials, pages as _pages
 from app.modules.chat import carry, engine, phrases
 from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
+from app.modules.knowledge import review
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import numbers
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
-from app.platform.text import greeting_name
+from app.platform.text import greeting_name, model_text
 
 log = logging.getLogger(__name__)
 
@@ -243,6 +244,15 @@ async def project_page_brief(db, slug: str) -> Optional[dict]:
         return await _project_page(db, slug)
     except Exception as e:   # the page is a help, never a reason to drop a buyer's message
         log.info("whatsapp could not read the project page: %s", type(e).__name__)
+        return None
+
+
+async def project_page_named(db, text: str) -> Optional[dict]:
+    """The one project page whose name this message is, a letter or two out ("Bhosle galaxy"): {slug, marketed_name}, else None."""
+    try:
+        return await _pages.named(db, text)
+    except Exception as e:   # as above: a help, never a reason to drop the message
+        log.info("whatsapp could not look a project up by name: %s", type(e).__name__)
         return None
 
 
@@ -1016,11 +1026,23 @@ async def listing_agent(db, listing_id: str) -> Optional[str]:
     return (doc or {}).get("agent_id")
 
 
-async def grounded_answer(text: str, grounding, llm):
+async def grounded_answer(text: str, grounding, llm, history: str = "", checks: Optional[list] = None):
     """The comment assistant's checked answer (knowledge/reply.py) for a 1:1 chat: facts only, in the person's language, and plainly what is
-    not known."""
-    from app.modules.knowledge.reply import answer
-    return await answer(text, grounding, "chat", llm)
+    not known. The reviewer reads a sure one too: the words of a fact can match a question it does not answer. One it turns down comes
+    back as not sure, with nothing said."""
+    from app.modules.knowledge.reply import UNKNOWN, UNKNOWN_DETAIL, answer
+    r = await answer(text, grounding, "chat", llm)
+    if not r.confident:
+        return r
+    v = await review.review(text, history, _facts_text(grounding) + "\n" + "\n".join(getattr(grounding, "general", None) or []), r.text, llm)
+    ok = v is None or (v.supported and v.answers)
+    if checks is not None:
+        checks.append(review.Checked(r.text, review.UNCHECKED if v is None else review.OK if ok else review.HELD, v.why if v else "").note())
+    if ok:
+        return r
+    r.confident = False
+    r.text = UNKNOWN[r.language]["chat"].format(what=UNKNOWN_DETAIL[r.language], for_="", interest_url="")
+    return r
 
 
 FACTS_REPLY = """You answer someone who wrote to {brand} on Facebook Messenger or Instagram. Use ONLY the FACTS (about {subject}); the
@@ -1036,31 +1058,43 @@ def _facts_text(grounding) -> str:
     return "\n".join(lines)
 
 
-async def facts_reply(text: str, grounding, lang: str, llm, history: str = "") -> Optional[str]:
+async def facts_reply(text: str, grounding, lang: str, llm, history: str = "", checks: Optional[list] = None) -> Optional[str]:
     """A DM question answered by the model from one post's (or project's, or our agent service's) facts only, with the conversation for
-    meaning, and checked like every reply (no number, name or link the facts do not contain). None when the facts do not answer it."""
+    meaning, and checked like every reply: no number, name or link the facts do not contain, then the reviewer (knowledge/review.py),
+    whose verdict is added to `checks`. None when the facts do not answer it, or the answer failed the checks twice."""
     if llm is None or not hasattr(llm, "json") or grounding is None:
         return None
     from app.modules.knowledge.reply import LANG_NAME, valid_text
     facts = _facts_text(grounding)
     if not facts:
         return None
-    try:
-        raw = await llm.json(FACTS_REPLY.format(brand=brand_name(), subject=grounding.subject, lang=LANG_NAME.get(lang, "English")),
-                             f"FACTS:\n{facts}\n\nCONVERSATION:\n{history or '(first message)'}\n\nTHEY ASK NOW:\n{(text or '')[:500]}")
-    except Exception as e:
-        log.info("facts reply failed: %s", type(e).__name__)
-        return None
-    reply = " ".join(str((raw or {}).get("reply") or "").split()) if isinstance(raw, dict) else ""
-    # the person's own words count as a source in a 1:1 chat ('income 7 lakh' may be said back), as on the website chat
-    source = f"{facts} {grounding.subject} {brand_name()} {text}"
-    if lang in ("hinglish", "mr_latn"):
-        source += " " + " ".join(re.findall(r"[A-Za-z][A-Za-z']+", reply))
-    if len(reply) < 12 or reply.strip(" .\"'").lower() in ("reply", "answer", "none", "null", "n/a"):
-        return None   # the model sometimes returns the field name or a placeholder instead of an answer
-    if not valid_text(reply, source, "chat", 700):
-        return None
-    return reply
+
+    async def write(note: str) -> Optional[str]:
+        try:
+            raw = await llm.json(FACTS_REPLY.format(brand=brand_name(), subject=grounding.subject, lang=LANG_NAME.get(lang, "English")),
+                                 f"FACTS:\n{facts}\n\nCONVERSATION:\n{history or '(first message)'}\n\nTHEY ASK NOW:\n{(text or '')[:1000]}{note}")
+        except Exception as e:
+            log.info("facts reply failed: %s", type(e).__name__)
+            return None
+        reply = " ".join(model_text(raw.get("reply")).split()) if isinstance(raw, dict) else ""
+        if len(reply) < 12 or reply.strip(" .\"'").lower() in ("reply", "answer", "none", "null", "n/a"):
+            return None   # the model sometimes returns the field name or a placeholder instead of an answer
+        return reply
+
+    def problem(reply: str) -> str:
+        # the person's own words count as a source in a 1:1 chat ('income 7 lakh' may be said back), as on the website chat
+        source = f"{facts} {grounding.subject} {brand_name()} {text}"
+        if lang in ("hinglish", "mr_latn"):
+            source += " " + " ".join(re.findall(r"[A-Za-z][A-Za-z']+", reply))
+        if not valid_text(reply, source, "chat", 700):
+            return "it has a number, date, name, link, promise or forbidden word that is not in the FACTS, or is too long"
+        return review.wrong_size_price(reply, facts, text or "")
+
+    checked = await review.write_checked(write, problem, question=text or "", conversation=history,
+                                         facts=f"About {grounding.subject}:\n{facts}", llm=llm)
+    if checks is not None and (checked.text or checked.status == review.HELD):
+        checks.append(checked.note())
+    return checked.text
 
 
 async def prefill_from_title(data: dict, title: str) -> None:

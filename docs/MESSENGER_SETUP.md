@@ -9,6 +9,8 @@ What it costs: **nothing**. We only reply inside the 24 hours after the buyer's 
 When a person answers a chat from the Meta Business Suite inbox, the assistant **steps back in that chat for 12 hours**
 (`MESSENGER_HUMAN_PAUSE_HOURS`), so you never talk over each other.
 
+The assistant waits until the buyer has been quiet for 30 seconds (`MESSENGER_REPLY_WAIT_S`), then answers all they wrote in one message.
+
 Never share your Facebook password with anyone, including an AI assistant. Nothing below needs it.
 
 ## A. Point Meta's webhooks at the server (10 min)

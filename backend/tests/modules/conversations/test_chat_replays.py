@@ -3,6 +3,8 @@ import pytest
 
 from app.modules.chat import agent as chat_agent, engine
 
+from ..fakes import reviewing
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -12,6 +14,8 @@ class Scripted:
         self.understand, self.reply, self.calls = understand, reply or {"reply": "Okay.", "question": "Which area?", "needs_team": False}, []
 
     async def json(self, system, user):
+        if reviewing(system):
+            return None
         self.calls.append((system, user))
         return self.understand if len(self.calls) % 2 == 1 else self.reply
 

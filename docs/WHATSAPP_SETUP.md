@@ -196,6 +196,11 @@ After a review of every WhatsApp chat from 28 Nov to 5 Dec, a message goes throu
 6. A question we cannot answer: "I'll get a person from our team to answer this here", a follow-up note on the lead, and no link unless
    it is the page of the project this chat is about (never a guide that only shared a word with the question).
 
+A buyer's messages are not answered one by one (23 Dec 2026, `docs/plan/chat-quality.md`): the reply is worked on once they have been quiet
+for 30 seconds (`WHATSAPP_REPLY_WAIT_S`, 0 to 300; 90 seconds from the first message at most), to all they wrote. STOP is obeyed at once. A reply
+the model wrote is checked against the facts and the question before it goes (`knowledge/review.py`); one that fails twice goes to a person.
+"When is possession", "send all details" and a project's name alone are answered from the project's page (`whatsapp/project_asks.py`).
+
 Areas are read against Pune's places with their spellings (`chat/places.py`: "Kamshey" is Kamshet); an answer that names no place is
 asked again and never stored. Budgets are read as buyers type them ("25 lak h", "35 lacs", a bare "40" after the budget question).
 Profile names are used only with two letters or more.

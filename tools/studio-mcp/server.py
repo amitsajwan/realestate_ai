@@ -692,7 +692,8 @@ TOOLS: List[Dict[str, Any]] = [
      "here by that name, and the register's link to confirm. Approving stays the owner's.",
      "schema": S({"number": {"type": "string"}, "name": {"type": "string"}}), "run": lambda a: get("/assistant/rera-check", **a)},
     {"name": "bot_quality", "description": "Per day: buyer messages, bot replies, fallback replies, buttons the bot did not act "
-     "on, chats handed to a person, website chats with and without a message.", "schema": S({"days": {"type": "integer"}}),
+     "on, chats handed to a person, website chats with and without a message; checks: how written replies passed the fact check "
+     "(ok, rewritten, held, unchecked) and the latest reasons.", "schema": S({"days": {"type": "integer"}}),
      "run": lambda a: get("/assistant/bot-quality", **a)},
     {"name": "deploys", "description": "What is live (the commit on the VM), the last commits on main marked live or not yet, and "
      "the Deploy runs. Check before saying how something behaves.", "schema": S({"limit": {"type": "integer"}}), "run": deploys},

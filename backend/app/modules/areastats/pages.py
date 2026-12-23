@@ -7,6 +7,7 @@ when it has a filed completion date and a promoter or pincode; bookings are opti
 Other modules get a project's page with `page_for(db, regno)`; a project the register does not have yet is added through the watch
 list first (areastats.watch), and then has its page at once.
 """
+import difflib
 import hashlib
 import json
 import logging
@@ -2298,6 +2299,26 @@ async def search(db, q: str, limit: int = 20) -> List[dict]:
     scored = [(s, r) for r in await _search_rows(db) if (s := _score(r, qn))]
     scored.sort(key=lambda x: (-x[0], not x[1]["out"]["active"], x[1]["out"]["marketed_name"].lower()))
     return [r["out"] for _, r in scored[:limit]]
+
+
+NEAR = 0.86   # "bhosle galaxy" is Bhosale Galaxy; "green park" is not Green Pearl
+
+
+async def named(db, text: str) -> Optional[dict]:
+    """The one project whose whole name `text` is, a letter or two out as buyers type it; None when no name is that near, or two
+    projects' are. For a chat, which opens the project at once: `search` offers a list to pick from."""
+    q = _norm(text)
+    if len(q.split()) < 2 or len(q) < 7:
+        return None
+    near = []
+    for r in await _search_rows(db):
+        best = max((difflib.SequenceMatcher(None, q, n).ratio() for n in r["names"] if abs(len(n) - len(q)) <= 4), default=0)
+        if best >= NEAR:
+            near.append((best, r["out"]))
+    near.sort(key=lambda x: -x[0])
+    if not near or (len(near) > 1 and near[0][0] - near[1][0] < 0.04):
+        return None
+    return near[0][1]
 
 
 async def from_space(db) -> List[dict]:
