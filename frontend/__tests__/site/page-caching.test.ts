@@ -14,6 +14,8 @@ import { POST } from '@/app/internal/remake-built-pages/route'
 import { GET as rebuildStarted, POST as rebuild } from '@/app/internal/rebuild/route'
 import { routeOf } from '@/proxy'
 import { KEEP_S } from '@/lib/site/api'
+import { getAreaPairs } from '@/lib/site/compare'
+import { agentOffers } from '@/lib/site/offers'
 
 const APP = path.join(__dirname, '..', '..', 'app')
 const pages = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -47,9 +49,40 @@ test("the deploy has the pages built without data remade; a visitor's request ca
   const req = (host: string) => ({ headers: { get: (k: string) => (k === 'host' ? host : null) } }) as unknown as Request
   expect((await POST(req('avasetu.in'))).status).toBe(403)
   expect(revalidatePath).not.toHaveBeenCalled()
+  const read = jest.spyOn(fs.promises, 'readFile').mockResolvedValue(JSON.stringify({ routes: { '/': {}, '/news': {} } }))
   const ok = await POST(req('172.18.0.7:3000'))
+  read.mockRestore()
   expect(ok.status).toBe(200)
-  expect(revalidatePath.mock.calls).toEqual([['/', 'layout']])
+  // the build's own pages, each by name: naming the whole site would throw away the copies kept from the last container
+  expect(revalidatePath.mock.calls).toEqual([['/'], ['/news']])
+})
+
+// Next keeps a page only as long as the shortest of its reads. Two reads with their own window (30 s and 300 s) had every place page
+// and area guide rendered again on nearly every crawler visit, and the check below for a number in the source saw neither (2026-12-23).
+test('what a place page and an area guide read beside their own data is kept a day too', async () => {
+  const windows: [string, unknown][] = []
+  const real = global.fetch
+  global.fetch = jest.fn(async (url: string, init?: { next?: { revalidate?: unknown } }) => {
+    windows.push([String(url), init?.next?.revalidate])
+    const listed = /sitemap\/listings/.test(String(url)) ? [{ agent_slug: 'house-deal', rera_no: 'P52100000001' }] : []
+    return { ok: true, status: 200, json: async () => ({ items: listed, slug: 'house-deal' }) }
+  }) as unknown as typeof fetch
+  try {
+    await agentOffers(KEEP_S)
+    await getAreaPairs()
+  } finally {
+    global.fetch = real
+  }
+  expect(windows.length).toBeGreaterThanOrEqual(5)   // both sitemaps' entries, the agent, their listings, the pairs
+  expect(windows.filter(([, w]) => w !== KEEP_S)).toEqual([])
+})
+
+test("a kept page never asks for agents' listings with their own short window", () => {
+  const short = pages(APP).filter((f) => {
+    const src = fs.readFileSync(f, 'utf8')
+    return /export const revalidate = 86400/.test(src) && /(agentOffers|getSitemapEntries)\(\)/.test(src)
+  }).map((f) => path.relative(APP, f))
+  expect(short).toEqual([])
 })
 
 // ---- kept a day, remade on a change by the backend's page_rebuild loop (backend app/modules/seo/rebuild.py) --------------------
@@ -65,6 +98,7 @@ const call = (host: string, body: unknown, token?: string) => ({
 test('a page is kept under the route that serves its address', () => {
   expect(routeOf('/')).toBe('/')
   expect(routeOf('/news/n1')).toBe('/news/n1')
+  expect(routeOf('/projects')).toBe('/projects/all')
   expect(routeOf('/pune/kharadi')).toBe('/projects/area/kharadi')
   expect(routeOf('/pune/kharadi/ready-to-move')).toBe('/projects/area/kharadi/ready-to-move')
   expect(routeOf('/pune/kharadi/2-bhk')).toBe('/projects/area/kharadi/2-bhk')

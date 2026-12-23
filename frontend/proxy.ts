@@ -48,10 +48,37 @@ const NEVER_SHED_UA = /googlebot|google-inspectiontool|storebot-google|facebooke
  *  The names are the "answer" and "search" ones of the backend's visit log (backend app/modules/seo/aivisits.py AGENTS). */
 const ANSWER_UA = /chatgpt-user|oai-searchbot|perplexity-user|perplexitybot|claude-user|claude-searchbot|mistralai-user|duckassistbot|bingbot/i
 
+/** robots.txt is how a robot learns the rules (and the deploy's readiness check reads it). /internal/* is the deploy and the rebuild
+ *  loop (Caddy answers it 404 from outside): the deploy asks with curl, a robot's name, for the pages the build made without data to
+ *  be remade, and it asks while the machine is at its busiest. It was told to come back later, so they stayed empty (2026-12-23). */
+const alwaysAnswered = (path: string) => path === '/robots.txt' || path.startsWith('/internal/')
+
 export function shedRobot(ua: string, load: number, path = ''): boolean {
-  // robots.txt is always answered: it is how a robot learns the rules (and the deploy's readiness check reads it)
-  if (path === '/robots.txt' || load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua) || ANSWER_UA.test(ua)) return false
+  if (alwaysAnswered(path) || load <= SHED_LOAD || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua) || ANSWER_UA.test(ua)) return false
   return MAYBE_AI_UA.test(ua) || OTHER_ROBOT_UA.test(ua)
+}
+
+/** Every other robot has a pace, busy machine or not. On 2026-12-23 two robots nobody here gains from ("AwarioBot" and one that only
+ *  says "crawler") made 21,000 of the day's 31,000 page reads. robots.txt asks the SEO tools to wait 10 seconds between reads
+ *  (app/robots.ts); here that pace, counted per minute, holds for every robot by its name, except those in NEVER_SHED_UA and
+ *  ANSWER_UA, and the search engines below (`searchbot`: Amazon's, Microsoft's and Exa's AI search all call their reader that). Past it: 429, and when to come back. */
+export const ROBOT_READS_A_MINUTE = 6
+const ENGINE_UA = /searchbot|exauser|applebot|yandex|duckduckbot|baiduspider|slurp|petalbot|seznam|youbot|yeti|googleother|adsbot-google|pinterestbot|lighthouse/i
+const ROBOT_NAME = /[a-z0-9_.-]*(?:bot|crawler|spider)[a-z0-9_.-]*/i
+const MAX_NAMES = 500   // names are the robots' own words, so there is a limit to how many are remembered
+let minute = { at: 0, reads: new Map<string, number>() }
+
+/** Counts this read; the seconds a robot past its pace should wait, else 0. */
+export function overPace(ua: string, path = '', now = Date.now()): number {
+  if (alwaysAnswered(path) || !ua || ua.startsWith(REBUILD_UA) || NEVER_SHED_UA.test(ua) || ANSWER_UA.test(ua) || ENGINE_UA.test(ua)) return 0
+  const name = (ROBOT_NAME.exec(ua) ?? OTHER_ROBOT_UA.exec(ua) ?? MAYBE_AI_UA.exec(ua))?.[0].toLowerCase()
+  if (!name || name.startsWith('cubot')) return 0   // a person (Cubot makes phones)
+  const at = Math.floor(now / 60_000)
+  if (minute.at !== at) minute = { at, reads: new Map() }
+  const key = minute.reads.has(name) || minute.reads.size < MAX_NAMES ? name : 'every other name'
+  const reads = (minute.reads.get(key) ?? 0) + 1
+  minute.reads.set(key, reads)
+  return reads > ROBOT_READS_A_MINUTE ? Math.max(1, Math.ceil(((at + 1) * 60_000 - now) / 1000)) : 0
 }
 
 function machineLoad(): number {
@@ -66,6 +93,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (shedRobot(request.headers.get('user-agent') || '', machineLoad(), request.nextUrl.pathname)) {
     return new NextResponse('Busy; please come back in a few minutes.', { status: 429, headers: { 'Retry-After': String(SHED_RETRY_S) } })
   }
+  const wait = overPace(request.headers.get('user-agent') || '', request.nextUrl.pathname)
+  if (wait) {
+    return new NextResponse('One page every 10 seconds, please.', { status: 429, headers: { 'Retry-After': String(wait) } })
+  }
   logVisit(request, event)
   return route(request)
 }
@@ -76,7 +107,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 /** The page route that serves a public address: `/pune/<place>[/<list>...]` is `/projects/area/<place>[/<list>...]`, and
  *  `/pune/<place>/<slug>[/...]` is `/projects/<slug>[/...]`; any other address serves itself. A page is kept (and remade, by
  *  app/internal/rebuild) under this route path, not the address it was asked by. route() rewrites by it. */
+const PLAIN_PROJECTS = '/projects/all'   // app/projects/all: /projects without a filter, kept
+
 export function routeOf(path: string): string {
+  if (path === '/projects') return PLAIN_PROJECTS
   const pune = /^\/pune\/([a-z0-9-]+)(?:\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*))?$/.exec(path)
   if (!pune) return path
   const [, place, first, rest = ''] = pune
@@ -110,6 +144,9 @@ export async function route(request: NextRequest): Promise<NextResponse> {
     }
     return NextResponse.rewrite(to(routeOf(path)))
   }
+
+  if (path === PLAIN_PROJECTS) return NextResponse.redirect(to('/projects'), 308)
+  if (path === '/projects' && !url.search) return NextResponse.rewrite(to(PLAIN_PROJECTS))
 
   const oldProject = /^\/projects\/([a-z0-9-]+)((?:\/[a-z0-9-]+)*)$/.exec(path)
   if (oldProject && !NOT_PROJECTS.has(oldProject[1])) {

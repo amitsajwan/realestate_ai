@@ -39,7 +39,8 @@ export default async function ProjectsPage({ searchParams }: Props) {
   const fq = parseQuery(sp)
   const [hits, place] = await Promise.all([q.length >= 2 ? searchRegister(q) : Promise.resolve([]), q.length >= 3 ? searchPlace(q) : Promise.resolve(null)])
   // the register holds all of Pune district; the finder is our covered areas, the rest is by place below
-  const [all, places, offers] = await Promise.all([getRegisterProjects(undefined, true), getRegisterPlaces(), agentOffers()])
+  const [all, places, offers] = await Promise.all([getRegisterProjects(undefined, true), getRegisterPlaces(),
+    agentOffers(searchParams ? undefined : revalidate)])   // no searchParams: the kept copy (all/page.tsx), as old as its shortest read
   const zones = places.reduce<[string, RegisterPlace[]][]>((acc, p) => {
     const last = acc[acc.length - 1]
     if (last && last[0] === p.zone) last[1].push(p)

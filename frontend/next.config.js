@@ -11,6 +11,8 @@ const nextConfig = {
   // leaves Googlebot out (it runs JavaScript), but on a slow render the tags then land in <body>: an audit found 58 pages so.
   // AI fetchers too (2026-11-02): they read no JavaScript and quote the page's title.
   htmlLimitedBots: /OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|Perplexity-User|Claude-User|Claude-SearchBot|ClaudeBot|Googlebot|Google-InspectionTool|Storebot-Google|[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight/i,
+  // kept pages outlive the container (cache-handler.js); Next's own file cache where KEPT_PAGES_DIR is not set
+  cacheHandler: require.resolve('./cache-handler.js'),
   images: {
     unoptimized: true
   },

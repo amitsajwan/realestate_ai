@@ -97,7 +97,9 @@ async def _views(db, today: Optional[date]) -> Dict[str, dict]:
         hit = _cache.get("views")
         if hit is not None and _cache.get("db") is db and time.monotonic() - _cache["at"] < CACHE_SECONDS:
             return hit
-    views = all_views(await Store(db).all_projects(), today or datetime.now(IST).date())
+    # the public pages' one load of the register (read only), not a second read of its ~13k records every CACHE_SECONDS
+    docs = await (Store(db).shared_projects() if today is None else Store(db).all_projects())
+    views = all_views(docs, today or datetime.now(IST).date())
     if today is None:
         _cache.update(db=db, at=time.monotonic(), views=views)
     return views

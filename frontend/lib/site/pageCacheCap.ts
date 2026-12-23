@@ -146,11 +146,22 @@ export async function capOnce(distDir: string, budgetBytes: number): Promise<Cap
   return { totalBytes: kept.reduce((n, k) => n + k.bytes, 0), removed: gone.length, freedBytes: freed }
 }
 
+/** The copies that outlive the container (cache-handler.js, KEPT_PAGES_DIR): the oldest go once they pass their own budget. */
+export async function capCopies(dir: string, budgetBytes: number): Promise<CapResult> {
+  const kept = await scanFiles(path.join(dir, 'pages'))
+  const gone = toEvict(kept, budgetBytes)
+  for (const k of gone) await fs.rm(k.key, { force: true }).catch(() => undefined)
+  return { totalBytes: kept.reduce((n, k) => n + k.bytes, 0), removed: gone.length, freedBytes: gone.reduce((n, k) => n + k.bytes, 0) }
+}
+
 const EVERY_MS = 10 * 60 * 1000
 
-/** Start the pass every 10 minutes (the first two minutes after start). PAGE_CACHE_MB: the budget; 0 turns it off. */
+/** Start the pass every 10 minutes (the first two minutes after start). PAGE_CACHE_MB: the budget; 0 turns it off. The copies in
+ *  KEPT_PAGES_DIR have KEPT_PAGES_MB (about 150 KB a page). */
 export function startPageCacheCap(distDir = path.join(process.cwd(), '.next')): void {
   const mb = Number(process.env.PAGE_CACHE_MB ?? 6144)
+  const copies = process.env.KEPT_PAGES_DIR
+  const copiesMb = Number(process.env.KEPT_PAGES_MB ?? 1024)
   if (!Number.isFinite(mb) || mb <= 0) return
   let running = false
   const pass = async () => {
@@ -162,6 +173,7 @@ export function startPageCacheCap(distDir = path.join(process.cwd(), '.next')): 
         console.log(`page cache: ${Math.round(r.totalBytes / 2 ** 20)} MB kept, over ${mb} MB: removed the ${r.removed} oldest ` +
           `(${Math.round(r.freedBytes / 2 ** 20)} MB)`)
       }
+      if (copies && copiesMb > 0) await capCopies(copies, copiesMb * 2 ** 20)
     } catch (e) {
       console.warn(`page cache: could not measure (${(e as Error).message})`)
     } finally {

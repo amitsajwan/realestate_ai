@@ -60,9 +60,13 @@ One Google Cloud VM runs five Docker containers with Docker Compose (`deploy/gcp
 
 CPU: the site, the API, Mongo and Caddy keep Docker's default weight (1024); the background roles get less (`cpu_shares`: media 128,
 newsroom 256, conversations and embedder 512; `<ROLE>_CPU_SHARES` in `.env`), so a reel render never slows the pages Google reads.
+After a deploy (2026-12-23): the new site container answers with the pages the last one made (`kept_pages`) while `page_rebuild` makes each
+again slowly, so a change to how pages look reaches the main pages at once and the rest over some hours; the workers' heavy loops begin 30
+seconds apart (`worker.START_IN_TURN`), what buyers wait on at once; and the register is read again only when something wrote to it.
 A weight only matters when the CPU is busy: an idle machine still renders at full speed (docs/plan/seo-system.md, 2026-11-17).
 
-Volumes: `mongo_data` (database), `uploads` (photos, cards, reels, the depth model), `caddy_data` and `caddy_config` (certificates).
+Volumes: `mongo_data` (database), `uploads` (photos, cards, reels, the depth model), `kept_pages` (copies of the site's kept pages; safe to
+empty: the pages are made again), `caddy_data` and `caddy_config` (certificates).
 
 ### Component diagram
 
@@ -296,6 +300,7 @@ All backend settings go in `~/app/deploy/gcp/.env` on the VM; Compose passes the
 | `FRONTEND_MEMORY_LIMIT`, `FRONTEND_HEAP_MB` | `1536m`, `1024` | The site container's memory limit and Node's heap inside it. Kept pages live in its memory, so it is no longer restarted nightly. **Not yet measured**: after a week, run `sudo docker stats --no-stream` and `free -m` on the VM and set the limit about 1.5x the site's steady use. `health_check.sh` alerts when the site restarted (and says if it was killed for memory). |
 | `CONVERSATIONS_MEMORY_LIMIT` | `768m` | The conversations role's memory limit (was 512m: killed twice for memory on 2026-12-05). The chat's tools read the shared register (~280 MB) on top of ~130 MB of code; a new read now lets the old one go first, so only one copy is alive. |
 | `FRONTEND_PAGE_CACHE_MB` | `6144` | A ceiling on the disk the site's kept pages take (`.next/server/app` and the data cache, in the container's own layer). Every 10 minutes the site measures them and, past the ceiling, removes the oldest down to 85% of it; a removed page is made again on its next visit. Added 2026-12-05 after they took 6.3 GB in 12 hours and the disk to 92%. The server disk is also a Health row: 80% rings the owner's phones, 90% is red; `health_check.sh` logs from 80%. |
+| `FRONTEND_KEPT_PAGES_DIR`, `FRONTEND_KEPT_PAGES_MB` | `/kept`, `1024` | A copy of every kept page (about 150 KB each) on the `kept_pages` volume, and the scripts of the last 30 days' releases, so a release of the site does not start with no pages (`frontend/cache-handler.js`, `start.js`). Past the MB the oldest copies go. To have every page made by the new release at once (a fault every page shows): set `FRONTEND_KEPT_PAGES_DIR=` (empty) and deploy the site again; the CPU then works for hours, as it did before 2026-12-23. |
 | (image tags) | | Not in `.env` since 2026-12-21: which commit each app runs is `deploy/gcp/images.tags` (`IMAGE_TAG` the backend and worker roles, `FRONTEND_TAG` the site, `STUDIO_TAG` Studio, `DEPLOYED_SHA` the commit last deployed), which `vm_update.sh` writes into `docker-compose.override.yml`. Kept out of `.env` because the backend's services load all of `.env`: a tag there would restart them on every site or Studio deploy. Each app is kept when its code is unchanged (label `avasetu.source`) and rolled back on its own. Written by the deploy; don't edit them by hand. |
 | `COMMUNITY_ARTICLES_ENABLED`, `COMMUNITY_ARTICLES_PER_DAY` | off, `3` | The neighbourhood article bot: finds the named neighbourhoods in each area weekly and writes facts-only pages at `/localities/<area>/<neighbourhood>`, a few a day (docs/plan/seo.md). Needs an AI provider. Restart the worker after changing. |
 | `MONGO_PASSWORD` | none (required) | Password of the `app` root user, used by Compose to build `MONGODB_URL`. Applies only when the database volume is first created. |

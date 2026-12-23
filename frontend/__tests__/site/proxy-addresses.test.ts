@@ -41,8 +41,13 @@ describe('old addresses move to /pune', () => {
   it('leaves a project with no place, and the pages under /projects that are not projects, where they are', async () => {
     expect(await go('https://avasetu.in/projects/gulmohar-city-pune')).toEqual(['next'])
     expect(await go('https://avasetu.in/projects/upcoming/x')).toEqual(['next'])
-    expect(await go('https://avasetu.in/projects')).toEqual(['next'])
     expect(await go('https://avasetu.in/projects/from-space')).toEqual(['next'])
+  })
+
+  it('serves /projects from its kept copy, a filtered view as asked, and never shows the copy at an address of its own', async () => {
+    expect(await go('https://avasetu.in/projects')).toEqual(['rewrite', '/projects/all'])
+    expect(await go('https://avasetu.in/projects?area=ravet')).toEqual(['next'])
+    expect(await go('https://avasetu.in/projects/all?src=whatsapp')).toEqual(['redirect', '/projects?src=whatsapp', 308])
   })
 
   it('serves an old project page where it is when the address list cannot be read', async () => {

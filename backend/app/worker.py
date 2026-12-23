@@ -21,7 +21,7 @@ import asyncio
 import signal
 import sys
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional, Tuple
 
 from app.core.config import settings
 from app.core.database import close_database, get_database, init_database
@@ -46,6 +46,31 @@ ROLE_LOOPS = {
     # on the VM in place of media once reels are drawn by the Cloud Run Job (reels.render_job): it only starts that job
     "dispatch": ("render_dispatch", "enrich_dispatch"),
 }
+
+
+# Every backend deploy restarts the workers, and these loops then all began their first round in the same second, most of them
+# with a read of the whole register, on a machine that was also swapping the web containers (2026-12-23). They now begin
+# START_GAP_S apart, in this order. A loop not named here begins at once: what buyers wait on, posts that are due, and the loops
+# that already sit out a longer pause (platform/startup.py). `project_enrich` is first because its heartbeat is due soonest.
+START_GAP_S = 30.0
+START_IN_TURN = ("project_enrich", "seo", "newsroom", "price_sheets", "communities", "neighbourhood", "radar", "insights", "listing_daily",
+                 "area_photo_scout", "area_pictures", "answer_gaps", "whatsapp_alerts", "press", "geoip", "video_cleanup", "token_cleanup")
+
+
+def start_waits(names: Iterable[str]) -> Dict[str, float]:
+    """Loop name -> seconds before its first round, for the loops this process runs."""
+    names = set(names)
+    return {name: i * START_GAP_S for i, name in enumerate(n for n in START_IN_TURN if n in names)}
+
+
+def _starting_after(wait_s: float, loop: Callable[[], Awaitable[Any]]) -> Callable[[], Awaitable[Any]]:
+    if not wait_s:
+        return loop
+
+    async def later() -> Any:
+        await asyncio.sleep(wait_s)
+        return await loop()
+    return later
 
 
 def loops() -> LoopTable:
@@ -115,7 +140,9 @@ def select_loops(table: LoopTable, names: Tuple[str, ...]) -> LoopTable:
 
 
 def start_loops(table: LoopTable, get_db: Callable[[], Any] = get_database) -> Dict[str, asyncio.Task]:
-    return {name: asyncio.create_task(run_as_leader(name, loop, get_db), name=f"loop:{name}") for name, loop in table.items()}
+    waits = start_waits(table)
+    return {name: asyncio.create_task(run_as_leader(name, _starting_after(waits.get(name, 0), loop), get_db), name=f"loop:{name}")
+            for name, loop in table.items()}
 
 
 async def stop_loops(tasks: Dict[str, asyncio.Task]) -> None:

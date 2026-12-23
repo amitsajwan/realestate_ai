@@ -1,9 +1,12 @@
 // The proxy forwards only requests that may be AI fetchers or visitors from AI answers (backend app/modules/seo/aivisits.py).
 // jsdom has no Request: a request is its headers and URL, the response a marker
 jest.mock('os', () => ({ ...jest.requireActual('os'), loadavg: () => [0, 0, 0] }))   // an idle machine: robots are not shed here
-jest.mock('next/server', () => ({ NextResponse: { next: () => 'next' } }))   // routing: proxy-addresses.test.ts
+jest.mock('next/server', () => {
+  class Res { constructor(_body: string, init: { status: number; headers: unknown }) { Object.assign(this, init) } }
+  return { NextResponse: Object.assign(Res, { next: () => 'next', rewrite: () => 'next' }) }
+})   // routing: proxy-addresses.test.ts
 import type { NextFetchEvent, NextRequest } from 'next/server'
-import { proxy, shedRobot, shouldLog } from '@/proxy'
+import { overPace, proxy, ROBOT_READS_A_MINUTE, shedRobot, shouldLog } from '@/proxy'
 
 function req(url: string, headers: Record<string, string>): NextRequest {
   const u = new URL(url)
@@ -82,5 +85,47 @@ describe('robots wait while the machine is busy', () => {
     expect(shedRobot('curl/8.5.0', 5, '/robots.txt')).toBe(false)
     expect(shedRobot(OAI, 5, '/robots.txt')).toBe(false)
     expect(shedRobot('curl/8.5.0', 5, '/')).toBe(true)
+  })
+
+  it('always answers the deploy, which asks with curl, on a busy machine, for the pages built without data to be remade', () => {
+    for (let i = 0; i < 20; i++) {
+      expect(shedRobot('curl/8.5.0', 5, '/internal/remake-built-pages')).toBe(false)
+      expect(overPace('curl/8.5.0', '/internal/rebuild')).toBe(0)
+    }
+  })
+})
+
+describe('every other robot has a pace, busy machine or not', () => {
+  const AWARIO = 'Mozilla/5.0 (compatible; AwarioBot/1.0; +https://awario.com/bots.html)'
+  const read = (ua: string, times: number, now: number, path = '/pune/kharadi') => Array.from({ length: times }, () => overPace(ua, path, now))
+
+  it('turns a robot away past its reads of the minute, and lets it back in the next', () => {
+    const now = 60_000 * 1000 + 15_000
+    expect(read(AWARIO, ROBOT_READS_A_MINUTE, now)).toEqual(Array(ROBOT_READS_A_MINUTE).fill(0))
+    expect(overPace(AWARIO, '/projects', now)).toBe(45)   // told when the minute ends
+    expect(overPace('crawler', '/projects', now)).toBe(0)   // another robot has its own count
+    expect(overPace(AWARIO, '/robots.txt', now)).toBe(0)
+    expect(overPace(AWARIO, '/projects', now + 60_000)).toBe(0)
+  })
+
+  it('never counts people, Google, Bing, other search engines, AI answers, link previews or our own readers', () => {
+    const now = 60_000 * 2000
+    for (const ua of [CHROME, '', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'GoogleOther', 'AdsBot-Google',
+      'Amzn-SearchBot/0.1', 'AzureAI-SearchBot/1.0', 'ExaSearchBot/1.0',
+      'Mozilla/5.0 (compatible; YandexBot/3.0)', 'DuckDuckBot/1.1', 'Mozilla/5.0 (Macintosh) Safari/605.1.15 (Applebot/0.1)', 'ChatGPT-User/1.0',
+      'OAI-SearchBot/1.4', 'PerplexityBot/1.0', 'Claude-User/1.0', 'WhatsApp/2.23', 'facebookexternalhit/1.1', 'avasetu-rebuild',
+      'Mozilla/5.0 (compatible; AvasetuSeoAudit-Google)', 'Mozilla/5.0 (Linux; Android 11; Cubot X30) Chrome/120 Mobile Safari/537.36']) {
+      expect([ua, Math.max(...read(ua, 50, now))]).toEqual([ua, 0])
+    }
+  })
+
+  it('answers 429 with when to come back', async () => {
+    const event = { waitUntil: () => undefined } as unknown as NextFetchEvent
+    global.fetch = jest.fn(async () => ({ ok: true })) as unknown as typeof fetch
+    const visit = () => proxy(req('https://avasetu.in/projects', { 'user-agent': 'LoneBot/1.0', host: 'avasetu.in' }), event) as unknown as Promise<{ status?: number, headers?: Record<string, string> }>
+    let last: Awaited<ReturnType<typeof visit>> = {}
+    for (let i = 0; i < 2 * ROBOT_READS_A_MINUTE + 1; i++) last = await visit()   // twice: the minute may turn on the way
+    expect(last.status).toBe(429)
+    expect(Number(last.headers?.['Retry-After'])).toBeGreaterThan(0)
   })
 })

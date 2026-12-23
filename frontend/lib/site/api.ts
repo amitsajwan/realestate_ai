@@ -17,7 +17,7 @@ export function serverApiBase(): string {
  *  `revalidate` and its reads' windows, so every read of such a page uses this; pages repeat the number as a literal (Next
  *  reads `export const revalidate` at build time) and __tests__/site/page-caching.test.ts keeps them equal. */
 export const KEEP_S = 86400
-/** Agents' own pages and listings: an agent's edit shows within this. */
+/** Agents' own pages and listings: an agent's edit shows within this. A kept page that reads them passes KEEP_S instead. */
 const AGENT_S = 30
 
 export const fixturesForced = (): boolean => process.env.SITE_USE_FIXTURES === '1'
@@ -62,17 +62,17 @@ function unavailable(): never {
 /** True when an unreachable API in development should fall back to fixtures. */
 const devFallback = (r: Result<unknown>): boolean => !r.ok && !r.notFound && isDev()
 
-export async function getAgent(slug: string): Promise<AgentProfile | null> {
+export async function getAgent(slug: string, keep = AGENT_S): Promise<AgentProfile | null> {
   if (fixturesForced()) return fixtureAgent(slug)
-  const r = await getJson<AgentProfile>('/api/v1/agent/public/' + encodeURIComponent(slug))
+  const r = await getJson<AgentProfile>('/api/v1/agent/public/' + encodeURIComponent(slug), 5000, keep)
   if (r.ok) return r.data
   if (devFallback(r)) return fixtureAgent(slug)
   return r.notFound ? null : unavailable()
 }
 
-export async function getListings(slug: string): Promise<ListingsPage> {
+export async function getListings(slug: string, keep = AGENT_S): Promise<ListingsPage> {
   if (fixturesForced()) return fixtureListings(slug) || { items: [], total: 0 }
-  const r = await getJson<ListingsPage>('/api/v1/public/agents/' + encodeURIComponent(slug) + '/listings?limit=60')
+  const r = await getJson<ListingsPage>('/api/v1/public/agents/' + encodeURIComponent(slug) + '/listings?limit=60', 5000, keep)
   if (r.ok) return { items: r.data.items || [], total: r.data.total || 0 }
   if (devFallback(r)) return fixtureListings(slug) || { items: [], total: 0 }
   return r.notFound ? { items: [], total: 0 } : unavailable()
@@ -142,11 +142,11 @@ export interface SitemapEntries {
 
 /** Agent pages a search engine may index (the backend leaves out the demo agent, preview sites and samples). Never throws: an
  *  outage gives empty lists, so sitemap.xml still lists the fixed pages. */
-export async function getSitemapEntries(): Promise<SitemapEntries> {
+export async function getSitemapEntries(keep = AGENT_S): Promise<SitemapEntries> {
   if (fixturesForced()) return { listings: [], projects: [] }
   const [l, p] = await Promise.all([
-    getJson<{ items: SitemapEntries['listings'] }>('/api/v1/public/sitemap/listings'),
-    getJson<{ items: SitemapEntries['projects'] }>('/api/v1/public/sitemap/projects'),
+    getJson<{ items: SitemapEntries['listings'] }>('/api/v1/public/sitemap/listings', 5000, keep),
+    getJson<{ items: SitemapEntries['projects'] }>('/api/v1/public/sitemap/projects', 5000, keep),
   ])
   return { listings: l.ok ? l.data.items : [], projects: p.ok ? p.data.items : [] }
 }

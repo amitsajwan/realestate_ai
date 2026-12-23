@@ -70,8 +70,11 @@ swap() {
   # (the token when .env sets one, frontend lib/site/internalGate.ts; the user agent keeps these reads out of the visit log)
   local tok
   tok="$(grep -m1 '^SITE_INTERNAL_TOKEN=' .env 2>/dev/null | cut -d= -f2- || true)"
-  [ "$svc" = frontend ] && curl -s -o /dev/null -m 10 -X POST -H "X-Internal-Token: $tok" \
+  [ "$svc" = frontend ] && curl -fsS -o /dev/null -m 10 --retry 3 --retry-all-errors -A avasetu-rebuild -X POST -H "X-Internal-Token: $tok" \
     "http://$ip:$port/internal/remake-built-pages" || true
+  # the warm pages are made by the new release, not answered with the copy kept from the last one (frontend cache-handler.js)
+  [ "$svc" = frontend ] && curl -fsS -o /dev/null -m 10 --retry 3 --retry-all-errors -A avasetu-rebuild -X POST -H "X-Internal-Token: $tok" -H 'Content-Type: application/json' \
+    -d "{\"paths\":[$(printf '"%s",' $warm | sed 's/,$//')]}" "http://$ip:$port/internal/rebuild" || true
   for p in $warm; do curl -s -o /dev/null -m 60 -A avasetu-rebuild "http://$ip:$port$p" || true; done
   # a graceful stop: the old container finishes the requests it holds (up to 20 s) while new ones already reach the new one
   sudo docker stop -t 20 "$old" >/dev/null && sudo docker rm "$old" >/dev/null

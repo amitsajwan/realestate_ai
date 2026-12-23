@@ -23,6 +23,8 @@ def _utcnow() -> datetime:
 
 
 SHARED_SECONDS = 60
+SHARED_MAX_SECONDS = 15 * 60   # an unchanged load is still read again after this: some answers over it depend on the day
+# id(db) -> (good until, records, db, the collection's write count before the read, read at)
 _SHARED: Dict[int, tuple] = {}
 _SHARED_LOCKS: Dict[int, asyncio.Lock] = {}
 # Called before a new shared load, so what a reader worked out over the old one (areastats.pages per_load) is let go first.
@@ -252,6 +254,8 @@ class Store:
     async def shared_projects(self) -> List[dict]:
         """Every register record for the public pages, READ-ONLY: one load shared by all requests for SHARED_SECONDS. A load is
         ~13k records (~1.8 s of CPU on the VM); a burst of page views loading it once each starved the API (2026-10-20).
+        When those seconds are up it is read again only if something was written to the register since (`_register_writes`): with
+        crawlers on the site all day, every process read and indexed the same unchanged records once a minute (2026-12-23).
         Workers that change records keep using `all_projects`."""
         key = id(self.db)
         hit = _SHARED.get(key)
@@ -262,6 +266,11 @@ class Store:
             hit = _SHARED.get(key)
             if hit and hit[2] is self.db and hit[0] > time.monotonic():
                 return hit[1]
+            writes = await self._register_writes()   # before the read: a write during it counts as after
+            now = time.monotonic()
+            if hit and hit[2] is self.db and writes is not None and hit[3] == writes and now - hit[4] < SHARED_MAX_SECONDS:
+                _SHARED[key] = (now + SHARED_SECONDS, *hit[1:])
+                return hit[1]
             # Let the old load go before reading the new one: held through the read, two copies (~280 MB each) were alive at
             # once, and the conversations role, whose chat tools read this list, passed its memory limit (2026-12-05).
             hit = None
@@ -269,8 +278,18 @@ class Store:
             for release in _ON_RELOAD:
                 release()
             docs = await self.all_projects()
-            _SHARED[key] = (time.monotonic() + SHARED_SECONDS, docs, self.db)
+            read_at = time.monotonic()
+            _SHARED[key] = (read_at + SHARED_SECONDS, docs, self.db, writes, read_at)
             return docs
+
+    async def _register_writes(self) -> Optional[int]:
+        """How many writes MongoDB has counted on the register, by any process ($collStats latencyStats: under 1 ms, it reads no
+        record). None when it cannot say, which the caller takes as "changed"."""
+        try:
+            rows = await self.projects.aggregate([{"$collStats": {"latencyStats": {}}}]).to_list(1)
+            return int(rows[0]["latencyStats"]["writes"]["ops"])
+        except Exception:
+            return None
 
     async def set_project(self, regno: str, **fields) -> None:
         """Set fields on one register record (details from MahaRERA's project API, a corrected locality)."""

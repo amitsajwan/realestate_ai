@@ -7,6 +7,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { DETAILS_COMING_PATH, detailsComing, elsewhereComing } from '@/lib/site/detailsComing'
+import { KEEP_S } from '@/lib/site/api'
 import { agentOffers } from '@/lib/site/offers'
 import { displayName, getRegisterProjects, longDay, placePath, projectSummary } from '@/lib/site/register'
 import { projectPath } from '@/lib/site/paths'
@@ -29,7 +30,7 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function DetailsComingPage() {
-  const [all, offers] = await Promise.all([getRegisterProjects(undefined, true), agentOffers()])
+  const [all, offers] = await Promise.all([getRegisterProjects(undefined, true), agentOffers(KEEP_S)])
   const groups = detailsComing(all, new Set(offers.keys()))
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   const elsewhere = elsewhereComing(all)

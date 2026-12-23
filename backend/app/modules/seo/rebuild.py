@@ -11,7 +11,7 @@ keeps the copies true. Every INTERVAL_S it reads the public sitemap, whose dates
   list's order, "possession in N months";
 - a project whose leading agent listing now shows something else (a price, a photo, the agent's note) is dated by
   areastats.listingshown at the start of each round, so it is remade within about two rounds instead of at night;
-- a new site container keeps nothing, so every page is remade on it, at any hour (it would otherwise make each on a visit).
+- a new site container has made no page yet (it answers with the last one's copies), so every page is remade on it, at any hour.
 
 - a project whose shown name changed (areastats shown_changed_at, after the copy of its page was made) also has the pages that
   write its name as link text remade at once: its place's list, its builder's page and the project pages of up to NEIGHBOURS
@@ -224,7 +224,8 @@ async def run_once(store: Store, now: datetime, *, transport: Optional[httpx.Asy
     out = {CHANGED: 0, LEFT: 0, COLD: 0, DAILY_PASS: 0, "names": 0, "failed": 0}
     headers = {"User-Agent": USER_AGENT, **({"X-Internal-Token": cfg.internal_token} if cfg.internal_token else {})}
     async with httpx.AsyncClient(timeout=60, transport=transport, follow_redirects=True) as c:
-        # a container that started since the last round keeps no pages: each one is made again (COLD)
+        # a container that started since the last round has made no pages (it answers with the last one's copies, frontend
+        # cache-handler.js, since 2026-12-23): each one is made again (COLD)
         now_started = {}
         for ip in ips:
             r = await c.get(f"http://{ip}:{cfg.frontend_port}/internal/rebuild", headers=headers)
