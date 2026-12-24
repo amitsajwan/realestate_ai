@@ -1361,7 +1361,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const pics = kept.length ? kept : (seller?.photos ?? []).map((url) => ({ url, small_url: null as string | null, width: null, height: null }))
   const listed: ProfilePicture[] = pics.map((x, i) => ({ url: x.url, small_url: x.small_url ?? null, width: x.width ?? null, height: x.height ?? null, alt: `${shown}, picture ${i + 1}`,
     site: (kept.length ? offer?.agent?.name : seller?.name) ?? null, page_url: null, source: 'agent' as const }))
-  const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url)
+  // a floor plan is never the hero or in the gallery (owner 2026-12-24): the backend sends the owner's in profile.plans, this is
+  // the last check
+  const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url
+    && x.photo_kind !== 'floor_plan')
   const ownPhotos = seller ? [...listed, ...profilePhotos] : [...profilePhotos.filter((x) => x.source === 'manual'), ...listed,
     ...profilePhotos.filter((x) => x.source !== 'manual')]
   // the hero's picture: the first one; the gallery below starts from the next, so it is not shown twice

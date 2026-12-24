@@ -33,9 +33,11 @@ class PhotoBody(BaseModel):
     source: Literal["builder_site", "builder_maps_post", "own_photo"]
     source_url: Optional[str] = Field(None, max_length=2048)
     credit: str = Field(..., min_length=1, max_length=160)
-    kind: Literal["render", "real"]
+    kind: Literal["render", "real", "floor_plan"]
     caption: str = Field("", max_length=200)
     taken_on: Optional[str] = Field(None, max_length=10)
+    unit_type: Optional[str] = Field(None, max_length=40)   # a floor plan's home: "2 BHK"
+    size_sqft: Optional[float] = Field(None, ge=50, le=20000)   # a floor plan's size
 
 
 class ReplaceBody(BaseModel):
@@ -48,9 +50,11 @@ class OrderBody(BaseModel):
 
 
 class LabelBody(BaseModel):
-    kind: Literal["render", "real"]
+    kind: Literal["render", "real", "floor_plan"]
     caption: str = Field("", max_length=200)
     taken_on: Optional[str] = Field(None, max_length=10)
+    unit_type: Optional[str] = Field(None, max_length=40)
+    size_sqft: Optional[float] = Field(None, ge=50, le=20000)
 
 
 @router.get("/{regno}")

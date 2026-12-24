@@ -19,8 +19,11 @@ export interface ProfilePicture {
   source?: 'builder' | 'brochure' | 'ai' | 'agent' | 'manual'
   credit?: string | null
   source_url?: string | null
-  photo_kind?: 'render' | 'real'
+  /** floor_plan: one the owner added in Studio's photo tool, sent in `plans` with its unit type and size, never in `photos` */
+  photo_kind?: 'render' | 'real' | 'floor_plan'
   taken_on?: string | null
+  unit_type?: string | null
+  size_sqft?: number | null
   /** Date the approved plan was found and checked for the project page. */
   found_at?: string | null
 }

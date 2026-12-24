@@ -60,7 +60,8 @@ the preview's confirm code only after the owner's yes in this chat. Body: {to_ki
 {name} where a buyer's first name goes. Sign as "Avasetu team". Never promise a price, discount or fee. 40 a day, 3 to a person.
 
 Project photos: call photos_list first. Upload only builder_site, builder_maps_post (a photo the builder posted on its own Maps
-listing), or own_photo, with the real source and credit. Never use Google user photos or guess ownership. Label renders as render.
+listing), or own_photo, with the real source and credit. Never use Google user photos or guess ownership. Label renders as render
+and floor plans as floor_plan (with unit_type and size_sqft when shown); a plan is never the main picture.
 Every photo change returns change_id; call photo_revert with it to undo. Removes hide photos and preserve the files. The server
 limits each project to 20 photos, uploads to 400 a day and photo changes to 400 a day (apart from other acts), accepts JPEG/PNG/WebP/AVIF up to 10 MB (an image_url may forward up to 3 times, each address checked again), strips location metadata, and dates the project page so its saved copy is remade within minutes.
 
@@ -121,11 +122,11 @@ DESCRIBE = {
                           "space, roads and the How it compares rows. Use it after a save to show the owner the result.",
     "maharera_sheet_save": "Save one registration's MahaRERA page after its captcha was passed: body {regno, text = the "
                            "page's whole text}. Code reads land, open space, built-up area and roads; 400 says why a page was refused.",
-    "photos_list": "List owner-managed project photos by MahaRERA registration: id, order, main, render/real, source, source URL, credit and date. Includes hidden photos.",
-    "photo_upload": "Add a project photo. Provide image_url (public HTTPS JPEG/PNG/WebP/AVIF) or image_base64, source in builder_site|builder_maps_post|own_photo, credit, kind in render|real, caption, and taken_on (optional). builder_site and builder_maps_post need source_url. Google user photos are refused. Returns change_id for photo_revert.",
-    "photo_set_main": "Put one live project photo first on the page and list cards (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "photos_list": "List owner-managed project photos by MahaRERA registration: id, order, main, kind (render, real or floor_plan), unit type and size of a floor plan, source, source URL, credit and date. Includes hidden photos.",
+    "photo_upload": "Add a project photo. Provide image_url (public HTTPS JPEG/PNG/WebP/AVIF) or image_base64, source in builder_site|builder_maps_post|own_photo, credit, kind in render|real|floor_plan, caption, and taken_on (optional, real photos). kind floor_plan puts it in the page's Floor plans section (never the gallery or main picture), with optional unit_type (e.g. 2 BHK) and size_sqft; a caption opening Floor plan: makes it one too. builder_site and builder_maps_post need source_url. Google user photos are refused. Returns change_id for photo_revert.",
+    "photo_set_main": "Put one live project photo first on the page and list cards (path_args [regno, photo_id]); a floor plan cannot be main. Returns change_id for photo_revert.",
     "photo_order": "Set the complete gallery order (body {photo_ids}, path_args [regno]); first id is main. Returns change_id for photo_revert.",
-    "photo_label": "Set render/real, caption and optional taken_on (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "photo_label": "Set kind render/real/floor_plan, caption, optional taken_on, and a floor plan's optional unit_type and size_sqft (path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_replace": "Replace a photo's image while keeping its source, credit, labels and order (image_url or image_base64; path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_remove": "Hide a project photo without deleting it (path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_revert": "Undo one photo_upload, photo_set_main, photo_order, photo_label, photo_replace or photo_remove using its change_id (path_args [change_id]). Assets are retained.",
@@ -136,13 +137,16 @@ PHOTO_SCHEMAS = {
                                       "image_base64": {"type": "string", "description": "Base64 encoded JPEG, PNG or WebP, up to 10 MB decoded"},
                                       "source": {"type": "string", "enum": ["builder_site", "builder_maps_post", "own_photo"]},
                                       "source_url": {"type": "string", "description": "Required source page for builder_site and builder_maps_post"},
-                                      "credit": {"type": "string"}, "kind": {"type": "string", "enum": ["render", "real"]},
-                                      "caption": {"type": "string"}, "taken_on": {"type": "string", "description": "YYYY-MM or YYYY-MM-DD for real photos"}},
+                                      "credit": {"type": "string"}, "kind": {"type": "string", "enum": ["render", "real", "floor_plan"]},
+                                      "caption": {"type": "string"}, "taken_on": {"type": "string", "description": "YYYY-MM or YYYY-MM-DD for real photos"},
+                                      "unit_type": {"type": "string", "description": "A floor plan's home, e.g. 2 BHK (floor_plan only)"},
+                                      "size_sqft": {"type": "number", "description": "A floor plan's size in sq ft (floor_plan only)"}},
                        "required": ["source", "credit", "kind"],
                        "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
     "photo_order": {"properties": {"photo_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20}}, "required": ["photo_ids"]},
-    "photo_label": {"properties": {"kind": {"type": "string", "enum": ["render", "real"]}, "caption": {"type": "string"},
-                                     "taken_on": {"type": "string"}}, "required": ["kind"]},
+    "photo_label": {"properties": {"kind": {"type": "string", "enum": ["render", "real", "floor_plan"]}, "caption": {"type": "string"},
+                                     "taken_on": {"type": "string"}, "unit_type": {"type": "string"}, "size_sqft": {"type": "number"}},
+                    "required": ["kind"]},
     "photo_replace": {"properties": {"image_url": {"type": "string"}, "image_base64": {"type": "string"}},
                        "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
 }

@@ -492,3 +492,20 @@ possession date and homes booked had to scroll the whole page to ask. Both kinds
   the owner's order, and a hidden one nowhere (`projectphotos.taken_urls`, read by `with_sheet` and `areastats.cardphotos`). A
   project the owner has not touched shows what it showed before. The site's own agent site (`avasetu`) is never listed, as
   the page shows none of its photos.
+
+## Floor plans are their own kind in the photo tool (2026-12-25)
+
+- Owner, 2026-12-24: "I think we should have floor plan section. That this means we need to fix all existing pages and db".
+- A row of `project_photos` has `kind` render, real or `floor_plan`, and a floor plan may carry `unit_type` ("2 BHK") and
+  `size_sqft`. The Studio assistant's `photo_upload` and `photo_label` set them and `photos_list` shows them. A caption that
+  opens "Floor plan:" makes a row a floor plan whatever kind it was sent with (`projectphotos.is_floor_plan`): the night photo
+  run of 2026-12-25 uploaded plans that way before the kind existed.
+- A floor plan is never main and never in the gallery, on a list card or on the area map (`public_photos`, `main_photos`,
+  `areamap`, `_rehome_main`; `photo_set_main` refuses one). The page shows the owner's plans first in its Floor plans section,
+  before the builder's and the approved library's, each address once (`projectphotos.public_floor_plans`,
+  `areastats.pages._with_owner_plans`); a builder's picture marked a plan is named in `hidden_urls` so it does not come back
+  among the photos.
+- Existing rows: `scripts/move_floor_plans.py` (`--dry-run` first) turns every live row whose caption opens "Floor plan:" or
+  names a floor, unit or flat plan into the kind, once per project, as one change `photo_revert` can undo. A master plan or
+  site layout stays a photo. A second run changes nothing; the pages read a "Floor plan:" caption as a plan even before it runs.
+- The Floor plans section stays where the owner put it on 2026-12-18 (prices, sizes and plans, then pictures).

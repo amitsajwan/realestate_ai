@@ -87,7 +87,8 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
   const projectFacts = FACT_TOPICS.flatMap((t) => highlights.filter((h) => h.topic === t))
   const amenities = highlights.filter((h) => !FACT_TOPICS.includes(h.topic))
   // no AI illustration on any page (owner 2026-12-01): the backend no longer sends them, this is the last check
-  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => sourceOf(x) !== 'ai' && (!skip || x.url !== skip)) : []
+  // nor a floor plan: it shows in Floor plans (backend projectphotos.public_floor_plans, owner 2026-12-24)
+  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => sourceOf(x) !== 'ai' && x.photo_kind !== 'floor_plan' && (!skip || x.url !== skip)) : []
   const drawn = photos.length > 0 && photos.every((p) => sourceOf(p) === 'ai')
   return (
     <>
