@@ -197,11 +197,12 @@ def test_a_list_without_a_dated_change_takes_the_month_its_projects_were_last_re
     assert facets.facet_view(Facet("kharadi", "top"), DOCS, NOW)["month"] is None   # never today's month without a read
 
 
-def test_a_new_launches_list_says_new_projects_the_words_people_search():
-    # "new projects in kharadi" was spread over the place page and all its lists at 20-50 (Search Console 2026-11-23)
+def test_a_new_launches_list_says_launches_and_leaves_new_projects_to_the_place_page():
+    # one page per search (2026-12-24): "new projects in kharadi", spread over the place page and its lists at 20-68, is
+    # /pune/kharadi's; this list says launches only
     t = facets.title(Facet("kharadi", "new-launches"), "Kharadi", 15, "Nov 2026")
-    assert t == "New Projects & Launches in Kharadi, Pune: 15 on MahaRERA"
-    assert facets.h1(Facet("kharadi", "new-launches"), "Kharadi") == "New projects and launches in Kharadi, Pune"
+    assert t.startswith("New Launches in Kharadi, Pune") and "15 on MahaRERA" in t and "New Projects" not in t
+    assert facets.h1(Facet("kharadi", "new-launches"), "Kharadi") == "New launch projects in Kharadi, Pune"
     for name in ("Upper Kharadi", "Keshav Nagar", "Pimpri Chinchwad"):
         assert len(facets.title(Facet("x", "new-launches"), name, 120, "Nov 2026")) <= 62
     # the place page keeps its own words: "flats" and "residential projects", not "new"
@@ -241,3 +242,10 @@ def test_a_project_in_several_registrations_without_two_readings_goes_by_its_who
     listed = dict((d["_id"], why) for d, why in facets.members(Facet("kharadi", "top"), facets._primaries(docs), NOW, docs))
     # 319 booked over the 16 months since the first registration (Jul 2025)
     assert listed["PR1"].startswith("about 20 homes booked a month across its 2 MahaRERA registrations since the first (Jul 2025)")
+
+
+def test_a_search_for_new_projects_opens_the_place_page_and_one_for_launches_its_list():
+    from app.modules.seo import phrases
+    for said in ("new projects in kharadi", "new residential projects in kharadi"):
+        assert phrases.parse(said)["facet"].is_place_page
+    assert phrases.parse("new launch projects in kharadi")["facet"] == Facet("kharadi", "new-launches")

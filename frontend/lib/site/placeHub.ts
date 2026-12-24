@@ -24,6 +24,9 @@ export const isPlaceHub = (slug: string): boolean => PLACE_HUBS.has(slug)
 /** A hub's sub-page that is now a section of the hub: segment -> the section's id on the hub. */
 export const FOLDED_SECTIONS: Readonly<Record<string, string>> = { 'new-launches': 'new-launches', commute: 'connectivity' }
 
+/** Insights that only helped choose an area, now a section of the area's hub. Buying guides (metro, site visits) stay pages. */
+export const FOLDED_INSIGHTS: Readonly<Record<string, string>> = { 'kharadi-upper-kharadi-wagholi': '/pune/upper-kharadi#compare' }
+
 /** Where a folded address now answers: `/pune/<hub>/new-launches` -> `/pune/<hub>#new-launches`, `/pune/<hub>/commute` ->
  *  `/pune/<hub>#connectivity`, `/localities/<hub>` and `/guides/<hub>` -> `/pune/<hub>`; null for every other address (including the hub's other lists,
  *  such as /pune/upper-kharadi/2-bhk, which stay pages of their own). The query and any trailing slash are ignored. */
@@ -33,5 +36,6 @@ export function foldedInto(path: string): string | null {
   if (m && PLACE_HUBS.has(m[1]) && FOLDED_SECTIONS[m[2]]) return `/pune/${m[1]}#${FOLDED_SECTIONS[m[2]]}`
   m = /^\/(?:localities|guides)\/([a-z0-9-]+)$/.exec(p)
   if (m && PLACE_HUBS.has(m[1])) return `/pune/${m[1]}`
-  return null
+  m = /^\/insights\/([a-z0-9-]+)$/.exec(p)
+  return (m && FOLDED_INSIGHTS[m[1]]) || null
 }

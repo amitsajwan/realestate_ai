@@ -43,7 +43,8 @@ def test_length_limits():
 
 def test_every_facebook_link_points_to_an_existing_site_path():
     paths = guards.site_paths()
-    assert "/insights/kharadi-upper-kharadi-wagholi" in paths and "/localities/wagholi" in paths  # parsed from the frontend sources
+    assert "/pune/upper-kharadi" in paths and "/insights/kharadi-upper-kharadi-wagholi" not in paths   # folded into the hub
+    assert "/localities/wagholi" in paths  # parsed from the frontend sources
     linked = [e for e in ENTRIES if e.link]
     assert linked
     for e in linked:

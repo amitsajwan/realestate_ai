@@ -67,21 +67,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!got) return { title: 'Projects in Pune' }
   const { place } = got
   if (isPlaceHub(place.slug)) return hubMetadata(place, got.projects)
-  // once the place has its own New launches page, that page answers "new projects in <place>" and this one is the full list
-  // (docs/plan/area-intent-pages.md section 5): two of our pages never aim at the same search
-  const launches = (await getFacets()).some((f) => f.place === place.key && f.intent === 'new-launches' && !f.possession && !f.builder && f.indexable)
+  // this page answers "new projects in <place>" whether or not a New launches list exists: one page per search. The launches list
+  // is titled for launches alone (backend seo/facets.title, docs/plan/seo-system.md section 4, 2026-12-24)
   const tn = place.title_name || place.name   // the searched spelling beside ours once the title hold ends
   const meta = pageMetadata(getMarketingConfig(), {
     // "flats" is in the title because people also search "flats in <place>" and "properties in <place>": Google did not show
     // this page for those while every word on it said "projects"
     // Google shows about 70 characters: a long place name keeps the search words and drops the tail
-    title: fitTitle(launches
-      ? [`Flats & Residential Projects in ${tn}, Pune: all ${place.projects} on MahaRERA`,
-        `Flats & Residential Projects in ${tn}, Pune: ${place.projects} on MahaRERA`, `Flats & Residential Projects in ${tn}, Pune`]
-      : [`New Projects & Flats in ${tn}, Pune: Price, Possession, MahaRERA (${place.projects})`,
-        `New Projects & Flats in ${tn}, Pune: Price, Possession, RERA (${place.projects})`,
-        `New Projects & Flats in ${tn}, Pune: Price, Possession`, `New Projects & Flats in ${tn}, Pune`]),
-    description: placeDescription(place, launches, (await getActive({ place: place.key })).slice(0, 2).map((a) => a.name), await getPlacePrices(place.slug)),
+    // "all N on MahaRERA": the count is every registration here, finished ones too, so it is never "N new projects"
+    title: fitTitle([`New Projects & Flats in ${tn}, Pune: all ${place.projects} on MahaRERA`,
+      `New Projects & Flats in ${tn}, Pune: ${place.projects} on MahaRERA`, `New Projects & Flats in ${tn}, Pune`, `New Projects in ${tn}, Pune`]),
+    description: placeDescription(place, (await getActive({ place: place.key })).slice(0, 2).map((a) => a.name), await getPlacePrices(place.slug)),
     path: placePath(place.slug),
   })
   // an area with no project that has real facts yet stays out of search until it has one
@@ -91,15 +87,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // Google rewrote the old generic description from page text ("Lodha Camelot completion filed ..."): this one starts with the
 // words people search ("projects in Upper Kharadi") and names the most active projects, so it is the better snippet to keep.
 // Over ~160 characters the "what to check" tail goes first, then the second and first project names, then the second price
-function placeDescription(place: RegisterPlace, launches: boolean, names: string[], prices: PlacePrices | null): string {
-  const kind = launches ? 'residential' : 'new'
+function placeDescription(place: RegisterPlace, names: string[], prices: PlacePrices | null): string {
   // a price is what most "flats in <place>" and "property rates in <place>" searchers want first: lead with it when we have one
   const sizes = (prices?.sizes ?? []).slice(0, 2).map((s) => `${s.bhk} BHK from ${formatPrice(s.low)}`)
   return fitDescription((has) => {
     const shown = names.slice(0, has(2) ? 2 : has(3) ? 1 : 0)
     const incl = shown.length ? `, including ${shown.join(' and ')}` : ''
     const from = sizes.slice(0, has(4) ? 2 : 1).join(', ')
-    return `${place.projects} ${kind} projects and flats in ${place.name}, Pune${incl}${from ? `; ${from}` : ''}: MahaRERA possession date, whether it moved, homes booked${has(1) ? ', what to check before you buy property' : ''}.`
+    return `${place.projects} projects and flats in ${place.name}, Pune${incl}${from ? `; ${from}` : ''}: MahaRERA possession date, whether it moved, homes booked${has(1) ? ', what to check before you buy property' : ''}.`
   })
 }
 
@@ -186,7 +181,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
         }) }} />
         {/* the list itself and the place it is about (with the other spellings people search) as structured data */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString({
-          '@context': 'https://schema.org', '@type': 'ItemList', name: `${launches ? 'Flats and residential projects' : 'New projects and flats'} in ${place.name}, Pune`,
+          '@context': 'https://schema.org', '@type': 'ItemList', name: `New projects and flats in ${place.name}, Pune`,
           numberOfItems: building.length + soldOut.length,
           itemListElement: [...building, ...soldOut].slice(0, 50).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${cfg.siteUrl}${projectPath(r)}`, name: displayName(r) })),
           about: { '@type': 'Place', name: `${place.name}, Pune`, ...(spellings.length ? { alternateName: spellings.map((x) => `${x}, Pune`) } : {}),
@@ -196,7 +191,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
           <Link href="/projects" className="text-[#0f2340] underline underline-offset-2">Projects</Link>
           <span aria-hidden className="px-1 text-slate-400">/</span> {place.zone}
         </nav>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{launches ? 'Flats and residential projects' : 'New projects and flats'} in {place.name}, Pune</h1>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">New projects and flats in {place.name}, Pune</h1>
         {spellings.length > 0 && <p className="mt-1 text-sm text-slate-600">Also spelt {spellings.join(', ')}</p>}
         {updated && <p className="mt-1 text-sm text-slate-600">Updated {longDay(updated)}</p>}
         {stats.length > 1 && (

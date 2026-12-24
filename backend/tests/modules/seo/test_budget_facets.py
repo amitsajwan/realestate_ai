@@ -52,7 +52,7 @@ def test_budget_view_title_h1_answer_and_card_price():
     v = facets.facet_view(Facet("wagholi", "all", budget="under-50-lakh"), DOCS, NOW)
     assert v["title"].startswith("Flats Under 50 Lakh in Wagholi, Pune") and "3 Projects" in v["title"] and len(v["title"]) <= 62
     assert v["h1"] == "New projects with flats under 50 lakh in Wagholi, Pune"
-    assert v["budget"] == "under-50-lakh" and v["budget_label"] == "under 50 lakh" and v["indexable"]
+    assert v["budget"] == "under-50-lakh" and v["budget_label"] == "under 50 lakh"
     assert v["rows"][0]["price_from"] == 3_900_000 and v["rows"][0]["budget_sizes"] == [{"bhk": 1, "from_inr": 3_900_000, "all_in": True, "cmp_inr": 3_900_000}]
     assert "3 projects" in v["answer"] and "₹39 lakh to ₹48 lakh" in v["answer"]
 
@@ -72,7 +72,7 @@ def test_focus_areas_seed_their_budget_pages():
 def test_a_budget_page_is_not_held_back_by_overlap_with_another_list():
     cand = {"facet": Facet("wagholi", "all", budget="under-50-lakh"), "impressions": 0, "sources": set(), "source": "seed"}
     live = [{"_id": "wagholi|top", "place": "wagholi", "regnos": ["P1", "P2", "P3"]}]
-    assert grow.gate(cand, ["P1", "P2", "P3"], live)["ok"]
+    assert grow.gate(cand, ["P1", "P2", "P3", "P4", "P5"], live)["ok"]
 
 
 async def test_budget_lists_wait_as_candidates_until_the_hold_ends(monkeypatch):
@@ -83,7 +83,7 @@ async def test_budget_lists_wait_as_candidates_until_the_hold_ends(monkeypatch):
     monkeypatch.setenv("SEO_GROW_ENABLED", "1")
     db = FakeDb()
     store = Store(db)
-    for d in DOCS:
+    for d in [*DOCS, _doc(7, [("1 BHK", 4_600_000)]), _doc(8, [("1 BHK", 4_700_000)])]:   # five in the band: enough for a page
         await store.projects.insert_one(d)
     await grow.run_once(store, NOW, force=True)
     pages = {p["_id"]: p for p in db.get_collection(grow.PAGES).docs}

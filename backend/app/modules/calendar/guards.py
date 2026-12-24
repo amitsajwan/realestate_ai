@@ -38,6 +38,10 @@ def site_paths(frontend: Optional[Path] = None) -> Optional[Set[str]]:
     loc = root.parent / "shared" / "marketing" / "localities.ts"
     if ins.is_file():
         paths |= {f"/insights/{s}" for s in re.findall(r"^\s{4}slug: '([a-z0-9-]+)'", ins.read_text(encoding="utf-8"), re.M)}
+    hubs = root / "lib" / "site" / "placeHub.ts"
+    if hubs.is_file():   # the places whose /pune/<place> page took their guide and insight in
+        named = re.search(r"PLACE_HUBS[^=]*= new Set\(\[([^\]]*)\]\)", hubs.read_text(encoding="utf-8"))
+        paths |= {f"/pune/{s}" for s in re.findall(r"'([a-z0-9-]+)'", named.group(1) if named else "")}
     if loc.is_file():
         paths |= {f"/localities/{s}" for s in re.findall(r"^\s{4}slug: '([a-z0-9-]+)'", loc.read_text(encoding="utf-8"), re.M)}
     return paths

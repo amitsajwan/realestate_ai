@@ -1,4 +1,5 @@
 import { longDay, pointsOf } from '@/lib/site/register'
+import { confirmedSize } from '@/lib/site/confirmed'
 import type { BookedDated, RegisterProject } from '@/lib/site/register'
 
 const numbers = (s: string): string[] => s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]+$/, '').replace(/,/g, '')) ?? []
@@ -75,11 +76,7 @@ export default function ProjectPoints({ p, updated, booked, compareLink = false 
 
 type Size = NonNullable<RegisterProject['home_sizes']>[number]
 
-/** A size the page may state: from the builder's site or two sites that agree (rule 9), and with its kind of area, since carpet
- *  and saleable differ by 30-40% and a bare number misleads by that much. One site's size, or one whose kind no site states, stays
- *  on the record only (outside review of Godrej Ivara, 2026-11-20: "875 to 1,250 sq ft, area kind not stated (not yet confirmed)"
- *  under a price sheet giving 890 to 1,234). The backend (pages.view) sends only these from then on. */
-export const confirmedSize = (x: Size) => !x.one_site && !!x.kind && !/not stated/i.test(x.kind)
+export { confirmedSize }
 
 /** Each kind of home's size as the builder's site or two sites state it, always with its kind of area. `help` is who confirms a
  *  size (lib/site/sellerHelp). */

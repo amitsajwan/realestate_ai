@@ -40,7 +40,8 @@ export async function researchMetadata(kind: ResearchKind, params: ResearchProps
   if (!got) return { title: 'Page not found', robots: { index: false } }
   const meta = pageMetadata(getMarketingConfig(), { title: got.head.title, description: got.head.description, path: got.path })
   // a block with too little to say stays out of search until it has more (no thin pages indexed)
-  return researchIndexable(kind, got.research) ? meta : { ...meta, robots: { index: false, follow: true } }
+  // nor does any page of a far place nobody searches for
+  return researchIndexable(kind, got.research) && !got.place.unsearched ? meta : { ...meta, robots: { index: false, follow: true } }
 }
 
 const LABEL: Record<ResearchKind, (place: string) => string> = {

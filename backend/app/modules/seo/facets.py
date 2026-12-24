@@ -29,7 +29,7 @@ from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps,
                                          cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
-                                         keep_first, load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable)
+                                         keep_first, load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes)
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
@@ -40,6 +40,8 @@ INTENTS = ("new-launches", "top", "ready-to-move", "all")
 LAUNCH_DAYS = hot.LAUNCH_DAYS        # 365: "new launch" = registered with MahaRERA in the last year
 READY_DAYS = definitions.READY_DAYS                 # filed completion date passed in the last three years
 MIN_PROJECTS = 3                     # fewer is a thin page: noindex, not in the sitemap (decision 4)
+MIN_LISTED = 5                       # projects a list needs to be asked into search (2026-12-24: 898 pages waited "discovered, not
+                                     # indexed" while lists of 3 and 4 projects took the crawler's reads)
 MIN_PRICED = 2                       # projects with a price before a place page shows that size's price range
 MAX_ROWS = 30
 SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
@@ -61,7 +63,7 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 
 # "new projects in kharadi" is the search; the list said only "new launch projects", so Google spread it over the place page
 # and every list of the place, all at 20-50 (Search Console 2026-11-23). Owner: change it now, not after the title hold.
-LABEL = {"new-launches": "New projects and launches", "top": "Top projects", "ready-to-move": "Ready to move projects",
+LABEL = {"new-launches": "New launch projects", "top": "Top projects", "ready-to-move": "Ready to move projects",
          "all": "Residential projects"}
 # the area keys we market (app/core/areas.py) are Pune place keys too: their seeds come first
 FOCUS = tuple(a.key for a in AREAS)
@@ -641,7 +643,36 @@ def _whole_card(scope: dict) -> dict:
 
 def _price_row(row: dict, d: dict, bhk: int, now: datetime) -> dict:
     sp = size_price(d, bhk, now) or {}
-    return {**row, "price_from": sp.get("from_inr"), "price_to": sp.get("to_inr"), "price_all_in": sp.get("all_in")}
+    return {**row, "price_from": sp.get("from_inr"), "price_to": sp.get("to_inr"), "price_all_in": sp.get("all_in"),
+            "price_cmp": sp.get("cmp_inr"), "size_area": size_area(d, bhk, now)}
+
+
+def size_area(d: dict, bhk: int, now: datetime) -> Optional[dict]:
+    """The area of the project's homes of that size, for its card on a size list: {low, high, kind}, or None. From the home sizes
+    the page itself may state, else the sizes its published price rows are for. Carpet and saleable areas are never one range
+    (they differ by 30-40%): carpet when known, else the one kind there is. `kind` None: the source does not say which."""
+    names = (f"{bhk} BHK", f"{bhk}.5 BHK")
+    rows = [(x["low"], x["high"], x["kind"]) for x in shown_sizes(d.get("home_sizes")) if x.get("bhk") in names and x.get("low") and x.get("high")]
+    if not rows:
+        rows = [(r["sqft"], r["sqft"], r.get("area_kind")) for r in (prices.public(d.get("prices"), now) or {}).get("rows") or []
+                if r.get("bhk") in names and r.get("sqft")]
+    if not rows:
+        return None
+    named = [k for *_, k in rows if k and "not stated" not in k]
+    kind = next((k for k in named if "carpet" in k), named[0] if named else None)
+    mine = [r for r in rows if r[2] == kind] if kind else rows
+    return {"low": min(r[0] for r in mine), "high": max(r[1] for r in mine), "kind": kind}
+
+
+def possession_range(listed: List[Tuple[dict, str]], docs: List[dict]) -> Optional[dict]:
+    """{from, to}: the earliest and latest completion dates filed by the listed projects, the whole list's and not only the rows a
+    page has room for. A project of several registrations counts by its whole project's dates, as its card does."""
+    days = []
+    for d, _ in listed:
+        scope = project_scope(d, docs, load_index(docs)) if d.get("cluster_id") else None
+        mine = (scope["completion_first"], scope["completion_last"]) if scope else (_day(d.get("completion_now")),)
+        days += [x for x in mine if x]
+    return {"from": min(days), "to": max(days)} if days else None
 
 
 def _budget_row(row: dict, d: dict, band: str, now: datetime) -> dict:
@@ -703,8 +734,9 @@ TOP_TEN_MIN = 3   # projects a top list needs before its title counts them ("Top
 
 
 def title(f: Facet, place: str, n: int, month: Optional[str], builder_name: Optional[str] = None) -> str:
-    """Search title, aiming at 60 characters: "New Projects & Launches in Kharadi, Pune: 15 on MahaRERA"."""
-    what = {"new-launches": "New Projects & Launches", "top": "Top Projects", "ready-to-move": "Ready to Move Flats",
+    """Search title, aiming at 60 characters: "New Launches in Kharadi, Pune: 15 on MahaRERA". The place's own page answers
+    "new projects in <place>" (2026-12-24, one page per search), so this list says launches only."""
+    what = {"new-launches": "New Launches", "top": "Top Projects", "ready-to-move": "Ready to Move Flats",
             "all": "Projects"}[f.intent]
     if f.bhk:
         # "2 bhk flats in lohegaon": the size and "flats" lead, as people search
@@ -754,10 +786,10 @@ def h1(f: Facet, place: str, builder_name: Optional[str] = None) -> str:
 
 
 def in_search(listed: List[Tuple[dict, str]]) -> bool:
-    """Asks Google to index the list: MIN_PROJECTS of its projects are pages in search themselves. A list of register-only
+    """Asks Google to index the list: it has MIN_LISTED projects, and MIN_PROJECTS of them are pages in search themselves. A list of register-only
     pages is the same template filled with the same register fields, the kind of page that sank the site on 2026-10-26
     (seo-system.md section 11); it still shows every project to visitors."""
-    return sum(1 for d, _ in listed if searchable(d)) >= MIN_PROJECTS
+    return len(listed) >= MIN_LISTED and sum(1 for d, _ in listed if searchable(d)) >= MIN_PROJECTS
 
 
 def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict] = None) -> dict:
@@ -787,6 +819,7 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
         "budget": f.budget, "budget_label": BUDGETS[f.budget][0] if f.budget else None,
         "title": title(f, place, len(listed), _month(last_change), builder_name), "h1": h1(f, place, builder_name),
         "answer": answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat()), "rows": rows, "count": len(listed), "changes": changed,
+        "possession_range": possession_range(listed, docs) if f.bhk or f.budget else None,
         "sold_out": [_row(d, why, 0, now, docs) for d, why in gone[:MAX_ROWS]], "sold_out_count": len(gone),
         "picks": picks(listed, prim, now) if f.intent == "top" and not f.bhk else [],
         "month": _month(last_change), "page_updated": max(updated) if updated else None,

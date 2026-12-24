@@ -46,7 +46,7 @@ TEXT_POSTS: List[Dict] = [
             "Which one fits you, and why? Tell us in the comments. If you are looking in Kharadi, Upper Kharadi or Wagholi, comment INTERESTED and we will share what to check.\n\n" + TAGS),
     },
     {
-        "slug": "carpet-in-30-seconds", "link": f"{SITE}/insights/kharadi-upper-kharadi-wagholi",
+        "slug": "carpet-in-30-seconds", "link": f"{SITE}/pune/upper-kharadi",
         "text": (
             "Carpet vs built-up, in 30 seconds \U0001F4D0\n\n"
             "Carpet: the floor you actually use, wall to wall.\n"

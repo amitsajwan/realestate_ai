@@ -8,6 +8,7 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getBuilder } from '@/lib/site/hubs'
+import { andList } from '@/lib/site/researchPages'
 import { fitDescription, fitTitle, readableName, shortCompanyName } from '@/lib/site/format'
 import type { BuilderPage } from '@/lib/site/hubs'
 import { getRegisterPlaces, monthYear, placePath, type RegisterPlace } from '@/lib/site/register'
@@ -70,7 +71,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: fitTitle(b.record_ok
       ? [`${b.name} Projects in Pune (${b.projects_count}): Possession Dates and Delays`, `${short} Projects in Pune (${b.projects_count}): Possession Dates and Delays`,
         `${short} Projects in Pune (${b.projects_count}): Possession and Delays`, `${short} Projects in Pune (${b.projects_count})`]
-      : [`${b.name} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune`]),
+      // the count and where they are, which is what a search for a builder asks ("2 on MahaRERA" alone: 1 click from 293 views)
+      : [...(b.areas.length ? [b.name, short].flatMap((x) => [3, 2, 1].filter((k) => k <= b.areas.length).map((k) =>
+          `${x}: ${b.projects_count} projects in ${andList(b.areas.slice(0, k))}${k < b.areas.length ? ' and more' : ''}, Pune`)) : []),
+        `${b.name} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune: ${b.projects_count} on MahaRERA`, `${short} projects in Pune`]),
     description: fitDescription((has) => `Every Pune project by ${has(1) ? b.name : short} on MahaRERA: ${b.projects_count} projects, completion dates, homes booked.${rec}`),
     path: `/builders/${b.slug}`,
   })

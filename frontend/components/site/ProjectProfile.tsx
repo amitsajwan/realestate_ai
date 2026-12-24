@@ -1,4 +1,5 @@
 import React from 'react'
+import { confirmedHighlight } from '@/lib/site/confirmed'
 import SourceKind from './SourceKind'
 import { formatDay } from '@/lib/site/projects'
 import type { ProjectProfile as Profile } from '@/lib/site/profile'
@@ -13,11 +14,7 @@ import { DrawingCard, type Drawing } from '@/components/site/Plans3D'
  * `plans3d`: our 3D drawings of checked plans, shown beside their source plans. */
 const FACT_TOPICS = ['open_space', 'homes', 'towers', 'design']
 
-/** A highlight the page may state: from the builder's own site, or two sites that say it (rule 9 of docs/plan/seo-system.md). One
- *  property site's word stays on the record but not on the page: "(not yet confirmed)" beside an amenity read as an unfinished page
- *  and undercut the facts around it (outside review of Godrej Ivara, 2026-11-20). The backend (profile.public) sends only these
- *  from then on; this keeps a page cached before that honest too. */
-export const confirmedHighlight = (h: Profile['highlights'][number]) => h.official || h.sources.length >= 2
+export { confirmedHighlight }
 
 /** One list of highlights. Where a point was read is said only when it matters, the builder's own site; the sources stay on the
  *  record (owner 2026-11-04: "(2 property sites)", do we need to give this detail?). */

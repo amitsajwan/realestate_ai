@@ -22,6 +22,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core import paths
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 
@@ -157,7 +158,7 @@ async def builder_projects(db, u: Dict, now: Optional[datetime] = None) -> List[
     now = now or datetime.now(timezone.utc)
     pages = {d["page_slug"]: d for d in _primaries(await Store(db).shared_projects()) if d.get("page_slug")}
     found = [pages[s] for s in slugs if s in pages and not is_old(pages[s], now.date())]
-    return [{"slug": d["page_slug"], "name": link_name(d), **fact_line(d, now)} for d in found]
+    return [{"slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), **fact_line(d, now)} for d in found]
 
 
 

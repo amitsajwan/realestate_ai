@@ -15,7 +15,7 @@ import logging
 import os
 import time
 from datetime import date, datetime, timedelta, timezone
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -147,6 +147,22 @@ def summed(counts: Dict[str, dict], addrs: List[str]) -> Optional[dict]:
     return {"impressions": shown, "clicks": sum(int(r.get("clicks") or 0) for r in rows), "position": pos}
 
 
+def place_searches(counts: Dict[str, dict], project_pages: Set[str]) -> Dict[str, int]:
+    """{place slug: impressions in the last DAYS days} of a place's own page and its lists, at the present and the old address.
+    A project's page is left out: a search for one project is no search for its place. areastats.pages.places keeps a place far
+    from the city out of search while nobody searches for it (2026-12-24)."""
+    out: Dict[str, int] = {}
+    for path, c in counts.items():
+        if path in project_pages:
+            continue
+        for root in (paths.OLD_PLACE_ROOT, paths.ROOT):
+            if path.startswith(root + "/"):
+                slug = path[len(root) + 1:].split("/")[0]
+                out[slug] = out.get(slug, 0) + int(c.get("impressions") or 0)
+                break
+    return out
+
+
 def _plain(counts: Optional[dict]) -> dict:
     return {"impressions": int((counts or {}).get("impressions") or 0), "clicks": int((counts or {}).get("clicks") or 0)}
 
@@ -169,7 +185,8 @@ async def refresh(store: Store, now: datetime, transport: Optional[httpx.AsyncBa
     counts = await page_counts(sa, now.date(), transport)
     weeks = await week_counts(sa, now.date(), transport)
     updated = 0
-    for d in await store.all_projects():
+    projects = await store.all_projects()
+    for d in projects:
         addrs = page_paths(d)
         c = summed(counts, addrs)
         if c or d.get("gsc_impressions"):
@@ -189,5 +206,7 @@ async def refresh(store: Store, now: datetime, transport: Optional[httpx.AsyncBa
         phrases = await demand.from_gsc(store, await query_rows(sa, now.date(), transport), now)
     except Exception:
         log.exception("searchconsole: reading the search phrases failed")
-    await store.set_mark(MARK, at=now, pages=len(counts), projects=updated, near_page_one=near, phrases=phrases)
+    # a reading with no page at all is a failed or empty answer, never "nobody searched": the places keep their last reading
+    seen = {"place_searches": place_searches(counts, {a for d in projects for a in page_paths(d)})} if counts else {}
+    await store.set_mark(MARK, at=now, pages=len(counts), projects=updated, near_page_one=near, phrases=phrases, **seen)
     return {"pages": len(counts), "projects": updated, "phrases": phrases}

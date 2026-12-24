@@ -30,6 +30,9 @@ describe('which addresses fold into the Upper Kharadi hub', () => {
     expect(foldedInto('/pune/upper-kharadi/commute/')).toBe('/pune/upper-kharadi#connectivity')
     expect(foldedInto('/localities/upper-kharadi?src=x')).toBe('/pune/upper-kharadi')
     expect(foldedInto('/guides/upper-kharadi/')).toBe('/pune/upper-kharadi')   // stage 2: the guide's text is the hub's "Living in"
+    // the insight that only helped choose between the three areas (2026-12-24); the buying guides stay pages
+    expect(foldedInto('/insights/kharadi-upper-kharadi-wagholi')).toBe('/pune/upper-kharadi#compare')
+    expect(foldedInto('/insights/metro-kharadi-wagholi-approved-not-running')).toBeNull()
     for (const kept of ['/pune/upper-kharadi', '/pune/upper-kharadi/top', '/pune/upper-kharadi/2-bhk', '/pune/upper-kharadi/schools',
       '/pune/upper-kharadi/new-launches/2-bhk', '/pune/kharadi/new-launches', '/pune/wagholi/commute', '/localities/kharadi',
       '/localities/upper-kharadi/from-space', '/guides/mhada-pune-lottery', '/guides/kharadi', '/localities/compare/kharadi-vs-upper-kharadi']) {

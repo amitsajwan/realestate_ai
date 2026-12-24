@@ -11,6 +11,7 @@ import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, formatPrice, readableName } from './format'
 import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, pagePrice, placePath, possessionLabel, possessionStatus, pricesBesideOffer, soldOutOf, unitWord, wholeProject } from './register'
 import type { Faq, Offer, ProjectPrices, RegisterProject } from './register'
+import { homeLine, sizeText } from '@/lib/site/homeLine'
 import { projectParent, projectPath } from '@/lib/site/paths'
 
 /** Titles longer than this get cut in Google's results on phones; the first option that fits is used. */
@@ -180,31 +181,71 @@ function nearlySold(p: RegisterProject): boolean {
   return soldOutOf(p) || (h.booked != null && !!h.of && h.booked >= 0.9 * h.of)
 }
 
-/** The search title from a template by the page's case, at most TEMPLATE_TITLE_MAX, the least important part dropped first:
- *  nearly sold "<Project>, <Area>: availability, price & similar projects"; possession date passed "<Project>, <Area>:
- *  possession status & price"; priced "<Project>, <Area>: 2 BHK from ₹43 L · Price list & plans"; else "<Project>, <Area>: price,
- *  floor plans & possession". Titles had led with what buyers do not search ("98% booked", far-off dates) and left out the
- *  price (20 page-one pages rarely clicked, 2026-12-05). The area is said once whatever the name holds. */
+/** The name in the case people write it: search_name comes in a search's own small letters ("Vj Indilife Wakad"), the marketed name
+ *  as the builder writes it ("VJ IndiLife Wakad"). Only the case is taken, never other words. */
+function casedName(p: RegisterProject): string {
+  const shown = titleName(displayName(p))
+  const written = [p.marketed_name, p.name].find((x) => x && x.toLowerCase().startsWith(shown.toLowerCase()) && /[a-z]/.test(x) && !/\w/.test(x[shown.length] ?? ''))
+  return written ? written.slice(0, shown.length) : shown
+}
+
+/** What a page with no price of its own has to say first: its home types and sizes ("studios 232-485 sq ft"), else how many homes
+ *  it has; '' when neither is known. */
+function ownHomes(p: RegisterProject): { full: string; types: string } {
+  if (p.plotted) return { full: 'plots', types: 'plots' }
+  const h = p.homes === false ? null : homeLine(p)
+  // "Studio" alone is a kind of home, said in the plural as people search it; "2 & 3 BHK" stays as it is
+  const types = (h?.types ?? '').replace(/^Studio(?=$|,)/, 'studios')
+  const full = h ? [types, sizeText(h)].filter(Boolean).join(' ') : ''
+  const total = homesOf(p).total
+  return full ? { full, types: types || full } : total ? { full: `${total.toLocaleString('en-IN')} ${unitWord(p)}`, types: '' } : { full: '', types: '' }
+}
+
+/** The search title from a template by the page's case, at most TEMPLATE_TITLE_MAX, the least important part dropped first.
+ *  With a price of its own: nearly sold "<Project>, <Area>: availability, price & similar projects"; possession date passed
+ *  "<Project>, <Area>: possession status & price"; else "<Project>, <Area>: 2 BHK from ₹43 L · Price list & plans".
+ *  With none, "price" is never said (2026-12-24: "availability, price & similar projects" on VJ Indilife, a page with no price,
+ *  took 3 clicks from 1,958 views): the title answers with what the page has, its homes and its date, "VJ IndiLife, Wakad: studios
+ *  232-485 sq ft, ready Jun 2027". The area is said once whatever the name holds. */
 export function templateTitle(p: RegisterProject, price?: QuotedPrice): string {
   const area = areaName(p)
-  const name = nameWithoutArea(titleName(displayName(p)), area)
+  const name = nameWithoutArea(casedName(p), area)
   const head = area && !saysArea(name, area) ? `${name}, ${area}` : name
   const q = quoted(p, price)
   // the exact price the hero, the FAQ and the structured data say: a rounded "from" price read higher than the page's own
   // (₹1.25 Cr was ₹1.3 Cr in the title, 2026-12-17), so the title quotes the page's string
   const from = q ? `from ${q.from}` : ''
-  const tails = nearlySold(p) ? ['availability, price & similar projects', 'availability & similar projects', 'availability & price', 'availability']
+  const tails = !q ? unpricedTails(p)
+    : nearlySold(p) ? ['availability, price & similar projects', 'availability & similar projects', 'availability & price', 'availability']
     : possessionStatus(p) ? ['possession status & price', 'possession status']
-    : q ? [...(q.bhks ? [`${q.bhks} ${from} · Price list & plans`, `${q.bhks} ${from} · Price list`, `${q.bhks} ${from}`] : []),
+    : [...(q.bhks ? [`${q.bhks} ${from} · Price list & plans`, `${q.bhks} ${from} · Price list`, `${q.bhks} ${from}`] : []),
       `${from} · Price list & plans`, `${from} · Price list`, from]
-    : ['price, floor plans & possession', 'price & floor plans', 'price']
   for (const t of tails) if (`${head}: ${t}`.length <= TEMPLATE_TITLE_MAX) return `${head}: ${t}`
   return head.length <= TEMPLATE_TITLE_MAX ? head : name
 }
 
+function unpricedTails(p: RegisterProject): string[] {
+  const { full, types } = ownHomes(p)
+  const late = possessionStatus(p)
+  const when = possessionLabel(p)
+  // a date already behind us is never "ready": it is what was filed, and the page says what to ask
+  const dates = late ? [`possession was due ${monthYear(late.due)}`, 'possession status'] : when ? [`ready ${when}`] : []
+  const out = [full, types].filter((x, i, a) => x && a.indexOf(x) === i)
+  const status = late ? [`possession status, due ${monthYear(late.due)}`, 'possession status'] : []
+  return [
+    // a late project with no home types known: its date is the question, a bare home count is not an answer to it
+    ...(types ? [] : status),
+    ...out.flatMap((x) => dates.map((d) => `${x}, ${d}`)),
+    ...out,
+    ...(late ? status : when ? [`possession ${when}, MahaRERA record`, `possession ${when}`] : []),
+    'MahaRERA record & floor plans', 'MahaRERA record',
+  ]
+}
+
 /** The search description from the template: "<BHK> in <Area>, Pune from ₹X. Possession <date>. MahaRERA <no.>, checked by
- *  Avasetu. Get the price sheet and floor plans on WhatsApp.", parts dropped from the end to fit. The page doctor's own
- *  description still comes first (it is a measured fix). */
+ *  Avasetu. Get the price sheet and floor plans on WhatsApp.", parts dropped from the end to fit. A stored description (the page
+ *  doctor's, else the page's summary) comes first only when it says what homes there are: the backend sends no other
+ *  (areastats.pages.search_description). */
 export function templateDescription(p: RegisterProject, price?: QuotedPrice): string {
   const doctor = (p.search_description || '').trim()
   if (doctor) return clipWords(doctor, TEMPLATE_DESCRIPTION_MAX)
@@ -212,7 +253,9 @@ export function templateDescription(p: RegisterProject, price?: QuotedPrice): st
   const area = areaName(p)
   const late = possessionStatus(p)
   const when = possessionLabel(p)
-  const what = `${q?.bhks || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${q.from}` : ''}.`
+  // with no price the homes themselves lead: "Studios 232-485 sq ft in Wakad, Pune."
+  const own = q ? '' : ownHomes(p).full
+  const what = `${q?.bhks || (own && own[0].toUpperCase() + own.slice(1)) || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${q.from}` : ''}.`
   const possession = late ? `Possession was due ${monthYear(late.due)}.` : when ? `Possession ${when}.` : ''
   const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : 'Get the price sheet and floor plans on WhatsApp.'
   // "<project> pin code" is searched ("gera planet of joy pin code" on page one, unclicked, 2026-12-14): said first, dropped first

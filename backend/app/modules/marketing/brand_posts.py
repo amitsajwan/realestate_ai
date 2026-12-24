@@ -85,7 +85,7 @@ POSTS: List[Dict] = [
             "\u25AA Upper Kharadi: newer projects, a short hop from Kharadi\n"
             "\u25AA Wagholi: often more space for the budget, but a longer commute\n\n"
             "\U0001F697 The real test: travel from the flat to your office at 9 am and 6:30 pm on a weekday.\n\n"
-            f"\U0001F4D6 Read the full guide: {SITE}/insights/kharadi-upper-kharadi-wagholi\n\n"
+            f"\U0001F4D6 Read the full guide: {SITE}/pune/upper-kharadi\n\n"
             "#Kharadi #UpperKharadi #Wagholi " + TAGS),
     },
     {

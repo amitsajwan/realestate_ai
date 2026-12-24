@@ -2,7 +2,7 @@ import { INSIGHTS } from '@/lib/marketing/insights'
 import { LOCALITIES, getLocality, localitiesByTier, localityByName, localityNameFromSlug, localitySlug, localitySource, localitySourceFromSlug } from '@/lib/marketing/localities'
 import { buildMarketingConfig } from '@/lib/marketing/config'
 import { articleJsonLd, breadcrumbJsonLd } from '@/lib/marketing/seo'
-import sitemap from '@/lib/site/sitemap'
+import sitemap, { buildSitemap, indexXml, type SitemapEntry } from '@/lib/site/sitemap'
 import robots from '@/app/robots'
 
 describe('locality pages are safe to publish', () => {
@@ -47,12 +47,28 @@ describe('sitemap and robots', () => {
     }) as unknown as typeof fetch
   }
 
+  it('puts every place and list page in search into a sitemap that sitemap.xml lists, and none that is not', async () => {
+    const place = (slug: string, more = {}) => ({ key: slug.replace(/-/g, '_'), slug, name: slug, zone: 'Z', projects: 9, indexable: 4, ...more })
+    const list = (path: string, indexable: boolean) => ({ key: path, path, place: path.split('/')[2], place_slug: path.split('/')[2], intent: 'all',
+      possession: null, builder: null, bhk: 2, label: '2 BHK flats', count: 9, indexable, page_updated: null })
+    api({ '/public/register/places': [place('kondhwa'), place('nigdi'), place('taluka-velhe', { indexable: 0, unsearched: true })],
+      '/public/facets': [list('/pune/kondhwa/2-bhk', true), list('/pune/nigdi/3-bhk', false)],
+      '/research/places': { pages: [{ place: 'nigdi', kind: 'commute', updated: '2026-12-01' }, { place: 'taluka-velhe', kind: 'commute', updated: '2026-12-01' }] } })
+    const groups = new Map<string, SitemapEntry[]>()
+    for (const { group, entry } of await buildSitemap()) groups.set(group, [...(groups.get(group) ?? []), entry])
+    const paths = [...groups.values()].flat().map((e) => new URL(e.url).pathname)
+    expect(paths).toEqual(expect.arrayContaining(['/pune/kondhwa', '/pune/kondhwa/2-bhk', '/pune/nigdi']))
+    expect(paths.filter((p) => p.includes('taluka-velhe') || p === '/pune/nigdi/3-bhk')).toEqual([])
+    const index = indexXml('https://avasetu.in', groups)
+    for (const g of ['area-kondhwa', 'area-nigdi']) expect(index).toContain(`/sitemaps/${g}.xml`)
+  })
+
   it('lists the localities, guides and key pages; keeps the private app out of search', async () => {
     api({})
     const urls = (await sitemap()).map((s) => s.url)
     expect(urls.some((u) => u.endsWith('/localities/kharadi'))).toBe(true)
     expect(urls.some((u) => u.endsWith('/localities/keshav-nagar'))).toBe(true)
-    expect(urls.some((u) => u.endsWith('/insights/kharadi-upper-kharadi-wagholi'))).toBe(true)
+    expect(urls.some((u) => u.endsWith('/insights/kharadi-upper-kharadi-wagholi'))).toBe(false)   // a section of /pune/upper-kharadi (2026-12-24)
     expect(urls.some((u) => u.endsWith('/pune-maharera-tracker'))).toBe(true)
     expect(urls.some((u) => u.endsWith('/about'))).toBe(true)   // who we are and how the lists are ranked
     expect(urls.some((u) => /studio|join|api/.test(u))).toBe(false)

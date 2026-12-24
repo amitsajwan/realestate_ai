@@ -105,7 +105,7 @@ test('the hero photo asks for the full copy from a desktop and the small one onl
   const { container } = render(<RegisterProjectPage p={{ ...P, profile: { read_at: null, highlights: [], plans: [], photos: [pic(1)] } } as never} siteUrl="https://avasetu.in" facts={SHEET} />)
   const img = container.querySelector('[data-testid="hero-photo"] img')!
   expect(img.getAttribute('srcset')).toBe('/uploads/p1-small.webp 640w, /uploads/p1.webp 1600w')
-  expect(img.getAttribute('sizes')).toBe('(max-width: 639px) 100vw, 1600px')
+  expect(img.getAttribute('sizes')).toBe('(max-width: 639px) 210px, 1600px')
 })
 
 test('the price and possession line is on every screen size', () => {

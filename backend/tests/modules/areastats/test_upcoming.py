@@ -69,6 +69,7 @@ async def test_the_page_lists_only_the_chosen_builder_projects_that_are_live_and
     got = (await upcoming.get(db, "esbee-upper-kharadi"))
     listed = await upcoming.builder_projects(db, got, NOW)
     assert [p["slug"] for p in listed] == ["esbee-azura-mundhwa"]
+    assert listed[0]["path"] == "/pune/wagholi/esbee-azura-mundhwa"   # its one address, never the old /projects/ one
     assert listed[0]["source"] == "MahaRERA" and "2028" in listed[0]["fact"]
     served = client(db).get("/api/v1/public/register/upcoming/esbee-upper-kharadi").json()
     assert [p["slug"] for p in served["builder_projects"]] == ["esbee-azura-mundhwa"]

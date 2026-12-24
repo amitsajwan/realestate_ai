@@ -28,7 +28,8 @@ import GoogleMapsPhotos from '@/components/site/GoogleMapsPhotos'
 import { distinctPhotos } from '@/components/site/ProfilePictures'
 import CostBreakdown from '@/components/site/CostBreakdown'
 import PriceBox from '@/components/site/PriceBox'
-import PriceIdea from '@/components/site/PriceIdea'
+import PriceIdea, { UsualBands } from '@/components/site/PriceIdea'
+import { homeLine, sizeText } from '@/lib/site/homeLine'
 import LocationMapSwitch from '@/components/site/LocationMapSwitch'
 import AroundProject from '@/components/site/research/AroundProject'
 import Fold from '@/components/site/Fold'
@@ -301,6 +302,9 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   const asked = p.plotted ? null : price ?? askedPrices(p)
   if (asked) stats.push({ id: 'chip-price', label: asked?.allIn ? 'Price, all in' : 'Price', value: `from ${asked.from}`,
     sub: emi ? <span title={`80% loan at ${emi.rate}% for ${emi.years} years; ask your bank for its rate`} data-testid="hero-emi">EMI about {formatPrice(emi.emi)} a month</span> : undefined })
+  // no price of its own: the first tile is what the homes are, never a gap or another project's price (2026-12-24)
+  const own = asked || p.plotted || p.homes === false ? null : homeLine(p)
+  if (own) stats.push({ id: 'chip-types', label: 'Home types', value: own.types || sizeText(own), sub: own.types ? sizeText(own, true) || undefined : undefined })
   // the whole project's possession and homes (one registration's only when the page is one registration's)
   const possession = possessionOf(p)
   // a filed date already behind us is said as a status, never as if it were still to come (Nirvana Lifecity showed "Mar 2026"
@@ -308,15 +312,15 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   const due = possessionStatus(p)
   // a page of one registration says the date's one status in the cards' words (lib/site/dateStatus, audit 2026-12-11); a page
   // of several says its parts' dates instead, since its own record is one part's (CLAUDE.md rule 11)
-  const own = projectScope(p) ? null : mainRegistration(p)
+  const main = projectScope(p) ? null : mainRegistration(p)
   // without the registration day MahaRERA's own extension cannot be told from a move, so no pill then; the record's own
   // `extension_only` (backend) settles it when set
-  const ownDates = own && own.details?.registered_on
-    ? { now: own.completion_now, first: own.completion_at_registration, registeredOn: own.details.registered_on, ...(own.extension_only ? { monthsLater: 0 } : {}) }
+  const ownDates = main && main.details?.registered_on
+    ? { now: main.completion_now, first: main.completion_at_registration, registeredOn: main.details.registered_on, ...(main.extension_only ? { monthsLater: 0 } : {}) }
     : null
   if (possession.date || possession.from) {
     stats.push({ id: 'chip-possession', label: 'Possession', value: due ? due.value : possessionLabel(p),
-      sub: own?.extension_only ? `Builder has not moved it (MahaRERA added ${own.details?.extension_months ?? 4} months)`
+      sub: main?.extension_only ? `Builder has not moved it (MahaRERA added ${main.details?.extension_months ?? 4} months)`
         : due ? due.sub : possession.from ? `its parts filed ${monthYear(possession.from)} to ${monthYear(possession.to)}`
         : ownDates && dateStatus(ownDates) ? <DateStatusPill d={ownDates} note={false} className="mt-1" /> : 'completion filed with MahaRERA' })
   }
@@ -335,7 +339,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       sub: a ? `${a.place}: ₹${groupIndian(a.per_sqft)}` : 'all inclusive, on carpet' })
   }
   // the phone's one line of facts under the name: what the price, sizes and possession chips say, before the buttons
-  const keyFacts = [sizesLine ? null : asked?.bhks || null, asked ? `from ${asked.from}` : null,
+  const keyFacts = [sizesLine ? null : asked?.bhks || (own ? [own.types, sizeText(own)].filter(Boolean).join(' · ') : null), asked ? `from ${asked.from}` : null,
     due ? `possession ${due.value.replace(/^Was/, 'was')}` : possession.date || possession.from ? `possession ${possessionLabel(p)}` : null].filter(Boolean).join(' · ')
   const stage = stageOf(p)
   const where = p.area ? `${p.area.name}, Pune` : [p.pune_place?.name ?? p.place, p.taluka, 'Pune district'].filter(Boolean).join(', ')
@@ -351,9 +355,11 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
     <header id="project-hero" className={`flex flex-col overflow-hidden rounded-3xl bg-[#0f2340] text-white shadow-lg ${photo || logo || whereMap ? 'lg:grid lg:grid-cols-5' : ''}`}>
       {photo && (
         <figure className="order-0 relative m-0 aspect-[39/20] bg-slate-800 lg:order-last lg:col-span-2 lg:aspect-auto lg:h-full" data-testid="hero-photo">
+          {/* 210px, not the full width: a phone then takes the 640px copy up to a 3x screen. At 100vw a 1.75x phone asked for 721px, got
+              the 1600px picture (112 KB) and drew the page's largest part at 4.2 s (Lighthouse, VJ Indilife, 2026-12-24) */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photo.small_url || photo.url} srcSet={photo.small_url ? `${photo.small_url} 640w, ${photo.url} 1600w` : undefined}
-            sizes="(max-width: 639px) 100vw, 1600px" alt={photo.alt || shown} width={photo.width ?? 1600} height={photo.height ?? 1000}
+            sizes="(max-width: 639px) 210px, 1600px" alt={photo.alt || shown} width={photo.width ?? 1600} height={photo.height ?? 1000}
             loading="eager" fetchPriority="high" decoding="async" className="h-full w-full object-cover" />
           <figcaption className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
             {photo.credit ? `Photo: ${photo.credit}` : photo.source === 'agent' ? `From ${photo.site}'s listing` : photo.source === 'manual' ? 'Project photo' : <>The builder&apos;s picture</>}
@@ -545,10 +551,21 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists }:
   const rate = p.area_rate && p.area_rate.per_sqft > 0 ? p.area_rate : null
   // the rounded price idea only where no offer is the page's one price
   const idea = !offer && !priced && p.price_idea && (p.price_idea.rows.length || p.price_idea.area.length) ? p.price_idea : null
-  if (!offer && !rows && !rate && !idea) return null
+  // with no price of its own the section opens on the project's own homes, and what other projects ask comes last, under its own
+  // heading: VJ Indilife's page led with Wakad's 2 BHK prices while every home in it is a studio (2026-12-24)
+  const unpriced = !offer && !priced && !rows
+  const own = unpriced && p.homes !== false ? homeLine(p) : null
+  if (!offer && !rows && !rate && !idea && !own) return null
+  const place = idea?.place ?? rate?.place ?? null
+  const areaRate = rate && (
+    <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-800" data-testid="area-rate">
+      <span className="font-semibold">{rate.place} middle rate {perSqft(rate.per_sqft)}</span>, all inclusive, across {rate.projects} projects
+      <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}, with GST, stamp duty and registration in.</span>
+    </p>
+  )
   return (
     <section aria-labelledby="prices-title" data-testid="prices-section">
-      <SectionHead id="prices-title" title="Price" />
+      <SectionHead id="prices-title" title={own ? 'Homes and price' : 'Price'} />
       <div className="mt-3 space-y-4">
         {offer && <OfferBox o={offer} numbers={numbers} stage={stage} />}
         {!priced && <PriceBox prices={p.prices} stage={stage} />}
@@ -559,15 +576,27 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists }:
           </div>
         )}
         {!offer && rows && <PublishedEmi p={p} stage={stage} />}
-        {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
-        {idea && <PriceIdea idea={idea} shown={shown} lists={lists} />}
-        {rate && (
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-800" data-testid="area-rate">
-            <span className="font-semibold">{rate.place} middle rate {perSqft(rate.per_sqft)}</span>, all inclusive, across {rate.projects} projects
-            <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}, with GST, stamp duty and registration in.</span>
-          </p>
+        {own && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4" data-testid="own-homes">
+            <p className="text-lg font-bold text-slate-900">{[own.types, sizeText(own, true)].filter(Boolean).join(' · ')}</p>
+            <p className="mt-1 text-sm text-slate-600">
+              The homes in {shown}, {own.official ? "from the builder's site" : 'as two property sites say'}.
+              {own.low != null && !own.carpet && ' It does not say whether the size is carpet area: ask before you compare.'}
+            </p>
+          </div>
         )}
+        {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
+        {idea && <PriceIdea idea={unpriced ? { ...idea, area: [] } : idea} shown={shown} lists={lists} />}
+        {!unpriced && areaRate}
         <PriceHelp help={help} />
+        {unpriced && place && (!!idea?.area.length || areaRate) && (
+          <div className="space-y-3 pt-2" data-testid="area-prices">
+            <h3 className="text-base font-semibold text-slate-900">What other projects in {place} ask</h3>
+            <p className="text-sm text-slate-600">These are {place}&apos;s prices, not {shown}&apos;s.</p>
+            {idea?.place && <UsualBands place={idea.place} rows={idea.area} lists={lists} others />}
+            {areaRate}
+          </div>
+        )}
       </div>
     </section>
   )

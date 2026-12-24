@@ -11,6 +11,7 @@ import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/se
 import { fitDescription, fitTitle } from '@/lib/site/format'
 import { PAIR_SLUG, comparePath, getAreaCompare, type AreaCompare } from '@/lib/site/compare'
 import { placePath } from '@/lib/site/paths'
+import { kmText } from '@/lib/site/researchPages'
 
 // Two neighbouring areas side by side (backend areastats/compare.py): rendered on first visit and kept (remade on a change), like the
 // builder pages. Only pairs the backend makes exist; the other order of a pair is sent to its one address.
@@ -29,9 +30,12 @@ async function load(pair: string): Promise<AreaCompare | null> {
   return c
 }
 
+// people reach this page asking "lohegaon to wagholi distance" (321 views, 2 clicks in 28 days, 2026-12-24), so the title answers
+// it. The distance is the straight line we measure, and "apart" says no more than that: we hold no drive between two areas
 const title = (c: AreaCompare) => {
-  const ab = `${c.sides[0].area.name} vs ${c.sides[1].area.name}, Pune`
-  return fitTitle([`${ab}: projects, homes booked and distances`, `${ab}: projects and homes booked`, ab])
+  const [a, b] = c.sides.map((s) => s.area.name)
+  const apart = `${a} to ${b} distance: about ${kmText(c.apart_km)} apart`
+  return fitTitle([`${apart}, compared side by side`, `${apart}, compared`, apart, `${a} to ${b}: about ${kmText(c.apart_km)} apart`])
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -40,8 +44,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [a, b] = c.sides
   return pageMetadata(getMarketingConfig(), {
     title: title(c),
-    description: fitDescription((has) => `${a.area.name} and ${b.area.name} side by side from MahaRERA: projects, homes booked, `
-      + `possession dates moved${has(2) ? ', the nearest metro' : ''} and distances to offices${has(1) ? ', hospitals' : ''} and the airport.`),
+    description: fitDescription((has) => `${a.area.name} and ${b.area.name} are about ${kmText(c.apart_km)} apart in a straight line. `
+      + `Projects (${a.projects} and ${b.projects}), homes booked, possession dates moved${has(2) ? ', the nearest metro' : ''}${has(1) ? ' and distances to offices' : ''}.`),
     path: comparePath(c.slug),
   })
 }

@@ -91,14 +91,14 @@ describe('search descriptions fit what Google shows', () => {
     launches = false
     const d = String(meta.description)
     expect(d.length).toBeLessThanOrEqual(160)
-    expect(d).toMatch(/^343 residential projects and flats in Wagholi, Pune.*1 BHK from ₹10\.47 L/)
+    expect(d).toMatch(/^343 projects and flats in Wagholi, Pune.*1 BHK from ₹10\.47 L/)
     expect(d).toMatch(/MahaRERA possession date, whether it moved, homes booked\.$/)
-    expect(String(meta.title)).toBe('Flats & Residential Projects in Wagholi, Pune: all 343 on MahaRERA')
+    expect(String(meta.title)).toBe('New Projects & Flats in Wagholi, Pune: all 343 on MahaRERA')
   })
 
   it("a place page's title fits 70 characters", async () => {
     const meta = await placeMetadata({ params: Promise.resolve({ place: 'kothrud' }) })
-    expect(String(meta.title)).toBe('New Projects & Flats in Kothrud, Pune: Price, Possession, RERA (431)')
+    expect(String(meta.title)).toBe('New Projects & Flats in Kothrud, Pune: all 431 on MahaRERA')
     expect(String(meta.description).length).toBeLessThanOrEqual(160)
   })
 
