@@ -77,10 +77,10 @@ describe('Coverage', () => {
 
   it('shows every area with who is next, the areas with buyers and no agent, and the places nobody grouped', async () => {
     await open()
-    expect(screen.getByRole('status')).toHaveTextContent('1 area had buyers this month and no agent')
+    expect(screen.getByRole('status')).toHaveTextContent('1 area had buyers this month and no agent set')
     expect(screen.getByText('One partner: House Deal')).toBeInTheDocument()
     expect(screen.getByText('House Deal', { selector: 'b' })).toBeInTheDocument()
-    expect(screen.getByText('no agent')).toBeInTheDocument()
+    expect(screen.getByText('no agent set')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'East Pune' })).getByText('Hadapsar')).toHaveTextContent('Hadapsar · 2 buyers')
   })
 
@@ -124,6 +124,26 @@ describe('Coverage', () => {
     fireEvent.change(screen.getByLabelText('New zone name'), { target: { value: 'Hills' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add zone' })) })
     expect(mockAddZone).toHaveBeenCalledWith('Hills')
+  })
+
+  it('on a phone, Pick agent opens the agents over the list, and one tap and Save gives a whole zone to one', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Pick an agent for all of East Pune' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Who gets the leads' }))
+    fireEvent.click(sheet.getByLabelText('House Deal'))
+    await act(async () => { fireEvent.click(sheet.getByRole('button', { name: 'Save rule' })) })
+    expect(mockSetRule).toHaveBeenCalledWith('zone', 'east-pune', 'partner', ['hd'])
+  })
+
+  it('says when an area is counted in another one, and takes it out again', async () => {
+    const [east, others] = COVERAGE.zones
+    const [wagholi, baner] = east.areas
+    mockCoverage.mockResolvedValue({ ...COVERAGE, zones: [{ ...east, areas: [{ ...wagholi, places: [] }, { ...baner, places: [...baner.places, ...wagholi.places] }] }, others] })
+    await open()
+    expect(screen.getByText('with Wagholi')).toBeInTheDocument()
+    expect(screen.getByText('Counted in Baner now')).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take Wagholi out of Baner' })) })
+    expect(mockChangeArea).toHaveBeenCalledWith('wagholi', { places: ['wagholi'] })
   })
 
   it('shows the server\'s reason when a change is refused', async () => {

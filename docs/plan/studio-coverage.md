@@ -40,6 +40,9 @@ newsroom, is unchanged. An old zone that had a rule (`coverage.FOLDED`) stays un
 themselves. **Moving an area** is a pick beside its name: every place is listed under its zone, and one with no area of its own gets one
 when it is moved or given an agent. An area with no rule of its own follows its new zone's rule, and the screen says so. Agents' screens
 (My team, the area filter) use the same zones through `Coverage.regions` (hook `seats.regions`).
+**Pick agent** stands beside every zone and area and lists the agents at once; on a phone the settings open over the list (they used to
+open under it, out of sight). "No agent set" means no rule here, not that there are no agents. An area whose place was put in another
+area says "Counted in Kharadi now", with one tap to take it out again.
 
 Three levels, edited by an **admin** (pre-sales read):
 

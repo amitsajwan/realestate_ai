@@ -1,11 +1,14 @@
 'use client'
 import React from 'react'
+import { useMinWidth } from '@/components/app/lead/useWide'
+import { BottomSheet } from '@/components/app/OutcomeSheets'
 import { Btn, Chip, ErrorBox, inputCls, Spinner } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
 import { deskApi, MODE_LABEL, MODE_NOTE, ruleLine, type Coverage, type CovAgent, type CovArea, type CovZone, type Mode } from '@/lib/app/desk'
 import { useAsync } from '@/lib/app/useAsync'
 
-type Pick = { level: 'area' | 'zone'; id: string } | null
+/** What is open. `choose`: opened by Pick agent, so the agents are listed at once. */
+type Pick = { level: 'area' | 'zone'; id: string; choose?: boolean } | null
 
 /** Studio > Desk > Coverage: which agents get the leads of which place. Zones hold areas, areas hold places (the fixed list of Pune
  *  places, so a lead's place always matches). An admin changes it; pre-sales read it, and the "next lead goes to" column tells them where
@@ -13,17 +16,22 @@ type Pick = { level: 'area' | 'zone'; id: string } | null
 export function CoverageView({ canEdit }: { canEdit: boolean }) {
   const { data, error, loading, reload } = useAsync(() => deskApi.coverage(), [])
   const [pick, setPick] = React.useState<Pick>(null)
+  const beside = useMinWidth(1024)
   if (loading && !data) return <Spinner />
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />
   if (!data) return null
   const zone = pick?.level === 'zone' ? data.zones.find((z) => z.id === pick.id) : undefined
   const area = pick?.level === 'area' ? data.zones.flatMap((z) => z.areas).find((a) => a.id === pick.id) : undefined
+  const close = () => setPick(null)
+  const same = { data, canEdit, choose: !!pick?.choose, onChanged: reload, onGone: close }
+  const key = `${pick?.id}${pick?.choose ?? ''}`
+  const editor = area ? <AreaEditor key={key} area={area} {...same} /> : zone ? <ZoneEditor key={key} zone={zone} {...same} /> : null
   return (
     <div className="space-y-4" data-testid="desk-coverage">
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data.gaps > 0 && (
         <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
-          {data.gaps} area{data.gaps === 1 ? ' had' : 's had'} buyers this month and no agent: those leads wait for presales.
+          {data.gaps} area{data.gaps === 1 ? ' had' : 's had'} buyers this month and no agent set: pre-sales give those leads out by hand.
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
@@ -32,13 +40,10 @@ export function CoverageView({ canEdit }: { canEdit: boolean }) {
           {canEdit && <Creators data={data} onChanged={reload} />}
           <History data={data} />
         </div>
-        {(area || zone) && (
-          <div className="lg:sticky lg:top-4 lg:self-start">
-            {area && <AreaEditor key={area.id} area={area} data={data} canEdit={canEdit} onChanged={reload} onGone={() => setPick(null)} />}
-            {zone && <ZoneEditor key={zone.id} zone={zone} data={data} canEdit={canEdit} onChanged={reload} onGone={() => setPick(null)} />}
-          </div>
-        )}
+        {editor && beside && <div className="lg:sticky lg:top-4 lg:self-start">{editor}</div>}
       </div>
+      {/* on a phone it opened under the whole list, out of sight (owner, 24 Dec 2026: "Where") */}
+      {editor && !beside && <BottomSheet title="Who gets the leads" onDismiss={close}>{editor}<Btn variant="secondary" onClick={close}>Close</Btn></BottomSheet>}
     </div>
   )
 }
@@ -48,6 +53,20 @@ export function CoverageView({ canEdit }: { canEdit: boolean }) {
 function Zones({ data, pick, canEdit, onPick, onChanged }: { data: Coverage; pick: Pick; canEdit: boolean; onPick: (p: Pick) => void; onChanged: () => void }) {
   const { busy, msg, run } = useSave(onChanged)
   const buyers = Object.fromEntries(data.unsorted.map((u) => [u.key, u.buyers_30d]))
+  const areas = data.zones.flatMap((z) => z.areas)
+  // an area left with no places: its own place is in another one now (Wagholi in Kharadi), and one tap takes it back
+  const takenBy = (a: CovArea) => (a.places.length ? undefined : areas.find((x) => x.id !== a.id && x.places.some((p) => p.name === a.name)))
+  // a place on its own: into the empty area of its name when there is one, else a new area
+  const own = async (p: { key: string; name: string }, zoneId: string) => {
+    const empty = areas.find((a) => a.name === p.name && !a.places.length)
+    if (!empty) return (await deskApi.addArea(p.name, zoneId, [p.key])).id
+    await deskApi.changeArea(empty.id, { places: [p.key], zone_id: zoneId })
+    return empty.id
+  }
+  const pickAgent = (name: string, onClick: () => void, set = false) => canEdit && (
+    <button type="button" aria-label={`${set ? 'Change the' : 'Pick an'} agent for ${name}`} disabled={busy} onClick={onClick}
+      className="min-h-[44px] flex-none text-sm font-semibold text-blue-700 underline">{set ? 'Change' : 'Pick'} agent</button>
+  )
   const on = (level: string, id: string) => pick?.level === level && pick.id === id
   const move = (name: string, to: string, what: () => Promise<unknown>, own = false) => {
     const zone = data.zones.find((z) => z.id === to)!
@@ -66,22 +85,38 @@ function Zones({ data, pick, canEdit, onPick, onChanged }: { data: Coverage; pic
         const loose = data.places.filter((p) => !p.area_id && p.zone_id === zone.id).sort((a, b) => (buyers[b.key] ?? 0) - (buyers[a.key] ?? 0))
         return (
           <section key={zone.id} className="rounded-2xl bg-white" aria-label={zone.name}>
-            <button type="button" onClick={() => onPick({ level: 'zone', id: zone.id })} aria-pressed={on('zone', zone.id)}
-              className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-t-2xl px-4 text-left ${on('zone', zone.id) ? 'bg-[#e7ebf2]' : ''}`}>
-              <span className="font-bold text-gray-900">{zone.name}</span>
-              <span className="text-xs text-gray-600">{ruleLine(zone.rule, true)}</span>
-            </button>
+            <div className={`items-center justify-between gap-2 rounded-t-2xl pr-4 [display:flex] ${on('zone', zone.id) ? 'bg-[#e7ebf2]' : ''}`}>
+              <button type="button" onClick={() => onPick({ level: 'zone', id: zone.id })} aria-pressed={on('zone', zone.id)} className="min-h-[56px] min-w-0 flex-1 px-4 py-2 text-left">
+                <span className="block font-bold text-gray-900">{zone.name}</span>
+                <span className="block text-sm text-gray-600">{ruleLine(zone.rule, true)}</span>
+              </button>
+              {pickAgent(`all of ${zone.name}`, () => onPick({ level: 'zone', id: zone.id, choose: true }), zone.rule.mode !== 'inherit')}
+            </div>
             <ul>
-              {zone.areas.map((a) => (
-                <li key={a.id} className={`items-center gap-2 border-t border-gray-100 pr-3 [display:flex] ${on('area', a.id) ? 'bg-[#e7ebf2]' : ''}`}>
-                  <button type="button" onClick={() => onPick({ level: 'area', id: a.id })} aria-pressed={on('area', a.id)} className="min-h-[56px] min-w-0 flex-1 px-4 py-2 text-left">
-                    <span className="block font-semibold text-gray-900">{a.name} {a.gap && <Chip tone="amber" className="ml-1">no agent</Chip>}</span>
-                    <span className="block text-sm text-gray-600">{ruleLine(a.rule)}</span>
-                    <span className="block text-xs text-gray-500">{a.buyers_30d} buyers{a.next ? <> · next lead: <b className="text-gray-800">{a.next.name}</b></> : a.presales ? ' · presales decide' : ''}</span>
-                  </button>
-                  {zoneOf(a.name, zone.id, (to) => move(a.name, to, () => deskApi.changeArea(a.id, { zone_id: to }), a.rule.mode !== 'inherit'))}
-                </li>
-              ))}
+              {zone.areas.map((a) => {
+                const inside = takenBy(a)
+                const more = a.places.filter((p) => p.name !== a.name).map((p) => p.name)
+                return (
+                  <li key={a.id} className={`border-t border-gray-100 pr-3 ${on('area', a.id) ? 'bg-[#e7ebf2]' : ''}`}>
+                    <div className="items-center gap-2 [display:flex]">
+                      <button type="button" onClick={() => onPick({ level: 'area', id: a.id })} aria-pressed={on('area', a.id)} className="min-h-[56px] min-w-0 flex-1 px-4 py-2 text-left">
+                        <span className="block font-semibold text-gray-900">{a.name} {a.gap && <Chip tone="amber" className="ml-1">no agent set</Chip>}</span>
+                        {more.length > 0 && <span className="block text-sm text-gray-700">with {more.join(', ')}</span>}
+                        {!inside && <span className="block text-sm text-gray-600">{ruleLine(a.rule)}</span>}
+                        {!inside && <span className="block text-xs text-gray-500">{a.buyers_30d} buyer{a.buyers_30d === 1 ? '' : 's'}{a.next ? <> · next lead: <b className="text-gray-800">{a.next.name}</b></> : a.presales ? ' · presales decide' : ''}</span>}
+                        {inside && <span className="block text-sm text-gray-600">Counted in {inside.name} now</span>}
+                      </button>
+                      {!inside && zoneOf(a.name, zone.id, (to) => move(a.name, to, () => deskApi.changeArea(a.id, { zone_id: to }), a.rule.mode !== 'inherit'))}
+                    </div>
+                    <div className="px-4">
+                      {inside ? canEdit && (
+                        <button type="button" disabled={busy} className="min-h-[44px] text-sm font-semibold text-blue-700 underline"
+                          onClick={() => void run(() => deskApi.changeArea(a.id, { places: inside.places.filter((p) => p.name === a.name).map((p) => p.key) }), `${a.name} is on its own again.`)}>Take {a.name} out of {inside.name}</button>
+                      ) : pickAgent(a.name, () => onPick({ level: 'area', id: a.id, choose: true }), a.rule.mode !== 'inherit')}
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
             {loose.length > 0 && (
               <details className="border-t border-gray-100 px-4 py-1">
@@ -90,11 +125,8 @@ function Zones({ data, pick, canEdit, onPick, onChanged }: { data: Coverage; pic
                   {loose.map((p) => (
                     <li key={p.key} className="min-h-[52px] items-center gap-2 border-t border-gray-100 [display:flex]">
                       <span className="min-w-0 flex-1 text-sm font-semibold text-gray-900">{p.name}{buyers[p.key] ? <span className="font-normal text-gray-600"> · {buyers[p.key]} buyer{buyers[p.key] === 1 ? '' : 's'}</span> : null}</span>
-                      {canEdit && (
-                        <button type="button" aria-label={`Pick an agent for ${p.name}`} disabled={busy} className="min-h-[44px] flex-none px-2 text-sm font-semibold text-blue-700 underline"
-                          onClick={() => void run(async () => onPick({ level: 'area', id: (await deskApi.addArea(p.name, zone.id, [p.key])).id }), `Say who gets the leads of ${p.name}.`)}>Pick agent</button>
-                      )}
-                      {zoneOf(p.name, zone.id, (to) => move(p.name, to, () => deskApi.addArea(p.name, to, [p.key])))}
+                      {pickAgent(p.name, () => void run(async () => onPick({ level: 'area', id: await own(p, zone.id), choose: true }), `Say who gets the leads of ${p.name}.`))}
+                      {zoneOf(p.name, zone.id, (to) => move(p.name, to, () => own(p, to)))}
                     </li>
                   ))}
                 </ul>
@@ -131,13 +163,13 @@ function Note({ msg }: { msg: { ok: boolean; text: string } | null }) {
 }
 
 /** The rule on an area or a zone: how leads are given out, and to which agents in which order. */
-function RuleEditor({ level, id, rule, agents, canEdit, onChanged }: {
-  level: 'area' | 'zone'; id: string; rule: { mode: Mode; agents: string[] }; agents: CovAgent[]; canEdit: boolean; onChanged: () => void
+function RuleEditor({ level, id, rule, agents, canEdit, choose, onChanged }: {
+  level: 'area' | 'zone'; id: string; rule: { mode: Mode; agents: string[] }; agents: CovAgent[]; canEdit: boolean; choose: boolean; onChanged: () => void
 }) {
-  const [mode, setMode] = React.useState<Mode>(rule.mode)
+  const [mode, setMode] = React.useState<Mode>(choose && rule.mode === 'inherit' ? 'partner' : rule.mode)
   const [chosen, setChosen] = React.useState<string[]>(rule.agents)
   const { busy, msg, run } = useSave(onChanged)
-  const modes: Mode[] = level === 'area' ? ['inherit', 'partner', 'turns', 'presales'] : ['inherit', 'partner', 'turns', 'presales']
+  const modes: Mode[] = ['inherit', 'partner', 'turns', 'presales']
   const label = (m: Mode) => (level === 'zone' && m === 'inherit' ? 'No rule' : MODE_LABEL[m])
   const withAgents = mode === 'partner' || mode === 'turns'
   const toggle = (a: string) => setChosen((c) => (c.includes(a) ? c.filter((x) => x !== a) : mode === 'partner' ? [a] : [...c, a]))
@@ -188,7 +220,9 @@ function RuleEditor({ level, id, rule, agents, canEdit, onChanged }: {
   )
 }
 
-function AreaEditor({ area, data, canEdit, onChanged, onGone }: { area: CovArea; data: Coverage; canEdit: boolean; onChanged: () => void; onGone: () => void }) {
+interface Editing { data: Coverage; canEdit: boolean; choose: boolean; onChanged: () => void; onGone: () => void }
+
+function AreaEditor({ area, data, canEdit, choose, onChanged, onGone }: Editing & { area: CovArea }) {
   const [name, setName] = React.useState(area.name)
   const [into, setInto] = React.useState('')
   const [place, setPlace] = React.useState('')
@@ -201,6 +235,7 @@ function AreaEditor({ area, data, canEdit, onChanged, onGone }: { area: CovArea;
     <section className="space-y-4 rounded-2xl bg-white p-4" aria-label={`Area ${area.name}`}>
       <h2 className="text-lg font-bold text-gray-900">{area.name}</h2>
       <p className="text-sm text-gray-600">{area.buyers_30d} buyers in 30 days{area.next ? ` · the next lead goes to ${area.next.name}` : ''}</p>
+      <RuleEditor level="area" id={area.id} rule={area.rule} agents={data.agents} canEdit={canEdit} choose={choose} onChanged={onChanged} />
       {canEdit && (
         <div className="space-y-2">
           <label className="block text-sm font-semibold text-gray-800" htmlFor="area-name">Name</label>
@@ -231,7 +266,6 @@ function AreaEditor({ area, data, canEdit, onChanged, onGone }: { area: CovArea;
           </div>
         )}
       </div>
-      <RuleEditor level="area" id={area.id} rule={area.rule} agents={data.agents} canEdit={canEdit} onChanged={onChanged} />
       {canEdit && (
         <details className="rounded-xl border border-gray-200 p-3">
           <summary className="min-h-[36px] cursor-pointer text-sm font-semibold text-gray-800">Merge or retire</summary>
@@ -255,20 +289,20 @@ function AreaEditor({ area, data, canEdit, onChanged, onGone }: { area: CovArea;
   )
 }
 
-function ZoneEditor({ zone, data, canEdit, onChanged, onGone }: { zone: CovZone; data: Coverage; canEdit: boolean; onChanged: () => void; onGone: () => void }) {
+function ZoneEditor({ zone, data, canEdit, choose, onChanged, onGone }: Editing & { zone: CovZone }) {
   const [name, setName] = React.useState(zone.name)
   const { busy, msg, run } = useSave(onChanged)
   return (
     <section className="space-y-4 rounded-2xl bg-white p-4" aria-label={`Zone ${zone.name}`}>
       <h2 className="text-lg font-bold text-gray-900">{zone.name}</h2>
       <p className="text-sm text-gray-600">A zone's rule covers every place in it that no area claims, and every area that has no rule of its own.</p>
+      <RuleEditor level="zone" id={zone.id} rule={zone.rule} agents={data.agents} canEdit={canEdit} choose={choose} onChanged={onChanged} />
       {canEdit && (
         <div className="flex gap-2">
           <input aria-label="Zone name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
           <Btn block={false} variant="secondary" disabled={busy || !name.trim() || name === zone.name} onClick={() => run(() => deskApi.renameZone(zone.id, name), 'Renamed.')}>Rename</Btn>
         </div>
       )}
-      <RuleEditor level="zone" id={zone.id} rule={zone.rule} agents={data.agents} canEdit={canEdit} onChanged={onChanged} />
       {canEdit && !zone.builtin && (
         <Btn variant="danger" disabled={busy || zone.areas.length > 0} onClick={() => run(async () => { await deskApi.retireZone(zone.id); onGone() }, 'Retired.')}>Retire this zone</Btn>
       )}
