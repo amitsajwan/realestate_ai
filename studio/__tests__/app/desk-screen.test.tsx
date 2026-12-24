@@ -9,13 +9,14 @@ const mockCoverage = jest.fn()
 const mockSetRule = jest.fn()
 const mockChangeArea = jest.fn()
 const mockAddZone = jest.fn()
+const mockAddArea = jest.fn()
 jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }))
 jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => mockAdmin, useManagesLeads: () => mockManages }))
 jest.mock('@/lib/app/desk', () => {
   const real = jest.requireActual('@/lib/app/desk')
   return { ...real, deskApi: {
     coverage: () => mockCoverage(),
-    setRule: (...a: unknown[]) => mockSetRule(...a), changeArea: (...a: unknown[]) => mockChangeArea(...a), addZone: (...a: unknown[]) => mockAddZone(...a),
+    setRule: (...a: unknown[]) => mockSetRule(...a), changeArea: (...a: unknown[]) => mockChangeArea(...a), addZone: (...a: unknown[]) => mockAddZone(...a), addArea: (...a: unknown[]) => mockAddArea(...a),
   } }
 })
 
@@ -24,7 +25,8 @@ const COVERAGE: Coverage = {
   zones: [{ id: 'east-pune', name: 'East Pune', builtin: true, rule: NONE as never, buyers_30d: 9, areas: [
     { id: 'wagholi', name: 'Wagholi', rule: { mode: 'partner', agents: ['hd'], cursor: 0, agent_names: ['House Deal'] }, inherits: false,
       places: [{ key: 'wagholi', name: 'Wagholi', buyers_30d: 9 }], buyers_30d: 9, next: { agent_id: 'hd', name: 'House Deal' }, gap: false, presales: false },
-    { id: 'baner', name: 'Baner', rule: NONE as never, inherits: true, places: [{ key: 'baner', name: 'Baner', buyers_30d: 4 }], buyers_30d: 4, next: null, gap: true, presales: false }] }],
+    { id: 'baner', name: 'Baner', rule: NONE as never, inherits: true, places: [{ key: 'baner', name: 'Baner', buyers_30d: 4 }], buyers_30d: 4, next: null, gap: true, presales: false }] },
+    { id: 'others', name: 'Others', builtin: true, rule: { mode: 'partner', agents: ['b'], cursor: 0, agent_names: ['Second Agent'] }, buyers_30d: 0, areas: [] }],
   unsorted: [{ key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', buyers_30d: 2 }],
   places: [{ key: 'wagholi', name: 'Wagholi', zone_id: 'east-pune', area_id: 'wagholi' }, { key: 'baner', name: 'Baner', zone_id: 'east-pune', area_id: 'baner' },
     { key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', area_id: null }],
@@ -39,6 +41,7 @@ beforeEach(() => {
   mockSetRule.mockReset().mockResolvedValue({ id: 'x' })
   mockChangeArea.mockReset().mockResolvedValue({ id: 'x' })
   mockAddZone.mockReset().mockResolvedValue({ id: 'hills' })
+  mockAddArea.mockReset().mockResolvedValue({ id: 'hadapsar' })
 })
 
 describe('pure helpers', () => {
@@ -78,7 +81,7 @@ describe('Coverage', () => {
     expect(screen.getByText('One partner: House Deal')).toBeInTheDocument()
     expect(screen.getByText('House Deal', { selector: 'b' })).toBeInTheDocument()
     expect(screen.getByText('no agent')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Unsorted places' })).getByText(/Hadapsar/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'East Pune' })).getByText('Hadapsar')).toHaveTextContent('Hadapsar · 2 buyers')
   })
 
   it('lets an admin pick the agents in turn and saves the rule', async () => {
@@ -102,10 +105,22 @@ describe('Coverage', () => {
     expect(within(editor).getByRole('button', { name: 'Save rule' })).toBeDisabled()
   })
 
-  it('files an unsorted place into an area and adds a zone', async () => {
+  it('moves an area to another zone from the list, and says when that zone sends its leads to someone', async () => {
     await open()
-    await act(async () => { fireEvent.change(screen.getByLabelText('File Hadapsar in an area'), { target: { value: 'baner' } }) })
-    expect(mockChangeArea).toHaveBeenCalledWith('baner', { places: ['baner', 'hadapsar'] })
+    const move = (name: string) => act(async () => { fireEvent.change(screen.getByLabelText(`Zone of ${name}`), { target: { value: 'others' } }) })
+    await move('Baner')
+    expect(mockChangeArea).toHaveBeenCalledWith('baner', { zone_id: 'others' })
+    expect(screen.getByText('Baner is in Others now. Its new leads follow Others: One partner: Second Agent.')).toBeInTheDocument()
+    await move('Wagholi')                                       // has its own agent, who keeps its leads
+    expect(screen.getByText('Wagholi is in Others now.')).toBeInTheDocument()
+    await move('Hadapsar')                                      // nobody grouped it yet: it gets an area of its own there
+    expect(mockAddArea).toHaveBeenCalledWith('Hadapsar', 'others', ['hadapsar'])
+  })
+
+  it('gives an agent to an area that had none of its own, and adds a zone', async () => {
+    await open()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pick an agent for Hadapsar' })) })
+    expect(mockAddArea).toHaveBeenCalledWith('Hadapsar', 'east-pune', ['hadapsar'])
     fireEvent.change(screen.getByLabelText('New zone name'), { target: { value: 'Hills' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add zone' })) })
     expect(mockAddZone).toHaveBeenCalledWith('Hills')
@@ -127,7 +142,7 @@ describe('Coverage', () => {
     const editor = screen.getByRole('region', { name: 'Area Wagholi' })
     expect(within(editor).queryByRole('button', { name: 'Save rule' })).toBeNull()
     expect(within(editor).queryByLabelText('Name')).toBeNull()
-    expect(screen.queryByLabelText('File Hadapsar in an area')).toBeNull()
+    expect(screen.queryByLabelText('Zone of Hadapsar')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add zone' })).toBeNull()
     expect(within(editor).getByText(/the next lead goes to House Deal/)).toBeInTheDocument()
   })

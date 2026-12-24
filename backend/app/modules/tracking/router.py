@@ -1,9 +1,9 @@
 """Public tracking endpoints (used by agent websites) and the agent's lead inbox."""
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.database import get_database
 from app.modules.onboarding import roles
@@ -180,6 +180,20 @@ async def update_lead(lead_id: str, body: StageUpdate, seat: Seat = Depends(curr
 
 class AssignIn(BaseModel):
     user_id: Optional[str] = None
+
+
+class AssignManyIn(BaseModel):
+    lead_ids: List[str] = Field(..., min_length=1, max_length=200)
+    user_id: str = Field(..., min_length=1, max_length=64)
+
+
+@inbox_router.post("/leads/assign")
+async def assign_leads(body: AssignManyIn, seat: Seat = Depends(runs_team), svc: TrackingService = Depends(get_service)):
+    """An agent gives several leads to one of their sales people (owner, 25 Dec 2026). -> {assigned, skipped}"""
+    try:
+        return await svc.assign_many(seat.account, body.lead_ids, body.user_id, seat.person)
+    except TrackingError as e:
+        raise _http(e)
 
 
 class TeamNumberIn(BaseModel):

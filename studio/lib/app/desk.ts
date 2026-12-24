@@ -107,10 +107,13 @@ function fixture(path: string, method?: string): unknown {
       buyers_30d: 4, next: null, gap: true, presales: false }
     return {
       zones: [{ id: 'east-pune', name: 'East Pune', builtin: true, rule: none, areas: [wagholi], buyers_30d: 9 },
-        { id: 'west-pune', name: 'West Pune', builtin: true, rule: none, areas: [baner], buyers_30d: 4 }],
+        { id: 'west-pune', name: 'West Pune', builtin: true, rule: none, areas: [baner], buyers_30d: 4 },
+        { id: 'central-pune', name: 'Central Pune', builtin: true, rule: none, areas: [], buyers_30d: 0 },
+        { id: 'others', name: 'Others', builtin: true, rule: none, areas: [], buyers_30d: 0 }],
       unsorted: [{ key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', buyers_30d: 2 }],
       places: [{ key: 'wagholi', name: 'Wagholi', zone_id: 'east-pune', area_id: 'wagholi' }, { key: 'baner', name: 'Baner', zone_id: 'west-pune', area_id: 'baner' },
-        { key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', area_id: null }],
+        { key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', area_id: null },
+        { key: 'shivajinagar', name: 'Shivajinagar', zone_id: 'central-pune', area_id: null }, { key: 'kothrud', name: 'Kothrud', zone_id: 'others', area_id: null }],
       agents: [{ agent_id: 'hd', name: 'House Deal', has_whatsapp: true, available: true }], gaps: 1, history: [],
     } satisfies Coverage
   }

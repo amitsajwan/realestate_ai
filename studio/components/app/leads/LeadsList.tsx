@@ -17,6 +17,19 @@ interface Props {
   desk: boolean; showWho: boolean; canAssign: (l: Lead) => boolean; now: Date
   view: LeadsView; onChange: (p: Partial<LeadsView>) => void
   onAct: (l: Lead) => OnAct | undefined; onMore: (l: Lead) => void
+  /** The leads ticked to be moved together; null or absent when nothing is being ticked. */
+  picked?: string[] | null; onPick?: (ids: string[]) => void
+}
+
+function Tick({ lead, picked, onPick }: { lead: Lead } & Pick<Props, 'picked' | 'onPick'>) {
+  if (!picked) return null
+  const on = picked.includes(lead.id)
+  return (
+    <label className="relative z-10 min-h-[44px] min-w-[36px] flex-none cursor-pointer items-center justify-center [display:flex]">
+      <input type="checkbox" className="h-5 w-5" aria-label={`Select ${lead.name || 'Buyer'}`} checked={on}
+        onChange={() => onPick?.(on ? picked.filter((x) => x !== lead.id) : [...picked, lead.id])} />
+    </label>
+  )
 }
 
 /** The List: a table on a computer, whose headings sort it, and the same cards as the Pipeline on a phone. */
@@ -27,15 +40,16 @@ export function LeadsList(p: Props) {
   return (
     <ul className="space-y-2 p-0">
       {p.leads.map((l) => (
-        <li key={l.id} className="rounded-2xl bg-white p-3 shadow-sm">
-          <LeadCard lead={l} title={l.first_listing_id ? p.titles[l.first_listing_id] : undefined} stage who={p.showWho} desk={p.desk} canAssign={p.canAssign(l)} now={p.now} onAct={p.onAct(l)} onMore={() => p.onMore(l)} />
+        <li key={l.id} className="items-start gap-2 rounded-2xl bg-white p-3 shadow-sm [display:flex]">
+          <Tick lead={l} picked={p.picked} onPick={p.onPick} />
+          <div className="min-w-0 flex-1"><LeadCard lead={l} title={l.first_listing_id ? p.titles[l.first_listing_id] : undefined} stage who={p.showWho} desk={p.desk} canAssign={p.canAssign(l)} now={p.now} onAct={p.onAct(l)} onMore={() => p.onMore(l)} /></div>
         </li>
       ))}
     </ul>
   )
 }
 
-function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now, view, onChange, onAct, onMore }: Props) {
+function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now, view, onChange, onAct, onMore, picked, onPick }: Props) {
   // a second tap on a heading turns the order round
   const heading = (label: string, sort: Sort) => {
     const on = view.sort === sort
@@ -67,6 +81,7 @@ function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now
               <tr key={l.id} aria-label={name} className={`relative ${selected === l.id ? 'bg-[#e7ebf2]' : 'hover:bg-gray-50'}`}>
                 <td className={cell}>
                   <span className="items-center gap-2 [display:flex]">
+                    <Tick lead={l} picked={picked} onPick={onPick} />
                     <Link href={leadHref(l.id)} className="!min-h-0 max-w-[160px] truncate font-semibold text-gray-900 no-underline after:absolute after:inset-0">{name}</Link>
                     <span className="flex-none whitespace-nowrap">{isClosed(l.stage) ? <OutcomeBadge outcome={l.outcome} /> : <TempChip temperature={l.temperature} score={l.score} />}</span>
                   </span>

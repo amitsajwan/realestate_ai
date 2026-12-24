@@ -12,6 +12,7 @@ import { useLeads, type LeadsData } from '@/components/app/leads/useLeads'
 import { useLeadsView } from '@/components/app/leads/useLeadsView'
 import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
 import { PassedPanel } from '@/components/app/PassedPanel'
+import { AssignMany } from '@/components/app/team/AssignMany'
 import { NoLeadsNote } from '@/components/app/team/ChairSwitch'
 import { ErrorBox, Spinner } from '@/components/app/ui'
 import { leadHref } from '@/lib/app/leadCard'
@@ -67,6 +68,8 @@ function Workspace({ fixed }: { fixed?: Date }) {
   const [moving, setMoving] = useState<Moving | null>(null)
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
+  // the leads an agent ticked to give to a sales person together; null when they are not ticking
+  const [ticked, setTicked] = useState<string[] | null>(null)
   // where ✕ goes for a lead opened from the Inbox
   const [toInbox, setToInbox] = useState(false)
   const backTo = params?.get('back')
@@ -79,6 +82,8 @@ function Workspace({ fixed }: { fixed?: Date }) {
   const kept = data ? sortLeads(filterLeads(data.leads, view, data.setup, now), view, now) : []
   // the order the arrows follow is the one on the screen: down each open column in turn, or down the List
   const listed = data ? (mode === 'pipeline' ? downTheBoard(kept, data, now, id) : leadsIn(data.leads, view, data.setup, now)) : []
+  // a ticked lead that a filter then hides is not moved: only what is on the screen is
+  const picked = ticked && mode === 'leads' ? listed.filter((l) => ticked.includes(l.id)).map((l) => l.id) : null
   // held while a lead is open: moving one along must not reshuffle the leads the person is going through
   const order = useRef<string[]>([])
   if (!id) order.current = []
@@ -105,6 +110,7 @@ function Workspace({ fixed }: { fixed?: Date }) {
         </nav>
         <span className="ml-auto gap-2 [display:flex]">
           {L.admin && mode === 'pipeline' && <Link href="/studio/pipeline/columns" className="hidden min-h-[44px] items-center rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-[#0f2340] no-underline lg:[display:flex]">Columns</Link>}
+          {L.team && mode === 'leads' && !ticked && <button type="button" onClick={() => { setAdded(null); setTicked([]) }} className="min-h-[44px] rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-[#0f2340]">Select</button>}
           <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] whitespace-nowrap rounded-xl bg-[#0f2340] px-3.5 text-sm font-semibold text-white">+ Add buyer</button>
         </span>
       </header>
@@ -115,11 +121,12 @@ function Workspace({ fixed }: { fixed?: Date }) {
           {data.leads.length === 0 && <NoLeadsNote />}
           <LeadsBar data={data} byPerson={L.byPerson} view={view} saved={v.saved} canSave={v.canSave} now={now} passed={desk ? passed : null} onPassed={setPassed}
             onChange={v.change} onView={v.setView} onSave={v.save} onForget={v.forget} />
+          {picked && <AssignMany listed={listed} picked={picked} onPick={setTicked} onDone={(said) => { setTicked(null); if (said) { setAdded(said); void reload() } }} />}
           {passed ? <PassedPanel /> : mode === 'pipeline' ? (
             <LeadsBoard data={data} leads={kept} filtered={filterCount(view) > 0 || !!view.q.trim() || !!view.need} desk={desk} showWho={L.showWho} canAssign={canAssign} now={now}
               onAct={onAct} onMore={(l) => open(l)} onDrop={(l, to) => open(l, { to })} />
           ) : (
-            <LeadsList leads={listed} titles={data.titles} columns={data.columns} selected={id} desk={desk} showWho={L.showWho} canAssign={canAssign} now={now}
+            <LeadsList leads={listed} titles={data.titles} columns={data.columns} selected={id} picked={picked} onPick={setTicked} desk={desk} showWho={L.showWho} canAssign={canAssign} now={now}
               view={view} onChange={v.change} onAct={onAct} onMore={(l) => open(l)} />
           )}
           {data.inInbox > 0 && !passed && (

@@ -121,6 +121,9 @@ export interface TeamPlace { key: string; name: string; zone: string }
 /** "Kharadi, Wagholi", and not a wall of names. */
 export const listNames = (names: string[]) => (names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', '))
 
+/** The most leads the server gives out in one go. */
+export const MAX_ASSIGN = 200
+
 /** Who in the agent's team works a lead, and whether they were shown the buyer's number: on every lead the server sends. */
 export interface LeadTeam {
   assigned?: { id: string; name: string; at: string | null } | null
@@ -209,6 +212,9 @@ const real = {
   /** Give a lead to one of them, or null to take it back. */
   assign: (leadId: string, userId: string | null) =>
     call<LeadDetail>(`/inbox/leads/${encodeURIComponent(leadId)}/assign`, { method: 'PUT', json: { user_id: userId } }),
+  /** Give several leads to one of them. */
+  assignMany: (leadIds: string[], userId: string) =>
+    call<{ assigned: number; skipped: number }>('/inbox/leads/assign', { method: 'POST', json: { lead_ids: leadIds, user_id: userId } }),
   /** Show the buyer's number to the person who has the lead, or hide it. */
   showNumber: (leadId: string, show: boolean) =>
     call<LeadDetail>(`/inbox/leads/${encodeURIComponent(leadId)}/number/team`, { method: 'PUT', json: { show } }),
@@ -223,5 +229,6 @@ export const teamApi: typeof real = {
   places: () => (isFixtureMode() ? fixtureTeam.places() : real.places()),
   setMineActive: (id, active) => (isFixtureMode() ? fixtureTeam.setMineActive(id, active) : real.setMineActive(id, active)),
   assign: (leadId, userId) => (isFixtureMode() ? fixtureTeam.assign(leadId, userId) : real.assign(leadId, userId)),
+  assignMany: (ids, userId) => (isFixtureMode() ? fixtureTeam.assignMany(ids, userId) : real.assignMany(ids, userId)),
   showNumber: (leadId, show) => (isFixtureMode() ? fixtureTeam.showNumber(leadId, show) : real.showNumber(leadId, show)),
 }

@@ -42,13 +42,16 @@ TEAM_ROLES = (roles.SALES,)   # an agent's own pre-sales can come later: one mor
 #   unassign(db, account, person, by, now)  takes the person off every lead of the account they were working
 #   open_leads(db, account)                 {person: how many open leads they have there}
 #   sent_places(db, account)                [place key]: whose leads we send this agent (inbox/coverage.py)
-_hooks: Dict[str, Optional[Callable[..., Awaitable[Any]]]] = {"unassign": None, "open_leads": None, "sent_places": None}
+#   regions(db)                             {place key: the zone it is in}, as the admin set it in Coverage
+_hooks: Dict[str, Optional[Callable[..., Awaitable[Any]]]] = {"unassign": None, "open_leads": None, "sent_places": None,
+                                                           "regions": None}
 
 
 def configure(unassign: Optional[Callable[..., Awaitable[Any]]] = None,
               open_leads: Optional[Callable[..., Awaitable[Any]]] = None,
-              sent_places: Optional[Callable[..., Awaitable[Any]]] = None) -> None:
-    _hooks.update(unassign=unassign, open_leads=open_leads, sent_places=sent_places)
+              sent_places: Optional[Callable[..., Awaitable[Any]]] = None,
+              regions: Optional[Callable[..., Awaitable[Any]]] = None) -> None:
+    _hooks.update(unassign=unassign, open_leads=open_leads, sent_places=sent_places, regions=regions)
 
 
 @dataclass(frozen=True)
@@ -255,10 +258,15 @@ async def set_areas(db, team_id: str, user_id: str, areas: Iterable[str], open_t
     return _public({**row, **upd}, counts.get(user_id, 0))
 
 
+async def regions(db) -> Dict[str, str]:
+    """{place key: the zone it is in}: East, West or Central Pune, or Others, unless the admin moved it."""
+    return await _hooks["regions"](db) if _hooks["regions"] else {p.key: p.region for p in pune_places.PLACES}
+
+
 async def places(db, team_id: str) -> List[dict]:
     """The agent's own areas, to pick a sales person's from."""
-    rows = [pune_places.BY_KEY[k] for k in await own_places(db, team_id)]
-    return [{"key": p.key, "name": p.name, "zone": p.zone} for p in rows]
+    own, zone = await own_places(db, team_id), await regions(db)
+    return [{"key": k, "name": pune_places.BY_KEY[k].name, "zone": zone[k]} for k in own]
 
 
 async def with_areas(db) -> List[dict]:

@@ -49,6 +49,8 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
   it need to check only areas it have"): the places Coverage sends them leads of (`Coverage.places_of`, through the `sent_places`
   hook); an agent given none has the ones named on their site. The server refuses any other. An area taken from the agent later stays
   on the person until the agent takes it off. A person's areas show in My team and in the Assign list.
+- **Several leads at once** (owner, 25 Dec 2026): Leads > List > Select, tick (or Select all, after a filter), pick the person, Move.
+  `POST /inbox/leads/assign {lead_ids, user_id}` -> {assigned, skipped}, by the same `assigning.assign` as one lead, with one alert.
 - An area is one sales person's (owner, 25 Dec 2026: "if one area is already given to a sales person, it should not be checked for other
   one"): the picker shows who has it and the server refuses it (409). Someone switched off holds none; switched on again they have
   those nobody took over.

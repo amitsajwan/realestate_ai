@@ -108,6 +108,10 @@ export const fixtureTeam = {
     given.set(leadId, { assigned: p ? { id: p.user_id, name: p.name, at: new Date().toISOString() } : null, number_shown_to_assigned: false })
     return api.getLead(leadId)
   },
+  assignMany: async (ids: string[], userId: string) => {
+    for (const id of ids) await fixtureTeam.assign(id, userId)
+    return { assigned: ids.length, skipped: 0 }
+  },
   showNumber: async (leadId: string, show: boolean) => {
     given.set(leadId, { ...given.get(leadId), number_shown_to_assigned: show })
     return api.getLead(leadId)

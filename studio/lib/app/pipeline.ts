@@ -152,7 +152,7 @@ export function areaOf(l: Placed, setup: Setup = {}): { key: string; name: strin
   if (s) return { key: s.area, name: s.name, zone: s.zone }
   if (l.place) return { key: l.place.key, name: l.place.name, zone: l.place.zone }
   const a = (l.area ?? '').trim()
-  return a ? { key: a.toLowerCase(), name: a, zone: 'Other places' } : { key: NO_AREA, name: 'Area not known', zone: 'Area not known' }
+  return a ? { key: a.toLowerCase(), name: a, zone: 'Others' } : { key: NO_AREA, name: 'Area not known', zone: 'Area not known' }
 }
 
 function partOf(l: Lead, dim: Dim, setup: Setup): { key: string; name: string } {
@@ -162,7 +162,7 @@ function partOf(l: Lead, dim: Dim, setup: Setup): { key: string; name: string } 
   return dim === 'area' ? { key: a.key, name: a.name } : { key: a.zone, name: a.zone }
 }
 
-const UNPLACED = ['Other places', 'Area not known', NO_AREA]
+const UNPLACED = ['Others', 'Area not known', NO_AREA]
 
 export interface AreaZone { zone: string; count: number; areas: Array<{ key: string; name: string; count: number }> }
 

@@ -3,7 +3,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Awaitable, Callable, Iterable, List, Optional
+from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 
 from app.core import areas, brand, pune_places
 from app.core import paths
@@ -516,7 +516,7 @@ class TrackingService:
         return area, pune_places.in_search(area) if area else None
 
     def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None,
-              buyer: Optional[dict] = None, convs: Iterable[dict] = ()) -> dict:
+              buyer: Optional[dict] = None, convs: Iterable[dict] = (), zones: Optional[Dict[str, str]] = None) -> dict:
         now = self.now()
         locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
         value = scoring.of(c, now)
@@ -549,7 +549,7 @@ class TrackingService:
             "project": project,
             "area": area,
             # the known Pune place that text names and its zone ("East Pune"), so the pipeline groups and picks areas by zone
-            "place": {"key": hit[0].key, "name": hit[0].name, "zone": hit[0].zone} if hit else None,
+            "place": {"key": hit[0].key, "name": hit[0].name, "zone": (zones or {}).get(hit[0].key) or hit[0].region} if hit else None,
             "holder": None,
             # the account's sales person working it (their name is added by _assigned) and whether the agent showed them the number
             "assigned": None,
@@ -590,12 +590,13 @@ class TrackingService:
         now = self.now()
         last = await seen.last_views(self.db, [d["_id"] for d in docs], now)
         assigned = await self._assigned(docs)
+        zones = await seats.regions(self.db)
         ends = {d["_id"]: d["notes"][-1] for d in docs if d.get("notes")}
         writers = await self._people((n.get("by") for n in ends.values()), team=agent_id)
         views = []
         for d in docs:   # most-recent first
             v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=only or agent_id,
-                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now), convs=convs[d["_id"]])
+                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now), convs=convs[d["_id"]], zones=zones)
             v["assigned"] = assigned.get(d["_id"])
             n = ends.get(d["_id"])
             v["last_note"] = {"text": numbers.redact(n.get("text")) if v["phone_locked"] else n.get("text"), "ts": n.get("ts"),
@@ -768,9 +769,23 @@ class TrackingService:
         except assigning.AssignError as e:
             raise TrackingError(str(e), e.status_code)
         if given:
-            await self._tell_worker(given, "lead_assigned", f"{given.get('name') or 'A buyer'} is yours to work now. "
-                                    "Open the lead and message them from Studio.", now)
+            await self._tell_given([given], "", now)
         return await self.lead_detail(agent_id, contact_id, person=by)
+
+    async def assign_many(self, agent_id: str, lead_ids: Iterable[str], to: str, by: str) -> dict:
+        """Several leads to one sales person at once, with one alert for all of them. `skipped`: theirs already, or no longer the agent's."""
+        now, ids, given = self.now(), list(dict.fromkeys(lead_ids)), []
+        for lead_id in ids:
+            try:
+                lead = await assigning.assign(self.db, agent_id, lead_id, to, by, now)
+            except assigning.AssignError as e:
+                if e.status_code != 404:   # nobody to give them to: the same for every lead
+                    raise TrackingError(str(e), e.status_code)
+                continue
+            if lead:
+                given.append(lead)
+        await self._tell_given(given, f"{len(given)} buyers are yours to work now.", now)
+        return {"assigned": len(given), "skipped": len(ids) - len(given)}
 
     async def show_number_to_team(self, agent_id: str, contact_id: str, show: bool, by: str) -> dict:
         now = self.now()
@@ -794,10 +809,16 @@ class TrackingService:
         for lead in await assigning.by_area(self.db, now, place_of):
             given.setdefault((lead["agent_id"], lead["assigned_to"]), []).append(lead)
         for leads in given.values():
-            text = (f"{leads[0].get('name') or 'A buyer'} is yours to work now. Open the lead and message them from Studio." if len(leads) == 1
-                    else f"{len(leads)} buyers in your areas are yours to work now.")
-            await self._tell_worker(leads[0], "lead_assigned", text, now, None if len(leads) == 1 else "/studio/leads")
+            await self._tell_given(leads, f"{len(leads)} buyers in your areas are yours to work now.", now)
         return sum(len(leads) for leads in given.values())
+
+    async def _tell_given(self, leads: List[dict], several: str, now: datetime) -> None:
+        """One alert to the person these leads went to: about the lead when it is one, else `several`."""
+        if len(leads) == 1:
+            await self._tell_worker(leads[0], "lead_assigned", f"{leads[0].get('name') or 'A buyer'} is yours to work now. "
+                                    "Open the lead and message them from Studio.", now)
+        elif leads:
+            await self._tell_worker(leads[0], "lead_assigned", several, now, "/studio/leads")
 
     async def _tell_worker(self, lead: dict, kind: str, text: str, now: datetime, path: Optional[str] = None) -> None:
         """An alert never stops what the agent did."""

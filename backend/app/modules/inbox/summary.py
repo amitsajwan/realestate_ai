@@ -115,7 +115,7 @@ async def classify(db, inbox: InboxService, owners: List[str], now: datetime, da
         place = next((pk for pk in (cov.place_key(t) for t in inbox._areas(lead, project)) if pk), None)
         area = by_place.get(place) if place else None
         p = pune_places.BY_KEY.get(place) if place else None
-        zone_id = area["zone_id"] if area else (cov.zone_id_of(p) if p else "")
+        zone_id = area["zone_id"] if area else (cov.zone_of(p, zones) if p else "")
         b = bucket_of(lead, contactmod.state_of(lead, [c for c in convs.get(lead["_id"], [])]), clocks.get(lead["_id"]), now)
         holder = lead.get("agent_id")
         house = holder in owners
@@ -245,7 +245,7 @@ async def coverage_overview(db, inbox: InboxService, owners: List[str], owner: s
               for a in listed.values()]
     name_of = lambda i: (listed.get(i) or {}).get("name") or names.get(i) or "A retired account"   # noqa: E731
     claimed = {p for a in areas for p in a["places"]}
-    zone_rule = {z["id"]: z["rule"] for z in zones}
+    zone_rule, by_id = {z["id"]: z["rule"] for z in zones}, {z["id"]: z for z in zones}
 
     def effective(area_rule: dict, zid: str) -> dict:
         if area_rule["mode"] != "inherit":
@@ -280,9 +280,9 @@ async def coverage_overview(db, inbox: InboxService, owners: List[str], owner: s
         out_zones.append({"id": z["id"], "name": z["name"], "builtin": z["builtin"], "rule": view_rule(z["rule"]), "areas": zareas,
                           "buyers_30d": sum(a["buyers_30d"] for a in zareas)})
     unsorted_places = sorted(
-        ({"key": k, "name": pune_places.BY_KEY[k].name, "zone_id": cov.zone_id_of(pune_places.BY_KEY[k]), "buyers_30d": n}
+        ({"key": k, "name": pune_places.BY_KEY[k].name, "zone_id": cov.zone_of(pune_places.BY_KEY[k], by_id), "buyers_30d": n}
          for k, n in buyers.items() if k in pune_places.BY_KEY and k not in claimed), key=lambda r: (-r["buyers_30d"], r["name"]))
-    places = [{"key": p.key, "name": p.name, "zone_id": cov.zone_id_of(p), "area_id": next((a["id"] for a in areas if p.key in a["places"]), None)}
+    places = [{"key": p.key, "name": p.name, "zone_id": cov.zone_of(p, by_id), "area_id": next((a["id"] for a in areas if p.key in a["places"]), None)}
               for p in pune_places.PLACES]
     return {"zones": out_zones, "unsorted": unsorted_places, "places": places, "agents": agents, "gaps": gaps,
             "history": [{**h, "at": h["at"].isoformat() if isinstance(h["at"], datetime) else h["at"]} for h in await coverage.history(20)]}

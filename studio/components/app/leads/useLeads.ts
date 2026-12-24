@@ -38,7 +38,7 @@ export function useLeads() {
     return () => clearInterval(id)
   }, [reload])
   return {
-    data, error, loading, reload, desk,
+    data, error, loading, reload, desk, team,
     /** Can filter and count by person: whoever gives leads out. */
     byPerson: desk || team,
     /** A sales person has only their own, so no card names them. */

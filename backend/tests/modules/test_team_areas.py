@@ -179,3 +179,28 @@ def test_an_agents_own_buyer_and_a_wrong_pick_move_nothing(w):
         run(w.desk.reassign(HOUSE, ["L1"], "NOBODY"))
     assert w.doc("contacts", "L1")["agent_id"] == A                              # still with an agent, not left with nobody
     assert run(w.desk.reassign(HOUSE, ["L1"], A))["moved"] == []
+
+
+def test_an_agent_gives_several_leads_to_a_sales_person_at_once_with_one_alert(w):
+    for i in ("N1", "N2"):
+        comes_in(w, i)
+    comes_in(w, "BX", account=B)
+    give_all = lambda who, ids, to: w.call(who, "POST", "/inbox/leads/assign", {"lead_ids": ids, "user_id": to})   # noqa: E731
+    r = give_all(A, ["N1", "N2", "N1", "BX"], S2)
+    assert r.json() == {"assigned": 2, "skipped": 1}                            # another agent's lead is never touched
+    assert (has(w, "N1"), has(w, "N2"), has(w, "BX")) == (S2, S2, None)
+    [(to, kind, text, ref)] = w.told.rows
+    assert (to, kind, text) == (S2, "lead_assigned", "2 buyers are yours to work now.") and ref["screen"].startswith("/studio/leads?")
+    assert give_all(A, ["N1", "N2"], S1).json()["assigned"] == 2                # and moves them on to someone else
+    assert give_all(A, ["N1"], SB).status_code == 422 and has(w, "N1") == S1    # not in their team
+    assert give_all(S1, ["N1"], S2).status_code == 403
+
+
+def test_the_agents_areas_are_grouped_by_the_zone_the_admin_put_them_in(w, monkeypatch):
+    zone = lambda: {p["key"]: p["zone"] for p in w.get(A, "/team/places").json()["items"]}   # noqa: E731
+    assert zone() == {"kharadi": "East Pune", "wagholi": "East Pune", "baner": "West Pune"}
+
+    async def moved(db):
+        return {"kharadi": "Central Pune", "wagholi": "East Pune", "baner": "West Pune"}
+    monkeypatch.setitem(seats._hooks, "regions", moved)
+    assert zone()["kharadi"] == "Central Pune"
