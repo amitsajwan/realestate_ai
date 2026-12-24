@@ -1,5 +1,5 @@
 """The team summary and coverage overview (inbox/summary.py): every house lead in one bucket by whose turn it is, counted per agent,
-area or zone, and the unsorted places the admin has still to group."""
+area or zone, and the areas with buyers and no agent."""
 from datetime import timedelta
 
 import pytest
@@ -91,30 +91,26 @@ async def test_by_agent_the_house_row_holds_what_nobody_took_and_late_leads_come
     assert set(out["definitions"]) >= {"us", "late", "buyer", "moving", "closed"}
 
 
-async def test_by_area_a_place_no_area_holds_gets_its_own_marked_row_and_unknown_places_are_kept():
+async def test_by_area_every_place_has_its_row_and_unknown_places_are_kept():
     db, inbox = await world()
     rows = {r["key"]: r for r in (await summary.team_summary(db, inbox, [OWNER], NOW, "area", 30))["rows"]}
     assert rows["wagholi"]["total"] == 3 and rows["baner"]["moving"] == 1
-    assert rows["place:hadapsar"]["name"] == "Hadapsar (no area)" and rows["place:hadapsar"]["unsorted"] is True
+    assert rows["hadapsar"]["name"] == "Hadapsar" and rows["hadapsar"]["total"] == 1
     assert rows["unknown"]["name"] == "Place not known" and rows["unknown"]["total"] == 1
 
 
-async def test_a_regrouped_area_moves_the_old_leads_with_it_and_zones_add_up_to_the_total():
+async def test_a_moved_area_takes_its_old_leads_to_the_new_zone_and_zones_add_up_to_the_total():
     db, inbox = await world()
-    c = cv.Coverage(db, lambda: NOW)
-    await c.create_area("East belt", "east-pune", ["wagholi", "hadapsar"], ADMIN)
-    rows = {r["key"]: r for r in (await summary.team_summary(db, inbox, [OWNER], NOW, "area", 30))["rows"]}
-    assert rows["east-belt"]["total"] == 4 and "place:hadapsar" not in rows
+    await cv.Coverage(db, lambda: NOW).move_area("hadapsar", "others", ADMIN)
     zones = (await summary.team_summary(db, inbox, [OWNER], NOW, "zone", 30))["rows"]
-    assert {r["key"]: r["total"] for r in zones} == {"east-pune": 4, "west-pune": 1, "unknown": 1}
-    assert sum(r["total"] for r in zones) == 6
+    assert {r["key"]: r["total"] for r in zones} == {"east-pune": 3, "others": 1, "west-pune": 1, "unknown": 1}
 
 
 async def test_the_area_filter_keeps_only_those_areas_and_lists_every_choice():
     db, inbox = await world()
-    out = await summary.team_summary(db, inbox, [OWNER], NOW, "agent", 30, ["wagholi", "place:hadapsar"])
-    assert out["totals"]["total"] == 4 and out["selected_areas"] == ["place:hadapsar", "wagholi"]
-    assert {a["id"] for a in out["areas"]} == {"wagholi", "baner", "place:hadapsar", "unknown"}
+    out = await summary.team_summary(db, inbox, [OWNER], NOW, "agent", 30, ["wagholi", "hadapsar"])
+    assert out["totals"]["total"] == 4 and out["selected_areas"] == ["hadapsar", "wagholi"]
+    assert {a["id"] for a in out["areas"]} == {"wagholi", "baner", "hadapsar", "unknown"}
 
 
 async def test_the_leads_behind_a_cell_come_longest_waiting_first_and_a_house_lead_names_who_a_rule_would_give_it_to():
@@ -140,7 +136,7 @@ async def test_a_test_lead_an_import_or_an_agents_own_lead_is_not_a_house_lead()
 
 
 # ---- the coverage overview ---------------------------------------------------------------------------------------------------------
-async def test_the_overview_shows_buyers_per_area_the_gaps_the_unsorted_places_and_who_is_next():
+async def test_the_overview_shows_buyers_per_area_the_gaps_and_who_is_next():
     db, inbox = await world()
     c = cv.Coverage(db, lambda: NOW)
     await c.set_rule("area", "wagholi", "partner", [HD], ADMIN)
@@ -151,9 +147,9 @@ async def test_the_overview_shows_buyers_per_area_the_gaps_the_unsorted_places_a
     assert wagholi["rule"]["agent_names"] == ["House Deal"]
     baner = next(a for z in out["zones"] for a in z["areas"] if a["id"] == "baner")
     assert baner["buyers_30d"] == 1 and baner["gap"] is True and baner["next"] is None
-    assert out["gaps"] == 1
-    assert [(u["key"], u["buyers_30d"]) for u in out["unsorted"]] == [("hadapsar", 1)]
-    assert len(out["places"]) > 90 and any(p["key"] == "wagholi" and p["area_id"] == "wagholi" for p in out["places"])
+    hadapsar = next(a for a in east["areas"] if a["id"] == "hadapsar")
+    assert hadapsar["buyers_30d"] == 1 and hadapsar["gap"] is True and out["gaps"] == 2
+    assert sum(len(z["areas"]) for z in out["zones"]) == len(cv.pune_places.PLACES)      # every area stands under one zone
     assert HD in [a["agent_id"] for a in out["agents"]]
 
 
@@ -162,7 +158,7 @@ async def test_presales_decide_is_a_choice_not_a_gap():
     await cv.Coverage(db, lambda: NOW).set_rule("area", "baner", "presales", [], ADMIN)
     out = await summary.coverage_overview(db, inbox, [OWNER], OWNER, NOW, ADMIN)
     baner = next(a for z in out["zones"] for a in z["areas"] if a["id"] == "baner")
-    assert baner["gap"] is False and baner["presales"] is True
+    assert baner["gap"] is False and baner["rule"]["mode"] == "presales"
 
 
 async def test_an_empty_key_means_every_row():

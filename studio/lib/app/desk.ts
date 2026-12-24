@@ -10,26 +10,19 @@ import { isFixtureMode } from './client'
 export type Mode = 'inherit' | 'partner' | 'turns' | 'presales'
 
 export interface Rule { mode: Mode; agents: string[]; cursor: number; agent_names: string[] }
-export interface CovPlace { key: string; name: string; buyers_30d: number }
 export interface CovArea {
   id: string
   name: string
   rule: Rule
-  inherits: boolean
-  places: CovPlace[]
   buyers_30d: number
   next: { agent_id: string; name: string } | null
   gap: boolean
-  presales: boolean
 }
 export interface CovZone { id: string; name: string; builtin: boolean; rule: Rule; areas: CovArea[]; buyers_30d: number }
-export interface CovUnsorted { key: string; name: string; zone_id: string; buyers_30d: number }
 export interface CovAgent { agent_id: string; name: string; has_whatsapp: boolean; available: boolean }
 export interface CovHistory { at: string; by: string | null; action: string; target: string }
 export interface Coverage {
   zones: CovZone[]
-  unsorted: CovUnsorted[]
-  places: { key: string; name: string; zone_id: string; area_id: string | null }[]
   agents: CovAgent[]
   gaps: number
   history: CovHistory[]
@@ -48,12 +41,12 @@ export const MODE_NOTE: Record<Mode, string> = {
   presales: 'Nobody by themselves. Presales give each lead out.',
 }
 
-/** What a rule says in one line: "One partner: House Deal", "In turns: A, B", "Presales decide". */
-export function ruleLine(rule: Rule, zone = false): string {
-  if (rule.mode === 'inherit') return zone ? 'No rule' : 'Same as the zone'
-  if (rule.mode === 'presales') return 'Presales decide'
+/** Who gets the leads, in one line: "Agent: House Deal", "Agents in turns: A, B", "Agent: House Deal (from East Pune)", "Agent: not set". */
+export function ruleLine(rule: Rule, zone?: { name: string; rule: Rule }): string {
+  if (rule.mode === 'inherit') return zone && zone.rule.mode !== 'inherit' ? `${ruleLine(zone.rule)} (from ${zone.name})` : 'Agent: not set'
+  if (rule.mode === 'presales') return 'Agent: presales decide'
   const who = rule.agent_names.length ? rule.agent_names.join(', ') : 'nobody yet'
-  return `${rule.mode === 'partner' ? 'One partner' : 'In turns'}: ${who}`
+  return `${rule.mode === 'partner' ? 'Agent' : 'Agents in turns'}: ${who}`
 }
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
@@ -85,12 +78,8 @@ export const deskApi = {
   addZone: (name: string) => call<{ id: string }>('/coverage/zones', { method: 'POST', json: { name } }),
   renameZone: (id: string, name: string) => call<{ id: string }>(`/coverage/zones/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } }),
   retireZone: (id: string) => call<{ id: string }>(`/coverage/zones/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  addArea: (name: string, zoneId: string, places: string[]) =>
-    call<{ id: string }>('/coverage/areas', { method: 'POST', json: { name, zone_id: zoneId, places } }),
-  changeArea: (id: string, patch: { name?: string; zone_id?: string; places?: string[] }) =>
-    call<{ id: string }>(`/coverage/areas/${encodeURIComponent(id)}`, { method: 'PATCH', json: patch }),
-  mergeArea: (id: string, into: string) => call<{ id: string }>(`/coverage/areas/${encodeURIComponent(id)}/merge`, { method: 'POST', json: { into } }),
-  retireArea: (id: string) => call<{ id: string }>(`/coverage/areas/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  moveArea: (id: string, zoneId: string) =>
+    call<{ id: string }>(`/coverage/areas/${encodeURIComponent(id)}`, { method: 'PATCH', json: { zone_id: zoneId } }),
   setRule: (level: 'area' | 'zone', id: string, mode: Mode, agents: string[]) =>
     call<{ id: string }>(`/coverage/rules/${level}/${encodeURIComponent(id)}`, { method: 'PUT', json: { mode, agents } }),
 }
@@ -101,20 +90,15 @@ function fixture(path: string, method?: string): unknown {
   if (method && method !== 'GET') return { id: 'demo' }
   if (path.startsWith('/coverage')) {
     const partner: Rule = { mode: 'partner', agents: ['hd'], cursor: 0, agent_names: ['House Deal'] }
-    const wagholi: CovArea = { id: 'wagholi', name: 'Wagholi', rule: partner, inherits: false, places: [{ key: 'wagholi', name: 'Wagholi', buyers_30d: 9 }],
-      buyers_30d: 9, next: { agent_id: 'hd', name: 'House Deal' }, gap: false, presales: false }
-    const baner: CovArea = { id: 'baner', name: 'Baner', rule: none, inherits: true, places: [{ key: 'baner', name: 'Baner', buyers_30d: 4 }],
-      buyers_30d: 4, next: null, gap: true, presales: false }
+    const area = (id: string, name: string, buyers_30d = 0, rule: Rule = none): CovArea =>
+      ({ id, name, rule, buyers_30d, next: rule === none ? null : { agent_id: 'hd', name: 'House Deal' }, gap: buyers_30d > 0 && rule === none })
+    const zone = (id: string, name: string, ...areas: CovArea[]): CovZone =>
+      ({ id, name, builtin: true, rule: none, areas, buyers_30d: areas.reduce((n, a) => n + a.buyers_30d, 0) })
     return {
-      zones: [{ id: 'east-pune', name: 'East Pune', builtin: true, rule: none, areas: [wagholi], buyers_30d: 9 },
-        { id: 'west-pune', name: 'West Pune', builtin: true, rule: none, areas: [baner], buyers_30d: 4 },
-        { id: 'central-pune', name: 'Central Pune', builtin: true, rule: none, areas: [], buyers_30d: 0 },
-        { id: 'others', name: 'Others', builtin: true, rule: none, areas: [], buyers_30d: 0 }],
-      unsorted: [{ key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', buyers_30d: 2 }],
-      places: [{ key: 'wagholi', name: 'Wagholi', zone_id: 'east-pune', area_id: 'wagholi' }, { key: 'baner', name: 'Baner', zone_id: 'west-pune', area_id: 'baner' },
-        { key: 'hadapsar', name: 'Hadapsar', zone_id: 'east-pune', area_id: null },
-        { key: 'shivajinagar', name: 'Shivajinagar', zone_id: 'central-pune', area_id: null }, { key: 'kothrud', name: 'Kothrud', zone_id: 'others', area_id: null }],
-      agents: [{ agent_id: 'hd', name: 'House Deal', has_whatsapp: true, available: true }], gaps: 1, history: [],
+      zones: [zone('east-pune', 'East Pune', area('hadapsar', 'Hadapsar', 2), area('kharadi', 'Kharadi'), area('wagholi', 'Wagholi', 9, partner)),
+        zone('west-pune', 'West Pune', area('baner', 'Baner', 4)), zone('central-pune', 'Central Pune', area('shivajinagar', 'Shivajinagar')),
+        zone('others', 'Others', area('kothrud', 'Kothrud'))],
+      agents: [{ agent_id: 'hd', name: 'House Deal', has_whatsapp: true, available: true }], gaps: 2, history: [],
     } satisfies Coverage
   }
   return null

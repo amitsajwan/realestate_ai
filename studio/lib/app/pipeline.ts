@@ -129,28 +129,16 @@ type Dim = 'agent' | 'zone' | 'area'
 /** The grid's levels for each way of grouping: what a row opens into. */
 const LEVELS: Record<OverviewBy, Dim[]> = { agent: ['agent', 'zone', 'area'], area: ['zone', 'area', 'agent'] }
 
-/** Coverage as set up in More > Coverage: for each Pune place, the admin's area holding it (else the place itself) and that area's
- *  zone, so the pipeline groups buyers the way leads are given out. */
-export type Setup = Record<string, { area: string; name: string; zone: string }>
+/** Coverage as set up in More > Coverage: the zone the admin has each area (a Pune place) in, so the pipeline groups buyers the way leads
+ *  are given out. */
+export type Setup = Record<string, { name: string; zone: string }>
 
-export function setupOf(c: Pick<Coverage, 'zones' | 'places'> | null | undefined): Setup {
-  if (!c) return {}
-  const zoneName = Object.fromEntries(c.zones.map((z) => [z.id, z.name]))
-  const area = Object.fromEntries(c.zones.flatMap((z) => z.areas.map((a) => [a.id, { name: a.name, zone: z.name }])))
-  const out: Setup = {}
-  for (const p of c.places) {
-    const a = p.area_id ? area[p.area_id] : undefined
-    if (a) out[p.key] = { area: `a:${p.area_id}`, name: a.name, zone: a.zone }
-    else if (zoneName[p.zone_id]) out[p.key] = { area: p.key, name: p.name, zone: zoneName[p.zone_id] }
-  }
-  return out
-}
+export const setupOf = (c: Pick<Coverage, 'zones'> | null | undefined): Setup =>
+  Object.fromEntries((c?.zones ?? []).flatMap((z) => z.areas.map((a) => [a.id, { name: a.name, zone: z.name }])))
 
-/** A lead's area: the Coverage area holding its place, else the known Pune place, else the words as written, else "Area not known". */
+/** A lead's area: its Pune place, in the zone the admin put it in, else the words as written, else "Area not known". */
 export function areaOf(l: Placed, setup: Setup = {}): { key: string; name: string; zone: string } {
-  const s = l.place ? setup[l.place.key] : undefined
-  if (s) return { key: s.area, name: s.name, zone: s.zone }
-  if (l.place) return { key: l.place.key, name: l.place.name, zone: l.place.zone }
+  if (l.place) return { ...l.place, ...setup[l.place.key], key: l.place.key }
   const a = (l.area ?? '').trim()
   return a ? { key: a.toLowerCase(), name: a, zone: 'Others' } : { key: NO_AREA, name: 'Area not known', zone: 'Area not known' }
 }

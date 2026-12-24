@@ -1,7 +1,7 @@
 """Coverage: which agents get the leads of which place (inbox/coverage.py, docs/plan/studio-coverage.md).
 
-The rules pinned here: an area's rule beats its zone's, a place nobody grouped still has its zone, "presales decide" stops the
-search, a place is in one area only, every change is logged, and the old per-area rules keep working until an area has its own."""
+The rules pinned here: an area's rule beats its zone's, an area nobody touched still has its zone, "presales decide" stops the
+search, an area goes into a zone and never into another area, every change is logged, and the old per-area rules keep working until an area has its own."""
 from datetime import datetime, timedelta
 
 import pytest
@@ -50,19 +50,19 @@ async def test_the_first_open_seeds_our_eight_areas_and_turns_an_old_area_rule_i
     c = Coverage(db, lambda: NOW)
     assert await c.ensure_seed(ADMIN) is True
     areas = {a["id"]: a for a in await c.areas()}
-    assert len(areas) == 8 and areas["wagholi"]["places"] == ["wagholi"] and areas["wagholi"]["zone_id"] == "east-pune"
+    assert len(areas) == len(cv.pune_places.PLACES) and areas["wagholi"]["zone_id"] == "east-pune"
     assert areas["wagholi"]["rule"] == {"mode": "partner", "agents": [HD], "cursor": 0}
     assert areas["baner"]["rule"]["mode"] == "inherit"
     assert await c.ensure_seed(ADMIN) is False                           # once
     assert (await c.history())[0]["action"] == "seed"
 
 
-async def test_an_area_rule_beats_its_zone_and_a_place_no_area_holds_still_has_its_zone():
+async def test_an_area_rule_beats_its_zone_and_an_area_with_no_rule_follows_its_zone():
     _, c = await seeded()
     await c.set_rule("zone", "east-pune", "turns", ["A", "B"], ADMIN)
     await c.set_rule("area", "wagholi", "partner", ["HD"], ADMIN)
     assert (await c.resolve(["Wagholi"]))["level"] == "area"
-    hit = await c.resolve(["Hadapsar, Pune"])                           # in no area: its zone speaks
+    hit = await c.resolve(["Hadapsar, Pune"])                           # no rule of its own: its zone speaks
     assert (hit["level"], hit["id"], hit["agents"]) == ("zone", "east-pune", ["A", "B"])
     assert await c.resolve(["Baner"]) is None                           # West Pune has no rule
     assert await c.resolve(["somewhere unknown"]) is None
@@ -93,38 +93,56 @@ async def test_a_rule_needs_agents_who_can_take_a_lead_and_one_partner_means_one
     assert wagholi["rule"] == {"mode": "inherit", "agents": [], "cursor": 0}
 
 
-async def test_a_place_is_in_one_area_only_and_every_move_is_logged():
-    _, c = await seeded()
-    made = await c.create_area("Wagholi belt", "east-pune", ["wagholi", "kesnand"], ADMIN)
-    areas = {a["id"]: a for a in await c.areas()}
-    assert areas[made["id"]]["places"] == ["wagholi", "kesnand"]
-    assert areas["wagholi"]["places"] == []                              # the seeded Wagholi area let it go
-    actions = [h["action"] for h in await c.history()]
-    assert "places_moved_out" in actions and "area_created" in actions
-    await c.set_rule("area", made["id"], "partner", ["A"], ADMIN)
-    assert (await c.resolve(["Kesnand"]))["id"] == made["id"]            # a place the belt took answers to the belt's rule
-    with pytest.raises(CoverageError):
-        await c.create_area("Bad", "east-pune", ["atlantis"], ADMIN)
-    with pytest.raises(CoverageError):
-        await c.create_area("wagholi BELT", "east-pune", [], ADMIN)       # names are unique, whatever the case
-    with pytest.raises(CoverageError):
-        await c.create_area("Lost", "no-such-zone", [], ADMIN)
+async def joined(rule=None):
+    """As an admin left it on 24 Dec 2026, when an area could still hold others: Wagholi and Upper Kharadi inside Kharadi."""
+    db, c = await seeded()
+    areas = db.get_collection("coverage_areas")
+    await areas.update_one({"_id": "kharadi"}, {"$set": {"places": ["kharadi", "upper_kharadi", "wagholi"], "rule": rule or cv.blank_rule()}})
+    for emptied in ("wagholi", "upper_kharadi"):
+        await areas.update_one({"_id": emptied}, {"$set": {"places": []}})
+    return db, c
 
 
-async def test_an_area_with_places_cannot_be_retired_and_a_merge_keeps_the_places_and_the_agents():
-    _, c = await seeded()
-    await c.set_rule("area", "wagholi", "partner", ["A"], ADMIN)
-    await c.set_rule("area", "lohegaon", "partner", ["B"], ADMIN)
-    with pytest.raises(CoverageError):
-        await c.retire_area("lohegaon", ADMIN)
-    await c.merge_areas("lohegaon", "wagholi", ADMIN)
+async def test_areas_that_were_put_inside_another_stand_alone_again_and_their_leads_keep_the_agent():
+    _, c = await joined({"mode": "partner", "agents": ["A"], "cursor": 0})
     areas = {a["id"]: a for a in await c.areas()}
-    assert "lohegaon" not in areas                                       # retired areas are not listed
-    assert areas["wagholi"]["places"] == ["wagholi", "lohegaon"]
-    assert areas["wagholi"]["rule"]["mode"] == "turns" and areas["wagholi"]["rule"]["agents"] == ["A", "B"]
+    assert {areas[k]["name"] for k in ("kharadi", "upper_kharadi", "wagholi")} == {"Kharadi", "Upper Kharadi", "Wagholi"}
+    for name in ("Kharadi", "Upper Kharadi", "Wagholi"):
+        hit = await c.resolve([name])
+        assert (hit["name"], hit["agents"]) == (name, ["A"])
+
+
+async def test_a_change_to_one_of_them_leaves_the_others_as_they_were():
+    db, c = await joined({"mode": "partner", "agents": ["A"], "cursor": 0})
+    await c.set_rule("area", "kharadi", "partner", ["B"], ADMIN)
+    await c.move_area("wagholi", "others", ADMIN)
+    assert (await c.resolve(["Kharadi"]))["agents"] == ["B"]
+    assert (await c.resolve(["Wagholi"]))["agents"] == ["A"] and (await c.regions())["wagholi"] == "Others"
+    assert (await c.resolve(["Upper Kharadi"]))["agents"] == ["A"] and (await c.regions())["upper_kharadi"] == "East Pune"
+    docs = [d for d in await db.get_collection("coverage_areas").find({}).to_list(200) if not d.get("retired")]
+    assert all(d["places"] == [d["_id"]] for d in docs)
+
+
+async def test_an_area_the_admin_named_gives_its_places_back_with_its_agent():
+    db, c = await seeded()
+    await db.get_collection("coverage_areas").insert_one({"_id": "belt", "name": "Wagholi belt", "zone_id": "west-pune", "places": ["kesnand"],
+                                                          "rule": {"mode": "turns", "agents": ["A", "B"], "cursor": 1}})
+    hit = await c.resolve(["Kesnand"])
+    assert (hit["id"], hit["agents"], hit["cursor"]) == ("kesnand", ["A", "B"], 1)
+    await c.used("area", "kesnand", 0)
+    assert (await c.resolve(["Kesnand"]))["cursor"] == 0 and (await c.regions())["kesnand"] == "West Pune"
+    assert "belt" not in [a["id"] for a in await c.areas()]
+
+
+async def test_moving_an_area_needs_a_known_area_and_a_zone_and_is_logged():
+    _, c = await seeded()
+    await c.move_area("hadapsar", "central-pune", ADMIN)
+    assert (await c.regions())["hadapsar"] == "Central Pune"
+    assert "area_moved" in [h["action"] for h in await c.history()]
     with pytest.raises(CoverageError):
-        await c.merge_areas("wagholi", "wagholi", ADMIN)
-    assert [a["id"] for a in await c.areas(retired=True) if a["retired"]] == ["lohegaon"]
+        await c.move_area("atlantis", "east-pune", ADMIN)
+    with pytest.raises(CoverageError):
+        await c.move_area("hadapsar", "wagholi", ADMIN)                  # an area is not a zone
 
 
 async def test_zones_can_be_added_and_renamed_but_pune_places_own_zones_cannot_be_retired():
@@ -135,12 +153,12 @@ async def test_zones_can_be_added_and_renamed_but_pune_places_own_zones_cannot_b
     await c.rename_zone("east-pune", "East side", ADMIN)
     names = {x["id"]: x["name"] for x in await c.zones()}
     assert names["east-pune"] == "East side" and names[z["id"]] == "Hills"
-    await c.create_area("Pashan hills", z["id"], ["pashan"], ADMIN)
+    await c.move_area("pashan", z["id"], ADMIN)
     with pytest.raises(CoverageError):
         await c.retire_zone(z["id"], ADMIN)                              # it still holds an area
     with pytest.raises(CoverageError):
         await c.retire_zone("east-pune", ADMIN)
-    await c.update_area("pashan-hills", ADMIN, zone_id="west-pune")
+    await c.move_area("pashan", "west-pune", ADMIN)
     await c.retire_zone(z["id"], ADMIN)
     assert z["id"] not in [x["id"] for x in await c.zones() if not x["retired"]]
     await c.set_rule("zone", "west-pune", "partner", ["A"], ADMIN)
@@ -224,13 +242,12 @@ async def test_nothing_is_passed_when_no_rule_exists_anywhere():
 async def test_the_places_an_agent_is_sent_leads_of():
     db, c = await seeded()
     await c.set_rule("zone", "east-pune", "turns", ["A", "B"], ADMIN)
-    await c.create_area("Wagholi belt", "east-pune", ["wagholi", "kesnand"], ADMIN)
-    await c.set_rule("area", "wagholi-belt", "partner", ["B"], ADMIN)
+    await c.set_rule("area", "wagholi", "partner", ["B"], ADMIN)
     await db.get_collection("lead_routes").insert_one({"_id": "r1", "kind": "area", "agent_id": "A", "label": "Hinjewadi"})
     await db.get_collection("lead_routes").insert_one({"_id": "r2", "kind": "area", "agent_id": "A", "label": "Wagholi"})
     a, b = await c.places_of("A"), await c.places_of("B")
     assert "kharadi" in a and "kharadi" in b                       # the zone's agents take turns
-    assert "wagholi" not in a and {"wagholi", "kesnand"} <= set(b)  # the area's rule wins over its zone's and over an old one
+    assert "wagholi" not in a and {"wagholi", "kesnand"} <= set(b) and "kesnand" in a  # the area's rule wins over its zone's and over an old one
     assert [k for k in a if k.startswith("hinj")] and await c.places_of("C") == []
 
 
@@ -239,9 +256,9 @@ async def test_pune_is_east_west_central_and_others_and_an_area_can_be_moved():
     assert [z["name"] for z in await c.zones()] == ["East Pune", "West Pune", "Central Pune", "Others"]
     zone = await c.regions()
     assert (zone["kharadi"], zone["baner"], zone["kothrud"], zone["moshi"], zone["chakan"]) == ("East Pune", "West Pune", *["Others"] * 3)
-    await c.create_area("Kothrud", "west-pune", ["kothrud"], ADMIN)
+    await c.move_area("kothrud", "west-pune", ADMIN)
     assert (await c.regions())["kothrud"] == "West Pune"
-    await c.update_area("kothrud", ADMIN, zone_id="central-pune")
+    await c.move_area("kothrud", "central-pune", ADMIN)
     assert (await c.regions())["kothrud"] == "Central Pune"
 
 
@@ -254,5 +271,5 @@ async def test_an_old_zone_with_a_rule_stays_until_the_rule_is_cleared_so_nobody
     assert [z["name"] for z in await c.zones()][4:] == ["South Pune"]
     assert (await c.resolve(["Kothrud"]))["agents"] == ["A"] and (await c.resolve(["Katraj"]))["agents"] == ["A"]
     await c.set_rule("zone", "south-pune", "inherit", [], ADMIN)
-    assert len(await c.zones()) == 4 and (await c.where("kothrud"))["zone_id"] == "others"
-    assert (await c.where("katraj"))["zone_id"] == "others"                                  # its area moved with it
+    assert len(await c.zones()) == 4 and (await c.regions())["kothrud"] == "Others"
+    assert (await c.regions())["katraj"] == "Others"                                  # its area moved with it

@@ -26,8 +26,7 @@ pipeline"). What a manager reads is a grid on the **Dashboard** (`dashboard/Over
 The first row is Everyone and every row sums the rows it opens into. A name or a number opens Leads on exactly those buyers, and ← Dashboard
 there comes back. Leads filters by several agents, several areas or whole zones ("East Pune"), waiting on us and search. The grid is a
 tree (closed at first, arrows and Open all for the rest) grouped as set up in Coverage: the first area a buyer named is a Pune
-place (the lead's `place`, from `core/pune_places.py`), which sits in the admin's Coverage area and that area's zone (`setupOf`);
-a place no area holds stands as its own area under its zone. In the Area filter each zone is a tick box that opens with its arrow. It is
+place (the lead's `place`, from `core/pune_places.py`), which sits in the zone the admin put it in (`setupOf`). In the Area filter each zone is a tick box that opens with its arrow. It is
 worked out in the browser from the leads the board already loads (`lib/app/pipeline.ts`: `overviewOf`, `zonesOf`; `lib/app/leadsView.ts`: `filterLeads`), so
 it always agrees with the cards; the board loads at most 1000 leads (200 until 25 Dec 2026), which is enough today. The `/lead-desk/summary` routes and `inbox/summary.py` stay on
 the server (the late rule and suggested agent live there) but no screen calls them now. More > Coverage (`/studio/desk`) is Coverage only.
@@ -37,20 +36,24 @@ the server (the late rule and suggested agent live there) but no screen calls th
 **Four zones** (owner, 25 Dec 2026): East Pune, West Pune, Central Pune, and Others for everything else (South Pune, Pimpri-Chinchwad,
 Chakan, the district). `pune_places.Place.region` says where a place starts; `Place.zone`, the finer grouping of the public pages and the
 newsroom, is unchanged. An old zone that had a rule (`coverage.FOLDED`) stays until its rule is cleared, so nobody's leads move by
-themselves. **Moving an area** is a pick beside its name: every place is listed under its zone, and one with no area of its own gets one
-when it is moved or given an agent. An area with no rule of its own follows its new zone's rule, and the screen says so. Agents' screens
+themselves. **Moving an area** is a pick beside its name: every area is listed under its zone, the ones with buyers this month or an agent of
+their own in view and the rest folded away. An area with no rule of its own follows its new zone's rule, and the screen says so. Agents' screens
 (My team, the area filter) use the same zones through `Coverage.regions` (hook `seats.regions`).
 **Pick agent** stands beside every zone and area and lists the agents at once; on a phone the settings open over the list (they used to
-open under it, out of sight). "No agent set" means no rule here, not that there are no agents. An area whose place was put in another
-area says "Counted in Kharadi now", with one tap to take it out again.
+open under it, out of sight). Each row says "Agent: House Deal", "Agent: House Deal (from East Pune)" or "Agent: not set" (no rule here, not that there are no
+agents), and the zone list beside it is labelled Zone (owner, 24 Dec 2026: the two read as one).
 
-Three levels, edited by an **admin** (pre-sales read):
+**An area goes only into a zone, never into another area** (owner, 24 Dec 2026: "area can go to zone only"). Until then an area was a
+group of places, and Wagholi and Upper Kharadi had been put inside Kharadi, which hid their buyers in its count. Now one area is one
+place: groups, merging, renaming an area and typing a new one are gone. A place still stored inside another area is read as an area of
+its own with the zone and the rule of the one that held it, so nobody's leads change hands, and gets its own document at the next
+change (`Coverage._stored`, `_split`).
 
-* **place**: a place in `core/pune_places.py` (the fixed list; a lead's place comes from its project, the page it came from, or what the
-  buyer said, so nobody types a new place).
-* **area**: a group of places the admin names ("Wagholi belt"); a place is in one area at most. Our eight covered areas
-  (`core/areas.py`) are seeded the first time Coverage opens.
-* **zone**: pune_places' own zones (East Pune, ...) plus any the admin adds; a place no area holds still has its zone.
+Two levels, edited by an **admin** (pre-sales read):
+
+* **area**: a place in `core/pune_places.py` (the fixed list; a lead's place comes from its project, the page it came from, or what the
+  buyer said, so nobody types a new one).
+* **zone**: East, West and Central Pune, Others, plus any the admin adds.
 
 A **rule** on an area or zone: `inherit` (the zone decides, the default), `partner` (one agent), `turns` (round robin through an ordered
 pool, skipping anyone Away), `presales` (nobody by themselves; stops the search). An area's rule beats its zone's.
@@ -62,18 +65,16 @@ the area's pool, or nowhere when the area says presales decide. **Nothing moves 
 "same as the zone", and a zone starts with no rule. `LEAD_CLOCK_ROUND_ROBIN` and `LEAD_CLOCK_MOVE_OWNER_LEADS` stay OFF as the owner decided
 on 31 Oct 2026; Coverage does not change them.
 
-Admin tools: create, rename, retire (zone you added, area with no places), move places between areas (the old area lets go, logged),
-merge two areas (places and agents join, the old one is retired and kept), change an area's zone. Only new leads follow a change.
-Every change is appended to `coverage_log` (who, what, before, after). The screen lists **places buyers asked about that no area holds**
-(unsorted) and **areas with buyers and no agent** (gaps), and "next lead goes to" for each area.
+Admin tools: move an area to another zone, set the agent of an area or a zone, add, rename or retire a zone (one you added, with no areas
+in it). Only new leads follow a change. Every change is appended to `coverage_log` (who, what, before, after). The screen marks **areas
+with buyers and no agent** (gaps), and says who the next lead goes to for each area.
 
-Collections (inbox owns, ARCHITECTURE section 4): `coverage_zones` (only zones an admin renamed, gave a rule or added), `coverage_areas`,
-`coverage_log`. Routes (`/coverage`): `GET` (admin + pre-sales); `POST/PATCH/DELETE zones`, `POST/PATCH/DELETE areas`,
-`POST areas/{id}/merge`, `PUT rules/{area|zone}/{id}` (admin).
+Collections (inbox owns, ARCHITECTURE section 4): `coverage_zones` (only zones an admin renamed, gave a rule or added), `coverage_areas` (only areas that were moved or
+given a rule), `coverage_log`. Routes (`/coverage`): `GET` (admin + pre-sales); `POST/PATCH/DELETE zones`, `PATCH areas/{place}`
+`{zone_id}`, `PUT rules/{area|zone}/{id}` (admin).
 
 ## Not built yet
 
 * An open-lead limit per agent (the pool skips only Away and agents without WhatsApp).
 * Teams between zones and agents, and a team lead who sees only their team.
 * A trends view (leads in, first call, visits, wins per agent and area).
-* Splitting an area in one step (move its places to a new area instead).
