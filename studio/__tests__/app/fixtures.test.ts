@@ -1,6 +1,5 @@
 import { createFixtureApi, fakeDraft } from '@/lib/app/fixtures'
-import { eventLabel, sortLeads, sourceLabel } from '@/lib/app/leads'
-import type { Lead } from '@/lib/app/types'
+import { eventLabel, sourceLabel } from '@/lib/app/leads'
 import { missingFields } from '@/lib/app/validate'
 
 const mem = () => {
@@ -91,11 +90,6 @@ describe('leads helpers', () => {
     expect(sourceLabel('whatsapp')).toBe('WhatsApp')
     expect(sourceLabel('gemini')).toBe('Gemini')
     expect(sourceLabel('meta_ai')).toBe('Meta AI')
-  })
-  it('sorts most recent first, ties hottest first', () => {
-    const mk = (id: string, score: number, at: string) => ({ id, score, last_activity_at: at }) as Lead
-    const out = sortLeads([mk('a', 10, '2026-01-01'), mk('b', 50, '2026-01-01'), mk('c', 10, '2026-01-02')])
-    expect(out.map((l) => l.id)).toEqual(['c', 'b', 'a'])
   })
 })
 

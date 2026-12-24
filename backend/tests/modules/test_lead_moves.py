@@ -62,9 +62,9 @@ async def test_the_calls_and_follow_up_of_a_lead_with_an_agent_stay_theirs():
 
 async def test_the_desk_closes_a_lead_it_gave_out_as_lost():
     svc, db, _ = await passed_lead()
-    await svc.update_stage("A1", "P1", StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="not_interested")), by="PRIYA", passed=True)
+    await svc.update_stage("A1", "P1", StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="price")), by="PRIYA", passed=True)
     doc = await get(db)
-    assert doc["stage"] == "lost" and doc["outcome"]["lost_reason"] == "not_interested"
+    assert doc["stage"] == "lost" and doc["outcome"]["lost_reason"] == "price"
 
 
 async def wa_chat(db, **kw):

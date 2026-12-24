@@ -106,7 +106,7 @@ async def test_today_results_counts_recent_wins_top_source_and_lost_reasons():
 async def test_empty_results_for_a_new_agent():
     svc, db, clock = await make()
     r = (await svc.today("A1"))["results"]
-    assert r == {"period_days": 30, "deals_won": 0, "deal_value_inr": 0, "deals_lost": 0, "top_source": None, "lost_reasons": {}}
+    assert r == {"period_days": 30, "deals_won": 0, "deal_value_inr": 0, "deals_lost": 0, "not_interested": 0, "top_source": None, "lost_reasons": {}}
 
 
 async def test_other_agent_cannot_close_my_lead():
@@ -114,11 +114,3 @@ async def test_other_agent_cannot_close_my_lead():
     with pytest.raises(TrackingError) as e:
         await svc.update_stage("A2", "B1", StageUpdate(stage="won"))
     assert e.value.status_code == 404
-
-
-async def test_not_interested_is_a_lost_reason_of_its_own_in_the_note_the_results_and_the_pipeline():
-    svc, db, _ = await _setup()
-    out = await svc.update_stage("A1", "B1", StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="not_interested")))
-    assert out["outcome"]["lost_reason"] == "not_interested" and out["notes"][-1]["text"] == "Marked lost: not interested"
-    assert (await svc.pipeline("A1"))["top_lost_reason"] == "not_interested"
-    assert (await svc.today("A1"))["results"]["lost_reasons"] == {"not_interested": 1}

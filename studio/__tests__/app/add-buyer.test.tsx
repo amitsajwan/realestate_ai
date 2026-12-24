@@ -1,26 +1,28 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { AddBuyerSheet, newLeadFrom } from '@/components/app/AddBuyerSheet'
-import { LeadsList } from '@/components/app/LeadsList'
+import { LeadsWorkspace } from '@/components/app/leads/LeadsWorkspace'
 import { createFixtureApi } from '@/lib/app/fixtures'
 import { cameFromLine, channelLabel } from '@/lib/app/leads'
 import type { AppApi } from '@/lib/app/types'
+import { nav } from '@/test-utils/nav'
 
 let fx: AppApi
 const addLead = jest.fn()
-const push = jest.fn()
 jest.mock('@/lib/app/client', () => ({
   api: {
     listListings: () => fx.listListings(),
     listLeads: (...a: unknown[]) => (fx.listLeads as (...x: unknown[]) => unknown)(...a),
-    getToday: () => fx.getToday(),
+    getPipeline: () => fx.getPipeline(),
+    getColumns: () => fx.getColumns(),
+    getLead: (id: string) => fx.getLead(id),
     addLead: (...a: unknown[]) => { addLead(...a); return (fx.addLead as (...x: unknown[]) => unknown)(...a) },
   },
   errorMessage: (e: Error) => e.message,
   isFixtureMode: () => false,
 }))
 jest.mock('@/lib/app/session', () => ({ useSession: () => ({ siteUrl: null, logout: jest.fn() }) }))
-jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push }) }))
+jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').navigation)
 
 const mem = () => ({ getItem: () => null, setItem: () => undefined })
 const form = { name: 'Sunita K', phone: '98220 11223', source: 'walk_in' as const, bhk: null, budget: '', area: '', when: null, note: '', consent: true }
@@ -28,7 +30,8 @@ const form = { name: 'Sunita K', phone: '98220 11223', source: 'walk_in' as cons
 beforeEach(() => {
   fx = createFixtureApi(mem())
   addLead.mockClear()
-  push.mockClear()
+  sessionStorage.clear()
+  nav.reset('/studio/leads')
 })
 
 describe('newLeadFrom', () => {
@@ -62,7 +65,7 @@ describe('fixture addLead', () => {
 
 describe('Add buyer on Leads', () => {
   it('opens the sheet, refuses without consent, then saves and opens the new lead', async () => {
-    render(<LeadsList />)
+    render(<LeadsWorkspace />)
     fireEvent.click(await screen.findByRole('button', { name: '+ Add buyer' }))
     const sheet = within(await screen.findByRole('dialog', { name: 'Add buyer' }))
     fireEvent.change(sheet.getByLabelText('Name'), { target: { value: 'Sunita K' } })
@@ -73,7 +76,7 @@ describe('Add buyer on Leads', () => {
     expect(addLead).not.toHaveBeenCalled()
     fireEvent.click(sheet.getByRole('checkbox'))
     fireEvent.click(sheet.getByRole('button', { name: 'Save buyer' }))
-    await waitFor(() => expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/studio\/leads\/c\d+$/)))
+    await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/studio\/leads\/c\d+$/)))
     expect(addLead).toHaveBeenCalledWith({ name: 'Sunita K', phone: '9822011223', source: 'phone_call', consent: true })
     expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Buyer added.')
     expect(screen.queryByRole('dialog', { name: 'Add buyer' })).toBeNull()

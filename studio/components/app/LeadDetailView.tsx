@@ -9,13 +9,13 @@ import { DetailsTab } from '@/components/app/lead/DetailsTab'
 import { FollowUpSheet } from '@/components/app/lead/FollowUpSheet'
 import { LeadHeader } from '@/components/app/lead/LeadHeader'
 import { LeadTabs, panelId, tabId, VIEWS, type LeadView } from '@/components/app/lead/LeadTabs'
-import { NotInterestedSheet } from '@/components/app/lead/NotInterestedSheet'
 import { PassedLead } from '@/components/app/lead/PassedLead'
 import { ProjectsTab } from '@/components/app/lead/ProjectsTab'
 import { useWide } from '@/components/app/lead/useWide'
 import { WhatsAppSheet, type WhatsAppWay } from '@/components/app/lead/WhatsAppSheet'
 import { useUrlTab } from '@/components/app/list'
-import { DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
+import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
+import { StepsTrack } from '@/components/app/lead/StepsTrack'
 import { ErrorBox, Spinner } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { whenText } from '@/lib/app/followUp'
@@ -24,12 +24,24 @@ import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
 import { deskApi } from '@/lib/app/leadDesk'
 import type { BriefView } from '@/lib/app/buyerMind'
 import { addToDraft, shareText } from '@/lib/app/nearby'
-import { dealListings } from '@/lib/app/outcomes'
+import { columnOf, DEFAULT_COLUMNS, isUnassigned } from '@/lib/app/pipeline'
 import { useAsync } from '@/lib/app/useAsync'
 import { t } from '@shared/strings'
-import type { LeadDetail, LeadPatch, Listing, NearbyProject, OutcomeInput, Stage } from '@/lib/app/types'
+import type { Stage } from '@/lib/app/stages'
+import type { LeadDetail, LeadPatch, Listing, NearbyProject, PipelineColumn } from '@/lib/app/types'
 
-type Sheet = 'won' | 'lost' | 'not_interested' | 'follow_up' | 'whatsapp' | null
+type Sheet = 'follow_up' | 'whatsapp' | null
+/** What the screen a lead opens over gives it (components/app/leads/LeadPanel). */
+interface Around {
+  /** What a card's button asked for (lib/app/leadCard.ts). */
+  doing: string | null
+  columns: PipelineColumn[]
+  /** ← → and ✕, first of all on the lead. */
+  top: React.ReactNode
+  /** The next lead of the list being worked through; absent on the last. */
+  onNext?: () => void
+  onChanged?: () => void
+}
 interface Loaded { lead: LeadDetail; listings: Listing[]; threads: InboxThreadFull[] }
 
 const REFRESH_MS = 60_000
@@ -46,12 +58,12 @@ const canWrite = (x: InboxThreadFull) => x.can_reply && !x.opted_out
  * the same page on a phone, and on a wide screen the chat has a column of its own beside the other three. Every panel stays mounted,
  * so what was typed in one is there after looking at another.
  */
-export function LeadDetailView({ id, doing = null }: { id: string; /** What a card's button asked for (lib/app/leadCard.ts). */ doing?: string | null }) {
+export function LeadDetailView({ doing = null, columns = DEFAULT_COLUMNS, top = null, ...rest }: Partial<Around> & { id: string }) {
   // a page of its own per lead: nothing typed for one buyer can turn up under another
-  return <LeadLoader key={id} id={id} doing={doing} />
+  return <LeadLoader key={rest.id} doing={doing} columns={columns} top={top} {...rest} />
 }
 
-function LeadLoader({ id, doing }: { id: string; doing: string | null }) {
+function LeadLoader({ id, ...around }: Around & { id: string }) {
   const { data, error, loading, setData, reload } = useAsync<Loaded>(async () => {
     const [lead, listings, threads] = await Promise.all([api.getLead(id), api.listListings().catch(() => [] as Listing[]),
       // the chats are extra: without them the lead still shows
@@ -59,10 +71,10 @@ function LeadLoader({ id, doing }: { id: string; doing: string | null }) {
     return { lead, listings, threads }
   }, [id])
   const approves = useCan('approve_numbers')
-  if (loading && !data) return <Spinner />
-  if (!data) return <ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} />
-  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} onChanged={reload} />
-  return <LeadPage id={id} doing={doing} data={data} setData={setData} reload={reload} loadError={error} />
+  if (loading && !data) return <>{around.top}<Spinner /></>
+  if (!data) return <div className="space-y-3">{around.top}<ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} /></div>
+  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} columns={around.columns} top={around.top} onChanged={() => { void reload(); around.onChanged?.() }} />
+  return <LeadPage id={id} {...around} data={data} setData={setData} reload={reload} loadError={error} />
 }
 
 /** Opens on the chat while the buyer waits for an answer, else on the details. */
@@ -70,9 +82,8 @@ function firstView({ lead, threads }: Loaded): LeadView {
   return lead.contact?.state === 'waiting_you' || threads.some((x) => x.needs_you) ? 'chat' : 'details'
 }
 
-function LeadPage({ id, doing, data, setData, reload, loadError }: {
+function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, reload, loadError }: Around & {
   id: string
-  doing: string | null
   data: Loaded
   setData: React.Dispatch<React.SetStateAction<Loaded | null>>
   reload: () => Promise<void>
@@ -90,14 +101,13 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
   const setView = (v: LeadView) => {
     if (v === view) return
     setPicked(v)
-    // a phone scrolls the whole page: another tab starts at its own top, not halfway down
-    const scroller = page.current?.closest('main')
+    // a phone scrolls the whole lead: another tab starts at its own top, not halfway down
+    const scroller = page.current?.closest('[data-lead-scroll]')
     if (scroller && !wide) scroller.scrollTop = 0
   }
   // beside its own chat column a wide screen shows Details where a phone shows Chat
   const beside: LeadView = view === 'chat' ? 'details' : view
   const shown = (v: LeadView) => (wide ? v === 'chat' || v === beside : v === view)
-  const [backHref] = useState(() => ({ inbox: '/studio/inbox', pipeline: '/studio/pipeline' })[new URLSearchParams(window.location.search).get('back') ?? ''] ?? '/studio/leads')
 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -105,9 +115,9 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
   const [sheet, setSheet] = useState<Sheet>(null)
   const [waWay, setWaWay] = useState<WhatsAppWay | null>(null)   // the WhatsApp sheet opens on this choice
   const [editing, setEditing] = useState(false)
-  const [suggest, setSuggest] = useState<NonNullable<LeadDetail['suggest_listing_status']> | null>(null)
-  // a call or a status waiting for its note: nothing changes on one tap (5 Dec 2026)
-  const [pending, setPending] = useState<{ call: CallResult } | { stage: Stage } | null>(null)
+  const [moving, setMoving] = useState<{ to?: PipelineColumn; start?: MoveStart } | null>(null)
+  // a call waiting for its note: nothing changes on one tap (5 Dec 2026)
+  const [pending, setPending] = useState<CallResult | null>(null)
   const [called, setCalled] = useState(false)   // Call was tapped: ask how it went, on whichever tab they come back to
   const [claimed, setClaimed] = useState(false)
   const [showDraft, setShowDraft] = useState(false)
@@ -188,48 +198,19 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
   const patch = (p: LeadPatch) => run(async () => {
     const updated = await api.updateLead(id, p)
     setLead(updated)
+    onChanged?.()
     return updated
   })
-  const askStage = (stage: Stage) => { setErr(null); setPending({ stage }); open('details') }
-  async function savePending(text: string) {
-    if (!pending) return
-    if (await patch({ ...pending, note: text })) {
-      setPending(null)
-      if ('call' in pending) setCalled(false)
-    }
-  }
-  const cancelPending = () => { setPending(null); setErr(null) }
-
-  function chooseStage(s: Stage) {
-    if (s === lead.stage) return
-    // Won and Lost ask one quick question first; nothing changes until the sheet is saved.
-    if (s === 'won' || s === 'lost') show(s)
-    else askStage(s)
-  }
-
-  function closeSheets() {
-    setSheet(null)
-    setSuggest(null)
-    setErr(null)
-  }
-
-  async function saveOutcome(stage: 'won' | 'lost', outcome: OutcomeInput | undefined, note = '') {
-    const updated = await patch({ stage, ...(outcome ? { outcome } : {}), ...(note ? { note } : {}) })
-    if (!updated) return
-    setSheet(null)
+  /** Every move goes through MoveLead, which asks what that move needs and saves it; the board does the same. */
+  const moveTo = (stage: Stage) => { setErr(null); setMoving({ to: columns.find((c) => c.stage === stage) ?? columnOf({ stage }, DEFAULT_COLUMNS) }) }
+  async function saveCall(note: string, then?: () => void) {
+    if (!pending || !await patch({ call: pending, note })) return
     setPending(null)
-    const s = updated.suggest_listing_status
-    // Nothing to ask when the listing is already in that state.
-    if (s && listings.find((l) => l.id === s.listing_id)?.status !== s.status) setSuggest(s)
+    setCalled(false)
+    if (then) then()
+    else setMoving({ start: 'next' })   // no call ends without a next step
   }
-
-  async function markListing() {
-    if (!suggest) return
-    const l = await run(() => api.setListingStatus(suggest.listing_id, suggest.status))
-    if (!l) return
-    setData((d) => (d ? { ...d, listings: d.listings.map((x) => (x.id === l.id ? l : x)) } : d))
-    setSuggest(null)
-  }
+  const closeSheets = () => { setSheet(null); setErr(null) }
 
   const alertFor = lead.assigned && !chair?.sales_chair ? lead.assigned.name.split(' ')[0] : null
   async function saveFollowUp(iso: string | null) {
@@ -261,6 +242,7 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
     else if (doing === 'whatsapp') whatsapp()
     else if (doing === 'reply') { const box = openChat(); if (box) reply(box.id); else if (threads.length) open('chat'); else whatsapp() }
     else if (doing === 'number') open('details', 'lead-number')
+    else if (doing === 'visit' || doing === 'next') setMoving({ start: doing })
     else if (doing === 'assign') open('details', manages ? 'lead-pass' : 'lead-team')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only what was tapped starts it
   }, [doing])
@@ -317,16 +299,16 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
     }
   }
 
-  const callPending = pending && 'call' in pending ? pending.call : null
-  const callFirst = called || !!callPending
+  const callFirst = called || !!pending
   const callLog = !hidden && (
-    <CallLog pending={callPending} busy={busy} error={err} onPick={(call) => { setErr(null); setPending({ call }) }} onSave={savePending} onCancel={cancelPending}
+    <CallLog pending={pending} busy={busy} error={err} onPick={(call) => { setErr(null); setPending(call) }} onSave={saveCall} onSaveNext={onNext && ((note) => saveCall(note, onNext))}
+      onCancel={() => { setPending(null); setErr(null) }}
       onDismiss={callFirst ? () => setCalled(false) : undefined} />
   )
   const waits = threads.filter((x) => x.needs_you).length
   const who = chair?.sales_chair ? null : lead.assigned ? `With ${lead.assigned.name.split(' ')[0]}` : lead.holder ? `With ${lead.holder.name}` : chair?.runs_team ? 'Not assigned' : null
   const tabs = <LeadTabs views={wide ? VIEWS.filter((v) => v !== 'chat') : VIEWS} value={wide ? beside : view} onChange={setView} waiting={waits} />
-  const problem = err && !sheet && !suggest && !pending ? err : loadError
+  const problem = err && !sheet && !pending ? err : loadError
 
   const panel = (v: LeadView, children: React.ReactNode) => (
     <div key={v} id={panelId(v)} hidden={!shown(v)} {...(wide && v === 'chat' ? { role: 'region', 'aria-label': 'Chat' } : { role: 'tabpanel', 'aria-labelledby': tabId(v) })}
@@ -337,9 +319,10 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
 
   return (
     // a wide screen: the top stays, and the chat and the rest scroll on their own under it (main's padding is 16 px over, 40 px under)
-    <div ref={page} data-testid="lead-page" className={wide ? 'h-[calc(100dvh-3.5rem)] min-h-[480px] flex-col [display:flex]' : 'pb-4'}>
+    <div ref={page} data-testid="lead-page" className={wide ? 'h-[calc(100dvh-1rem)] min-h-[480px] flex-col [display:flex]' : 'pb-8'}>
       <div className={wide ? 'flex-none pb-1' : 'sticky -top-4 z-20 -mx-4 -mt-4 bg-gray-50 px-4 pt-1 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static'}>
-        <LeadHeader lead={lead} hidden={hidden} backHref={backHref} busy={busy} who={who}
+        {top}
+        <LeadHeader lead={lead} hidden={hidden} state={columnOf(lead, columns).name} busy={busy} who={who}
           onEdit={() => { setSaid(null); setEditing(true) }}
           onStage={() => open('details', 'lead-stage')}
           onWho={() => open('details', 'lead-team')}
@@ -347,10 +330,11 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
           onAskNumber={() => open('details', 'lead-number')}
           onWhatsapp={() => whatsapp()}
           onFollowUp={() => show('follow_up')}
-          onNotInterested={() => show('not_interested')}
-          onReopen={() => askStage('contacted')} />
+          onReopen={() => moveTo('contacted')} />
         {!wide && <div className="mt-1">{tabs}</div>}
       </div>
+
+      <div className="flex-none pt-2"><StepsTrack lead={lead} /></div>
 
       {(said || problem || (callFirst && callLog)) && (
         <div className="flex-none space-y-2 pt-2">
@@ -370,10 +354,10 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
         <div className={wide ? 'min-h-0 flex-col [display:flex]' : ''}>
           {wide && tabs}
           {panel('details', (
-            <DetailsTab lead={lead} titles={titles} hidden={hidden} busy={busy} error={err} claimed={claimed} canPass={manages && !lead.handover}
-              callLog={callFirst ? null : callLog} pendingStage={pending && 'stage' in pending ? pending.stage : null}
-              onStage={chooseStage} onSaveStage={savePending} onCancelStage={cancelPending} onReopen={() => askStage('contacted')}
-              onFollowUp={() => show('follow_up')} onSchedule={() => askStage('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
+            <DetailsTab lead={lead} titles={titles} hidden={hidden} columns={columns} busy={busy} claimed={claimed} canPass={manages && !lead.handover}
+              callLog={callFirst ? null : callLog}
+              onMove={(to) => setMoving({ to })} onVisit={(start) => setMoving({ start })} onReopen={() => moveTo('contacted')}
+              onFollowUp={() => show('follow_up')} onSchedule={() => moveTo('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
               briefStale={briefStale} onBrief={setBrief} onUseBrief={sendBrief}
               onDraftFollowUp={() => {
                 if (!hidden) { setShowDraft(true); open('chat') } else if (canBrand) whatsapp()
@@ -389,31 +373,9 @@ function LeadPage({ id, doing, data, setData, reload, loadError }: {
       {sheet === 'whatsapp' && (
         <WhatsAppSheet lead={lead} hidden={hidden} canBrand={canBrand} chat={waChat} busy={busy} start={waWay} ownText={ownText} onOwnText={setOwnText} ready={ready} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
       )}
-      {sheet === 'not_interested' && (
-        <NotInterestedSheet name={firstName} busy={busy} error={err} onSave={(note) => saveOutcome('lost', { lost_reason: 'not_interested' }, note)} onDismiss={closeSheets} />
-      )}
-      {sheet === 'won' && (
-        <DealClosedSheet
-          listings={dealListings(listings, lead.first_listing_id)}
-          defaultListingId={lead.first_listing_id}
-          busy={busy}
-          error={err}
-          onSave={(o) => saveOutcome('won', o)}
-          onDismiss={closeSheets}
-        />
-      )}
-      {sheet === 'lost' && (
-        <LostReasonSheet busy={busy} error={err} onPick={(o) => saveOutcome('lost', o)} onDismiss={closeSheets} />
-      )}
-      {suggest && (
-        <MarkSoldPrompt
-          label={titles[suggest.listing_id]}
-          status={suggest.status}
-          busy={busy}
-          error={err}
-          onYes={markListing}
-          onDismiss={closeSheets}
-        />
+      {moving && (
+        <MoveLead lead={lead} {...moving} listings={listings} columns={columns} desk={manages} canAssign={isUnassigned(lead)} onNext={onNext}
+          onChanged={(updated) => { if (updated) setLead(updated); else void reload(); onChanged?.() }} onClose={() => setMoving(null)} />
       )}
     </div>
   )

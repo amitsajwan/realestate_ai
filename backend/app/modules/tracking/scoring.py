@@ -44,6 +44,11 @@ def score(base: int, last_activity: datetime, now: datetime, timeline: str = Non
     return round((base + TIMELINE_POINTS.get(timeline or "", 0)) * recency_factor(last_activity, now))
 
 
+def of(lead: dict, now: datetime) -> int:
+    """A stored lead's score now."""
+    return score(lead.get("score_base", 0), lead["last_activity_at"], now, (lead.get("requirement") or {}).get("timeline"))
+
+
 def temperature(value: int) -> str:
     if value >= HOT_AT:
         return "hot"

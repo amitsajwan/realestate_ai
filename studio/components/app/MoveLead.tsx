@@ -1,60 +1,76 @@
 'use client'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ActionButton } from '@/components/app/LeadCard'
+import { FollowUpSheet } from '@/components/app/lead/FollowUpSheet'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
-import { BottomSheet, DealClosedSheet, LostReasonSheet, MarkSoldPrompt } from '@/components/app/OutcomeSheets'
+import { BottomSheet, DealClosedSheet, MarkSoldPrompt, NoDealSheet } from '@/components/app/OutcomeSheets'
 import { PassBox } from '@/components/app/PassBox'
-import { Btn, ErrorBox, Field, inputCls, STAGES } from '@/components/app/ui'
+import { StagePicker } from '@/components/app/StagePicker'
+import { Btn, ErrorBox, Field, inputCls } from '@/components/app/ui'
+import { VisitSheet } from '@/components/app/VisitSheet'
 import { api, errorMessage } from '@/lib/app/client'
+import { fromLocalInput, toLocalInput } from '@/lib/app/followUp'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
 import { cardActions } from '@/lib/app/leadCard'
 import { deskApi } from '@/lib/app/leadDesk'
 import { dealListings } from '@/lib/app/outcomes'
-import { BOARD_STAGES, moveStep } from '@/lib/app/pipeline'
-import type { Lead, LeadPatch, Listing, OutcomeInput, Stage } from '@/lib/app/types'
-
-const label = (s: Stage) => STAGES.find((x) => x.key === s)?.label ?? s
+import { columnOf, DEFAULT_COLUMNS, placeIn } from '@/lib/app/pipeline'
+import { isClosed, type Stage } from '@/lib/app/stages'
+import type { Lead, LeadDetail, LeadPatch, Listing, OutcomeInput, PipelineColumn } from '@/lib/app/types'
 
 type Step =
-  | { kind: 'pick' | 'won' | 'lost' | 'value' | 'assign' | 'back' }
-  | { kind: 'note'; to: Stage }
+  | { kind: 'pick' | 'value' | 'assign' | 'back' | 'visit' | 'when' | 'next' }
+  | { kind: 'note' | 'close'; to: PipelineColumn }
   | { kind: 'sold'; listingId: string; status: 'sold' | 'rented' }
 
+/** What the flow opens on, besides the list of places to move to. */
+export type MoveStart = 'assign' | 'visit' | 'when' | 'next'
+
 /**
- * Everything a lead's stage can change to, and what that asks: a note, or the Won / Lost sheet. Nothing changes before Save. The
- * Pipeline opens it from a card's More or a drop on a column (`to`), and the page of a lead that is with an agent opens it too.
- * `holder`: the agent who has it. The desk may still move it, with a note the agent sees, or take it back (owner, 22 Dec 2026).
+ * Everything that moves a lead along, for the board, the list and the lead itself, so a move asks the same thing everywhere:
+ *
+ *   an open stage      a note (and the visit's date for Site visit, the expected value for Negotiating), then "When next?"
+ *   Won                the price and property
+ *   Lost, Not interested   why
+ *   another column of the same stage   nothing: the lead's state does not change
+ *   after a site visit   how it went, then the next step's own question
+ *
+ * Nothing changes before Save. `holder`: the agent who has it. The desk may still move it, with a note the agent sees, or take it
+ * back (owner, 22 Dec 2026).
  */
-export function MoveLead({ lead, to, assign = false, holder, listings, desk, canAssign = false, back, onChanged, onClose }: {
+export function MoveLead({ lead, to, start, holder, listings, columns = DEFAULT_COLUMNS, desk, canAssign = false, onChanged, onNext, onClose }: {
   lead: Lead
-  to?: Stage
-  assign?: boolean
+  /** A column already chosen: a drop on it, or a tap in the lead's Details. */
+  to?: PipelineColumn
+  start?: MoveStart
   holder?: string | null
   /** The account's own listings, for the Won sheet; a lead with an agent is about that agent's, which are not ours to pick or mark sold. */
   listings: Listing[]
+  columns?: PipelineColumn[]
   desk: boolean
   canAssign?: boolean
-  back?: 'pipeline'
-  onChanged: () => void
+  /** The lead as the server sent it back; null when only where it sits changed (assigned, taken back). */
+  onChanged: (lead: LeadDetail | null) => void
+  /** Open the next lead of the list being worked through: offered beside Save. */
+  onNext?: () => void
   onClose: () => void
 }) {
-  const stepTo = (s: Stage): Step => {
-    const m = moveStep(lead.stage, s)
-    return m === 'won' || m === 'lost' ? { kind: m } : m === 'note' ? { kind: 'note', to: s } : { kind: 'pick' }
-  }
-  const [step, setStep] = useState<Step>(() => (assign ? { kind: 'assign' } : to ? stepTo(to) : { kind: 'pick' }))
+  const stepTo = (c: PipelineColumn): Step => (isClosed(c.stage) ? { kind: 'close', to: c } : { kind: 'note', to: c })
+  const sameStage = !!to && to.stage === lead.stage
+  const [step, setStep] = useState<Step>(() => (start ? { kind: start } : to && !sameStage ? stepTo(to) : { kind: 'pick' }))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [cur, setCur] = useState<Lead>(lead)   // as the last save left it: "When next?" shows the follow-up the move already set
   const own = holder ? [] : listings
-  const pick = (s: Stage) => { setErr(null); setStep(stepTo(s)) }
+  const go = (s: Step) => { setErr(null); setStep(s) }
 
-  async function run(work: () => Promise<Step | null>) {
+  async function run(work: () => Promise<Step | null>, then?: () => void) {
     setBusy(true)
     setErr(null)
     try {
       const next = await work()
-      onChanged()
-      if (next) setStep(next)
+      if (then) then()
+      else if (next) setStep(next)
       else onClose()
     } catch (e) {
       setErr(errorMessage(e))
@@ -62,73 +78,92 @@ export function MoveLead({ lead, to, assign = false, holder, listings, desk, can
       setBusy(false)
     }
   }
-  const save = (patch: LeadPatch) => run(async () => {
-    const s = (await api.updateLead(lead.id, patch)).suggest_listing_status
+  /** Saves, then goes to `after`, or asks about the listing a won deal suggests marking sold. */
+  const save = (patch: LeadPatch, after: Step | null = null, then?: () => void) => run(async () => {
+    const updated = await api.updateLead(lead.id, patch)
+    setCur((c) => ({ ...c, ...updated }))
+    onChanged(updated)
+    const s = updated.suggest_listing_status
     const listing = s && own.find((l) => l.id === s.listing_id)
-    return s && listing && listing.status !== s.status ? { kind: 'sold', listingId: s.listing_id, status: s.status } : null
-  })
-  const markSold = (id: string, status: 'sold' | 'rented') => run(async () => { await api.setListingStatus(id, status); return null })
-  const takeBack = () => run(async () => { await deskApi.takeOver(lead.id); return null })
+    return s && listing && listing.status !== s.status ? { kind: 'sold', listingId: s.listing_id, status: s.status } : after
+  }, then)
+  const markSold = (id: string, status: 'sold' | 'rented') => run(async () => { await api.setListingStatus(id, status); onChanged(null); return null })
+  const takeBack = () => run(async () => { await deskApi.takeOver(lead.id); onChanged(null); return null })
+  const place = (c: PipelineColumn) => placeIn(c, cur, columns)
+  const pick = (c: PipelineColumn) => (c.stage === cur.stage ? void save(place(c)) : go(stepTo(c)))
+  const columnFor = (stage: Stage) => columns.find((c) => c.stage === stage) ?? columnOf({ stage }, DEFAULT_COLUMNS)
 
+  // dropped on another column of the stage it is already in: nothing to ask
+  useEffect(() => {
+    if (to && sameStage) void save(place(to))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the column it was dropped on
+  }, [])
+  if (sameStage && step.kind === 'pick' && !err) return null
+
+  const name = lead.name || 'this buyer'
   return (
     <>
       {step.kind === 'pick' && (
         <BottomSheet title={lead.name || 'This buyer'} onDismiss={onClose}>
           {holder && <p className="text-sm text-gray-700">With <b>{holder}</b>, who sees your note on the lead.</p>}
           <p className="text-sm font-semibold text-gray-700">Move to</p>
-          <div className="flex flex-wrap gap-2">
-            {BOARD_STAGES.filter((s) => s !== lead.stage).map((s) => (
-              <button key={s} type="button" onClick={() => pick(s)}
-                className="min-h-[48px] rounded-full border border-gray-300 bg-white px-5 text-base font-semibold text-gray-800">
-                {label(s)}
-              </button>
-            ))}
-          </div>
-          {lead.stage !== 'won' && lead.stage !== 'lost' && (
-            <Btn variant="secondary" onClick={() => { setErr(null); setStep({ kind: 'value' }) }}>
-              {lead.deal_value_inr ? `Expected deal: ${formatPrice(lead.deal_value_inr)}. Change it` : 'Add the expected deal value'}
+          <StagePicker lead={cur} columns={columns} busy={busy} onPick={pick} />
+          {err && <ErrorBox message={err} />}
+          {!isClosed(cur.stage) && (
+            <Btn variant="secondary" onClick={() => go({ kind: 'value' })}>
+              {cur.deal_value_inr ? `Expected deal: ${formatPrice(cur.deal_value_inr)}. Change it` : 'Add the expected deal value'}
             </Btn>
           )}
           {holder ? (
-            <Btn variant="secondary" onClick={() => { setErr(null); setStep({ kind: 'back' }) }}>Take back from {holder}</Btn>
+            <Btn variant="secondary" onClick={() => go({ kind: 'back' })}>Take back from {holder}</Btn>
           ) : (
-            // the buttons the card had no room for
-            <div className="gap-2 empty:hidden [display:flex]">
-              {cardActions(lead, { canAssign, desk }).actions.slice(2).map((a) => (
-                <ActionButton key={a.do} a={a} lead={lead} back={back} onAssign={desk ? () => setStep({ kind: 'assign' }) : undefined} />
-              ))}
-            </div>
+            <>
+              {!isClosed(cur.stage) && <Btn variant="secondary" onClick={() => go({ kind: 'next' })}>Set the follow-up</Btn>}
+              {/* the buttons the card had no room for */}
+              <div className="gap-2 empty:hidden [display:flex]">
+                {cardActions(cur, { canAssign, desk }).actions.slice(2).map((a) => (
+                  <ActionButton key={a.do} a={a} lead={cur} onAct={desk ? (what) => go({ kind: what }) : undefined} />
+                ))}
+              </div>
+            </>
           )}
         </BottomSheet>
       )}
       {step.kind === 'note' && (
-        <NoteSheet lead={lead} to={step.to} busy={busy} error={err} onCancel={onClose}
-          onSave={(note, value) => save({ stage: step.to, note, ...(value !== undefined ? { deal_value_inr: value } : {}) })} />
+        <NoteSheet lead={cur} to={step.to} busy={busy} error={err} onCancel={onClose} canNext={!!onNext}
+          onSave={(note, more, next) => save({ ...place(step.to), note, ...more }, holder || more.visit_at ? null : { kind: 'next' }, next ? onNext : undefined)} />
       )}
-      {step.kind === 'won' && (
+      {step.kind === 'close' && (step.to.stage === 'won' ? (
         <DealClosedSheet listings={dealListings(own, lead.first_listing_id)} defaultListingId={holder ? null : lead.first_listing_id}
           busy={busy} error={err} onDismiss={onClose}
-          onSave={(o: OutcomeInput | undefined) => save({ stage: 'won', ...(o ? { outcome: o } : {}) })} />
+          onSave={(o: OutcomeInput | undefined) => save({ ...place(step.to), ...(o ? { outcome: o } : {}) })} />
+      ) : (
+        <NoDealSheet stage={step.to.stage === 'lost' ? 'lost' : 'not_interested'} busy={busy} error={err} onDismiss={onClose}
+          onPick={(o) => save({ ...place(step.to), ...(o ? { outcome: o } : {}) })} />
+      ))}
+      {step.kind === 'visit' && (
+        <VisitSheet lead={cur} busy={busy} error={err} onDismiss={onClose}
+          onSave={(visit, then) => save({ visit }, then === 'follow_up' ? { kind: 'next' } : stepTo(columnFor(then)))} />
       )}
-      {step.kind === 'lost' && (
-        <LostReasonSheet busy={busy} error={err} onDismiss={onClose}
-          onPick={(o) => save({ stage: 'lost', ...(o ? { outcome: o } : {}) })} />
+      {step.kind === 'when' && <VisitTimeSheet busy={busy} error={err} onDismiss={onClose} onSave={(visit_at) => save({ visit_at })} />}
+      {step.kind === 'next' && (
+        <FollowUpSheet after lead={cur} alertFor={lead.assigned?.name.split(' ')[0]} busy={busy} error={err} onDismiss={onClose} onSave={(iso) => save({ reminder_at: iso })} />
       )}
       {step.kind === 'assign' && (
-        <BottomSheet title={`Assign ${lead.name || 'this buyer'}`} onDismiss={onClose}>
-          <PassBox leadId={lead.id} startOpen onPassed={() => onChanged()} />
+        <BottomSheet title={`Assign ${name}`} onDismiss={onClose}>
+          <PassBox leadId={lead.id} startOpen onPassed={() => onChanged(null)} />
           <Btn variant="secondary" onClick={onClose}>Done</Btn>
         </BottomSheet>
       )}
       {step.kind === 'value' && (
-        <ValueSheet lead={lead} busy={busy} error={err} onDismiss={onClose} onSave={(v) => save({ deal_value_inr: v })} />
+        <ValueSheet lead={cur} busy={busy} error={err} onDismiss={onClose} onSave={(v) => save({ deal_value_inr: v })} />
       )}
       {step.kind === 'sold' && (
         <MarkSoldPrompt label={own.find((l) => l.id === step.listingId)?.title ?? ''} status={step.status} busy={busy} error={err}
           onYes={() => markSold(step.listingId, step.status)} onDismiss={onClose} />
       )}
       {step.kind === 'back' && (
-        <BottomSheet title={`Take ${lead.name || 'this buyer'} back from ${holder}?`} onDismiss={onClose}>
+        <BottomSheet title={`Take ${name} back from ${holder}?`} onDismiss={onClose}>
           <p className="text-sm text-gray-700">The lead and its chats come back to Avasetu, for you to work or give to someone else. {holder} no longer sees it. Studio does not tell them, so let them know.</p>
           {err && <ErrorBox message={err} />}
           <Btn disabled={busy} onClick={takeBack}>{busy ? 'Taking back…' : 'Take back'}</Btn>
@@ -139,28 +174,56 @@ export function MoveLead({ lead, to, assign = false, holder, listings, desk, can
   )
 }
 
-/** Moving to an open stage: the note the lead page asks for, and on Negotiating the expected value too. */
-function NoteSheet({ lead, to, busy, error, onSave, onCancel }: {
-  lead: Lead; to: Stage; busy: boolean; error: string | null; onSave: (note: string, value?: number) => void; onCancel: () => void
+function VisitTimeSheet({ busy, error, onSave, onDismiss }: { busy: boolean; error: string | null; onSave: (iso: string) => void; onDismiss: () => void }) {
+  const [at, setAt] = useState('')
+  const picked = at ? fromLocalInput(at) : null
+  return (
+    <BottomSheet title="When is the site visit?" onDismiss={onDismiss}>
+      <Field label="Date and time" htmlFor="visit-at" error={picked?.error}>
+        <input id="visit-at" type="datetime-local" className={inputCls} min={toLocalInput(new Date())} value={at} onChange={(e) => setAt(e.target.value)} />
+      </Field>
+      {error && <ErrorBox message={error} />}
+      <Btn disabled={busy || !picked?.iso} onClick={() => picked?.iso && onSave(picked.iso)}>{busy ? 'Saving…' : 'Save'}</Btn>
+    </BottomSheet>
+  )
+}
+
+/** Moving to an open stage: the note, and with it when the visit is (Site visit) or the expected value (Negotiating), both optional. */
+function NoteSheet({ lead, to, busy, error, canNext, onSave, onCancel }: {
+  lead: Lead; to: PipelineColumn; busy: boolean; error: string | null; canNext: boolean
+  onSave: (note: string, more: Pick<LeadPatch, 'deal_value_inr' | 'visit_at'>, next: boolean) => void; onCancel: () => void
 }) {
   const [value, setValue] = useState(lead.deal_value_inr ? formatInr(lead.deal_value_inr) : '')
-  const [bad, setBad] = useState(false)
-  const asksValue = to === 'negotiating'
+  const [visit, setVisit] = useState('')
+  const [bad, setBad] = useState<string | undefined>()
+  const submit = (next: boolean) => (note: string) => {
+    const more: Pick<LeadPatch, 'deal_value_inr' | 'visit_at'> = {}
+    if (to.stage === 'negotiating' && value.trim()) {
+      const v = parseInr(value)
+      if (!v) return setBad('Write it like 92 lakh or 1.1 cr.')
+      more.deal_value_inr = v
+    }
+    if (to.stage === 'site_visit' && visit) {
+      const r = fromLocalInput(visit)
+      if (!r.iso) return setBad(r.error)
+      more.visit_at = r.iso
+    }
+    onSave(note, more, next)
+  }
   return (
-    <BottomSheet title={`Move ${lead.name || 'this buyer'} to ${label(to)}`} onDismiss={onCancel}>
-      {asksValue && (
-        <Field label="Expected deal value (optional)" htmlFor="pl-value" error={bad ? 'Write it like 92 lakh or 1.1 cr.' : undefined}>
-          <input id="pl-value" className={inputCls} value={value} onChange={(e) => { setValue(e.target.value); setBad(false) }} placeholder="92 lakh" />
+    <BottomSheet title={`Move ${lead.name || 'this buyer'} to ${to.name}`} onDismiss={onCancel}>
+      {to.stage === 'negotiating' && (
+        <Field label="Expected deal value (optional)" htmlFor="pl-value" error={bad}>
+          <input id="pl-value" className={inputCls} value={value} onChange={(e) => { setValue(e.target.value); setBad(undefined) }} placeholder="92 lakh" />
         </Field>
       )}
-      <NoteConfirm title={`${label(to)}: why?`} placeholder='e.g. "Visit done, asking for 2% off"' busy={busy} error={error}
-        onCancel={onCancel}
-        onSave={(note) => {
-          if (!asksValue || !value.trim()) return onSave(note)
-          const v = parseInr(value)
-          if (!v) return setBad(true)
-          onSave(note, v)
-        }} />
+      {to.stage === 'site_visit' && (
+        <Field label="When is the visit? (optional)" htmlFor="pl-visit" error={bad}>
+          <input id="pl-visit" type="datetime-local" className={inputCls} min={toLocalInput(new Date())} value={visit} onChange={(e) => { setVisit(e.target.value); setBad(undefined) }} />
+        </Field>
+      )}
+      <NoteConfirm title={`${to.name}: why?`} placeholder='e.g. "Spoke to them, visit booked for Sunday"' busy={busy} error={error}
+        onCancel={onCancel} onSave={submit(false)} onSaveNext={canNext ? submit(true) : undefined} />
     </BottomSheet>
   )
 }

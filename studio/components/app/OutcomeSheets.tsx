@@ -2,9 +2,10 @@
 import React, { useEffect, useState } from 'react'
 import { Btn, Chip, ErrorBox, inputCls } from '@/components/app/ui'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
-import { LOST_REASONS, outcomeSummary } from '@/lib/app/outcomes'
+import { outcomeSummary, reasonsFor } from '@/lib/app/outcomes'
+import { stageLabel } from '@/lib/app/stages'
 import { t } from '@shared/strings'
-import type { LeadOutcome, Listing, LostReason, OutcomeInput } from '@/lib/app/types'
+import type { LeadOutcome, Listing, OutcomeInput } from '@/lib/app/types'
 
 /** A small bottom sheet: dim backdrop (tap to dismiss), Escape closes, content sits at the thumb. */
 export function BottomSheet({
@@ -134,28 +135,30 @@ export function DealClosedSheet({
   )
 }
 
-/** Stage Lost: tap a reason to save, or skip. */
-export function LostReasonSheet({
+/** Lost or Not interested: tap a reason to save, or skip. */
+export function NoDealSheet({
+  stage,
   busy,
   error,
   onPick,
   onDismiss,
 }: {
+  stage: 'lost' | 'not_interested'
   busy?: boolean
   error?: string | null
   onPick: (outcome: OutcomeInput | undefined) => void
   onDismiss: () => void
 }) {
   return (
-    <BottomSheet title={t('lostTitle')} onDismiss={onDismiss}>
+    <BottomSheet title={t(stage === 'lost' ? 'lostTitle' : 'notInterestedTitle')} onDismiss={onDismiss}>
       <p className="text-sm text-gray-600">{t('lostSub')}</p>
       <div className="flex flex-wrap gap-2">
-        {LOST_REASONS.map((r) => (
+        {reasonsFor(stage).map((r) => (
           <button
             key={r.key}
             type="button"
             disabled={busy}
-            onClick={() => onPick({ lost_reason: r.key as LostReason })}
+            onClick={() => onPick({ lost_reason: r.key })}
             className="min-h-[48px] rounded-full border border-gray-300 bg-white px-5 text-base font-semibold text-gray-800 active:bg-gray-100 disabled:opacity-50"
           >
             {t(r.label)}
@@ -219,7 +222,7 @@ export function OutcomeSummary({
   const won = outcome.result === 'won'
   return (
     <section
-      aria-label={won ? t('outcomeWon') : t('outcomeLost')}
+      aria-label={stageLabel(outcome.result)}
       className={`flex items-center justify-between gap-3 rounded-2xl border p-4 ${won ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'}`}
       data-testid="outcome-summary"
     >
@@ -231,8 +234,8 @@ export function OutcomeSummary({
   )
 }
 
-/** Small Won/Lost badge for lead list cards. */
+/** How a closed lead ended, as a small badge for lead list cards. */
 export function OutcomeBadge({ outcome }: { outcome?: LeadOutcome | null }) {
   if (!outcome) return null
-  return outcome.result === 'won' ? <Chip tone="green">{t('outcomeWon')}</Chip> : <Chip tone="gray">{t('outcomeLost')}</Chip>
+  return <Chip tone={outcome.result === 'won' ? 'green' : 'gray'}>{stageLabel(outcome.result)}</Chip>
 }

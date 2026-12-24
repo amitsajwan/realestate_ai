@@ -4,9 +4,10 @@ import { ResultsCard } from '@/components/app/ResultsCard'
 import { LeadDetailView } from '@/components/app/LeadDetailView'
 import { ListingCard } from '@/components/app/ListingCard'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
-import { LeadsList as LeadsPage } from '@/components/app/LeadsList'
+import { LeadsWorkspace } from '@/components/app/leads/LeadsWorkspace'
 import { createFixtureApi } from '@/lib/app/fixtures'
 import type { AppApi, TodayResults } from '@/lib/app/types'
+import { nav } from '@/test-utils/nav'
 
 let fx: AppApi
 const spy = { updateLead: jest.fn(), setListingStatus: jest.fn() }
@@ -17,6 +18,8 @@ jest.mock('@/lib/app/client', () => ({
     listListings: () => fx.listListings(),
     listLeads: (...a: unknown[]) => (fx.listLeads as (...x: unknown[]) => unknown)(...a),
     getToday: (...a: unknown[]) => getToday(...a),
+    getPipeline: () => fx.getPipeline(),
+    getColumns: () => fx.getColumns(),
     updateLead: (...a: unknown[]) => { spy.updateLead(...a); return (fx.updateLead as (...x: unknown[]) => unknown)(...a) },
     setListingStatus: (...a: unknown[]) => { spy.setListingStatus(...a); return (fx.setListingStatus as (...x: unknown[]) => unknown)(...a) },
   },
@@ -24,10 +27,11 @@ jest.mock('@/lib/app/client', () => ({
   isFixtureMode: () => false,
 }))
 jest.mock('@/lib/app/session', () => ({ useSession: () => ({ siteUrl: null, logout: jest.fn() }) }))
-jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: jest.fn() }) }))
+jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').navigation)
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/studio/leads/x')   // the open tab is kept in the address
+  sessionStorage.clear()
+  nav.reset('/studio/leads/x')   // the open tab is kept in the address
   fx = createFixtureApi({ getItem: () => null, setItem: () => undefined })
   spy.updateLead.mockClear()
   spy.setListingStatus.mockClear()
@@ -266,11 +270,12 @@ describe('outcome summary card and undo', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'Reopen' }))
     // reopening is a status change: it says why (5 Dec 2026)
-    const why = screen.getByRole('form', { name: /Move to Contacted/ })
+    const why = await dialog('Move Rohit Deshmukh to Contacted')
     fireEvent.change(within(why).getByRole('textbox', { name: 'Note' }), { target: { value: 'Buyer came back, deal fell through' } })
     fireEvent.click(within(why).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(spy.updateLead).toHaveBeenLastCalledWith('c1', { stage: 'contacted', note: 'Buyer came back, deal fell through' }))
     await waitFor(() => expect(screen.queryByTestId('outcome-summary')).toBeNull())
+    fireEvent.click(within(await dialog('When next?')).getByRole('button', { name: 'Keep it as it is' }))   // open again, so it is asked for a next step
     expect(screen.getByRole('button', { name: 'Contacted', pressed: true })).toBeInTheDocument()
     expect((await fx.getLead('c1')).outcome).toBeNull()
   })
@@ -301,21 +306,25 @@ describe('outcome summary card and undo', () => {
 })
 
 describe('lead list badge', () => {
-  it('OutcomeBadge shows Won or Lost, nothing when open', () => {
+  it('OutcomeBadge shows Won, Lost or Not interested, nothing when open', () => {
     const base = { deal_price_inr: null, listing_id: null, lost_reason: null, closed_at: '' }
     const { rerender } = render(<OutcomeBadge outcome={{ ...base, result: 'won' }} />)
     expect(screen.getByText('Won')).toBeInTheDocument()
     rerender(<OutcomeBadge outcome={{ ...base, result: 'lost' }} />)
     expect(screen.getByText('Lost')).toBeInTheDocument()
+    rerender(<OutcomeBadge outcome={{ ...base, result: 'not_interested' }} />)
+    expect(screen.getByText('Not interested')).toBeInTheDocument()
+    expect(screen.queryByText('Lost')).toBeNull()
     rerender(<OutcomeBadge outcome={null} />)
     expect(screen.queryByText('Won')).toBeNull()
     expect(screen.queryByText('Lost')).toBeNull()
   })
 
-  it('the leads list shows the badge on won and lost cards only', async () => {
+  it('a closed state picked in the filters shows its leads with the badge, and an open one has none', async () => {
     await fx.updateLead('c1', { stage: 'won', outcome: {} })
     await fx.updateLead('c3', 'lost')
-    render(<LeadsPage />)
+    nav.reset('/studio/leads?stage=won&stage=lost&stage=site_visit')
+    render(<LeadsWorkspace />)
     const card = async (name: string) => (await screen.findByText(name)).closest('li')!
     expect(within(await card('Rohit Deshmukh')).getByText('Won')).toBeInTheDocument()
     expect(within(await card('Imran Shaikh')).getByText('Lost')).toBeInTheDocument()
@@ -389,14 +398,17 @@ describe('deals on listing cards', () => {
   })
 })
 
-describe('recent tab on the leads list', () => {
+describe('New this week on the leads list', () => {
   it('lists only leads that came in this week, newest enquiry first, with when they came in', async () => {
-    render(<LeadsPage />)
-    fireEvent.click(await screen.findByRole('tab', { name: /Recent/ }))
+    render(<LeadsWorkspace />)
+    fireEvent.click(await screen.findByRole('button', { name: /^New this week/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'newest' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ leads?$/ }))
     const rows = await screen.findAllByRole('listitem')
     const names = rows.map((r) => within(r).getAllByRole('link')[0].textContent)
     expect(names).not.toContain('Imran Shaikh')
     expect(names[0]).toBe('Rohit Deshmukh')
-    expect(within(rows[0]).getByText(/Came in 2h ago/)).toBeInTheDocument()
+    expect(within(rows[0]).getByText(/2h ago$/)).toBeInTheDocument()
   })
 })

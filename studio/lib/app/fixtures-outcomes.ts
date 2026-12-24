@@ -1,16 +1,17 @@
 /** Fixture-mode logic for deal outcomes (docs/contracts/outcomes.md), kept out of fixtures.ts. */
+import { isClosed } from './stages'
 import type { LeadDetail, LeadOutcome, LeadPatch, Listing, LostReason, TodayResults } from './types'
 
 const PERIOD_DAYS = 30
 
-/** Outcome after a stage change: won/lost store one (with the details given), any other stage clears it. */
+/** Outcome after a stage change: a closed stage stores one (with the details given), an open one clears it. */
 export function nextOutcome(lead: LeadDetail, patch: LeadPatch, listings: Listing[], now: string): LeadOutcome | null | undefined {
   const stage = patch.stage
   if (!stage) return undefined // no stage change: keep whatever is stored
-  if (stage !== 'won' && stage !== 'lost') return null
+  if (!isClosed(stage)) return null
   const o = patch.outcome
-  if (stage === 'lost') {
-    return { result: 'lost', deal_price_inr: null, listing_id: null, lost_reason: o?.lost_reason ?? null, closed_at: now }
+  if (stage !== 'won') {
+    return { result: stage, deal_price_inr: null, listing_id: null, lost_reason: o?.lost_reason ?? null, closed_at: now }
   }
   // Same stage again without an outcome keeps the stored result (e.g. a re-save); otherwise won stores what was given.
   if (!o && lead.stage === 'won' && lead.outcome) return undefined
@@ -45,6 +46,7 @@ export function resultsFor(leads: LeadDetail[]): TodayResults {
     deals_won: won.length,
     deal_value_inr: won.reduce((n, l) => n + (l.outcome!.deal_price_inr ?? 0), 0),
     deals_lost: lost.length,
+    not_interested: recent.filter((l) => l.outcome!.result === 'not_interested').length,
     top_source: top ? top[0] : null,
     lost_reasons,
   }

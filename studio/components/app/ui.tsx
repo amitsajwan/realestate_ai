@@ -1,7 +1,7 @@
 'use client'
 import React from 'react'
 import { t } from '@shared/strings'
-import type { ListingStatus, Stage, Temperature, Transaction } from '@/lib/app/types'
+import type { ListingStatus, Temperature, Transaction } from '@/lib/app/types'
 import { StatusPill } from './list'
 import type { PillTone } from './list'
 
@@ -82,14 +82,30 @@ export function TempChip({ temperature, score }: { temperature: Temperature; sco
   )
 }
 
-export const STAGES: Array<{ key: Stage; label: string }> = [
-  { key: 'new', label: 'New' },
-  { key: 'contacted', label: 'Contacted' },
-  { key: 'site_visit', label: 'Site visit' },
-  { key: 'negotiating', label: 'Negotiating' },
-  { key: 'won', label: 'Won' },
-  { key: 'lost', label: 'Lost' },
-]
+const chipCls = (on: boolean) => `min-h-[44px] rounded-full border px-4 text-sm font-semibold disabled:opacity-50 ${on ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-gray-300 bg-white text-gray-700'}`
+
+export interface Option<K extends string | number> { key: K; label: string }
+
+/** Pick one, or tap it again for none. */
+export function Choice<K extends string | number>({ label, options, value, onChange }: {
+  label: string; options: Array<Option<K>>; value: K | null; onChange: (k: K | null) => void
+}) {
+  return <ChoiceMany label={label} options={options} value={value === null ? [] : [value]} onChange={(ks) => onChange(ks.find((k) => k !== value) ?? null)} />
+}
+
+/** Pick any number of them. */
+export function ChoiceMany<K extends string | number>({ label, options, value, onChange }: {
+  label: string; options: Array<Option<K>>; value: K[]; onChange: (k: K[]) => void
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((o) => (
+        <button key={String(o.key)} type="button" aria-pressed={value.includes(o.key)} className={chipCls(value.includes(o.key))}
+          onClick={() => onChange(value.includes(o.key) ? value.filter((k) => k !== o.key) : [...value, o.key])}>{o.label}</button>
+      ))}
+    </div>
+  )
+}
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (

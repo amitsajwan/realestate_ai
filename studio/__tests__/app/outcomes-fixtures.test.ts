@@ -94,7 +94,7 @@ describe('fixture deal outcomes', () => {
   it('getToday results: deals, value, best channel (ties alphabetical), lost reasons', async () => {
     const api = createFixtureApi(mem())
     expect((await api.getToday()).results).toEqual({
-      period_days: 30, deals_won: 0, deal_value_inr: 0, deals_lost: 0, top_source: null, lost_reasons: {},
+      period_days: 30, deals_won: 0, deal_value_inr: 0, deals_lost: 0, not_interested: 0, top_source: null, lost_reasons: {},
     })
     await api.updateLead('c1', { stage: 'won', outcome: { deal_price_inr: 8_500_000, listing_id: 'l1' } }) // instagram
     await api.updateLead('c2', { stage: 'won', outcome: { deal_price_inr: 12_000_000 } }) // whatsapp

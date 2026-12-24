@@ -1,6 +1,6 @@
 # Studio Desk: team summary and Coverage
 
-**Status: LIVE once merged to `main` (deploys by itself).** Admin and pre-sales open Coverage under More > Coverage (`/studio/desk`) and the lead overview on Leads > Pipeline.
+**Status: LIVE once merged to `main` (deploys by itself).** Admin and pre-sales open Coverage under More > Coverage (`/studio/desk`) and the lead overview on the Dashboard.
 
 Two screens for the people who manage leads (`roles.manages_leads`: admin and pre-sales). Sales and agents never see them.
 
@@ -14,21 +14,21 @@ bucket, the same wherever it is counted (`inbox/summary.bucket_of`):
 | Waiting on us | nobody has called or written, or the buyer wrote last (`contact.state_of`: not_contacted, waiting_you) |
 | With the buyer | we reached out and it is their turn, or a talk is going on |
 | Moving | site visit booked or price talk (stage `site_visit`, `negotiating`), nothing waits on us |
-| Won / Lost | closed |
+| Won / Lost / Not interested | closed |
 
 A lead waiting on us is **late** when its response clock ran past the owner-alert time (`clock.overdue_minutes`: working hours, tighter
 for hot leads) or, with no clock, when it has waited 24 hours (`summary.STUCK`). Counts only, no percentages (about three leads a day).
 Colour follows waiting, never row size.
 
 **Where it shows (owner, 21 Dec 2026):** the separate Desk > Summary screen is gone ("looks useless: what I wanted was a better
-pipeline"). What a manager reads is now the top of **Leads > Pipeline**: a grid with a column per board stage plus **Waiting**
+pipeline"). What a manager reads is a grid on the **Dashboard** (`dashboard/OverallTable`; on top of the Pipeline until 24 Dec 2026): a grid with a column per board stage plus **Waiting**
 (open, and `contact.state` is not_contacted, waiting_you or not_delivered), grouped Agent > Zone > Area or Zone > Area > Agent (toggle).
-The first row is Everyone and every row sums the rows it opens into. Then filters: several agents, several areas or whole zones
-("East Pune"), waiting on us, search. A row's name filters the board to it; a number filters it and scrolls to that column. The grid is a
-tree (its first level open, arrows and Open all for the rest) grouped as set up in Coverage: the first area a buyer named is a Pune
+The first row is Everyone and every row sums the rows it opens into. A name or a number opens Leads on exactly those buyers, and ← Dashboard
+there comes back. Leads filters by several agents, several areas or whole zones ("East Pune"), waiting on us and search. The grid is a
+tree (closed at first, arrows and Open all for the rest) grouped as set up in Coverage: the first area a buyer named is a Pune
 place (the lead's `place`, from `core/pune_places.py`), which sits in the admin's Coverage area and that area's zone (`setupOf`);
 a place no area holds stands as its own area under its zone. In the Area filter each zone is a tick box that opens with its arrow. It is
-worked out in the browser from the leads the board already loads (`lib/app/pipeline.ts`: `overviewOf`, `filterLeads`, `zonesOf`), so
+worked out in the browser from the leads the board already loads (`lib/app/pipeline.ts`: `overviewOf`, `zonesOf`; `lib/app/leadsView.ts`: `filterLeads`), so
 it always agrees with the cards; the board loads at most 200 leads, which is enough today. The `/lead-desk/summary` routes and `inbox/summary.py` stay on
 the server (the late rule and suggested agent live there) but no screen calls them now. More > Coverage (`/studio/desk`) is Coverage only.
 

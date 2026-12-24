@@ -52,7 +52,7 @@ order in which it grows into the one place an agent or the house keeps **every**
    back (`/lead-desk/{id}/take-over`). `update_stage(passed=)` allows stage, note and deal value on a lead this account gave out; calls
    and the follow-up stay the holder's. A reply a person types in a WhatsApp or website chat moves New to Contacted
    (`tracking/replied.py`), like a logged call and our approved message; the bot's replies move nothing. Leads has a List / Pipeline switch; `/studio/pipeline`
-   (`studio/components/app/PipelineBoard.tsx`, rules in `studio/lib/app/pipeline.ts`) shows a column per stage. On a computer the
+   (rules in `studio/lib/app/pipeline.ts`; the screen has been `components/app/leads/` since 24 Dec 2026, see the end) shows a column per stage. On a computer the
    columns sit side by side and a card is dragged to another; on a phone they scroll sideways and each card has Move. A move asks
    what the lead page asks: a note, and on Negotiating the expected value too; Won and Lost open their sheets (and Won offers to
    mark the listing sold). A card's `+ Value` sets the lead's `deal_value_inr` (`PATCH /inbox/leads/{id}` with
@@ -99,3 +99,41 @@ order in which it grows into the one place an agent or the house keeps **every**
 - `contacts` has one writer, the tracking module (ARCHITECTURE §4); other modules read it through its query functions.
 - A buyer is contacted only with consent: the website asks the buyer, Add buyer asks the agent to confirm it.
 - Leads stay per account: every read and write is filtered by `agent_id` (`roles.desk_id` for presales and admins).
+
+## Leads, Dashboard and Home as the team asked (24 Dec 2026)
+
+Where this differs from the steps above, this is what runs. The team's words: tracking was complicated, moving between leads lost your
+place, Lost and Not interested are different things, and the agent/area table does not belong on the Pipeline.
+
+**Three places, one question each.** Home: what do I do now. Leads: where is each buyer. Dashboard: how are we doing.
+
+**Seven states.** New, Contacted, Site visit, Negotiating; then Won, Lost, Not interested. *Lost*: we worked on it (a visit, price talk)
+and it fell through. *Not interested*: we reached them and they said no before that. Never added together. A buyer who visits and then
+says no is Lost; one who never answers stays open with follow-ups, then is closed as Not interested with the reason "not responding".
+The list and its rules are in `backend/app/modules/tracking/stages.py` and `studio/lib/app/stages.ts`; nothing else lists states. Leads
+saved before as lost with the reason "not interested" move over once at the API's start (`stages.split_lost`), except the ones that had
+a visit or price talk, which stay Lost.
+
+**What Leads shows is one function.** `leadsIn(leads, view)` in `studio/lib/app/leadsView.ts` holds the filters, the sort and the tabs. The
+Pipeline, the List, the arrows on an open lead, Home's groups and every number that can be tapped on the Dashboard ask it, so a number is
+always the number of leads it opens (`__tests__/app/pipeline-desk.test.tsx` taps them all). A new filter or sort is added there once.
+
+| Screen | Component (`studio/components/app/`) | What it does |
+|---|---|---|
+| `/studio/pipeline`, `/studio/leads`, `/studio/leads/<id>` | `leads/LeadsWorkspace` (the layout of all three) | Pipeline or List under the same bar; a lead opens over the right side. ← → follow the order on the screen, ✕ or Escape returns to the same place. The filters stay while the person moves around (this browser tab); named ones become tabs (this device). |
+| `/studio/dashboard` | `dashboard/DashboardScreen` | The numbers now, `OverallTable` (by agent or by area), and how far the leads that came in got, by source and by visit (`GET /inbox/reach`, `tracking/reach.py`) |
+| `/studio/pipeline/columns` | `leads/ColumnsScreen` | Admin only: rename, order, hide and add columns, for everyone. A column counts as one of the seven states, so no report changes (`tracking/columns.py`, collection `pipeline_columns`) |
+| Home | `home/LeadGroups` | New lead, Need attention, Overdue, Scheduled today. A lead is in one at most: the first thing its card says (`leadCard.nextStep`) decides |
+
+**Needs us first** is the order everything opens in: waiting on us (longest first), late follow-ups, today's, then the latest activity.
+
+**Moving a lead** is `MoveLead` everywhere. An open state asks for a note, then "When next?" unless a visit time was given; Won, Lost and Not
+interested ask their own question. After a site visit's time has passed the card asks "How did it go?" for 14 days (`VisitSheet`: what
+happened, what is stopping them, what next; `tracking/visitresult.py`). A lead with no follow-up, no visit and nothing happening for 3 days
+says "No next step".
+
+**The buyer is looking again.** When a warm or hot buyer opens a project page after a day away, whoever works them gets one alert a
+day at most (`tracking/comeback.py`).
+
+**Not built, on purpose:** leads from property portals (needs their access), booking and payment steps, call recording, location check-in,
+bulk WhatsApp. Act now and the Lead board stay in the menu until the team says Home and the Dashboard replace them.

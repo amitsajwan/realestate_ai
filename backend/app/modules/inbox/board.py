@@ -52,6 +52,7 @@ from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import leadcount, live, scoring
 from app.modules.tracking.service import lead_project_slug
+from app.modules.tracking.stages import is_closed
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
@@ -467,7 +468,7 @@ class LeadBoard:
                 row["lead_id"] = lead["_id"]
                 views = [e["ts"] for e in events[lead["_id"]] if e.get("type") in live.VIEW_TYPES and isinstance(e.get("ts"), datetime) and not e.get("robot")]
                 req = promises.open_request(lead, convs[lead["_id"]], waits[lead["_id"]], done.get(lead["_id"]), now)
-                closed = lead.get("stage") in ("won", "lost") or bool(lead.get("not_a_lead"))
+                closed = is_closed(lead) or bool(lead.get("not_a_lead"))
                 row["request"] = None if closed else req
                 row["holder"] = holders.get(lead["agent_id"]) if lead["agent_id"] not in self.owners else None
                 row["stage"] = ("closed" if closed else "act" if req else "contact" if row["contact_only"]

@@ -3,8 +3,9 @@ from datetime import datetime, timedelta
 from typing import Dict, Optional
 
 from .requirement import bhk_text, budget_text
+from .stages import CLOSED
 
-CLOSED = ("won", "lost")
+CLOSED_AS = {"won": "Deal closed", "lost": "Marked as lost", "not_interested": "Not interested"}
 _TIMELINE_PHRASE = {"now": "and wants to move right away", "1_3_months": "within 1-3 months",
                     "3_6_months": "within 3-6 months", "exploring": "but is just looking for now"}
 _FIN_PHRASE = {"home_loan": "on a home loan", "own_funds": "with own funds", "undecided": "not sure about financing yet"}
@@ -75,10 +76,8 @@ def ai_summary(req: Optional[dict], counts: dict, source: Optional[str], stage: 
         sentences.append(text[0].upper() + text[1:] + ".")
     if source:
         sentences.append(f"Came in via {source}.")
-    if stage == "won":
-        sentences.append("Deal closed.")
-    elif stage == "lost":
-        sentences.append("Marked as lost.")
+    if stage in CLOSED:
+        sentences.append(f"{CLOSED_AS[stage]}.")
     else:
         sentences.append(_CLOSING[temperature])
     return " ".join(sentences)
@@ -87,7 +86,7 @@ def ai_summary(req: Optional[dict], counts: dict, source: Optional[str], stage: 
 def next_action(contact: dict, temperature: str, req: Optional[dict], now: datetime) -> dict:
     stage = contact["stage"]
     if stage in CLOSED:  # deviation from the contract's rule list: nothing to chase on a closed lead
-        return {"type": "follow_up", "reason": "Deal closed" if stage == "won" else "Marked as lost"}
+        return {"type": "follow_up", "reason": CLOSED_AS[stage]}
     if stage == "site_visit":
         return {"type": "follow_up", "reason": "Confirm the visit"}
     if temperature == "hot":

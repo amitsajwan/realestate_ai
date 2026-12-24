@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 from app.core import brand
 from app.core.config import settings
-from app.core.database import init_database, close_database
+from app.core.database import close_database, get_database, init_database
 from app.core.rate_limiting import setup_rate_limiting
 from app.core.middleware import setup_cors_middleware, setup_logging_middleware
 from app.core.routes import setup_routes, setup_additional_endpoints
@@ -95,6 +95,9 @@ async def lifespan(app: FastAPI):
                 start_background_loops(app)
             else:
                 logger.info("Background loops are left to the worker process (RUN_BACKGROUND_LOOPS=false)")
+
+            from app.modules.tracking import stages
+            await stages.split_lost(get_database())   # last: nothing else waits on it
         except Exception as e:
             logger.error(f"❌ Startup step failed after the database connected: {e}")
 

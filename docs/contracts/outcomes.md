@@ -1,4 +1,8 @@
-# Contract: deal outcomes (Sprint 4, frozen)
+# Contract: deal outcomes (Sprint 4)
+
+**Changed 24 Dec 2026:** `not_interested` is a closed stage beside `won` and `lost` (result `"not_interested"`), with its own reasons:
+bought_elsewhere, not_responding, changed_mind, wrong_number, other. Wherever this page says "won/lost" for storing, clearing and
+refusing, it holds for all three. `results` counts it apart, as `not_interested`; `deals_lost` and `lost_reasons` are Lost alone.
 
 Purpose: learn what actually closes. When an agent marks a buyer Won or Lost, capture the result (price, which property,
 why lost). Results then feed property performance, "this month" on the home screen and, later, what to recommend.
@@ -10,7 +14,7 @@ Everything is optional-first: marking Won with no price still works.
   outcome?: { deal_price_inr?: integer > 0,                        stage "won" only
               listing_id?: string,                                 stage "won" only; defaults to the lead's first_listing_id;
                                                                    must be one of the agent's own listings (else 422)
-              lost_reason?: "price" | "bought_elsewhere" | "not_responding" | "changed_mind" | "other" }   stage "lost" only
+              lost_reason?: "price" | "bought_elsewhere" | "not_responding" | "changed_mind" | "other" }   stage "lost" or "not_interested"
 }
 ```
 - `outcome` is only accepted together with `stage` = won or lost (422 otherwise; won fields with lost and vice versa -> 422).

@@ -15,17 +15,18 @@ States, from the latest thing that happened:
   in_touch       they wrote and the last word is ours (by = bot or you), or a call was answered
   not_delivered  the last thing is our WhatsApp message that Meta could not deliver (status failed, `error` says why): call them
   contacted      moved past New by hand, with nothing here to show how
-  closed         won or lost
+  closed         won, lost or not interested
 """
 import re
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from .summary import CLOSED
+from .stages import CLOSED
 
 THEM = {"user", "in"}
 MAX = 1000
 PERSON = {"agent", "human", "person"}
+WA_FIELDS = {"messages": 1, "lead_id": 1, "wa_id": 1, "data.visit_feedback": 1}
 
 
 def wa_digits(phone) -> Optional[str]:
@@ -107,9 +108,9 @@ async def conversations_by_lead(db, contacts: List[dict]) -> Dict[str, List[dict
     if not ids:
         return out
     col = db.get_collection
-    wa = await col("whatsapp_conversations").find({"lead_id": {"$in": ids}}, {"messages": 1, "lead_id": 1, "wa_id": 1}).to_list(MAX)
+    wa = await col("whatsapp_conversations").find({"lead_id": {"$in": ids}}, WA_FIELDS).to_list(MAX)
     seen = {d["_id"] for d in wa}
-    wa += [d for d in await col("whatsapp_conversations").find({"wa_id": {"$in": list(digits)}}, {"messages": 1, "lead_id": 1, "wa_id": 1}).to_list(MAX)
+    wa += [d for d in await col("whatsapp_conversations").find({"wa_id": {"$in": list(digits)}}, WA_FIELDS).to_list(MAX)
            if d["_id"] not in seen]
     for d in wa:
         lid = d.get("lead_id") if d.get("lead_id") in out else digits.get(d.get("wa_id"))

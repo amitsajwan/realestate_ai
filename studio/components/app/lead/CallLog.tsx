@@ -7,20 +7,22 @@ export type CallResult = 'answered' | 'no_answer'
 
 /** "Called them? Answered / No answer", each saved with a note. It sits in Details, and right under the actions once Call was tapped,
  *  whichever tab is open: the agent comes back from the call to it. */
-export function CallLog({ pending, busy, error, onPick, onSave, onCancel, onDismiss }: {
+export function CallLog({ pending, busy, error, onPick, onSave, onSaveNext, onCancel, onDismiss, title = 'How did the call go?' }: {
   pending: CallResult | null
   busy: boolean
   error: string | null
   onPick: (r: CallResult) => void
   onSave: (note: string) => void
+  onSaveNext?: (note: string) => void
   onCancel: () => void
   /** Given when it shows by itself after Call. */
   onDismiss?: () => void
+  title?: string
 }) {
   return (
     <section aria-label="Log the call" className={onDismiss ? 'space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3' : 'space-y-1'}>
       <div className="items-center justify-between gap-2 [display:flex]">
-        <p className="text-sm font-semibold text-gray-800">{onDismiss ? 'How did the call go?' : 'Called them? Log it'}</p>
+        <p className="text-sm font-semibold text-gray-800">{onDismiss ? title : 'Called them? Log it'}</p>
         {onDismiss && !pending && <button type="button" onClick={onDismiss} className="min-h-[44px] px-2 text-sm font-semibold text-gray-700 underline">Not called</button>}
       </div>
       {pending ? (
@@ -30,6 +32,7 @@ export function CallLog({ pending, busy, error, onPick, onSave, onCancel, onDism
           busy={busy}
           error={error}
           onSave={onSave}
+          onSaveNext={onSaveNext}
           onCancel={onCancel}
         />
       ) : (

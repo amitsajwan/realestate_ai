@@ -36,6 +36,7 @@ from app.modules.tracking import numbers
 from app.modules.tracking.due import credit_asks, for_account, lead_screen, phone_hidden, reminder_ahead, worker_of
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
+from app.modules.tracking.stages import STILL_OPEN, is_closed, said_no
 from app.modules.whatsapp import adapters as wa_adapters
 from app.modules.whatsapp import materials
 
@@ -154,7 +155,7 @@ class Desk:
     async def _open_leads(self, now: datetime) -> List[dict]:
         since = now - LOOK_BACK
         return await self.c("contacts").find({
-            "stage": {"$nin": ["won", "lost"]},
+            "stage": STILL_OPEN,
             "$or": [{"created_at": {"$gte": since}}, {"checkin_answered_at": {"$gte": since}}]}).to_list(MAX_LEADS)
 
     async def _names(self, ids: Iterable[str]) -> Dict[str, str]:
@@ -503,7 +504,7 @@ class Desk:
             if (d["visit"]["at"] + ck.IST).date() - local.date() > timedelta(days=1):
                 continue
             lead = await self.c("contacts").find_one({"_id": d["_id"]})
-            if not lead or lead.get("stage") in ("won", "lost"):
+            if not lead or is_closed(lead):
                 continue
             await self.c(CLOCKS).update_one({"_id": d["_id"]}, {"$set": {"visit.reminded_at": now}})
             when, project = _ist(d["visit"]["at"]), d["visit"].get("project") or "the project"
@@ -568,14 +569,15 @@ class Desk:
         if outcome == "spoke_interested":
             u = StageUpdate(call="answered", note=words)
         elif outcome == "spoke_not_interested":
-            u = StageUpdate(call="answered", stage="lost", outcome=OutcomeIn(lost_reason="not_interested"), note=words)
+            u = StageUpdate(call="answered", stage=said_no(lead), note=words)
         elif outcome == "wrong_number":
-            u = StageUpdate(stage="lost", outcome=OutcomeIn(lost_reason="other"), note=words)
+            u = StageUpdate(stage="not_interested", outcome=OutcomeIn(lost_reason="wrong_number"), note=words)
         elif outcome == "visit_booked":
             if not visit_at or visit_at <= now:
                 raise InboxError("Pick the visit's date and time", 422)
             when = _ist(visit_at)
-            u = StageUpdate(call="answered", stage="site_visit", note=f"{words} ({when})", follow_up_at=visit_at - timedelta(days=1))
+            u = StageUpdate(call="answered", stage="site_visit", note=f"{words} ({when})", visit_at=visit_at,
+                            follow_up_at=visit_at - timedelta(days=1))
         else:
             tries = [k for k in lead.get("calls") or [] if k.get("outcome") == "no_answer" and isinstance(k.get("ts"), datetime)]
             first = min((k["ts"] for k in tries), default=now)
@@ -750,12 +752,11 @@ class Desk:
         q.update({} if owner else {"agent_id": viewer})
         clocks = {d["_id"]: d for d in await self.c(CLOCKS).find(q).to_list(MAX_LEADS)}
         end_of_day = (now + ck.IST).replace(hour=23, minute=59) - ck.IST
-        shut = {"$nin": ["won", "lost"]}
-        due = [l for l in await self.c("contacts").find({**mine, "stage": shut, "follow_up_due_at": {"$lte": end_of_day}})
+        due = [l for l in await self.c("contacts").find({**mine, "stage": STILL_OPEN, "follow_up_due_at": {"$lte": end_of_day}})
                .sort("follow_up_due_at", 1).to_list(MAX_LEADS) if l["_id"] not in clocks and self._shown(l)]
         leads = {l["_id"]: l for l in await self.c("contacts").find({"_id": {"$in": list(clocks)}, **(mine if only else {})}).to_list(MAX_LEADS)}
-        leads = {k: v for k, v in leads.items() if v.get("stage") not in ("won", "lost") and self._shown(v)}
-        recent = [l for l in await self.c("contacts").find({**mine, "stage": shut, "created_at": {"$gte": now - REQUEST_DAYS}})
+        leads = {k: v for k, v in leads.items() if not is_closed(v) and self._shown(v)}
+        recent = [l for l in await self.c("contacts").find({**mine, "stage": STILL_OPEN, "created_at": {"$gte": now - REQUEST_DAYS}})
                   .sort("created_at", -1).to_list(MAX_LEADS) if l["_id"] not in clocks and not l.get("not_a_lead") and self._shown(l)]
         if owner and recent:   # what the owner took off the board is not a buyer to serve
             off = {d["_id"] for d in await self.c("lead_board_off").find({"_id": {"$in": [l["_id"] for l in recent]}}).to_list(MAX_LEADS)}

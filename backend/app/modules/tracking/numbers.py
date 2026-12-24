@@ -27,6 +27,7 @@ from datetime import datetime
 from typing import Iterable, List, Optional, Tuple
 
 from .due import lead_ref, lock_phone, phone_hidden, worker_of
+from .stages import STILL_OPEN
 
 log = logging.getLogger(__name__)
 
@@ -264,7 +265,7 @@ async def waiting(db, passed_by: Iterable[str], limit: int = 200) -> List[dict]:
     if not houses:
         return []
     leads = await db.get_collection("contacts").find(
-        {"passed_by": {"$in": houses}, "phone_locked": {"$exists": True}, "stage": {"$nin": ["won", "lost"]}}
+        {"passed_by": {"$in": houses}, "phone_locked": {"$exists": True}, "stage": STILL_OPEN}
     ).sort("last_activity_at", -1).limit(limit * 2).to_list(limit * 2)
     out = []
     for lead in leads:

@@ -1,6 +1,6 @@
 import { fromLocalInput, nextFollowUp, quickTimes, shortWhen, toLocalInput, whenText } from '@/lib/app/followUp'
 import { distanceText, shareText, sizesText } from '@/lib/app/nearby'
-import { LOST_REASONS, outcomePatchError } from '@/lib/app/outcomes'
+import { outcomePatchError, reasonsFor } from '@/lib/app/outcomes'
 import { setLang, t } from '@shared/strings'
 
 const at = (h: number, m = 0) => new Date(2026, 11, 22, h, m)   // a Tuesday, on this machine's clock
@@ -43,9 +43,14 @@ it('a distance, the sizes and the words sent to a buyer', () => {
   expect(shareText({ name: 'VTP Kharadi', area: 'Kharadi', url: 'https://avasetu.in/x' })).toBe('VTP Kharadi\nhttps://avasetu.in/x')
 })
 
-it('not interested is a lost reason, in every language, wherever a lead is marked lost', () => {
-  expect(LOST_REASONS[0]).toEqual({ key: 'not_interested', label: 'reasonNotInterested' })
-  expect(outcomePatchError({ stage: 'lost', outcome: { lost_reason: 'not_interested' } })).toBeNull()
+it('not interested is a state, not a reason for Lost; each has its own reasons, and the old reason still reads in every language', () => {
+  const keys = (s: 'lost' | 'not_interested') => reasonsFor(s).map((r) => r.key)
+  expect(keys('lost')).not.toContain('not_interested')
+  expect(keys('lost')).toContain('price')
+  expect(keys('not_interested')).toEqual(expect.arrayContaining(['not_responding', 'bought_elsewhere', 'wrong_number']))
+  expect(outcomePatchError({ stage: 'not_interested', outcome: { lost_reason: 'wrong_number' } })).toBeNull()
+  expect(outcomePatchError({ stage: 'lost', outcome: { lost_reason: 'wrong_number' } })).toMatch(/reason/)
+  expect(outcomePatchError({ stage: 'not_interested', outcome: { deal_price_inr: 1 } })).toMatch(/Only a won lead/)
   setLang('hi')
   expect(t('reasonNotInterested')).not.toBe('Not interested')
   setLang('mr')

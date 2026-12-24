@@ -6,7 +6,7 @@ from .actions import build_actions
 from . import outcomes, requirement as reqmod, scoring
 from . import numbers
 from .due import for_account, phone_hidden
-from .summary import CLOSED
+from .stages import CLOSED
 
 MAX_HOT, MAX_FOLLOW_UPS = 5, 10
 
@@ -44,7 +44,7 @@ async def build_today(svc, agent_id: str, only: Optional[str] = None) -> dict:
     listings = await svc._agent_listings(agent_id)
     rows = []
     for c in contacts:
-        value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
+        value = scoring.of(c, now)
         rows.append((c, value, scoring.temperature(value)))
     open_rows = [r for r in rows if r[0]["stage"] not in CLOSED]
 

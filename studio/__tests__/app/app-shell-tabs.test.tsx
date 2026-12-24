@@ -75,8 +75,8 @@ describe('AppShell tabs', () => {
     fireEvent.click(more)
     const sheet = screen.getByRole('dialog', { name: 'More' })
     const rows = within(sheet).getAllByRole('link')
-    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/content', '/studio/desk', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/team', '/studio/press', '/studio/profile'])
-    expect(rows[10]).toHaveAttribute('aria-current', 'page')
+    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/dashboard', '/studio/content', '/studio/desk', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/listings', '/studio/results', '/studio/radar', '/studio/agents', '/studio/site', '/studio/admin', '/studio/team', '/studio/press', '/studio/profile'])
+    expect(rows[11]).toHaveAttribute('aria-current', 'page')
     expect(rows[0].className).toContain('min-h-[56px]')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -91,7 +91,7 @@ describe('AppShell tabs', () => {
     await waitFor(() => expect(mockStatus).toHaveBeenCalled())
   })
 
-  it('everyone else gets Home, Act now, Inbox, Leads and More (Listings, Lead board, Results, Content, Buyer radar, Area photos, My brand); Act now, Inbox and Leads count', async () => {
+  it('everyone else gets Home, Act now, Inbox, Leads and More (Dashboard, Listings, Lead board, Results, Content, Buyer radar, Area photos, My brand); Act now, Inbox and Leads count', async () => {
     mockOwner = false
     mockPath = '/studio/leads'
     mockLeads.mockResolvedValue([{ contact: { state: 'not_contacted' } }, { contact: { state: 'waiting_you' } }, { contact: { state: 'in_touch' } }])
@@ -106,7 +106,7 @@ describe('AppShell tabs', () => {
     await waitFor(() => expect(within(nav().getByRole('link', { name: /Leads/ })).getByTestId('nav-badge')).toHaveTextContent('2'))
     fireEvent.click(nav().getByRole('button', { name: 'More' }))
     const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
-    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/listings', '/studio/lead-board', '/studio/results', '/studio/content', '/studio/radar', '/studio/area-photos', '/studio/profile'])
+    expect(rows.map((l) => l.getAttribute('href'))).toEqual(['/studio/dashboard', '/studio/listings', '/studio/lead-board', '/studio/results', '/studio/content', '/studio/radar', '/studio/area-photos', '/studio/profile'])
     expect(mockUpcoming).not.toHaveBeenCalled()
     expect(mockStatus).not.toHaveBeenCalled()
   })
@@ -216,7 +216,7 @@ describe('owner-only screens', () => {
 })
 
 describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
-  it('get the lead places only: Home, Act now, Inbox, Leads; under More the Desk, Lead board and My brand for pre-sales, My profile alone for sales', async () => {
+  it('get the lead places only: Home, Act now, Inbox, Leads; under More the Dashboard, Desk, Lead board and My brand for pre-sales, the Dashboard and My profile for sales', async () => {
     for (const role of ['presales', 'sales']) {
       mockRole = role
       mockOwner = false
@@ -226,7 +226,7 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
       fireEvent.click(nav().getByRole('button', { name: 'More' }))
       const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
       // pre-sales also open the Desk (team summary and Coverage); sales do not, nor the Lead board since 22 Dec 2026
-      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/desk', '/studio/lead-board', '/studio/profile'] : ['/studio/profile'])
+      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/dashboard', '/studio/desk', '/studio/lead-board', '/studio/profile'] : ['/studio/dashboard', '/studio/profile'])
       expect(rows[rows.length - 1]).toHaveTextContent(role === 'presales' ? 'My brand and website' : 'My profile')
       expect(side().queryByRole('link', { name: /SEO/ })).toBeNull()
       expect(side().queryByRole('link', { name: /Content/ })).toBeNull()
@@ -329,7 +329,7 @@ describe('chairs (22 Dec 2026, docs/plan/agent-teams.md)', () => {
     mockPath = '/studio'
     mockChair = chair({ team: 'agent123', role: 'sales', sales_chair: true, chairs: [DEAL] })
     render(<AppShell><p>x</p></AppShell>)
-    expect(hrefs()).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads', '/studio/profile'])
+    expect(hrefs()).toEqual(['/studio', '/studio/act', '/studio/inbox', '/studio/leads', '/studio/dashboard', '/studio/profile'])
   })
 
   it.each(['/studio/lead-board', '/studio/import', '/studio/listings', '/studio/content', '/studio/radar', '/studio/desk', '/studio/team'])(

@@ -65,7 +65,7 @@ describe('LeadDetailView', () => {
   it('primary next action schedules a site visit via PATCH stage, saved with its note', async () => {
     render(<LeadDetailView id="c1" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Schedule a site visit' }))
-    const form = screen.getByRole('form', { name: /Move to Site visit/ })
+    const form = screen.getByRole('dialog', { name: 'Move Rohit Deshmukh to Site visit' })
     expect(within(form).getByRole('button', { name: 'Save' })).toBeDisabled()   // nothing changes on one tap
     expect(spy.updateLead).not.toHaveBeenCalled()
     fireEvent.change(within(form).getByRole('textbox', { name: 'Note' }), { target: { value: 'Visit booked for Sunday' } })
@@ -88,7 +88,7 @@ describe('LeadDetailView', () => {
     render(<LeadDetailView id="c1" />)
     const bar = await screen.findByTestId('contact-bar')
     expect(bar.closest('.sticky')).not.toBeNull()   // with the name, the facts and the tabs around it
-    const stage = screen.getByRole('heading', { name: 'Stage' })
+    const stage = screen.getByRole('heading', { name: 'Move to' })
     const follow = screen.getByRole('region', { name: 'Follow-up' })
     const later = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(later(bar, stage)).toBe(true)

@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import React, { useState } from 'react'
 import { BottomSheet } from '@/components/app/OutcomeSheets'
-import { Btn, ErrorBox, Field, inputCls } from '@/components/app/ui'
+import { Btn, Choice, ErrorBox, Field, inputCls } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { parseInr } from '@/lib/app/format'
 import type { HandSource, NewLead, Timeline } from '@/lib/app/types'
@@ -43,21 +43,6 @@ export function newLeadFrom(f: { name: string; phone: string; source: HandSource
   if (f.when) lead.timeline = f.when
   if (f.note.trim()) lead.note = f.note.trim()
   return { lead }
-}
-
-export function Choice<K extends string | number>({ label, options, value, onChange }: {
-  label: string; options: Array<{ key: K; label: string }>; value: K | null; onChange: (k: K | null) => void
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map((o) => (
-        <button key={String(o.key)} type="button" aria-pressed={value === o.key} onClick={() => onChange(value === o.key ? null : o.key)}
-          className={`min-h-[44px] rounded-full border px-4 text-sm ${value === o.key ? 'border-[#0f2340] bg-[#0f2340] font-semibold text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
 }
 
 /** Add buyer: a walk-in, a call to the agent's own phone or a referral goes into Leads like a website enquiry. Only the name, the

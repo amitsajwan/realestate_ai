@@ -22,7 +22,7 @@ def test_open_stages_add_up_only_the_values_agents_typed():
     out = pipeline.summary([lead("negotiating", 9_000_000), lead("negotiating"), lead("site_visit", 7_500_000), lead("new")], NOW)
     assert row(out, "negotiating") == {"stage": "negotiating", "count": 2, "value_inr": 9_000_000, "valued": 1}
     assert out["open"] == {"count": 4, "value_inr": 16_500_000, "valued": 2}
-    assert [r["stage"] for r in out["stages"]] == ["new", "contacted", "site_visit", "negotiating", "won", "lost"]
+    assert [r["stage"] for r in out["stages"]] == ["new", "contacted", "site_visit", "negotiating", "won", "lost", "not_interested"]
 
 
 def test_won_counts_deal_prices_and_lost_its_reasons_inside_thirty_days_only():

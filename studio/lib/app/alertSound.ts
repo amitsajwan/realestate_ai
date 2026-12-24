@@ -24,7 +24,7 @@ export const SOUND_EVENT = 'studio-sound'
 export const OFF_FOREVER = 8.64e15
 
 const HOT = new Set(['hot_lead', 'new_lead', 'new_chat_lead', 'new_whatsapp_lead', 'new_dm_lead', 'buyer_passed', 'callback_unassigned', 'lead_asked',
-  'whatsapp_visit', 'whatsapp_callback', 'chat_visit', 'chat_callback', 'visit_today'])
+  'whatsapp_visit', 'whatsapp_callback', 'chat_visit', 'chat_callback', 'visit_today', 'buyer_back'])
 const REPLY = new Set(['whatsapp_reply', 'whatsapp_needs_you', 'chat_needs_you', 'dm_needs_you', 'comment_needs_you', 'buyer_waiting', 'lead_update'])
 const ESCALATION = new Set(['lead_remind', 'lead_overdue', 'lead_reassigned', 'lead_handed_back', 'buyer_waiting_escalated',
   'lead_checkin_not_reached', 'lead_waiting', 'system_alert', 'callback_due', 'callback_missed', 'promise_due', 'promise_late'])

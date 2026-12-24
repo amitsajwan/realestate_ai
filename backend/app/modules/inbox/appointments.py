@@ -29,6 +29,7 @@ from app.modules.areastats import materials as page_materials
 from app.modules.notifications.service import notify as _notify
 from app.modules.tracking import numbers
 from app.modules.tracking.due import followup_due, phone_hidden
+from app.modules.tracking.stages import is_closed
 from app.modules.whatsapp import appointments as wa
 
 from . import handover
@@ -166,7 +167,7 @@ async def _calls(db, inbox, owner: str, now: datetime, notify: Notify, out: Dict
         {"callback_at": {"$gte": now - LOOK_BACK, "$lte": now + CALL_REMIND}}).to_list(MAX)
     for lead in leads:
         start, end = lead["callback_at"], lead.get("callback_end") or lead["callback_at"]
-        if lead.get("stage") in ("won", "lost"):
+        if is_closed(lead):
             continue
         try:
             st, new = await _state(col, _key("call", lead["_id"], start), {"kind": "call", "lead_id": lead["_id"], "start": start, "end": end}, now)
@@ -224,7 +225,7 @@ async def _visits(db, inbox, owner: str, now: datetime, notify: Notify, out: Dic
     for lead in leads:
         v = lead["visit_request"]
         start, end = v["start"], v.get("end") or v["start"]
-        if lead.get("stage") in ("won", "lost"):
+        if is_closed(lead):
             continue
         try:
             st, new = await _state(col, _key("visit", lead["_id"], start), {"kind": "visit", "lead_id": lead["_id"], "start": start, "end": end}, now)

@@ -3,11 +3,11 @@
  *
  * Before this the home screen had three lists that said the same thing in different words: "Needs you now" counted the buyers to
  * call, "AI recommends" gave each of them a full-width card with a big button, and "Hot buyers" showed them a third time. An agent
- * scrolled past seven blue cards to reach this week's numbers. Now there is one call list (each person once, with Call and
- * WhatsApp on the row) and one to-do list (everything else, one row each, the per-listing marketing nudges folded into one row).
+ * scrolled past seven blue cards to reach this week's numbers. The buyers are now in four groups, each person once (lib/app/leadsView
+ * needGroup, the same rule Leads filters by; owner's team, 24 Dec 2026), and everything else is one to-do list, one row each, the
+ * per-listing marketing nudges folded into one row.
  */
-import { contactLine, needsYou } from './leads'
-import type { BusinessToday, Lead, RecommendedAction } from './types'
+import type { RecommendedAction } from './types'
 
 /** Notification kinds that become to-do rows. */
 export const PASSED_KIND = 'buyer_passed'
@@ -16,61 +16,6 @@ export const TRIAL_KIND = 'trial_claimed'
 export const SEO_KIND = 'seo_week'
 /** An agent's Boost or Remove on their post results (backend propertyfacts/run_news.answered): the owner decides, nothing is spent first. */
 export const POST_ASK_KINDS = ['post_boost_request', 'post_remove_request']
-
-export type CallTone = 'bad' | 'action' | 'hot' | 'due'
-
-export interface CallItem {
-  id: string
-  name: string
-  phone: string | null
-  /** Why this person is on today's list, in a few words. */
-  why: string
-  tone: CallTone
-}
-
-/** The call list is short on purpose: the rest are one tap away on Leads. */
-export const CALL_LIST_MAX = 5
-
-const firstWord = (s: string) => s.trim().split(/\s+/)[0] || s
-
-/**
- * Who to call or message today, each person once, most urgent first: overdue follow-ups, the AI's "call now" picks, leads nobody
- * has answered yet (longest waiting first), follow-ups due today, then hot buyers. Phones come from the leads list when the source
- * row has none.
- */
-export function callList(today: Pick<BusinessToday, 'follow_ups' | 'hot_buyers' | 'actions'> | null, leads: Lead[], now: Date = new Date()): CallItem[] {
-  const byId = new Map(leads.map((l) => [l.id, l]))
-  const seen = new Set<string>()
-  const out: CallItem[] = []
-  const add = (id: string | undefined, name: string, phone: string | null | undefined, why: string, tone: CallTone) => {
-    if (!id || seen.has(id)) return
-    const lead = byId.get(id)
-    if (lead && (lead.stage === 'won' || lead.stage === 'lost')) return
-    seen.add(id)
-    out.push({ id, name: name || lead?.name || 'Buyer', phone: phone || lead?.phone || null, why, tone })
-  }
-  const follow = today?.follow_ups ?? []
-  for (const f of follow.filter((x) => x.overdue)) add(f.id, f.name, f.phone, f.reason ? `Overdue: ${f.reason}` : 'Follow-up overdue', 'bad')
-  for (const a of (today?.actions ?? []).filter((x) => x.type === 'call' || x.type === 'follow_up')) {
-    const lead = a.lead_id ? byId.get(a.lead_id) : undefined
-    add(a.lead_id, lead?.name ?? a.title.replace(/^(Call|Follow up with)\s+/i, ''), lead?.phone, a.detail || a.title, a.type === 'call' ? 'hot' : 'bad')
-  }
-  const waiting = leads
-    .filter((l) => needsYou(l.contact))
-    .sort((a, b) => (a.contact?.at ?? '').localeCompare(b.contact?.at ?? ''))
-  for (const l of waiting) {
-    const c = contactLine(l.contact, now)
-    add(l.id, l.name, l.phone, c?.text ?? 'Waiting for you', c?.tone === 'bad' ? 'bad' : 'action')
-  }
-  for (const f of follow.filter((x) => !x.overdue)) add(f.id, f.name, f.phone, f.reason ? `Today: ${f.reason}` : 'Follow-up due today', 'due')
-  for (const h of today?.hot_buyers ?? []) add(h.id, h.name, h.phone, h.requirement_line ? `Hot buyer · ${h.requirement_line}` : 'Hot buyer', 'hot')
-  return out
-}
-
-/** The opening line of a WhatsApp to someone on the call list. */
-export function callListGreeting(name: string): string {
-  return `Hi ${firstWord(name)}, this is regarding your property enquiry.`
-}
 
 export interface TodoRow {
   key: string

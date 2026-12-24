@@ -6,7 +6,7 @@ import { Btn, ErrorBox, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
 import { dateText, fromLocalInput, nextFollowUp, quickTimes, toLocalInput, whenText } from '@/lib/app/followUp'
 import { turnOnAlerts } from '@/lib/app/phone'
-import type { LeadDetail } from '@/lib/app/types'
+import type { Lead } from '@/lib/app/types'
 
 /** Whether this phone will ring for the follow-up, and turning that on here instead of on another screen. */
 function PhoneAlerts() {
@@ -47,10 +47,12 @@ function PhoneAlerts() {
 }
 
 /** Set, move or remove the follow-up: one tap on a ready time saves it, or any date and time. Every choice says when it will ring. */
-export function FollowUpSheet({ lead, alertFor, busy, error, onSave, onDismiss }: {
-  lead: LeadDetail
+export function FollowUpSheet({ lead, alertFor, after = false, busy, error, onSave, onDismiss }: {
+  lead: Lead
   /** Who the alert goes to when that is someone else ("Priya"). */
   alertFor?: string | null
+  /** Asked right after a call or a move, so no lead is left without a next step: it can be passed over. */
+  after?: boolean
   busy: boolean
   error: string | null
   /** An ISO time, or null to remove the reminder. */
@@ -67,7 +69,7 @@ export function FollowUpSheet({ lead, alertFor, busy, error, onSave, onDismiss }
     else setBad(r.error ?? null)
   }
   return (
-    <BottomSheet title="Follow up when?" onDismiss={onDismiss}>
+    <BottomSheet title={after ? 'When next?' : 'Follow up when?'} onDismiss={onDismiss}>
       {next ? (
         <div className="items-center justify-between gap-3 rounded-xl bg-gray-50 pl-3 [display:flex]">
           <p className={`py-2 text-sm ${next.overdue ? 'font-semibold text-red-700' : 'text-gray-900'}`}>Now: {whenText(next.iso)}{next.overdue ? ' (overdue)' : next.alert ? ', with an alert' : ''}</p>
@@ -94,7 +96,7 @@ export function FollowUpSheet({ lead, alertFor, busy, error, onSave, onDismiss }
       </div>
       {error && <ErrorBox message={error} />}
       {next && alertFor && <p className="text-sm text-gray-700">The alert goes to {alertFor}, who works this lead.</p>}
-      {!alertFor && <PhoneAlerts />}
+      {after ? <Btn variant="ghost" disabled={busy} onClick={onDismiss}>{next ? 'Keep it as it is' : 'Not now'}</Btn> : !alertFor && <PhoneAlerts />}
     </BottomSheet>
   )
 }

@@ -95,11 +95,10 @@ describe('tabs', () => {
     expect(screen.getByRole('tabpanel', { name: 'Activity' })).toBeInTheDocument()
   })
 
-  it('opens the tab the address names, and goes back to the Inbox when it came from there', async () => {
+  it('opens the tab the address names', async () => {
     window.history.replaceState(null, '', '/studio/leads/c1?view=chat&back=inbox')
     await openLead()
     expect(tab('Chat')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/studio/inbox')
   })
 
   it('the name, project, price, stage, holder and follow-up stay on top of every tab', async () => {
@@ -376,25 +375,27 @@ describe('follow-up', () => {
 })
 
 describe('not interested', () => {
-  it('one tap asks, one saves the lead as lost with the reason, and it can be reopened', async () => {
+  const pick = async () => {
     await openLead()
-    fireEvent.click(bar().getByRole('button', { name: 'Not interested' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Closed' })).getByRole('button', { name: 'Not interested' }))
+    return within(screen.getByRole('dialog', { name: 'Why are they not interested?' }))
+  }
+
+  it('is a state of its own, apart from Lost: one tap asks why, one saves it, and it can be reopened', async () => {
+    const sheet = await pick()
     expect(updateLead).not.toHaveBeenCalled()
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Rohit is not interested?' })).getByRole('button', { name: 'Not interested' }))
-    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { stage: 'lost', outcome: { lost_reason: 'not_interested' } }))
-    expect(await screen.findByTestId('outcome-summary')).toHaveTextContent('Lost: not interested')
+    expect(sheet.queryByRole('button', { name: 'Price' })).toBeNull()   // price talk makes it Lost
+    fireEvent.click(sheet.getByRole('button', { name: 'Wrong number' }))
+    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { stage: 'not_interested', outcome: { lost_reason: 'wrong_number' } }))
+    expect(await screen.findByTestId('outcome-summary')).toHaveTextContent('Not interested: wrong number')
     expect(bar().queryByRole('button', { name: 'Follow-up' })).toBeNull()
     fireEvent.click(bar().getByRole('button', { name: 'Reopen this lead' }))
-    expect(screen.getByRole('form', { name: /Move to Contacted/ })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Move Rohit Deshmukh to Contacted' })).toBeInTheDocument()
   })
 
-  it('sends the note when one was written', async () => {
-    await openLead()
-    fireEvent.click(bar().getByRole('button', { name: 'Not interested' }))
-    const sheet = within(screen.getByRole('dialog'))
-    fireEvent.change(sheet.getByRole('textbox'), { target: { value: 'Moving to Mumbai' } })
-    fireEvent.click(sheet.getByRole('button', { name: 'Not interested' }))
-    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { stage: 'lost', outcome: { lost_reason: 'not_interested' }, note: 'Moving to Mumbai' }))
+  it('can be saved without a reason', async () => {
+    fireEvent.click((await pick()).getByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { stage: 'not_interested' }))
   })
 })
 
@@ -482,16 +483,15 @@ describe('projects nearby', () => {
 
 describe('opened from a card’s button', () => {
   const openOn = async (what: string) => {
-    window.history.replaceState(null, '', `/studio/leads/c1?do=${what}&back=pipeline`)
+    window.history.replaceState(null, '', `/studio/leads/c1?do=${what}`)
     render(<LeadDetailView id="c1" doing={what} />)
     await screen.findByTestId('contact-bar')
   }
 
-  it('Call asks how it went, and the arrow goes back to the Pipeline; the address forgets the button', async () => {
+  it('Call asks how it went; the address forgets the button', async () => {
     await openOn('call')
     expect(await screen.findByText(/How did the call go/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/studio/pipeline')
-    expect(window.location.search).toBe('?back=pipeline')
+    expect(window.location.search).toBe('')
     expect(updateLead).not.toHaveBeenCalled()
   })
 

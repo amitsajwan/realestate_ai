@@ -15,7 +15,7 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
    Hiding it from the agent hides it from the sales person too.
 5. **An agent's own buyers** are not visible to root pre-sales.
 6. **Follow-up:** any date and time, and an alert when it comes, to the person working the lead.
-7. **Not interested:** one tap on the lead; it is Lost with the reason `not_interested`, so everything that stops for Lost stops.
+7. **Not interested:** one tap on the lead; since 24 Dec 2026 a state of its own, not a reason for Lost (docs/plan/studio-crm.md, end); everything that stops for Lost stops.
 8. **Nearby projects:** 2 km and 5 km, all projects, sold-out ones marked and last; those of the same area without a checked
    position in their own group, without a distance. The public project page has the same 2 km / 5 km list, measured from the project
    (owner, 22 Dec 2026; `areastats/around.near_page`, docs/plan/seo-system.md section 11).
@@ -65,8 +65,8 @@ area (`from.kind` "area"); with no project, from the first area they want.
 
 ## UX
 
-- **Lead page.** Always on top: name, heat, project with price, stage, who has it, next follow-up; actions Call, WhatsApp, Follow-up,
-  Not interested. Phone: tabs Chat, Details, Projects, Activity (`?view=`), opening on Chat when the buyer waits for a reply, else
+- **Lead page.** Always on top: name, heat, project with price, stage, who has it, next follow-up; actions Call, WhatsApp, Follow-up
+  (Not interested is under Move to on Details since 24 Dec 2026). Phone: tabs Chat, Details, Projects, Activity (`?view=`), opening on Chat when the buyer waits for a reply, else
   Details. Wide screen: chat in one column, the other tabs in the next. The tab bar and actions stay in reach while scrolling.
 - WhatsApp never sends on one tap (owner, 2026-12-22): "Write your own message" opens the AI's draft to edit and send from the person's
   phone, with AI help (other messages, one-tap changes, a note written up; `POST /conversations/lead/{id}/suggest`),

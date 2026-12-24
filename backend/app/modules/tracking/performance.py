@@ -4,9 +4,10 @@ Bounds per agent: MAX_LISTINGS listings, MAX_CONTACTS leads and the MAX_EVENTS m
 from typing import Dict
 
 from . import outcomes, scoring
+from .stages import WORKED
 
 MAX_LISTINGS, MAX_CONTACTS, MAX_EVENTS = 500, 5000, 50000
-VISIT_STAGES = ("site_visit", "negotiating", "won")
+VISIT_STAGES = (*WORKED, "won")
 
 
 def is_qualified(contact: dict, temperature: str) -> bool:
@@ -23,7 +24,7 @@ def blank_counts() -> dict:
 def tally_enquiry(s: dict, c: dict, now) -> None:
     """Count one lead against the listing it first enquired about (shared with the per-listing activity view)."""
     s["enquiries"] += 1
-    value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
+    value = scoring.of(c, now)
     if is_qualified(c, scoring.temperature(value)):
         s["qualified"] += 1
     if c["stage"] in VISIT_STAGES:
