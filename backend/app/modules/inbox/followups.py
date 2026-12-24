@@ -57,6 +57,7 @@ from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import numbers
 from app.modules.tracking.due import followup_due
+from app.modules.tracking.stages import STILL_OPEN
 from app.platform.heartbeats import heartbeat, note
 
 from . import appointments, handover, partners, promises, waiting
@@ -138,7 +139,7 @@ async def auto_passes(db, inbox, owner: str, now: datetime, notify: Optional[Cal
     if not await db.get_collection("lead_routes").find_one({"owner_id": owner}) and not await inbox.has_coverage_rules():
         return 0
     leads = await db.get_collection("contacts").find({
-        "agent_id": owner, "created_at": {"$gte": now - AUTO_WINDOW}, "stage": {"$nin": ["won", "lost"]},
+        "agent_id": owner, "created_at": {"$gte": now - AUTO_WINDOW}, "stage": STILL_OPEN,
         "passed_at": {"$exists": False}, "auto_pass_at": {"$exists": False}}).to_list(MAX_LEADS)
     passed = 0
     for c in leads:
@@ -174,7 +175,7 @@ async def auto_callbacks(db, inbox, owner: str, now: datetime, notify: Optional[
     if notify is None:
         from app.modules.notifications.service import notify
     leads = await db.get_collection("contacts").find({
-        "agent_id": owner, "created_at": {"$gte": now - AUTO_WINDOW}, "stage": {"$nin": ["won", "lost"]},
+        "agent_id": owner, "created_at": {"$gte": now - AUTO_WINDOW}, "stage": STILL_OPEN,
         "passed_at": {"$exists": False}, "auto_pass_at": {"$exists": False}}).to_list(MAX_LEADS)
     passed = 0
     for c in leads:
@@ -214,7 +215,7 @@ async def checkins(db, inbox, owner: str, now: datetime) -> int:
     if _not_approved_until and now < _not_approved_until:
         return 0
     leads = await db.get_collection("contacts").find({
-        "$or": [{"agent_id": owner}, {"passed_by": owner}], "stage": {"$nin": ["won", "lost"]},
+        "$or": [{"agent_id": owner}, {"passed_by": owner}], "stage": STILL_OPEN,
         "created_at": {"$gte": now - CHECKIN_UNTIL, "$lte": now - CHECKIN_AFTER}, "checkin_at": {"$exists": False}}).to_list(MAX_LEADS)
     leads = [c for c in leads if c.get("consent") and not (c["consent"] or {}).get("withdrawn_at")
              and not (c.get("whatsapp") or {}).get("opted_out") and not c.get("not_a_lead") and contactmod.wa_digits(c.get("phone"))]
@@ -246,7 +247,7 @@ async def agent_reports(db, inbox, owner: str, now: datetime) -> int:
     if not REPORT_HOURS[0] <= (now + timedelta(hours=5, minutes=30)).hour < REPORT_HOURS[1]:
         return 0
     leads = await db.get_collection("contacts").find({
-        "passed_by": owner, "agent_id": {"$ne": owner}, "stage": {"$nin": ["won", "lost"]},
+        "passed_by": owner, "agent_id": {"$ne": owner}, "stage": STILL_OPEN,
         "passed_at": {"$gte": now - REPORT_ASK_UNTIL, "$lte": now - REPORT_ASK_AFTER}, "report_ask_at": {"$exists": False}}).to_list(MAX_LEADS)
     leads = [c for c in leads if not promises.agent_reported(c)]
     sent = 0
@@ -321,7 +322,7 @@ async def waiting_alerts(db, now: datetime, notify: Optional[Callable] = None) -
     if notify is None:
         from app.modules.notifications.service import notify
     leads = await db.get_collection("contacts").find({
-        "stage": {"$nin": ["won", "lost"]}, "created_at": {"$gte": now - timedelta(days=ALERT_DAYS)}}).to_list(MAX_LEADS)
+        "stage": STILL_OPEN, "created_at": {"$gte": now - timedelta(days=ALERT_DAYS)}}).to_list(MAX_LEADS)
     if not leads:
         return 0
     convs = await contactmod.conversations_by_lead(db, leads)
@@ -351,7 +352,7 @@ async def fresh_briefs(db, now: datetime, think: Optional[Think] = None, clock: 
     if think is None:
         return 0
     leads = await db.get_collection("contacts").find({
-        "stage": {"$nin": ["won", "lost"]}, "created_at": {"$gte": now - timedelta(days=ALERT_DAYS)}}).to_list(MAX_LEADS)
+        "stage": STILL_OPEN, "created_at": {"$gte": now - timedelta(days=ALERT_DAYS)}}).to_list(MAX_LEADS)
     if not leads:
         return 0
     convs = await contactmod.conversations_by_lead(db, leads)

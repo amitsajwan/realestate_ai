@@ -370,4 +370,4 @@ async def test_spoke_not_interested_closes_the_lead_with_that_reason():
     db, desk, _, _ = await make(lead(agent_id=AGENT))
     await desk.outcome(AGENT, "L1", "spoke_not_interested")
     doc = await db.get_collection("contacts").find_one({"_id": "L1"})
-    assert doc["stage"] == "lost" and doc["outcome"]["lost_reason"] == "not_interested"   # changed_mind before 22 Dec 2026
+    assert doc["stage"] == "not_interested" and doc["outcome"]["result"] == "not_interested"   # lost, with that reason, before 24 Dec 2026

@@ -3,7 +3,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Awaitable, Callable, List, Optional
+from typing import Awaitable, Callable, Iterable, List, Optional
 
 from app.core import areas, brand, pune_places
 from app.core import paths
@@ -11,7 +11,8 @@ from app.modules.onboarding import roles, seats
 
 from . import assigning, numbers
 from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
-from . import contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, requirement as reqmod, scoring, seen, summary, visitor
+from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
+from . import requirement as reqmod, scoring, seen, stages, summary, visitor, visitresult
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
 
@@ -158,13 +159,24 @@ class TrackingService:
             return False
         contact = await self.contacts.find_one({"agent_id": agent_id, "anon_ids": e.anon_id})
         type_, marks = STORED_AS.get(e.type, (e.type, {}))
-        points = await self._record(agent_id, e, type_, contact["_id"] if contact else None, origin.app_of(user_agent),
-                                    {**visitor.fields(user_agent, ip, e.staff, self.geo, e.referrer), **marks})
+        who = visitor.fields(user_agent, ip, e.staff, self.geo, e.referrer)
+        if type_ == "page_view" and not who.get("robot") and not who.get("staff"):
+            await self._looking_again(agent_id, contact, e)
+        points = await self._record(agent_id, e, type_, contact["_id"] if contact else None, origin.app_of(user_agent), {**who, **marks})
         if contact:
             await self.contacts.update_one(
                 {"_id": contact["_id"]},
                 {"$inc": {"score_base": points}, "$set": {"last_activity_at": self.now()}})
         return True
+
+    async def _looking_again(self, agent_id: str, contact: Optional[dict], e: EventIn) -> None:
+        """A warm buyer back on a project page: whoever works them hears of it (comeback.py), also when the house gave them out. A
+        failure never costs the visitor's page its record."""
+        try:
+            lead = contact or await self.contacts.find_one({"passed_by": agent_id, "anon_ids": e.anon_id})
+            await comeback.check(self.db, lead, e.path, self.now(), _tell)
+        except Exception:
+            logger.exception("looking-again check failed")
 
     async def ping(self, p: PingIn, user_agent: Optional[str]) -> bool:
         """'Still reading' from an open page: raises its view's reading time (never lowers it) and marks the visitor as here
@@ -496,13 +508,14 @@ class TrackingService:
         return {cid: found.get(s) or {"name": None, "url": f"{site}/projects/{s}"} for cid, s in slugs.items() if s}
 
     def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None,
-              buyer: Optional[dict] = None) -> dict:
+              buyer: Optional[dict] = None, convs: Iterable[dict] = ()) -> dict:
         now = self.now()
         locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
-        value = scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
+        value = self._score(c, now)
         # where they want to buy: the first area they named, else the area of the project they asked about
         area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
         hit = pune_places.in_search(area) if area else None
+        said = visitresult.buyer_said(convs)
         return {
             "id": c["_id"], "name": numbers.redact(c["name"]) if locked else c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
             # our WhatsApp can reach them: Studio offers the approved templates, which the server sends without showing the number
@@ -511,6 +524,10 @@ class TrackingService:
             "message": numbers.redact(c.get("last_message") or c.get("message")) if locked else (c.get("last_message") or c.get("message")),
             "callback_time": numbers.redact(c.get("callback_time")) if locked else c.get("callback_time"),
             "score": value, "temperature": scoring.temperature(value),
+            "column": c.get("column"),   # the pipeline column it was put in (columns.py); none: the first of its stage
+            "visit_at": visitresult.visit_at(c), "visit": visitresult.latest(c),
+            "visit_said": numbers.redact(said) if locked else said,   # the buyer's own answer to "how was the visit?" on WhatsApp
+            "no_visit": reach.wants_visit(c, scoring.temperature(value), now),
             "first_listing_id": c.get("first_listing_id"),
             "first_touch": c.get("first_touch"), "channel": origin.channel_of(c),
             "requirement_line": reqmod.requirement_line(reqmod.public(c.get("requirement"))),
@@ -563,7 +580,7 @@ class TrackingService:
         views = []
         for d in docs:   # most-recent first
             v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=only or agent_id,
-                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now))
+                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now), convs=convs[d["_id"]])
             v["assigned"] = assigned.get(d["_id"])
             n = ends.get(d["_id"])
             v["last_note"] = {"text": numbers.redact(n.get("text")) if v["phone_locked"] else n.get("text"), "ts": n.get("ts"),
@@ -577,6 +594,24 @@ class TrackingService:
         """Per stage, how many buyers and the deals' worth, over every lead of the account (and those it passed on: pipeline.py)."""
         docs = await self.contacts.find(self._whose(agent_id, passed, only), pipeline.FIELDS).to_list(None)
         return pipeline.summary(docs, self.now())
+
+    async def reach(self, agent_id: str, days: int, passed: bool = False, only: Optional[str] = None) -> dict:
+        """How far the leads of the last `days` got (reach.py), for Studio's Dashboard."""
+        now, mine = self.now(), self._whose(agent_id, passed, only)
+        known = await leadcount.known_numbers(self.db)
+        docs = await leadcount.leads(self.db, {**mine, "created_at": {"$gte": now - timedelta(days=days)}}, known)
+        waiting = await self.contacts.find({**mine, "stage": "contacted"}).to_list(None)
+        links = await self._links(docs)
+        people = await self._people((d["agent_id"] for d in docs if d["agent_id"] != agent_id))
+        sales = await self._assigned(docs)
+        return reach.report(
+            docs, days, sum(1 for d in waiting if reach.wants_visit(d, scoring.temperature(self._score(d, now)), now)),
+            project=lambda d: (links.get(d["_id"]) or {}).get("name"),
+            agent=lambda d: people.get(d["agent_id"]) or (sales.get(d["_id"]) or {}).get("name") or "Not given yet")
+
+    @staticmethod
+    def _score(c: dict, now: datetime) -> int:
+        return scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
         """Where people came from in the last `days`: per source, the visitors, website chats and leads. A record from before
@@ -634,7 +669,7 @@ class TrackingService:
 
     def _follow_up(self, c: dict) -> dict:
         due = c.get("follow_up_due_at")
-        return {"due_at": due, "overdue": bool(due and due < self.now() and c["stage"] not in summary.CLOSED)}
+        return {"due_at": due, "overdue": bool(due and due < self.now() and c["stage"] not in stages.CLOSED)}
 
     async def lead_detail(self, agent_id: str, contact_id: str, person: Optional[str] = None, only: Optional[str] = None,
                           watched: bool = True) -> dict:
@@ -660,7 +695,8 @@ class TrackingService:
         convs = await contactmod.conversations_by_lead(self.db, [contact])
         last = await seen.last_views(self.db, [contact_id], self.now())
         view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id),
-                          viewer=only or agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()))
+                          viewer=only or agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()),
+                          convs=convs[contact_id])
         view["assigned"] = (await self._assigned([contact])).get(contact_id)
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
@@ -773,13 +809,16 @@ class TrackingService:
                 raise TrackingError("That time has passed. Pick a later one.", 422)
             if u.reminder_at > now + REMINDER_MAX:
                 raise TrackingError("Pick a time within a year", 422)
-            if not u.stage and contact["stage"] in summary.CLOSED:
+            if not u.stage and contact["stage"] in stages.CLOSED:
                 raise TrackingError("This lead is closed. Move it back to an open stage to set a follow-up.", 422)
         # a time the person picked stands: what we work out ourselves below never takes the follow-up away from it
         ahead = None if sent_reminder else reminder_ahead(contact, now)
+        to = stages.settle(u.stage, u.outcome.lost_reason if u.outcome else None, contact)
+        if to != u.stage:   # the stage already says why
+            u = u.model_copy(update={"stage": to, "outcome": None})
         if u.stage:
             changes["stage"] = u.stage
-            if u.stage in ("won", "lost"):
+            if u.stage in stages.CLOSED:
                 lid = None
                 if u.stage == "won":
                     lid = (u.outcome.listing_id if u.outcome and u.outcome.listing_id else None) or contact.get("first_listing_id")
@@ -791,7 +830,7 @@ class TrackingService:
                             lid = None  # the enquired listing no longer exists: record the deal without it
                 changes["outcome"] = outcomes.build_outcome(u.stage, u.outcome, lid, now)
             else:
-                changes["outcome"] = None  # moving out of won/lost clears the result
+                changes["outcome"] = None  # opening it again clears the result
             if u.stage == "contacted" and (contact["stage"] != "contacted" or not contact.get("follow_up_due_at")):
                 changes["contacted_at"] = now
                 changes["follow_up_due_at"] = ahead or now + timedelta(days=FOLLOW_UP_DAYS)
@@ -808,7 +847,7 @@ class TrackingService:
         if u.follow_up_at is not None:
             # with a no answer it is our own next try (inbox/desk.outcome), not a date someone picked
             changes["follow_up_due_at"] = ahead if ahead and u.call == "no_answer" else u.follow_up_at
-        if u.stage in summary.CLOSED:
+        if u.stage in stages.CLOSED:
             unset["reminder"] = ""
         elif u.reminder_at is not None:
             changes["reminder"] = {"at": u.reminder_at, "by": by, "set_at": now, "alerted_at": None}
@@ -818,14 +857,26 @@ class TrackingService:
             due = contact.get("follow_up_due_at")
             if due and due == (contact.get("reminder") or {}).get("at") and "follow_up_due_at" not in changes:
                 unset["follow_up_due_at"] = ""   # the date came with the reminder; one the system moved since stays
+        if u.column is not None:
+            stands_for = await columns.stage_of(self.db, u.column)
+            if stands_for != (changes.get("stage") or contact["stage"]):
+                raise TrackingError("That column has changed. Refresh the board and move the buyer again.", 409)
+            changes["column"] = u.column
+        elif changes.get("stage", contact["stage"]) != contact["stage"]:
+            unset["column"] = ""   # a move that named no column: the first of the new stage
+        if u.visit_at is not None:
+            changes["visit_at"] = u.visit_at
         if u.deal_value_inr is not None:
             changes["deal_value_inr"] = u.deal_value_inr or None
         upd = {"$set": changes}
         push = {}
         # who logged it: the signed-in Studio account (5 Dec 2026: a call note stored only its outcome and time, so nobody could
         # tell who made the call once a lead had been passed on). Every status change and call carries its note (schemas.StageUpdate
-        # asks for one); Won and Lost without one get it from their outcome.
-        note = (u.note or "").strip() or (_outcome_note(u.stage, u.outcome) if u.stage in ("won", "lost") else "")
+        # asks for one); a closed lead without one gets it from its outcome.
+        note = (u.note or "").strip() or (outcomes.note(u.stage, u.outcome) if u.stage in stages.CLOSED else "")
+        if u.visit:
+            push["visit_results"] = {**u.visit.model_dump(), "at": now, "by": by}
+            note = "\n".join(x for x in (visitresult.note(u.visit.result, u.visit.stopping), note) if x)
         if note:
             push["notes"] = {"text": note, "ts": now, "stage": u.stage or changes.get("stage") or contact["stage"], "by": by}
         if u.call:
@@ -871,16 +922,3 @@ class TrackingService:
     async def listing_activity(self, agent_id: str, listing_id: str, limit: int = 50) -> dict:
         from .activity import build_activity
         return await build_activity(self, agent_id, listing_id, limit)
-
-
-_LOST_WORDS = {"price": "the price", "bought_elsewhere": "bought elsewhere", "not_responding": "not responding",
-               "changed_mind": "changed their mind", "not_interested": "not interested", "other": "another reason"}
-
-
-def _outcome_note(stage: Optional[str], outcome) -> str:
-    """The note a Won or Lost writes when the person gave none: what the sheet said."""
-    if stage == "won":
-        price = getattr(outcome, "deal_price_inr", None) if outcome else None
-        return f"Marked won{f', deal at Rs {price:,}' if price else ''}"
-    reason = getattr(outcome, "lost_reason", None) if outcome else None
-    return f"Marked lost{f': {_LOST_WORDS.get(reason, reason)}' if reason else ''}"

@@ -6,7 +6,7 @@ from .actions import build_actions
 from . import outcomes, requirement as reqmod, scoring
 from . import numbers
 from .due import for_account, phone_hidden
-from .summary import CLOSED
+from .stages import CLOSED
 
 MAX_HOT, MAX_FOLLOW_UPS = 5, 10
 

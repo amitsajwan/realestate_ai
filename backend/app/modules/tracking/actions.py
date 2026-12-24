@@ -2,7 +2,7 @@
 from . import requirement as reqmod
 from .followup import listing_label
 from .requirement import bhk_text, budget_text
-from .summary import CLOSED
+from .stages import CLOSED
 
 MAX_ACTIONS = 6
 

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.platform.text import normalize_indian_mobile
 
+from . import outcomes, stages, visitresult
 from .origin import clip
 from .requirement import Financing, Timeline
 
@@ -12,7 +13,7 @@ EventType = Literal["page_view", "listing_view", "share", "call_click", "whatsap
                     # the project page's own buttons since 17 Dec 2026 (StickyJoinBar, AskPrompt); service.STORED_AS says how
                     # each is kept
                     "whatsapp_price_sheet", "site_visit"]
-Stage = Literal["new", "contacted", "site_visit", "negotiating", "won", "lost"]
+Stage = Literal["new", "contacted", "site_visit", "negotiating", "won", "lost", "not_interested"]   # stages.ALL, for the API's schema
 
 
 class TrackedTouch(BaseModel):
@@ -105,13 +106,19 @@ class InquiryIn(TrackedTouch):
         return self
 
 
-LostReason = Literal["price", "bought_elsewhere", "not_responding", "changed_mind", "not_interested", "other"]
+LostReason = Literal["price", "bought_elsewhere", "not_responding", "changed_mind", "wrong_number", "not_interested", "other"]
 
 
 class OutcomeIn(BaseModel):
     deal_price_inr: Optional[int] = Field(None, gt=0)   # won only
     listing_id: Optional[str] = Field(None, max_length=64)  # won only
-    lost_reason: Optional[LostReason] = None             # lost only
+    lost_reason: Optional[LostReason] = None             # why there is no deal: lost and not_interested (outcomes.REASONS)
+
+
+class VisitIn(BaseModel):
+    """How the site visit went (visitresult.py)."""
+    result: Literal["liked", "thinking", "not_for_me", "missed"]
+    stopping: Optional[Literal["price", "location", "size", "possession", "loan", "family", "comparing", "other"]] = None
 
 
 class StageUpdate(BaseModel):
@@ -125,8 +132,11 @@ class StageUpdate(BaseModel):
     call: Optional[Literal["answered", "no_answer"]] = None   # a person logged a call on the lead
     # what the deal is expected to be worth, typed by the agent on the pipeline board; 0 takes it off (pipeline.py)
     deal_value_inr: Optional[int] = Field(None, ge=0, le=10_000_000_000)
+    column: Optional[str] = Field(None, max_length=40)   # the pipeline column it is put in (columns.py); alone, a move within its stage
+    visit_at: Optional[datetime] = None                  # when the site visit is
+    visit: Optional[VisitIn] = None                      # how it went
 
-    @field_validator("follow_up_at", "reminder_at")
+    @field_validator("follow_up_at", "reminder_at", "visit_at")
     @classmethod
     def _naive_utc(cls, v):
         try:
@@ -139,28 +149,28 @@ class StageUpdate(BaseModel):
         o = self.outcome
         if o is None:
             return self
-        if self.stage not in ("won", "lost"):
-            raise ValueError("outcome is only accepted with stage won or lost")
-        if self.stage == "won" and o.lost_reason is not None:
-            raise ValueError("lost_reason is only for stage lost")
-        if self.stage == "lost" and (o.deal_price_inr is not None or o.listing_id is not None):
+        if self.stage not in stages.CLOSED:
+            raise ValueError("outcome is only accepted with stage won, lost or not_interested")
+        if o.lost_reason is not None and o.lost_reason not in outcomes.REASONS.get(self.stage, ()):
+            raise ValueError(f"lost_reason {o.lost_reason} is not for stage {self.stage}")
+        if self.stage != "won" and (o.deal_price_inr is not None or o.listing_id is not None):
             raise ValueError("deal_price_inr and listing_id are only for stage won")
         return self
 
     @model_validator(mode="after")
     def _note_with_change(self):
         # a status change or a logged call says what happened, in a person's words (owner, 5 Dec 2026: a "No answer" tapped by
-        # mistake read as "Person called" and "Contacted" on a buyer nobody had called). Won and Lost are the exception: their
+        # mistake read as "Person called" and "Contacted" on a buyer nobody had called). The closed stages are the exception: their
         # sheet is the deliberate step, and the note is written from the outcome when none is given (service.update_stage).
-        if (self.call is not None or (self.stage is not None and self.stage not in ("won", "lost"))) and not (self.note or "").strip():
+        if (self.call is not None or (self.stage is not None and self.stage not in stages.CLOSED)) and not (self.note or "").strip():
             raise ValueError("Write a short note saying what happened")
         return self
 
     @model_validator(mode="after")
     def _something(self):
-        if (self.stage is None and not self.note and self.follow_up_at is None and self.call is None and self.deal_value_inr is None
-                and "reminder_at" not in self.model_fields_set):
-            raise ValueError("Provide stage, note, follow_up_at, reminder_at, call or deal_value_inr")
+        given = (self.stage, self.note or None, self.follow_up_at, self.call, self.deal_value_inr, self.column, self.visit_at, self.visit)
+        if all(v is None for v in given) and "reminder_at" not in self.model_fields_set:
+            raise ValueError("Provide stage, column, note, follow_up_at, reminder_at, call, deal_value_inr, visit_at or visit")
         return self
 
 

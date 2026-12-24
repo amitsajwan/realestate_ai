@@ -4,9 +4,10 @@ Bounds per agent: MAX_LISTINGS listings, MAX_CONTACTS leads and the MAX_EVENTS m
 from typing import Dict
 
 from . import outcomes, scoring
+from .stages import WORKED
 
 MAX_LISTINGS, MAX_CONTACTS, MAX_EVENTS = 500, 5000, 50000
-VISIT_STAGES = ("site_visit", "negotiating", "won")
+VISIT_STAGES = (*WORKED, "won")
 
 
 def is_qualified(contact: dict, temperature: str) -> bool:

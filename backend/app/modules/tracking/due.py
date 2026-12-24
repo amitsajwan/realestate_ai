@@ -4,6 +4,8 @@ import logging
 from datetime import datetime
 from typing import Optional
 
+from .stages import STILL_OPEN, is_closed
+
 log = logging.getLogger(__name__)
 
 
@@ -11,7 +13,7 @@ async def followup_due(db, lead_id: str, due: datetime, why: str) -> bool:
     """Due no later than `due`, with `why` as a note (by "system"). -> False when the lead is gone or closed."""
     contacts = db.get_collection("contacts")
     doc = await contacts.find_one({"_id": lead_id})
-    if not doc or doc.get("stage") in ("won", "lost"):
+    if not doc or is_closed(doc):
         return False
     changes = {}
     if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > due:
@@ -112,7 +114,7 @@ async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime,
     callback_at/callback_end, or visit_request {when, project, start, end}; due at its start. -> False when the lead is gone or closed."""
     contacts = db.get_collection("contacts")
     doc = await contacts.find_one({"_id": lead_id})
-    if not doc or doc.get("stage") in ("won", "lost"):
+    if not doc or is_closed(doc):
         return False
     if kind == "visit":
         changes = {"visit_request": {"when": said[:120], "project": project, "asked_at": now, "start": start, "end": end}}
@@ -130,7 +132,6 @@ async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime,
 # ---- the follow-up time a person picked (docs/plan/agent-teams.md): contacts.reminder {at, by, set_at, alerted_at, skipped} -------
 # Apart from follow_up_due_at, which the system also moves. inbox/reminders.py alerts when it comes; the writes are here because
 # contacts keeps one writer.
-CLOSED = ("won", "lost")
 
 
 def reminder_at(lead: dict) -> Optional[datetime]:
@@ -154,7 +155,7 @@ async def claim_reminder(db, lead_id: str, at: datetime, now: datetime) -> Optio
     """Take the reminder set for `at`, once: the lead as it is now, or None when another worker took it, the person changed or
     removed the time, or the lead was closed. Taken before the alert goes out, so a crash in between never rings twice."""
     return await db.get_collection("contacts").find_one_and_update(
-        {"_id": lead_id, "reminder.at": at, "reminder.alerted_at": None, "stage": {"$nin": list(CLOSED)}},
+        {"_id": lead_id, "reminder.at": at, "reminder.alerted_at": None, "stage": STILL_OPEN},
         {"$set": {"reminder.alerted_at": now}})
 
 

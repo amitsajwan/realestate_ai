@@ -8,7 +8,7 @@ from typing import Dict, Optional
 from app.modules.onboarding import seats
 
 from .due import CLEAR_TEAM
-from .summary import CLOSED
+from .stages import STILL_OPEN
 
 
 class AssignError(Exception):
@@ -59,6 +59,6 @@ async def open_counts(db, account: str) -> Dict[str, int]:
     """{sales person: open leads they have} in this account."""
     out: Dict[str, int] = {}
     for c in await db.get_collection("contacts").find(
-            {"agent_id": account, "assigned_to": {"$exists": True, "$ne": None}, "stage": {"$nin": list(CLOSED)}}, {"assigned_to": 1}).to_list(None):
+            {"agent_id": account, "assigned_to": {"$exists": True, "$ne": None}, "stage": STILL_OPEN}, {"assigned_to": 1}).to_list(None):
         out[c["assigned_to"]] = out.get(c["assigned_to"], 0) + 1
     return out

@@ -17,6 +17,7 @@ from typing import Awaitable, Callable, Dict, Iterable, Optional
 from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import roles
 from app.modules.tracking import due, numbers
+from app.modules.tracking.stages import is_closed
 
 log = logging.getLogger(__name__)
 
@@ -61,8 +62,8 @@ async def ring_due(db, now: datetime, notify: Notify = _notify) -> Dict[str, int
     for row in rows:
         at = row["reminder"]["at"]
         try:
-            if row.get("stage") in due.CLOSED or now - at > STALE_AFTER:
-                await due.skip_reminder(db, row["_id"], at, now, "closed" if row.get("stage") in due.CLOSED else "late")
+            if is_closed(row) or now - at > STALE_AFTER:
+                await due.skip_reminder(db, row["_id"], at, now, "closed" if is_closed(row) else "late")
                 out["skipped"] += 1
                 continue
             lead = await due.claim_reminder(db, row["_id"], at, now)

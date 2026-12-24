@@ -27,6 +27,7 @@ from statistics import median
 from typing import Dict, Iterable, List, Optional
 
 from app.modules.tracking import scoring
+from app.modules.tracking.stages import is_closed
 
 from . import handover
 from .promises import kind_of
@@ -198,7 +199,7 @@ def heat_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> str:
 
 def start_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> Optional[dict]:
     """The latest thing that started this lead's clock: {kind: lead | checkin, at, heat}; None for a closed lead."""
-    if lead.get("stage") in ("won", "lost") or lead.get("not_a_lead"):
+    if is_closed(lead) or lead.get("not_a_lead"):
         return None
     starts = []
     # an imported buyer is the agent's already: nobody owes them a first call (tracking.importing)

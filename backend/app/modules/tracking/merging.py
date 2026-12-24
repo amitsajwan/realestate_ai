@@ -10,12 +10,12 @@ from datetime import datetime
 from typing import Optional
 
 from . import requirement as reqmod
+from .stages import OPEN
 
 LISTS = ("notes", "calls", "stage_changes")        # a person's record on the lead, kept in time order
 SETS = ("anon_ids", "asked_projects", "interest_codes")   # ids the lead is found by
 COPY_WHEN_MISSING = ("first_touch", "utm", "whatsapp", "dm", "consent", "visit_request", "callback_time", "project_slug",
                      "follow_up_due_at", "deal_value_inr", "message")
-OPEN_ORDER = ("new", "contacted", "site_visit", "negotiating")
 MERGES = "lead_merges"
 
 
@@ -34,7 +34,7 @@ def stage_of(keep: dict, other: dict) -> str:
     """The kept lead's stage, unless both are open and the other is further on (a buyer at site visit on one number is not new on
     the other)."""
     k, o = keep.get("stage") or "new", other.get("stage") or "new"
-    if k in OPEN_ORDER and o in OPEN_ORDER and OPEN_ORDER.index(o) > OPEN_ORDER.index(k):
+    if k in OPEN and o in OPEN and OPEN.index(o) > OPEN.index(k):
         return o
     return k
 

@@ -5,7 +5,7 @@ one of five buckets, the same wherever it is counted (the one lead definition is
   us      the buyer waits for us: nobody has called or written yet, or they wrote last (contact.state_of: not_contacted, waiting_you)
   buyer   we reached out and it is the buyer's turn, or a talk is going on
   moving  a site visit is booked or a price is being talked about (stage site_visit, negotiating) and nothing waits on us
-  won, lost  closed
+  won, lost, not_interested  closed (tracking.stages says how the last two differ)
 A lead in `us` is `late` when its response clock ran past the owner's alert time (clock.overdue_minutes: working hours, tighter for
 hot leads) or, with no clock, when it has waited a day (STUCK). Counts, never percentages: a day brings about three leads.
 
@@ -22,7 +22,7 @@ from app.modules.areastats import pages as project_pages
 from app.modules.onboarding import roles
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import leadcount
-from app.modules.tracking.pipeline import OPEN
+from app.modules.tracking.stages import CLOSED, OPEN, WORKED
 
 from . import clock as ck
 from . import coverage as cov
@@ -30,7 +30,7 @@ from .service import InboxService, lead_slug
 
 log = logging.getLogger(__name__)
 
-BUCKETS = ("us", "buyer", "moving", "won", "lost")
+BUCKETS = ("us", "buyer", "moving", *CLOSED)
 STUCK = timedelta(hours=24)
 MAX_LEADS = 1500
 DAYS = (7, 30, 90)
@@ -40,7 +40,7 @@ DEFINITIONS = {
     "late": "Waiting past its response time (15 minutes to a few hours of working time by how hot it is), or a whole day.",
     "buyer": "We reached out. It is the buyer's turn, or a talk is going on.",
     "moving": "A site visit is booked or a price is being talked about, and nothing waits on us.",
-    "closed": "Won or lost.",
+    "closed": "Won, lost or not interested.",
 }
 HOUSE = "house"
 
@@ -56,14 +56,14 @@ def hours_text(hours: float) -> str:
 def bucket_of(lead: dict, state: dict, clock: Optional[dict], now: datetime) -> dict:
     """{bucket, since, late} for one lead: whose turn it is and, when it is ours, since when and whether that is too long."""
     stage = lead.get("stage") or "new"
-    if stage in ("won", "lost"):
+    if stage in CLOSED:
         return {"bucket": stage, "since": None, "late": False}
     if state.get("state") in ("not_contacted", "waiting_you"):
         since = state.get("at") if isinstance(state.get("at"), datetime) else lead.get("created_at")
         open_clock = clock is not None and not clock.get("responded_at") and not clock.get("closed_at")
         late = (open_clock and ck.overdue_minutes(clock, now) > 0) or (isinstance(since, datetime) and now - since >= STUCK)
         return {"bucket": "us", "since": since, "late": bool(late)}
-    if stage in ("site_visit", "negotiating"):
+    if stage in WORKED:
         return {"bucket": "moving", "since": None, "late": False}
     return {"bucket": "buyer", "since": None, "late": False}
 

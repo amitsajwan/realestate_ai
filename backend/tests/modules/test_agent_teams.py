@@ -346,6 +346,7 @@ def test_a_sales_person_goes_straight_into_studio_when_they_sign_in(w):
 # routers must refuse the chair. A new route fails this test until it is one or the other.
 NARROWED = {
     "GET /team/me", "GET /inbox/leads/{lead_id}/nearby",
+    "GET /inbox/reach", "GET /inbox/pipeline/columns",   # the columns are names only: no lead is in them
     "GET /inbox/leads", "POST /inbox/leads", "GET /inbox/pipeline", "PATCH /inbox/leads/{lead_id}/details", "GET /inbox/leads/{lead_id}", "PATCH /inbox/leads/{lead_id}",
     "GET /inbox/today", "GET /inbox/live", "POST /inbox/leads/{lead_id}/followup-draft",
     "GET /conversations", "GET /conversations/waiting", "GET /conversations/{tid}", "GET /conversations/{tid}/photo/{key}", "POST /conversations/{tid}/reply",

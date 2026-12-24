@@ -1,12 +1,15 @@
 """Public tracking endpoints (used by agent websites) and the agent's lead inbox."""
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.core.database import get_database
+from app.modules.onboarding import roles
 from app.modules.onboarding.seats import Seat, current_seat, runs_team, whole_desk
 
+from . import columns
 from .live import build_lead_visits, build_live
 from .origin import client_ip
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
@@ -76,6 +79,26 @@ async def import_leads(body: ImportIn, seat: Seat = Depends(whole_desk), svc: Tr
 async def pipeline_totals(passed: bool = False, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads); `passed` as there."""
     return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"), only=seat.only)
+
+
+@inbox_router.get("/pipeline/columns")
+async def pipeline_columns(seat: Seat = Depends(current_seat)):
+    """The board's columns, the same for everyone (columns.py)."""
+    return {"columns": await columns.load(get_database())}
+
+
+@inbox_router.put("/pipeline/columns")
+async def save_pipeline_columns(body: columns.ColumnsIn, seat: Seat = Depends(whole_desk)):
+    if seat.role != roles.ADMIN:
+        raise HTTPException(403, "Only the admin sets the pipeline's columns.")
+    return {"columns": await columns.save(get_database(), body, seat.person, datetime.utcnow())}
+
+
+@inbox_router.get("/reach")
+async def how_far_leads_got(days: int = Query(30, ge=7, le=365), passed: bool = False, seat: Seat = Depends(current_seat),
+                            svc: TrackingService = Depends(get_service)):
+    """Studio's Dashboard: steps, sources, visits that turned into bookings (reach.py); `passed` as in /inbox/pipeline."""
+    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"), only=seat.only)
 
 
 @inbox_router.get("/leads/{lead_id}")
