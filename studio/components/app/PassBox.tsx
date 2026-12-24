@@ -2,6 +2,7 @@
 import React from 'react'
 import { Btn, Spinner, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
+import { deskApi } from '@/lib/app/leadDesk'
 import { inboxApi, whatsappWent, type Always, type Handover, type HandoverCard, type PassAgent, type PassResult } from '@/lib/app/inbox'
 
 /** The handover card as the agent reads it: label and value per line, then what is still unknown. */
@@ -45,8 +46,9 @@ export function PassedNote({ r }: { r: PassResult }) {
 /**
  * Owner only: pass this buyer to an agent, from the lead page (leadId) or a chat (threadId; a chat with a lead passes the whole
  * lead). The owner sees the card the agent will get first, and can make the pass a rule for the lead's area or project.
+ * `from`: another agent has it now, and it moves straight from them to the one picked (owner, 25 Dec 2026).
  */
-export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { leadId?: string | null; threadId?: string; onPassed?: (r: PassResult) => void
+export function PassBox({ leadId, threadId, from, onPassed, startOpen = false }: { leadId?: string | null; threadId?: string; from?: string; onPassed?: (r: PassResult | null) => void
   startOpen?: boolean }) {
   const [open, setOpen] = React.useState(startOpen)
   const [agents, setAgents] = React.useState<PassAgent[] | null>(null)
@@ -56,22 +58,31 @@ export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { lea
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [done, setDone] = React.useState<PassResult | null>(null)
+  const [movedTo, setMovedTo] = React.useState<string | null>(null)
+  const away = !!from
 
   React.useEffect(() => {
     if (!open) return
     if (!agents) inboxApi.agents().then(setAgents).catch((e) => setError(errorMessage(e)))
-    if (leadId && !info) {
+    if (leadId && !info && !away) {
       inboxApi.handover(leadId).then((h) => {
         setInfo(h)
         if (h.rule) setPick((p) => p || h.rule!.agent_id)
       }).catch(() => undefined)   // the card is a preview: passing works without it
     }
-  }, [open, agents, info, leadId])
+  }, [open, agents, info, leadId, away])
 
   async function pass() {
     setBusy(true)
     setError(null)
     try {
+      if (from && leadId) {
+        const { failed } = await deskApi.reassign([leadId], pick)
+        if (failed.length) throw new Error(failed[0].why)
+        setMovedTo(agents?.find((a) => a.agent_id === pick)?.name ?? 'the new agent')
+        onPassed?.(null)
+        return
+      }
       const r = leadId ? await inboxApi.passLead(leadId, pick, always) : await inboxApi.pass(threadId!, pick, always)
       setDone(r)
       onPassed?.(r)
@@ -82,6 +93,7 @@ export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { lea
     }
   }
 
+  if (movedTo) return <p role="status" className="rounded-xl bg-sky-50 p-3 text-sm font-semibold text-sky-900">Moved from {from} to {movedTo}, with its chats. It is in their Studio now.</p>
   if (done) return <PassedNote r={done} />
   if (!open) return <Btn variant="secondary" onClick={() => setOpen(true)}>Pass to an agent</Btn>
   const area = info?.areas[0]
@@ -120,7 +132,7 @@ export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { lea
           No fresh area or active-listing fit evidence is available for this buyer. You can still choose an agent manually below.
         </p>
       )}
-      <label htmlFor="pass-agent" className="block text-sm font-semibold text-gray-800">Pass this buyer to</label>
+      <label htmlFor="pass-agent" className="block text-sm font-semibold text-gray-800">{away ? 'Move this buyer to' : 'Pass this buyer to'}</label>
       {!agents && !error ? <Spinner /> : (
         <select id="pass-agent" className={inputCls} value={pick} onChange={(e) => setPick(e.target.value)}>
           <option value="">Pick an agent</option>
@@ -137,7 +149,7 @@ export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { lea
         </fieldset>
       )}
       {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-      <Btn disabled={busy || !pick} onClick={pass}>{busy ? 'Passing...' : 'Pass'}</Btn>
+      <Btn disabled={busy || !pick} onClick={pass}>{busy ? (away ? 'Moving...' : 'Passing...') : away ? 'Move' : 'Pass'}</Btn>
       <p className="text-xs text-gray-500">The lead and its chats move to the agent. They get these details in Studio and on WhatsApp from our number.</p>
     </section>
   )

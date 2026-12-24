@@ -3,7 +3,9 @@
 "a pre-sales at root can be sales at agent also").
 
 A person's house role stays on `users.studio_role` (roles.py). A chair in an agent's team is a row of `team_members`, written only
-here: {_id "<team>:<person>", team_id (the agent's account), user_id, role "sales", active, added_by, added_at, changed_by, changed_at}.
+here: {_id "<team>:<person>", team_id (the agent's account), user_id, role "sales", active, added_by, added_at, changed_by, changed_at,
+areas, areas_from}. `areas` are the places (core/pune_places.py keys) whose leads go to this person by themselves, and `areas_from` since
+when: a lead that came before it stays where it is; None means the open ones nobody has go to them too (tracking/assigning.by_area).
 One login may have several chairs. Studio names the one in use in the `X-Studio-Team` header ("own" or an agent's account id); the
 server checks it on every request, so a chair that was taken away stops at once and a made-up one is refused, never swapped for another.
 
@@ -19,7 +21,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 from bson import ObjectId
 from fastapi import Depends, Header, HTTPException
 
-from app.core import brand
+from app.core import brand, pune_places
 from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
@@ -176,7 +178,7 @@ def _member_name(row: dict) -> str:
 
 def _public(row: dict, open_leads: int = 0) -> dict:
     return {"user_id": row["user_id"], "name": _member_name(row), "phone": row.get("phone") or "", "active": bool(row.get("active")),
-            "added_at": row.get("added_at"), "open_leads": open_leads}
+            "added_at": row.get("added_at"), "open_leads": open_leads, "areas": list(row.get("areas") or [])}
 
 
 async def member(db, team_id: str, user_id: str) -> Optional[dict]:
@@ -207,8 +209,34 @@ async def mine(db, team_id: str) -> List[dict]:
     return sorted(out, key=lambda r: (not r["active"], r["name"].lower(), r["phone"]))
 
 
+def _areas(keys: Iterable[str]) -> List[str]:
+    out = list(dict.fromkeys(str(k) for k in keys))
+    if any(k not in pune_places.BY_KEY for k in out):
+        raise roles.RoleError("Pick the areas from the list", 422)
+    return out
+
+
+async def set_areas(db, team_id: str, user_id: str, areas: Iterable[str], open_too: bool, by: str, now: datetime) -> dict:
+    """The areas this person handles: new leads there go to them by themselves, and with `open_too` the open ones nobody has."""
+    keys = _areas(areas)
+    row = await member(db, team_id, user_id)
+    if not row:
+        raise roles.RoleError("That person is not in your team", 404)
+    upd = {"areas": keys, "areas_from": None if open_too else now, "changed_by": by, "changed_at": now}
+    await db.get_collection(MEMBERS).update_one({"_id": row["_id"]}, {"$set": upd})
+    counts = await _hooks["open_leads"](db, team_id) if _hooks["open_leads"] else {}
+    return _public({**row, **upd}, counts.get(user_id, 0))
+
+
+async def with_areas(db) -> List[dict]:
+    """Every switched-on sales person who handles areas, in any agent's team."""
+    rows = await db.get_collection(MEMBERS).find({"active": True}).to_list(None)
+    return [{"team": r["team_id"], "person": r["user_id"], "name": _member_name(r), "areas": set(r["areas"]), "since": r.get("areas_from")}
+            for r in rows if r.get("role") in TEAM_ROLES and r.get("areas")]
+
+
 async def add(db, team_id: str, phone: str, name: str, by: str, now: datetime,
-              create_user: Callable[[str], Awaitable[Any]]) -> dict:
+              create_user: Callable[[str], Awaitable[Any]], areas: Optional[Iterable[str]] = None) -> dict:
     """A sales person in this agent's team by mobile number, or their chair switched on again. An account they already have is left
     exactly as it is (its role, its name, on or off); a new number gets one. Nothing in the answer says which it was."""
     try:
@@ -216,6 +244,7 @@ async def add(db, team_id: str, phone: str, name: str, by: str, now: datetime,
     except ValueError as e:
         raise roles.RoleError(str(e))
     clean = " ".join((name or "").split())[:60]
+    handles = {} if areas is None else {"areas": _areas(areas), "areas_from": now}
     users, members = db.get_collection("users"), db.get_collection(MEMBERS)
     agent = await users.find_one({"_id": _oid(team_id)}) or {}
     doc = await users.find_one({"phone": number})
@@ -237,7 +266,7 @@ async def add(db, team_id: str, phone: str, name: str, by: str, now: datetime,
             first, _, last = clean.partition(" ")
             await users.update_one({"_id": doc["_id"]}, {"$set": {"first_name": first, "last_name": last or None}})
     person = str(doc["_id"])
-    sets = {"active": True, "role": roles.SALES, "phone": number, "changed_by": by, "changed_at": now, **({"name": clean} if clean else {})}
+    sets = {"active": True, "role": roles.SALES, "phone": number, "changed_by": by, "changed_at": now, **({"name": clean} if clean else {}), **handles}
     await members.update_one({"_id": member_id(team_id, person)}, {
         "$set": sets, "$setOnInsert": {"team_id": team_id, "user_id": person, "added_by": by, "added_at": now}}, upsert=True)
     log.info("team %s: sales person %s added by %s", team_id, person, by)

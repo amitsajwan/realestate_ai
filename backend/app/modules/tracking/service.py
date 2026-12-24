@@ -509,15 +509,19 @@ class TrackingService:
         site = brand.site()
         return {cid: found.get(s) or {"name": None, "url": f"{site}/projects/{s}"} for cid, s in slugs.items() if s}
 
+    @staticmethod
+    def _place(c: dict, project: Optional[dict]) -> tuple:
+        """(area, the known Pune place it names or None): the first area they named, else the area of the project they asked about."""
+        area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
+        return area, pune_places.in_search(area) if area else None
+
     def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None,
               buyer: Optional[dict] = None, convs: Iterable[dict] = (), only: Optional[str] = None) -> dict:
         now = self.now()
         looks = read_only(c, only)
         locked = looks or (bool(viewer) and phone_hidden(c, viewer))   # given to them, not approved yet (numbers.py)
         value = scoring.of(c, now)
-        # where they want to buy: the first area they named, else the area of the project they asked about
-        area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
-        hit = pune_places.in_search(area) if area else None
+        area, hit = self._place(c, project)
         said = visitresult.buyer_said(convs)
         req = c.get("requirement") or {}
         return {
@@ -781,12 +785,29 @@ class TrackingService:
             await self._tell_worker(lead, "number_decided", f"You can now see {lead.get('name') or 'the buyer'}'s number on the lead.", now)
         return await self.lead_detail(agent_id, contact_id, person=by)
 
-    async def _tell_worker(self, lead: dict, kind: str, text: str, now: datetime) -> None:
+    async def assign_by_area(self) -> int:
+        """The new leads of agents whose sales people handle areas go to them (assigning.by_area). -> how many. One alert a person,
+        however many came at once."""
+        async def place_of(leads: list) -> dict:
+            links = await self._links(leads)
+            hits = {c["_id"]: self._place(c, links.get(c["_id"]))[1] for c in leads}
+            return {k: hit[0].key for k, hit in hits.items() if hit}
+
+        now, given = self.now(), {}
+        for lead in await assigning.by_area(self.db, now, place_of):
+            given.setdefault((lead["agent_id"], lead["assigned_to"]), []).append(lead)
+        for leads in given.values():
+            text = (f"{leads[0].get('name') or 'A buyer'} is yours to work now. Open the lead and message them from Studio." if len(leads) == 1
+                    else f"{len(leads)} buyers in your areas are yours to work now.")
+            await self._tell_worker(leads[0], "lead_assigned", text, now, None if len(leads) == 1 else "/studio/leads")
+        return sum(len(leads) for leads in given.values())
+
+    async def _tell_worker(self, lead: dict, kind: str, text: str, now: datetime, path: Optional[str] = None) -> None:
         """An alert never stops what the agent did."""
         if _tell is None:
             return
         try:
-            await _tell(self.db, lead["assigned_to"], kind, numbers.redact(text), lead_ref(lead), now)
+            await _tell(self.db, lead["assigned_to"], kind, numbers.redact(text), lead_ref(lead, path), now)
         except Exception:
             logger.exception("team alert for lead %s failed", lead.get("_id"))
 

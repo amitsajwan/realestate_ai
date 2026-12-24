@@ -33,7 +33,7 @@ from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import roles, verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import numbers
-from app.modules.tracking.due import credit_asks, for_account, lead_screen, phone_hidden, reminder_ahead, worker_of
+from app.modules.tracking.due import add_note, credit_asks, for_account, lead_screen, phone_hidden, reminder_ahead, worker_of
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService
 from app.modules.tracking.stages import STILL_OPEN, is_closed, said_no
@@ -639,23 +639,37 @@ class Desk:
             await self._assign(lead_id, clock, self.owner, self.now(), "taken over by the owner")
         return {"ok": True, **out}
 
-    async def reassign(self, owner: str, lead_ids: List[str], to: str) -> dict:
-        """The owner moves leads, one or a backlog at once: to an agent (a normal pass, the card goes) or back to the owner."""
+    async def reassign(self, owner: str, lead_ids: List[str], to: str, by: Optional[str] = None) -> dict:
+        """The owner moves leads, one or a backlog at once: to an agent (a normal pass, the card goes) or back to the owner. From one
+        agent to another is the same move (owner, 25 Dec 2026: "pre-sales can move a lead from one agent to another"). `by`: who is
+        signed in, for the note."""
         if not self.is_owner(owner):
             raise InboxError("Only the owner reassigns leads", 403)
+        away = bool(to) and to not in self.owners
+        if away:
+            await self.inbox._live_agent(to)   # before anything moves: a lead must not be left with nobody because the pick was wrong
         moved, failed = [], []
         for lid in lead_ids[:100]:
             try:
                 lead = await self.c("contacts").find_one({"_id": lid})
                 if not lead:
                     raise InboxError("Lead not found", 404)
-                if lead.get("agent_id") != self.owner:
-                    await self.inbox.take_back(self.owner, lid, owner, "reassigned by the owner")
-                if to and to not in self.owners:
-                    await self.inbox.pass_lead(self.owner, lid, to, by="owner")
+                holder = lead.get("agent_id")
+                if holder == to:
+                    raise InboxError("They have this lead already", 409)
+                # any of the owner's logins may have given it out, and it comes back to the one that did
+                giver = holder if holder in self.owners else lead.get("passed_by") if lead.get("passed_by") in self.owners else self.owner
+                if holder != giver:
+                    await self.inbox.take_back(giver, lid, owner, "reassigned by the owner")
+                if away:
+                    kept = (await self.inbox.pass_lead(giver, lid, to, by="owner"))["lead_id"] or lid
+                    if holder != giver:
+                        names = await self._names([holder, to])
+                        await add_note(self.db, kept, f"Moved from {names.get(holder) or 'an agent'} to {names.get(to) or 'an agent'}",
+                                       by or owner, self.now())
                 clock = await self.c(CLOCKS).find_one({"_id": lid})
                 if clock and not clock.get("responded_at") and not clock.get("closed_at"):
-                    await self._assign(lid, clock, to if to and to not in self.owners else self.owner, self.now(), "reassigned by the owner")
+                    await self._assign(lid, clock, to if away else self.owner, self.now(), "reassigned by the owner")
                 moved.append(lid)
             except InboxError as e:
                 failed.append({"lead_id": lid, "why": str(e)})

@@ -6,7 +6,7 @@
  *  Without it, `app_fixture_role` (admin | presales | sales | agent) still says the role, one chair each. */
 import { chosenTeam, OWN, validTeam } from './chair'
 import { api } from './client'
-import type { ChairOption, LeadTeam, Me, MemberAccess, Role, TeamPerson } from './team'
+import type { ChairOption, LeadTeam, Me, MemberAccess, Role, TeamPerson, TeamPlace } from './team'
 
 export const SEAT_KEY = 'app_fixture_seat'
 const HOUSE_DEAL = 'fxhousedeal'
@@ -44,7 +44,7 @@ export function fixtureMe(role: Role): Me {
 let people: TeamPerson[] | null = null
 function team(): TeamPerson[] {
   return (people ??= seatName() === 'team_agent' ? [
-    { user_id: 'fxrahul', name: 'Rahul Patil', phone: '+919822011223', active: true, added_at: '2026-12-10T06:00:00Z', open_leads: 3 },
+    { user_id: 'fxrahul', name: 'Rahul Patil', phone: '+919822011223', active: true, added_at: '2026-12-10T06:00:00Z', open_leads: 3, areas: ['kharadi', 'wagholi'] },
     { user_id: 'fxsonal', name: 'Sonal Kale', phone: '+919822044556', active: true, added_at: '2026-12-18T06:00:00Z', open_leads: 1 },
     { user_id: 'fxvikas', name: 'Vikas More', phone: '+919822077889', active: false, added_at: '2026-11-02T06:00:00Z', open_leads: 0 },
   ] : [])
@@ -66,18 +66,29 @@ export function withTeam<T extends { id: string }>(lead: T): T & LeadTeam {
   return { ...lead, assigned, number_shown_to_assigned }
 }
 
+const DEMO_PLACES: TeamPlace[] = [
+  { key: 'kharadi', name: 'Kharadi', zone: 'East Pune' }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune' },
+  { key: 'baner', name: 'Baner', zone: 'West Pune' }, { key: 'hinjewadi', name: 'Hinjewadi', zone: 'West Pune' },
+]
+
 export const fixtureTeam = {
   me: async (): Promise<Me> => {
     const role = (() => { try { return window.localStorage.getItem('app_fixture_role') } catch { return null } })()
     return fixtureMe(role === 'presales' || role === 'sales' || role === 'agent' ? role : 'admin')
   },
   mine: async (): Promise<TeamPerson[]> => team().map((p) => ({ ...p })),
-  addMine: async (phone: string, name: string): Promise<MemberAccess> => {
+  places: async () => DEMO_PLACES,
+  setAreas: async (id: string, areas: string[]): Promise<TeamPerson> => {
+    const p = team().find((x) => x.user_id === id)!
+    p.areas = areas
+    return { ...p }
+  },
+  addMine: async (phone: string, name: string, areas?: string[]): Promise<MemberAccess> => {
     const number = `+91${phone.replace(/\D/g, '').slice(-10)}`
     let p = team().find((x) => x.phone === number)
     if (p) p.active = true
     else {
-      p = { user_id: `fx${number.slice(-6)}`, name, phone: number, active: true, added_at: new Date().toISOString(), open_leads: 0 }
+      p = { user_id: `fx${number.slice(-6)}`, name, phone: number, active: true, added_at: new Date().toISOString(), open_leads: 0, areas }
       team().push(p)
     }
     const message = `Hi ${p.name.split(' ')[0]}, House Deal added you to their team on Avasetu Studio.\nOpen avasetu.in/join, enter your mobile number and this code: 482913`

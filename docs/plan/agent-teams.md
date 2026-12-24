@@ -16,6 +16,9 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
    **Which leads a sales person sees** (owner, 25 Dec 2026: "House deal agent added sale, so sale should be shown house deal leads"):
    all of their agent's, not only those assigned to them as first built. They work the assigned ones; the others are read only, without
    the number, the chat or any button. Home, the Inbox, alerts and Act now stay about their own.
+   **Areas** (owner, 25 Dec 2026: "when agent create a sales, it should select areas that sale will handle, then by default it will go
+   to that sales. In case agent can individually move a lead from one sale to another. Similarly pre-sales can move a lead from one
+   agent to another"): below, "Areas and moving".
 5. **An agent's own buyers** are not visible to root pre-sales.
 6. **Follow-up:** any date and time, and an alert when it comes, to the person working the lead.
 7. **Not interested:** one tap on the lead; since 24 Dec 2026 a state of its own, not a reason for Lost (docs/plan/studio-crm.md, end); everything that stops for Lost stops.
@@ -42,13 +45,29 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 - `reminder.at` is separate from `follow_up_due_at`, which the system also moves. Setting a reminder sets both; the system moving
   `follow_up_due_at` never changes `reminder`.
 
+## Areas and moving (25 Dec 2026)
+
+- `team_members.areas` are place keys (`core/pune_places.py`), picked in My team when the person is added and changeable there.
+  `areas_from` is since when: leads that came earlier stay, unless the agent ticks "also my open leads there that nobody has" (null).
+- `tracking/assigning.by_area` gives each open lead nobody has to the person who handles its place (the first area the buyer named,
+  else the project's: `TrackingService._place`, the same area the card shows). Several people on one place: the one with the fewest
+  open leads. It is one pass, every minute in the `lead_clock` loop, so it covers every way a lead reaches an agent and an area
+  learnt later. The person gets one alert, however many came at once. The number stays hidden until the agent shows it.
+- The agent's hand wins. A lead someone has is never moved by areas, and one the agent took back carries `kept_by_agent` and is left
+  alone until they give it by hand; that ends when the lead changes account.
+- Between sales people: the agent, on the lead (Change) or from the card's menu. Between agents: pre-sales, "Move to another agent" in
+  the menu of a lead given out (`POST /lead-desk/reassign`: take back and pass in one go, checked first so a wrong pick leaves the
+  lead where it was, with a note of who moved it). An agent's own buyer cannot be moved.
+
 ## API (all under /api/v1, bearer; header `X-Studio-Team: own|<agent account id>`)
 
 | Route | Who | What |
 |---|---|---|
 | `GET /team/me` | all | as today for the chair in use, plus `team: "own"\|id`, `sales_chair: bool`, `runs_team: bool`, `chairs: [{team, name, role}]` (own desk first, if they have one) |
-| `GET /team/mine` | agent at own desk | `{items: [{user_id, name, phone, active, added_at, open_leads}]}` |
-| `POST /team/mine` `{phone, name}` | agent | adds or switches on a sales person; the same shape as `POST /team/member` (`code`, `whatsapp_message`, `whatsapp_url`) |
+| `GET /team/mine` | agent at own desk | `{items: [{user_id, name, phone, active, added_at, open_leads, areas}]}` |
+| `GET /team/places` | agent | the areas to pick from: `{items: [{key, name, zone}]}` |
+| `PUT /team/mine/{user_id}/areas` `{areas, open_too}` | agent | whose new leads go to them by themselves |
+| `POST /team/mine` `{phone, name, areas?}` | agent | adds or switches on a sales person; the same shape as `POST /team/member` (`code`, `whatsapp_message`, `whatsapp_url`) |
 | `PUT /team/mine/{user_id}/active` `{active}` | agent | off takes only this chair away; their leads here become unassigned |
 | `PUT /inbox/leads/{id}/assign` `{user_id: str\|null}` | agent | assign, reassign, or null to take back. Returns the lead detail |
 | `PUT /inbox/leads/{id}/number/team` `{show: bool}` | agent | show the number to the assigned sales person or hide it. 409 when the agent cannot see it. Returns the lead detail |

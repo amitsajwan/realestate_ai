@@ -537,7 +537,7 @@ def test_giving_a_lead_to_someone_else_hides_its_number_again_and_the_first_pers
     assert w.get(S2, "/inbox/leads/L1").json()["phone"] is None
     d = w.call(A, "PUT", "/inbox/leads/L1/assign", {"user_id": None}).json()
     assert d["assigned"] is None and d["notes"][-1]["text"] == "Taken back from Sunil"
-    assert not any(f in w.doc("contacts", "L1") for f in due.TEAM_FIELDS)
+    assert [f for f in due.TEAM_FIELDS if f in w.doc("contacts", "L1")] == ["kept_by_agent"]   # so their areas do not hand it out again
     w.call(A, "PUT", "/inbox/leads/L1/assign", {"user_id": S1})             # back with the first: shown before does not count
     seen = w.get(S1, "/inbox/leads/L1").json()
     assert seen["phone"] is None and seen["number"]["request"] is None

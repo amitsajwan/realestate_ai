@@ -37,7 +37,8 @@ async def add_note(db, lead_id: str, text: str, by: str, now: datetime) -> bool:
 # ---- an agent's sales person on a lead (docs/plan/agent-teams.md) ----------------------------------------------------------------
 # assigned_to works the lead for the account that holds it (agent_id); number_shown_to {for, by, at} is the agent showing them the
 # number. All of it ends when the lead changes account or the person leaves the team.
-TEAM_FIELDS = ("assigned_to", "assigned_by", "assigned_at", "number_shown_to")
+# kept_by_agent {at}: the agent took it back, so their areas rule leaves it alone (assigning.by_area).
+TEAM_FIELDS = ("assigned_to", "assigned_by", "assigned_at", "number_shown_to", "kept_by_agent")
 CLEAR_TEAM = {f: "" for f in TEAM_FIELDS}   # for $unset, wherever a lead changes account
 
 

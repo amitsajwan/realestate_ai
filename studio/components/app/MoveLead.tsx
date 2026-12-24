@@ -1,5 +1,7 @@
 'use client'
+import Link from 'next/link'
 import React, { useEffect, useState } from 'react'
+import { useChair } from '@/components/app/agents/useIsOwner'
 import { ActionButton } from '@/components/app/LeadCard'
 import { FollowUpSheet } from '@/components/app/lead/FollowUpSheet'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
@@ -11,7 +13,7 @@ import { VisitSheet } from '@/components/app/VisitSheet'
 import { api, errorMessage } from '@/lib/app/client'
 import { fromLocalInput, toLocalInput } from '@/lib/app/followUp'
 import { formatInr, formatPrice, parseInr } from '@/lib/app/format'
-import { cardActions } from '@/lib/app/leadCard'
+import { cardActions, leadHref } from '@/lib/app/leadCard'
 import { deskApi } from '@/lib/app/leadDesk'
 import { dealListings } from '@/lib/app/outcomes'
 import { columnOf, DEFAULT_COLUMNS, placeIn } from '@/lib/app/pipeline'
@@ -19,12 +21,14 @@ import { isClosed, type Stage } from '@/lib/app/stages'
 import type { Lead, LeadDetail, LeadPatch, Listing, OutcomeInput, PipelineColumn } from '@/lib/app/types'
 
 type Step =
-  | { kind: 'pick' | 'value' | 'assign' | 'back' | 'visit' | 'when' | 'next' }
+  | { kind: 'pick' | 'value' | 'assign' | 'back' | 'other' | 'visit' | 'when' | 'next' }
   | { kind: 'note' | 'close'; to: PipelineColumn }
   | { kind: 'sold'; listingId: string; status: 'sold' | 'rented' }
 
 /** What the flow opens on, besides the list of places to move to. */
 export type MoveStart = 'assign' | 'visit' | 'when' | 'next'
+
+const moveLink = 'min-h-[48px] w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-4 text-center font-semibold text-gray-800 no-underline [display:flex]'
 
 /**
  * Everything that moves a lead along, for the board, the list and the lead itself, so a move asks the same thing everywhere:
@@ -62,6 +66,7 @@ export function MoveLead({ lead, to, start, holder, listings, columns = DEFAULT_
   const [err, setErr] = useState<string | null>(null)
   const [cur, setCur] = useState<Lead>(lead)   // as the last save left it: "When next?" shows the follow-up the move already set
   const own = holder ? [] : listings
+  const team = !!useChair()?.runs_team   // an agent moves a lead between their own sales people on the lead itself
   const go = (s: Step) => { setErr(null); setStep(s) }
 
   async function run(work: () => Promise<Step | null>, then?: () => void) {
@@ -115,10 +120,14 @@ export function MoveLead({ lead, to, start, holder, listings, columns = DEFAULT_
             </Btn>
           )}
           {holder ? (
-            <Btn variant="secondary" onClick={() => go({ kind: 'back' })}>Take back from {holder}</Btn>
+            <>
+              <Btn variant="secondary" onClick={() => go({ kind: 'other' })}>Move to another agent</Btn>
+              <Btn variant="secondary" onClick={() => go({ kind: 'back' })}>Take back from {holder}</Btn>
+            </>
           ) : (
             <>
               {!isClosed(cur.stage) && <Btn variant="secondary" onClick={() => go({ kind: 'next' })}>Set the follow-up</Btn>}
+              {team && lead.assigned && <Link href={leadHref(lead.id, 'assign')} onClick={onClose} className={moveLink}>Move from {lead.assigned.name} to someone else</Link>}
               {/* the buttons the card had no room for */}
               <div className="gap-2 empty:hidden [display:flex]">
                 {cardActions(cur, { canAssign, desk }).actions.slice(2).map((a) => (
@@ -152,6 +161,13 @@ export function MoveLead({ lead, to, start, holder, listings, columns = DEFAULT_
       {step.kind === 'assign' && (
         <BottomSheet title={`Assign ${name}`} onDismiss={onClose}>
           <PassBox leadId={lead.id} startOpen onPassed={() => onChanged(null)} />
+          <Btn variant="secondary" onClick={onClose}>Done</Btn>
+        </BottomSheet>
+      )}
+      {step.kind === 'other' && holder && (
+        <BottomSheet title={`Move ${name} to another agent`} onDismiss={onClose}>
+          <p className="text-sm text-gray-700">{holder} has this lead now and will no longer see it. Studio does not tell them, so let them know.</p>
+          <PassBox leadId={lead.id} from={holder} startOpen onPassed={() => onChanged(null)} />
           <Btn variant="secondary" onClick={onClose}>Done</Btn>
         </BottomSheet>
       )}

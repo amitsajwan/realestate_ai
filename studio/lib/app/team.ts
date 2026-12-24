@@ -110,7 +110,12 @@ export interface TeamPerson {
   added_at: string | null
   /** Open leads this agent gave them. */
   open_leads: number
+  /** The places (keys of teamApi.places) whose new leads go to them by themselves; absent on an older server. */
+  areas?: string[]
 }
+
+/** A place an agent can pick for a sales person. */
+export interface TeamPlace { key: string; name: string; zone: string }
 
 /** Who in the agent's team works a lead, and whether they were shown the buyer's number: on every lead the server sends. */
 export interface LeadTeam {
@@ -190,7 +195,11 @@ const real = {
     call<MemberAccess>(`/team/member/${encodeURIComponent(userId)}/active`, { method: 'PUT', json: { active } }),
   /** An agent's own sales people. */
   mine: async (): Promise<TeamPerson[]> => (await call<{ items: TeamPerson[] }>('/team/mine')).items ?? [],
-  addMine: (phone: string, name: string) => call<MemberAccess>('/team/mine', { method: 'POST', json: { phone, name } }),
+  addMine: (phone: string, name: string, areas?: string[]) => call<MemberAccess>('/team/mine', { method: 'POST', json: { phone, name, areas } }),
+  /** Whose leads go to them by themselves. `openToo`: also the open ones there that nobody has. */
+  setAreas: (userId: string, areas: string[], openToo: boolean) =>
+    call<TeamPerson>(`/team/mine/${encodeURIComponent(userId)}/areas`, { method: 'PUT', json: { areas, open_too: openToo } }),
+  places: async (): Promise<TeamPlace[]> => (await call<{ items: TeamPlace[] }>('/team/places')).items ?? [],
   setMineActive: (userId: string, active: boolean) =>
     call<Partial<MemberAccess> | null>(`/team/mine/${encodeURIComponent(userId)}/active`, { method: 'PUT', json: { active } }),
   /** Give a lead to one of them, or null to take it back. */
@@ -205,7 +214,9 @@ export const teamApi: typeof real = {
   ...real,
   me: () => (isFixtureMode() ? fixtureTeam.me() : real.me()),
   mine: () => (isFixtureMode() ? fixtureTeam.mine() : real.mine()),
-  addMine: (phone, name) => (isFixtureMode() ? fixtureTeam.addMine(phone, name) : real.addMine(phone, name)),
+  addMine: (phone, name, areas) => (isFixtureMode() ? fixtureTeam.addMine(phone, name, areas) : real.addMine(phone, name, areas)),
+  setAreas: (id, areas, openToo) => (isFixtureMode() ? fixtureTeam.setAreas(id, areas) : real.setAreas(id, areas, openToo)),
+  places: () => (isFixtureMode() ? fixtureTeam.places() : real.places()),
   setMineActive: (id, active) => (isFixtureMode() ? fixtureTeam.setMineActive(id, active) : real.setMineActive(id, active)),
   assign: (leadId, userId) => (isFixtureMode() ? fixtureTeam.assign(leadId, userId) : real.assign(leadId, userId)),
   showNumber: (leadId, show) => (isFixtureMode() ? fixtureTeam.showNumber(leadId, show) : real.showNumber(leadId, show)),
