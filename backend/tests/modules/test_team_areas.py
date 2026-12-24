@@ -6,11 +6,22 @@ from datetime import timedelta
 import pytest
 
 from app.modules.inbox.service import InboxError
-from app.modules.onboarding import seats
+from app.modules.onboarding import roles, seats
 
 from .test_agent_teams import A, B, HOUSE, NOW, PRE, S1, S2, SB, leaks, lead, run, w  # noqa: F401  (w is the fixture)
 
 LATER = NOW + timedelta(minutes=5)
+
+
+@pytest.fixture(autouse=True)
+def given(monkeypatch):
+    """The areas Coverage gives each agent here."""
+    areas = {A: ["kharadi", "wagholi", "baner"], B: ["wagholi"]}
+
+    async def sent(db, account):
+        return areas.get(account, [])
+    monkeypatch.setitem(seats._hooks, "sent_places", sent)
+    return areas
 
 
 def handles(w, person, areas, open_too=False, team=A):
@@ -40,7 +51,7 @@ def test_a_new_lead_goes_to_the_sales_person_who_handles_its_area_and_they_hear_
     assert w.doc("contacts", "N1")["notes"][-1]["text"] == "Assigned to Ravi, who handles Wagholi"
     [(to, kind, text, ref)] = w.told.rows
     assert (to, kind) == (S1, "lead_assigned") and ref["screen"] == f"/studio/leads/N1?team={A}" and not leaks(text, "98765100")
-    assert w.get(S1, "/inbox/leads/N1").json()["read_only"] is False and w.get(S1, "/inbox/leads/N1").json()["phone"] is None
+    assert [l["id"] for l in w.get(S1, "/inbox/leads").json()["leads"]] == ["L1", "N1"] and w.get(S1, "/inbox/leads/N1").json()["phone"] is None
     assert give(w) == 0 and len(w.told.rows) == 1
 
 
@@ -61,13 +72,23 @@ def test_a_lead_passed_to_the_agent_counts_from_when_they_got_it(w):
     assert give(w) == 1 and has(w, "N1") == S1
 
 
-def test_two_people_on_one_area_share_its_leads(w):
-    run(w.c("contacts").update_one({"_id": "L1"}, {"$set": {"stage": "lost"}}))
-    handles(w, S1, ["wagholi"])
-    handles(w, S2, ["wagholi", "baner"])                                        # Sunil has L3 already
-    for i in range(3):
-        comes_in(w, f"N{i}", created_at=LATER + timedelta(minutes=i))
-    assert give(w) == 3 and [has(w, f"N{i}") for i in range(3)].count(S1) == 2
+def test_an_area_is_one_sales_persons(w):
+    put = lambda who, areas: w.call(A, "PUT", f"/team/mine/{who}/areas", {"areas": areas})   # noqa: E731
+    assert put(S1, ["wagholi", "kharadi"]).status_code == 200
+    r = put(S2, ["wagholi", "baner"])
+    assert r.status_code == 409 and r.json()["detail"] == "Ravi already handles Wagholi. Take it off them first."
+    assert put(S1, ["kharadi"]).status_code == 200 and put(S2, ["wagholi", "baner"]).status_code == 200    # taken off, then given
+    assert put(S1, ["kharadi"]).status_code == 200                                                        # keeping one's own is no clash
+    phone = w.doc("team_members", seats.member_id(A, S1))["phone"]
+    with pytest.raises(roles.RoleError):
+        run(seats.add(w.db, A, phone, "Ravi", A, NOW, None, ["baner"]))
+
+
+def test_someone_switched_on_again_has_the_areas_nobody_took_over(w):
+    handles(w, S1, ["wagholi", "kharadi"])
+    run(seats.set_active(w.db, A, S1, False, A, NOW))
+    handles(w, S2, ["wagholi"])                                                 # free while Ravi is off
+    assert run(seats.set_active(w.db, A, S1, True, A, LATER))["areas"] == ["kharadi"]
 
 
 def test_the_agents_own_hand_wins_over_the_areas(w):
@@ -76,7 +97,7 @@ def test_the_agents_own_hand_wins_over_the_areas(w):
     give(w)
     assert w.call(A, "PUT", "/inbox/leads/N1/assign", {"user_id": S2}).status_code == 200    # from one sales person to another
     assert give(w) == 0 and has(w, "N1") == S2
-    assert w.get(S1, "/inbox/leads/N1").json()["read_only"] is True
+    assert w.get(S1, "/inbox/leads/N1").status_code == 404
     w.call(A, "PUT", "/inbox/leads/N1/assign", {"user_id": None})                            # the agent keeps it
     assert give(w) == 0 and has(w, "N1") is None
     w.call(A, "PUT", "/inbox/leads/N1/assign", {"user_id": S1})                              # and can still give it by hand
@@ -96,6 +117,7 @@ def test_closed_leads_other_teams_and_people_switched_off_are_left_out(w):
 def test_the_agent_picks_areas_when_adding_someone_and_changes_them_later(w):
     r = w.call(A, "PUT", f"/team/mine/{S1}/areas", {"areas": ["wagholi", "kharadi"]})
     assert r.status_code == 200 and r.json()["areas"] == ["wagholi", "kharadi"]
+    assert r.json()["area_names"] == ["Wagholi", "Kharadi"]
     assert next(p for p in w.get(A, "/team/mine").json()["items"] if p["user_id"] == S1)["areas"] == ["wagholi", "kharadi"]
     assert w.call(A, "PUT", f"/team/mine/{S1}/areas", {"areas": ["atlantis"]}).status_code == 422
     assert w.call(A, "PUT", f"/team/mine/{SB}/areas", {"areas": ["wagholi"]}).status_code == 404     # not in this team
@@ -108,14 +130,18 @@ def test_the_agent_picks_areas_when_adding_someone_and_changes_them_later(w):
     assert run(seats.add(w.db, A, phone, "Sunil", A, NOW, create))["areas"] == ["baner"]             # not said: as it was
 
 
-def test_an_agent_sees_their_own_areas_marked(w, monkeypatch):
-    async def sent(db, account):
-        return ["wagholi"] if account == A else []
-    monkeypatch.setitem(seats._hooks, "sent_places", sent)
-    run(w.c("agent_public_profiles").update_one({"agent_id": A}, {"$set": {"branding_data.areas": ["Kharadi, Pune", "Atlantis"]}}))
-    items = w.get(A, "/team/places").json()["items"]
-    assert {p["key"] for p in items if p["own"]} == {"wagholi", "kharadi"} and len(items) > 20
-    assert not any(p["own"] for p in w.get(B, "/team/places").json()["items"])
+def test_an_agent_picks_only_from_the_areas_they_were_given(w, given):
+    keys = lambda who: [p["key"] for p in w.get(who, "/team/places").json()["items"]]   # noqa: E731
+    run(w.c("agent_public_profiles").update_one({"agent_id": A}, {"$set": {"branding_data.areas": ["Hadapsar, Pune", "Atlantis"]}}))
+    assert keys(A) == ["kharadi", "wagholi", "baner"] and keys(B) == ["wagholi"]
+    r = w.call(A, "PUT", f"/team/mine/{S1}/areas", {"areas": ["hadapsar"]})
+    assert r.status_code == 422 and r.json()["detail"] == "Pick from your own areas"
+    handles(w, S1, ["wagholi", "baner"])
+    given[A] = ["kharadi", "wagholi"]                                                  # Baner was taken from the agent since
+    assert w.call(A, "PUT", f"/team/mine/{S1}/areas", {"areas": ["baner", "kharadi"]}).status_code == 200   # what they had can stay
+    assert w.call(A, "PUT", f"/team/mine/{S2}/areas", {"areas": ["baner"]}).status_code == 422
+    given[A] = []
+    assert keys(A) == ["hadapsar"]                                                     # given none: what their site says
     assert w.get(S1, "/team/places").status_code == 403
 
 

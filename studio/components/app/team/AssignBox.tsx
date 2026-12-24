@@ -3,7 +3,7 @@ import Link from 'next/link'
 import React, { useState } from 'react'
 import { errorMessage } from '@/lib/app/client'
 import { timeAgo } from '@/lib/app/format'
-import { countOf, firstName, MY_TEAM_PATH, teamApi, type LeadTeam, type TeamPerson } from '@/lib/app/team'
+import { countOf, firstName, listNames, MY_TEAM_PATH, teamApi, type LeadTeam, type TeamPerson } from '@/lib/app/team'
 import { useAsync } from '@/lib/app/useAsync'
 import type { LeadDetail } from '@/lib/app/types'
 import { useChair } from '../agents/useIsOwner'
@@ -86,6 +86,7 @@ function Person({ p, has, busy, onGive }: { p: TeamPerson; has: boolean; busy: s
         className={`min-h-[52px] w-full items-center gap-3 rounded-xl border px-3 py-2 text-left [display:flex] ${has ? 'border-[#0f2340] bg-[#e7ebf2]' : 'border-gray-200 active:bg-gray-50'}`}>
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold text-gray-900">{p.name || 'No name'}</span>
+          {!!p.area_names?.length && <span className="block text-sm text-gray-600">{listNames(p.area_names)}</span>}
           <span className="block text-sm text-gray-600">{p.open_leads ? countOf(p.open_leads, 'open lead') : 'No open leads'}</span>
         </span>
         <span className="flex-none text-sm font-semibold text-[#0f2340]">{busy === p.user_id ? 'Saving…' : has ? 'Has it now' : 'Give'}</span>

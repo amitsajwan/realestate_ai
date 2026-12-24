@@ -78,7 +78,7 @@ async def import_leads(body: ImportIn, seat: Seat = Depends(whole_desk), svc: Tr
 @inbox_router.get("/pipeline")
 async def pipeline_totals(passed: bool = False, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads); `passed` as there."""
-    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"))
+    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"), only=seat.only)
 
 
 @inbox_router.get("/pipeline/columns")
@@ -98,7 +98,7 @@ async def save_pipeline_columns(body: columns.ColumnsIn, seat: Seat = Depends(wh
 async def how_far_leads_got(days: int = Query(30, ge=7, le=365), passed: bool = False, seat: Seat = Depends(current_seat),
                             svc: TrackingService = Depends(get_service)):
     """Studio's Dashboard: steps, sources, visits that turned into bookings (reach.py); `passed` as in /inbox/pipeline."""
-    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"))
+    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"), only=seat.only)
 
 
 @inbox_router.get("/leads/{lead_id}")

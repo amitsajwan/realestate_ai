@@ -13,9 +13,8 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 4. **Numbers:** a sales person sees a buyer's number only once **their agent** shows it to them, whichever way the lead came. The
    agent can only show a number the agent can see: pre-sales approves for the agent first, then the agent for the sales person.
    Hiding it from the agent hides it from the sales person too.
-   **Which leads a sales person sees** (owner, 25 Dec 2026: "House deal agent added sale, so sale should be shown house deal leads"):
-   all of their agent's, not only those assigned to them as first built. They work the assigned ones; the others are read only, without
-   the number, the chat or any button. Home, the Inbox, alerts and Act now stay about their own.
+   **Which leads a sales person sees** (owner, 25 Dec 2026: "sales will see only assigned, not all"): only those assigned to them, by hand
+   or by area. For a few hours that day they could look at all of their agent's, read only; that is gone.
    **Areas** (owner, 25 Dec 2026: "when agent create a sales, it should select areas that sale will handle, then by default it will go
    to that sales. In case agent can individually move a lead from one sale to another. Similarly pre-sales can move a lead from one
    agent to another"): below, "Areas and moving".
@@ -31,9 +30,6 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 
 - `onboarding/seats.py` (identity) answers "who, on whose leads, narrowed to what" for a request. Owns `team_members`. A route that
   touches leads depends on `current_seat` and honours `seat.only`, or on `whole_desk`, which refuses a sales chair. Fail closed.
-  Looking is wider than working: `GET /inbox/leads`, `/inbox/leads/{id}`, `/inbox/pipeline` and `/inbox/reach` cover the whole account
-  for a sales chair, and `tracking.due.read_only(lead, only)` marks what they only look at (`read_only: true`, number hidden). Every
-  other route still uses `for_account(account, only)`.
 - `contacts` keeps one writer, tracking. New fields: `assigned_to`, `assigned_by`, `assigned_at` (the agent's sales person),
   `number_shown_to: {for, by, at}` (the agent showed the number to that sales person), `reminder: {at, by, set_at, alerted_at}`.
 - `assigned_to`, `assigned_by`, `assigned_at` and `number_shown_to` are cleared whenever the lead changes account (pass, take back,
@@ -49,12 +45,15 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 
 - `team_members.areas` are place keys (`core/pune_places.py`), picked in My team when the person is added and changeable there.
   `areas_from` is since when: leads that came earlier stay, unless the agent ticks "also my open leads there that nobody has" (null).
-- The agent picks from **their own areas** (owner, 25 Dec 2026: "agent like house deal will see there own areas"): the places Coverage
-  sends them leads of (`Coverage.places_of`, through the `sent_places` hook), and the ones named on their site. My team lists them as
-  "Your areas". "Show all Pune areas" opens the rest, since a lead can be passed by hand from anywhere; an agent with none sees all.
+- The agent picks only from **their own areas** (owner, 25 Dec 2026: "agent is given areas like kharadi, wagholi ... when assign a sales,
+  it need to check only areas it have"): the places Coverage sends them leads of (`Coverage.places_of`, through the `sent_places`
+  hook); an agent given none has the ones named on their site. The server refuses any other. An area taken from the agent later stays
+  on the person until the agent takes it off. A person's areas show in My team and in the Assign list.
+- An area is one sales person's (owner, 25 Dec 2026: "if one area is already given to a sales person, it should not be checked for other
+  one"): the picker shows who has it and the server refuses it (409). Someone switched off holds none; switched on again they have
+  those nobody took over.
 - `tracking/assigning.by_area` gives each open lead nobody has to the person who handles its place (the first area the buyer named,
-  else the project's: `TrackingService._place`, the same area the card shows). Several people on one place: the one with the fewest
-  open leads. It is one pass, every minute in the `lead_clock` loop, so it covers every way a lead reaches an agent and an area
+  else the project's: `TrackingService._place`, the same area the card shows). It is one pass, every minute in the `lead_clock` loop, so it covers every way a lead reaches an agent and an area
   learnt later. The person gets one alert, however many came at once. The number stays hidden until the agent shows it.
 - The agent's hand wins. A lead someone has is never moved by areas, and one the agent took back carries `kept_by_agent` and is left
   alone until they give it by hand; that ends when the lead changes account.
@@ -67,8 +66,8 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 | Route | Who | What |
 |---|---|---|
 | `GET /team/me` | all | as today for the chair in use, plus `team: "own"\|id`, `sales_chair: bool`, `runs_team: bool`, `chairs: [{team, name, role}]` (own desk first, if they have one) |
-| `GET /team/mine` | agent at own desk | `{items: [{user_id, name, phone, active, added_at, open_leads, areas}]}` |
-| `GET /team/places` | agent | the areas to pick from: `{items: [{key, name, zone, own}]}` |
+| `GET /team/mine` | agent at own desk | `{items: [{user_id, name, phone, active, added_at, open_leads, areas, area_names}]}` |
+| `GET /team/places` | agent | the agent's own areas: `{items: [{key, name, zone}]}` |
 | `PUT /team/mine/{user_id}/areas` `{areas, open_too}` | agent | whose new leads go to them by themselves |
 | `POST /team/mine` `{phone, name, areas?}` | agent | adds or switches on a sales person; the same shape as `POST /team/member` (`code`, `whatsapp_message`, `whatsapp_url`) |
 | `PUT /team/mine/{user_id}/active` `{active}` | agent | off takes only this chair away; their leads here become unassigned |
@@ -111,7 +110,7 @@ area (`from.kind` "area"); with no project, from the first area they want.
   alerts are off on this phone, says so and offers to turn them on.
 - **Team:** agent sees "My team" (More). "Assign" on the lead lists their sales people with open lead counts. An agent's list can be
   filtered to "Not assigned". A sales person sees no Lead board, Team, Listings or marketing.
-- **An empty Leads or Home says why** (`NoLeadsNote`, 25 Dec 2026): a sales person with none to work is told the agent has to assign one first, and
+- **An empty Leads or Home says why** (`NoLeadsNote`, 25 Dec 2026): a sales person with none is told the agent has to assign them, or pick their areas, and
   someone with another chair gets a button into it. A person who already had a site of their own starts at their own desk, not the
   agent's team, so without this they saw an empty screen.
 - **Switch:** in the header, only for people with two or more chairs, naming the chair: "Avasetu · Pre-sales", "House Deal · Sales".

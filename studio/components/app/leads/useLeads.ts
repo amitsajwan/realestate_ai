@@ -39,8 +39,10 @@ export function useLeads() {
   }, [reload])
   return {
     data, error, loading, reload, desk,
-    /** Can filter and count by person: whoever gives leads out, and an agent's sales person, who sees their colleagues' leads too. */
-    byPerson: desk || team || !!chair?.sales_chair,
+    /** Can filter and count by person: whoever gives leads out. */
+    byPerson: desk || team,
+    /** A sales person has only their own, so no card names them. */
+    showWho: !chair?.sales_chair,
     canAssign: (l: Lead) => (desk || team) && isUnassigned(l),
     admin: chair?.role === 'admin',
     sales: chair?.role === 'sales',

@@ -13,7 +13,7 @@ const team = { team: 'housedeal1', name: 'House Deal', role: 'sales' as const }
 it("tells an agent's sales person that the agent has to assign a lead first", () => {
   mockChair = { team: team.team, role: 'sales', sales_chair: true, runs_team: false, chairs: [team] }
   render(<NoLeadsNote />)
-  expect(screen.getByText(/once House Deal assigns it to you/)).toBeInTheDocument()
+  expect(screen.getByText(/once House Deal assigns them to you/)).toBeInTheDocument()
   expect(screen.queryByRole('button')).toBeNull()
 })
 

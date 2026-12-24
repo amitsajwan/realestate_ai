@@ -63,7 +63,7 @@ export interface Me {
 export interface Chair {
   team: string
   role: Role
-  /** Sales in an agent's team: sees that agent's leads, works the ones assigned to them. */
+  /** Sales in an agent's team: only the leads assigned to them. */
   sales_chair: boolean
   /** An agent at their own desk: adds sales people and gives them leads. */
   runs_team: boolean
@@ -112,14 +112,14 @@ export interface TeamPerson {
   open_leads: number
   /** The places (keys of teamApi.places) whose new leads go to them by themselves; absent on an older server. */
   areas?: string[]
+  area_names?: string[]
 }
 
-/** A place an agent can pick for a sales person. */
-export interface TeamPlace {
-  key: string; name: string; zone: string
-  /** One of this agent's own areas: we send them its leads, or they name it on their site. */
-  own?: boolean
-}
+/** One of the agent's own areas, to pick for a sales person. */
+export interface TeamPlace { key: string; name: string; zone: string }
+
+/** "Kharadi, Wagholi", and not a wall of names. */
+export const listNames = (names: string[]) => (names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', '))
 
 /** Who in the agent's team works a lead, and whether they were shown the buyer's number: on every lead the server sends. */
 export interface LeadTeam {

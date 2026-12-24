@@ -14,7 +14,7 @@ import type { Lead, PipelineColumn } from '@/lib/app/types'
 
 interface Props {
   leads: Lead[]; titles: Record<string, string>; columns: PipelineColumn[]; selected: string | null
-  desk: boolean; canAssign: (l: Lead) => boolean; now: Date
+  desk: boolean; showWho: boolean; canAssign: (l: Lead) => boolean; now: Date
   view: LeadsView; onChange: (p: Partial<LeadsView>) => void
   onAct: (l: Lead) => OnAct | undefined; onMore: (l: Lead) => void
 }
@@ -28,14 +28,14 @@ export function LeadsList(p: Props) {
     <ul className="space-y-2 p-0">
       {p.leads.map((l) => (
         <li key={l.id} className="rounded-2xl bg-white p-3 shadow-sm">
-          <LeadCard lead={l} title={l.first_listing_id ? p.titles[l.first_listing_id] : undefined} stage desk={p.desk} canAssign={p.canAssign(l)} now={p.now} onAct={p.onAct(l)} onMore={() => p.onMore(l)} />
+          <LeadCard lead={l} title={l.first_listing_id ? p.titles[l.first_listing_id] : undefined} stage who={p.showWho} desk={p.desk} canAssign={p.canAssign(l)} now={p.now} onAct={p.onAct(l)} onMore={() => p.onMore(l)} />
         </li>
       ))}
     </ul>
   )
 }
 
-function Table({ leads, titles, columns, selected, desk, canAssign, now, view, onChange, onAct, onMore }: Props) {
+function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now, view, onChange, onAct, onMore }: Props) {
   // a second tap on a heading turns the order round
   const heading = (label: string, sort: Sort) => {
     const on = view.sort === sort
@@ -55,7 +55,7 @@ function Table({ leads, titles, columns, selected, desk, canAssign, now, view, o
         <thead><tr className="text-xs text-gray-600">
           {heading('Buyer', 'name')}{heading('What now', 'needs')}
           <th scope="col" className="px-3 text-left font-semibold">Wants</th>
-          {heading('State', 'stage')}{heading('Agent', 'agent')}{heading('Came in', 'newest')}
+          {heading('State', 'stage')}{showWho && heading('Agent', 'agent')}{heading('Came in', 'newest')}
           <th scope="col"><span className="sr-only">Actions</span></th>
         </tr></thead>
         <tbody>
@@ -74,12 +74,12 @@ function Table({ leads, titles, columns, selected, desk, canAssign, now, view, o
                 <td className={cell}><StepLine step={nextStep(l, now)} className="inline-block" /></td>
                 <td className={`${cell} max-w-[260px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{wants}</span></td>
                 <td className={`${cell} whitespace-nowrap`}>{columnOf(l, columns).name}</td>
-                <td className={`${cell} whitespace-nowrap`}><WhoText lead={l} canAssign={canAssign(l)} /></td>
+                {showWho && <td className={`${cell} whitespace-nowrap`}><WhoText lead={l} canAssign={canAssign(l)} /></td>}
                 <td className={`${cell} whitespace-nowrap text-gray-600`}>{l.created_at ? timeAgo(l.created_at, now) : ''}</td>
                 <td className={cell}>
                   <span className="relative z-10 justify-end gap-1.5 [display:flex]">
                     {actions.slice(0, 2).map((a, i) => <ActionButton key={a.do} a={a} lead={l} small={i > 0 || a.do === 'call' || a.do === 'whatsapp'} filled={filled && i === 0} onAct={onAct(l)} />)}
-                    {!l.read_only && <button type="button" onClick={() => onMore(l)} aria-label={`More for ${name}`} className="min-h-[44px] rounded-xl border border-gray-300 bg-white px-3 text-lg font-bold leading-none text-gray-800">⋯</button>}
+                    <button type="button" onClick={() => onMore(l)} aria-label={`More for ${name}`} className="min-h-[44px] rounded-xl border border-gray-300 bg-white px-3 text-lg font-bold leading-none text-gray-800">⋯</button>
                   </span>
                 </td>
               </tr>

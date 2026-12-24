@@ -71,22 +71,21 @@ describe('My team', () => {
     render(<MyTeamScreen />)
     fireEvent.change(await screen.findByLabelText('Their name'), { target: { value: 'Rahul Patil' } })
     fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '98220 11223' } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Areas they handle' }))
-    fireEvent.click(screen.getByLabelText('East Pune'))
+    fireEvent.click(await screen.findByLabelText('Kharadi'))
+    fireEvent.click(screen.getByLabelText('Wagholi'))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to my team' })) })
     expect(mockApi.addMine).toHaveBeenCalledWith('98220 11223', 'Rahul Patil', ['kharadi', 'wagholi'])
-    expect(screen.getByRole('status')).toHaveTextContent('New leads in East Pune go to them by themselves.')
+    expect(screen.getByRole('status')).toHaveTextContent('New leads in Kharadi, Wagholi go to them by themselves.')
   })
 
   it('changes the areas of someone in the team, and gives them the open leads only when asked', async () => {
-    mockApi.mine.mockResolvedValue([{ ...RAHUL, areas: ['wagholi'] }, SONAL])
+    mockApi.mine.mockResolvedValue([{ ...RAHUL, areas: ['wagholi'], area_names: ['Wagholi'] }, SONAL])
     mockApi.setAreas.mockResolvedValue({})
     render(<MyTeamScreen />)
     fireEvent.click(await screen.findByRole('button', { name: 'Change areas for Rahul Patil' }))
     expect(screen.getByRole('button', { name: 'Pick areas for Sonal Kale' })).toBeInTheDocument()
     const rahul = within(screen.getAllByTestId('team-person')[0])
-    fireEvent.click(rahul.getByRole('button', { name: 'Areas they handle' }))
-    fireEvent.click(rahul.getByLabelText('West Pune'))
+    fireEvent.click(rahul.getByLabelText('Baner'))
     await act(async () => { fireEvent.click(rahul.getByRole('button', { name: 'Save areas' })) })
     expect(mockApi.setAreas).toHaveBeenLastCalledWith('r1', ['wagholi', 'baner'], false)
     fireEvent.click(await screen.findByRole('button', { name: 'Change areas for Rahul Patil' }))
@@ -95,18 +94,33 @@ describe('My team', () => {
     expect(mockApi.setAreas).toHaveBeenLastCalledWith('r1', ['wagholi'], true)
   })
 
-  it("offers the agent's own areas first, and all of Pune when asked", async () => {
-    mockApi.places.mockResolvedValue([{ key: 'kharadi', name: 'Kharadi', zone: 'East Pune', own: false }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune', own: true },
-      { key: 'baner', name: 'Baner', zone: 'West Pune', own: false }])
-    mockApi.mine.mockResolvedValue([])
+  it("shows the agent's own areas, and says so when they were given none", async () => {
+    const { unmount } = render(<MyTeamScreen />)
+    expect(await screen.findByTestId('own-areas')).toHaveTextContent('Your areas: Kharadi, Wagholi, Baner')
+    unmount()
+    mockApi.places.mockResolvedValue([])
     render(<MyTeamScreen />)
-    expect(await screen.findByTestId('own-areas')).toHaveTextContent('Your areas: Wagholi')
-    fireEvent.click(screen.getByRole('button', { name: 'Areas they handle' }))
-    expect(screen.getByLabelText('Your areas in East Pune')).toBeInTheDocument()   // not "East Pune", which would say the whole zone
-    expect(screen.queryByLabelText('West Pune')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Show all Pune areas' }))
-    expect(screen.getByLabelText('West Pune')).toBeInTheDocument()
-    expect(screen.getByLabelText('East Pune')).toBeInTheDocument()
+    expect(await screen.findByTestId('own-areas')).toHaveTextContent('Avasetu has not given you any areas yet')
+    expect(screen.queryByTestId('areas-pick')).toBeNull()
+  })
+
+  it('keeps showing the areas a person has when the list of places does not load, and says it did not', async () => {
+    mockApi.mine.mockResolvedValue([{ ...RAHUL, areas: ['wagholi'], area_names: ['Wagholi'] }])
+    mockApi.places.mockRejectedValue(new Error('No internet'))
+    render(<MyTeamScreen />)
+    expect(await screen.findByText('Your areas did not load: No internet')).toBeInTheDocument()
+    expect(screen.getByTestId('team-person')).toHaveTextContent('Gets new leads in Wagholi')
+  })
+
+  it('an area a colleague has says whose it is and cannot be ticked', async () => {
+    mockApi.mine.mockResolvedValue([{ ...RAHUL, areas: ['wagholi'], area_names: ['Wagholi'] }, SONAL, { ...VIKAS, areas: ['baner'], area_names: ['Baner'] }])
+    render(<MyTeamScreen />)
+    expect(await screen.findByLabelText('Wagholi · Rahul has it')).toBeDisabled()       // for someone new
+    expect(screen.getByLabelText('Baner')).toBeEnabled()                                // whoever had it is switched off
+    fireEvent.click(screen.getByRole('button', { name: 'Pick areas for Sonal Kale' }))
+    expect(within(screen.getAllByTestId('team-person')[1]).getByLabelText('Wagholi · Rahul has it')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Change areas for Rahul Patil' }))
+    expect(within(screen.getAllByTestId('team-person')[0]).getByLabelText('Wagholi')).toBeEnabled()
   })
 
   it('says why someone could not be added and keeps what was typed', async () => {
