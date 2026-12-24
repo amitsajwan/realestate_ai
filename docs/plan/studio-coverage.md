@@ -29,7 +29,7 @@ tree (closed at first, arrows and Open all for the rest) grouped as set up in Co
 place (the lead's `place`, from `core/pune_places.py`), which sits in the admin's Coverage area and that area's zone (`setupOf`);
 a place no area holds stands as its own area under its zone. In the Area filter each zone is a tick box that opens with its arrow. It is
 worked out in the browser from the leads the board already loads (`lib/app/pipeline.ts`: `overviewOf`, `zonesOf`; `lib/app/leadsView.ts`: `filterLeads`), so
-it always agrees with the cards; the board loads at most 200 leads, which is enough today. The `/lead-desk/summary` routes and `inbox/summary.py` stay on
+it always agrees with the cards; the board loads at most 1000 leads (200 until 25 Dec 2026), which is enough today. The `/lead-desk/summary` routes and `inbox/summary.py` stay on
 the server (the late rule and suggested agent live there) but no screen calls them now. More > Coverage (`/studio/desk`) is Coverage only.
 
 ## Coverage: which agents get which place

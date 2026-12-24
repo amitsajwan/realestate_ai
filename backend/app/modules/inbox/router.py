@@ -472,7 +472,7 @@ async def desk_set_availability(body: AvailableBody, seat: Seat = Depends(curren
 
 @desk_router.post("/reassign")
 async def desk_reassign(body: ReassignBody, seat: Seat = Depends(lead_manager), d: Desk = Depends(seat_desk)) -> dict:
-    return await _run(d.reassign(seat.account, body.lead_ids, body.to))
+    return await _run(d.reassign(seat.account, body.lead_ids, body.to, by=seat.person))
 
 
 @desk_router.post("/{lead_id}/claim")

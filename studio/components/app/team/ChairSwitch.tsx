@@ -2,6 +2,7 @@
 /** One login, several chairs (docs/plan/agent-teams.md): our pre-sales person can also be sales in an agent's team.
  *    ChairSwitch   the chair in use and the others, at the top of Studio on a phone and in the computer's sidebar
  *    ChairNotice   a line after Studio left a chair by itself (the agent took it away)
+ *    NoLeadsNote   why Leads and Home are empty for a sales person, or for someone whose leads are in another chair
  *    NoChairNote   what someone sees who has no chair left */
 import React, { useEffect, useRef, useState } from 'react'
 import { useSession } from '@/lib/app/session'
@@ -11,6 +12,11 @@ import { chairName } from '@/lib/app/team'
 import { t } from '@shared/strings'
 import { useChair } from '../agents/useIsOwner'
 import { Btn } from '../ui'
+
+function sitIn(team: string, at: string) {
+  chooseTeam(team)
+  page.open(at)
+}
 
 /** Shown only to someone with two or more chairs. Switching loads Studio afresh on Home: nothing of the other chair stays. */
 export function ChairSwitch({ place }: { place: 'header' | 'sidebar' }) {
@@ -32,9 +38,7 @@ export function ChairSwitch({ place }: { place: 'header' | 'sidebar' }) {
   const now = chair.chairs.find((c) => c.team === chair.team)
   const pick = (team: string) => {
     setOpen(false)
-    if (team === chair.team) return
-    chooseTeam(team)
-    page.open('/studio')
+    if (team !== chair.team) sitIn(team, '/studio')
   }
   return (
     <div ref={box} data-testid={`chair-switch-${place}`}
@@ -64,6 +68,27 @@ export function ChairSwitch({ place }: { place: 'header' | 'sidebar' }) {
         </ul>
       )}
     </div>
+  )
+}
+
+/** In place of an empty screen (the team, 25 Dec 2026: "sales created is not able to see leads"). An agent's sales person has none
+ *  to work until the agent assigns one, and one who also has a desk of their own starts at that desk, where the agent's leads are not. */
+export function NoLeadsNote() {
+  const chair = useChair()
+  if (!chair) return null
+  const others = chair.chairs.filter((c) => c.team !== chair.team)
+  const sales = chair.role === 'sales'
+  if (!sales && !others.length) return null
+  const from = chair.sales_chair ? chair.chairs.find((c) => c.team === chair.team)?.name?.trim() || 'your agent' : 'the team'
+  return (
+    <section aria-label="No leads here" className="space-y-3 rounded-2xl bg-white p-4 text-sm text-gray-700">
+      <div>
+        <h2 className="text-base font-semibold text-gray-900">{sales ? 'No leads assigned to you yet' : 'No leads at this desk'}</h2>
+        {sales && <p className="mt-1">You can work a lead once {from} assigns it to you: ask them to open it in Studio and tap Assign.{chair.sales_chair && ` Until then you can look at ${from}'s leads in Leads.`}</p>}
+      </div>
+      {others.length > 0 && <p>You also work somewhere else. Your leads may be there:</p>}
+      {others.map((c) => <Btn key={c.team} onClick={() => sitIn(c.team, '/studio/leads')}>Open {chairName(c)}</Btn>)}
+    </section>
   )
 }
 

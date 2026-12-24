@@ -19,7 +19,12 @@ BUILT 2026-12-15. Code: `backend/app/modules/onboarding/roles.py` (rules and the
   (`WHATSAPP_OWNER_AGENT_ID`, else the first owner id; the lead desk's owner). That account is `Seat.account` on every lead route
   (`/inbox/*`, `/conversations`, `/lead-board`, `/lead-desk`, `/buyer-mind`), so they see and act on the owner's leads.
   Each person's own "available" switch on the lead desk stays theirs.
-- Sales are passed leads like agents, so a sales person needs an agent profile (they sign up at `/join`) to show in the pass list.
+- **Every house account is one desk** (`roles.desk_accounts`, 25 Dec 2026). What the desk sees after giving a lead out covers leads given
+  by any owner login, not only the one the house account uses: the lists, the Pipeline's totals, the lead itself and its chats. Leads
+  and Home keep a given-out lead on presales' screens, with who has it; on Home the ones nobody has come first.
+- Sales are passed leads like agents, and need no agent page: everyone switched on with the role sales is in the pass list, in Coverage
+  and in the rules (`roles.sales_people`, 25 Dec 2026; before that they were in no list, so nothing could be given to them). Leads show
+  for them once one is given. The lead clock's own hand-over still picks only verified agents.
 
 Since 18 Dec 2026 every check asks for a permission (`roles.CAN`: see_numbers, approve_numbers, whatsapp_reply,
 whatsapp_templates and the rest), not a role's name, and buyer numbers follow `docs/plan/studio-numbers.md`: admin and presales see

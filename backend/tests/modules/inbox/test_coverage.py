@@ -219,3 +219,16 @@ async def test_nothing_is_passed_when_no_rule_exists_anywhere():
     assert not await svc.has_coverage_rules()                           # "presales decide" gives nobody a lead
     await c.set_rule("area", "wagholi", "partner", [HD], ADMIN)
     assert await svc.has_coverage_rules()
+
+
+async def test_the_places_an_agent_is_sent_leads_of():
+    db, c = await seeded()
+    await c.set_rule("zone", "east-pune", "turns", ["A", "B"], ADMIN)
+    await c.create_area("Wagholi belt", "east-pune", ["wagholi", "kesnand"], ADMIN)
+    await c.set_rule("area", "wagholi-belt", "partner", ["B"], ADMIN)
+    await db.get_collection("lead_routes").insert_one({"_id": "r1", "kind": "area", "agent_id": "A", "label": "Hinjewadi"})
+    await db.get_collection("lead_routes").insert_one({"_id": "r2", "kind": "area", "agent_id": "A", "label": "Wagholi"})
+    a, b = await c.places_of("A"), await c.places_of("B")
+    assert "kharadi" in a and "kharadi" in b                       # the zone's agents take turns
+    assert "wagholi" not in a and {"wagholi", "kesnand"} <= set(b)  # the area's rule wins over its zone's and over an old one
+    assert [k for k in a if k.startswith("hinj")] and await c.places_of("C") == []

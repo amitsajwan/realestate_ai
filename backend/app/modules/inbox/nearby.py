@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core import pune_places
 from app.core.database import get_database
 from app.modules.areastats import around
+from app.modules.onboarding import roles
 from app.modules.onboarding.seats import Seat, current_seat
 from app.modules.tracking.due import for_account
 
@@ -54,7 +55,8 @@ async def lead_for(db, seat: Seat, lead_id: str) -> Optional[dict]:
     contacts = db.get_collection("contacts")
     if seat.only:
         return await contacts.find_one(for_account(seat.account, seat.only, lead_id))
-    mine = [{k: seat.account} for k in ("agent_id", "passed_by", *(() if seat.house_only else ("watched_by",)))]
+    ours = {"$in": roles.desk_accounts(seat.account)}
+    mine = [{"agent_id": ours}, {"passed_by": ours}, *([] if seat.house_only else [{"watched_by": seat.account}])]
     return await contacts.find_one({"_id": lead_id, "$or": mine})
 
 

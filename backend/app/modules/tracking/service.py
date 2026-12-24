@@ -10,7 +10,7 @@ from app.core import paths
 from app.modules.onboarding import roles, seats
 
 from . import assigning, numbers
-from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
+from .due import for_account, lead_ref, phone_hidden, read_only, reminder_ahead, reminder_at
 from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
 from . import requirement as reqmod, scoring, seen, stages, summary, visitor, visitresult
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
@@ -103,6 +103,9 @@ def is_bot(user_agent: Optional[str]) -> bool:
     ua = (user_agent or "").lower()
     return not ua or any(m in ua for m in BOT_MARKERS)
 
+# the most leads one list holds: past it the ones quiet longest drop off, and those are mostly the ones agents already have
+MAX_LIST = 1000
+
 
 class TrackingService:
     def __init__(self, db, now: Callable[[], datetime] = datetime.utcnow, polish: Optional[Polish] = None,
@@ -118,8 +121,7 @@ class TrackingService:
         self.now = now
 
     async def _agent_name(self, agent_id: str) -> str:
-        p = await self.db.get_collection("agent_public_profiles").find_one({"agent_id": agent_id}) or {}
-        return ((p.get("branding_data") or {}).get("business_name") or p.get("agent_name") or p.get("slug") or "an agent").strip()
+        return (await self._people([agent_id])).get(agent_id) or "an agent"
 
     async def _agent_id(self, slug: str) -> str:
         profile = await self.profiles.find_one({"slug": slug, "is_public": True})
@@ -507,18 +509,24 @@ class TrackingService:
         site = brand.site()
         return {cid: found.get(s) or {"name": None, "url": f"{site}/projects/{s}"} for cid, s in slugs.items() if s}
 
-    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None,
-              buyer: Optional[dict] = None, convs: Iterable[dict] = ()) -> dict:
-        now = self.now()
-        locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
-        value = scoring.of(c, now)
-        # where they want to buy: the first area they named, else the area of the project they asked about
+    @staticmethod
+    def _place(c: dict, project: Optional[dict]) -> tuple:
+        """(area, the known Pune place it names or None): the first area they named, else the area of the project they asked about."""
         area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
-        hit = pune_places.in_search(area) if area else None
+        return area, pune_places.in_search(area) if area else None
+
+    def _view(self, c: dict, contact: Optional[dict] = None, project: Optional[dict] = None, viewer: Optional[str] = None,
+              buyer: Optional[dict] = None, convs: Iterable[dict] = (), only: Optional[str] = None) -> dict:
+        now = self.now()
+        looks = read_only(c, only)
+        locked = looks or (bool(viewer) and phone_hidden(c, viewer))   # given to them, not approved yet (numbers.py)
+        value = scoring.of(c, now)
+        area, hit = self._place(c, project)
         said = visitresult.buyer_said(convs)
         req = c.get("requirement") or {}
         return {
             "id": c["_id"], "name": numbers.redact(c["name"]) if locked else c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
+            "read_only": looks,   # a colleague's, or nobody's yet: this sales person may look, not work it
             # our WhatsApp can reach them: Studio offers the approved templates, which the server sends without showing the number
             "can_whatsapp": bool(contactmod.wa_digits(c.get("phone"))),
             "source": c.get("source"),
@@ -558,19 +566,27 @@ class TrackingService:
                            "at": c.get("assigned_at")} for c in docs if c.get("assigned_to")}
 
     @staticmethod
-    def _whose(agent_id: str, passed: bool, only: Optional[str] = None) -> dict:
+    def _whose(agent_id: str, passed: bool) -> dict:
         """The account's leads, and with `passed` also those it passed on (the house's desk sees every buyer it gave out, with who
-        holds them: docs/plan/studio-crm.md, the pipeline's holder). `only`: the ones assigned to this sales person, never more."""
-        if only:
-            return for_account(agent_id, only)
-        return {"$or": [{"agent_id": agent_id}, {"passed_by": agent_id}]} if passed else {"agent_id": agent_id}
+        holds them: docs/plan/studio-crm.md, the pipeline's holder). An agent's sales people look at the same ones as their agent."""
+        if not passed:
+            return {"agent_id": agent_id}
+        ours = {"$in": roles.desk_accounts(agent_id)}
+        return {"$or": [{"agent_id": ours}, {"passed_by": ours}]}
+
+    @staticmethod
+    def _given_out(agent_id: str, contact_id: str, watched: bool = False) -> dict:
+        """A lead that is no longer on this account but still the desk's to follow: `_whose` with `passed`, for one lead."""
+        ours = {"$in": roles.desk_accounts(agent_id)}
+        return {"_id": contact_id, "$or": [{"passed_by": ours}, {"agent_id": ours}] + ([{"watched_by": agent_id}] if watched else [])}
 
     async def list_leads(self, agent_id: str, stage: Optional[str] = None, limit: int = 50, passed: bool = False,
                          only: Optional[str] = None) -> list:
-        flt = self._whose(agent_id, passed, only)
+        """`only`: the account's sales person: the ones they do not work come without the number and marked read_only."""
+        flt = self._whose(agent_id, passed)
         if stage:
             flt["stage"] = stage
-        docs = await self.contacts.find(flt).sort("last_activity_at", -1).limit(min(limit, 200)).to_list(200)
+        docs = await self.contacts.find(flt).sort("last_activity_at", -1).limit(min(limit, MAX_LIST)).to_list(MAX_LIST)
         convs = await contactmod.conversations_by_lead(self.db, docs)
         links = await self._links(docs)
         holders = await self._people(d["agent_id"] for d in docs if d["agent_id"] != agent_id)
@@ -582,7 +598,7 @@ class TrackingService:
         views = []
         for d in docs:   # most-recent first
             v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=only or agent_id,
-                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now), convs=convs[d["_id"]])
+                           buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now), convs=convs[d["_id"]], only=only)
             v["assigned"] = assigned.get(d["_id"])
             n = ends.get(d["_id"])
             v["last_note"] = {"text": numbers.redact(n.get("text")) if v["phone_locked"] else n.get("text"), "ts": n.get("ts"),
@@ -592,14 +608,14 @@ class TrackingService:
             views.append(v)
         return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
 
-    async def pipeline(self, agent_id: str, passed: bool = False, only: Optional[str] = None) -> dict:
+    async def pipeline(self, agent_id: str, passed: bool = False) -> dict:
         """Per stage, how many buyers and the deals' worth, over every lead of the account (and those it passed on: pipeline.py)."""
-        docs = await self.contacts.find(self._whose(agent_id, passed, only), pipeline.FIELDS).to_list(None)
+        docs = await self.contacts.find(self._whose(agent_id, passed), pipeline.FIELDS).to_list(None)
         return pipeline.summary(docs, self.now())
 
-    async def reach(self, agent_id: str, days: int, passed: bool = False, only: Optional[str] = None) -> dict:
+    async def reach(self, agent_id: str, days: int, passed: bool = False) -> dict:
         """How far the leads of the last `days` got (reach.py), for Studio's Dashboard."""
-        now, mine = self.now(), self._whose(agent_id, passed, only)
+        now, mine = self.now(), self._whose(agent_id, passed)
         known = await leadcount.known_numbers(self.db)
         docs = await leadcount.leads(self.db, {**mine, "created_at": {"$gte": now - timedelta(days=days)}}, known)
         links = await self._links(docs)
@@ -671,14 +687,14 @@ class TrackingService:
     async def lead_detail(self, agent_id: str, contact_id: str, person: Optional[str] = None, only: Optional[str] = None,
                           watched: bool = True) -> dict:
         """`person`: who is signed in (presales work the house's leads), for the record of who saw which number (numbers.py).
-        `only`: the account's sales person, for whom only a lead assigned to them exists.
+        `only`: the account's sales person, who may look at any of its leads and works only those assigned to them.
         `watched`: False for root presales, who do not open an enquiry made on an agent's own site."""
-        contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
+        contact = await self.contacts.find_one(for_account(agent_id, lead_id=contact_id))
         # the owner who passed a buyer still opens the lead to see it went (2026-10-26: Saket's link said "not found" after the pass);
         # it is read only for them: every change goes through the agent's own lead (update_stage reads agent_id)
         # and an enquiry on an agent's own site that the owner watches (inbox/followups.agent_site_enquiries) opens the same way
         passed_away = contact is None and not only and await self.contacts.find_one(
-            {"_id": contact_id, "$or": [{"passed_by": agent_id}] + ([{"watched_by": agent_id}] if watched else [])}) is not None
+            self._given_out(agent_id, contact_id, watched)) is not None
         if passed_away:
             contact = await self.contacts.find_one({"_id": contact_id})
         if not contact:
@@ -693,7 +709,7 @@ class TrackingService:
         last = await seen.last_views(self.db, [contact_id], self.now())
         view = self._view(contact, contactmod.state_of(contact, convs[contact_id]), (await self._links([contact])).get(contact_id),
                           viewer=only or agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()),
-                          convs=convs[contact_id])
+                          convs=convs[contact_id], only=only)
         view["assigned"] = (await self._assigned([contact])).get(contact_id)
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
@@ -711,7 +727,7 @@ class TrackingService:
             # the card the agent got when this buyer was passed to them (inbox/handover.py): everything known at the time
             "handover": {"text": numbers.redact(h["text"]) if locked else h["text"], "at": h.get("at")}
             if (h := contact.get("handover") or {}).get("text") else None,
-            "number": await numbers.state(self.db, contact, only or agent_id),
+            "number": numbers.OUT_OF_REACH if view["read_only"] else await numbers.state(self.db, contact, only or agent_id),
             "passed_to": await self._agent_name(contact["agent_id"]) if passed_away else None,
             "timeline": sorted([{"type": e["type"], "listing_id": e.get("listing_id"), "source": e.get("source"),
                                  "path": e.get("path"), "ts": e["ts"]} for e in events]
@@ -769,12 +785,29 @@ class TrackingService:
             await self._tell_worker(lead, "number_decided", f"You can now see {lead.get('name') or 'the buyer'}'s number on the lead.", now)
         return await self.lead_detail(agent_id, contact_id, person=by)
 
-    async def _tell_worker(self, lead: dict, kind: str, text: str, now: datetime) -> None:
+    async def assign_by_area(self) -> int:
+        """The new leads of agents whose sales people handle areas go to them (assigning.by_area). -> how many. One alert a person,
+        however many came at once."""
+        async def place_of(leads: list) -> dict:
+            links = await self._links(leads)
+            hits = {c["_id"]: self._place(c, links.get(c["_id"]))[1] for c in leads}
+            return {k: hit[0].key for k, hit in hits.items() if hit}
+
+        now, given = self.now(), {}
+        for lead in await assigning.by_area(self.db, now, place_of):
+            given.setdefault((lead["agent_id"], lead["assigned_to"]), []).append(lead)
+        for leads in given.values():
+            text = (f"{leads[0].get('name') or 'A buyer'} is yours to work now. Open the lead and message them from Studio." if len(leads) == 1
+                    else f"{len(leads)} buyers in your areas are yours to work now.")
+            await self._tell_worker(leads[0], "lead_assigned", text, now, None if len(leads) == 1 else "/studio/leads")
+        return sum(len(leads) for leads in given.values())
+
+    async def _tell_worker(self, lead: dict, kind: str, text: str, now: datetime, path: Optional[str] = None) -> None:
         """An alert never stops what the agent did."""
         if _tell is None:
             return
         try:
-            await _tell(self.db, lead["assigned_to"], kind, numbers.redact(text), lead_ref(lead), now)
+            await _tell(self.db, lead["assigned_to"], kind, numbers.redact(text), lead_ref(lead, path), now)
         except Exception:
             logger.exception("team alert for lead %s failed", lead.get("_id"))
 
@@ -789,11 +822,11 @@ class TrackingService:
         contact = await self.contacts.find_one(mine)
         away = None
         if not contact and passed and not only:
-            away = contact = await self.contacts.find_one({"_id": contact_id, "passed_by": agent_id})
+            away = contact = await self.contacts.find_one(self._given_out(agent_id, contact_id))
             if away:
                 if u.call or u.follow_up_at is not None or "reminder_at" in u.model_fields_set:
                     raise TrackingError("This lead is with an agent: the calls and the follow-up are theirs. Take the lead back to do it yourself.", 409)
-                mine = {"_id": contact_id, "agent_id": away["agent_id"], "passed_by": agent_id}
+                mine = {"_id": contact_id, "agent_id": away["agent_id"]}
         if not contact:
             raise TrackingError("Lead not found", 404)
         now = self.now()

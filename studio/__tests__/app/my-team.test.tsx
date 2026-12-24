@@ -14,7 +14,7 @@ const TWO = { team: 'own', role: 'presales', sales_chair: false, runs_team: fals
   chairs: [{ team: 'own', name: 'Avasetu', role: 'presales' }, { team: TEAM, name: 'House Deal', role: 'sales' }] }
 let mockChair: unknown = AGENT
 jest.mock('@/components/app/agents/useIsOwner', () => ({ useChair: () => mockChair }))
-const mockApi = { mine: jest.fn(), addMine: jest.fn(), setMineActive: jest.fn(), assign: jest.fn(), showNumber: jest.fn() }
+const mockApi = { mine: jest.fn(), addMine: jest.fn(), setMineActive: jest.fn(), setAreas: jest.fn(), places: jest.fn(), assign: jest.fn(), showNumber: jest.fn() }
 jest.mock('@/lib/app/team', () => ({ ...jest.requireActual('@/lib/app/team'), teamApi: new Proxy({}, { get: (_t, k: keyof typeof mockApi) => (...a: unknown[]) => mockApi[k](...a) }) }))
 
 const RAHUL = { user_id: 'r1', name: 'Rahul Patil', phone: '+919822011223', active: true, added_at: null, open_leads: 3 }
@@ -30,6 +30,8 @@ beforeEach(() => {
   window.localStorage.setItem('app_token', 'tok')
   Object.values(mockApi).forEach((f) => f.mockReset())
   mockApi.mine.mockResolvedValue([RAHUL, SONAL, VIKAS])
+  mockApi.places.mockResolvedValue([{ key: 'kharadi', name: 'Kharadi', zone: 'East Pune' }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune' },
+    { key: 'baner', name: 'Baner', zone: 'West Pune' }])
 })
 
 describe('My team', () => {
@@ -56,11 +58,55 @@ describe('My team', () => {
     fireEvent.change(screen.getByLabelText('Their name'), { target: { value: ' Rahul Patil ' } })
     fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '98220 11223' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to my team' })) })
-    expect(mockApi.addMine).toHaveBeenCalledWith('98220 11223', 'Rahul Patil')
+    expect(mockApi.addMine).toHaveBeenCalledWith('98220 11223', 'Rahul Patil', undefined)
     expect(screen.getByRole('alert')).toHaveTextContent('No internet')
     expect(screen.getByTestId('team-code')).toHaveTextContent('482913')
     expect(screen.getByRole('link', { name: 'Send it to them on WhatsApp' })).toHaveAttribute('href', 'https://wa.me/919822011223?text=hi')
     expect(screen.getByRole('status')).toHaveTextContent('Rahul Patil is in your team')
+  })
+
+  it('adds a sales person with the areas they handle, and says whose leads go to them', async () => {
+    mockApi.addMine.mockResolvedValue({ name: 'Rahul Patil', code: null })
+    mockApi.mine.mockResolvedValue([])
+    render(<MyTeamScreen />)
+    fireEvent.change(await screen.findByLabelText('Their name'), { target: { value: 'Rahul Patil' } })
+    fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '98220 11223' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Areas they handle' }))
+    fireEvent.click(screen.getByLabelText('East Pune'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to my team' })) })
+    expect(mockApi.addMine).toHaveBeenCalledWith('98220 11223', 'Rahul Patil', ['kharadi', 'wagholi'])
+    expect(screen.getByRole('status')).toHaveTextContent('New leads in East Pune go to them by themselves.')
+  })
+
+  it('changes the areas of someone in the team, and gives them the open leads only when asked', async () => {
+    mockApi.mine.mockResolvedValue([{ ...RAHUL, areas: ['wagholi'] }, SONAL])
+    mockApi.setAreas.mockResolvedValue({})
+    render(<MyTeamScreen />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Change areas for Rahul Patil' }))
+    expect(screen.getByRole('button', { name: 'Pick areas for Sonal Kale' })).toBeInTheDocument()
+    const rahul = within(screen.getAllByTestId('team-person')[0])
+    fireEvent.click(rahul.getByRole('button', { name: 'Areas they handle' }))
+    fireEvent.click(rahul.getByLabelText('West Pune'))
+    await act(async () => { fireEvent.click(rahul.getByRole('button', { name: 'Save areas' })) })
+    expect(mockApi.setAreas).toHaveBeenLastCalledWith('r1', ['wagholi', 'baner'], false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Change areas for Rahul Patil' }))
+    fireEvent.click(screen.getByLabelText('Also give them my open leads there that nobody has'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save areas' })) })
+    expect(mockApi.setAreas).toHaveBeenLastCalledWith('r1', ['wagholi'], true)
+  })
+
+  it("offers the agent's own areas first, and all of Pune when asked", async () => {
+    mockApi.places.mockResolvedValue([{ key: 'kharadi', name: 'Kharadi', zone: 'East Pune', own: false }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune', own: true },
+      { key: 'baner', name: 'Baner', zone: 'West Pune', own: false }])
+    mockApi.mine.mockResolvedValue([])
+    render(<MyTeamScreen />)
+    expect(await screen.findByTestId('own-areas')).toHaveTextContent('Your areas: Wagholi')
+    fireEvent.click(screen.getByRole('button', { name: 'Areas they handle' }))
+    expect(screen.getByLabelText('Your areas in East Pune')).toBeInTheDocument()   // not "East Pune", which would say the whole zone
+    expect(screen.queryByLabelText('West Pune')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all Pune areas' }))
+    expect(screen.getByLabelText('West Pune')).toBeInTheDocument()
+    expect(screen.getByLabelText('East Pune')).toBeInTheDocument()
   })
 
   it('says why someone could not be added and keeps what was typed', async () => {

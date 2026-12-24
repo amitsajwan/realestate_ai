@@ -1,6 +1,6 @@
 """An agent's own sales people (docs/plan/agent-teams.md; owner, 22 Dec 2026): who is in a team, which leads they reach, whose number they
-see, and who is told. The two rules everything here holds to: a sales person sees a lead only while it is assigned to them, and its
-number only once their agent showed it to them."""
+see, and who is told. The two rules everything here holds to: a sales person works a lead only while it is assigned to them, and sees its
+number only once their agent showed it to them. They may look at all of their agent's leads (owner, 25 Dec 2026)."""
 import asyncio
 import base64
 import json
@@ -294,7 +294,7 @@ def test_a_removed_person_loses_that_chair_at_once_and_their_leads_go_back_to_th
     assert w.doc("invites", PHONES[S1])["revoked"] is True and w.doc("users", ObjectId(S1))["is_active"] is True
     w.call(A, "PUT", f"/team/mine/{S1}/active", {"active": True})
     assert w.doc("invites", PHONES[S1])["revoked"] is False
-    assert w.get(S1, "/inbox/leads").json()["leads"] == []             # back in the team, with nothing given to them yet
+    assert all(l["read_only"] for l in w.get(S1, "/inbox/leads").json()["leads"])   # back in the team, with nothing given to them yet
 
 
 def test_switching_a_chair_off_leaves_sign_in_for_a_house_role_or_another_team(adding):
@@ -387,8 +387,8 @@ def test_every_route_about_leads_either_narrows_to_the_sales_persons_leads_or_re
 
 
 def _calls(lead_id, tid):
-    """Every narrowed route about one lead or chat, with a body it accepts."""
-    return [("GET", f"/inbox/leads/{lead_id}", None), ("GET", f"/inbox/leads/{lead_id}/nearby", None), ("PATCH", f"/inbox/leads/{lead_id}", {"stage": "contacted", "note": "Spoke to her"}),
+    """Every narrowed route about one lead or chat, with a body it accepts, but the look at a lead (GET /inbox/leads/{id})."""
+    return [("GET", f"/inbox/leads/{lead_id}/nearby", None), ("PATCH", f"/inbox/leads/{lead_id}", {"stage": "contacted", "note": "Spoke to her"}),
             ("PATCH", f"/inbox/leads/{lead_id}", {"note": "mine now"}), EDIT(lead_id, {"name": "Taken"}), ("POST", f"/inbox/leads/{lead_id}/followup-draft", {}),
             ("GET", f"/conversations/lead/{lead_id}", None), ("GET", f"/conversations/lead/{lead_id}/whatsapp", None),
             ("POST", f"/conversations/lead/{lead_id}/suggest", {}), ("POST", f"/conversations/lead/{lead_id}/whatsapp", None),
@@ -404,7 +404,7 @@ def EDIT(lead_id, body):
 
 
 @pytest.mark.parametrize("who,lead_id,digits", [(S1, "L2", "9876500002"), (S1, "L3", "9876500003"), (S1, "LB", "9876500004"), (SB, "L1", BUYER)])
-def test_a_lead_that_is_not_theirs_does_not_exist_for_them(w, who, lead_id, digits):
+def test_a_lead_that_is_not_theirs_can_not_be_worked_or_written_to(w, who, lead_id, digits):
     """Another colleague's lead, one nobody was given, another agent's lead: the answer is the one for a lead that is not there."""
     before = json.dumps([w.c(n).docs for n in ("contacts", "whatsapp_conversations", "lead_clocks")], default=str)
     raw, opaque = _enc("wa", f"P:91{digits}"), team_tid(lead_id, f"P:91{digits}")
@@ -417,16 +417,35 @@ def test_a_lead_that_is_not_theirs_does_not_exist_for_them(w, who, lead_id, digi
     assert not w.wa.texts and not w.wa.cards and not w.told.rows
 
 
-def test_every_list_shows_a_sales_person_only_the_leads_given_to_them(w):
-    assert [l["id"] for l in w.get(S1, "/inbox/leads").json()["leads"]] == ["L1"]
-    assert [l["id"] for l in w.get(S1, "/inbox/leads?passed=true").json()["leads"]] == ["L1"]
+def test_a_sales_person_sees_all_their_agents_leads_and_the_ones_not_theirs_without_a_number(w):
+    """Owner, 25 Dec 2026: "House deal agent added sale, so sale should be shown house deal leads"."""
+    for path in ("/inbox/leads", "/inbox/leads?passed=true"):
+        rows = {l["id"]: l for l in w.get(S1, path).json()["leads"]}
+        assert {k: l["read_only"] for k, l in rows.items()} == {"L1": False, "L2": True, "L3": True}   # never another agent's (LB)
+        assert rows["L3"]["assigned"]["name"] == "Sunil" and rows["L2"]["assigned"] is None
+    assert w.get(S1, "/inbox/pipeline").json() == w.get(A, "/inbox/pipeline").json()
+    assert w.get(S1, "/inbox/reach").json() == w.get(A, "/inbox/reach").json()
+    w.show()                                        # showing one number shows no other
+    run(w.c("contacts").update_one({"_id": "L3"}, {"$set": {"number_shown_to": {"for": S2, "by": A, "at": NOW}}}))
+    text = w.get(S1, "/inbox/leads").text
+    for lead_id, digits in (("L2", "9876500002"), ("L3", "9876500003")):
+        r = w.get(S1, f"/inbox/leads/{lead_id}")
+        d = r.json()
+        assert r.status_code == 200 and d["read_only"] and d["phone"] is None and d["phone_locked"] and d["other_phones"] == []
+        assert d["number"] == {"hidden": True, "hidden_from": None, "buyer_asked": None, "request": None}
+        for answer in (text, r.text):
+            assert not leaks(answer, digits) and "9876500077" not in d["notes"].__repr__(), lead_id
+    assert w.get(S1, "/inbox/leads/LB").status_code == 404 and w.get(SB, "/inbox/leads/L1").status_code == 404
+    assert [l["read_only"] for l in w.get(A, "/inbox/leads").json()["leads"]] == [False] * 3
+    assert not [d for d in w.c("number_log").docs if d.get("who") == S1 and d["lead_id"] != "L1"]
+
+
+def test_what_waits_for_a_sales_person_is_only_from_the_leads_given_to_them(w):
     assert [t["lead_id"] for t in w.get(S1, "/conversations").json()["items"]] == ["L1"]
     assert [t["lead_id"] for t in w.get(S1, "/conversations/waiting").json()["items"]] == ["L1"]
     q = w.get(S1, "/lead-desk/queue").json()
     assert {r["lead_id"] for k in ("items", "waiting", "follow_ups") for r in q[k]} == {"L1"} and q["owner"] is False and "owes" not in q
     today = w.get(S1, "/inbox/today").text
-    pipe, whole = w.get(S1, "/inbox/pipeline").json(), w.get(A, "/inbox/pipeline").json()
-    assert pipe != whole
     for other in ("L2", "L3", "LB", "9876500002", "9876500003", "9876500004"):
         assert other not in today + json.dumps(q) + w.get(S1, "/inbox/live").text
     assert {l["id"] for l in w.get(A, "/inbox/leads").json()["leads"]} == {"L1", "L2", "L3"}   # the agent still sees them all
@@ -460,7 +479,7 @@ def test_root_presales_switches_chairs_and_carries_no_house_power_into_the_agent
     run(w.c("contacts").insert_one(lead("H1", HOUSE, phone="+919876500005")))
     run(w.c("contacts").update_one({"_id": "L3"}, {"$set": {"assigned_to": PRE}}))
     assert [l["id"] for l in w.get(PRE, "/inbox/leads").json()["leads"]] == ["H1"]
-    assert [l["id"] for l in w.get(PRE, "/inbox/leads", A).json()["leads"]] == ["L3"]
+    assert [(l["id"], l["read_only"]) for l in w.get(PRE, "/inbox/leads", A).json()["leads"]] == [("L1", True), ("L2", True), ("L3", False)]
     assert w.get(PRE, "/inbox/leads/H1", A).status_code == 404 and w.get(PRE, "/inbox/leads/H1").status_code == 200
     assert w.get(PRE, "/inbox/leads/L3").status_code == 404                 # an agent's own buyer is not the house's to open
     seen = w.get(PRE, "/inbox/leads/L3", A).json()
@@ -512,11 +531,13 @@ def test_a_lead_goes_only_to_someone_switched_on_in_the_agents_own_team(w):
 def test_giving_a_lead_to_someone_else_hides_its_number_again_and_the_first_person_loses_it(w):
     w.show()
     assert w.call(A, "PUT", "/inbox/leads/L1/assign", {"user_id": S2}).json()["number_shown_to_assigned"] is False
-    assert w.get(S1, "/inbox/leads/L1").status_code == 404
+    lost = w.get(S1, "/inbox/leads/L1")
+    assert lost.json()["read_only"] and lost.json()["phone"] is None and not leaks(lost.text)
+    assert w.call(S1, "PATCH", "/inbox/leads/L1", {"note": "still mine"}).status_code == 404
     assert w.get(S2, "/inbox/leads/L1").json()["phone"] is None
     d = w.call(A, "PUT", "/inbox/leads/L1/assign", {"user_id": None}).json()
     assert d["assigned"] is None and d["notes"][-1]["text"] == "Taken back from Sunil"
-    assert not any(f in w.doc("contacts", "L1") for f in due.TEAM_FIELDS)
+    assert [f for f in due.TEAM_FIELDS if f in w.doc("contacts", "L1")] == ["kept_by_agent"]   # so their areas do not hand it out again
     w.call(A, "PUT", "/inbox/leads/L1/assign", {"user_id": S1})             # back with the first: shown before does not count
     seen = w.get(S1, "/inbox/leads/L1").json()
     assert seen["phone"] is None and seen["number"]["request"] is None

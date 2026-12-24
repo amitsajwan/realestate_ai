@@ -28,7 +28,7 @@ const calls = { listLeads: jest.fn(), getPipeline: jest.fn(), updateLead: jest.f
 jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk, useChair: () => null }))
 jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').navigation)
 jest.mock('@/components/app/PassBox', () => ({
-  PassBox: ({ leadId, startOpen }: { leadId: string; startOpen?: boolean }) => <p>Pass box for {leadId}{startOpen ? ', open' : ''}</p>,
+  PassBox: ({ leadId, startOpen, from }: { leadId: string; startOpen?: boolean; from?: string }) => <p>Pass box for {leadId}{from ? ` from ${from}` : ''}{startOpen ? ', open' : ''}</p>,
 }))
 // Coverage as the admin set it up: Wagholi and Kesnand make the "Wagholi belt" area of East Pune
 const COVERAGE = {
@@ -123,6 +123,12 @@ describe('a buyer an agent has', () => {
     await waitFor(() => expect(calls.updateLead).toHaveBeenCalledWith('b', { stage: 'negotiating', note: 'Agent said they want 2% off' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(calls.listLeads).toHaveBeenCalledTimes(2)
+  })
+
+  it('moves to another agent without coming back first', async () => {
+    fireEvent.click((await more()).getByRole('button', { name: 'Move to another agent' }))
+    expect(within(screen.getByRole('dialog', { name: 'Move Ravi Patil to another agent' })).getByText('Pass box for b from House Deal, open')).toBeInTheDocument()
+    expect(calls.takeOver).not.toHaveBeenCalled()
   })
 
   it('comes back only after a second tap', async () => {

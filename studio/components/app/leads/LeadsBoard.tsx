@@ -15,13 +15,13 @@ import type { Lead, PipelineColumn } from '@/lib/app/types'
  * and moved from its ⋯ anywhere; both ask the same thing (MoveLead). The closed columns are folded to a strip so the open ones have the
  * room; a tap opens one, and a card can be dropped on it folded.
  */
-export function LeadsBoard({ data, leads, filtered, desk, showWho, canAssign, now, onAct, onMore, onDrop }: {
+export function LeadsBoard({ data, leads, filtered, desk, canAssign, now, onAct, onMore, onDrop }: {
   data: LeadsData
   /** Filtered and in order: the columns keep it. */
   leads: Lead[]
-  /** A filter counts its own cards; without one the server's totals count everyone, also past the 200 leads a list holds. */
+  /** A filter counts its own cards; without one the server's totals count everyone, also past the 1000 leads a list holds. */
   filtered: boolean
-  desk: boolean; showWho: boolean; canAssign: (l: Lead) => boolean; now: Date
+  desk: boolean; canAssign: (l: Lead) => boolean; now: Date
   onAct: (l: Lead) => OnAct | undefined; onMore: (l: Lead) => void; onDrop: (l: Lead, to: PipelineColumn) => void
 }) {
   const { columns, totals, titles } = data
@@ -82,10 +82,10 @@ export function LeadsBoard({ data, leads, filtered, desk, showWho, canAssign, no
                 {!filtered && alone(c) && !!rows[c.stage]?.valued && <p className="text-xs text-gray-600">{totalLine(rows[c.stage])}</p>}
               </header>
               {mine.map((l) => (
-                <article key={l.id} draggable aria-label={l.name || 'Buyer'}
+                <article key={l.id} draggable={!l.read_only} aria-label={l.name || 'Buyer'}
                   onDragStart={(e) => { e.dataTransfer?.setData('text/plain', l.id); setDragging(l.id) }} onDragEnd={() => setDragging(null)}
                   className="rounded-xl bg-white p-3 shadow-sm lg:cursor-grab">
-                  <LeadCard lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined} desk={desk} who={showWho} canAssign={canAssign(l)} now={now} onAct={onAct(l)} onMore={() => onMore(l)} />
+                  <LeadCard lead={l} title={l.first_listing_id ? titles[l.first_listing_id] : undefined} desk={desk} canAssign={canAssign(l)} now={now} onAct={onAct(l)} onMore={() => onMore(l)} />
                 </article>
               ))}
               {total > mine.length && <p className="px-1 text-xs text-gray-600">{total - mine.length} older ones are not shown here.</p>}

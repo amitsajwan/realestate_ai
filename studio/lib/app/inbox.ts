@@ -112,6 +112,8 @@ export interface PassAgent {
   has_whatsapp: boolean
   /** Their site's address, so two accounts with one business name can be told apart. */
   slug?: string | null
+  /** One of our own sales people, who has no site. */
+  sales?: boolean
 }
 
 /** What the agent gets when a buyer is passed: every fact on the lead, as label/value lines and as the message text. */

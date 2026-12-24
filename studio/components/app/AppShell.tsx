@@ -120,7 +120,7 @@ export function useNavBadges(enabled: boolean, owner = true): Badges {
       deskApi.queue().then((q) => put(ACT_TAB.href, owedCount(q)), () => put(ACT_TAB.href, undefined))
       inboxApi.threads().then((ts) => put(INBOX_TAB.href, ts.filter((t) => t.needs_you && !isExpired(t)).length), () => put(INBOX_TAB.href, undefined))
       Promise.resolve().then(() => api.listLeads())
-        .then((ls) => put(LEADS_TAB.href, ls.filter((l) => needsYou(l.contact)).length), () => put(LEADS_TAB.href, undefined))
+        .then((ls) => put(LEADS_TAB.href, ls.filter((l) => !l.read_only && needsYou(l.contact)).length), () => put(LEADS_TAB.href, undefined))
       if (!owner) return  // content approval and the newsroom are the owner's
       contentApi.getUpcoming().then((items) => put(CONTENT_TAB.href, countWaitingPosts(items)), () => put(CONTENT_TAB.href, undefined))
       newsroomApi.getStatus().then((s) => put(NEWSROOM_TAB.href, Number(s?.counts?.pending_review) || 0), () => put(NEWSROOM_TAB.href, undefined))

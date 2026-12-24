@@ -128,6 +128,10 @@ async def _lead(db, lead_id: str) -> dict:
     return lead
 
 
+# what a sales person who only looks at a lead (due.read_only) is told about its number: hidden, and not theirs to ask for
+OUT_OF_REACH = {"hidden": True, "hidden_from": None, "buyer_asked": None, "request": None}
+
+
 async def state(db, lead: dict, viewer: str) -> dict:
     """What a screen needs about this lead's number for this viewer: hidden or not, whether the buyer asked for a call or visit,
     and the request (asked, waiting, declined) for the person it is hidden from. For the agent, a request of their sales person that

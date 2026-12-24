@@ -10,6 +10,7 @@ from typing import Any, Callable, List
 
 from app.core.database import get_database
 from app.modules.concierge import config as concierge_config
+from app.modules.tracking.service import TrackingService
 from app.modules.whatsapp.router import build_service
 from app.platform.heartbeats import heartbeat
 
@@ -40,7 +41,7 @@ async def cycle(db, now: datetime) -> dict:
 
 
 async def one_pass(get_db: Callable[[], Any], now: datetime) -> List[str]:
-    """The reminders, then the clock when it is on. -> what failed, in words, for the heartbeat."""
+    """The reminders, the leads that go to a sales person by area, then the clock when it is on. -> what failed, in words, for the heartbeat."""
     failed: List[str] = []
     try:
         out = await reminders.ring_due(get_db(), now)
@@ -51,6 +52,13 @@ async def one_pass(get_db: Callable[[], Any], now: datetime) -> List[str]:
     except Exception as e:
         log.exception("follow-up reminders: pass failed")
         failed.append(f"follow-up reminders: {type(e).__name__}: {e}")
+    try:   # before the clock, so it runs for the sales person and not for their agent
+        n = await TrackingService(get_db(), now=lambda: now).assign_by_area()
+        if n:
+            log.info("leads given to sales people by area: %s", n)
+    except Exception as e:
+        log.exception("giving leads by area failed")
+        failed.append(f"leads by area: {type(e).__name__}: {e}")
     if enabled():
         try:
             out = await cycle(get_db(), now)

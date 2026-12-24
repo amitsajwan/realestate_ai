@@ -8,6 +8,7 @@ import { countWaitingPosts } from '@/components/app/AppShell'
 import { LeadGroups } from '@/components/app/home/LeadGroups'
 import { PhoneAppCard } from '@/components/app/PhoneApp'
 import { ReraReminder, reraDue } from '@/components/app/ReraReminder'
+import { NoLeadsNote } from '@/components/app/team/ChairSwitch'
 import { ErrorBox, Spinner } from '@/components/app/ui'
 import { WeeklyCard } from '@/components/app/WeeklyCard'
 import { assetUrl, brandingApi, type BrandingDoc } from '@/lib/app/branding'
@@ -32,8 +33,9 @@ function soft<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   return Promise.resolve().then(load).catch(() => fallback)
 }
 
-/** The leads this person works themselves; people who only commented are in the Inbox, as on Leads. */
-const myLeads = async () => (await api.listLeads()).filter((l) => !isConversationOnly(l))
+/** The leads this person works themselves, and for pre-sales also those they gave out: they follow every buyer to the end (the team,
+ *  25 Dec 2026). People who only commented are in the Inbox, as on Leads. */
+const myLeads = async (role: Role) => (await api.listLeads(undefined, { passed: role === 'presales' })).filter((l) => !l.read_only && !isConversationOnly(l))
 
 interface HomeData {
   today: BusinessToday | null
@@ -47,14 +49,14 @@ interface HomeData {
 
 /** Pre-sales, and sales, ours or in an agent's team, work leads only: nothing about listings, a website or MahaRERA is even asked
  *  for (22 Dec 2026, docs/plan/agent-teams.md). A day summary their role does not open is left out, not shown as an error. */
-async function loadLeadsHome(): Promise<HomeData> {
+async function loadLeadsHome(role: Role): Promise<HomeData> {
   let todayError: string | null = null
   const [day, leads, threads, notes, waiting] = await Promise.all([
     Promise.resolve().then(() => api.getToday()).catch((e) => {
       if (!(e instanceof ApiError && e.status === 403)) todayError = errorMessage(e)
       return null
     }),
-    soft(myLeads, [] as Lead[]),
+    soft(() => myLeads(role), [] as Lead[]),
     soft(() => inboxApi.threads(), []),
     soft(() => getNotifications(true).then((n) => n.items), []),
     soft(() => inboxApi.waiting(), []),
@@ -67,13 +69,13 @@ async function loadLeadsHome(): Promise<HomeData> {
 }
 
 async function loadHome(role: Role): Promise<HomeData> {
-  if (isStaff(role)) return loadLeadsHome()
+  if (isStaff(role)) return loadLeadsHome(role)
   const owner = role === 'admin'
 
   let todayError: string | null = null
   const [today, leads, listings, week, threads, notes, posts, brand, waiting] = await Promise.all([
     Promise.resolve().then(() => api.getToday()).catch((e) => { todayError = errorMessage(e); return null }),
-    soft(myLeads, [] as Lead[]),
+    soft(() => myLeads(role), [] as Lead[]),
     soft(() => api.listListings(), [] as Listing[]),
     soft(() => api.getWeeklyReport(), null as WeeklyReport | null),
     soft(() => inboxApi.threads(), []),
@@ -264,6 +266,7 @@ export function TodayScreen() {
       <ReraReminder brand={brand} />
       {!staff && <QuickActions siteUrl={siteUrl} onShared={onShared} />}
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
+      {data.leads.length === 0 && <NoLeadsNote />}
       {waiting && <LeadGroups leads={data.leads} listings={data.listings} desk={managesLeads(role)} allLeads={staff || !!siteUrl} onChanged={reload} />}
       {/* a phone: one column in this order; a computer: the buyers across the top, then the to-do beside the rest */}
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">

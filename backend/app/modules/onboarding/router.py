@@ -2,7 +2,8 @@
 
 Studio roles, mounted at /team (roles.py):
   GET /team/me      the chair in use (seats.py): its role, what it may open, and the chairs they can switch to
-  GET /team/mine    (agent) their own sales people; POST adds one by {phone, name}; PUT /team/mine/{user_id}/active {active}
+  GET /team/mine    (agent) their own sales people; POST adds one by {phone, name, areas}; PUT /team/mine/{user_id}/active {active}
+  PUT /team/mine/{user_id}/areas (agent) {areas, open_too}: whose leads go to them by themselves; GET /team/places lists the areas
   GET /team         (admin) the owner and everyone with a role other than agent
   PUT /team/role    (admin) {phone, role}: give the Studio account on that number a role (admin | presales | sales | agent)
   POST /team/member (admin) {phone, name, role}: add someone to the team, with an account and sign-in made for them when they
@@ -11,7 +12,7 @@ Studio roles, mounted at /team (roles.py):
 """
 from datetime import datetime, timezone
 import urllib.parse
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -195,6 +196,12 @@ async def team_set_active(user_id: str, body: ActiveIn, user: User = Depends(adm
 class TeamPersonIn(BaseModel):
     phone: str = Field(..., min_length=10, max_length=20)
     name: str = Field("", max_length=60)
+    areas: Optional[List[str]] = Field(None, max_length=300)   # place keys; None leaves what they had
+
+
+class AreasIn(BaseModel):
+    areas: List[str] = Field(..., max_length=300)
+    open_too: bool = False
 
 
 async def _chair_access(db, seat: seats.Seat, row: dict) -> dict:
@@ -225,10 +232,24 @@ async def my_team(seat: seats.Seat = Depends(seats.runs_team)) -> dict:
 async def my_team_add(body: TeamPersonIn, seat: seats.Seat = Depends(seats.runs_team)) -> dict:
     db = get_database()
     try:
-        row = await seats.add(db, seat.account, body.phone, body.name, seat.person, datetime.utcnow(), BeanieUserStore().create)
+        row = await seats.add(db, seat.account, body.phone, body.name, seat.person, datetime.utcnow(), BeanieUserStore().create, body.areas)
     except roles.RoleError as e:
         raise HTTPException(e.status_code, str(e))
     return {**row, "role": roles.SALES, "can_sign_in": True, **await _chair_access(db, seat, row)}
+
+
+@team_router.get("/places")
+async def places(seat: seats.Seat = Depends(seats.runs_team)) -> dict:
+    """The places an agent picks from for a sales person's areas, their own marked."""
+    return {"items": await seats.places(get_database(), seat.account)}
+
+
+@team_router.put("/mine/{user_id}/areas")
+async def my_team_areas(user_id: str, body: AreasIn, seat: seats.Seat = Depends(seats.runs_team)) -> dict:
+    try:
+        return await seats.set_areas(get_database(), seat.account, user_id, body.areas, body.open_too, seat.person, datetime.utcnow())
+    except roles.RoleError as e:
+        raise HTTPException(e.status_code, str(e))
 
 
 @team_router.put("/mine/{user_id}/active")

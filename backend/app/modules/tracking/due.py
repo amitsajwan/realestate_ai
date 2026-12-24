@@ -37,14 +37,21 @@ async def add_note(db, lead_id: str, text: str, by: str, now: datetime) -> bool:
 # ---- an agent's sales person on a lead (docs/plan/agent-teams.md) ----------------------------------------------------------------
 # assigned_to works the lead for the account that holds it (agent_id); number_shown_to {for, by, at} is the agent showing them the
 # number. All of it ends when the lead changes account or the person leaves the team.
-TEAM_FIELDS = ("assigned_to", "assigned_by", "assigned_at", "number_shown_to")
+# kept_by_agent {at}: the agent took it back, so their areas rule leaves it alone (assigning.by_area).
+TEAM_FIELDS = ("assigned_to", "assigned_by", "assigned_at", "number_shown_to", "kept_by_agent")
 CLEAR_TEAM = {f: "" for f in TEAM_FIELDS}   # for $unset, wherever a lead changes account
 
 
 def for_account(account: str, only: Optional[str] = None, lead_id: Optional[str] = None) -> dict:
-    """The filter for the leads a chair may read and change: the account's, and with `only` (a sales chair, onboarding/seats.py) just
-    those assigned to that person. With `lead_id`, that one lead if the chair has it."""
+    """The filter for the leads a chair works: the account's, and with `only` (a sales chair, onboarding/seats.py) just those assigned
+    to that person. With `lead_id`, that one lead if the chair has it. A sales chair may also look at the rest (read_only)."""
     return {**({"_id": lead_id} if lead_id else {}), "agent_id": account, **({"assigned_to": only} if only else {})}
+
+
+def read_only(lead: dict, only: Optional[str] = None) -> bool:
+    """A sales person in an agent's team sees all the agent's leads (owner, 25 Dec 2026) and works those assigned to them. The others
+    they only look at, and never with the buyer's number, which phone_hidden can't know: it hides a number from who works the lead."""
+    return bool(only) and lead.get("assigned_to") != only
 
 
 def worker_of(lead: dict) -> Optional[str]:
