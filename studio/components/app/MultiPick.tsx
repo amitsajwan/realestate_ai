@@ -2,14 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { inputCls } from '@/components/app/ui'
 
-export interface PickOption { key: string; name: string; count?: number }
+export interface PickOption { key: string; name: string; count: number }
 export interface PickGroup { name?: string; count?: number; options: PickOption[] }
-
-/** What is ticked, in words: a whole group by its name, so three zones do not read as thirty areas. */
-export function pickedNames(groups: PickGroup[], value: string[]): string[] {
-  const on = new Set(value)
-  return groups.flatMap((g) => (g.name && g.options.every((o) => on.has(o.key)) ? [g.name] : g.options.filter((o) => on.has(o.key)).map((o) => o.name)))
-}
 
 /** A list to tick several from. A group with a name ("East Pune") has its own box that ticks or unticks all of it. Nothing
  *  ticked means all, and `all` says so on the button. */
@@ -32,7 +26,12 @@ export function MultiPick({ label, all, groups, value, onChange }: {
   const on = new Set(value)
   const set = (keys: string[], tick: boolean) =>
     onChange(tick ? [...new Set([...value, ...keys])] : value.filter((k) => !keys.includes(k)))
-  const said = pickedNames(groups, value)
+  // a whole group ticked is said by its name, so three zones do not read as thirty areas
+  const said: string[] = []
+  for (const g of groups) {
+    if (g.name && g.options.every((o) => on.has(o.key))) said.push(g.name)
+    else said.push(...g.options.filter((o) => on.has(o.key)).map((o) => o.name))
+  }
   const text = !said.length ? all : said.length > 2 ? `${said.length} picked` : said.join(', ')
 
   const row = (name: string, count: number | undefined, checked: boolean, some: boolean, pick: (t: boolean) => void, cls: string, arrow?: React.ReactNode) => (

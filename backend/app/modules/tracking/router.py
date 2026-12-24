@@ -1,9 +1,9 @@
 """Public tracking endpoints (used by agent websites) and the agent's lead inbox."""
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.database import get_database
 from app.modules.onboarding import roles
@@ -78,7 +78,7 @@ async def import_leads(body: ImportIn, seat: Seat = Depends(whole_desk), svc: Tr
 @inbox_router.get("/pipeline")
 async def pipeline_totals(passed: bool = False, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads); `passed` as there."""
-    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"))
+    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"), only=seat.only)
 
 
 @inbox_router.get("/pipeline/columns")
@@ -98,7 +98,7 @@ async def save_pipeline_columns(body: columns.ColumnsIn, seat: Seat = Depends(wh
 async def how_far_leads_got(days: int = Query(30, ge=7, le=365), passed: bool = False, seat: Seat = Depends(current_seat),
                             svc: TrackingService = Depends(get_service)):
     """Studio's Dashboard: steps, sources, visits that turned into bookings (reach.py); `passed` as in /inbox/pipeline."""
-    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"))
+    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"), only=seat.only)
 
 
 @inbox_router.get("/leads/{lead_id}")
@@ -180,6 +180,20 @@ async def update_lead(lead_id: str, body: StageUpdate, seat: Seat = Depends(curr
 
 class AssignIn(BaseModel):
     user_id: Optional[str] = None
+
+
+class AssignManyIn(BaseModel):
+    lead_ids: List[str] = Field(..., min_length=1, max_length=200)
+    user_id: str = Field(..., min_length=1, max_length=64)
+
+
+@inbox_router.post("/leads/assign")
+async def assign_leads(body: AssignManyIn, seat: Seat = Depends(runs_team), svc: TrackingService = Depends(get_service)):
+    """An agent gives several leads to one of their sales people (owner, 25 Dec 2026). -> {assigned, skipped}"""
+    try:
+        return await svc.assign_many(seat.account, body.lead_ids, body.user_id, seat.person)
+    except TrackingError as e:
+        raise _http(e)
 
 
 class TeamNumberIn(BaseModel):

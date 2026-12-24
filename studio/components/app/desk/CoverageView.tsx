@@ -28,8 +28,7 @@ export function CoverageView({ canEdit }: { canEdit: boolean }) {
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-4">
-          {data.unsorted.length > 0 && <Unsorted data={data} canEdit={canEdit} onChanged={reload} />}
-          {data.zones.map((z) => <ZoneBlock key={z.id} zone={z} pick={pick} onPick={setPick} />)}
+          <Zones data={data} pick={pick} canEdit={canEdit} onPick={setPick} onChanged={reload} />
           {canEdit && <Creators data={data} onChanged={reload} />}
           <History data={data} />
         </div>
@@ -44,30 +43,67 @@ export function CoverageView({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-function ZoneBlock({ zone, pick, onPick }: { zone: CovZone; pick: Pick; onPick: (p: Pick) => void }) {
+/** Every place of Pune under its zone, so moving one is one pick from the list beside it (owner, 25 Dec 2026: "in coverage we just need to
+ *  move an area to region"). A place nobody grouped or gave an agent yet has no area of its own on the server: moving it makes one. */
+function Zones({ data, pick, canEdit, onPick, onChanged }: { data: Coverage; pick: Pick; canEdit: boolean; onPick: (p: Pick) => void; onChanged: () => void }) {
+  const { busy, msg, run } = useSave(onChanged)
+  const buyers = Object.fromEntries(data.unsorted.map((u) => [u.key, u.buyers_30d]))
   const on = (level: string, id: string) => pick?.level === level && pick.id === id
+  const move = (name: string, to: string, what: () => Promise<unknown>, own = false) => {
+    const zone = data.zones.find((z) => z.id === to)!
+    void run(what, `${name} is in ${zone.name} now.${own || zone.rule.mode === 'inherit' ? '' : ` Its new leads follow ${zone.name}: ${ruleLine(zone.rule, true)}.`}`)
+  }
+  const zoneOf = (name: string, id: string, onMove: (to: string) => void) => canEdit && (
+    <select aria-label={`Zone of ${name}`} className="min-h-[44px] w-[8.5rem] flex-none rounded-lg border border-gray-300 bg-white px-2 text-sm" disabled={busy} value={id} onChange={(e) => onMove(e.target.value)}>
+      {data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+    </select>
+  )
   return (
-    <section className="rounded-2xl bg-white" aria-label={zone.name}>
-      <button type="button" onClick={() => onPick({ level: 'zone', id: zone.id })} aria-pressed={on('zone', zone.id)}
-        className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-t-2xl px-4 text-left ${on('zone', zone.id) ? 'bg-[#e7ebf2]' : ''}`}>
-        <span className="font-bold text-gray-900">{zone.name}</span>
-        <span className="text-xs text-gray-600">{zone.buyers_30d} buyers · {ruleLine(zone.rule, true)}</span>
-      </button>
-      <ul>
-        {zone.areas.length === 0 && <li className="px-4 py-3 text-sm text-gray-500">No areas yet. Places here follow the zone's rule.</li>}
-        {zone.areas.map((a) => (
-          <li key={a.id} className="border-t border-gray-100">
-            <button type="button" onClick={() => onPick({ level: 'area', id: a.id })} aria-pressed={on('area', a.id)}
-              className={`grid min-h-[56px] w-full grid-cols-[1fr_auto] items-center gap-x-3 px-4 py-2 text-left ${on('area', a.id) ? 'bg-[#e7ebf2]' : ''}`}>
-              <span className="font-semibold text-gray-900">{a.name} {a.gap && <Chip tone="amber" className="ml-1">no agent</Chip>}</span>
-              <span className="text-right text-xs text-gray-600">{a.buyers_30d} buyers</span>
-              <span className="text-sm text-gray-600">{ruleLine(a.rule)}</span>
-              <span className="text-right text-xs text-gray-500">{a.next ? <>next lead: <b className="text-gray-800">{a.next.name}</b></> : a.presales ? 'presales decide' : ''}</span>
+    <>
+      {canEdit && <p className="px-1 text-sm text-gray-600">To move an area, pick another zone beside its name.</p>}
+      <Note msg={msg} />
+      {data.zones.map((zone) => {
+        const loose = data.places.filter((p) => !p.area_id && p.zone_id === zone.id).sort((a, b) => (buyers[b.key] ?? 0) - (buyers[a.key] ?? 0))
+        return (
+          <section key={zone.id} className="rounded-2xl bg-white" aria-label={zone.name}>
+            <button type="button" onClick={() => onPick({ level: 'zone', id: zone.id })} aria-pressed={on('zone', zone.id)}
+              className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-t-2xl px-4 text-left ${on('zone', zone.id) ? 'bg-[#e7ebf2]' : ''}`}>
+              <span className="font-bold text-gray-900">{zone.name}</span>
+              <span className="text-xs text-gray-600">{ruleLine(zone.rule, true)}</span>
             </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+            <ul>
+              {zone.areas.map((a) => (
+                <li key={a.id} className={`items-center gap-2 border-t border-gray-100 pr-3 [display:flex] ${on('area', a.id) ? 'bg-[#e7ebf2]' : ''}`}>
+                  <button type="button" onClick={() => onPick({ level: 'area', id: a.id })} aria-pressed={on('area', a.id)} className="min-h-[56px] min-w-0 flex-1 px-4 py-2 text-left">
+                    <span className="block font-semibold text-gray-900">{a.name} {a.gap && <Chip tone="amber" className="ml-1">no agent</Chip>}</span>
+                    <span className="block text-sm text-gray-600">{ruleLine(a.rule)}</span>
+                    <span className="block text-xs text-gray-500">{a.buyers_30d} buyers{a.next ? <> · next lead: <b className="text-gray-800">{a.next.name}</b></> : a.presales ? ' · presales decide' : ''}</span>
+                  </button>
+                  {zoneOf(a.name, zone.id, (to) => move(a.name, to, () => deskApi.changeArea(a.id, { zone_id: to }), a.rule.mode !== 'inherit'))}
+                </li>
+              ))}
+            </ul>
+            {loose.length > 0 && (
+              <details className="border-t border-gray-100 px-4 py-1">
+                <summary className="min-h-[44px] cursor-pointer py-2.5 text-sm font-semibold text-gray-800">{loose.length} more {loose.length === 1 ? 'area' : 'areas'} with no agent of {loose.length === 1 ? 'its' : 'their'} own</summary>
+                <ul className="pb-2">
+                  {loose.map((p) => (
+                    <li key={p.key} className="min-h-[52px] items-center gap-2 border-t border-gray-100 [display:flex]">
+                      <span className="min-w-0 flex-1 text-sm font-semibold text-gray-900">{p.name}{buyers[p.key] ? <span className="font-normal text-gray-600"> · {buyers[p.key]} buyer{buyers[p.key] === 1 ? '' : 's'}</span> : null}</span>
+                      {canEdit && (
+                        <button type="button" aria-label={`Pick an agent for ${p.name}`} disabled={busy} className="min-h-[44px] flex-none px-2 text-sm font-semibold text-blue-700 underline"
+                          onClick={() => void run(async () => onPick({ level: 'area', id: (await deskApi.addArea(p.name, zone.id, [p.key])).id }), `Say who gets the leads of ${p.name}.`)}>Pick agent</button>
+                      )}
+                      {zoneOf(p.name, zone.id, (to) => move(p.name, to, () => deskApi.addArea(p.name, to, [p.key])))}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        )
+      })}
+    </>
   )
 }
 
@@ -157,7 +193,6 @@ function AreaEditor({ area, data, canEdit, onChanged, onGone }: { area: CovArea;
   const [into, setInto] = React.useState('')
   const [place, setPlace] = React.useState('')
   const { busy, msg, run } = useSave(onChanged)
-  const zone = data.zones.find((z) => z.areas.some((a) => a.id === area.id))
   const keys = area.places.map((p) => p.key)
   const addable = data.places.filter((p) => !keys.includes(p.key))
   const others = data.zones.flatMap((z) => z.areas).filter((a) => a.id !== area.id)
@@ -173,10 +208,6 @@ function AreaEditor({ area, data, canEdit, onChanged, onGone }: { area: CovArea;
             <input id="area-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
             <Btn block={false} variant="secondary" disabled={busy || !name.trim() || name === area.name} onClick={() => run(() => deskApi.changeArea(area.id, { name }), 'Renamed.')}>Rename</Btn>
           </div>
-          <label className="block text-sm font-semibold text-gray-800" htmlFor="area-zone">Zone</label>
-          <select id="area-zone" className={inputCls} value={zone?.id ?? ''} disabled={busy} onChange={(e) => run(() => deskApi.changeArea(area.id, { zone_id: e.target.value }), 'Moved.')}>
-            {data.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-          </select>
         </div>
       )}
       <div className="space-y-2">
@@ -241,33 +272,6 @@ function ZoneEditor({ zone, data, canEdit, onChanged, onGone }: { zone: CovZone;
       {canEdit && !zone.builtin && (
         <Btn variant="danger" disabled={busy || zone.areas.length > 0} onClick={() => run(async () => { await deskApi.retireZone(zone.id); onGone() }, 'Retired.')}>Retire this zone</Btn>
       )}
-      <Note msg={msg} />
-    </section>
-  )
-}
-
-/** Places buyers asked about that no area holds: they follow their zone. One tap files each into an area. */
-function Unsorted({ data, canEdit, onChanged }: { data: Coverage; canEdit: boolean; onChanged: () => void }) {
-  const { busy, msg, run } = useSave(onChanged)
-  const areas = data.zones.flatMap((z) => z.areas)
-  return (
-    <section aria-label="Unsorted places" className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-      <h2 className="font-bold text-amber-900">Unsorted places ({data.unsorted.length})</h2>
-      <p className="mb-2 text-sm text-amber-900">Buyers asked about these and no area holds them. They follow their zone's rule until you file them.</p>
-      <ul className="space-y-2">
-        {data.unsorted.map((u) => (
-          <li key={u.key} className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-gray-900">{u.name} <span className="font-normal text-gray-600">· {u.buyers_30d} buyer{u.buyers_30d === 1 ? '' : 's'}</span></span>
-            {canEdit && (
-              <select aria-label={`File ${u.name} in an area`} className="min-h-[40px] rounded-lg border border-gray-300 bg-white px-2 text-sm" disabled={busy} value=""
-                onChange={(e) => { const a = areas.find((x) => x.id === e.target.value); if (a) run(() => deskApi.changeArea(a.id, { places: [...a.places.map((p) => p.key), u.key] }), `${u.name} is in ${a.name}.`) }}>
-                <option value="">File in…</option>
-                {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            )}
-          </li>
-        ))}
-      </ul>
       <Note msg={msg} />
     </section>
   )

@@ -34,6 +34,13 @@ the server (the late rule and suggested agent live there) but no screen calls th
 
 ## Coverage: which agents get which place
 
+**Four zones** (owner, 25 Dec 2026): East Pune, West Pune, Central Pune, and Others for everything else (South Pune, Pimpri-Chinchwad,
+Chakan, the district). `pune_places.Place.region` says where a place starts; `Place.zone`, the finer grouping of the public pages and the
+newsroom, is unchanged. An old zone that had a rule (`coverage.FOLDED`) stays until its rule is cleared, so nobody's leads move by
+themselves. **Moving an area** is a pick beside its name: every place is listed under its zone, and one with no area of its own gets one
+when it is moved or given an agent. An area with no rule of its own follows its new zone's rule, and the screen says so. Agents' screens
+(My team, the area filter) use the same zones through `Coverage.regions` (hook `seats.regions`).
+
 Three levels, edited by an **admin** (pre-sales read):
 
 * **place**: a place in `core/pune_places.py` (the fixed list; a lead's place comes from its project, the page it came from, or what the

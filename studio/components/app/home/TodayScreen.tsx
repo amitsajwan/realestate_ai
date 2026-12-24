@@ -35,7 +35,7 @@ function soft<T>(load: () => Promise<T>, fallback: T): Promise<T> {
 
 /** The leads this person works themselves, and for pre-sales also those they gave out: they follow every buyer to the end (the team,
  *  25 Dec 2026). People who only commented are in the Inbox, as on Leads. */
-const myLeads = async (role: Role) => (await api.listLeads(undefined, { passed: role === 'presales' })).filter((l) => !l.read_only && !isConversationOnly(l))
+const myLeads = async (role: Role) => (await api.listLeads(undefined, { passed: role === 'presales' })).filter((l) => !isConversationOnly(l))
 
 interface HomeData {
   today: BusinessToday | null

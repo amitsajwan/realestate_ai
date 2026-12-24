@@ -60,10 +60,11 @@ async def test_the_answer_after_a_visit_is_on_the_lead_with_the_buyers_own():
 
 
 @pytest.mark.asyncio
-async def test_the_dashboard_counts_the_leads_of_the_whole_team_by_source():
+async def test_the_dashboard_reads_only_the_sales_persons_leads_for_them():
     svc, db, clock = await make()
     for cid, to in (("B1", "S1"), ("B2", None)):
         await add_lead(db, clock, cid, stage="site_visit", phone=f"+91980000000{cid[1]}", source="google")
         await db.get_collection("contacts").update_one({"_id": cid}, {"$set": {"assigned_to": to, "visit_results": went("liked")["visit_results"]}})
-    out = await svc.reach("A1", 30)
-    assert out["steps"][0]["count"] == 2 and out["visits"]["source"] == [{"name": "google", "visits": 2, "liked": 2, "booked": 0, "stopping": None}]
+    assert (await svc.reach("A1", 30))["steps"][0]["count"] == 2
+    mine = await svc.reach("A1", 30, only="S1")
+    assert mine["steps"][0]["count"] == 1 and mine["visits"]["source"] == [{"name": "google", "visits": 1, "liked": 1, "booked": 0, "stopping": None}]

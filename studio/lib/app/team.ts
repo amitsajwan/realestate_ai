@@ -63,7 +63,7 @@ export interface Me {
 export interface Chair {
   team: string
   role: Role
-  /** Sales in an agent's team: sees that agent's leads, works the ones assigned to them. */
+  /** Sales in an agent's team: only the leads assigned to them. */
   sales_chair: boolean
   /** An agent at their own desk: adds sales people and gives them leads. */
   runs_team: boolean
@@ -112,14 +112,17 @@ export interface TeamPerson {
   open_leads: number
   /** The places (keys of teamApi.places) whose new leads go to them by themselves; absent on an older server. */
   areas?: string[]
+  area_names?: string[]
 }
 
-/** A place an agent can pick for a sales person. */
-export interface TeamPlace {
-  key: string; name: string; zone: string
-  /** One of this agent's own areas: we send them its leads, or they name it on their site. */
-  own?: boolean
-}
+/** One of the agent's own areas, to pick for a sales person. */
+export interface TeamPlace { key: string; name: string; zone: string }
+
+/** "Kharadi, Wagholi", and not a wall of names. */
+export const listNames = (names: string[]) => (names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', '))
+
+/** The most leads the server gives out in one go. */
+export const MAX_ASSIGN = 200
 
 /** Who in the agent's team works a lead, and whether they were shown the buyer's number: on every lead the server sends. */
 export interface LeadTeam {
@@ -209,6 +212,9 @@ const real = {
   /** Give a lead to one of them, or null to take it back. */
   assign: (leadId: string, userId: string | null) =>
     call<LeadDetail>(`/inbox/leads/${encodeURIComponent(leadId)}/assign`, { method: 'PUT', json: { user_id: userId } }),
+  /** Give several leads to one of them. */
+  assignMany: (leadIds: string[], userId: string) =>
+    call<{ assigned: number; skipped: number }>('/inbox/leads/assign', { method: 'POST', json: { lead_ids: leadIds, user_id: userId } }),
   /** Show the buyer's number to the person who has the lead, or hide it. */
   showNumber: (leadId: string, show: boolean) =>
     call<LeadDetail>(`/inbox/leads/${encodeURIComponent(leadId)}/number/team`, { method: 'PUT', json: { show } }),
@@ -223,5 +229,6 @@ export const teamApi: typeof real = {
   places: () => (isFixtureMode() ? fixtureTeam.places() : real.places()),
   setMineActive: (id, active) => (isFixtureMode() ? fixtureTeam.setMineActive(id, active) : real.setMineActive(id, active)),
   assign: (leadId, userId) => (isFixtureMode() ? fixtureTeam.assign(leadId, userId) : real.assign(leadId, userId)),
+  assignMany: (ids, userId) => (isFixtureMode() ? fixtureTeam.assignMany(ids, userId) : real.assignMany(ids, userId)),
   showNumber: (leadId, show) => (isFixtureMode() ? fixtureTeam.showNumber(leadId, show) : real.showNumber(leadId, show)),
 }

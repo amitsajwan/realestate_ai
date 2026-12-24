@@ -32,9 +32,17 @@ class Place:
     def slug(self) -> str:
         return self.key.replace("_", "-")
 
+    @property
+    def region(self) -> str:
+        """How the team divides Pune to give out leads: East, West, Central, and Others for the rest (owner, 25 Dec 2026). `zone` is the
+        finer grouping the public pages and the newsroom use. An admin can move a place to another region (inbox/coverage.py)."""
+        return self.zone if self.zone in REGIONS else R_OTHERS
+
 
 Z_CENTRAL, Z_EAST, Z_SOUTH, Z_WEST, Z_PCMC = "Central Pune", "East Pune", "South Pune", "West Pune", "Pimpri-Chinchwad"
 Z_NORTH, Z_OUT = "North Pune and Chakan", "Pune district"
+R_OTHERS = "Others"
+REGIONS = (Z_EAST, Z_WEST, Z_CENTRAL, R_OTHERS)
 
 # Order matters within a pincode: the FIRST place listing a pincode is that pincode's default.
 PLACES: Tuple[Place, ...] = (

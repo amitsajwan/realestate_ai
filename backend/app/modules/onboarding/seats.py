@@ -10,8 +10,8 @@ One login may have several chairs. Studio names the one in use in the `X-Studio-
 server checks it on every request, so a chair that was taken away stops at once and a made-up one is refused, never swapped for another.
 
 `Seat.account` is the account whose leads a screen reads and writes (what roles.desk_id was). `Seat.only` is set for a sales chair:
-that person works a lead of the account only while it is assigned to them (`contacts.assigned_to`); the account's other leads they may
-look at, read only and without the number (owner, 25 Dec 2026; tracking/due.read_only). A route that does not know about `only` must depend on `whole_desk`, which refuses a sales chair: forgetting to narrow a list then shows nothing, not everything.
+that person sees a lead of the account only while it is assigned to them (`contacts.assigned_to`). A route that does not know about
+`only` must depend on `whole_desk`, which refuses a sales chair: forgetting to narrow a list then shows nothing, not everything.
 """
 import logging
 from dataclasses import dataclass
@@ -42,13 +42,16 @@ TEAM_ROLES = (roles.SALES,)   # an agent's own pre-sales can come later: one mor
 #   unassign(db, account, person, by, now)  takes the person off every lead of the account they were working
 #   open_leads(db, account)                 {person: how many open leads they have there}
 #   sent_places(db, account)                [place key]: whose leads we send this agent (inbox/coverage.py)
-_hooks: Dict[str, Optional[Callable[..., Awaitable[Any]]]] = {"unassign": None, "open_leads": None, "sent_places": None}
+#   regions(db)                             {place key: the zone it is in}, as the admin set it in Coverage
+_hooks: Dict[str, Optional[Callable[..., Awaitable[Any]]]] = {"unassign": None, "open_leads": None, "sent_places": None,
+                                                           "regions": None}
 
 
 def configure(unassign: Optional[Callable[..., Awaitable[Any]]] = None,
               open_leads: Optional[Callable[..., Awaitable[Any]]] = None,
-              sent_places: Optional[Callable[..., Awaitable[Any]]] = None) -> None:
-    _hooks.update(unassign=unassign, open_leads=open_leads, sent_places=sent_places)
+              sent_places: Optional[Callable[..., Awaitable[Any]]] = None,
+              regions: Optional[Callable[..., Awaitable[Any]]] = None) -> None:
+    _hooks.update(unassign=unassign, open_leads=open_leads, sent_places=sent_places, regions=regions)
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,7 @@ class Seat:
     person: str                 # who is signed in: what notes, calls and changes record
     account: str                # whose leads
     role: str
-    only: Optional[str] = None  # a sales chair in an agent's team: works only the leads assigned to this person
+    only: Optional[str] = None  # a sales chair in an agent's team: only leads assigned to this person
     team: str = OWN             # the header value of this chair
 
     def can(self, permission: str) -> bool:
@@ -180,7 +183,8 @@ def _member_name(row: dict) -> str:
 
 def _public(row: dict, open_leads: int = 0) -> dict:
     return {"user_id": row["user_id"], "name": _member_name(row), "phone": row.get("phone") or "", "active": bool(row.get("active")),
-            "added_at": row.get("added_at"), "open_leads": open_leads, "areas": list(row.get("areas") or [])}
+            "added_at": row.get("added_at"), "open_leads": open_leads, "areas": list(row.get("areas") or []),
+            "area_names": [pune_places.BY_KEY[k].name for k in row.get("areas") or [] if k in pune_places.BY_KEY]}
 
 
 async def member(db, team_id: str, user_id: str) -> Optional[dict]:
@@ -211,35 +215,58 @@ async def mine(db, team_id: str) -> List[dict]:
     return sorted(out, key=lambda r: (not r["active"], r["name"].lower(), r["phone"]))
 
 
-def _areas(keys: Iterable[str]) -> List[str]:
+async def own_places(db, team_id: str) -> List[str]:
+    """The agent's own areas, as place keys (owner, 25 Dec 2026: "agent is given areas like kharadi, wagholi ... it need to check only
+    areas it have"): where Coverage sends them leads, or while they were given none, the areas they name on their own site."""
+    given = set(await _hooks["sent_places"](db, team_id)) if _hooks["sent_places"] else set()
+    if not given:
+        profile = await db.get_collection("agent_public_profiles").find_one({"agent_id": team_id}) or {}
+        hits = [pune_places.in_search(str(t)) for t in (profile.get("branding_data") or {}).get("areas") or profile.get("areas") or []]
+        given = {h[0].key for h in hits if h}
+    return [p.key for p in pune_places.PLACES if p.key in given]
+
+
+def _taken(rows: Iterable[dict], but: Optional[str]) -> Dict[str, str]:
+    """{place key: who handles it} for everyone switched on in the team but this person: an area is one sales person's (owner, 25 Dec
+    2026: "if one area is already given to a sales person, it should not be checked for other one")."""
+    return {k: _member_name(r) for r in rows if r.get("active") and r["user_id"] != but for k in r.get("areas") or []}
+
+
+async def _areas(db, team_id: str, keys: Iterable[str], rows: List[dict], person: Optional[str]) -> List[str]:
+    """The areas picked for a person: the agent's own that no colleague handles, and any the person already had (Coverage may have
+    changed since)."""
     out = list(dict.fromkeys(str(k) for k in keys))
-    if any(k not in pune_places.BY_KEY for k in out):
-        raise roles.RoleError("Pick the areas from the list", 422)
+    new = set(out) - {k for r in rows if r["user_id"] == person and r.get("active") for k in r.get("areas") or []}
+    if new - set(await own_places(db, team_id) if new else ()):
+        raise roles.RoleError("Pick from your own areas", 422)
+    taken = _taken(rows, person)
+    clash = next((k for k in out if k in new and k in taken), None)
+    if clash:
+        raise roles.RoleError(f"{taken[clash]} already handles {pune_places.BY_KEY[clash].name}. Take it off them first.", 409)
     return out
 
 
 async def set_areas(db, team_id: str, user_id: str, areas: Iterable[str], open_too: bool, by: str, now: datetime) -> dict:
     """The areas this person handles: new leads there go to them by themselves, and with `open_too` the open ones nobody has."""
-    keys = _areas(areas)
     row = await member(db, team_id, user_id)
     if not row:
         raise roles.RoleError("That person is not in your team", 404)
+    keys = await _areas(db, team_id, areas, await db.get_collection(MEMBERS).find({"team_id": team_id}).to_list(MAX_ROWS + 1), user_id)
     upd = {"areas": keys, "areas_from": None if open_too else now, "changed_by": by, "changed_at": now}
     await db.get_collection(MEMBERS).update_one({"_id": row["_id"]}, {"$set": upd})
     counts = await _hooks["open_leads"](db, team_id) if _hooks["open_leads"] else {}
     return _public({**row, **upd}, counts.get(user_id, 0))
 
 
+async def regions(db) -> Dict[str, str]:
+    """{place key: the zone it is in}: East, West or Central Pune, or Others, unless the admin moved it."""
+    return await _hooks["regions"](db) if _hooks["regions"] else {p.key: p.region for p in pune_places.PLACES}
+
+
 async def places(db, team_id: str) -> List[dict]:
-    """Every place an agent can pick for a sales person, `own` marking the agent's (owner, 25 Dec 2026: "agent like house deal will see
-    there own areas"): where we send them leads, and the areas they name on their own site."""
-    own = set(await _hooks["sent_places"](db, team_id)) if _hooks["sent_places"] else set()
-    profile = await db.get_collection("agent_public_profiles").find_one({"agent_id": team_id}) or {}
-    for text in (profile.get("branding_data") or {}).get("areas") or profile.get("areas") or []:
-        hit = pune_places.in_search(str(text))
-        if hit:
-            own.add(hit[0].key)
-    return [{"key": p.key, "name": p.name, "zone": p.zone, "own": p.key in own} for p in pune_places.PLACES]
+    """The agent's own areas, to pick a sales person's from."""
+    own, zone = await own_places(db, team_id), await regions(db)
+    return [{"key": k, "name": pune_places.BY_KEY[k].name, "zone": zone[k]} for k in own]
 
 
 async def with_areas(db) -> List[dict]:
@@ -247,6 +274,12 @@ async def with_areas(db) -> List[dict]:
     rows = await db.get_collection(MEMBERS).find({"active": True}).to_list(None)
     return [{"team": r["team_id"], "person": r["user_id"], "name": _member_name(r), "areas": set(r["areas"]), "since": r.get("areas_from")}
             for r in rows if r.get("role") in TEAM_ROLES and r.get("areas")]
+
+
+def _back_on(row: dict, rows: List[dict], now: datetime) -> dict:
+    """Switched on again, a person has the areas nobody took over meanwhile, for the leads from now on."""
+    taken = _taken(rows, row["user_id"])
+    return {"areas": [k for k in row.get("areas") or [] if k not in taken], "areas_from": now}
 
 
 async def add(db, team_id: str, phone: str, name: str, by: str, now: datetime,
@@ -258,7 +291,6 @@ async def add(db, team_id: str, phone: str, name: str, by: str, now: datetime,
     except ValueError as e:
         raise roles.RoleError(str(e))
     clean = " ".join((name or "").split())[:60]
-    handles = {} if areas is None else {"areas": _areas(areas), "areas_from": now}
     users, members = db.get_collection("users"), db.get_collection(MEMBERS)
     agent = await users.find_one({"_id": _oid(team_id)}) or {}
     doc = await users.find_one({"phone": number})
@@ -266,6 +298,11 @@ async def add(db, team_id: str, phone: str, name: str, by: str, now: datetime,
         raise roles.RoleError("That is your own number", 409)
     rows = await members.find({"team_id": team_id}).to_list(MAX_ROWS + 1)
     old = next((r for r in rows if doc and r["user_id"] == str(doc["_id"])), None)
+    handles = {}
+    if areas is not None:
+        handles = {"areas": await _areas(db, team_id, areas, rows, old["user_id"] if old else None), "areas_from": now}
+    elif old and not old.get("active"):
+        handles = _back_on(old, rows, now)
     if not (old and old.get("active")):
         if sum(1 for r in rows if r.get("active")) >= MAX_TEAM:
             raise roles.RoleError(f"A team can have {MAX_TEAM} people. Switch someone off first.", 409)
@@ -296,11 +333,13 @@ async def set_active(db, team_id: str, user_id: str, active: bool, by: str, now:
     row = await members.find_one({"_id": member_id(team_id, user_id)})
     if not row or row.get("team_id") != team_id:
         raise roles.RoleError("That person is not in your team", 404)
+    again: dict = {}
     if active and not row.get("active"):
         rows = await members.find({"team_id": team_id}).to_list(MAX_ROWS + 1)
         if sum(1 for r in rows if r.get("active")) >= MAX_TEAM:
             raise roles.RoleError(f"A team can have {MAX_TEAM} people. Switch someone off first.", 409)
-    upd = {"active": bool(active), "changed_by": by, "changed_at": now}
+        again = _back_on(row, rows, now)
+    upd = {"active": bool(active), **again, "changed_by": by, "changed_at": now}
     await members.update_one({"_id": row["_id"]}, {"$set": upd})
     if not active and _hooks["unassign"]:   # after the chair is off, so nothing is given to them in between
         await _hooks["unassign"](db, team_id, user_id, by, now)

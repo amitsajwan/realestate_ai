@@ -84,7 +84,7 @@ export function NoLeadsNote() {
     <section aria-label="No leads here" className="space-y-3 rounded-2xl bg-white p-4 text-sm text-gray-700">
       <div>
         <h2 className="text-base font-semibold text-gray-900">{sales ? 'No leads assigned to you yet' : 'No leads at this desk'}</h2>
-        {sales && <p className="mt-1">You can work a lead once {from} assigns it to you: ask them to open it in Studio and tap Assign.{chair.sales_chair && ` Until then you can look at ${from}'s leads in Leads.`}</p>}
+        {sales && <p className="mt-1">Your leads show here once {from} assigns them to you.{chair.sales_chair && ' They can pick your areas in My team, and new leads there then come to you by themselves.'}</p>}
       </div>
       {others.length > 0 && <p>You also work somewhere else. Your leads may be there:</p>}
       {others.map((c) => <Btn key={c.team} onClick={() => sitIn(c.team, '/studio/leads')}>Open {chairName(c)}</Btn>)}

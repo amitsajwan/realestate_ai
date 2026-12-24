@@ -232,3 +232,27 @@ async def test_the_places_an_agent_is_sent_leads_of():
     assert "kharadi" in a and "kharadi" in b                       # the zone's agents take turns
     assert "wagholi" not in a and {"wagholi", "kesnand"} <= set(b)  # the area's rule wins over its zone's and over an old one
     assert [k for k in a if k.startswith("hinj")] and await c.places_of("C") == []
+
+
+async def test_pune_is_east_west_central_and_others_and_an_area_can_be_moved():
+    db, c = await seeded()
+    assert [z["name"] for z in await c.zones()] == ["East Pune", "West Pune", "Central Pune", "Others"]
+    zone = await c.regions()
+    assert (zone["kharadi"], zone["baner"], zone["kothrud"], zone["moshi"], zone["chakan"]) == ("East Pune", "West Pune", *["Others"] * 3)
+    await c.create_area("Kothrud", "west-pune", ["kothrud"], ADMIN)
+    assert (await c.regions())["kothrud"] == "West Pune"
+    await c.update_area("kothrud", ADMIN, zone_id="central-pune")
+    assert (await c.regions())["kothrud"] == "Central Pune"
+
+
+async def test_an_old_zone_with_a_rule_stays_until_the_rule_is_cleared_so_nobody_loses_leads():
+    db, c = await seeded()
+    zones = db.get_collection("coverage_zones")
+    await zones.insert_one({"_id": "south-pune", "rule": {"mode": "partner", "agents": ["A"], "cursor": 0}})
+    await zones.insert_one({"_id": "pimpri-chinchwad", "name": "PCMC"})                      # only renamed: nothing to lose
+    await db.get_collection("coverage_areas").insert_one({"_id": "hills", "name": "Hills", "zone_id": "south-pune", "places": ["katraj"]})
+    assert [z["name"] for z in await c.zones()][4:] == ["South Pune"]
+    assert (await c.resolve(["Kothrud"]))["agents"] == ["A"] and (await c.resolve(["Katraj"]))["agents"] == ["A"]
+    await c.set_rule("zone", "south-pune", "inherit", [], ADMIN)
+    assert len(await c.zones()) == 4 and (await c.where("kothrud"))["zone_id"] == "others"
+    assert (await c.where("katraj"))["zone_id"] == "others"                                  # its area moved with it

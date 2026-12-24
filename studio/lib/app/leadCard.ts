@@ -56,8 +56,8 @@ export interface CardAction { do: LeadDo; label: string }
  * buyer before giving them to an agent.
  */
 export function cardActions(lead: Lead, { canAssign = false, desk = false, now = new Date() }: { canAssign?: boolean; desk?: boolean; now?: Date } = {}): { actions: CardAction[]; filled: boolean } {
-  // one given to an agent is theirs to work (the desk opens it or uses ⋯), and one a sales person only looks at has no buttons
-  if (isClosed(lead.stage) || lead.read_only || (desk && lead.holder)) return { actions: [], filled: false }
+  // one given to an agent is theirs to work: the desk opens it or uses ⋯
+  if (isClosed(lead.stage) || (desk && lead.holder)) return { actions: [], filled: false }
   const kind = nextStep(lead, now)?.kind
   const locked = !!lead.phone_locked
   const reach = !!lead.phone || !!lead.can_whatsapp

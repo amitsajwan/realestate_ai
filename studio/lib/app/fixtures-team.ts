@@ -44,7 +44,7 @@ export function fixtureMe(role: Role): Me {
 let people: TeamPerson[] | null = null
 function team(): TeamPerson[] {
   return (people ??= seatName() === 'team_agent' ? [
-    { user_id: 'fxrahul', name: 'Rahul Patil', phone: '+919822011223', active: true, added_at: '2026-12-10T06:00:00Z', open_leads: 3, areas: ['kharadi', 'wagholi'] },
+    { user_id: 'fxrahul', name: 'Rahul Patil', phone: '+919822011223', active: true, added_at: '2026-12-10T06:00:00Z', open_leads: 3, areas: ['kharadi', 'wagholi'], area_names: ['Kharadi', 'Wagholi'] },
     { user_id: 'fxsonal', name: 'Sonal Kale', phone: '+919822044556', active: true, added_at: '2026-12-18T06:00:00Z', open_leads: 1 },
     { user_id: 'fxvikas', name: 'Vikas More', phone: '+919822077889', active: false, added_at: '2026-11-02T06:00:00Z', open_leads: 0 },
   ] : [])
@@ -59,18 +59,16 @@ export function withTeam<T extends { id: string }>(lead: T): T & LeadTeam {
   // the demo leads come with a person of the demo team on some of them; a sales person only gets the ones that are theirs
   const before: LeadTeam = seat === 'team_agent' && team().some((p) => p.active && p.user_id === (lead as LeadTeam).assigned?.id) ? { ...nobody, ...(lead as LeadTeam) }
     : seat === 'team_sales' ? { assigned: { id: 'fxrahul', name: 'Rahul Patil', at: null }, number_shown_to_assigned: true } : nobody
-  // a lead that is with a colleague: they look at it, without the number (backend tracking/due.read_only)
-  const theirs = seat === 'team_sales' ? (lead as LeadTeam).assigned : null
-  if (theirs && theirs.id !== 'fxrahul') return { ...lead, assigned: theirs, number_shown_to_assigned: false, read_only: true, phone: '', phone_locked: true }
   const { assigned, number_shown_to_assigned } = given.get(lead.id) ?? before
   return { ...lead, assigned, number_shown_to_assigned }
 }
 
 const DEMO_PLACES: TeamPlace[] = [
-  { key: 'kharadi', name: 'Kharadi', zone: 'East Pune', own: true }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune', own: true },
-  { key: 'hadapsar', name: 'Hadapsar', zone: 'East Pune' },
-  { key: 'baner', name: 'Baner', zone: 'West Pune', own: true }, { key: 'hinjewadi', name: 'Hinjewadi', zone: 'West Pune' },
+  { key: 'kharadi', name: 'Kharadi', zone: 'East Pune' }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune' },
+  { key: 'baner', name: 'Baner', zone: 'West Pune' },
 ]
+
+const demoNames = (keys: string[]) => DEMO_PLACES.filter((p) => keys.includes(p.key)).map((p) => p.name)
 
 export const fixtureTeam = {
   me: async (): Promise<Me> => {
@@ -81,7 +79,7 @@ export const fixtureTeam = {
   places: async () => DEMO_PLACES,
   setAreas: async (id: string, areas: string[]): Promise<TeamPerson> => {
     const p = team().find((x) => x.user_id === id)!
-    p.areas = areas
+    Object.assign(p, { areas, area_names: demoNames(areas) })
     return { ...p }
   },
   addMine: async (phone: string, name: string, areas?: string[]): Promise<MemberAccess> => {
@@ -89,7 +87,7 @@ export const fixtureTeam = {
     let p = team().find((x) => x.phone === number)
     if (p) p.active = true
     else {
-      p = { user_id: `fx${number.slice(-6)}`, name, phone: number, active: true, added_at: new Date().toISOString(), open_leads: 0, areas }
+      p = { user_id: `fx${number.slice(-6)}`, name, phone: number, active: true, added_at: new Date().toISOString(), open_leads: 0, areas, area_names: demoNames(areas ?? []) }
       team().push(p)
     }
     const message = `Hi ${p.name.split(' ')[0]}, House Deal added you to their team on Avasetu Studio.\nOpen avasetu.in/join, enter your mobile number and this code: 482913`
@@ -109,6 +107,10 @@ export const fixtureTeam = {
     if (p) p.open_leads += 1
     given.set(leadId, { assigned: p ? { id: p.user_id, name: p.name, at: new Date().toISOString() } : null, number_shown_to_assigned: false })
     return api.getLead(leadId)
+  },
+  assignMany: async (ids: string[], userId: string) => {
+    for (const id of ids) await fixtureTeam.assign(id, userId)
+    return { assigned: ids.length, skipped: 0 }
   },
   showNumber: async (leadId: string, show: boolean) => {
     given.set(leadId, { ...given.get(leadId), number_shown_to_assigned: show })

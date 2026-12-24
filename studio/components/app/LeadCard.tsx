@@ -31,7 +31,7 @@ export function StepLine({ step, className = '' }: { step: NextStep | null; clas
 export function WhoText({ lead, canAssign }: { lead: Lead; canAssign: boolean }) {
   const names = [lead.holder?.name, lead.assigned?.name].filter(Boolean).join(' · ')
   if (names) return <span className="font-semibold text-sky-800">{names}</span>
-  return canAssign || lead.read_only ? <span className="font-semibold text-amber-800">Not assigned</span> : null
+  return canAssign ? <span className="font-semibold text-amber-800">Not assigned</span> : null
 }
 
 /** What the buyer is about and what they want: two short lines the card and the list share. */
@@ -51,7 +51,7 @@ export function LeadCard({ lead, title, stage = false, who = true, canAssign = f
   title?: string
   /** Say the state: a list has no column to say it. */
   stage?: boolean
-  /** Name who has it; off where every lead is the person's own (Home). */
+  /** Name who has it; off where every lead is the person's own (Home, a sales person). */
   who?: boolean
   canAssign?: boolean
   desk?: boolean
@@ -60,7 +60,6 @@ export function LeadCard({ lead, title, stage = false, who = true, canAssign = f
   /** ⋯: move it, its value and the buttons that did not fit. */
   onMore?: () => void
 }) {
-  const more = lead.read_only ? undefined : onMore
   const closed = isClosed(lead.stage)
   const step = nextStep(lead, now)
   const buyer = shortBuyer(lead.buyer, now)
@@ -99,15 +98,15 @@ export function LeadCard({ lead, title, stage = false, who = true, canAssign = f
         {[
           stage && !closed && <span key="s" className="font-semibold text-[#0f2340]">{stageLabel(lead.stage)}</span>,
           closed && lead.outcome?.lost_reason && reasonLabel(lead.outcome.lost_reason),
-          who && (lead.holder || lead.assigned || canAssign || lead.read_only) && <WhoText key="w" lead={lead} canAssign={canAssign} />,
+          who && (lead.holder || lead.assigned || canAssign) && <WhoText key="w" lead={lead} canAssign={canAssign} />,
           lead.created_at && timeAgo(lead.created_at, now),
         ].filter(Boolean).map((x, i) => <React.Fragment key={i}>{i > 0 && ' · '}{x}</React.Fragment>)}
       </p>
-      {(actions.length > 0 || more) && (
+      {(actions.length > 0 || onMore) && (
         <div role="group" aria-label={`Actions for ${name}`} className="relative z-10 gap-1.5 pt-1 [display:flex]">
           {actions.slice(0, 2).map((a, i) => <ActionButton key={a.do} a={a} lead={lead} filled={filled && i === 0} small={i > 0} onAct={onAct} />)}
-          {more && (
-            <button type="button" onClick={more} aria-label={`More for ${name}`}
+          {onMore && (
+            <button type="button" onClick={onMore} aria-label={`More for ${name}`}
               className={`min-h-[44px] items-center justify-center rounded-xl border border-gray-300 bg-white px-3 text-lg font-bold leading-none text-gray-800 [display:flex] ${actions.length ? 'flex-none' : 'flex-1'}`}>⋯</button>
           )}
         </div>

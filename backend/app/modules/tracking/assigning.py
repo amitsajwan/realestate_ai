@@ -79,7 +79,7 @@ def came_at(lead: dict) -> Optional[datetime]:
 
 
 async def by_area(db, now: datetime, place_of: Callable[[List[dict]], Awaitable[Dict[str, str]]]) -> List[dict]:
-    """Give each open lead nobody has to the sales person who handles its place; with several, the one with the fewest open leads.
+    """Give each open lead nobody has to the sales person who handles its place (an area is one person's: seats._taken).
     `place_of(leads)` -> {lead id: place key}. -> the leads given, as they are now."""
     teams: Dict[str, List[dict]] = {}
     for p in await seats.with_areas(db):
@@ -91,16 +91,12 @@ async def by_area(db, now: datetime, place_of: Callable[[List[dict]], Awaitable[
     # a lead older than what everyone in the team was given their areas for is nobody's: its place need not be looked up
     free = [l for l in free if any(_theirs(p, l) for p in teams[l["agent_id"]]) and not is_conversation_only(l)]
     places = await place_of(free) if free else {}
-    counts: Dict[str, Dict[str, int]] = {}
     out = []
     for lead in sorted(free, key=lambda l: (came_at(l) or now, l["_id"])):
         team, place = lead["agent_id"], places.get(lead["_id"])
-        fit = [p for p in teams[team] if place in p["areas"] and _theirs(p, lead)]
-        if not fit:
+        to = next((p for p in teams[team] if place in p["areas"] and _theirs(p, lead)), None)
+        if to is None:
             continue
-        if team not in counts:
-            counts[team] = await open_counts(db, team)
-        to = min(fit, key=lambda p: (counts[team].get(p["person"], 0), p["person"]))
         sets = {"assigned_to": to["person"], "assigned_by": "area", "assigned_at": now}
         # only while still nobody's: the agent may have given it to someone since it was read
         done = await contacts.find_one_and_update(
@@ -109,7 +105,6 @@ async def by_area(db, now: datetime, place_of: Callable[[List[dict]], Awaitable[
              "$push": {"notes": {"text": f"Assigned to {to['name']}, who handles {pune_places.BY_KEY[place].name}", "ts": now,
                                  "stage": lead.get("stage"), "by": None}}})
         if done:
-            counts[team][to["person"]] = counts[team].get(to["person"], 0) + 1
             out.append({**lead, **sets})
     return out
 

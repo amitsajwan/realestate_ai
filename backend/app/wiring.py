@@ -136,7 +136,8 @@ def wire() -> None:
     from app.modules.tracking import assigning
     # ...and the agent picks a sales person's areas from the places Coverage sends them leads of
     studio_seats.configure(unassign=assigning.unassign_person, open_leads=assigning.open_counts,
-                           sent_places=lambda db, account: Coverage(db).places_of(account))
+                           sent_places=lambda db, account: Coverage(db).places_of(account),
+                           regions=lambda db: Coverage(db).regions())
 
     # the MahaRERA register keeps every agent's builder project fresh, wherever it is (areastats.watch); add other sources here
     from app.modules.areastats import watch as register_watch

@@ -4,7 +4,7 @@ Three levels, set by an admin in Studio > Desk > Coverage:
   place  one of the places in app/core/pune_places.py (the fixed list: a lead's place comes from its project, the page it came from
          or what the buyer said, so an admin cannot type a new one)
   area   a group of places the admin names ("Wagholi belt"); a place is in one area at most, so every lead lands in one area
-  zone   a group of areas; every place also has the zone pune_places gives it, so a place no area claimed still has a zone
+  zone   a group of areas; every place is also in a region (pune_places.region: East, West, Central, Others), so a place no area claimed still has a zone
 
 Who gets a lead is a rule on an area or a zone: {mode, agents, cursor}.
   inherit   (the default) no rule here: the zone's rule decides
@@ -18,7 +18,7 @@ nothing changes until an admin sets a rule here). Leads are passed by a rule onl
 
 Collections (owned here, the only writer): `coverage_zones`, `coverage_areas`, `coverage_log` (append only: who changed what, with
 the document before and after, because routing decides who earns from a lead).
-Zones that pune_places names are always there; `coverage_zones` holds only the ones an admin renamed, gave a rule or added.
+The four regions are always there; `coverage_zones` holds only the ones an admin renamed, gave a rule or added.
 """
 import logging
 import re
@@ -46,17 +46,25 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")[:40]
 
 
-def zone_id_of(place: pune_places.Place) -> str:
-    """The zone pune_places files a place under, as an id ("East Pune" -> "east-pune")."""
-    return slug(place.zone)
+OTHERS = slug(pune_places.R_OTHERS)
+# the finer zones Coverage had until 25 Dec 2026 ("South Pune", "Pimpri-Chinchwad"...), {id: name}: Others holds their places now. One
+# that an admin had given a rule stays, with its places, until the rule is cleared: folding it would change who gets those leads
+FOLDED = {slug(p.zone): p.zone for p in pune_places.PLACES if p.zone not in pune_places.REGIONS}
 
 
 def builtin_zones() -> List[Tuple[str, str]]:
-    """(id, name) of every zone pune_places names, in the order its places first use them."""
-    seen: Dict[str, str] = {}
-    for p in pune_places.PLACES:
-        seen.setdefault(zone_id_of(p), p.zone)
-    return list(seen.items())
+    """(id, name) of the zones that are always there: East, West and Central Pune, and Others."""
+    return [(slug(r), r) for r in pune_places.REGIONS]
+
+
+def zone_of(place: pune_places.Place, zones: Dict[str, dict]) -> str:
+    """The id of the zone a place no area holds counts under. `zones`: Coverage.zones() by id."""
+    z = zones.get(slug(place.zone))
+    return z["id"] if z and not z["retired"] else slug(place.region)
+
+
+def decides(rule: dict) -> bool:
+    return rule["mode"] == "presales" or bool(rule["mode"] in AGENT_MODES and rule["agents"])
 
 
 def place_key(text: str) -> Optional[str]:
@@ -102,20 +110,21 @@ class Coverage:
 
     # ---- reads ---------------------------------------------------------------------------------------------------------------
     async def zones(self) -> List[dict]:
-        """Every zone, active ones first: pune_places' own (with an admin's rename or rule laid over them) then the admin's."""
+        """Every zone, active ones first: the regions (with an admin's rename or rule laid over them) then the admin's."""
         stored = {d["_id"]: d for d in await self.c(ZONES).find({}).to_list(MAX_ZONES * 2)}
         out = []
         for i, (zid, name) in enumerate(builtin_zones()):
             d = stored.pop(zid, None) or {}
             out.append({"id": zid, "name": d.get("name") or name, "builtin": True, "retired": False, "order": i, "rule": _rule(d)})
+        stored = {k: d for k, d in stored.items() if k not in FOLDED or decides(_rule(d))}
         for d in sorted(stored.values(), key=lambda x: (x.get("created_at") or datetime.min, x["_id"])):
-            out.append({"id": d["_id"], "name": d.get("name") or d["_id"], "builtin": False, "retired": bool(d.get("retired")),
+            out.append({"id": d["_id"], "name": d.get("name") or FOLDED.get(d["_id"]) or d["_id"], "builtin": False, "retired": bool(d.get("retired")),
                         "order": len(out), "rule": _rule(d)})
         return out
 
     async def areas(self, retired: bool = False) -> List[dict]:
-        rows = await self.c(AREAS).find({}).to_list(MAX_AREAS * 2)
-        out = [{"id": d["_id"], "name": d.get("name") or d["_id"], "zone_id": d.get("zone_id") or "", "places": list(d.get("places") or []),
+        rows, live = await self.c(AREAS).find({}).to_list(MAX_AREAS * 2), await self._zone_ids()
+        out = [{"id": d["_id"], "name": d.get("name") or d["_id"], "zone_id": d["zone_id"] if d.get("zone_id") in live else OTHERS, "places": list(d.get("places") or []),
                 "retired": bool(d.get("retired")), "rule": _rule(d)} for d in rows]
         return sorted([a for a in out if retired or not a["retired"]], key=lambda a: a["name"].lower())
 
@@ -132,7 +141,13 @@ class Coverage:
             if place in a["places"]:
                 return {"area": a, "zone_id": a["zone_id"]}
         p = pune_places.BY_KEY.get(place)
-        return {"area": None, "zone_id": zone_id_of(p) if p else ""}
+        return {"area": None, "zone_id": zone_of(p, await self._zone_ids()) if p else ""}
+
+    async def regions(self) -> Dict[str, str]:
+        """{place key: its zone's name}, as the admin has them now, for the screens of agents, who do not read Coverage."""
+        zones = await self._zone_ids()
+        held = {p: a["zone_id"] for a in await self.areas() for p in a["places"]}
+        return {p.key: zones[held.get(p.key) or zone_of(p, zones)]["name"] for p in pune_places.PLACES}
 
     async def resolve(self, texts: Iterable[str]) -> Optional[dict]:
         """The rule that decides a lead named by these places, most specific first, or None when no rule here speaks:
@@ -152,12 +167,12 @@ class Coverage:
         """The rule that decides this place: its area's, else its zone's, else None."""
         area = next((a for a in areas if pk in a["places"]), None)
         p = pune_places.BY_KEY.get(pk)
-        zone = zones.get(area["zone_id"] if area else (zone_id_of(p) if p else ""))
+        zone = zones.get(area["zone_id"] if area else (zone_of(p, zones) if p else ""))
         for level, row in (("area", area), ("zone", zone)):
             if not row:
                 continue
             r = row["rule"]
-            if r["mode"] == "presales" or (r["mode"] in AGENT_MODES and r["agents"]):
+            if decides(r):
                 return {"level": level, "id": row["id"], "name": row["name"], "mode": r["mode"], "agents": r["agents"],
                         "cursor": r["cursor"], "place": pk}
         return None
@@ -201,7 +216,7 @@ class Coverage:
             if not p:
                 continue
             by_place[p.key] = a.key
-            await self.c(AREAS).insert_one({"_id": a.key, "name": a.name, "zone_id": zone_id_of(p), "places": [p.key], "retired": False,
+            await self.c(AREAS).insert_one({"_id": a.key, "name": a.name, "zone_id": slug(p.region), "places": [p.key], "retired": False,
                                             "rule": blank_rule(), "created_at": now, "updated_at": now, "seeded": True})
         for r in await self.c("lead_routes").find({"kind": "area"}).to_list(500):
             pk = place_key(r.get("label") or r.get("key") or "")
@@ -243,7 +258,7 @@ class Coverage:
             raise CoverageError("That is enough zones", 409)
         await self._unique(name, zones)
         zid = await self._free_id(ZONES, slug(name))
-        if zid in dict(builtin_zones()):
+        if zid in FOLDED or zid in dict(builtin_zones()):
             zid = await self._free_id(ZONES, zid + "-2")
         await self.c(ZONES).insert_one({"_id": zid, "name": name, "rule": blank_rule(), "retired": False, "created_at": self.now()})
         await self.log(by, "zone_created", zid, None, {"name": name})

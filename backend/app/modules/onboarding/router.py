@@ -240,7 +240,7 @@ async def my_team_add(body: TeamPersonIn, seat: seats.Seat = Depends(seats.runs_
 
 @team_router.get("/places")
 async def places(seat: seats.Seat = Depends(seats.runs_team)) -> dict:
-    """The places an agent picks from for a sales person's areas, their own marked."""
+    """The agent's own areas: what a sales person's are picked from."""
     return {"items": await seats.places(get_database(), seat.account)}
 
 

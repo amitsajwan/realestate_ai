@@ -361,9 +361,6 @@ export interface Lead extends LeadTeam {
   /** Given to this person by the team and not approved for them yet: the number shows once someone who approves numbers shows it
    *  (backend tracking/numbers.py, 18 Dec 2026). They still message the buyer from Studio. */
   phone_locked?: boolean
-  /** An agent's sales person looking at a lead of their agent that is a colleague's or nobody's yet: they see it, and work it once it
-   *  is assigned to them (backend tracking/due.read_only, 25 Dec 2026). Absent on an older server. */
-  read_only?: boolean
   /** The lead has a WhatsApp number: Studio can message them from our number even while the number is hidden. */
   can_whatsapp?: boolean
   stage: Stage
