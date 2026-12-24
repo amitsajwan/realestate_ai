@@ -15,7 +15,7 @@ An area's rule wins over its zone's, and both win over the owner's old per-area 
 nothing changes until an admin sets a rule here). Leads are passed by a rule only through the existing automatic pass
 (followups.auto_passes), so an area with no rule here never moves a lead.
 
-Collections (owned here, the only writer): `coverage_zones`, `coverage_areas` (only the areas an admin moved or gave a rule), `coverage_log` (append only: who changed what, with
+Collections (owned here, the only writer): `coverage_zones`, `coverage_areas` (every area: its zone and its rule), `coverage_log` (append only: who changed what, with
 the document before and after, because routing decides who earns from a lead).
 The four regions are always there; `coverage_zones` holds only the ones an admin renamed, gave a rule or added.
 """
@@ -24,7 +24,6 @@ import re
 from datetime import datetime
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
-from app.core import areas as core_areas
 from app.core import pune_places
 
 log = logging.getLogger(__name__)
@@ -65,12 +64,11 @@ def zone_of(place: pune_places.Place, zones: Dict[str, dict]) -> str:
     return old if old in FOLDED and old in zones and not zones[old]["retired"] else slug(place.region)
 
 
-def _moved_to(doc: dict, place: pune_places.Place) -> Optional[str]:
-    """The zone an admin put this area in, or None when nobody did. Until 24 Dec 2026 giving an area an agent also stored the zone it was
-    in by default (Others for all of South Pune and Pimpri-Chinchwad): that was no choice, so it follows the new list."""
-    by_default = {place.zone, pune_places.R_OTHERS} if place.zone not in FOUR else {place.zone}
-    zid = doc.get("zone_id")
-    return zid if doc.get("moved") or zid not in {slug(z) for z in by_default} else None
+def _zone_kept(doc: dict, place: pune_places.Place) -> Optional[str]:
+    """The zone this document puts the area in, or None when it holds no choice. One written before 24 Dec 2026 (no `placed`) may only
+    have stored the zone the area was in by default, Others for all of South Pune and Pimpri-Chinchwad: that one follows the six."""
+    by_default = {slug(place.zone)} if place.zone in FOUR else {slug(place.zone), OTHERS}
+    return doc.get("zone_id") if doc.get("placed") or doc.get("zone_id") not in by_default else None
 
 
 def decides(rule: dict) -> bool:
@@ -135,7 +133,7 @@ class Coverage:
     async def _stored(self) -> Dict[str, dict]:
         """{place key: the document that speaks for it}. Until 24 Dec 2026 an admin could put a place inside another area (Wagholi in
         Kharadi): such a place is an area of its own again, with the zone and the rule of the area that held it, so that nobody's
-        leads change hands. Its own document wins once it has one (_split)."""
+        leads change hands. Its own document wins once it has one (_store)."""
         docs = [d for d in await self.c(AREAS).find({}).to_list(500) if not d.get("retired")]
         held = {p: d for d in docs for p in d.get("places") or [] if p in pune_places.BY_KEY}
         return {**held, **{d["_id"]: d for d in docs if d["_id"] in (d.get("places") or []) and d["_id"] in pune_places.BY_KEY}}
@@ -146,7 +144,7 @@ class Coverage:
         out = []
         for p in pune_places.PLACES:
             d = stored.get(p.key) or {}
-            zid = _moved_to(d, p)
+            zid = _zone_kept(d, p)
             out.append({"id": p.key, "name": p.name, "zone_id": zid if zid in live else zone_of(p, live), "rule": _rule(d)})
         return sorted(out, key=lambda a: a["name"].lower())
 
@@ -204,7 +202,7 @@ class Coverage:
         """A lead was given by this rule: the next 'turns' pick starts after them. Not logged (it is not a change of the rules)."""
         col = ZONES if level == "zone" else AREAS
         if level == "area":
-            await self._split()
+            await self._store()
         if level == "zone" and not await self.c(ZONES).find_one({"_id": rid}):
             return   # a built-in zone nobody stored a rule on cannot have given a lead
         await self.c(col).update_one({"_id": rid}, {"$set": {"rule.cursor": cursor}})
@@ -217,30 +215,38 @@ class Coverage:
         return [{"at": r["at"], "by": r.get("by"), "action": r["action"], "target": r["target"]} for r in rows]
 
     # ---- seeding -------------------------------------------------------------------------------------------------------------
-    async def ensure_seed(self, by: str = "system") -> bool:
-        """The first time anyone opens Coverage: our eight covered areas (app/core/areas.py) are stored, and
-        each owner rule that sends an area's leads to one agent becomes that area's partner rule. Returns whether it seeded."""
-        if await self.c(AREAS).find_one({}) or await self.c(ZONES).find_one({}):
-            return False
+    async def _store(self) -> bool:
+        """Every area gets its own document, with its zone and its rule, once; from then on the database says where an area is and
+        pune_places only where a new one starts. An area an admin placed meanwhile is left alone. Returns whether anything was written."""
+        docs = {d["_id"]: d for d in await self.c(AREAS).find({}).to_list(500)}
+        missing = [a for a in await self.areas() if not docs.get(a["id"], {}).get("placed")]
         now = self.now()
-        by_place: Dict[str, str] = {}
-        for a in core_areas.AREAS:
-            p = pune_places.BY_KEY.get(a.key)
-            if not p:
-                continue
-            by_place[p.key] = a.key
-            await self.c(AREAS).insert_one({"_id": a.key, "name": a.name, "zone_id": slug(p.region), "places": [p.key], "retired": False,
-                                            "rule": blank_rule(), "created_at": now, "updated_at": now, "seeded": True})
-        for r in await self.c("lead_routes").find({"kind": "area"}).to_list(500):
-            pk = place_key(r.get("label") or r.get("key") or "")
-            aid = by_place.get(pk or "")
-            if not aid:
-                continue
-            doc = await self.c(AREAS).find_one({"_id": aid})
-            if doc and _rule(doc)["mode"] == "inherit":
-                await self.c(AREAS).update_one({"_id": aid}, {"$set": {"rule": {"mode": "partner", "agents": [str(r["agent_id"])], "cursor": 0}}})
-        await self.log(by, "seed", "coverage", None, {"areas": sorted(by_place.values())})
-        return True
+        for a in missing:
+            doc = {"name": a["name"], "zone_id": a["zone_id"], "places": [a["id"]], "rule": a["rule"], "retired": False, "placed": True, "updated_at": now}
+            if a["id"] in docs:
+                await self.c(AREAS).update_one({"_id": a["id"], "placed": {"$ne": True}}, {"$set": doc})
+            else:
+                await self.c(AREAS).update_one({"_id": a["id"]}, {"$setOnInsert": {**doc, "created_at": now}}, upsert=True)
+        for d in docs.values():      # an area an admin had named, a group of places: they stand alone now
+            if d["_id"] not in pune_places.BY_KEY and not d.get("retired"):
+                await self.c(AREAS).update_one({"_id": d["_id"]}, {"$set": {"places": [], "retired": True, "updated_at": now}})
+        if missing:
+            await self.log("system", "areas_stored", "coverage", {"areas": [{k: d.get(k) for k in ("_id", "zone_id", "places", "rule")} for d in docs.values()]},
+                           {"zones": {a["id"]: a["zone_id"] for a in missing}})
+        return bool(missing)
+
+    async def ensure_seed(self, by: str = "system") -> bool:
+        """When Coverage is read: store the areas that are not stored yet, and the very first time turn each owner rule that sends an
+        area's leads to one agent into that area's partner rule. Returns whether it stored any."""
+        first = not (await self.c(AREAS).find_one({}) or await self.c(ZONES).find_one({}))
+        stored = await self._store()
+        if first:
+            for r in await self.c("lead_routes").find({"kind": "area"}).to_list(500):
+                pk = place_key(r.get("label") or r.get("key") or "")
+                if pk:
+                    await self.c(AREAS).update_one({"_id": pk, "rule.mode": "inherit"}, {"$set": {"rule": {"mode": "partner", "agents": [str(r["agent_id"])], "cursor": 0}}})
+            await self.log(by, "seed", "coverage", None, {"areas": len(pune_places.PLACES)})
+        return stored
 
     # ---- writes (admin) ------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -298,34 +304,19 @@ class Coverage:
         await self.log(by, "zone_retired", zid, {"name": z["name"]}, None)
         return {"id": zid}
 
-    async def _split(self) -> None:
-        """Give every place its own document, before a change is written to one: see _stored."""
-        docs = [d for d in await self.c(AREAS).find({}).to_list(500) if not d.get("retired") and (d.get("places") or []) not in ([], [d["_id"]])]
-        if not docs:
-            return
-        now, held = self.now(), await self._stored()
-        for key, d in held.items():
-            await self.c(AREAS).update_one({"_id": key}, {"$set": {"name": pune_places.BY_KEY[key].name, "zone_id": d.get("zone_id"), "moved": bool(d.get("moved")), "places": [key],
-                                                                   "rule": _rule(d), "retired": False, "updated_at": now}}, upsert=True)
-        for d in docs:
-            if d["_id"] not in held:
-                await self.c(AREAS).update_one({"_id": d["_id"]}, {"$set": {"places": [], "retired": True, "updated_at": now}})
-            await self.log("system", "area_split", d["_id"], {"places": d["places"]}, None)
-
     async def _change_area(self, aid: str, change: dict) -> dict:
         """Write a zone or a rule on one area; returns the area as it was."""
-        await self._split()
+        await self._store()
         a = next((x for x in await self.areas() if x["id"] == aid), None)
         if not a:
             raise CoverageError("No such area", 404)
-        await self.c(AREAS).update_one({"_id": aid}, {"$set": {"name": a["name"], "places": [aid], "rule": a["rule"], "retired": False,
-                                                               "updated_at": self.now(), **change}}, upsert=True)
+        await self.c(AREAS).update_one({"_id": aid}, {"$set": {**change, "updated_at": self.now()}})
         return a
 
     async def move_area(self, aid: str, zone_id: str, by: str) -> dict:
         if zone_id not in await self._zone_ids():
             raise CoverageError("Pick a zone for it", 422)
-        a = await self._change_area(aid, {"zone_id": zone_id, "moved": True})
+        a = await self._change_area(aid, {"zone_id": zone_id})
         await self.log(by, "area_moved", aid, {"zone_id": a["zone_id"]}, {"zone_id": zone_id})
         return {"id": aid}
 
