@@ -3,7 +3,7 @@
 Two levels, set by an admin in Studio > More > Coverage:
   area   one of the places in app/core/pune_places.py (the fixed list: a lead's place comes from its project, the page it came from or
          what the buyer said, so an admin cannot type a new one). An area goes into a zone, never into another area (owner, 24 Dec 2026)
-  zone   East, West and Central Pune, Others, and any the admin adds. An area starts in its region (pune_places.region)
+  zone   East, West, Central and South Pune, Pimpri-Chinchwad, Others, and any the admin adds. An area starts in its region (pune_places.region)
 
 Who gets a lead is a rule on an area or a zone: {mode, agents, cursor}.
   inherit   (the default) no rule here: the zone's rule decides
@@ -46,20 +46,31 @@ def slug(text: str) -> str:
 
 
 OTHERS = slug(pune_places.R_OTHERS)
-# the finer zones Coverage had until 25 Dec 2026 ("South Pune", "Pimpri-Chinchwad"...), {id: name}: Others holds their places now. One
+# the finer zones Coverage once had ("North Pune and Chakan", "Pune district"), {id: name}: Others holds their places now. One
 # that an admin had given a rule stays, with its places, until the rule is cleared: folding it would change who gets those leads
 FOLDED = {slug(p.zone): p.zone for p in pune_places.PLACES if p.zone not in pune_places.REGIONS}
 
 
+FOUR = ("East Pune", "West Pune", "Central Pune")   # with Others, the zones there were on 24 Dec 2026 before the six
+
+
 def builtin_zones() -> List[Tuple[str, str]]:
-    """(id, name) of the zones that are always there: East, West and Central Pune, and Others."""
+    """(id, name) of the zones that are always there (pune_places.REGIONS)."""
     return [(slug(r), r) for r in pune_places.REGIONS]
 
 
 def zone_of(place: pune_places.Place, zones: Dict[str, dict]) -> str:
     """The id of the zone a place nobody moved is in. `zones`: Coverage.zones() by id."""
-    z = zones.get(slug(place.zone))
-    return z["id"] if z and not z["retired"] else slug(place.region)
+    old = slug(place.zone)
+    return old if old in FOLDED and old in zones and not zones[old]["retired"] else slug(place.region)
+
+
+def _moved_to(doc: dict, place: pune_places.Place) -> Optional[str]:
+    """The zone an admin put this area in, or None when nobody did. Until 24 Dec 2026 giving an area an agent also stored the zone it was
+    in by default (Others for all of South Pune and Pimpri-Chinchwad): that was no choice, so it follows the new list."""
+    by_default = {place.zone, pune_places.R_OTHERS} if place.zone not in FOUR else {place.zone}
+    zid = doc.get("zone_id")
+    return zid if doc.get("moved") or zid not in {slug(z) for z in by_default} else None
 
 
 def decides(rule: dict) -> bool:
@@ -135,7 +146,8 @@ class Coverage:
         out = []
         for p in pune_places.PLACES:
             d = stored.get(p.key) or {}
-            out.append({"id": p.key, "name": p.name, "zone_id": d["zone_id"] if d.get("zone_id") in live else zone_of(p, live), "rule": _rule(d)})
+            zid = _moved_to(d, p)
+            out.append({"id": p.key, "name": p.name, "zone_id": zid if zid in live else zone_of(p, live), "rule": _rule(d)})
         return sorted(out, key=lambda a: a["name"].lower())
 
     async def has_rules(self) -> bool:
@@ -293,7 +305,7 @@ class Coverage:
             return
         now, held = self.now(), await self._stored()
         for key, d in held.items():
-            await self.c(AREAS).update_one({"_id": key}, {"$set": {"name": pune_places.BY_KEY[key].name, "zone_id": d.get("zone_id"), "places": [key],
+            await self.c(AREAS).update_one({"_id": key}, {"$set": {"name": pune_places.BY_KEY[key].name, "zone_id": d.get("zone_id"), "moved": bool(d.get("moved")), "places": [key],
                                                                    "rule": _rule(d), "retired": False, "updated_at": now}}, upsert=True)
         for d in docs:
             if d["_id"] not in held:
@@ -306,14 +318,14 @@ class Coverage:
         a = next((x for x in await self.areas() if x["id"] == aid), None)
         if not a:
             raise CoverageError("No such area", 404)
-        await self.c(AREAS).update_one({"_id": aid}, {"$set": {"name": a["name"], "zone_id": a["zone_id"], "places": [aid], "rule": a["rule"], "retired": False,
+        await self.c(AREAS).update_one({"_id": aid}, {"$set": {"name": a["name"], "places": [aid], "rule": a["rule"], "retired": False,
                                                                "updated_at": self.now(), **change}}, upsert=True)
         return a
 
     async def move_area(self, aid: str, zone_id: str, by: str) -> dict:
         if zone_id not in await self._zone_ids():
             raise CoverageError("Pick a zone for it", 422)
-        a = await self._change_area(aid, {"zone_id": zone_id})
+        a = await self._change_area(aid, {"zone_id": zone_id, "moved": True})
         await self.log(by, "area_moved", aid, {"zone_id": a["zone_id"]}, {"zone_id": zone_id})
         return {"id": aid}
 

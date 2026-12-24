@@ -33,10 +33,12 @@ the server (the late rule and suggested agent live there) but no screen calls th
 
 ## Coverage: which agents get which place
 
-**Four zones** (owner, 25 Dec 2026): East Pune, West Pune, Central Pune, and Others for everything else (South Pune, Pimpri-Chinchwad,
-Chakan, the district). `pune_places.Place.region` says where a place starts; `Place.zone`, the finer grouping of the public pages and the
-newsroom, is unchanged. An old zone that had a rule (`coverage.FOLDED`) stays until its rule is cleared, so nobody's leads move by
-themselves. **Moving an area** is a pick beside its name: every area is listed under its zone, the ones with buyers this month or an agent of
+**Six zones** (owner, 24 Dec 2026): East, West, Central and South Pune, Pimpri-Chinchwad, and Others for the towns outside the city (four
+for a few hours before that, with 50 of the 99 areas in Others). `pune_places.Place.region` says where an area starts; it follows
+`Place.zone`, the grouping of the public pages and the newsroom, except the five in `SOUTH_FOR_LEADS` (Bibwewadi, Kondhwa, NIBM, Undri,
+Mohammadwadi), which go with the south for leads only. **What the admin chooses is in the database** (`coverage_areas`: the zone once
+moved, with `moved`, and the rule; `coverage_zones`) and wins over the starting list. An area that only got an agent follows the starting
+list (`coverage._moved_to`). An older zone that had a rule (`coverage.FOLDED`) stays until its rule is cleared. **Moving an area** is a pick beside its name: every area is listed under its zone, the ones with buyers this month or an agent of
 their own in view and the rest folded away. An area with no rule of its own follows its new zone's rule, and the screen says so. Agents' screens
 (My team, the area filter) use the same zones through `Coverage.regions` (hook `seats.regions`).
 **Pick agent** stands beside every zone and area and lists the agents at once; on a phone the settings open over the list (they used to
@@ -53,7 +55,7 @@ Two levels, edited by an **admin** (pre-sales read):
 
 * **area**: a place in `core/pune_places.py` (the fixed list; a lead's place comes from its project, the page it came from, or what the
   buyer said, so nobody types a new one).
-* **zone**: East, West and Central Pune, Others, plus any the admin adds.
+* **zone**: the six above, plus any the admin adds.
 
 A **rule** on an area or zone: `inherit` (the zone decides, the default), `partner` (one agent), `turns` (round robin through an ordered
 pool, skipping anyone Away), `presales` (nobody by themselves; stops the search). An area's rule beats its zone's.
