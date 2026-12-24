@@ -27,8 +27,7 @@ def worth_telling(lead: dict, last_view: Optional[datetime], now: datetime) -> b
         return False
     if now - max(t for t in (last_view, lead["created_at"]) if t) < AWAY:
         return False
-    timeline = (lead.get("requirement") or {}).get("timeline")
-    return scoring.temperature(scoring.score(lead.get("score_base", 0), lead["last_activity_at"], now, timeline)) != "cold"
+    return scoring.temperature(scoring.of(lead, now)) != "cold"
 
 
 async def check(db, lead: Optional[dict], path: Optional[str], now: datetime, tell: Optional[Tell]) -> bool:

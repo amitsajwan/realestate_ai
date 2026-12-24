@@ -511,11 +511,12 @@ class TrackingService:
               buyer: Optional[dict] = None, convs: Iterable[dict] = ()) -> dict:
         now = self.now()
         locked = bool(viewer) and phone_hidden(c, viewer)   # given to them, not approved yet (numbers.py)
-        value = self._score(c, now)
+        value = scoring.of(c, now)
         # where they want to buy: the first area they named, else the area of the project they asked about
         area = next(iter((c.get("requirement") or {}).get("localities") or []), None) or (project or {}).get("area")
         hit = pune_places.in_search(area) if area else None
         said = visitresult.buyer_said(convs)
+        req = c.get("requirement") or {}
         return {
             "id": c["_id"], "name": numbers.redact(c["name"]) if locked else c["name"], "phone": None if locked else c["phone"], "phone_locked": locked, "stage": c["stage"],
             # our WhatsApp can reach them: Studio offers the approved templates, which the server sends without showing the number
@@ -525,6 +526,7 @@ class TrackingService:
             "callback_time": numbers.redact(c.get("callback_time")) if locked else c.get("callback_time"),
             "score": value, "temperature": scoring.temperature(value),
             "column": c.get("column"),   # the pipeline column it was put in (columns.py); none: the first of its stage
+            "budget_inr": req.get("budget_max_inr") or req.get("budget_min_inr"),
             "visit_at": visitresult.visit_at(c), "visit": visitresult.latest(c),
             "visit_said": numbers.redact(said) if locked else said,   # the buyer's own answer to "how was the visit?" on WhatsApp
             "no_visit": reach.wants_visit(c, scoring.temperature(value), now),
@@ -600,18 +602,13 @@ class TrackingService:
         now, mine = self.now(), self._whose(agent_id, passed, only)
         known = await leadcount.known_numbers(self.db)
         docs = await leadcount.leads(self.db, {**mine, "created_at": {"$gte": now - timedelta(days=days)}}, known)
-        waiting = await self.contacts.find({**mine, "stage": "contacted"}).to_list(None)
         links = await self._links(docs)
         people = await self._people((d["agent_id"] for d in docs if d["agent_id"] != agent_id))
         sales = await self._assigned(docs)
         return reach.report(
-            docs, days, sum(1 for d in waiting if reach.wants_visit(d, scoring.temperature(self._score(d, now)), now)),
+            docs, days,
             project=lambda d: (links.get(d["_id"]) or {}).get("name"),
             agent=lambda d: people.get(d["agent_id"]) or (sales.get(d["_id"]) or {}).get("name") or "Not given yet")
-
-    @staticmethod
-    def _score(c: dict, now: datetime) -> int:
-        return scoring.score(c.get("score_base", 0), c["last_activity_at"], now, (c.get("requirement") or {}).get("timeline"))
 
     async def origins(self, agent_id: str, days: int = 7) -> dict:
         """Where people came from in the last `days`: per source, the visitors, website chats and leads. A record from before

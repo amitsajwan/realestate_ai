@@ -21,7 +21,7 @@ def went(result, stopping=None):
 
 
 def test_a_lead_counts_by_the_furthest_it_got_even_when_it_was_lost():
-    out = reach.report([lead(), lead("lost", ("negotiating", "lost")), lead("not_interested"), lead("won")], 30, 0, lambda d: None, lambda d: "Rahul")
+    out = reach.report([lead(), lead("lost", ("negotiating", "lost")), lead("not_interested"), lead("won")], 30, lambda d: None, lambda d: "Rahul")
     assert {s["stage"]: s["count"] for s in out["steps"]} == {"new": 4, "contacted": 3, "site_visit": 2, "negotiating": 2, "won": 1}
 
 
@@ -34,7 +34,7 @@ def test_a_visit_counts_once_they_went():
 
 def test_visits_that_turn_into_bookings_with_what_stops_the_rest():
     leads = [lead("won", **went("liked", "loan")), lead("site_visit", **went("liked", "price")), lead("lost", **went("not_for_me", "price")), lead()]
-    row = reach.report(leads, 30, 0, lambda d: "Godrej Ivara", lambda d: "Rahul")["visits"]["project"]
+    row = reach.report(leads, 30, lambda d: "Godrej Ivara", lambda d: "Rahul")["visits"]["project"]
     assert row == [{"name": "Godrej Ivara", "visits": 3, "liked": 2, "booked": 1, "stopping": "price"}]
 
 

@@ -4,7 +4,8 @@
   steps    came in > contacted > site visit > negotiating > won
   sources  per source: leads, visits, won. Which source brings buyers who visit, not just enquiries
   visits   per project, source and agent: buyers who visited, liked it, booked, and what stops most of the rest
-  no_visit interested buyers with no visit booked after NO_VISIT_AFTER (`wants_visit`: the lead's card says it by the same rule)
+
+Interested buyers with no visit booked (`wants_visit`) are marked on the lead itself, so the Dashboard counts what it opens.
 
 Counts, never percentages: a day brings about three leads.
 """
@@ -65,7 +66,7 @@ def visits(leads: List[dict], key: Callable[[dict], Optional[str]]) -> List[dict
     return sorted(rows, key=lambda r: (-r["visits"], -r["booked"], r["name"].lower()))
 
 
-def report(leads: List[dict], days: int, no_visit: int, project: Callable[[dict], Optional[str]], agent: Callable[[dict], Optional[str]]) -> dict:
+def report(leads: List[dict], days: int, project: Callable[[dict], Optional[str]], agent: Callable[[dict], Optional[str]]) -> dict:
     got = [furthest(lead) for lead in leads]
     sources = [{"source": name, "leads": len(mine), "visits": sum(1 for x in mine if visited(x)), "won": _won(mine)}
                for name, mine in _groups(leads, source_of).items()]
@@ -73,6 +74,5 @@ def report(leads: List[dict], days: int, no_visit: int, project: Callable[[dict]
         "days": days,
         "steps": [{"stage": s, "count": sum(1 for g in got if g >= i)} for i, s in enumerate(STEPS)],
         "sources": sorted(sources, key=lambda r: (r["source"] == "unknown", -r["visits"], -r["leads"], r["source"])),
-        "no_visit": no_visit,
         "visits": {"project": visits(leads, project), "source": visits(leads, source_of), "agent": visits(leads, agent)},
     }
