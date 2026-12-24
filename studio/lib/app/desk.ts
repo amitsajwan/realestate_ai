@@ -97,7 +97,8 @@ function fixture(path: string, method?: string): unknown {
     return {
       zones: [zone('east-pune', 'East Pune', area('hadapsar', 'Hadapsar', 2), area('kharadi', 'Kharadi'), area('wagholi', 'Wagholi', 9, partner)),
         zone('west-pune', 'West Pune', area('baner', 'Baner', 4)), zone('central-pune', 'Central Pune', area('shivajinagar', 'Shivajinagar')),
-        zone('others', 'Others', area('kothrud', 'Kothrud'))],
+        zone('south-pune', 'South Pune', area('kothrud', 'Kothrud')), zone('pimpri-chinchwad', 'Pimpri-Chinchwad', area('ravet', 'Ravet')),
+        zone('others', 'Others', area('chakan', 'Chakan'))],
       agents: [{ agent_id: 'hd', name: 'House Deal', has_whatsapp: true, available: true }], gaps: 2, history: [],
     } satisfies Coverage
   }

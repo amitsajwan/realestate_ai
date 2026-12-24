@@ -34,15 +34,17 @@ class Place:
 
     @property
     def region(self) -> str:
-        """How the team divides Pune to give out leads: East, West, Central, and Others for the rest (owner, 25 Dec 2026). `zone` is the
-        finer grouping the public pages and the newsroom use. An admin can move a place to another region (inbox/coverage.py)."""
-        return self.zone if self.zone in REGIONS else R_OTHERS
+        """The zone the team gives this place's leads out in (owner, 24 Dec 2026: six zones, Others for the towns outside the city). `zone`
+        is the grouping the public pages and the newsroom use. An admin can move a place to another one (inbox/coverage.py)."""
+        return Z_SOUTH if self.key in SOUTH_FOR_LEADS else self.zone if self.zone in REGIONS else R_OTHERS
 
 
 Z_CENTRAL, Z_EAST, Z_SOUTH, Z_WEST, Z_PCMC = "Central Pune", "East Pune", "South Pune", "West Pune", "Pimpri-Chinchwad"
 Z_NORTH, Z_OUT = "North Pune and Chakan", "Pune district"
 R_OTHERS = "Others"
-REGIONS = (Z_EAST, Z_WEST, Z_CENTRAL, R_OTHERS)
+REGIONS = (Z_EAST, Z_WEST, Z_CENTRAL, Z_SOUTH, Z_PCMC, R_OTHERS)
+# buyers and agents work these with Katraj and Kothrud's side of the city; the public pages keep listing them under East and Central
+SOUTH_FOR_LEADS = ("bibwewadi", "kondhwa", "nibm", "undri", "mohammadwadi")
 
 # Order matters within a pincode: the FIRST place listing a pincode is that pincode's default.
 PLACES: Tuple[Place, ...] = (

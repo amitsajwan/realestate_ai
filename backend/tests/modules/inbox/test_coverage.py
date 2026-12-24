@@ -43,7 +43,7 @@ def test_partner_takes_the_first_agent_who_can_and_turns_go_round_from_the_curso
     assert cv.pick({"mode": "inherit", "agents": ["A"], "cursor": 0}, {"A"}) is None
 
 
-async def test_the_first_open_seeds_our_eight_areas_and_turns_an_old_area_rule_into_a_partner_rule():
+async def test_the_first_open_stores_the_areas_and_turns_an_old_area_rule_into_a_partner_rule():
     db = FakeDb()
     await db.get_collection("lead_routes").insert_one({"_id": "O:area:wagholi", "owner_id": "O", "agent_id": HD, "kind": "area",
                                                        "key": "wagholi", "label": "Wagholi"})
@@ -54,7 +54,7 @@ async def test_the_first_open_seeds_our_eight_areas_and_turns_an_old_area_rule_i
     assert areas["wagholi"]["rule"] == {"mode": "partner", "agents": [HD], "cursor": 0}
     assert areas["baner"]["rule"]["mode"] == "inherit"
     assert await c.ensure_seed(ADMIN) is False                           # once
-    assert (await c.history())[0]["action"] == "seed"
+    assert "seed" in [h["action"] for h in await c.history()]
 
 
 async def test_an_area_rule_beats_its_zone_and_an_area_with_no_rule_follows_its_zone():
@@ -93,14 +93,18 @@ async def test_a_rule_needs_agents_who_can_take_a_lead_and_one_partner_means_one
     assert wagholi["rule"] == {"mode": "inherit", "agents": [], "cursor": 0}
 
 
+async def before(*docs):
+    """A database from before the areas were all stored: (id, zone, places, rule)."""
+    db = FakeDb()
+    for i, zone, places, rule in docs:
+        await db.get_collection("coverage_areas").insert_one({"_id": i, "name": i, "zone_id": zone, "places": places, "rule": rule or cv.blank_rule()})
+    return db, Coverage(db, lambda: NOW)
+
+
 async def joined(rule=None):
     """As an admin left it on 24 Dec 2026, when an area could still hold others: Wagholi and Upper Kharadi inside Kharadi."""
-    db, c = await seeded()
-    areas = db.get_collection("coverage_areas")
-    await areas.update_one({"_id": "kharadi"}, {"$set": {"places": ["kharadi", "upper_kharadi", "wagholi"], "rule": rule or cv.blank_rule()}})
-    for emptied in ("wagholi", "upper_kharadi"):
-        await areas.update_one({"_id": emptied}, {"$set": {"places": []}})
-    return db, c
+    return await before(("kharadi", "east-pune", ["kharadi", "upper_kharadi", "wagholi"], rule), ("wagholi", "east-pune", [], None),
+                        ("upper_kharadi", "east-pune", [], None))
 
 
 async def test_areas_that_were_put_inside_another_stand_alone_again_and_their_leads_keep_the_agent():
@@ -124,9 +128,7 @@ async def test_a_change_to_one_of_them_leaves_the_others_as_they_were():
 
 
 async def test_an_area_the_admin_named_gives_its_places_back_with_its_agent():
-    db, c = await seeded()
-    await db.get_collection("coverage_areas").insert_one({"_id": "belt", "name": "Wagholi belt", "zone_id": "west-pune", "places": ["kesnand"],
-                                                          "rule": {"mode": "turns", "agents": ["A", "B"], "cursor": 1}})
+    _, c = await before(("belt", "west-pune", ["kesnand"], {"mode": "turns", "agents": ["A", "B"], "cursor": 1}))
     hit = await c.resolve(["Kesnand"])
     assert (hit["id"], hit["agents"], hit["cursor"]) == ("kesnand", ["A", "B"], 1)
     await c.used("area", "kesnand", 0)
@@ -251,25 +253,50 @@ async def test_the_places_an_agent_is_sent_leads_of():
     assert [k for k in a if k.startswith("hinj")] and await c.places_of("C") == []
 
 
-async def test_pune_is_east_west_central_and_others_and_an_area_can_be_moved():
+async def test_pune_has_six_zones_and_an_area_can_be_moved():
     db, c = await seeded()
-    assert [z["name"] for z in await c.zones()] == ["East Pune", "West Pune", "Central Pune", "Others"]
+    assert [z["name"] for z in await c.zones()] == ["East Pune", "West Pune", "Central Pune", "South Pune", "Pimpri-Chinchwad", "Others"]
     zone = await c.regions()
-    assert (zone["kharadi"], zone["baner"], zone["kothrud"], zone["moshi"], zone["chakan"]) == ("East Pune", "West Pune", *["Others"] * 3)
+    assert {k: zone[k] for k in ("kharadi", "baner", "camp", "kothrud", "moshi", "chakan", "baramati")} == {
+        "kharadi": "East Pune", "baner": "West Pune", "camp": "Central Pune", "kothrud": "South Pune", "moshi": "Pimpri-Chinchwad",
+        "chakan": "Others", "baramati": "Others"}
+    # with the south for leads, though the public pages list them under East and Central
+    assert {zone[k] for k in ("bibwewadi", "kondhwa", "nibm", "undri", "mohammadwadi")} == {"South Pune"}
+    assert cv.pune_places.BY_KEY["kondhwa"].zone == "East Pune"
     await c.move_area("kothrud", "west-pune", ADMIN)
     assert (await c.regions())["kothrud"] == "West Pune"
-    await c.move_area("kothrud", "central-pune", ADMIN)
-    assert (await c.regions())["kothrud"] == "Central Pune"
+    await c.move_area("kothrud", "others", ADMIN)                        # where it stood by default before: now a choice, so it stays
+    assert (await c.regions())["kothrud"] == "Others"
+
+
+async def test_the_first_open_stores_every_area_in_its_zone_once_and_keeps_what_the_admin_chose():
+    rule = {"mode": "partner", "agents": ["A"], "cursor": 0}
+    db, c = await before(("ravet", "others", ["ravet"], rule), ("kondhwa", "east-pune", ["kondhwa"], rule), ("warje", "west-pune", ["warje"], rule))
+    assert await c.ensure_seed(ADMIN) is True
+    docs = {d["_id"]: d for d in await db.get_collection("coverage_areas").find({}).to_list(500)}
+    assert set(docs) == set(cv.pune_places.BY_KEY) and all(d["placed"] for d in docs.values())
+    # Ravet and Kondhwa had only got an agent where they stood by default: they follow the six zones, and keep the agent
+    assert [docs[k]["zone_id"] for k in ("ravet", "kondhwa", "katraj", "warje")] == ["pimpri-chinchwad", "south-pune", "south-pune", "west-pune"]
+    assert docs["ravet"]["rule"]["agents"] == ["A"]
+    assert await c.ensure_seed(ADMIN) is False                           # once: from now on the database decides
+    await c.move_area("ravet", "others", ADMIN)
+    await c.ensure_seed(ADMIN)
+    assert (await c.regions())["ravet"] == "Others"
 
 
 async def test_an_old_zone_with_a_rule_stays_until_the_rule_is_cleared_so_nobody_loses_leads():
-    db, c = await seeded()
+    db, c = await before()
     zones = db.get_collection("coverage_zones")
-    await zones.insert_one({"_id": "south-pune", "rule": {"mode": "partner", "agents": ["A"], "cursor": 0}})
-    await zones.insert_one({"_id": "pimpri-chinchwad", "name": "PCMC"})                      # only renamed: nothing to lose
-    await db.get_collection("coverage_areas").insert_one({"_id": "hills", "name": "Hills", "zone_id": "south-pune", "places": ["katraj"]})
-    assert [z["name"] for z in await c.zones()][4:] == ["South Pune"]
-    assert (await c.resolve(["Kothrud"]))["agents"] == ["A"] and (await c.resolve(["Katraj"]))["agents"] == ["A"]
-    await c.set_rule("zone", "south-pune", "inherit", [], ADMIN)
-    assert len(await c.zones()) == 4 and (await c.regions())["kothrud"] == "Others"
-    assert (await c.regions())["katraj"] == "Others"                                  # its area moved with it
+    await zones.insert_one({"_id": "north-pune-and-chakan", "rule": {"mode": "partner", "agents": ["A"], "cursor": 0}})
+    await zones.insert_one({"_id": "pune-district", "name": "District"})                      # only renamed: nothing to lose
+    await c.ensure_seed(ADMIN)
+    assert [z["name"] for z in await c.zones()][6:] == ["North Pune and Chakan"]
+    assert (await c.resolve(["Chakan"]))["agents"] == ["A"]
+    await c.set_rule("zone", "north-pune-and-chakan", "inherit", [], ADMIN)
+    assert len(await c.zones()) == 6 and (await c.regions())["chakan"] == "Others"
+
+
+async def test_a_rule_kept_on_south_pune_from_before_works_again_on_the_zone():
+    db, c = await seeded()
+    await db.get_collection("coverage_zones").insert_one({"_id": "south-pune", "rule": {"mode": "partner", "agents": ["A"], "cursor": 0}})
+    assert (await c.resolve(["Kothrud"]))["agents"] == ["A"] and len(await c.zones()) == 6
