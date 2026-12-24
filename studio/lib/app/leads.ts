@@ -1,10 +1,8 @@
 import { clockTime, formatInr, timeAgo, waDigits } from './format'
 import { whatsappChatUrl } from './share'
 import { t } from '@shared/strings'
-import type { BuyerSeen, ContactStatus, Financing, Lead, LeadChannel, LeadDetail, LeadEvent, NextActionType, Requirement, Stage, Timeline } from './types'
+import type { BuyerSeen, ContactStatus, Financing, Lead, LeadChannel, LeadDetail, LeadEvent, NextActionType, Requirement, Timeline } from './types'
 
-/** Won and lost: nothing is due on these any more. */
-export const STAGES_CLOSED: Stage[] = ['won', 'lost']
 
 const VERBS: Record<string, string> = {
   page_view: 'Visited your website',
@@ -103,38 +101,14 @@ export function pagesReadLine(lead: Pick<LeadDetail, 'pages_read'>): string {
   return labels.length ? `Read: ${labels.join(' → ')}` : ''
 }
 
-/** Most recent activity first (owner, 2026-10-17: 'not sorted by time'); hotter first only when the time is the same. Hot is a filter. */
-export function sortLeads(leads: Lead[]): Lead[] {
-  return [...leads].sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at) || b.score - a.score)
-}
-
 /** The backend sends naive UTC datetimes; a missing zone is UTC, like timeAgo. NaN when unparsable. */
 export function utcMs(iso: string | null | undefined): number {
   if (!iso) return NaN
   return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z')
 }
 
+/** "New this week". */
 export const RECENT_DAYS = 7
-
-/**
- * Leads that came in during the last `days`, newest enquiry first. The other lists go by last activity, which moves with
- * every page view and bot message, so a lead from this morning could sit under one from last month (2026-11-01).
- */
-export function recentLeads(leads: Lead[], now: Date = new Date(), days: number = RECENT_DAYS): Lead[] {
-  const since = now.getTime() - days * 24 * 3600 * 1000
-  return leads
-    .filter((l) => utcMs(l.created_at) >= since)
-    .sort((a, b) => utcMs(b.created_at) - utcMs(a.created_at))
-}
-
-/** "Came in 3d ago · active 2h ago", or "Came in 2h ago" when nothing new has happened since (within the hour). */
-export function arrivalLine(lead: Pick<Lead, 'created_at' | 'last_activity_at'>, now: Date = new Date()): string {
-  const came = lead.created_at ? timeAgo(lead.created_at, now) : ''
-  const active = lead.last_activity_at ? timeAgo(lead.last_activity_at, now) : ''
-  if (!came) return active ? `Active ${active}` : ''
-  const later = utcMs(lead.last_activity_at) - utcMs(lead.created_at) > 3600 * 1000
-  return later && active ? `Came in ${came} · active ${active}` : `Came in ${came}`
-}
 
 /** "₹80 L - ₹90 L", "Under ₹50 L", "₹2 Cr+", or '' when there is no budget. Money is integer rupees. */
 export function budgetRange(min?: number | null, max?: number | null): string {
@@ -290,11 +264,3 @@ export function needsYou(c: ContactStatus | null | undefined): boolean {
   return c?.state === 'not_contacted' || c?.state === 'waiting_you' || c?.state === 'not_delivered'
 }
 
-/** Search by name, phone digits, what they want or what they wrote: "kharadi", "9822", "3 bhk". */
-export function matchesSearch(l: Lead, q: string): boolean {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return true
-  const hay = [l.name, l.requirement_line, l.message].filter(Boolean).join(' ').toLowerCase()
-  const digits = (l.phone ?? '').replace(/\D/g, '')
-  return words.every((w) => hay.includes(w) || (/^\d{3,}$/.test(w) && digits.includes(w)))
-}

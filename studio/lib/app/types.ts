@@ -1,3 +1,4 @@
+import type { ClosedStage, Stage } from './stages'
 import type { ProjectLink } from './projectLink'
 import type { PhotoQuality } from './quality'
 import type { LeadTeam } from './team'
@@ -329,21 +330,21 @@ export interface SiteResult {
   created: boolean
 }
 
-export type Stage = 'new' | 'contacted' | 'site_visit' | 'negotiating' | 'won' | 'lost'
+export type { Stage } from './stages'
 export type Temperature = 'hot' | 'warm' | 'cold'
 
-export type LostReason = 'not_interested' | 'price' | 'bought_elsewhere' | 'not_responding' | 'changed_mind' | 'other'
+export type LostReason = 'not_interested' | 'price' | 'bought_elsewhere' | 'not_responding' | 'changed_mind' | 'wrong_number' | 'other'
 
-/** Stored result of a won/lost lead (docs/contracts/outcomes.md). */
+/** Stored result of a closed lead (docs/contracts/outcomes.md). */
 export interface LeadOutcome {
-  result: 'won' | 'lost'
+  result: ClosedStage
   deal_price_inr: number | null
   listing_id: string | null
   lost_reason: LostReason | null
   closed_at: string
 }
 
-/** Body `outcome` of PATCH /inbox/leads/{id}: won fields only with stage won, lost_reason only with stage lost. */
+/** Body `outcome` of PATCH /inbox/leads/{id}: won fields only with stage won, lost_reason only with lost or not_interested. */
 export interface OutcomeInput {
   deal_price_inr?: number
   listing_id?: string
@@ -376,8 +377,18 @@ export interface Lead extends LeadTeam {
   channel?: LeadChannel
   /** e.g. "2 BHK · 80L-90L · Baner · 1-3 months" (docs/contracts/qualification.md section 3). */
   requirement_line?: string | null
-  /** Set when the lead is won or lost; null otherwise. Absent on older backends. */
+  /** Set when the lead is closed (won, lost, not interested); null otherwise. Absent on older backends. */
   outcome?: LeadOutcome | null
+  /** The pipeline column it was put in; null: the first column of its stage. This and the five below are absent on older backends. */
+  column?: string | null
+  /** The top of their budget, for the budget filter. */
+  budget_inr?: number | null
+  /** When the site visit is or was; how it went, in the person's answer; and what the buyer said about it on WhatsApp. */
+  visit_at?: string | null
+  visit?: { result: VisitResult; stopping: Stopping | null; at: string } | null
+  visit_said?: string | null
+  /** Interested, reached over 48 hours ago and no visit booked. */
+  no_visit?: boolean
   /** What the deal is expected to be worth, typed by the agent on the pipeline board. Null or absent when nobody typed one. */
   deal_value_inr?: number | null
   /** Has anyone reached them, and who is waiting for whom; worked out by the server. Absent on older backends. */
@@ -405,7 +416,7 @@ export interface Lead extends LeadTeam {
 /**
  * not_contacted: nothing sent, no call (at = when the lead came in) · waiting_you: their message is the last one ·
  * no_reply: we wrote, they never answered · no_answer: last call not picked up · in_touch: talking ·
- * contacted: moved on by hand · closed: won or lost ·
+ * contacted: moved on by hand · closed: won, lost or not interested ·
  * not_delivered: our last WhatsApp never reached them (Meta's reason in `error`), so nobody has: call them
  */
 export type ContactState = 'not_contacted' | 'waiting_you' | 'no_reply' | 'no_answer' | 'in_touch' | 'contacted' | 'closed' | 'not_delivered'
@@ -498,17 +509,38 @@ export interface LeadPatch {
   reminder_at?: string | null
   /** A person logged a call: a New lead moves to Contacted; no answer sets a follow-up for tomorrow. */
   call?: 'answered' | 'no_answer'
-  /** Only together with stage won or lost. */
+  /** Only together with a closed stage. */
   outcome?: OutcomeInput
   /** Expected deal value in rupees; 0 takes it off. Valid alone (no note needed). */
   deal_value_inr?: number
+  /** The pipeline column it is put in; its stage must be the lead's own or the one in `stage`. */
+  column?: string
+  /** When the site visit is. */
+  visit_at?: string
+  /** How the site visit went. */
+  visit?: { result: VisitResult; stopping?: Stopping }
+}
+
+export type VisitResult = 'liked' | 'thinking' | 'not_for_me' | 'missed'
+export type Stopping = 'price' | 'location' | 'size' | 'possession' | 'loan' | 'family' | 'comparing' | 'other'
+
+/** One column of the pipeline, set once by the admin for everyone (backend tracking/columns.py). It counts as `stage` everywhere. */
+export interface PipelineColumn { id: string; name: string; stage: Stage; hidden: boolean }
+
+/** How far the leads (`new` counts all of them) that came in over `days` got (GET /inbox/reach, backend tracking/reach.py): the Dashboard's numbers. */
+export interface ReachVisits { name: string; visits: number; liked: number; booked: number; stopping: Stopping | null }
+export interface Reach {
+  days: number
+  steps: Array<{ stage: Stage; count: number }>
+  sources: Array<{ source: string; leads: number; visits: number; won: number }>
+  visits: Record<'project' | 'source' | 'agent', ReachVisits[]>
 }
 
 /** One column's total on the pipeline board (GET /inbox/pipeline, backend tracking/pipeline.py), over every lead of the account. */
 export interface PipelineStage {
   stage: Stage
   count: number
-  /** Open stages: the typed expected values; won: deal prices; lost: always 0. Won and lost count the last `closed_days` only. */
+  /** Open stages: the typed expected values; won: deal prices; lost and not interested: always 0. Closed ones count the last `closed_days` only. */
   value_inr: number
   /** How many of `count` had a value */
   valued: number
@@ -609,6 +641,8 @@ export interface TodayResults {
   deals_won: number
   deal_value_inr: number
   deals_lost: number
+  /** Said no on the call; never part of deals_lost. Absent on older backends. */
+  not_interested?: number
   top_source: string | null
   lost_reasons: Partial<Record<LostReason, number>>
 }
@@ -841,6 +875,10 @@ export interface AppApi {
   getNearby(id: string, km: NearbyKm): Promise<Nearby>
   /** The pipeline board's totals per stage, over every lead (the cards come from listLeads, which stops at 200). */
   getPipeline(opts?: { passed?: boolean }): Promise<PipelineTotals>
+  getColumns(): Promise<PipelineColumn[]>
+  /** Admin only. A column without an id is a new one. */
+  saveColumns(columns: Array<Omit<PipelineColumn, 'id'> & { id?: string }>): Promise<PipelineColumn[]>
+  getReach(days: number, opts?: { passed?: boolean }): Promise<Reach>
   /** Add a buyer by hand. `created` is false when the number was already a lead here: `id` is that lead (the note is kept on it). */
   addLead(lead: NewLead): Promise<{ id: string; created: boolean }>
   importLeads(req: ImportRequest): Promise<ImportResult>

@@ -14,7 +14,7 @@ test('a computer gets each screen at its width: lists wide, dashboards medium, t
   expect(pageWidth('/studio/leads/abc')).toContain('lg:max-w-[1440px]')
   expect(pageWidth('/studio/inbox')).toContain('lg:max-w-[1440px]')
   expect(pageWidth('/studio/lead-board')).toContain('lg:max-w-[1440px]')
-  expect(pageWidth('/studio')).toContain('lg:max-w-5xl')
+  for (const p of ['/studio', '/studio/dashboard']) expect(pageWidth(p)).toContain('lg:max-w-[1440px]')
   expect(pageWidth('/studio/admin')).toContain('lg:max-w-5xl')
   expect(pageWidth('/studio/listings')).toBe('max-w-md lg:max-w-xl')
   expect(pageWidth('/studio/leadsx')).toBe('max-w-md lg:max-w-xl')

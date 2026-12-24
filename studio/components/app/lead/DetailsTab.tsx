@@ -2,20 +2,23 @@
 import React from 'react'
 import { BuyerBrief } from '@/components/app/BuyerBrief'
 import { AiSummaryCard, RequirementChips } from '@/components/app/LeadPanels'
-import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { NumberHiddenPanel } from '@/components/app/NumberPanels'
 import { OutcomeSummary } from '@/components/app/OutcomeSheets'
 import { PassBox } from '@/components/app/PassBox'
 import { AssignBox } from '@/components/app/team/AssignBox'
 import { TeamNumberBox } from '@/components/app/team/TeamNumberBox'
-import { Btn, STAGES } from '@/components/app/ui'
+import { StagePicker } from '@/components/app/StagePicker'
+import { Btn } from '@/components/app/ui'
 import { nextFollowUp, whenText } from '@/lib/app/followUp'
 import { buyerText, displayPhone, timeAgo } from '@/lib/app/format'
-import { buyerLine, cameFromLine, CONTACT_TONE, contactLine, pagesReadLine, STAGES_CLOSED } from '@/lib/app/leads'
+import { buyerLine, cameFromLine, CONTACT_TONE, contactLine, pagesReadLine } from '@/lib/app/leads'
 import type { BriefView } from '@/lib/app/buyerMind'
 import { shownUrl } from '@/lib/app/projectLink'
+import { isClosed } from '@/lib/app/stages'
+import { resultWord, saidWord, stoppingWord } from '@/lib/app/visit'
+import type { MoveStart } from '@/components/app/MoveLead'
 import { t } from '@shared/strings'
-import type { LeadDetail, Stage } from '@/lib/app/types'
+import type { LeadDetail, PipelineColumn } from '@/lib/app/types'
 
 /** The site pages named in a line ("enquired on /projects/x") open the page itself, so the owner sees what the buyer saw. */
 function PageLinks({ text }: { text: string }) {
@@ -39,27 +42,44 @@ function TheirMessage({ raw }: { raw: string }) {
   return <p className="rounded-xl bg-white p-3 text-gray-800">{m.note ? m.text : `“${m.text}”`}</p>
 }
 
+/** The site visit: when, how it went, and what the buyer said about it on WhatsApp. */
+function VisitBox({ lead, closed, busy, onVisit }: { lead: LeadDetail; closed: boolean; busy: boolean; onVisit: (start: 'visit' | 'when') => void }) {
+  if (!lead.visit_at && !lead.visit && !lead.visit_said && lead.stage !== 'site_visit') return null
+  const past = !!lead.visit_at && Date.parse(lead.visit_at) <= Date.now()
+  return (
+    <section aria-label="Site visit" className="space-y-2 rounded-2xl border border-gray-200 bg-white p-3 text-sm">
+      <h2 className="text-base font-semibold">Site visit</h2>
+      <p className="text-gray-700">{lead.visit_at ? whenText(lead.visit_at) : 'No date set'}{lead.visit && <> · <b>{resultWord(lead.visit.result)}</b>{lead.visit.stopping && `, stopping them: ${stoppingWord(lead.visit.stopping).toLowerCase()}`}</>}</p>
+      {lead.visit_said && <p className="text-green-800"><b>Buyer said on WhatsApp:</b> {saidWord(lead.visit_said)}</p>}
+      {!closed && (
+        <div className="grid grid-cols-2 gap-2">
+          <Btn variant="secondary" disabled={busy} onClick={() => onVisit('when')} className="!min-h-[44px] !px-2 !text-sm">{lead.visit_at && !past ? 'Change the time' : lead.visit_at ? 'Book another visit' : 'Set the time'}</Btn>
+          <Btn variant="secondary" disabled={busy} onClick={() => onVisit('visit')} className="!min-h-[44px] !px-2 !text-sm">How was the visit?</Btn>
+        </div>
+      )}
+    </section>
+  )
+}
+
 /**
  * Who they are, what they want and where the lead stands. What waits for an answer comes first, then the number, the call, the
  * stage and the follow-up, which change most; then the team, the assistant and where the buyer came from.
  */
-export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass, callLog, pendingStage, onStage, onSaveStage, onCancelStage, onReopen, onFollowUp, onDraftFollowUp,
+export function DetailsTab({ lead, titles, hidden, columns, busy, claimed, canPass, callLog, onMove, onVisit, onReopen, onFollowUp, onDraftFollowUp,
   onSchedule, onClaim, onLead, onActivity, briefStale, onBrief, onUseBrief }: {
   lead: LeadDetail
   titles: Record<string, string>
   hidden: boolean
+  columns: PipelineColumn[]
   busy: boolean
-  error: string | null
   claimed: boolean
   /** Admin and pre-sales, on a lead that was not passed yet. */
   canPass: boolean
   /** Null while the call log shows under the actions instead. */
   callLog: React.ReactNode
-  /** A stage waiting for its note: nothing changes on one tap (5 Dec 2026). */
-  pendingStage: Stage | null
-  onStage: (s: Stage) => void
-  onSaveStage: (note: string) => void
-  onCancelStage: () => void
+  /** A place to move it to was picked; MoveLead asks the rest. */
+  onMove: (to: PipelineColumn) => void
+  onVisit: (start: Extract<MoveStart, 'visit' | 'when'>) => void
   onReopen: () => void
   onFollowUp: () => void
   onDraftFollowUp: () => void
@@ -76,7 +96,7 @@ export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass
   const contact = contactLine(lead.contact)
   const buyer = buyerLine(lead.buyer, undefined, true)
   const due = nextFollowUp(lead)
-  const closed = STAGES_CLOSED.includes(lead.stage)
+  const closed = isClosed(lead.stage)
   const lastNote = lead.notes[lead.notes.length - 1]
   return (
     <div className="space-y-4">
@@ -121,34 +141,10 @@ export function DetailsTab({ lead, titles, hidden, busy, error, claimed, canPass
       )}
 
       <section id="lead-stage">
-        <h2 className="mb-2 font-semibold">{t('stage')}</h2>
-        <div className="flex flex-wrap gap-2">
-          {STAGES.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              aria-pressed={lead.stage === s.key}
-              disabled={busy}
-              onClick={() => onStage(s.key)}
-              className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${lead.stage === s.key ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-gray-300 bg-white text-gray-700'}`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        {pendingStage && (
-          <div className="mt-2">
-            <NoteConfirm
-              title={`Move to ${STAGES.find((x) => x.key === pendingStage)?.label ?? pendingStage}: why?`}
-              placeholder='e.g. "Spoke to them, visit booked for Sunday"'
-              busy={busy}
-              error={error}
-              onSave={onSaveStage}
-              onCancel={onCancelStage}
-            />
-          </div>
-        )}
+        <h2 className="mb-2 font-semibold">Move to</h2>
+        <StagePicker lead={lead} columns={columns} busy={busy} onPick={onMove} />
       </section>
+      <VisitBox lead={lead} closed={closed} busy={busy} onVisit={onVisit} />
 
       {!closed && (
         <section aria-label={t('followUpDue')} className="items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-3 [display:flex]">

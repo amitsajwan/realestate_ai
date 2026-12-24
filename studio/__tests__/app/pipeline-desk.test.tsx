@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
-import { PipelineBoard } from '@/components/app/PipelineBoard'
-import { aboutOf, byHolder, setupOf, filterLeads, holdersOf, NO_FILTER, overviewOf, pipelineTotals, waitingOnUs, wantsLine, zonesOf } from '@/lib/app/pipeline'
+import { LeadsWorkspace } from '@/components/app/leads/LeadsWorkspace'
+import { DashboardScreen } from '@/components/app/dashboard/DashboardScreen'
+import { ALL_OPEN, filterLeads } from '@/lib/app/leadsView'
+import { aboutOf, DEFAULT_COLUMNS, setupOf, overviewOf, pipelineTotals, waitingOnUs, wantsLine, workersOf, zonesOf } from '@/lib/app/pipeline'
 import type { Lead } from '@/lib/app/types'
+import { nav, windowOf } from '@/test-utils/nav'
 
 const NOW = new Date('2026-12-15T12:00:00Z')
 const days = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString()
@@ -23,6 +26,7 @@ const LEADS: Lead[] = [
 let desk = true
 const calls = { listLeads: jest.fn(), getPipeline: jest.fn(), updateLead: jest.fn(), takeOver: jest.fn() }
 jest.mock('@/components/app/agents/useIsOwner', () => ({ useManagesLeads: () => desk, useChair: () => null }))
+jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').navigation)
 jest.mock('@/components/app/PassBox', () => ({
   PassBox: ({ leadId, startOpen }: { leadId: string; startOpen?: boolean }) => <p>Pass box for {leadId}{startOpen ? ', open' : ''}</p>,
 }))
@@ -39,18 +43,25 @@ jest.mock('@/lib/app/client', () => ({
     listListings: async () => [],
     updateLead: async (...a: unknown[]) => calls.updateLead(...a) ?? {},
     listLeads: async (...a: unknown[]) => { calls.listLeads(...a); return LEADS },
+    getColumns: async () => DEFAULT_COLUMNS,
+    getReach: async () => ({ days: 30, came_in: 0, steps: [], sources: [], visits: { project: [], source: [], agent: [] } }),
     getPipeline: async (...a: unknown[]) => { calls.getPipeline(...a); return pipelineTotals(LEADS, new Date('2026-12-15T12:00:00Z')) },
   },
   errorMessage: (e: Error) => e.message,
   isFixtureMode: () => false,
 }))
 
+let narrow = () => undefined as void
+afterEach(() => narrow())
 beforeEach(() => {
   desk = true
   calls.listLeads.mockClear()
   calls.getPipeline.mockClear()
   calls.updateLead.mockReset()
   calls.takeOver.mockReset()
+  sessionStorage.clear()
+  nav.reset('/studio/pipeline')
+  narrow = windowOf(1440)
 })
 
 describe('what a card says', () => {
@@ -71,23 +82,23 @@ describe('what a card says', () => {
   })
 
   it('filters by who holds the buyer and counts each person', () => {
-    expect(byHolder(LEADS, 'unassigned').map((l) => l.id)).toEqual(['a'])
-    expect(byHolder(LEADS, 'AG2').map((l) => l.id)).toEqual(['b', 'd'])
-    expect(holdersOf(LEADS)).toEqual([{ id: 'AG2', name: 'House Deal', count: 2 }, { id: 'AG3', name: 'Royal Estate', count: 1 }])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, who: ['unassigned'] }, {}, NOW).map((l) => l.id)).toEqual(['a'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, who: ['AG2'] }, {}, NOW).map((l) => l.id)).toEqual(['b', 'd'])
+    expect(workersOf(LEADS)).toEqual([{ id: 'AG2', name: 'House Deal', count: 2 }, { id: 'AG3', name: 'Royal Estate', count: 1 }])
   })
 })
 
 it('shows the desk every buyer with what they asked, their area and who has them, and assigns one nobody has', async () => {
-  render(<PipelineBoard now={NOW} />)
+  render(<LeadsWorkspace now={NOW} />)
   const ganga = await screen.findByRole('article', { name: 'Ganga buyer' })
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: true })
   expect(calls.getPipeline).toHaveBeenCalledWith({ passed: true })
   expect(within(ganga).getByTestId('card-about')).toHaveTextContent('Ganga Pavitra')
   expect(within(ganga).getByTestId('lead-wants')).toHaveTextContent('Wagholi · 2 BHK · 60L-70L')
-  expect(within(ganga).getByTestId('row-facts')).toHaveTextContent('Not assigned · WhatsApp · Came in 2d ago')
+  expect(within(ganga).getByTestId('row-facts')).toHaveTextContent('Not assigned · 2d ago')
 
   const ravi = screen.getByRole('article', { name: 'Ravi Patil' })
-  expect(within(ravi).getByTestId('row-facts')).toHaveTextContent('With House Deal')
+  expect(within(ravi).getByTestId('row-facts')).toHaveTextContent('House Deal')
   expect(within(ravi).queryByRole('link', { name: /^(Call|WhatsApp|Message)/ })).not.toBeInTheDocument()   // theirs to work
 
   fireEvent.click(within(ganga).getByRole('button', { name: 'Assign Ganga buyer' }))
@@ -97,7 +108,7 @@ it('shows the desk every buyer with what they asked, their area and who has them
 // owner, 22 Dec 2026: "How new lead status can change": 66 buyers in New were with agents, and their cards had no button at all
 describe('a buyer an agent has', () => {
   const more = async () => {
-    render(<PipelineBoard now={NOW} />)
+    render(<LeadsWorkspace now={NOW} />)
     fireEvent.click(within(await screen.findByRole('article', { name: 'Ravi Patil' })).getByRole('button', { name: 'More for Ravi Patil' }))
     return within(screen.getByRole('dialog', { name: 'Ravi Patil' }))
   }
@@ -129,7 +140,7 @@ describe('a buyer an agent has', () => {
   })
 })
 
-describe('the overview and filters on top of the board', () => {
+describe('the table on the Dashboard and the filters on Leads', () => {
   it('groups by agent or by zone, each row summing the rows under it, waiting first', () => {
     const agents = overviewOf(LEADS, 'agent', NOW)
     expect([agents.total, agents.waiting]).toEqual([4, 2])
@@ -148,7 +159,7 @@ describe('the overview and filters on top of the board', () => {
     expect(setup.wagholi).toEqual({ area: 'a:wagholi-belt', name: 'Wagholi belt', zone: 'East Pune' })
     expect(setup.hinjawadi).toEqual({ area: 'hinjawadi', name: 'Hinjawadi', zone: 'West Pune' })
     expect(zonesOf(LEADS, setup)[0]).toEqual({ zone: 'East Pune', count: 2, areas: [{ key: 'a:wagholi-belt', name: 'Wagholi belt', count: 2 }] })
-    expect(filterLeads(LEADS, { ...NO_FILTER, areas: ['a:wagholi-belt'] }, setup).map((l) => l.id)).toEqual(['a', 'd'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, area: ['a:wagholi-belt'] }, setup, NOW).map((l) => l.id)).toEqual(['a', 'd'])
   })
 
   it('waiting on us means not reached yet or the buyer wrote last, on an open lead only', () => {
@@ -157,46 +168,79 @@ describe('the overview and filters on top of the board', () => {
   })
 
   it('filters by several agents and areas, waiting and a search that ignores case', () => {
-    expect(filterLeads(LEADS, { ...NO_FILTER, who: ['AG2'], areas: ['wagholi'] }).map((l) => l.id)).toEqual(['d'])
-    expect(filterLeads(LEADS, { ...NO_FILTER, areas: ['wagholi', 'hinjawadi'] }).map((l) => l.id)).toEqual(['a', 'b', 'd'])
-    expect(filterLeads(LEADS, { ...NO_FILTER, who: ['AG2', 'AG3'] }).map((l) => l.id)).toEqual(['b', 'c', 'd'])
-    expect(filterLeads(LEADS, { ...NO_FILTER, waiting: true }).map((l) => l.id)).toEqual(['a', 'd'])
-    expect(filterLeads(LEADS, { ...NO_FILTER, q: 'ganga PAV' }).map((l) => l.id)).toEqual(['a'])
-    expect(filterLeads(LEADS, { ...NO_FILTER, areas: ['none'] }).map((l) => l.id)).toEqual(['c'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, who: ['AG2'], area: ['wagholi'] }, {}, NOW).map((l) => l.id)).toEqual(['d'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, area: ['wagholi', 'hinjawadi'] }, {}, NOW).map((l) => l.id)).toEqual(['a', 'b', 'd'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, who: ['AG2', 'AG3'] }, {}, NOW).map((l) => l.id)).toEqual(['b', 'c', 'd'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, need: 'waiting' }, {}, NOW).map((l) => l.id)).toEqual(['a', 'd'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, q: 'ganga PAV' }, {}, NOW).map((l) => l.id)).toEqual(['a'])
+    expect(filterLeads(LEADS, { ...ALL_OPEN, area: ['none'] }, {}, NOW).map((l) => l.id)).toEqual(['c'])
   })
 
   const names = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label')).sort()
 
-  it('a tap on an agent in the grid narrows the board to their buyers, and Clear brings everyone back', async () => {
-    render(<PipelineBoard now={NOW} />)
-    const overview = await screen.findByRole('region', { name: 'Overview' })
-    fireEvent.click(within(overview).getByRole('button', { name: 'House Deal' }))
+  const table = async () => {
+    nav.reset('/studio/dashboard')
+    const view = render(<DashboardScreen now={NOW} />)
+    return { ...view, table: within(await screen.findByRole('region', { name: 'Overall tracking' })) }
+  }
+  /** Tap it on the Dashboard, and look at what Leads shows. */
+  const openLeads = async (name: string, on: Awaited<ReturnType<typeof table>>) => {
+    const link = on.table.getByRole('link', { name })
+    on.unmount()
+    nav.follow(link)
+    render(<LeadsWorkspace now={NOW} />)
+    await screen.findByRole('group', { name: 'Filters' })
+  }
+
+  it('the board has no table of its own: it starts with the cards', async () => {
+    render(<LeadsWorkspace now={NOW} />)
+    await screen.findByRole('article', { name: 'Ganga buyer' })
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('a tap on an agent opens Leads on their buyers, Clear brings everyone back, and ← goes to the Dashboard', async () => {
+    await openLeads('House Deal', await table())
     expect(names()).toEqual(['Asha', 'Ravi Patil'])
     expect(within(screen.getByRole('listitem', { name: 'Contacted' })).getByText('1')).toBeInTheDocument()
-    expect(screen.getByTestId('filter-line')).toHaveTextContent('Showing 2 of 4 buyers')
     expect(screen.getByRole('button', { name: 'Agent', expanded: false })).toHaveTextContent('House Deal')
+    expect(screen.getByRole('link', { name: '← Dashboard' })).toHaveAttribute('href', '/studio/dashboard')
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.getAllByRole('article')).toHaveLength(4)
   })
 
   it('opens a zone into its areas, and a tap on a waiting number shows only the buyers waiting on us there', async () => {
-    render(<PipelineBoard now={NOW} />)
-    const overview = await screen.findByRole('region', { name: 'Overview' })
-    fireEvent.click(within(within(overview).getByRole('group', { name: 'Group by' })).getByRole('button', { name: 'Area' }))
-    // the zones open from the start into the areas set up in Coverage; an arrow closes one
-    expect(within(overview).getByRole('button', { name: 'Wagholi belt' })).toBeInTheDocument()
-    fireEvent.click(within(overview).getByRole('button', { name: 'Close East Pune' }))
-    expect(within(overview).queryByRole('button', { name: 'Wagholi belt' })).not.toBeInTheDocument()
-    fireEvent.click(within(overview).getByRole('button', { name: 'Open all' }))
-    expect(within(overview).getAllByRole('button', { name: 'House Deal' }).length).toBeGreaterThan(0)
-    fireEvent.click(within(overview).getByRole('button', { name: 'Wagholi belt, waiting on us: 2' }))
+    const d = await table()
+    fireEvent.click(d.table.getByRole('button', { name: 'By area' }))
+    expect(d.table.queryByRole('link', { name: 'Wagholi belt' })).not.toBeInTheDocument()   // closed from the start
+    fireEvent.click(d.table.getByRole('button', { name: 'Open East Pune' }))
+    expect(d.table.getByRole('link', { name: 'Wagholi belt' })).toBeInTheDocument()   // the areas set up in Coverage
+    fireEvent.click(d.table.getByRole('button', { name: 'Open all' }))
+    expect(d.table.getAllByRole('link', { name: 'House Deal' }).length).toBeGreaterThan(0)
+    await openLeads('Wagholi belt, waiting on us: 2', d)
     expect(names()).toEqual(['Asha', 'Ganga buyer'])
     expect(screen.getByRole('button', { name: 'Waiting on us 2' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('every number on the Dashboard is the number of leads it opens', async () => {
+    const d = await table()
+    fireEvent.click(d.table.getByRole('button', { name: 'Open all' }))
+    const cells = d.table.getAllByRole('link').filter((a) => /: \d+$/.test(a.getAttribute('aria-label') ?? ''))
+    const cards = within(screen.getByRole('group', { name: 'Now' })).getAllByRole('link')
+    const asked = [...cells.map((a) => [a.getAttribute('href')!, Number(a.textContent)] as const), ...cards.map((a) => [a.getAttribute('href')!, Number(/^\d+/.exec(a.textContent!)![0])] as const)]
+    expect(cells.length).toBeGreaterThan(10)
+    d.unmount()
+    for (const [href, n] of asked) {
+      nav.reset(href.replace('/pipeline?', '/leads?'))
+      const { unmount } = render(<LeadsWorkspace now={NOW} />)
+      await screen.findByRole('group', { name: 'Filters' })
+      expect([href, screen.queryAllByRole('row').slice(1).length]).toEqual([href, n])
+      unmount()
+    }
+  })
+
   it('picks several areas, a whole zone at once, and searches', async () => {
-    render(<PipelineBoard now={NOW} />)
-    await screen.findByRole('region', { name: 'Overview' })
+    render(<LeadsWorkspace now={NOW} />)
+    await screen.findByRole('article', { name: 'Ganga buyer' })
     fireEvent.click(screen.getByRole('button', { name: 'Area', expanded: false }))
     const choices = screen.getByRole('group', { name: 'Area choices' })
     fireEvent.click(within(choices).getByRole('checkbox', { name: /^East Pune/ }))
@@ -211,12 +255,12 @@ describe('the overview and filters on top of the board', () => {
   })
 })
 
-it('an agent sees only their own buyers, with no filter and no Assign', async () => {
+it('an agent sees only their own buyers, with no Agent filter and no Assign', async () => {
   desk = false
-  render(<PipelineBoard now={NOW} />)
+  render(<LeadsWorkspace now={NOW} />)
   await screen.findByRole('article', { name: 'Ganga buyer' })
   expect(calls.listLeads).toHaveBeenCalledWith(undefined, { passed: false })
-  expect(screen.queryByRole('region', { name: 'Overview' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Overall tracking' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Agent' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Assign/ })).not.toBeInTheDocument()
 })

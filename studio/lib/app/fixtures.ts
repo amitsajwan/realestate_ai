@@ -12,7 +12,9 @@ import { actionsFor, performanceFor } from './fixtures-marketing'
 import { nextOutcome, resultsFor } from './fixtures-outcomes'
 import { withTeam } from './fixtures-team'
 import { outcomePatchError } from './outcomes'
-import { pipelineTotals } from './pipeline'
+import { DEFAULT_COLUMNS, pipelineTotals } from './pipeline'
+import { isClosed } from './stages'
+import { reachSample } from './fixtures-reach'
 import type {
   AIDraft,
   AIDraftRequest,
@@ -28,6 +30,7 @@ import type {
   LeadPatch,
   Nearby,
   NearbyKm,
+  PipelineColumn,
   NearbyProject,
   Listing,
   ListingActivity,
@@ -48,6 +51,7 @@ interface State {
   listings: Listing[]
   leads: LeadDetail[]
   site: { slug: string; name: string } | null
+  columns?: PipelineColumn[]
   seq: number
 }
 
@@ -109,7 +113,7 @@ export function scoreMatch(r: Requirement, l: Listing): LeadMatch {
   return { listing_id: l.id, title: l.title, price_inr: l.price_inr, locality: l.locality, match_pct: Math.min(100, pct), reasons }
 }
 
-function isOpen(l: LeadDetail) { return l.stage !== 'won' && l.stage !== 'lost' }
+function isOpen(l: LeadDetail) { return !isClosed(l.stage) }
 function endOfToday() { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime() }
 
 function computeMatches(l: LeadDetail, listings: Listing[]): LeadMatch[] {
@@ -575,7 +579,9 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
           const { notes, timeline, requirement, follow_up, ...lead } = l
           const due = follow_up?.due_at ?? null
           const last = notes[notes.length - 1]
-          return withTeam({ ...lead, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null,
+          // like the server: nobody has reached a lead that is still New
+          const contact = lead.contact ?? (l.stage === 'new' ? { state: 'not_contacted' as const, at: l.created_at, by: null, channel: null } : null)
+          return withTeam({ ...lead, contact, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null, budget_inr: requirement?.budget_max_inr ?? requirement?.budget_min_inr ?? null,
             follow_up: { due_at: due, overdue: !!due && Date.parse(due) < Date.now() && isOpen(l) }, last_note: last ? { text: last.text, ts: last.ts, by_name: last.by_name ?? null } : null })
         })
       return leads.sort((a, b) => b.score - a.score)
@@ -592,6 +598,19 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
     },
     async getPipeline() {
       return pipelineTotals(load().leads, new Date())
+    },
+    async getColumns() {
+      return load().columns ?? DEFAULT_COLUMNS
+    },
+    async saveColumns(columns) {
+      const st = load()
+      st.columns = columns.map((c, i) => ({ ...c, id: c.id ?? `new_${st.seq + i}` }))
+      st.seq += columns.length
+      save()
+      return st.columns
+    },
+    async getReach(days) {
+      return reachSample(days)
     },
     async addLead(n) {
       const st = load()
@@ -709,6 +728,7 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       if (outcome !== undefined) l.outcome = outcome
       if (patch.stage && patch.stage !== l.stage) {
         l.stage = patch.stage
+        l.column = null
         // Contract: moving to contacted schedules a follow-up in 2 days unless one is supplied.
         if (patch.stage === 'contacted' && !patch.follow_up_at) l.follow_up = { due_at: ahead(48), overdue: false }
       }
@@ -724,7 +744,10 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         l.reminder_at = patch.reminder_at
         l.follow_up = { due_at: patch.reminder_at, overdue: false }
       }
-      if (patch.stage === 'won' || patch.stage === 'lost') l.reminder_at = null
+      if (patch.stage && isClosed(patch.stage)) l.reminder_at = null
+      if (patch.column) l.column = patch.column
+      if (patch.visit_at) l.visit_at = patch.visit_at
+      if (patch.visit) l.visit = { result: patch.visit.result, stopping: patch.visit.stopping ?? null, at: now }
       if (patch.deal_value_inr !== undefined) l.deal_value_inr = patch.deal_value_inr || null
       l.last_activity_at = now
       if (patch.note) l.notes = [...l.notes, { text: patch.note, ts: now, stage: l.stage }]

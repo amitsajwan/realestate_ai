@@ -46,6 +46,8 @@ const SITE_TAB: Tab = { href: '/studio/site', label: 'site', icon: 'M3 12a9 9 0 
 const TEAM_TAB: Tab = { href: '/studio/team', label: 'team', icon: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75' }
 /** Admin and pre-sales: how the leads and agents are doing, and which agents get which area (components/app/desk/). */
 const DESK_TAB: Tab = { href: '/studio/desk', label: 'desk', icon: 'M3 3v18h18M7 14l4-4 3 3 5-6' }
+/** How everyone's leads are doing, from which a number opens those leads (owner's team, 24 Dec 2026; components/app/dashboard/). */
+const DASHBOARD_TAB: Tab = { href: '/studio/dashboard', label: 'dashboard', icon: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z' }
 const PROFILE_TAB: Tab = { href: '/studio/profile', label: 'profile', icon: 'M20 21a8 8 0 00-16 0M12 13a4 4 0 100-8 4 4 0 000 8z' }
 /** Sales have no brand or website here: their name, this phone's alerts and signing out. */
 const MY_PROFILE_TAB: Tab = { ...PROFILE_TAB, label: 'myProfile' }
@@ -59,7 +61,7 @@ const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01
  */
 // Act now took Listings' place on 6 Dec 2026: answering a buyer in minutes is the daily work; Listings is first under More
 const AGENT_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const AGENT_MORE: Tab[] = [LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
+const AGENT_MORE: Tab[] = [DASHBOARD_TAB, LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
 /**
  * The owner has nine places and a phone bar holds five (UX review, 2026-10-06): the four used daily, then More,
  * a bottom sheet with the rest. Leads took Newsroom's place on 2026-12-05: following up buyers is the daily work (the 5 Dec
@@ -67,7 +69,7 @@ const AGENT_MORE: Tab[] = [LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TA
  */
 // 6 Dec 2026: Act now took Content's place on the bar (Content is first under More, its count on More's badge)
 const OWNER_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const OWNER_MORE: Tab[] = [CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
+const OWNER_MORE: Tab[] = [DASHBOARD_TAB, CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
 /**
  * Pre-sales and sales (15 Dec 2026): the house's own staff work leads only, so they get the lead places and nothing of the
  * owner's site, SEO or content, nor an agent's listings and marketing. Pre-sales see every lead and assign them; sales the ones
@@ -75,8 +77,8 @@ const OWNER_MORE: Tab[] = [CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, 
  */
 const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
 // pre-sales also open the Desk and the Lead board; sales, ours or an agent's, work the leads given to them (22 Dec 2026)
-const PRESALES_MORE: Tab[] = [DESK_TAB, LEAD_BOARD_TAB, PROFILE_TAB]
-const SALES_MORE: Tab[] = [MY_PROFILE_TAB]
+const PRESALES_MORE: Tab[] = [DASHBOARD_TAB, DESK_TAB, LEAD_BOARD_TAB, PROFILE_TAB]
+const SALES_MORE: Tab[] = [DASHBOARD_TAB, MY_PROFILE_TAB]
 
 export function tabsFor(role: Role | null, runsTeam = false): { bar: Tab[]; more: Tab[] } {
   // not known yet (the first page load of a session): the four places every role shares and nothing under More, so the owner no
@@ -290,8 +292,8 @@ function OwnerOnlyNote({ role, chair }: { role: Role | null; chair: Chair | null
       <h1 className="text-lg font-bold text-gray-900">{staff ? 'This screen is not part of your role' : 'This screen is for the owner'}</h1>
       <p className="text-sm text-gray-600">{staff
         ? role === 'presales'
-          ? 'Your role works the leads: Act now, Inbox, Leads and the Lead board. The owner can change your role in Team.'
-          : `Your role works the leads given to you: Act now, Inbox and Leads.${chair?.sales_chair ? '' : ' The owner can change your role in Team.'}`
+          ? 'Your role works the leads: Act now, Inbox, Leads, the Dashboard and the Lead board. The owner can change your role in Team.'
+          : `Your role works the leads given to you: Act now, Inbox, Leads and the Dashboard.${chair?.sales_chair ? '' : ' The owner can change your role in Team.'}`
         : "It runs the whole site, so only the owner's account opens it. Everything for your own leads and listings is on your Home."}</p>
       <Link href="/studio" className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#0f2340] px-5 font-semibold text-white">Back to Home</Link>
     </div>
@@ -300,20 +302,20 @@ function OwnerOnlyNote({ role, chair }: { role: Role | null; chair: Chair | null
 
 /** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
  *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
-const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline', '/studio/desk']
+const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline', '/studio/desk', '/studio/dashboard']
 // dashboards: two or three columns of cards on a computer, not a table's width
-const MEDIUM_PATHS = ['/studio', '/studio/admin', '/studio/results']
+const MEDIUM_PATHS = ['/studio/admin', '/studio/results']
 
 const under = (path: string, p: string) => path === p || path.startsWith(p + '/')
 
 export function wideOnDesktop(path: string): boolean {
-  return WIDE_PATHS.some((p) => under(path, p))
+  return path === '/studio' || WIDE_PATHS.some((p) => under(path, p))
 }
 
 /** The page column's width class: a phone column everywhere, wider on a computer for the screens laid out for one. */
 export function pageWidth(path: string): string {
   if (wideOnDesktop(path)) return 'max-w-md lg:max-w-[1440px] lg:px-8'
-  if (MEDIUM_PATHS.some((p) => p === '/studio' ? path === p : under(path, p))) return 'max-w-md lg:max-w-5xl lg:px-8'
+  if (MEDIUM_PATHS.some((p) => under(path, p))) return 'max-w-md lg:max-w-5xl lg:px-8'
   return 'max-w-md lg:max-w-xl'
 }
 

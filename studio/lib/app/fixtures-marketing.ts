@@ -2,6 +2,7 @@
  * Fixture-mode builders for performance and recommended actions.
  * Deterministic and fact-only, like the backend: nothing is invented.
  */
+import { isClosed } from './stages'
 import { dealsForListing } from './fixtures-outcomes'
 import type { LeadDetail, Listing, PerformanceItem, RecommendedAction } from './types'
 
@@ -33,7 +34,7 @@ export function actionsFor(
   leads: LeadDetail[],
 ): RecommendedAction[] {
   const out: RecommendedAction[] = []
-  const open = leads.filter((l) => l.stage !== 'won' && l.stage !== 'lost')
+  const open = leads.filter((l) => !isClosed(l.stage))
   for (const l of open) {
     if (l.temperature === 'hot' && l.stage === 'new') {
       out.push({ type: 'call', title: `Call ${l.name}`, detail: 'Hot buyer who has not been contacted yet', priority: 1, lead_id: l.id })

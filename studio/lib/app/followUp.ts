@@ -1,5 +1,6 @@
 /** The follow-up a person sets on a lead: the ready times, a date and time of their own, and how the next one reads. */
-import { STAGES_CLOSED, utcMs } from './leads'
+import { utcMs } from './leads'
+import { isClosed } from './stages'
 import type { Lead } from './types'
 
 export interface QuickTime { key: 'today' | 'tomorrow' | 'days3' | 'week'; label: string; iso: string }
@@ -67,11 +68,11 @@ export function dateText(iso: string): string {
 }
 
 /**
- * The next follow-up on a lead: the reminder a person set while it is still ahead, else the date the lead carries. Null for a won or
- * lost lead and for one with no date. `alert` is true when an alert goes out at that time.
+ * The next follow-up on a lead: the reminder a person set while it is still ahead, else the date the lead carries. Null for a
+ * closed lead and for one with no date. `alert` is true when an alert goes out at that time.
  */
 export function nextFollowUp(lead: Pick<Lead, 'stage' | 'follow_up' | 'reminder_at'>, now: Date = new Date()): { iso: string; overdue: boolean; alert: boolean } | null {
-  if (STAGES_CLOSED.includes(lead.stage)) return null
+  if (isClosed(lead.stage)) return null
   const reminder = utcMs(lead.reminder_at)
   if (reminder > now.getTime()) return { iso: lead.reminder_at!, overdue: false, alert: true }
   const due = lead.follow_up?.due_at

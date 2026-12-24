@@ -3,7 +3,9 @@ import { API_BASE_URL } from '@shared/config/api'
 import { authHeaders } from './chair'
 import { outcomePatchError } from './outcomes'
 import type {
+  PipelineColumn,
   PipelineTotals,
+  Reach,
   ImportResult,
   LeadEditResult,
   AskAiAnswer,
@@ -235,6 +237,9 @@ export function createApiClient(opts: ClientOptions): AppApi {
     getLead: (id) => request<LeadDetail>(`/inbox/leads/${id}`),
     getNearby: (id, km) => request<Nearby>(`/inbox/leads/${id}/nearby?km=${km}`),
     getPipeline: (opts?: { passed?: boolean }) => request<PipelineTotals>(`/inbox/pipeline${qs({ passed: opts?.passed ? 'true' : undefined })}`),
+    getColumns: async () => (await request<{ columns: PipelineColumn[] }>('/inbox/pipeline/columns')).columns,
+    saveColumns: async (columns) => (await request<{ columns: PipelineColumn[] }>('/inbox/pipeline/columns', { method: 'PUT', json: { columns } })).columns,
+    getReach: (days, opts) => request<Reach>(`/inbox/reach${qs({ days, passed: opts?.passed ? 'true' : undefined })}`),
     addLead: (lead) => request<{ id: string; created: boolean }>('/inbox/leads', { method: 'POST', json: lead }),
     importLeads: (body) => request<ImportResult>('/inbox/leads/import', { method: 'POST', json: body }),
     editLead: (id, edit) => request<LeadEditResult>(`/inbox/leads/${id}/details`, { method: 'PATCH', json: edit }),

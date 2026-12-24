@@ -1,11 +1,10 @@
 'use client'
 import React, { useState } from 'react'
-import { Choice } from '@/components/app/AddBuyerSheet'
 import { BottomSheet } from '@/components/app/OutcomeSheets'
-import { Btn, ErrorBox, Field, inputCls } from '@/components/app/ui'
+import { Btn, Choice, ErrorBox, Field, inputCls } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { displayPhone, formatInr, parseInr } from '@/lib/app/format'
-import { matchesSearch } from '@/lib/app/leads'
+import { matchesSearch } from '@/lib/app/leadsView'
 import type { Lead, LeadDetail, LeadEdit, Timeline } from '@/lib/app/types'
 
 const BHKS = [1, 2, 3, 4]

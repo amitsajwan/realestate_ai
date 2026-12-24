@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import React from 'react'
 import { TodayScreen } from '@/components/app/home/TodayScreen'
 import { createFixtureApi } from '@/lib/app/fixtures'
-import { callList, setupSteps, todoRows } from '@/lib/app/home'
-import type { AppApi, BusinessToday, Lead } from '@/lib/app/types'
+import { setupSteps, todoRows } from '@/lib/app/home'
+import type { AppApi, BusinessToday } from '@/lib/app/types'
+import { nav } from '@/test-utils/nav'
 
 let fx: AppApi
 const getToday = jest.fn()
@@ -25,13 +26,14 @@ jest.mock('@/lib/app/client', () => ({
   errorMessage: (e: Error) => e.message,
   isFixtureMode: () => false,
 }))
+jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').navigation)
 jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: () => threads() } }))
 jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: () => getNotifications() }))
 jest.mock('@/lib/app/content', () => ({ contentApi: { getUpcoming: () => getUpcoming() } }))
 jest.mock('@/lib/app/branding', () => ({ brandingApi: { load: () => loadBrand() }, assetUrl: (u: string) => u }))
 let mockSite: string | null = 'https://example.test/agent/amit'
 jest.mock('@/lib/app/session', () => ({ getSiteUrl: () => mockSite }))
-jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => mockOwner, useRole: () => (mockOwner ? 'admin' : 'agent') }))
+jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => mockOwner, useRole: () => (mockOwner ? 'admin' : 'agent'), useManagesLeads: () => mockOwner, useChair: () => null }))
 jest.mock('@/components/app/AppShell', () => ({ countWaitingPosts: (x: unknown[]) => x.length }))
 
 const brand = (over: Record<string, unknown> = {}) => ({
@@ -50,6 +52,7 @@ beforeEach(() => {
   getUpcoming.mockReset().mockResolvedValue([])
   loadBrand.mockReset().mockResolvedValue(brand())
   updateLead.mockReset().mockResolvedValue({})
+  nav.reset('/studio')
   try { window.localStorage.clear() } catch { /* ignore */ }
 })
 
@@ -62,50 +65,43 @@ describe('Studio home', () => {
     expect(screen.getByRole('link', { name: 'My brand and website' })).toHaveAttribute('href', '/studio/profile')
   })
 
-  it('lists each person to call once, the overdue first, with Call and WhatsApp on the row', async () => {
+  it('shows who needs them in four groups with their counts, each person in one group only', async () => {
     render(<TodayScreen />)
-    const list = await screen.findByRole('region', { name: 'Call today' })
-    const names = within(list).getAllByTestId('call-row').map((r) => within(r).getAllByRole('link')[0].textContent)
-    // Sneha is overdue; Rohit is the AI's hot pick and also a hot buyer; Priya is due today and also hot: each appears once
-    expect(names.map((n) => n?.split(/Overdue|Hot|Today/)[0])).toEqual(['Sneha Kulkarni', 'Rohit Deshmukh', 'Priya Nair'])
-    expect(within(list).getByRole('link', { name: 'Call Priya Nair' })).toHaveAttribute('href', 'tel:+919811223344')
-    expect(within(list).getByRole('link', { name: 'WhatsApp Rohit Deshmukh' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/919822012345\?text=Hi%20Rohit/)
-    expect(within(list).getAllByTestId('call-row')[0]).toHaveTextContent('Overdue')
+    const buyers = within(await screen.findByRole('region', { name: 'Your buyers' }))
+    const seen: string[] = []
+    for (const [label, who] of [['New lead', ['Rohit Deshmukh']], ['Need attention', []], ['Overdue', ['Sneha Kulkarni']], ['Scheduled today', ['Priya Nair']]] as const) {
+      const pick = buyers.getByRole('button', { name: new RegExp(label) })
+      fireEvent.click(pick)
+      const cards = within(buyers.getByRole('region', { name: label })).queryAllByRole('listitem')
+      expect(pick).toHaveTextContent(String(cards.length))
+      const names = cards.map((c) => within(c).getAllByRole('link')[0].textContent!)
+      expect(names).toEqual(expect.arrayContaining([...who]))
+      seen.push(...names)
+    }
+    expect(new Set(seen).size).toBe(seen.length)
   })
 
-  it('says All leads once: in the call list, or on top when there is no website to share yet', async () => {
+  it('says All leads once: under the buyers, or on top when there is no website to share yet', async () => {
     const { unmount } = render(<TodayScreen />)
-    const list = await screen.findByRole('region', { name: 'Call today' })
+    const list = await screen.findByRole('region', { name: 'Your buyers' })
     expect(screen.getAllByRole('link', { name: 'All leads' })).toHaveLength(1)
     expect(within(list).getByRole('link', { name: 'All leads' })).toHaveAttribute('href', '/studio/leads')
     unmount()
     mockSite = null
     render(<TodayScreen />)
-    const again = await screen.findByRole('region', { name: 'Call today' })
+    const again = await screen.findByRole('region', { name: 'Your buyers' })
     expect(screen.getAllByRole('link', { name: 'All leads' })).toHaveLength(1)
     expect(within(again).queryByRole('link', { name: 'All leads' })).toBeNull()
   })
 
-  it('after Call, home asks how it went and logs it on the lead', async () => {
+  it('Call dials and opens the lead, which asks how it went', async () => {
     render(<TodayScreen />)
-    const list = await screen.findByRole('region', { name: 'Call today' })
-    fireEvent.click(within(list).getByRole('link', { name: 'Call Rohit Deshmukh' }))
-    const log = screen.getByRole('region', { name: 'Log the call' })
-    expect(log).toHaveTextContent('Called Rohit? How did it go?')
-    fireEvent.click(within(log).getByRole('button', { name: 'No answer' }))
-    expect(updateLead).not.toHaveBeenCalled()   // a tap alone logs nothing: the note says what happened (5 Dec 2026)
-    fireEvent.change(within(log).getByRole('textbox', { name: 'Note' }), { target: { value: 'Rang twice, switched off' } })
-    fireEvent.click(within(log).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { call: 'no_answer', note: 'Rang twice, switched off' }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Log the call' })).toBeNull())
-  })
-
-  it('Not now closes the call log without touching the lead', async () => {
-    render(<TodayScreen />)
-    const list = await screen.findByRole('region', { name: 'Call today' })
-    fireEvent.click(within(list).getByRole('link', { name: 'Call Priya Nair' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    expect(screen.queryByRole('region', { name: 'Log the call' })).toBeNull()
+    const buyers = within(await screen.findByRole('region', { name: 'Your buyers' }))
+    fireEvent.click(buyers.getByRole('button', { name: /New lead/ }))
+    const call = buyers.getByRole('link', { name: 'Call Rohit Deshmukh' })
+    expect(call).toHaveAttribute('href', 'tel:+919822012345')
+    fireEvent.click(call)
+    expect(nav.router.push).toHaveBeenCalledWith('/studio/leads/c1?do=call')
     expect(updateLead).not.toHaveBeenCalled()
   })
 
@@ -121,7 +117,7 @@ describe('Studio home', () => {
 
   it('agents never ask for posts; the owner sees posts, join requests and passed buyers', async () => {
     const { unmount } = render(<TodayScreen />)
-    await screen.findByRole('region', { name: 'Call today' })
+    await screen.findByRole('region', { name: 'Your buyers' })
     expect(getUpcoming).not.toHaveBeenCalled()
     unmount()
 
@@ -146,7 +142,7 @@ describe('Studio home', () => {
     expect(setup).toHaveTextContent('0 of 4 done')
     expect(within(setup).getByTestId('setup-listing')).toHaveAttribute('href', '/studio/listings/new')
     expect(screen.getByRole('region', { name: 'All caught up' })).toHaveTextContent('Add your first listing')
-    expect(screen.queryByRole('region', { name: 'Call today' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your buyers' })).toBeNull()
   })
 
   it('with a RERA date set, the dated reminder shows and the setup list leaves that step out', async () => {
@@ -167,38 +163,13 @@ describe('Studio home', () => {
   it('listings that cannot be loaded leave the confirm row out, never an error', async () => {
     listListings.mockRejectedValue(new Error('boom'))
     render(<TodayScreen />)
-    await screen.findByRole('region', { name: 'Call today' })
+    await screen.findByRole('region', { name: 'Your buyers' })
     expect(screen.queryByTestId('todo-freshness')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 
 describe('home rules', () => {
-  const lead = (id: string, over: Partial<Lead> = {}): Lead =>
-    ({ id, name: id.toUpperCase(), phone: '+91980000000' + id.length, stage: 'new', temperature: 'warm', score: 1, ...over }) as Lead
-  const day = (over: Partial<BusinessToday> = {}) => ({ follow_ups: [], hot_buyers: [], actions: [], ...over })
-
-  it('callList puts unanswered leads before today\'s follow-ups, longest waiting first, and skips closed leads', () => {
-    const leads = [
-      lead('a', { contact: { state: 'not_contacted', at: '2026-10-27T09:00:00Z' } as Lead['contact'] }),
-      lead('b', { contact: { state: 'waiting_you', at: '2026-10-26T09:00:00Z', channel: 'whatsapp' } as Lead['contact'] }),
-      lead('c', { stage: 'won' }),
-    ]
-    const today = day({
-      follow_ups: [{ id: 'd', name: 'D', phone: '1', due_at: '2026-10-27T10:00:00Z', overdue: false, reason: 'Call back' }],
-      hot_buyers: [{ id: 'c', name: 'C', phone: '2', score: 90, temperature: 'hot', requirement_line: null, top_match: null }],
-    })
-    const out = callList(today, leads, new Date('2026-10-27T12:00:00Z'))
-    expect(out.map((x) => x.id)).toEqual(['b', 'a', 'd'])
-    expect(out[0].tone).toBe('bad')   // over a day waiting
-    expect(out[2].why).toBe('Today: Call back')
-  })
-
-  it('callList takes the phone from the leads list when the action has none', () => {
-    const out = callList(day({ actions: [{ type: 'call', title: 'Call A', detail: 'hot buyer', priority: 1, lead_id: 'a' }] }), [lead('a')])
-    expect(out).toEqual([{ id: 'a', name: 'A', phone: '+919800000001', why: 'hot buyer', tone: 'hot' }])
-  })
-
   it('todoRows folds one marketing nudge to its listing and several to the live listings', () => {
     const zero = { inbox: 0, passed: 0, posts: 0, invites: 0, trials: 0, seo: 0, photos: 0, freshness: 0 }
     const m = (id: string) => ({ type: 'create_marketing' as const, title: `Start marketing for ${id}`, detail: '', priority: 3 as const, listing_id: id })

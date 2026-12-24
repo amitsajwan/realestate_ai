@@ -26,6 +26,23 @@ it('says the one thing that matters now, and the other fact under it', () => {
   expect(nextStep(lead({}), NOW)).toBeNull()
 })
 
+it('a visit that is over asks how it went, once, and price talk or two weeks answer it', () => {
+  const visited = { stage: 'site_visit' as const, visit_at: ago(5), contact: quiet }
+  expect(nextStep(lead(visited), NOW)!.kind).toBe('visited')
+  expect(labels(lead(visited))[0]).toBe('Log visit')
+  expect(nextStep(lead({ ...visited, visit: { result: 'liked', stopping: null, at: ago(1) } as Lead['visit'] }), NOW)!.kind).toBe('waiting')
+  expect(nextStep(lead({ ...visited, stage: 'negotiating' }), NOW)!.kind).toBe('waiting')
+  expect(nextStep(lead({ ...visited, visit_at: ago(24 * 15) }), NOW)!.kind).toBe('waiting')
+  expect(nextStep(lead({ ...visited, visit_at: ago(-2) }), NOW)).toMatchObject({ kind: 'today', text: expect.stringMatching(/^Visit today/) })
+})
+
+it('a lead with nothing planned and nothing happening for three days says so, and offers the next step', () => {
+  const forgotten = lead({ last_activity_at: ago(24 * 4) })
+  expect(nextStep(forgotten, NOW)).toMatchObject({ kind: 'idle', text: 'No next step, quiet 4 days' })
+  expect(labels(forgotten)[0]).toBe('Next step')
+  expect(nextStep(lead({ last_activity_at: ago(24 * 4), follow_up: { due_at: ago(-50), overdue: false } }), NOW)!.kind).toBe('later')
+})
+
 it('puts the most useful button first', () => {
   expect(labels(lead({ contact: wrote }))).toEqual(['Reply', 'Call'])
   expect(labels(lead({ contact: fresh }))).toEqual(['Call', 'WhatsApp'])
@@ -55,15 +72,15 @@ it('shows a waiting buyer’s words over our note, and the note otherwise', () =
   expect(screen.getByTestId('buyer-words')).toHaveTextContent('Is parking included?')
   expect(screen.queryByTestId('last-note')).toBeNull()
   expect(screen.getByRole('link', { name: 'Reply Asha' })).toHaveAttribute('href', leadHref('x', 'reply'))
-  rerender(<LeadCard now={NOW} back="pipeline" lead={lead({ ...both, contact: quiet })} />)
+  rerender(<LeadCard now={NOW} lead={lead({ ...both, contact: quiet })} />)
   expect(screen.getByTestId('last-note')).toHaveTextContent('Note: Wants a high floor')
-  expect(screen.getByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/studio/leads/x?back=pipeline')
+  expect(screen.getByRole('link', { name: 'Asha' })).toHaveAttribute('href', '/studio/leads/x')
   expect(screen.getByRole('link', { name: 'Call Asha' })).toHaveAttribute('href', 'tel:+919800000000')
 })
 
 it('names the agent and their sales person, and a hidden number gives nothing away', () => {
   const { container } = render(<LeadCard desk now={NOW} lead={lead({ phone: '', phone_locked: true, holder: { id: 'A', name: 'House Deal' }, assigned: { id: 'S', name: 'Rahul', at: ago(3) } })} />)
-  expect(screen.getByTestId('row-facts')).toHaveTextContent('With House Deal · Rahul')
+  expect(screen.getByTestId('row-facts')).toHaveTextContent('House Deal · Rahul')
   expect(screen.queryByRole('group')).toBeNull()   // theirs to work: tap to see it
   expect(container.innerHTML).not.toMatch(/tel:|wa\.me/)
 })

@@ -3,9 +3,9 @@ import Link from 'next/link'
 import React from 'react'
 import { useRole } from '@/components/app/agents/useIsOwner'
 import { ApiError } from '@/lib/app/api'
-import { isStaff, type Role } from '@/lib/app/team'
+import { isStaff, managesLeads, type Role } from '@/lib/app/team'
 import { countWaitingPosts } from '@/components/app/AppShell'
-import { NoteConfirm } from '@/components/app/NoteConfirm'
+import { LeadGroups } from '@/components/app/home/LeadGroups'
 import { PhoneAppCard } from '@/components/app/PhoneApp'
 import { ReraReminder, reraDue } from '@/components/app/ReraReminder'
 import { ErrorBox, Spinner } from '@/components/app/ui'
@@ -15,11 +15,12 @@ import { api, errorMessage } from '@/lib/app/client'
 import { contentApi } from '@/lib/app/content'
 import { freshnessOf, needingConfirmation } from '@/lib/app/freshness'
 import {
-  CALL_LIST_MAX, INVITE_KIND, PASSED_KIND, POST_ASK_KINDS, SEO_KIND, TRIAL_KIND, callList, callListGreeting, greeting, markSiteShared, setupSteps, siteShared, todoRows,
-  type CallItem, type SetupStep, type TodoRow,
+  INVITE_KIND, PASSED_KIND, POST_ASK_KINDS, SEO_KIND, TRIAL_KIND, greeting, markSiteShared, setupSteps, siteShared, todoRows,
+  type SetupStep, type TodoRow,
 } from '@/lib/app/home'
 import { inboxApi } from '@/lib/app/inbox'
-import { buildWhatsappUrl } from '@/lib/app/leads'
+import { isConversationOnly } from '@/lib/app/leads'
+import { needGroup } from '@/lib/app/leadsView'
 import { getSiteUrl } from '@/lib/app/session'
 import { whatsappShareUrl } from '@/lib/app/share'
 import { useAsync } from '@/lib/app/useAsync'
@@ -31,6 +32,9 @@ function soft<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   return Promise.resolve().then(load).catch(() => fallback)
 }
 
+/** The leads this person works themselves; people who only commented are in the Inbox, as on Leads. */
+const myLeads = async () => (await api.listLeads()).filter((l) => !isConversationOnly(l))
+
 interface HomeData {
   today: BusinessToday | null
   todayError: string | null
@@ -38,7 +42,6 @@ interface HomeData {
   listings: Listing[]
   week: WeeklyReport | null
   brand: BrandingDoc | null
-  calls: CallItem[]
   todo: TodoRow[]
 }
 
@@ -51,7 +54,7 @@ async function loadLeadsHome(): Promise<HomeData> {
       if (!(e instanceof ApiError && e.status === 403)) todayError = errorMessage(e)
       return null
     }),
-    soft(() => api.listLeads(), [] as Lead[]),
+    soft(myLeads, [] as Lead[]),
     soft(() => inboxApi.threads(), []),
     soft(() => getNotifications(true).then((n) => n.items), []),
     soft(() => inboxApi.waiting(), []),
@@ -60,7 +63,7 @@ async function loadLeadsHome(): Promise<HomeData> {
     waiting: waiting.length, inbox: threads.filter((t) => t.needs_you).length, passed: notes.filter((x) => x.kind === PASSED_KIND).length,
     posts: 0, invites: 0, trials: 0, seo: 0, photos: 0, freshness: 0,
   })
-  return { today: day, todayError, leads, listings: [], week: null, brand: null, calls: callList(day, leads), todo }
+  return { today: day, todayError, leads, listings: [], week: null, brand: null, todo }
 }
 
 async function loadHome(role: Role): Promise<HomeData> {
@@ -70,7 +73,7 @@ async function loadHome(role: Role): Promise<HomeData> {
   let todayError: string | null = null
   const [today, leads, listings, week, threads, notes, posts, brand, waiting] = await Promise.all([
     Promise.resolve().then(() => api.getToday()).catch((e) => { todayError = errorMessage(e); return null }),
-    soft(() => api.listLeads(), [] as Lead[]),
+    soft(myLeads, [] as Lead[]),
     soft(() => api.listListings(), [] as Listing[]),
     soft(() => api.getWeeklyReport(), null as WeeklyReport | null),
     soft(() => inboxApi.threads(), []),
@@ -95,7 +98,7 @@ async function loadHome(role: Role): Promise<HomeData> {
     freshness: Math.max(need.length, weekly('freshness')),
     hidden: need.filter((l) => freshnessOf(l) === 'hidden').length,
   }, today?.actions)
-  return { today, todayError, leads, listings, week, brand, calls: callList(today, leads), todo }
+  return { today, todayError, leads, listings, week, brand, todo }
 }
 
 // ---- pieces --------------------------------------------------------------------------------------------------------------
@@ -183,106 +186,6 @@ function SetupCard({ steps }: { steps: SetupStep[] }) {
   )
 }
 
-const TONE_DOT: Record<CallItem['tone'], string> = {
-  bad: 'bg-red-600', action: 'bg-[#f0b440]', hot: 'bg-orange-500', due: 'bg-blue-600',
-}
-
-function CallRow({ c, onCall }: { c: CallItem; onCall: (c: CallItem) => void }) {
-  return (
-    <li className="items-center gap-2 py-2 [display:flex]" data-testid="call-row">
-      <Link href={`/studio/leads/${c.id}`} className="min-h-[48px] min-w-0 flex-1 items-center gap-3 [display:flex]">
-        <span aria-hidden className={`h-2.5 w-2.5 flex-none rounded-full ${TONE_DOT[c.tone]}`} />
-        <span className="min-w-0">
-          <span className="block truncate font-semibold text-gray-900">{c.name}</span>
-          <span className={`block truncate text-sm ${c.tone === 'bad' ? 'text-red-700' : 'text-gray-600'}`}>{c.why}</span>
-        </span>
-      </Link>
-      {c.phone && (
-        <>
-          <a href={`tel:${c.phone}`} aria-label={`Call ${c.name}`} onClick={() => onCall(c)}
-            className="h-11 w-11 flex-none items-center justify-center rounded-full bg-[#0f2340] text-white active:opacity-80 [display:flex]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.6a1 1 0 01-.25 1z" /></svg>
-          </a>
-          <a href={buildWhatsappUrl(c.phone, callListGreeting(c.name))} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${c.name}`}
-            className="h-11 w-11 flex-none items-center justify-center rounded-full bg-green-600 text-white active:opacity-80 [display:flex]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2s-1 .3-3.5-.7a12 12 0 01-4.6-4.1 5.2 5.2 0 01-1.1-2.8 3 3 0 011-2.2 1 1 0 01.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6a9 9 0 001.6 2 8 8 0 002.4 1.5c.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3a2.3 2.3 0 01-.3 1z" /></svg>
-          </a>
-        </>
-      )}
-    </li>
-  )
-}
-
-/** `leadsAbove`: the quick actions already show All leads (no website to share yet), so the list does not say it twice. */
-function CallList({ calls, onCall, leadsAbove = false }: { calls: CallItem[]; onCall: (c: CallItem) => void; leadsAbove?: boolean }) {
-  const [all, setAll] = React.useState(false)
-  if (calls.length === 0) return null
-  const shown = all ? calls : calls.slice(0, CALL_LIST_MAX)
-  return (
-    <section aria-label="Call today" className="rounded-2xl border border-gray-200 bg-white p-4">
-      <div className="items-center justify-between [display:flex]">
-        <h2 className="font-bold text-gray-900">Call today <span className="font-semibold text-gray-500">· {calls.length}</span></h2>
-        {!leadsAbove && <Link href="/studio/leads" className="min-h-[44px] items-center text-sm font-semibold text-[#0f2340] underline decoration-[#f0b440] decoration-2 underline-offset-4 [display:flex]">All leads</Link>}
-      </div>
-      <ul className="divide-y divide-gray-100">{shown.map((c) => <CallRow key={c.id} c={c} onCall={onCall} />)}</ul>
-      {calls.length > CALL_LIST_MAX && (
-        <button type="button" onClick={() => setAll(!all)} className="mt-1 min-h-[44px] w-full text-sm font-semibold text-[#0f2340]">
-          {all ? 'Show fewer' : `Show all ${calls.length}`}
-        </button>
-      )}
-    </section>
-  )
-}
-
-/**
- * After Call on a row, coming back to the app asks how it went: the same log as on the lead (answered moves a new lead to
- * contacted; no answer sets a follow-up for tomorrow), so the call list is right without opening each lead. The answer is saved
- * only with a note (5 Dec 2026: a "No answer" tapped on coming back, with no call made, read as "Person called").
- */
-function CallLog({ c, onDone }: { c: CallItem; onDone: (logged: boolean) => void }) {
-  const [busy, setBusy] = React.useState(false)
-  const [error, setError] = React.useState<string | null>(null)
-  const [picked, setPicked] = React.useState<'answered' | 'no_answer' | null>(null)
-  const log = async (call: 'answered' | 'no_answer', note: string) => {
-    setBusy(true)
-    setError(null)
-    try {
-      await api.updateLead(c.id, { call, note })
-      onDone(true)
-    } catch (e) {
-      setError(errorMessage(e))
-      setBusy(false)
-    }
-  }
-  return (
-    <section aria-label="Log the call" aria-live="polite" className="space-y-2 rounded-2xl border-2 border-[#0f2340] bg-white p-4">
-      <p className="font-bold text-gray-900">Called {c.name.split(' ')[0]}? How did it go?</p>
-      {picked ? (
-        <NoteConfirm
-          title={picked === 'answered' ? 'They picked up: what did they say?' : 'No answer: what happened?'}
-          placeholder={picked === 'answered' ? 'e.g. "Wants a 2 BHK, visit on Sunday"' : 'e.g. "Rang twice, switched off"'}
-          busy={busy}
-          error={error}
-          onSave={(note) => log(picked, note)}
-          onCancel={() => { setPicked(null); setError(null) }}
-        />
-      ) : (
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={busy} onClick={() => setPicked('answered')}
-          className="min-h-[48px] rounded-xl bg-[#0f2340] font-semibold text-white disabled:bg-gray-300">Answered</button>
-        <button type="button" disabled={busy} onClick={() => setPicked('no_answer')}
-          className="min-h-[48px] rounded-xl border border-gray-300 bg-white font-semibold text-[#0f2340] disabled:text-gray-400">No answer</button>
-      </div>
-      )}
-      {error && !picked && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-      <div className="items-center justify-between [display:flex]">
-        <Link href={`/studio/leads/${c.id}`} className="min-h-[44px] items-center text-sm font-semibold text-[#0f2340] underline [display:flex]">Add a note on the lead</Link>
-        <button type="button" onClick={() => onDone(false)} className="min-h-[44px] px-2 text-sm font-semibold text-gray-600">Not now</button>
-      </div>
-    </section>
-  )
-}
-
 function TodoList({ rows }: { rows: TodoRow[] }) {
   if (rows.length === 0) return null
   return (
@@ -318,7 +221,7 @@ function CaughtUp({ hasListings, role }: { hasListings: boolean; role: Role | nu
 }
 
 /**
- * Studio home, top to bottom: who you are and today's date; Add listing and Share my website; the call list; the to-do list;
+ * Studio home, top to bottom: who you are and today's date; Add listing and Share my website; the buyers in four groups; the to-do list;
  * the setup steps while any is open; Studio on your phone (install, lead alerts) while either is to do; this week's numbers. Every list opens its screen already filtered.
  */
 export function TodayScreen() {
@@ -331,7 +234,6 @@ export function TodayScreen() {
   const [siteUrl, setSiteUrl] = React.useState<string | null>(null)
   React.useEffect(() => setSiteUrl(getSiteUrl()), [])
   const { data, loading, reload } = useAsync(() => (role ? loadHome(role) : Promise.resolve(null)), [role])   // what to ask depends on who it is
-  const [called, setCalled] = React.useState<CallItem | null>(null)
   // back from a call or WhatsApp: the lists are read again, quietly
   React.useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') void reload() }
@@ -353,7 +255,8 @@ export function TodayScreen() {
     shared,
     owner,
   }).filter((s) => !(s.key === 'rera' && reraDue(brand)))   // the RERA reminder above says it, with its date
-  const quiet = data.calls.length === 0 && data.todo.length === 0
+  const waiting = data.leads.some((l) => needGroup(l, new Date()) !== null)
+  const quiet = !waiting && data.todo.length === 0
 
   return (
     <div className="space-y-4">
@@ -361,11 +264,10 @@ export function TodayScreen() {
       <ReraReminder brand={brand} />
       {!staff && <QuickActions siteUrl={siteUrl} onShared={onShared} />}
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
-      {called && <CallLog c={called} onDone={(logged) => { setCalled(null); if (logged) void reload() }} />}
-      {/* a phone: one column in this order; a computer: who to call and the to-do on the left, the rest beside them (2026-12-05) */}
+      {waiting && <LeadGroups leads={data.leads} listings={data.listings} desk={managesLeads(role)} allLeads={staff || !!siteUrl} onChanged={reload} />}
+      {/* a phone: one column in this order; a computer: the buyers across the top, then the to-do beside the rest */}
       <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
         <div className="space-y-4">
-          <CallList calls={data.calls} onCall={setCalled} leadsAbove={!siteUrl} />
           <TodoList rows={data.todo} />
         </div>
         <div className="space-y-4">

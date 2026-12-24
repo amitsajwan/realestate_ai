@@ -13,6 +13,7 @@ export function NoteConfirm({
   busy = false,
   error,
   onSave,
+  onSaveNext,
   onCancel,
 }: {
   title: string
@@ -21,6 +22,8 @@ export function NoteConfirm({
   busy?: boolean
   error?: string | null
   onSave: (note: string) => void
+  /** Save, then open the next lead of the list the person is working through. */
+  onSaveNext?: (note: string) => void
   onCancel: () => void
 }) {
   const [note, setNote] = React.useState('')
@@ -53,6 +56,12 @@ export function NoteConfirm({
           className="min-h-[44px] rounded-xl bg-[#0f2340] text-sm font-semibold text-white disabled:bg-gray-300">
           {busy ? 'Saving...' : saveLabel}
         </button>
+        {onSaveNext && (
+          <button type="button" disabled={!ready || busy} onClick={() => onSaveNext(note.trim())}
+            className="col-span-2 min-h-[44px] rounded-xl border border-[#0f2340] bg-white text-sm font-semibold text-[#0f2340] disabled:border-gray-300 disabled:text-gray-400">
+            {saveLabel} and next lead →
+          </button>
+        )}
       </div>
     </form>
   )

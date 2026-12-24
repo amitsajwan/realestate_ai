@@ -1,4 +1,4 @@
-import { matchesSearch } from '@/lib/app/leads'
+import { matchesSearch } from '@/lib/app/leadsView'
 import type { Lead } from '@/lib/app/types'
 
 const lead = { name: 'Sneha Kulkarni', phone: '+919890123456', requirement_line: '3 BHK · 1.2Cr-2Cr · Kharadi', message: 'Is the price negotiable?' } as Lead
