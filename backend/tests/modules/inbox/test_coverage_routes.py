@@ -62,32 +62,29 @@ def test_presales_read_everything_and_change_nothing(world):
     as_, _ = world
     c = as_(PRESALES)
     r = c.get("/coverage")
-    assert r.status_code == 200 and {"zones", "unsorted", "places", "agents", "gaps"} <= set(r.json())
+    assert r.status_code == 200 and {"zones", "agents", "gaps"} <= set(r.json())
     s = c.get("/lead-desk/summary?group_by=area")
     assert s.status_code == 200 and s.json()["group_by"] == "area" and s.json()["totals"]["total"] == 1
     assert c.get("/lead-desk/summary/leads?key=wagholi&group_by=area").status_code == 200
     assert c.post("/coverage/zones", json={"name": "Hills"}).status_code == 403
-    assert c.patch("/coverage/areas/wagholi", json={"name": "X"}).status_code == 403
+    assert c.patch("/coverage/areas/wagholi", json={"zone_id": "others"}).status_code == 403
     assert c.put("/coverage/rules/area/wagholi", json={"mode": "presales", "agents": []}).status_code == 403
 
 
-def test_an_admin_builds_zones_and_areas_and_sets_rules_and_mistakes_come_back_as_plain_errors(world):
+def test_an_admin_adds_zones_moves_areas_and_sets_rules_and_mistakes_come_back_as_plain_errors(world):
     as_, _ = world
     c = as_(ADMIN)
     c.get("/coverage")                                                    # the first open seeds our eight areas
     assert c.post("/coverage/zones", json={"name": "Hills"}).json() == {"id": "hills"}
     assert c.post("/coverage/zones", json={"name": "hills"}).status_code == 409
-    made = c.post("/coverage/areas", json={"name": "Wagholi belt", "zone_id": "east-pune", "places": ["wagholi", "kesnand"]})
-    assert made.status_code == 200
-    assert c.post("/coverage/areas", json={"name": "Odd", "zone_id": "east-pune", "places": ["atlantis"]}).status_code == 422
-    assert c.patch("/coverage/areas/wagholi-belt", json={"name": "Wagholi side"}).status_code == 200
-    ok = c.put("/coverage/rules/area/wagholi-belt", json={"mode": "partner", "agents": [HD]})
-    assert ok.status_code == 200
-    assert c.put("/coverage/rules/area/wagholi-belt", json={"mode": "partner", "agents": ["NOBODY"]}).status_code == 422
-    assert c.put("/coverage/rules/area/wagholi-belt", json={"mode": "bogus", "agents": []}).status_code == 422
+    assert c.patch("/coverage/areas/wagholi", json={"zone_id": "hills"}).status_code == 200
+    assert c.patch("/coverage/areas/wagholi", json={"zone_id": "kharadi"}).status_code == 422       # into a zone, never into an area
+    assert c.patch("/coverage/areas/atlantis", json={"zone_id": "hills"}).status_code == 404
+    assert c.put("/coverage/rules/area/wagholi", json={"mode": "partner", "agents": [HD]}).status_code == 200
+    assert c.put("/coverage/rules/area/wagholi", json={"mode": "partner", "agents": ["NOBODY"]}).status_code == 422
+    assert c.put("/coverage/rules/area/wagholi", json={"mode": "bogus", "agents": []}).status_code == 422
     view = c.get("/coverage").json()
-    belt = next(a for z in view["zones"] for a in z["areas"] if a["id"] == "wagholi-belt")
-    assert belt["name"] == "Wagholi side" and belt["rule"]["agents"] == [HD] and belt["next"]["agent_id"] == HD
-    assert c.post("/coverage/areas/wagholi-belt/merge", json={"into": "wagholi-belt"}).status_code == 422
-    assert c.delete("/coverage/areas/wagholi-belt").status_code == 409     # it still holds places
+    hills = next(z for z in view["zones"] if z["id"] == "hills")
+    assert [(a["name"], a["rule"]["agents"], a["next"]["agent_id"]) for a in hills["areas"]] == [("Wagholi", [HD], HD)]
+    assert c.delete("/coverage/zones/hills").status_code == 409             # it still holds an area
     assert [h["action"] for h in view["history"]][0] == "rule_set"

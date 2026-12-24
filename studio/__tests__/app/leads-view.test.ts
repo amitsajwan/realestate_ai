@@ -91,6 +91,7 @@ describe('addresses', () => {
   it('a stored view this version cannot read is dropped; a saved filter is in use only while it is exactly on', () => {
     expect(readView({ who: 'x' })).toBeNull()
     expect(readView(JSON.parse(JSON.stringify(ALL_OPEN)))).toEqual(ALL_OPEN)
+    expect(readView({ ...ALL_OPEN, area: ['a:wagholi', 'baner'] })?.area).toEqual(['wagholi', 'baner'])      // saved before areas had one name
     const saved = [{ name: 'Hot', view: { ...ALL_OPEN, heat: ['hot' as const] } }]
     expect(savedNow({ ...ALL_OPEN, heat: ['hot'] }, saved)?.name).toBe('Hot')
     expect(savedNow({ ...ALL_OPEN, heat: ['hot'], q: 'x' }, saved)).toBeNull()

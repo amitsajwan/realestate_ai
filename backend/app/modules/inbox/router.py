@@ -529,10 +529,9 @@ async def desk_summary_leads(key: str = "", group_by: str = "agent", bucket: str
 
 
 # ---- coverage: which agents get the leads of which place (coverage.py); the admin changes it, presales read it -----------------
-#   GET    /coverage                      zones, areas, rules, buyers per place, unsorted places, who is next
+#   GET    /coverage                      zones, their areas, rules, buyers per area, who is next
 #   POST   /coverage/zones                {name}                       PATCH /coverage/zones/{id} {name}      DELETE retires a zone you added
-#   POST   /coverage/areas                {name, zone_id, places[]}    PATCH /coverage/areas/{id} {name?, zone_id?, places?}
-#   POST   /coverage/areas/{id}/merge     {into}                       DELETE /coverage/areas/{id}  retire an area with no places
+#   PATCH  /coverage/areas/{place}        {zone_id}                    move an area to a zone
 #   PUT    /coverage/rules/{level}/{id}   {mode, agents[]}             level is area or zone
 coverage_router = APIRouter()
 
@@ -541,20 +540,8 @@ class ZoneIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=coveragemod.MAX_NAME)
 
 
-class AreaIn(BaseModel):
-    name: str = Field(..., min_length=1, max_length=coveragemod.MAX_NAME)
-    zone_id: str = Field(..., min_length=1, max_length=60)
-    places: List[str] = Field(default_factory=list, max_length=coveragemod.MAX_PLACES)
-
-
 class AreaPatch(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=coveragemod.MAX_NAME)
-    zone_id: Optional[str] = Field(None, max_length=60)
-    places: Optional[List[str]] = Field(None, max_length=coveragemod.MAX_PLACES)
-
-
-class MergeIn(BaseModel):
-    into: str = Field(..., min_length=1, max_length=60)
+    zone_id: str = Field(..., min_length=1, max_length=60)
 
 
 class RuleIn(BaseModel):
@@ -593,24 +580,9 @@ async def coverage_zone_retire(zid: str, user: User = Depends(owner_seat), c: co
     return await _cover(c.retire_zone(zid, str(user.id)))
 
 
-@coverage_router.post("/areas")
-async def coverage_area_add(body: AreaIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
-    return await _cover(c.create_area(body.name, body.zone_id, body.places, str(user.id)))
-
-
 @coverage_router.patch("/areas/{aid}")
-async def coverage_area_change(aid: str, body: AreaPatch, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
-    return await _cover(c.update_area(aid, str(user.id), body.name, body.zone_id, body.places))
-
-
-@coverage_router.post("/areas/{aid}/merge")
-async def coverage_area_merge(aid: str, body: MergeIn, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
-    return await _cover(c.merge_areas(aid, body.into, str(user.id)))
-
-
-@coverage_router.delete("/areas/{aid}")
-async def coverage_area_retire(aid: str, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
-    return await _cover(c.retire_area(aid, str(user.id)))
+async def coverage_area_move(aid: str, body: AreaPatch, user: User = Depends(owner_seat), c: coveragemod.Coverage = Depends(get_coverage)) -> dict:
+    return await _cover(c.move_area(aid, body.zone_id, str(user.id)))
 
 
 @coverage_router.put("/rules/{level}/{rid}")

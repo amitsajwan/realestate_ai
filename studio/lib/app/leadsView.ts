@@ -177,6 +177,9 @@ const OLD_TAB: Record<string, Partial<LeadsView>> = {
   needs: { need: 'waiting' }, recent: { need: 'recent', sort: 'newest' }, today: { need: 'due' }, followups: { need: 'due' }, all: {}, hot: { heat: ['hot'] },
 }
 
+/** Until 24 Dec 2026 an area set up in Coverage was saved as `a:wagholi`; it is `wagholi` now, as every other one was. */
+const areaKey = (key: string) => key.replace(/^a:/, '')
+
 /** The view an address asks for, or null when it asks for none (then the last one is kept). */
 export function viewFrom(search: string): LeadsView | null {
   const q = new URLSearchParams(search)
@@ -185,6 +188,7 @@ export function viewFrom(search: string): LeadsView | null {
   if (!known) return null
   const v: LeadsView = { ...ALL_OPEN, ...(old ? OLD_TAB[old] ?? ((ALL_STAGES as string[]).includes(old) ? { stage: [old as Stage] } : {}) : {}) }
   for (const k of LISTS) if (q.has(k)) (v[k] as string[]) = q.getAll(k).filter(Boolean)
+  v.area = v.area.map(areaKey)
   if (q.get('hot') === '1') v.heat = ['hot']
   const need = q.get('need')
   if (need && need in hasNeed) v.need = need as Need
@@ -197,5 +201,5 @@ export function viewFrom(search: string): LeadsView | null {
 export function readView(raw: unknown): LeadsView | null {
   const v = raw as LeadsView | null
   if (!v || typeof v !== 'object' || !LISTS.every((k) => Array.isArray(v[k])) || !(v.sort in SORTS) || typeof v.q !== 'string' || !(v.need === '' || v.need in hasNeed)) return null
-  return v
+  return { ...v, area: v.area.map(areaKey) }
 }

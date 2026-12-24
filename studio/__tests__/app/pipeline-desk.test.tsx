@@ -30,11 +30,10 @@ jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').naviga
 jest.mock('@/components/app/PassBox', () => ({
   PassBox: ({ leadId, startOpen, from }: { leadId: string; startOpen?: boolean; from?: string }) => <p>Pass box for {leadId}{from ? ` from ${from}` : ''}{startOpen ? ', open' : ''}</p>,
 }))
-// Coverage as the admin set it up: Wagholi and Kesnand make the "Wagholi belt" area of East Pune
+// Coverage as it starts: each area in its own region
 const COVERAGE = {
-  zones: [{ id: 'east-pune', name: 'East Pune', areas: [{ id: 'wagholi-belt', name: 'Wagholi belt' }] }, { id: 'west-pune', name: 'West Pune', areas: [] }],
-  places: [{ key: 'wagholi', name: 'Wagholi', zone_id: 'east-pune', area_id: 'wagholi-belt' }, { key: 'kesnand', name: 'Kesnand', zone_id: 'east-pune', area_id: 'wagholi-belt' },
-    { key: 'hinjawadi', name: 'Hinjawadi', zone_id: 'west-pune', area_id: null }],
+  zones: [{ id: 'east-pune', name: 'East Pune', areas: [{ id: 'kesnand', name: 'Kesnand' }, { id: 'wagholi', name: 'Wagholi' }] },
+    { id: 'west-pune', name: 'West Pune', areas: [{ id: 'hinjawadi', name: 'Hinjawadi' }] }],
 }
 jest.mock('@/lib/app/leadDesk', () => ({ deskApi: { takeOver: async (id: string) => calls.takeOver(id) } }))
 jest.mock('@/lib/app/desk', () => ({ deskApi: { coverage: async () => COVERAGE } }))
@@ -160,12 +159,11 @@ describe('the table on the Dashboard and the filters on Leads', () => {
       .toEqual(['East Pune: Wagholi 2', 'West Pune: Hinjawadi 1', 'Area not known: Area not known 1'])
   })
 
-  it('groups by the zones and areas set up in Coverage, a place no area holds standing as its own area', () => {
-    const setup = setupOf(COVERAGE as never)
-    expect(setup.wagholi).toEqual({ area: 'a:wagholi-belt', name: 'Wagholi belt', zone: 'East Pune' })
-    expect(setup.hinjawadi).toEqual({ area: 'hinjawadi', name: 'Hinjawadi', zone: 'West Pune' })
-    expect(zonesOf(LEADS, setup)[0]).toEqual({ zone: 'East Pune', count: 2, areas: [{ key: 'a:wagholi-belt', name: 'Wagholi belt', count: 2 }] })
-    expect(filterLeads(LEADS, { ...ALL_OPEN, area: ['a:wagholi-belt'] }, setup, NOW).map((l) => l.id)).toEqual(['a', 'd'])
+  it('groups by the zones set up in Coverage', () => {
+    const setup = setupOf({ zones: [{ id: 'highway', name: 'Highway', areas: [{ id: 'wagholi', name: 'Wagholi' }] }] } as never)      // moved by the admin
+    expect(setup.wagholi).toEqual({ name: 'Wagholi', zone: 'Highway' })
+    expect(zonesOf(LEADS, setup)[0]).toEqual({ zone: 'Highway', count: 2, areas: [{ key: 'wagholi', name: 'Wagholi', count: 2 }] })
+    expect(filterLeads(LEADS, { ...ALL_OPEN, area: ['wagholi'] }, setup, NOW).map((l) => l.id)).toEqual(['a', 'd'])
   })
 
   it('waiting on us means not reached yet or the buyer wrote last, on an open lead only', () => {
@@ -217,12 +215,12 @@ describe('the table on the Dashboard and the filters on Leads', () => {
   it('opens a zone into its areas, and a tap on a waiting number shows only the buyers waiting on us there', async () => {
     const d = await table()
     fireEvent.click(d.table.getByRole('button', { name: 'By area' }))
-    expect(d.table.queryByRole('link', { name: 'Wagholi belt' })).not.toBeInTheDocument()   // closed from the start
+    expect(d.table.queryByRole('link', { name: 'Wagholi' })).not.toBeInTheDocument()   // closed from the start
     fireEvent.click(d.table.getByRole('button', { name: 'Open East Pune' }))
-    expect(d.table.getByRole('link', { name: 'Wagholi belt' })).toBeInTheDocument()   // the areas set up in Coverage
+    expect(d.table.getByRole('link', { name: 'Wagholi' })).toBeInTheDocument()   // the areas set up in Coverage
     fireEvent.click(d.table.getByRole('button', { name: 'Open all' }))
     expect(d.table.getAllByRole('link', { name: 'House Deal' }).length).toBeGreaterThan(0)
-    await openLeads('Wagholi belt, waiting on us: 2', d)
+    await openLeads('Wagholi, waiting on us: 2', d)
     expect(names()).toEqual(['Asha', 'Ganga buyer'])
     expect(screen.getByRole('button', { name: 'Waiting on us 2' })).toHaveAttribute('aria-pressed', 'true')
   })
