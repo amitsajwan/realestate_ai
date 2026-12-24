@@ -159,7 +159,9 @@ async def test_a_refused_draft_keeps_the_code_paragraph_and_the_page_shows_accep
     assert doc["page_text"] == POINTS_TEXT and doc["page_text_version"] == enrich.TEXT_VERSION
     page = await pages.project_page(db, doc["page_slug"])
     assert page["sections"] == [] and [x["label"] for x in page["points"]] == ["Few homes left", "On the record"] and page["enriched_at"] == "2026-10-06"
-    assert page["search_description"] == "Rohan Abhilasha 4, Wagholi: homes by Rohan Builders, registered with MahaRERA"
+    # the writer's line names no home type or size, so the site writes its own from the facts (2026-12-24)
+    assert doc["page_summary"] == "Rohan Abhilasha 4, Wagholi: homes by Rohan Builders, registered with MahaRERA"
+    assert page["search_description"] is None
 
 
 async def test_without_a_gatherer_it_still_writes_from_the_register_facts(monkeypatch):

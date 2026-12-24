@@ -197,6 +197,10 @@ describe('titles, H1s and answers', () => {
     const long = commuteHead('Pimple Saudagar', { ...COMMUTE, rows: [{ hub: 'Baner-Balewadi offices (Baner IT and business district)', km: 7.4, am: [24, 40], pm: [26, 45] }] })
     expect(long.title.length).toBeLessThanOrEqual(RESEARCH_TITLE_MAX)
     expect(long.title).toContain('Pimple Saudagar to Baner-Balewadi offices')
+    // two hubs about as near: both distances, since the search names either ("pimple saudagar to baner distance")
+    const two = commuteHead('Pimple Saudagar', { ...COMMUTE, rows: [{ hub: 'Baner-Balewadi offices', km: 7.7, am: [17, 27], pm: [18, 30] }, { hub: 'Hinjawadi Phase 1', km: 6.8, am: [20, 33], pm: [22, 40] }] })
+    expect(two.title).toBe('Pimple Saudagar to Hinjawadi Ph 1 6.8 km, Baner-Balewadi 7.7 km')
+    expect(two.description).toContain('Also Baner-Balewadi offices 7.7 km')
   })
 
   test('rent names the month and sizes and says it is asked rent', () => {

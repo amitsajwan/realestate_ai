@@ -95,7 +95,12 @@ export function commuteHead(place: string, b: CommuteBlock, pinned = false): Res
   // nearest hub's distance and time first; the list of hubs stays the H1 and the fallbacks
   const near = [...b.rows].sort((x, y) => x.km - y.km)[0]
   const trip = near ? `${place} to ${shortHub(near.hub)}` : ''
-  const answers = near ? [`${trip}: ${kmText(near.km)}, ${minutes(near.am)} at 9 am`, `${trip}: ${kmText(near.km)} by road, drive times`,
+  // a second hub about as near joins it (Hinjawadi 6.8 km and Baner 7.7 km from Pimple Saudagar, whose searches name Baner)
+  const next = [...b.rows].sort((x, y) => x.km - y.km).find((r) => near && shortHub(r.hub) !== shortHub(near.hub))
+  const plain = (h: string) => shortHub(h).replace(/\s+(?:offices|business district)$/i, '').replace(/\bPhase (?=\d)/, 'Ph ')
+  const both = near && next && next.km <= near.km * 1.25 ? [`${place} to ${plain(near.hub)} ${kmText(near.km)}, ${plain(next.hub)} ${kmText(next.km)}: drive times`,
+    `${place} to ${plain(near.hub)} ${kmText(near.km)}, ${plain(next.hub)} ${kmText(next.km)}`] : []
+  const answers = near ? [...both, `${trip}: ${kmText(near.km)}, ${minutes(near.am)} at 9 am`, `${trip}: ${kmText(near.km)} by road, drive times`,
     `${trip} distance: ${kmText(near.km)}`] : []
   const title = fitTitle([...answers, h1, ...(hubs.length > 1 ? [to(2)] : []), ...(hubs.length ? [to(1)] : []), `Commute from ${place}, Pune: drive times at 9 am and 6 pm`, `Commute from ${place}, Pune`], RESEARCH_TITLE_MAX)
   const from = measuredFrom(pinned, place)
@@ -103,9 +108,10 @@ export function commuteHead(place: string, b: CommuteBlock, pinned = false): Res
   const answer = lines.length
     ? `Driving ${from} on a weekday, ${lines.join('; ')}. Google's typical traffic, measured ${longDay(b.updated)}.`
     : ''
-  const others = hubs.filter((h) => !near || h !== shortHub(near.hub))
+  const others = [...b.rows].sort((x, y) => x.km - y.km).filter((r, i, a) => near && shortHub(r.hub) !== shortHub(near.hub)
+    && a.findIndex((x) => shortHub(x.hub) === shortHub(r.hub)) === i).map((r) => `${shortHub(r.hub)} ${kmText(r.km)}`)
   const description = near
-    ? fitDescription((has) => `${trip} is ${kmText(near.km)} by road: ${minutes(near.am)} at 9 am, ${minutes(near.pm)} back at 6 pm on a weekday.${others.length && has(2) ? ` Also ${andList(others.slice(0, has(1) ? 3 : 1))}.` : ''} Measured ${longDay(b.updated)}.`)
+    ? fitDescription((has) => `${trip} is ${kmText(near.km)} by road: ${minutes(near.am)} at 9 am, ${minutes(near.pm)} back at 6 pm on a weekday.${others.length && has(3) ? ` Also ${andList(others.slice(0, has(1) ? 3 : 1))}.` : ''}${has(2) ? ` Measured ${longDay(b.updated)}.` : ''}`)
     : fitDescription((has) => `Drive times from ${place}, Pune at 9 am and 6 pm on a weekday${has(2) ? ", Google's typical traffic" : ''}. Measured ${longDay(b.updated)}.`)
   return { h1, title, description, answer, crumb: 'Commute' }
 }

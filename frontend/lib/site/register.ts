@@ -936,6 +936,8 @@ export interface RegisterPlace {
   title_name?: string
   projects: number
   indexable: number
+  /** far from the city and searched for by nobody in Google's last 28 days: its pages stay out of search (backend pages.places) */
+  unsearched?: boolean
   current?: number       // being built or finished within a year: the rest are older projects, listed at the bottom of the page
 }
 

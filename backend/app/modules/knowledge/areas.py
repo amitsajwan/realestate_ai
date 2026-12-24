@@ -58,7 +58,7 @@ AREAS: Dict[str, AreaFacts] = {
          _METRO_NOTE, _CHECK_COMMUTE, _CHECK_RERA, _CHECK_COST, _CHECK_UTIL),
         (("Is the metro running in Kharadi?", "Not yet. Line 4 (Kharadi to Khadakwasla) is approved, which is different from running. Check the latest status on the official Maha-Metro website."),
          ("Should I buy ready-to-move or under construction?", "Ready-to-move lets you see exactly what you buy. Under construction can cost less to enter but you wait and rely on the builder keeping the date, so check the RERA possession date and visit a finished project by the same builder.")),
-        ("PIB: Pune Metro Phase-2, Line 4 (Kharadi to Khadakwasla)", "MahaRERA (official portal)", "site pages /localities/kharadi and /insights/kharadi-upper-kharadi-wagholi")),
+        ("PIB: Pune Metro Phase-2, Line 4 (Kharadi to Khadakwasla)", "MahaRERA (official portal)", "site pages /localities/kharadi and /pune/upper-kharadi")),
     "upper_kharadi": AreaFacts(
         "upper_kharadi", "Upper Kharadi", "upper-kharadi",
         ("Upper Kharadi sits on the same eastern corridor as Kharadi and Wagholi.",
@@ -70,7 +70,7 @@ AREAS: Dict[str, AreaFacts] = {
          _CHECK_RERA, _CHECK_COST, _CHECK_UTIL),
         (("What is the difference between Kharadi and Upper Kharadi?", "Kharadi is closest to the office campuses and more established; Upper Kharadi tends to have newer projects and more open space. Visit both at rush hour before you choose."),
          ("How do I check an under-construction project?", "Look up its RERA registration and stated possession date on MahaRERA, ask for the approved plan, and visit a finished project by the same builder.")),
-        ("PIB: Pune Metro Phase-2, Line 4 and Corridor 2B", "MahaRERA (official portal)", "site pages /localities/upper-kharadi and /insights/kharadi-upper-kharadi-wagholi")),
+        ("PIB: Pune Metro Phase-2, Line 4 and Corridor 2B", "MahaRERA (official portal)", "site page /pune/upper-kharadi")),
     "wagholi": AreaFacts(
         "wagholi", "Wagholi", "wagholi",
         ("Wagholi is further out on the eastern corridor than Kharadi and Upper Kharadi.",

@@ -14,7 +14,7 @@ import { getAreaNews, getAreaPosts } from '@/components/localities/areaFeed'
 import { getCommunities } from '@/components/localities/communities'
 import { AreaTrackers } from '@/components/news/Trackers'
 import { getMarketingConfig } from '@/lib/marketing/config'
-import { getInsight } from '@/lib/marketing/insights'
+import { CORRIDOR_CHOICE } from '@/lib/marketing/insights'
 import { getLocality, type Locality } from '@/lib/marketing/localities'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
@@ -32,7 +32,7 @@ import { fitDescription, fitTitle, formatPrice, readableName, shortCompanyName }
 import { getAreaMap, getBuilders, getListed, type BuilderCard } from '@/lib/site/hubs'
 import { chatWhatsAppUrl } from '@/lib/site/links'
 import { placeFaq, placeStats, placeUpdated } from '@/lib/site/placeFacts'
-import { FOLDED_SECTIONS } from '@/lib/site/placeHub'
+import { FOLDED_INSIGHTS, FOLDED_SECTIONS } from '@/lib/site/placeHub'
 import { projectPath, projectPathFor } from '@/lib/site/paths'
 import { getPlaceResearch } from '@/lib/site/research'
 import { cardPossession, displayName, longDay, placePath } from '@/lib/site/register'
@@ -250,7 +250,7 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
   const ready = building.filter((r) => r.stage === 'passed')
   const underway = building.filter((r) => r.stage !== 'passed')
   const records = builderRecords([...building, ...soldOut], builders).filter((b) => b.read > 0).slice(0, 8)
-  const insight = getInsight('kharadi-upper-kharadi-wagholi')
+  const choice = FOLDED_INSIGHTS[CORRIDOR_CHOICE.slug]?.startsWith(`${placePath(place.slug)}#`) ? CORRIDOR_CHOICE : null
   const nearby = trackers.some((t) => t.areas.some((a) => a.slug === place.slug)) ? trackers : []
   const plainList = (f: FacetLink) => f.place === place.key && f.indexable && !f.possession && !f.builder
   const sizes = facets.filter((f) => plainList(f) && f.intent === 'all' && (f.bhk || f.budget)).sort((a, b) => (a.bhk ?? 9) - (b.bhk ?? 9) || a.count - b.count)
@@ -456,11 +456,25 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
           </section>
         )}
 
-        {(pairsWith(pairs, place.slug).length > 0 || insight) && (
-          <section aria-labelledby="compare-title" className="mt-10">
+        {(pairsWith(pairs, place.slug).length > 0 || choice) && (
+          <section id="compare" aria-labelledby="compare-title" className="mt-10 scroll-mt-32">
             <h2 id="compare-title" className={h2}>Compare nearby areas</h2>
             <PairLinks pairs={pairsWith(pairs, place.slug)} title={`${place.name} side by side`} />
-            {insight && <p className="mt-4"><Link href={`/insights/${insight.slug}`} className={link}>{insight.title}</Link></p>}
+            {/* the folded insight's own words, folded shut under its first section so the page stays a list first */}
+            {choice && (
+              <div className="mt-6" data-testid="corridor-choice">
+                <h3 className="text-lg font-semibold text-slate-900">{choice.title}</h3>
+                <p className="mt-2 text-slate-800">{choice.summary}</p>
+                {choice.sections.map((s, i) => (
+                  <details key={s.heading} open={i === 0} className="mt-2 rounded-xl border border-slate-200 bg-white p-4">
+                    <summary className="cursor-pointer font-semibold text-slate-900">{s.heading}</summary>
+                    {s.paragraphs?.map((x) => <p key={x} className="mt-2 leading-relaxed text-slate-800">{x}</p>)}
+                    {s.bullets && <ul className="mt-2 list-disc space-y-1 pl-6 leading-relaxed text-slate-800">{s.bullets.map((x) => <li key={x}>{x}</li>)}</ul>}
+                  </details>
+                ))}
+                <p className="mt-2 text-sm text-slate-600">Sources: {choice.sources.map((s, i) => <React.Fragment key={s.href}>{i > 0 && ', '}<a href={s.href} rel="noopener noreferrer" target="_blank" className="underline underline-offset-2">{s.label}</a></React.Fragment>)}</p>
+              </div>
+            )}
           </section>
         )}
 

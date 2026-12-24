@@ -138,14 +138,16 @@ describe('the Upper Kharadi hub', () => {
     expect(screen.getByTestId('hub-ready')).toHaveTextContent('Ready to move flats: filed date passed (1)')
   })
 
-  it('links down to its child pages by what they add, and to the comparison and the insight, never to the folded guide', async () => {
+  it('links down to its child pages by what they add, to the comparison, and holds the folded insight, never to the folded guide', async () => {
     const { container } = render(await PlaceProjectsPage({ params }))
     expect(screen.getByRole('link', { name: '2 BHK flats in Upper Kharadi (10)' })).toHaveAttribute('href', '/pune/upper-kharadi/2-bhk')
     expect(screen.getByRole('link', { name: 'Flats from 1 to 2 crore in Upper Kharadi (11)' })).toHaveAttribute('href', '/pune/upper-kharadi/1-to-2-crore')
     expect(screen.getByRole('link', { name: 'Top projects in Upper Kharadi (12)' })).toHaveAttribute('href', '/pune/upper-kharadi/top')
     expect(screen.getByRole('link', { name: 'Living in Upper Kharadi' })).toHaveAttribute('href', '#living')
     expect(screen.getByRole('link', { name: 'Kharadi vs Upper Kharadi' })).toHaveAttribute('href', '/localities/compare/kharadi-vs-upper-kharadi')
-    expect(container.querySelector('a[href="/insights/kharadi-upper-kharadi-wagholi"]')).not.toBeNull()
+    // the insight that only helped choose the area is a section here, with its own words, and no link leads to its old address
+    expect(screen.getByTestId('corridor-choice')).toHaveTextContent('Your commute decides more than you think')
+    expect(container.querySelector('a[href="/insights/kharadi-upper-kharadi-wagholi"]')).toBeNull()
     // no link on the page goes through a redirect to a folded page
     const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '')
     expect(hrefs.filter((h) => /\/(new-launches|commute)$|^\/(localities|guides)\/upper-kharadi$|^\/projects\//.test(h))).toEqual([])

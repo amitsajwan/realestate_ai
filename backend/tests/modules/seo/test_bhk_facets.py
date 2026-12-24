@@ -52,7 +52,8 @@ def test_view_title_h1_answer_and_prices():
     v = facets.facet_view(Facet("lohegaon", "all", bhk=2), DOCS, NOW)
     assert v["title"].startswith("2 BHK Flats in Lohegaon, Pune") and "3 Projects" in v["title"] and len(v["title"]) <= 62
     assert v["h1"] == "2 BHK flats in new projects in Lohegaon, Pune"
-    assert v["indexable"] and v["bhk"] == 2 and v["rows"][0]["price_from"] == 6_900_000
+    assert not v["indexable"]   # three projects: a page for visitors, out of search until it has five (2026-12-24)
+    assert v["bhk"] == 2 and v["rows"][0]["price_from"] == 6_900_000
     assert "3 projects" in v["answer"] and "₹69 lakh to ₹91 lakh" in v["answer"]
     assert all("site" not in str(r) for r in v["rows"]) and "price_source" not in v["rows"][0]
 
@@ -79,9 +80,11 @@ def test_seeds_include_size_pages():
 def test_overlap_only_against_pages_of_the_same_size():
     cand = {"facet": Facet("lohegaon", "all", bhk=2), "source": "seed", "impressions": 0, "sources": set()}
     live = [{"_id": "lohegaon|new-launches", "place": "lohegaon", "regnos": ["P1", "P2", "P3"]}]
-    assert grow.gate(cand, ["P1", "P2", "P3"], live)["ok"]
-    live.append({"_id": "lohegaon|top|bhk=2", "place": "lohegaon", "regnos": ["P1", "P2", "P3"]})
-    assert not grow.gate(cand, ["P1", "P2", "P3"], live)["distinct"]
+    mine = ["P1", "P2", "P3", "P4", "P5"]
+    assert grow.gate(cand, mine, live)["ok"]
+    assert not grow.gate(cand, mine[:4], live)["supply"]   # four projects: a list that could not be in search is not made
+    live.append({"_id": "lohegaon|top|bhk=2", "place": "lohegaon", "regnos": mine})
+    assert not grow.gate(cand, mine, live)["distinct"]
 
 
 def test_place_prices_per_size():
@@ -118,7 +121,12 @@ async def test_the_live_page_list_counts_each_pages_projects_and_says_whether_se
         await Store(db).projects.insert_one(dict(d))
     await db.get_collection(grow.PAGES).insert_one({"_id": "lohegaon|all|bhk=2", "status": "live"})
     out = await grow.live_pages(db, NOW)
-    assert [(p["path"], p["count"], p["indexable"]) for p in out] == [("/pune/lohegaon/2-bhk", 3, True)]
+    assert [(p["path"], p["count"], p["indexable"]) for p in out] == [("/pune/lohegaon/2-bhk", 3, False)]   # three projects, under facets.MIN_LISTED
+    fuller = FakeDb()
+    for d in [*DOCS, _doc(7, [("2 BHK", 8_000_000, None)]), _doc(8, [("2 BHK", 8_000_000, None)])]:
+        await Store(fuller).projects.insert_one(dict(d))
+    await fuller.get_collection(grow.PAGES).insert_one({"_id": "lohegaon|all|bhk=2", "status": "live"})
+    assert [(p["count"], p["indexable"]) for p in await grow.live_pages(fuller, NOW)] == [(5, True)]
 
 
 async def test_a_size_without_a_live_page_is_shown_without_a_link():

@@ -6,12 +6,9 @@ import HomePlanBox from '@/components/site/homeplan/HomePlanBox'
 import CorridorMap, { CorridorStatus } from '@/components/site/CorridorMap'
 import ListingCard from '@/components/site/ListingCard'
 import ProjectCard from '@/components/site/ProjectCard'
-import ActiveProjects from '@/components/site/ActiveProjects'
-import AreaMap, { showsMap } from '@/components/site/AreaMap'
 import AreaFromAbove from '@/components/site/AreaFromAbove'
 import { mapsEmbedKey } from '@/components/site/mapsEmbed'
 import { AREA_CENTRES } from '@/lib/site/areaCentres'
-import FacetChips from '@/components/site/FacetChips'
 import PostsGrid from '@/components/site/PostsGrid'
 import AreaLatest from '@/components/localities/AreaLatest'
 import AreaPhotos from '@/components/localities/AreaPhotos'
@@ -39,9 +36,7 @@ import { getCatalog, getLocalityListings } from '@/lib/site/api'
 import { getAreaFromSpace } from '@/lib/site/areaFromSpace'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { getAreaPairs, hubsNear, pairsWith } from '@/lib/site/compare'
-import { getFacets, placeChips } from '@/lib/site/facets'
-import { livePages } from '@/lib/site/filters'
-import { getActive, getAreaMap, getListed, type ListedProject } from '@/lib/site/hubs'
+import { getFacets } from '@/lib/site/facets'
 import { getRegisterPlaces, placePath } from '@/lib/site/register'
 import { say, type Topic } from '@/lib/site/topics'
 import SectionNav, { type SectionLink } from './SectionNav'
@@ -49,15 +44,15 @@ import type { PageLocality } from './pageLocality'
 import { projectPath } from '@/lib/site/paths'
 
 /** One page per area (2026-11-23). An area with a written guide (`/guides/<slug>`, calendar/topics) and an area without one
- *  (`/localities/<slug>`) are the same page: the guide's text is one section of it, and the map, projects, getting around, growth
- *  and news are the others. Before, Upper Kharadi had two pages, each with half of this, and Google kept both for "upper kharadi"
+ *  (`/localities/<slug>`) are the same page: the guide's text is one section of it, and the view from above, getting around,
+ *  growth and news are the others. Its projects are on /pune/<area> alone (2026-12-24), one link away at the top. Before, Upper Kharadi had two pages, each with half of this, and Google kept both for "upper kharadi"
  *  (Search Console: the locality page chosen as its own canonical despite naming the guide). Every section is rendered on the
  *  server and stays on the page; the section bar (SectionNav) jumps to them. */
 
 /** "Other <word> areas we cover" (the tier titles in TIER_LABELS read badly there). */
 const TIER_WORD: Record<LocalityTier, string> = { affordable: 'affordable', it: 'IT corridor' }
 
-/** Project cards on an area page: a few, since the area's projects page lists them all (and ranks them) */
+/** Project cards on the page of a place we have no guide for */
 export const AREA_PROJECTS = 6
 
 // the guides in East Pune (app/core/pune_places.py zone), where the home plan has projects to pick from
@@ -126,14 +121,11 @@ export function areaFaqs(l: PageLocality, topic: Topic | null, more: { q: string
 
 export default async function AreaPage({ l, topic = null, path }: { l: PageLocality; topic?: Topic | null; path: string }) {
   const area = !l.fallback
-  const [listings, projects, stats, posts, news, hoods, active, facets, map, listed, trackers, places, landmarks, pairs, photos, pictures, space] = await Promise.all([
-    getLocalityListings(l.listingName), getCatalog(l.listingName), area ? getAreaStats(l.slug) : Promise.resolve(null),
+  const [listings, projects, stats, posts, news, hoods, facets, trackers, places, landmarks, pairs, photos, pictures, space] = await Promise.all([
+    area ? Promise.resolve([]) : getLocalityListings(l.listingName), area ? Promise.resolve([]) : getCatalog(l.listingName), area ? getAreaStats(l.slug) : Promise.resolve(null),
     area ? getAreaPosts(l, 6) : Promise.resolve([]), area ? getAreaNews(l, 5) : Promise.resolve([]),
     area ? getCommunities(l.key) : Promise.resolve([]),
-    area ? getActive({ area: l.key }) : Promise.resolve([]),
     area ? getFacets() : Promise.resolve([]),
-    area ? getAreaMap(l.key) : Promise.resolve(null),
-    area ? getListed() : Promise.resolve(new Map<string, ListedProject>()),
     area ? fetchTrackers(l.key, KEEP_S) : Promise.resolve([]),
     area ? getRegisterPlaces() : Promise.resolve([]),
     area ? getAreaLandmarks(l.slug) : Promise.resolve(null),
@@ -148,8 +140,6 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
   const allHref = area ? placePath(l.slug) : null
   // the block shows when something tracked touches this area; the city-wide rates come along with it, never alone
   const nearby = trackers.some((t) => t.areas.some((a) => a.slug === l.slug)) ? trackers : []
-  // the area's own lists in search (new launches, 2 BHK flats ...) and the agents' pages that still answer here
-  const lists = area ? placeChips({ key: l.key, slug: l.slug }, facets, livePages(projects, [l])).filter((c) => c.path !== allHref) : []
   const more = area && lang === 'en' ? areaQuestions(l.name, landmarks, stats?.registered ?? [], stats?.as_of ?? null,
     [...(topic?.faq ?? []).map((f) => say(f.q, 'en')), ...l.faqs.map((f) => f.q)]) : []
   const faqs = areaFaqs(l, topic, more)
@@ -163,12 +153,11 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
 
   const parts: (SectionLink & { show: boolean; body: React.ReactNode })[] = [
     {
-      // the area's most active projects on its street map, first after the intro (owner, 2026-10-26); no drawn map yet: Google's
-      // view from above, on tap
-      id: 'map', label: 'Map', show: area && (showsMap(map) || Boolean(mapsEmbedKey() && AREA_CENTRES[l.slug]) || hoods.length > 0),
+      // the place itself, from above on tap. Its projects, on the map and in lists, are the place page's alone (owner's SEO list,
+      // 2026-12-24: one page per area for "projects in X", this one for "living in X")
+      id: 'map', label: 'Map', show: area && (Boolean(mapsEmbedKey() && AREA_CENTRES[l.slug]) || hoods.length > 0),
       body: <>
-        {showsMap(map) ? <AreaMap data={map} listed={listed} allHref={allHref ?? undefined} className="mt-2" />
-          : <AreaFromAbove slug={l.slug} name={l.name} className="mt-2" />}
+        <AreaFromAbove slug={l.slug} name={l.name} className="mt-2" />
         {hoods.length > 0 && (
           <section className="mt-9" aria-labelledby="hoods-title">
             <h2 id="hoods-title" className={h2}>Neighbourhoods in {l.name}</h2>
@@ -194,8 +183,8 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
         <ul className="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-slate-800">{l.suits.map((s) => <li key={s}>{s}</li>)}</ul></section>,
     },
     {
-      // a taste of the area's projects; the full list and its rankings live on the place page, which owns "projects in X"
-      id: 'projects', label: 'Projects', show: true,
+      // a place with no guide of ours has only this: what agents have listed there (a stub, out of search)
+      id: 'projects', label: 'Projects', show: !area,
       body: <>
         <section style={AVASETU_SITE_VARS} aria-labelledby="projects-title">
           <h2 id="projects-title" className={h2}>Projects and flats in {l.name}</h2>
@@ -205,19 +194,13 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
               {projects.slice(0, AREA_PROJECTS).map((p) => <li key={p.slug}><ProjectCard p={p} href={projectPath(p)} /></li>)}
             </ul>
           </>}
-          <p className="mt-4"><Link href={allHref ?? '/projects'} className={link}>{allHref ? `See every project in ${l.name}` : 'All projects'}</Link>
-            {allHref && ', with possession dates and homes booked from MahaRERA.'}</p>
-          <FacetChips chips={lists} label={`Lists for ${l.name}`} className="mt-3" />
+          <p className="mt-4"><Link href="/projects" className={link}>All projects</Link></p>
         </section>
-        {!showsMap(map) && <ActiveProjects title={`Most active projects in ${l.name}`} items={active} />}
-        {east && <div className="mt-9"><HomePlanBox area={l.name} /></div>}
-        <section className="mt-9" aria-labelledby="homes-title"><h2 id="homes-title" className={h2}>Homes in {l.name}</h2>
-          {listings.length > 0 ? (
+        {listings.length > 0 && (
+          <section className="mt-9" aria-labelledby="homes-title"><h2 id="homes-title" className={h2}>Homes in {l.name}</h2>
             <ul className="mt-4 grid list-none gap-4 p-0 sm:grid-cols-2">{listings.map((x) => x.agent?.slug ? <ListingCard key={x.id} slug={x.agent.slug} listing={x} /> : null)}</ul>
-          ) : (
-            <p className="mt-3 rounded-xl bg-slate-50 p-4 text-slate-700">{projects.length > 0 ? 'No individual homes are listed here yet; the new projects above have prices. ' : 'We do not have live listings here yet. '}Tell us your budget and preferred type and we will send you options as they come.</p>
-          )}
-        </section>
+          </section>
+        )}
       </>,
     },
     {
@@ -234,6 +217,7 @@ export default async function AreaPage({ l, topic = null, path }: { l: PageLocal
           </div>
         )}
         <AreaLandmarks data={landmarks} homesNearWork={east ? '/home-plan' : undefined} />
+        {east && <div className="mt-9"><HomePlanBox area={l.name} /></div>}
       </>,
     },
     {

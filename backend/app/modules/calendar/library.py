@@ -120,8 +120,8 @@ ENTRIES: List[Entry] = [
        "Neither is wrong. Pick the risk you prefer, and check the possession date on the RERA page either way.\n\n"
        "💬 Ready flat or under construction? Comment READY or WAIT, and why.",
        (B, "#ReadyToMove", "#UnderConstruction", "#Wagholi", "#UpperKharadi"),
-       f"Balanced framing, no price comparison or statistic. Matches site page /insights/kharadi-upper-kharadi-wagholi. {GENERAL}.",
-       link="/insights/kharadi-upper-kharadi-wagholi"),
+       f"Balanced framing, no price comparison or statistic. Matches site page /pune/upper-kharadi. {GENERAL}.",
+       link="/pune/upper-kharadi"),
     _e("myth-near-metro", "myth", "MYTH VS FACT", "\"There is a metro line planned, so this flat is near the metro\"",
        ["Approved is not the same as running", "Approved lines take years to build", "Do not pay extra for a station that does not exist yet",
         "Check status on the official Maha-Metro website"],
@@ -263,8 +263,8 @@ ENTRIES: List[Entry] = [
        "Use the route you would really take, and count the time door to door, including parking at both ends.\n\n"
        "💬 How long is your commute today? Comment it in minutes.",
        (B, "#Kharadi", "#Wagholi", "#CommuteTest", "#PuneRealEstate"),
-       f"No travel times stated (policy: never quote times). Matches site guide /insights/kharadi-upper-kharadi-wagholi. {GENERAL}.",
-       link="/insights/kharadi-upper-kharadi-wagholi"),
+       f"No travel times stated (policy: never quote times). Matches site guide /pune/upper-kharadi. {GENERAL}.",
+       link="/pune/upper-kharadi"),
     _e("society-and-maintenance", "checklist", "LIVING THERE", "Questions about the society and maintenance",
        ["What does the monthly maintenance cover?", "Is there a deposit or corpus fund, and why?", "Who manages the building after handover?",
         "Are lifts, security and cleaning included?", "Meet two current residents"],

@@ -139,18 +139,18 @@ describe('search titles from the templates', () => {
       nirvana: templateTitle(NIRVANA), maitri: templateTitle(maitri), velmore: templateTitle(velmore), sanctuary: templateTitle(sanctuary),
     }
     expect(titles.vj).toBe('VJ IndiLife, Wakad: availability, price & similar projects')
-    expect(titles.nirvana).toBe('Nirvana Lifecity, Lohegaon: possession status & price')
+    expect(titles.nirvana).toBe('Nirvana Lifecity, Lohegaon: possession status, due Mar 2026')
     expect(titles.maitri).toBe('Maitri Meadows, Lohegaon: 2 BHK from ₹43.07 L · Price list')
     expect(titles.velmore).toBe('Dream Velmore Balewadi, Baner: 3 BHK from ₹2.17 Cr')
     expect(titles.sanctuary).toMatch(/^Goyal My Home Sanctuary Mamurdi, Ravet: 2 BHK from ₹67 L/)
     for (const t of Object.values(titles)) expect(t.length).toBeLessThanOrEqual(60)
     expect(templateTitle({ ...NIRVANA, completion_passed: false, completion_now: '2028-01-31' } as RegisterProject))
-      .toBe('Nirvana Lifecity, Lohegaon: price, floor plans & possession')
+      .toBe('Nirvana Lifecity, Lohegaon: 120 homes, ready Jan 2028')
   })
 
   it('waits for the title hold to end', () => {
     expect(searchTitle(NIRVANA, undefined, TITLE_HOLD_UNTIL - 1)).not.toContain('possession status')
-    expect(searchTitle(NIRVANA, undefined, AFTER)).toBe('Nirvana Lifecity, Lohegaon: possession status & price')
+    expect(searchTitle(NIRVANA, undefined, AFTER)).toBe('Nirvana Lifecity, Lohegaon: possession status, due Mar 2026')
     const d = searchDescription({ ...P, completion_now: '2027-06-30', units_booked: 10 } as RegisterProject, undefined, AFTER)
     // the pincode is searched ("<project> pin code"): said before the MahaRERA number, "checked by" giving way to it
     expect(d).toBe('2 BHK in Wakad, Pune from ₹80 L. Possession Jun 2027. Pincode 411057. MahaRERA P52100012345. Get the price sheet and floor plans on WhatsApp.')

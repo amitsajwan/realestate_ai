@@ -18,7 +18,7 @@ NOW = datetime(2026, 11, 19, tzinfo=timezone.utc)
 @pytest.mark.parametrize("search, facet, lang", [
     ("लोहगाव मध्ये फ्लॅट", Facet("lohegaon", "all"), "mr"),
     ("खराडीमध्ये फ्लॅट", Facet("kharadi", "all"), "mr"),
-    ("वाघोलीत नवीन प्रोजेक्ट", Facet("wagholi", "new-launches"), "mr"),
+    ("वाघोलीत नवीन प्रोजेक्ट", Facet("wagholi", "all"), "mr"),
     ("विमान नगर मध्ये रेडी टू मूव्ह फ्लॅट", Facet("viman_nagar", "ready-to-move"), "mr"),
     ("२ बीएचके फ्लॅट वाघोली", Facet("wagholi", "all", bhk=2), "mr"),
     ("केशवनगर फ्लॅट", Facet("keshav_nagar", "all"), "mr"),

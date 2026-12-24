@@ -21,6 +21,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
+from app.core import paths
 from app.core.areas import BY_KEY, AREAS
 from app.modules.newsroom.store import Store
 
@@ -194,7 +195,8 @@ async def doubtful(db) -> List[dict]:
         p = d["map_pin"]
         a = BY_KEY.get(d.get("locality") or "")
         out.append({"regno": d["_id"], "project": names(d)[0], "registered_name": d.get("name"), "promoter": d.get("promoter"),
-                    "area": a.name if a else None, "slug": d.get("page_slug"), "sold_as": p.get("name"),
+                    "area": a.name if a else None, "slug": d.get("page_slug"),
+                    "path": paths.project_path(d) if d.get("page_slug") else None, "sold_as": p.get("name"),
                     "google_name": p.get("google_name"), "address": p.get("address"), "lat": p.get("lat"), "lon": p.get("lon"),
                     "why": p.get("why"), "maps_url": f"https://www.google.com/maps/search/?api=1&query={p.get('lat')},{p.get('lon')}"
                                                     f"&query_place_id={p.get('place_id')}"})

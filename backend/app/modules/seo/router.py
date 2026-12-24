@@ -93,6 +93,8 @@ async def public_facet(place: str, rest: str, response: Response, db=Depends(get
         state = await grow.status(db, out["key"])
         if state not in ("live", "held"):
             raise HTTPException(status_code=404, detail="No such page")
+        if not out["rows"]:   # nothing matches now: an empty list is no page (it comes back by itself with its first project)
+            raise HTTPException(status_code=404, detail="No project matches this list")
         out["indexable"] = out["indexable"] and state == "live"
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
     return await project_pages.with_paths(db, out)

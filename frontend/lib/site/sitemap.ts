@@ -72,7 +72,8 @@ export async function buildSitemap(): Promise<Grouped> {
   const [builders, topics, trackers, pairs] = [lastGood('builders', buildersRead), lastGood('topics', topicsRead), lastGood('trackers', trackersRead), lastGood('pairs', pairsRead)]
   // the place research pages worth indexing (one list read, never one per place) and the work hub pages
   // (docs/plan/pune-intelligence.md C); not through lastGood, since an empty list is normal until the research has run
-  const research = researchSitemap(researchRead, hubsRead)
+  const unsearched = new Set(places.filter((p) => p.unsearched).map((p) => `area-${p.slug}`))
+  const research = researchSitemap(researchRead, hubsRead).filter((r) => !unsearched.has(r.group))
   const placeSlug = new Map(places.map((p) => [p.key, p.slug]))
   const placeByName = new Map(places.flatMap((p) => [[p.slug, p.slug], [localitySlug(p.name), p.slug]]))
   const area = (slug?: string | null) => (slug ? 'area-' + slug : 'projects')

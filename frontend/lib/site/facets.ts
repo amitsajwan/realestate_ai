@@ -59,6 +59,10 @@ export interface FacetRow {
   price_to?: number | null
   /** whether price_from as quoted includes GST, stamp duty and registration; lists rank on the all-inclusive footing (2026-11-30) */
   price_all_in?: boolean | null
+  /** the price with GST, stamp duty and registration in, on a size list: what its budget filter compares */
+  price_cmp?: number | null
+  /** the listed size's own area on a size list (backend seo/facets.size_area); `kind` null when the source does not say which */
+  size_area?: { low: number; high: number; kind: string | null } | null
   /** Homes not booked (MahaRERA); null when the count is unknown. */
   units_open?: number | null
   /** For the card: where the project is, its cheapest published price and one picture with where it came from. */
@@ -97,6 +101,8 @@ export interface FacetPage {
   answer: string
   rows: FacetRow[]
   count: number
+  /** a size or budget list: the earliest and latest completion dates filed by its projects */
+  possession_range?: { from: string; to: string } | null
   /** "top" only: projects with fewer than 10 homes open, most booked first, listed apart and never ranked. */
   sold_out?: FacetRow[]
   sold_out_count?: number

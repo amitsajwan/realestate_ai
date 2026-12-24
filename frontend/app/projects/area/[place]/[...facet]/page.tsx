@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import FacetChips from '@/components/site/FacetChips'
+import ListFilter from '@/components/site/ListFilter'
 import CallbackButton from '@/components/site/CallbackButton'
 import { cardTopic, ListPicture, RailCard, RankedCard, rowDates } from '@/components/site/ListCard'
 import { BookedLine, DateStatusPill } from '@/components/site/CardStatus'
@@ -15,6 +16,7 @@ import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog } from '@/lib/site/api'
 import { builderLine, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
 import type { FacetPage, FacetRow } from '@/lib/site/facets'
+import { chatWhatsAppUrl } from '@/lib/site/links'
 import { livePages } from '@/lib/site/filters'
 import { fitDescription, formatPrice, readableName } from '@/lib/site/format'
 import { cardPossession, getRegisterPlaces, longDay, monthYear, placePath } from '@/lib/site/register'
@@ -78,7 +80,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load(params)
   if (!p) return { title: 'List not found', robots: { index: false } }
   const meta = pageMetadata(getMarketingConfig(), { title: p.title, description: description(p), path: p.path })
-  // under three projects, or held by the owner: a thin list stays out of search until it has more
+  // under five projects, or held by the owner: a thin list stays out of search until it has more
   return p.indexable ? meta : { ...meta, robots: { index: false, follow: true } }
 }
 
@@ -86,8 +88,12 @@ const n = (v: number | null | undefined) => (v == null ? null : v.toLocaleString
 
 // `ranked`: only the Top list is ordered by merit; numbering a list ordered by date or price read as "Rank 1" for the newest
 // launch in Google's snippet (2026-12-01)
-function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked: boolean }) {
+// `bhk`: the size the list is for. Its card leads with that size's own line, "2 BHK · 650-720 sq ft · from ₹78 L": a buyer of a
+// 2 BHK read a price range over every size (owner's SEO list, 2026-12-24). A size no source gives is said to be missing.
+function Row({ r, priceList, ranked, bhk = null }: { r: FacetRow; priceList: boolean; ranked: boolean; bhk?: number | null }) {
   const builder = builderLine(r)
+  const a = r.size_area
+  const area = a ? `${a.low === a.high ? n(a.low) : `${n(a.low)}-${n(a.high)}`} sq ft${a.kind && !/not stated/.test(a.kind) ? ` ${a.kind.replace(/ area$/, '')}` : ''}` : 'size not published'
   return (
     <li className="overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid sm:grid-cols-[220px_1fr]" data-testid="facet-row">
       <ListPicture r={r} rank={ranked ? r.rank : undefined} tall />
@@ -95,6 +101,9 @@ function Row({ r, priceList, ranked }: { r: FacetRow; priceList: boolean; ranked
         <Link href={projectPath(r)} className="text-lg font-semibold text-[#0f2340] underline underline-offset-2">{r.name}</Link>
         {builder.name && (
           <span className="text-slate-700"> by {r.builder_slug ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{builder.name}</Link> : builder.name}</span>
+        )}
+        {bhk != null && r.price_from != null && (
+          <p className="mt-1 font-semibold text-slate-900" data-testid="size-line">{bhk} BHK · {area} · from {formatPrice(r.price_from)}{r.price_all_in ? '' : ' + taxes'}</p>
         )}
         {/* on a size list the reason is the price, which the Price cell already shows */}
         {!priceList && <p className="mt-1 text-sm font-medium text-slate-800">{r.reason}</p>}
@@ -221,6 +230,11 @@ export default async function FacetPageView({ params }: Props) {
         {/* the day a listed project's facts last changed (the WebPage dateModified below), else the day the list was worked out */}
         <p className="mt-2 text-sm text-slate-600" data-testid="facet-updated">Updated {longDay(p.page_updated ?? p.as_of)} · from MahaRERA&apos;s records</p>
         <p className="mt-4 max-w-3xl text-lg leading-relaxed text-slate-800" data-testid="facet-answer">{p.answer}</p>
+        {p.possession_range && (
+          <p className="mt-2 max-w-3xl text-slate-800" data-testid="possession-range">
+            Possession dates filed with MahaRERA run from <b>{monthYear(p.possession_range.from)}</b>{p.possession_range.to.slice(0, 7) !== p.possession_range.from.slice(0, 7) && <> to <b>{monthYear(p.possession_range.to)}</b></>}.
+          </p>
+        )}
         <FacetChips chips={chips} current={p.path} label={`Lists for ${p.place.name}`} />
 
         {cards.length > 0 && (
@@ -257,9 +271,17 @@ export default async function FacetPageView({ params }: Props) {
               ? `More projects with homes open (${rest.length})`
               : <span {...(sizeFacts ? factAttrs(p.place.key, `bhk${sizeFacts}.projects`, p.count, p.as_of) : {})}>{p.count} project{p.count === 1 ? '' : 's'}{p.count > p.rows.length ? `, first ${p.rows.length}` : ''}</span>}</h2>
             {sizeFacts && p.rows[0]?.price_from != null && <span hidden {...factAttrs(p.place.key, `bhk${sizeFacts}.from`, p.rows[0].price_from, p.as_of)} />}
+            {sizeList ? (
+              // the filters are parts of this one address (?budget=1cr), which every copy names as its canonical
+              <ListFilter what={`${p.bhk} BHK in ${p.place.name}, Pune`} url={cfg.siteUrl + p.path} whatsapp={chatWhatsAppUrl()} total={p.count}
+                keys={rest.map((r) => ({ name: r.name, price: r.price_cmp ?? r.price_from ?? null, from: r.completion_now, to: r.possession_to ?? r.completion_now }))}>
+                {rest.map((r) => <Row key={r.slug} r={r} priceList ranked={false} bhk={p.bhk} />)}
+              </ListFilter>
+            ) : (
             <ol className="mt-3 grid list-none gap-3 p-0" data-testid="facet-rows">
               {rest.map((r) => <Row key={r.slug} r={r} priceList={!!p.bhk && p.intent === 'all'} ranked={p.intent === 'top'} />)}
             </ol>
+            )}
           </section>
         ) : cards.length > 0 ? null : (
           <p className="mt-8 rounded-xl bg-slate-50 p-4 text-slate-700">No project matches this list in MahaRERA&apos;s records right now.</p>

@@ -6,7 +6,7 @@ discover -> parse -> gate -> create (capped) -> tell (the sitemap lists live pag
 2. parse: every phrase becomes a facet by fixed rules (seo.phrases); phrases about BHK or budget attach to the existing pages,
    words we cannot answer go on the data gaps list, words we do not know on the unknown words list;
 3. gate: a facet becomes a page only when people search for it (DEMAND_IMPRESSIONS in 28 days, or DEMAND_SOURCES places show
-   it; the first three intents of every place are the seed and count as searched), at least facets.MIN_PROJECTS projects match,
+   it; the first three intents of every place are the seed and count as searched), at least facets.MIN_LISTED projects match,
    its projects overlap under MAX_OVERLAP with every live page of the same place, and it fits the week's budget;
 4. create: `seo_pages` {_id: facet key, path, place, intent, kind, status, source, phrases, demand, regnos, count, gate,
    created_at, live_at, checked_at}. Status: candidate (waiting, `gate` says why) -> live; the owner can hold (noindex now)
@@ -171,7 +171,7 @@ def gate(cand: dict, regnos: List[str], live: List[dict]) -> dict:
     """{ok, demand, supply, distinct, overlaps_with}: every rule except the budget."""
     seed = cand.get("source") == "seed"
     dem = seed or cand["impressions"] >= DEMAND_IMPRESSIONS or len(cand["sources"]) >= DEMAND_SOURCES
-    sup = len(regnos) >= facets.MIN_PROJECTS
+    sup = len(regnos) >= facets.MIN_LISTED
     worst, with_ = 0.0, None
     for p in live:
         if p["_id"] == cand["facet"].key or p.get("place") != cand["facet"].place:
@@ -245,6 +245,7 @@ async def run_once(store: Store, now: datetime, force: bool = False,
         r = facets.regnos(f, by_place.get(f.place, []), now)
         c = cands.get(p["_id"]) or {}
         await coll.update_one({"_id": p["_id"]}, {"$set": {
+            "path": f.path,   # kept with the place's address: links to a stored old /projects/area/ path cost a redirect
             "regnos": r, "count": len(r), "checked_at": now,
             "phrases": sorted(set(p.get("phrases") or []) | set(c.get("phrases") or []))[:20],
             "demand": {"impressions": c.get("impressions", 0), "sources": sorted(c.get("sources") or [])}}})
@@ -305,7 +306,7 @@ async def run_once(store: Store, now: datetime, force: bool = False,
 
 async def live_pages(db, now: Optional[datetime] = None) -> List[dict]:
     """Live facet pages for the sitemap and links: [{key, path, place, intent, label, count, indexable, page_updated}].
-    Counted from the register now, so a page with fewer than facets.MIN_PROJECTS projects in search is noindex and left out of
+    Counted from the register now, so a page with fewer than facets.MIN_LISTED projects in search is noindex and left out of
     the sitemap (`facets.in_search`)."""
     now = now or datetime.now(timezone.utc)
     rows = await db.get_collection(PAGES).find({"status": "live"}).to_list(None)
@@ -323,6 +324,8 @@ async def live_pages(db, now: Optional[datetime] = None) -> List[dict]:
         if f is None:
             continue
         members = facets.members(f, by_place.get(f.place, []), now)   # [(record, reason)]: in_search takes them as they come
+        if not members:
+            continue   # an empty list answers 404 (seo/router.public_facet): never linked, never in the sitemap
         listed = [d for d, _ in members]
         stamp = [u for u in (cluster_updated(d, docs, stamps) for d in listed[:facets.MAX_ROWS]) if u]
         live_at = _aware(p.get("live_at"))

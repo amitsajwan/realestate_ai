@@ -421,6 +421,17 @@ def shown_sizes(sizes: Optional[List[dict]]) -> List[dict]:
     return [x for x in sizes or [] if not x.get("one_site") and x.get("kind") and "not stated" not in str(x.get("kind"))]
 
 
+_SAYS_HOMES = re.compile(r"\b(?:\d(?:\.\d)?\s*-?\s*(?:bhk|rk)|studios?|(?:row|twin)\s*houses?|villas?|bungalows?|plots?|offices?|shops?|showrooms?)\b"
+                         r"|\d\s*(?:sq\.?\s*ft|square\s+feet)", re.I)
+
+
+def search_description(doc: dict) -> Optional[str]:
+    """The stored search description: the page doctor's, else the writer's one-line summary, and only one that names a home type
+    or a size. "475 homes (470 booked) with completion by 30 Jun 2027" won over the site's own line on VJ Indilife and never
+    said they are studios: 3 clicks from 1,958 views (Search Console, 2026-12-24)."""
+    return next((t for t in (doc.get("seo_description"), doc.get("page_summary")) if t and _SAYS_HOMES.search(t)), None)
+
+
 def has_own_content(doc: dict) -> bool:
     """Something on the page beyond the register: written sections or a fact of its own (`own_facts`)."""
     return bool(doc.get("page_text")) or own_facts(doc)
@@ -1254,7 +1265,8 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "faq": [{k: f.get(k) for k in ("q", "a", "source", "topic")} for f in doc.get("seo_faq") or []],
         # a search description from facts: the page doctor's (R3, when the page was seen but not clicked) first, measured;
         # else the page writer's one-line summary (enrich.TEXT_VERSION 2)
-        "search_description": doc.get("seo_description") or doc.get("page_summary") or None,
+        # and only one that says what homes there are: with neither, the site writes its own from the page's facts
+        "search_description": search_description(doc),
         # the writer's sections under the paragraph: {heading, text}, checked with it (enrich.SECTIONS)
         "sections": (doc.get("page_sections") or []) if doc.get("page_text") and int(doc.get("page_text_version") or 1) < 6 else [],
         # each kind of home's size, as sites state it, with its kind of area (enrich.home_sizes): only the ones the page may state
@@ -2341,12 +2353,33 @@ async def from_space(db) -> List[dict]:
     return sorted(out, key=lambda x: (x["updated"] or "", x["name"]), reverse=True)
 
 
+async def _searched_places(db) -> Optional[set]:
+    """Slugs of the places people search for: their page or lists were shown by Google in 28 days, or a search we were shown for
+    names them (a page out of search is never shown itself, so without this it could not come back). None before a reading."""
+    from .demand import DEMAND
+    from .searchconsole import MARK
+    seen = (await Store(db).get_mark(MARK)).get("place_searches")
+    if not seen:
+        return None
+    out = {slug for slug, n in seen.items() if n}
+    said = await db.get_collection(DEMAND).find({"gsc.impressions": {"$gt": 0}}).to_list(None)
+    phrases = [f" {d.get('phrase') or d['_id']} " for d in said if (d.get("gsc") or {}).get("impressions")]
+    for p in pune_places.PLACES:
+        if p.zone == pune_places.Z_OUT and p.slug not in out and any(f" {p.name.lower()} " in x for x in phrases):
+            out.add(p.slug)
+    return out
+
+
 async def places(db) -> List[dict]:
     """Pune places with at least one project page, with counts, in the zone order of app/core/pune_places.py; talukas last.
     `current`: being built or finished within a year (not is_old), the projects a buyer of a new home looks at. `indexable`:
     project pages in search (`searchable`); a place page asks Google to index it only when it has one (2026-10-27: a place
-    page listing only register-only projects is one template with different numbers)."""
+    page listing only register-only projects is one template with different numbers). A place far from the city (the Pune district
+    zone: Junnar, Velhe taluka) that nobody searched for in Google's last 28 days counts none, so its page is noindex, follow and
+    out of the sitemap, the home page and the place lists; its projects' own pages are not touched, and it comes back with its
+    first search (`_searched_places`). Until Search Console has been read this way, every place stays as it is."""
     from app.core import pune_places
+    searched = await _searched_places(db)
     counts: dict = {}
     every = await Store(db).shared_projects()
     served = {d["_id"] for d in every if can_host(d)}
@@ -2370,5 +2403,9 @@ async def places(db) -> List[dict]:
         if key not in pune_places.BY_KEY:
             out.append({"key": key, "slug": key.replace("_", "-"), "name": c["name"], "zone": pune_places.Z_OUT,
                         "projects": c["projects"], "indexable": c["indexable"], "current": c["current"]})
+    if searched is not None:
+        for r in out:
+            if r["zone"] == pune_places.Z_OUT and r["slug"] not in searched:
+                r["indexable"], r["unsearched"] = 0, True   # its /commute, /rent and /schools leave search with it
     order = {z: i for i, z in enumerate(zones)}
     return sorted(out, key=lambda r: order.get(r["zone"], 99))
