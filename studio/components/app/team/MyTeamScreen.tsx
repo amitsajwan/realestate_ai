@@ -11,7 +11,7 @@ import { useChair } from '../agents/useIsOwner'
 import { SendCode } from './SendCode'
 
 /** Studio > My team (22 Dec 2026, docs/plan/agent-teams.md): an agent's own sales people, added by name and mobile number without
- *  asking us. They need no agent sign-up, website or MahaRERA number, and see only the leads the agent gives them. */
+ *  asking us. They need no agent sign-up, website or MahaRERA number. They see all the agent's leads and work the ones assigned to them (owner, 25 Dec 2026). */
 export function MyTeamScreen() {
   const chair = useChair()
   const runs = !!chair?.runs_team
@@ -47,7 +47,7 @@ function Team({ people, onChanged }: { people: TeamPerson[]; onChanged: () => vo
       {people.length === 0 && (
         <section className="rounded-2xl bg-white p-4 text-sm text-gray-700">
           <h2 className="mb-1 text-base font-semibold text-gray-900">Nobody in your team yet</h2>
-          <p>Add your sales people and give them leads to work. They see only the leads you give them, and a buyer&apos;s number only when you show it.</p>
+          <p>Add your sales people and give them leads to work. They see all your leads, work the ones you assign to them, and see a buyer&apos;s number only when you show it.</p>
         </section>
       )}
       {on.length > 0 && <People title="Working your leads" people={on} onChanged={onChanged} onAccess={setAccess} />}
@@ -77,7 +77,7 @@ function AddPerson({ onAdded }: { onAdded: (a: Access) => void }) {
     try {
       const m = await teamApi.addMine(phone.trim(), name.trim())
       const who = m.name || name.trim()
-      setMsg({ ok: true, text: `${who} is in your team. They sign in at avasetu.in/join with their mobile number.` })
+      setMsg({ ok: true, text: `${who} is in your team. They sign in at avasetu.in/join with their mobile number. They see all your leads. To let them work one, open the lead and tap Assign.` })
       setName('')
       setPhone('')
       onAdded(accessOf(who, m))

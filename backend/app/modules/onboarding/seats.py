@@ -8,8 +8,8 @@ One login may have several chairs. Studio names the one in use in the `X-Studio-
 server checks it on every request, so a chair that was taken away stops at once and a made-up one is refused, never swapped for another.
 
 `Seat.account` is the account whose leads a screen reads and writes (what roles.desk_id was). `Seat.only` is set for a sales chair:
-that person sees a lead of the account only while it is assigned to them (`contacts.assigned_to`). A route that does not know about
-`only` must depend on `whole_desk`, which refuses a sales chair: forgetting to narrow a list then shows nothing, not everything.
+that person works a lead of the account only while it is assigned to them (`contacts.assigned_to`); the account's other leads they may
+look at, read only and without the number (owner, 25 Dec 2026; tracking/due.read_only). A route that does not know about `only` must depend on `whole_desk`, which refuses a sales chair: forgetting to narrow a list then shows nothing, not everything.
 """
 import logging
 from dataclasses import dataclass
@@ -52,7 +52,7 @@ class Seat:
     person: str                 # who is signed in: what notes, calls and changes record
     account: str                # whose leads
     role: str
-    only: Optional[str] = None  # a sales chair in an agent's team: only leads assigned to this person
+    only: Optional[str] = None  # a sales chair in an agent's team: works only the leads assigned to this person
     team: str = OWN             # the header value of this chair
 
     def can(self, permission: str) -> bool:

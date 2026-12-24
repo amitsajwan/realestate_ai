@@ -13,7 +13,7 @@ from . import columns
 from .live import build_lead_visits, build_live
 from .origin import client_ip
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
-from .service import TrackingError, TrackingService
+from .service import MAX_LIST, TrackingError, TrackingService
 
 public_router = APIRouter()  # mounted at /t   (no auth: visitors are anonymous)
 inbox_router = APIRouter()   # mounted at /inbox (signed in; onboarding/seats.py says whose leads, and which of them)
@@ -54,7 +54,7 @@ async def submit_inquiry(body: InquiryIn, request: Request, user_agent: Optional
 
 
 @inbox_router.get("/leads")
-async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=200), passed: bool = False,
+async def list_leads(stage: Optional[str] = None, limit: int = Query(50, le=MAX_LIST), passed: bool = False,
                      seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """`passed`: also the buyers this desk gave to agents and sales, each with its `holder` (admin and presales only)."""
     return {"leads": await svc.list_leads(seat.account, stage, limit, passed=passed and seat.can("assign_leads"), only=seat.only)}
@@ -78,7 +78,7 @@ async def import_leads(body: ImportIn, seat: Seat = Depends(whole_desk), svc: Tr
 @inbox_router.get("/pipeline")
 async def pipeline_totals(passed: bool = False, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """The pipeline board's totals per stage, over every lead (the board's cards come from /inbox/leads); `passed` as there."""
-    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"), only=seat.only)
+    return await svc.pipeline(seat.account, passed=passed and seat.can("assign_leads"))
 
 
 @inbox_router.get("/pipeline/columns")
@@ -98,7 +98,7 @@ async def save_pipeline_columns(body: columns.ColumnsIn, seat: Seat = Depends(wh
 async def how_far_leads_got(days: int = Query(30, ge=7, le=365), passed: bool = False, seat: Seat = Depends(current_seat),
                             svc: TrackingService = Depends(get_service)):
     """Studio's Dashboard: steps, sources, visits that turned into bookings (reach.py); `passed` as in /inbox/pipeline."""
-    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"), only=seat.only)
+    return await svc.reach(seat.account, days, passed=passed and seat.can("assign_leads"))
 
 
 @inbox_router.get("/leads/{lead_id}")

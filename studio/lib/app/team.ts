@@ -63,7 +63,7 @@ export interface Me {
 export interface Chair {
   team: string
   role: Role
-  /** Sales in an agent's team: only the leads that agent gave them. */
+  /** Sales in an agent's team: sees that agent's leads, works the ones assigned to them. */
   sales_chair: boolean
   /** An agent at their own desk: adds sales people and gives them leads. */
   runs_team: boolean

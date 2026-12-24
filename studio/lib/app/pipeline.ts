@@ -1,5 +1,5 @@
 /** The pipeline board's rules (Studio > Leads > Pipeline, docs/plan/studio-crm.md step 4). The column totals come from the server
- * (GET /inbox/pipeline) because the card list stops at 200 leads; `pipelineTotals` here is the same count, for fixture mode. */
+ * (GET /inbox/pipeline) because the card list stops at 1000 leads; `pipelineTotals` here is the same count, for fixture mode. */
 import { formatPrice } from './format'
 import { needsYou } from './leads'
 import type { Coverage } from './desk'

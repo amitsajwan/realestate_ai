@@ -25,7 +25,11 @@ export function LeadGroups({ leads, listings, desk, allLeads, onChanged, now = n
 }) {
   const router = useRouter()
   const wide = useMinWidth(1024)
-  const groups = NEED_GROUPS.map((g) => ({ ...g, leads: leadsIn(leads, { ...ALL_OPEN, need: g.key }, {}, now) }))
+  const groups = NEED_GROUPS.map((g) => ({
+    ...g,
+    // the ones nobody has yet come first: a buyer given out is somebody else's to answer
+    leads: leadsIn(leads, { ...ALL_OPEN, need: g.key }, {}, now).sort((a, b) => Number(!!a.holder) - Number(!!b.holder)),
+  }))
   const [picked, setPicked] = useState<NeedGroup | null>(null)
   const [all, setAll] = useState<NeedGroup[]>([])
   const [moving, setMoving] = useState<{ lead: Lead; start?: MoveStart } | null>(null)

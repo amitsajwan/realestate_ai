@@ -59,6 +59,9 @@ export function withTeam<T extends { id: string }>(lead: T): T & LeadTeam {
   // the demo leads come with a person of the demo team on some of them; a sales person only gets the ones that are theirs
   const before: LeadTeam = seat === 'team_agent' && team().some((p) => p.active && p.user_id === (lead as LeadTeam).assigned?.id) ? { ...nobody, ...(lead as LeadTeam) }
     : seat === 'team_sales' ? { assigned: { id: 'fxrahul', name: 'Rahul Patil', at: null }, number_shown_to_assigned: true } : nobody
+  // a lead that is with a colleague: they look at it, without the number (backend tracking/due.read_only)
+  const theirs = seat === 'team_sales' ? (lead as LeadTeam).assigned : null
+  if (theirs && theirs.id !== 'fxrahul') return { ...lead, assigned: theirs, number_shown_to_assigned: false, read_only: true, phone: '', phone_locked: true }
   const { assigned, number_shown_to_assigned } = given.get(lead.id) ?? before
   return { ...lead, assigned, number_shown_to_assigned }
 }

@@ -12,6 +12,7 @@ import { useLeads, type LeadsData } from '@/components/app/leads/useLeads'
 import { useLeadsView } from '@/components/app/leads/useLeadsView'
 import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
 import { PassedPanel } from '@/components/app/PassedPanel'
+import { NoLeadsNote } from '@/components/app/team/ChairSwitch'
 import { ErrorBox, Spinner } from '@/components/app/ui'
 import { leadHref } from '@/lib/app/leadCard'
 import { filterCount, filterLeads, leadsIn, NEED_LABEL, savedNow, sortLeads, SORTS, type LeadsView } from '@/lib/app/leadsView'
@@ -111,13 +112,14 @@ function Workspace({ fixed }: { fixed?: Date }) {
       {error && <ErrorBox message={error} onRetry={reload} />}
       {!data ? !error && <Spinner /> : (
         <>
+          {data.leads.every((l) => l.read_only) && <NoLeadsNote />}
           <LeadsBar data={data} byPerson={L.byPerson} view={view} saved={v.saved} canSave={v.canSave} now={now} passed={desk ? passed : null} onPassed={setPassed}
             onChange={v.change} onView={v.setView} onSave={v.save} onForget={v.forget} />
           {passed ? <PassedPanel /> : mode === 'pipeline' ? (
-            <LeadsBoard data={data} leads={kept} filtered={filterCount(view) > 0 || !!view.q.trim() || !!view.need} desk={desk} showWho={L.showWho} canAssign={canAssign} now={now}
+            <LeadsBoard data={data} leads={kept} filtered={filterCount(view) > 0 || !!view.q.trim() || !!view.need} desk={desk} canAssign={canAssign} now={now}
               onAct={onAct} onMore={(l) => open(l)} onDrop={(l, to) => open(l, { to })} />
           ) : (
-            <LeadsList leads={listed} titles={data.titles} columns={data.columns} selected={id} desk={desk} showWho={L.showWho} canAssign={canAssign} now={now}
+            <LeadsList leads={listed} titles={data.titles} columns={data.columns} selected={id} desk={desk} canAssign={canAssign} now={now}
               view={view} onChange={v.change} onAct={onAct} onMore={(l) => open(l)} />
           )}
           {data.inInbox > 0 && !passed && (

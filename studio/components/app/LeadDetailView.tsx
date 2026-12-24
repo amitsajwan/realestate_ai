@@ -73,7 +73,7 @@ function LeadLoader({ id, ...around }: Around & { id: string }) {
   const approves = useCan('approve_numbers')
   if (loading && !data) return <>{around.top}<Spinner /></>
   if (!data) return <div className="space-y-3">{around.top}<ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} /></div>
-  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} columns={around.columns} top={around.top} onChanged={() => { void reload(); around.onChanged?.() }} />
+  if (data.lead.passed_to || data.lead.read_only) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} columns={around.columns} top={around.top} onChanged={() => { void reload(); around.onChanged?.() }} />
   return <LeadPage id={id} {...around} data={data} setData={setData} reload={reload} loadError={error} />
 }
 

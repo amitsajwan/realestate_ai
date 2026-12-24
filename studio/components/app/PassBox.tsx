@@ -124,7 +124,7 @@ export function PassBox({ leadId, threadId, onPassed, startOpen = false }: { lea
       {!agents && !error ? <Spinner /> : (
         <select id="pass-agent" className={inputCls} value={pick} onChange={(e) => setPick(e.target.value)}>
           <option value="">Pick an agent</option>
-          {(agents ?? []).map((a) => <option key={a.agent_id} value={a.agent_id}>{a.name}{a.slug ? ` (/agent/${a.slug})` : ''}{a.has_whatsapp ? '' : ' (no mobile on site)'}</option>)}
+          {(agents ?? []).map((a) => <option key={a.agent_id} value={a.agent_id}>{a.name}{a.slug ? ` (/agent/${a.slug})` : ''}{a.sales ? ' (our sales)' : ''}{a.has_whatsapp ? '' : ' (no mobile)'}</option>)}
         </select>
       )}
       {info?.rule && <p className="text-xs text-gray-600">Your {info.rule.label} rule picks this agent.</p>}

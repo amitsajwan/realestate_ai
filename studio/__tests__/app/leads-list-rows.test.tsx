@@ -56,10 +56,10 @@ it('without a team there is no filter and no mark, and rows from an older server
   expect(screen.queryByText('Not assigned')).toBeNull()
 })
 
-it('sales, ours or an agent’s, have Add buyer but no lead board or import, and are not told they have their own leads', async () => {
+it('sales, ours or an agent’s, have Add buyer but no lead board or import, and see which colleague has a lead', async () => {
   chair = { team: 'u1', role: 'sales', sales_chair: true, runs_team: false, chairs: [] }
   render(<LeadsWorkspace />)
-  expect((await row('Sneha Kulkarni')).getByTestId('row-facts')).not.toHaveTextContent('Sonal')
+  expect((await row('Sneha Kulkarni')).getByTestId('row-facts')).toHaveTextContent('Sonal')
   expect(screen.queryByRole('link', { name: 'Lead board' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '+ Add buyer' }))
   expect(screen.queryByRole('link', { name: /Import them/ })).toBeNull()

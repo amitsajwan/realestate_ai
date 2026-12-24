@@ -13,6 +13,9 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 4. **Numbers:** a sales person sees a buyer's number only once **their agent** shows it to them, whichever way the lead came. The
    agent can only show a number the agent can see: pre-sales approves for the agent first, then the agent for the sales person.
    Hiding it from the agent hides it from the sales person too.
+   **Which leads a sales person sees** (owner, 25 Dec 2026: "House deal agent added sale, so sale should be shown house deal leads"):
+   all of their agent's, not only those assigned to them as first built. They work the assigned ones; the others are read only, without
+   the number, the chat or any button. Home, the Inbox, alerts and Act now stay about their own.
 5. **An agent's own buyers** are not visible to root pre-sales.
 6. **Follow-up:** any date and time, and an alert when it comes, to the person working the lead.
 7. **Not interested:** one tap on the lead; since 24 Dec 2026 a state of its own, not a reason for Lost (docs/plan/studio-crm.md, end); everything that stops for Lost stops.
@@ -25,6 +28,9 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 
 - `onboarding/seats.py` (identity) answers "who, on whose leads, narrowed to what" for a request. Owns `team_members`. A route that
   touches leads depends on `current_seat` and honours `seat.only`, or on `whole_desk`, which refuses a sales chair. Fail closed.
+  Looking is wider than working: `GET /inbox/leads`, `/inbox/leads/{id}`, `/inbox/pipeline` and `/inbox/reach` cover the whole account
+  for a sales chair, and `tracking.due.read_only(lead, only)` marks what they only look at (`read_only: true`, number hidden). Every
+  other route still uses `for_account(account, only)`.
 - `contacts` keeps one writer, tracking. New fields: `assigned_to`, `assigned_by`, `assigned_at` (the agent's sales person),
   `number_shown_to: {for, by, at}` (the agent showed the number to that sales person), `reminder: {at, by, set_at, alerted_at}`.
 - `assigned_to`, `assigned_by`, `assigned_at` and `number_shown_to` are cleared whenever the lead changes account (pass, take back,
@@ -83,6 +89,9 @@ area (`from.kind` "area"); with no project, from the first area they want.
   alerts are off on this phone, says so and offers to turn them on.
 - **Team:** agent sees "My team" (More). "Assign" on the lead lists their sales people with open lead counts. An agent's list can be
   filtered to "Not assigned". A sales person sees no Lead board, Team, Listings or marketing.
+- **An empty Leads or Home says why** (`NoLeadsNote`, 25 Dec 2026): a sales person with none to work is told the agent has to assign one first, and
+  someone with another chair gets a button into it. A person who already had a site of their own starts at their own desk, not the
+  agent's team, so without this they saw an empty screen.
 - **Switch:** in the header, only for people with two or more chairs, naming the chair: "Avasetu · Pre-sales", "House Deal · Sales".
 - Targets 44 px, plain words, no horizontal scroll at 360 px, every state (loading, empty, error, hidden number) designed.
 

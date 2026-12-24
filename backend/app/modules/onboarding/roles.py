@@ -106,6 +106,13 @@ def house_accounts() -> List[str]:
     return [x for x in dict.fromkeys([str(_hooks["house_id"]() or ""), *map(str, _hooks["owner_ids"]())]) if x]
 
 
+def desk_accounts(account: str) -> List[str]:
+    """Whose leads count as this account's own when the desk looks at everything it gave out: every house account for a house account
+    (a lead passed by the owner's login is presales' to follow too), else the account alone."""
+    house = house_accounts()
+    return house if account in house else [account]
+
+
 def me(user: Any) -> dict:
     role = role_of(user)
     return {"role": role, "can": dict(CAN[role]), "owner": is_owner_account(user)}
@@ -236,6 +243,12 @@ async def set_active(db, user_id: str, active: bool, by: str, now: datetime) -> 
     await users.update_one({"_id": doc["_id"]}, {"$set": upd})
     log.info("studio account %s switched %s by %s", doc["_id"], "on" if active else "off", by)
     return _row({**doc, **upd}, owners)
+
+
+async def sales_people(db, user_id: Optional[str] = None) -> List[dict]:
+    """Our own sales people who are switched on, as team rows: whom the desk can give a lead without them having an agent page.
+    `user_id`: only that one."""
+    return [r for r in await team(db) if r["role"] == SALES and r["active"] and (user_id is None or r["user_id"] == user_id)]
 
 
 async def with_permission(db, permission: str) -> List[str]:

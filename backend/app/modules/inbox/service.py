@@ -451,15 +451,16 @@ class InboxService:
         """(kind, chat) by its stored key, if it is this account's."""
         if kind == "cm":
             raise InboxError("Comments are answered on Facebook or Instagram", 409)
+        ours = set(roles.desk_accounts(agent_id))
         if kind == "wa":
             doc = await self.c("whatsapp_conversations").find_one({"_id": raw})
-            ok = doc is not None and agent_id in (doc.get("agent_id"), doc.get("passed_by"))
+            ok = doc is not None and bool(ours & {doc.get("agent_id"), doc.get("passed_by")})
         elif kind == "dm":
             doc = await self.c("dm_conversations").find_one({"_id": raw})
-            ok = doc is not None and agent_id in (doc.get("agent_id"), doc.get("passed_by"))
+            ok = doc is not None and bool(ours & {doc.get("agent_id"), doc.get("passed_by")})
         else:
             doc = await self.c("chat_sessions").find_one({"_id": raw})
-            ok = doc is not None and (agent_id in (doc.get("passed_to"), doc.get("passed_by")) or doc.get("agent_slug") == await self._slug(agent_id))
+            ok = doc is not None and (bool(ours & {doc.get("passed_to"), doc.get("passed_by")}) or doc.get("agent_slug") == await self._slug(agent_id))
         if not ok:
             raise InboxError("Conversation not found", 404)
         return kind, doc
@@ -834,7 +835,7 @@ class InboxService:
         lead), website chat (by the number they gave). Same thread shape as the inbox."""
         lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))
         if not lead and not only:
-            lead = await self.c("contacts").find_one({"_id": lead_id, "passed_by": agent_id})   # the owner's look at a buyer he passed
+            lead = await self.c("contacts").find_one({"_id": lead_id, "$or": [{k: {"$in": roles.desk_accounts(agent_id)}} for k in ("agent_id", "passed_by")]})   # the desk's look at a buyer it gave out
         if not lead:
             raise InboxError("Lead not found", 404)
         out = []
@@ -929,6 +930,11 @@ class InboxService:
         off = {u.get("phone") for u in await self.c("users").find({"phone": {"$in": phones}, "is_active": False}).to_list(1000)}
         out = [{"agent_id": str(p["agent_id"]), "name": self._agent_name(p), "has_whatsapp": bool(_lead_digits(p)),
                 "slug": p.get("slug")} for p in rows if _live(p) and p.get("phone") not in off]
+        # our own sales people sign in without an agent page, so they are taken from the team (24 Dec 2026: a sales person the admin
+        # had just added was in no list, could be given nothing and saw an empty Leads)
+        have = {str(p["agent_id"]) for p in rows}
+        out += [{"agent_id": r["user_id"], "name": r["name"] or r["phone"], "has_whatsapp": bool(_wa_digits(r["phone"])), "slug": None, "sales": True}
+                for r in await roles.sales_people(self.db) if r["user_id"] not in have and r["user_id"] != owner_id]
         return sorted(out, key=lambda a: a["name"].lower())
 
     async def _live_agent(self, agent_id: str) -> dict:
@@ -936,7 +942,10 @@ class InboxService:
         House Deal, whose Studio nobody opens, because both accounts read "House Deal" in the picker)."""
         prof = await self.c("agent_public_profiles").find_one({"agent_id": agent_id}) if agent_id else None
         if not prof:
-            raise InboxError("Agent not found", 404)
+            sales = await roles.sales_people(self.db, agent_id) if agent_id else []
+            if not sales:
+                raise InboxError("Agent not found", 404)
+            return {"agent_id": agent_id, "agent_name": sales[0]["name"] or sales[0]["phone"], "phone": sales[0]["phone"]}
         user = await self.c("users").find_one({"phone": prof["phone"]}) if prof.get("phone") else None
         if not _live(prof) or (user is not None and user.get("is_active") is False):
             raise InboxError(f"{self._agent_name(prof)} ({prof.get('slug')}) is a retired account. Pick their live one.", 409)
@@ -1240,6 +1249,7 @@ class InboxService:
         ways = [{"passed_by": owner_id, "passed_at": {"$gte": since}}] + ([{"watched_by": owner_id, "agent_wa_at": {"$gte": since}}] if watched else [])
         rows = await self.c("contacts").find({"$or": ways}).to_list(200)
         profs: dict = {}
+        staff = await roles.names(self.db, (c.get("passed_to") or c.get("agent_id") for c in rows))   # sales people have no page
         out = []
         for c in sorted(rows, key=lambda r: r.get("passed_at") or r["agent_wa_at"], reverse=True):
             to = c.get("passed_to") or c.get("agent_id")
@@ -1250,7 +1260,7 @@ class InboxService:
                   "text": c.get("agent_wa_text")} if site else c.get("handover") or {})
             digits = _lead_digits(profs[to])
             out.append({"lead_id": c["_id"], "name": c.get("name"), "passed_at": _iso(c["agent_wa_at"] if site else c["passed_at"]),
-                        "agent_id": to, "agent_name": self._agent_name(profs[to]) if profs[to] else "Agent", "by": h.get("by") or "owner",
+                        "agent_id": to, "agent_name": self._agent_name(profs[to]) if profs[to] else staff.get(to) or "Agent", "by": h.get("by") or "owner",
                         "rule": (h.get("rule") or {}).get("label"), "whatsapp_status": h.get("whatsapp_status"),
                         "whatsapp_error": h.get("whatsapp_error"), "text": h.get("text"),
                         "whatsapp_url": f"https://wa.me/{digits}?text={quote(h['text'])}" if digits and h.get("text") else None})
@@ -1264,11 +1274,13 @@ class InboxService:
 
     async def routes(self, owner_id: str) -> List[dict]:
         rows = await self.c("lead_routes").find({"owner_id": owner_id}).to_list(200)
-        names: dict = {}
+        names: dict = await roles.names(self.db, (r["agent_id"] for r in rows))   # sales people have no page
+        paged: set = set()
         for r in rows:
-            if r["agent_id"] not in names:
+            if r["agent_id"] not in paged:
+                paged.add(r["agent_id"])
                 prof = await self.c("agent_public_profiles").find_one({"agent_id": r["agent_id"]})
-                names[r["agent_id"]] = self._agent_name(prof) if prof else "Agent"
+                names[r["agent_id"]] = self._agent_name(prof) if prof else names.get(r["agent_id"]) or "Agent"
         return sorted([{"id": r["_id"], "agent_id": r["agent_id"], "agent_name": names[r["agent_id"]], "kind": r["kind"],
                         "label": r.get("label") or r["key"], "passed": r.get("passed", 0)} for r in rows],
                       key=lambda r: (r["agent_name"].lower(), r["label"].lower()))
