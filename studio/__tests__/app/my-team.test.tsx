@@ -95,6 +95,20 @@ describe('My team', () => {
     expect(mockApi.setAreas).toHaveBeenLastCalledWith('r1', ['wagholi'], true)
   })
 
+  it("offers the agent's own areas first, and all of Pune when asked", async () => {
+    mockApi.places.mockResolvedValue([{ key: 'kharadi', name: 'Kharadi', zone: 'East Pune', own: false }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune', own: true },
+      { key: 'baner', name: 'Baner', zone: 'West Pune', own: false }])
+    mockApi.mine.mockResolvedValue([])
+    render(<MyTeamScreen />)
+    expect(await screen.findByTestId('own-areas')).toHaveTextContent('Your areas: Wagholi')
+    fireEvent.click(screen.getByRole('button', { name: 'Areas they handle' }))
+    expect(screen.getByLabelText('Your areas in East Pune')).toBeInTheDocument()   // not "East Pune", which would say the whole zone
+    expect(screen.queryByLabelText('West Pune')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all Pune areas' }))
+    expect(screen.getByLabelText('West Pune')).toBeInTheDocument()
+    expect(screen.getByLabelText('East Pune')).toBeInTheDocument()
+  })
+
   it('says why someone could not be added and keeps what was typed', async () => {
     mockApi.addMine.mockRejectedValue(new Error('Enter a valid Indian mobile number'))
     render(<MyTeamScreen />)

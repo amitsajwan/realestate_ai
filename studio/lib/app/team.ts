@@ -115,7 +115,11 @@ export interface TeamPerson {
 }
 
 /** A place an agent can pick for a sales person. */
-export interface TeamPlace { key: string; name: string; zone: string }
+export interface TeamPlace {
+  key: string; name: string; zone: string
+  /** One of this agent's own areas: we send them its leads, or they name it on their site. */
+  own?: boolean
+}
 
 /** Who in the agent's team works a lead, and whether they were shown the buyer's number: on every lead the server sends. */
 export interface LeadTeam {

@@ -41,12 +41,14 @@ TEAM_ROLES = (roles.SALES,)   # an agent's own pre-sales can come later: one mor
 # What the buyers domain does for a team, passed in by app/wiring.py (tracking sits above identity and owns `contacts`):
 #   unassign(db, account, person, by, now)  takes the person off every lead of the account they were working
 #   open_leads(db, account)                 {person: how many open leads they have there}
-_hooks: Dict[str, Optional[Callable[..., Awaitable[Any]]]] = {"unassign": None, "open_leads": None}
+#   sent_places(db, account)                [place key]: whose leads we send this agent (inbox/coverage.py)
+_hooks: Dict[str, Optional[Callable[..., Awaitable[Any]]]] = {"unassign": None, "open_leads": None, "sent_places": None}
 
 
 def configure(unassign: Optional[Callable[..., Awaitable[Any]]] = None,
-              open_leads: Optional[Callable[..., Awaitable[Any]]] = None) -> None:
-    _hooks.update(unassign=unassign, open_leads=open_leads)
+              open_leads: Optional[Callable[..., Awaitable[Any]]] = None,
+              sent_places: Optional[Callable[..., Awaitable[Any]]] = None) -> None:
+    _hooks.update(unassign=unassign, open_leads=open_leads, sent_places=sent_places)
 
 
 @dataclass(frozen=True)
@@ -226,6 +228,18 @@ async def set_areas(db, team_id: str, user_id: str, areas: Iterable[str], open_t
     await db.get_collection(MEMBERS).update_one({"_id": row["_id"]}, {"$set": upd})
     counts = await _hooks["open_leads"](db, team_id) if _hooks["open_leads"] else {}
     return _public({**row, **upd}, counts.get(user_id, 0))
+
+
+async def places(db, team_id: str) -> List[dict]:
+    """Every place an agent can pick for a sales person, `own` marking the agent's (owner, 25 Dec 2026: "agent like house deal will see
+    there own areas"): where we send them leads, and the areas they name on their own site."""
+    own = set(await _hooks["sent_places"](db, team_id)) if _hooks["sent_places"] else set()
+    profile = await db.get_collection("agent_public_profiles").find_one({"agent_id": team_id}) or {}
+    for text in (profile.get("branding_data") or {}).get("areas") or profile.get("areas") or []:
+        hit = pune_places.in_search(str(text))
+        if hit:
+            own.add(hit[0].key)
+    return [{"key": p.key, "name": p.name, "zone": p.zone, "own": p.key in own} for p in pune_places.PLACES]
 
 
 async def with_areas(db) -> List[dict]:

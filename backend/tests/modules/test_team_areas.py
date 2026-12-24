@@ -97,7 +97,6 @@ def test_the_agent_picks_areas_when_adding_someone_and_changes_them_later(w):
     r = w.call(A, "PUT", f"/team/mine/{S1}/areas", {"areas": ["wagholi", "kharadi"]})
     assert r.status_code == 200 and r.json()["areas"] == ["wagholi", "kharadi"]
     assert next(p for p in w.get(A, "/team/mine").json()["items"] if p["user_id"] == S1)["areas"] == ["wagholi", "kharadi"]
-    assert {"key": "wagholi", "name": "Wagholi", "zone": "East Pune"} in w.get(A, "/team/places").json()["items"]
     assert w.call(A, "PUT", f"/team/mine/{S1}/areas", {"areas": ["atlantis"]}).status_code == 422
     assert w.call(A, "PUT", f"/team/mine/{SB}/areas", {"areas": ["wagholi"]}).status_code == 404     # not in this team
     assert w.call(S1, "PUT", f"/team/mine/{S1}/areas", {"areas": ["wagholi"]}).status_code == 403
@@ -107,6 +106,17 @@ def test_the_agent_picks_areas_when_adding_someone_and_changes_them_later(w):
     phone = w.doc("team_members", seats.member_id(A, S2))["phone"]
     assert run(seats.add(w.db, A, phone, "Sunil", A, NOW, create, ["baner"]))["areas"] == ["baner"]
     assert run(seats.add(w.db, A, phone, "Sunil", A, NOW, create))["areas"] == ["baner"]             # not said: as it was
+
+
+def test_an_agent_sees_their_own_areas_marked(w, monkeypatch):
+    async def sent(db, account):
+        return ["wagholi"] if account == A else []
+    monkeypatch.setitem(seats._hooks, "sent_places", sent)
+    run(w.c("agent_public_profiles").update_one({"agent_id": A}, {"$set": {"branding_data.areas": ["Kharadi, Pune", "Atlantis"]}}))
+    items = w.get(A, "/team/places").json()["items"]
+    assert {p["key"] for p in items if p["own"]} == {"wagholi", "kharadi"} and len(items) > 20
+    assert not any(p["own"] for p in w.get(B, "/team/places").json()["items"])
+    assert w.get(S1, "/team/places").status_code == 403
 
 
 # ---- from one agent to another --------------------------------------------------------------------------------------------------

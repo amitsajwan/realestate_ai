@@ -49,6 +49,9 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 
 - `team_members.areas` are place keys (`core/pune_places.py`), picked in My team when the person is added and changeable there.
   `areas_from` is since when: leads that came earlier stay, unless the agent ticks "also my open leads there that nobody has" (null).
+- The agent picks from **their own areas** (owner, 25 Dec 2026: "agent like house deal will see there own areas"): the places Coverage
+  sends them leads of (`Coverage.places_of`, through the `sent_places` hook), and the ones named on their site. My team lists them as
+  "Your areas". "Show all Pune areas" opens the rest, since a lead can be passed by hand from anywhere; an agent with none sees all.
 - `tracking/assigning.by_area` gives each open lead nobody has to the person who handles its place (the first area the buyer named,
   else the project's: `TrackingService._place`, the same area the card shows). Several people on one place: the one with the fewest
   open leads. It is one pass, every minute in the `lead_clock` loop, so it covers every way a lead reaches an agent and an area
@@ -65,7 +68,7 @@ From Sharad's review and the owner's decisions, 22 Dec 2026. This file is the co
 |---|---|---|
 | `GET /team/me` | all | as today for the chair in use, plus `team: "own"\|id`, `sales_chair: bool`, `runs_team: bool`, `chairs: [{team, name, role}]` (own desk first, if they have one) |
 | `GET /team/mine` | agent at own desk | `{items: [{user_id, name, phone, active, added_at, open_leads, areas}]}` |
-| `GET /team/places` | agent | the areas to pick from: `{items: [{key, name, zone}]}` |
+| `GET /team/places` | agent | the areas to pick from: `{items: [{key, name, zone, own}]}` |
 | `PUT /team/mine/{user_id}/areas` `{areas, open_too}` | agent | whose new leads go to them by themselves |
 | `POST /team/mine` `{phone, name, areas?}` | agent | adds or switches on a sales person; the same shape as `POST /team/member` (`code`, `whatsapp_message`, `whatsapp_url`) |
 | `PUT /team/mine/{user_id}/active` `{active}` | agent | off takes only this chair away; their leads here become unassigned |

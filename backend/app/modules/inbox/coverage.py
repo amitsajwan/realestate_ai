@@ -142,17 +142,37 @@ class Coverage:
             pk = place_key(text)
             if not pk:
                 continue
-            area = next((a for a in areas if pk in a["places"]), None)
-            p = pune_places.BY_KEY.get(pk)
-            zone = zones.get(area["zone_id"] if area else (zone_id_of(p) if p else ""))
-            for level, row in (("area", area), ("zone", zone)):
-                if not row:
-                    continue
-                r = row["rule"]
-                if r["mode"] == "presales" or (r["mode"] in AGENT_MODES and r["agents"]):
-                    return {"level": level, "id": row["id"], "name": row["name"], "mode": r["mode"], "agents": r["agents"],
-                            "cursor": r["cursor"], "place": pk}
+            found = self._decides(pk, areas, zones)
+            if found:
+                return found
         return None
+
+    @staticmethod
+    def _decides(pk: str, areas: List[dict], zones: Dict[str, dict]) -> Optional[dict]:
+        """The rule that decides this place: its area's, else its zone's, else None."""
+        area = next((a for a in areas if pk in a["places"]), None)
+        p = pune_places.BY_KEY.get(pk)
+        zone = zones.get(area["zone_id"] if area else (zone_id_of(p) if p else ""))
+        for level, row in (("area", area), ("zone", zone)):
+            if not row:
+                continue
+            r = row["rule"]
+            if r["mode"] == "presales" or (r["mode"] in AGENT_MODES and r["agents"]):
+                return {"level": level, "id": row["id"], "name": row["name"], "mode": r["mode"], "agents": r["agents"],
+                        "cursor": r["cursor"], "place": pk}
+        return None
+
+    async def places_of(self, agent_id: str) -> List[str]:
+        """The places whose leads this agent is sent, alone or in turns: by the rules here, else by an old per-area rule."""
+        areas, zones = await self.areas(), {z["id"]: z for z in await self.zones()}
+        old = await self.c("lead_routes").find({"kind": "area", "agent_id": agent_id}).to_list(500)
+        routed = {place_key(r.get("label") or r.get("key") or "") for r in old}
+        out = []
+        for p in pune_places.PLACES:
+            rule = self._decides(p.key, areas, zones)
+            if agent_id in rule["agents"] if rule else p.key in routed:
+                out.append(p.key)
+        return out
 
     async def used(self, level: str, rid: str, cursor: int) -> None:
         """A lead was given by this rule: the next 'turns' pick starts after them. Not logged (it is not a change of the rules)."""

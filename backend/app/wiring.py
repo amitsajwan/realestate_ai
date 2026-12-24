@@ -132,8 +132,11 @@ def wire() -> None:
 
     # a sales person leaves an agent's team: the leads they worked are the agent's again (tracking owns the leads)
     from app.modules.onboarding import seats as studio_seats
+    from app.modules.inbox.coverage import Coverage
     from app.modules.tracking import assigning
-    studio_seats.configure(unassign=assigning.unassign_person, open_leads=assigning.open_counts)
+    # ...and the agent picks a sales person's areas from the places Coverage sends them leads of
+    studio_seats.configure(unassign=assigning.unassign_person, open_leads=assigning.open_counts,
+                           sent_places=lambda db, account: Coverage(db).places_of(account))
 
     # the MahaRERA register keeps every agent's builder project fresh, wherever it is (areastats.watch); add other sources here
     from app.modules.areastats import watch as register_watch

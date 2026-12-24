@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from fastapi_users.authentication import JWTStrategy
 
-from app.core import brand, pune_places
+from app.core import brand
 from app.core.auth_backend import current_active_user
 from app.core.config import settings
 from app.core.database import get_database
@@ -240,8 +240,8 @@ async def my_team_add(body: TeamPersonIn, seat: seats.Seat = Depends(seats.runs_
 
 @team_router.get("/places")
 async def places(seat: seats.Seat = Depends(seats.runs_team)) -> dict:
-    """The places an agent picks from for a sales person's areas."""
-    return {"items": [{"key": p.key, "name": p.name, "zone": p.zone} for p in pune_places.PLACES]}
+    """The places an agent picks from for a sales person's areas, their own marked."""
+    return {"items": await seats.places(get_database(), seat.account)}
 
 
 @team_router.put("/mine/{user_id}/areas")

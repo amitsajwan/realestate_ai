@@ -39,8 +39,29 @@ function groupsOf(places: TeamPlace[]): PickGroup[] {
   return [...zones.values()]
 }
 
-function AreasPick({ groups, value, onChange }: { groups: PickGroup[]; value: string[]; onChange: (v: string[]) => void }) {
-  return <MultiPick label="Areas they handle" all="None: I give them leads myself" groups={groups} value={value} onChange={onChange} />
+/** The names of these places, a whole zone by its own name, and not a wall of them. */
+function namesOf(places: TeamPlace[], keys: string[]): string {
+  const names = pickedNames(groupsOf(places), keys)
+  return names.length > 5 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : names.join(', ')
+}
+
+/** The agent's own areas to tick (owner, 25 Dec 2026), and the rest of Pune one tap away: they also get buyers from elsewhere. */
+function AreasPick({ places, value, onChange }: { places: TeamPlace[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [every, setEvery] = useState(false)
+  const own = places.some((p) => p.own)
+  const shown = every || !own ? places : places.filter((p) => p.own || value.includes(p.key))
+  // a zone shown in part must not read as the whole zone
+  const groups = groupsOf(shown).map((g) => (g.options.length < places.filter((p) => p.zone === g.name).length ? { ...g, name: `Your areas in ${g.name}` } : g))
+  return (
+    <div>
+      <MultiPick label="Areas they handle" all="None: I give them leads myself" groups={groups} value={value} onChange={onChange} />
+      {own && (
+        <button type="button" onClick={() => setEvery(!every)} className="min-h-[44px] text-sm font-semibold text-blue-700 underline">
+          {every ? 'Show only my areas' : 'Show all Pune areas'}
+        </button>
+      )}
+    </div>
+  )
 }
 
 /** A steady function, so it runs when the code appears and not on every redraw. */
@@ -49,7 +70,8 @@ const intoView = (el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'ce
 function Team({ people, onChanged }: { people: TeamPerson[]; onChanged: () => void }) {
   const [access, setAccess] = useState<{ name: string; access: Pick<MemberAccess, 'code' | 'whatsapp_message' | 'whatsapp_url'> } | null>(null)
   const places = useAsync(() => teamApi.places().catch(() => [] as TeamPlace[]), [])   // an older server has none: the rest still works
-  const groups = groupsOf(places.data ?? [])
+  const all = places.data ?? []
+  const own = all.filter((p) => p.own).map((p) => p.key)
   const on = people.filter((p) => p.active)
   const off = people.filter((p) => !p.active)
   // right under the form, and brought into view: it shows only once
@@ -61,16 +83,17 @@ function Team({ people, onChanged }: { people: TeamPerson[]; onChanged: () => vo
   )
   return (
     <>
+      {own.length > 0 && <p className="px-1 text-sm text-gray-700" data-testid="own-areas">Your areas: <b>{namesOf(all, own)}</b></p>}
       {people.length === 0 && (
         <section className="rounded-2xl bg-white p-4 text-sm text-gray-700">
           <h2 className="mb-1 text-base font-semibold text-gray-900">Nobody in your team yet</h2>
           <p>Add your sales people and pick the areas each one handles: new leads there go to them by themselves. They see all your leads, work the ones that are theirs, and see a buyer&apos;s number only when you show it.</p>
         </section>
       )}
-      {on.length > 0 && <People title="Working your leads" people={on} groups={groups} onChanged={onChanged} onAccess={setAccess} />}
-      <AddPerson groups={groups} onAdded={(a) => { setAccess(a); onChanged() }} />
+      {on.length > 0 && <People title="Working your leads" people={on} places={all} onChanged={onChanged} onAccess={setAccess} />}
+      <AddPerson places={all} onAdded={(a) => { setAccess(a); onChanged() }} />
       {code}
-      {off.length > 0 && <People title="Switched off" people={off} groups={groups} onChanged={onChanged} onAccess={setAccess} />}
+      {off.length > 0 && <People title="Switched off" people={off} places={all} onChanged={onChanged} onAccess={setAccess} />}
     </>
   )
 }
@@ -82,7 +105,7 @@ function accessOf(name: string, r: Partial<MemberAccess> | null | undefined): Ac
   return r?.code ? { name, access: { code: r.code, whatsapp_message: r.whatsapp_message ?? null, whatsapp_url: r.whatsapp_url ?? null } } : null
 }
 
-function AddPerson({ groups, onAdded }: { groups: PickGroup[]; onAdded: (a: Access) => void }) {
+function AddPerson({ places, onAdded }: { places: TeamPlace[]; onAdded: (a: Access) => void }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [areas, setAreas] = useState<string[]>([])
@@ -95,7 +118,7 @@ function AddPerson({ groups, onAdded }: { groups: PickGroup[]; onAdded: (a: Acce
     try {
       const m = await teamApi.addMine(phone.trim(), name.trim(), areas.length ? areas : undefined)
       const who = m.name || name.trim()
-      setMsg({ ok: true, text: `${who} is in your team. They sign in at avasetu.in/join with their mobile number. ${areas.length ? `New leads in ${pickedNames(groups, areas).join(', ')} go to them by themselves.` : 'They see all your leads. To let them work one, open the lead and tap Assign.'}` })
+      setMsg({ ok: true, text: `${who} is in your team. They sign in at avasetu.in/join with their mobile number. ${areas.length ? `New leads in ${namesOf(places, areas)} go to them by themselves.` : 'They see all your leads. To let them work one, open the lead and tap Assign.'}` })
       setName('')
       setPhone('')
       setAreas([])
@@ -115,14 +138,14 @@ function AddPerson({ groups, onAdded }: { groups: PickGroup[]; onAdded: (a: Acce
       <Field label="Their mobile number" htmlFor="mine-phone">
         <input id="mine-phone" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" className={inputCls} />
       </Field>
-      {groups.length > 0 && <AreasPick groups={groups} value={areas} onChange={setAreas} />}
+      {places.length > 0 && <AreasPick places={places} value={areas} onChange={setAreas} />}
       <Btn type="submit" disabled={busy || digits < 10 || name.trim().length < 2}>{busy ? 'Adding…' : 'Add to my team'}</Btn>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-700'}`}>{msg.text}</p>}
     </form>
   )
 }
 
-function People({ title, people, groups, onChanged, onAccess }: { title: string; people: TeamPerson[]; groups: PickGroup[]; onChanged: () => void; onAccess: (a: Access) => void }) {
+function People({ title, people, places, onChanged, onAccess }: { title: string; people: TeamPerson[]; places: TeamPlace[]; onChanged: () => void; onAccess: (a: Access) => void }) {
   const [asking, setAsking] = useState<TeamPerson | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -158,7 +181,7 @@ function People({ title, people, groups, onChanged, onAccess }: { title: string;
               {busy === p.user_id ? 'Saving…' : p.active ? 'Switch off' : 'Switch on'}
             </button>
             </div>
-            {p.active && groups.length > 0 && <Areas p={p} groups={groups} onChanged={onChanged} />}
+            {p.active && places.length > 0 && <Areas p={p} places={places} onChanged={onChanged} />}
           </li>
         ))}
       </ul>
@@ -176,12 +199,12 @@ function People({ title, people, groups, onChanged, onAccess }: { title: string;
 }
 
 /** What one person handles, and changing it. Leads they already have stay with them. */
-function Areas({ p, groups, onChanged }: { p: TeamPerson; groups: PickGroup[]; onChanged: () => void }) {
+function Areas({ p, places, onChanged }: { p: TeamPerson; places: TeamPlace[]; onChanged: () => void }) {
   const [picked, setPicked] = useState<string[] | null>(null)   // null: not being changed
   const [openToo, setOpenToo] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const said = pickedNames(groups, p.areas ?? [])
+  const said = namesOf(places, p.areas ?? [])
   const save = async () => {
     setBusy(true)
     setErr(null)
@@ -198,15 +221,15 @@ function Areas({ p, groups, onChanged }: { p: TeamPerson; groups: PickGroup[]; o
   if (!picked) {
     return (
       <div className="items-center gap-3 [display:flex]">
-        <p className="min-w-0 flex-1 text-sm text-gray-700">{said.length ? <>Gets new leads in <b>{said.join(', ')}</b></> : 'No areas: you give them leads yourself'}</p>
-        <button type="button" onClick={() => { setPicked(p.areas ?? []); setOpenToo(false) }} aria-label={`${said.length ? 'Change' : 'Pick'} areas for ${p.name}`}
-          className="min-h-[44px] flex-none px-2 text-sm font-semibold text-blue-700 underline">{said.length ? 'Change areas' : 'Pick areas'}</button>
+        <p className="min-w-0 flex-1 text-sm text-gray-700">{said ? <>Gets new leads in <b>{said}</b></> : 'No areas: you give them leads yourself'}</p>
+        <button type="button" onClick={() => { setPicked(p.areas ?? []); setOpenToo(false) }} aria-label={`${said ? 'Change' : 'Pick'} areas for ${p.name}`}
+          className="min-h-[44px] flex-none px-2 text-sm font-semibold text-blue-700 underline">{said ? 'Change areas' : 'Pick areas'}</button>
       </div>
     )
   }
   return (
     <div className="mt-2 space-y-2 rounded-xl bg-gray-50 p-3">
-      <AreasPick groups={groups} value={picked} onChange={setPicked} />
+      <AreasPick places={places} value={picked} onChange={setPicked} />
       {picked.length > 0 && (
         <label className="min-h-[44px] items-center gap-2 text-sm text-gray-800 [display:flex]">
           <input type="checkbox" checked={openToo} onChange={(e) => setOpenToo(e.target.checked)} className="h-4 w-4 flex-none" />

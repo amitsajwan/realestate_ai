@@ -67,8 +67,9 @@ export function withTeam<T extends { id: string }>(lead: T): T & LeadTeam {
 }
 
 const DEMO_PLACES: TeamPlace[] = [
-  { key: 'kharadi', name: 'Kharadi', zone: 'East Pune' }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune' },
-  { key: 'baner', name: 'Baner', zone: 'West Pune' }, { key: 'hinjewadi', name: 'Hinjewadi', zone: 'West Pune' },
+  { key: 'kharadi', name: 'Kharadi', zone: 'East Pune', own: true }, { key: 'wagholi', name: 'Wagholi', zone: 'East Pune', own: true },
+  { key: 'hadapsar', name: 'Hadapsar', zone: 'East Pune' },
+  { key: 'baner', name: 'Baner', zone: 'West Pune', own: true }, { key: 'hinjewadi', name: 'Hinjewadi', zone: 'West Pune' },
 ]
 
 export const fixtureTeam = {
