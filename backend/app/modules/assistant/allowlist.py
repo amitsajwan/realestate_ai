@@ -110,6 +110,11 @@ RULES: Tuple[Rule, ...] = (
     Rule("POST", f"/assistant/project-photos/{SEG}/{SEG}/remove", "photo_remove", "act"),
     Rule("POST", f"/assistant/project-photos/{SEG}/{SEG}/replace", "photo_replace", "act"),
     Rule("POST", f"/assistant/project-photos/revert/{SEG}", "photo_revert", "act"),
+    # the brochure reader's trial (FLOOR_PLANS.md 7c): a test read is stored, never adopted, so nothing reaches a page
+    Rule("GET", f"/assistant/brochures/{SEG}", "brochure_find", "read"),
+    Rule("POST", f"/assistant/brochures/{SEG}/read", "brochure_read", "act"),
+    Rule("GET", f"/assistant/brochures/{SEG}/result", "brochure_result", "read"),
+    Rule("POST", f"/assistant/brochures/{SEG}/verdict", "brochure_verdict", "act"),
 )
 
 
