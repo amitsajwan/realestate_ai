@@ -2,11 +2,11 @@ import React from 'react'
 import { confirmedHighlight } from '@/lib/site/confirmed'
 import SourceKind from './SourceKind'
 import { formatDay } from '@/lib/site/projects'
-import type { ProjectProfile as Profile } from '@/lib/site/profile'
+import type { ProfilePicture, ProjectProfile as Profile } from '@/lib/site/profile'
 import { Credit, Picture, distinctPhotos, sourceOf } from '@/components/site/ProfilePictures'
 import type { Drawing } from '@/components/site/Plans3D'
 import FloorPlans from '@/components/site/FloorPlans'
-import { isPlan } from '@/lib/site/floorPlans'
+import { isPlan, planGroup } from '@/lib/site/floorPlans'
 
 /** Highlights, the builder's pictures and floor plans of a project still being built (backend areastats/profile.py). `part` shows
  * one of them, so a page can put the pictures first and the plans next to the prices. Verified builder plans are open to read;
@@ -70,9 +70,12 @@ function BrochureSays({ facts, name }: { facts: NonNullable<Profile['brochure_fa
   )
 }
 
-export default function ProjectProfile({ profile, name, part, skip, omit = [], plans3d = [], photoPreview = false, count }: {
+export default function ProjectProfile({ profile, name, part, skip, omit = [], plans3d = [], photoPreview = false, count, sitePlans = [] }: {
   profile: Profile | null | undefined; name: string; part?: 'highlights' | 'photos' | 'plans'; skip?: string | null
   omit?: string[]; plans3d?: Drawing[]; photoPreview?: boolean
+  /** the master and site plans, shown in Pictures under the photos when the page's Homes block carries the unit plans: they are
+   *  about the whole project, not one home */
+  sitePlans?: ProfilePicture[]
   /** the page's whole photo count, the hero's picture included, so "See all N" says the hero's "1 / N" (2026-12-17: "1/8" above
    *  "See all 7") */
   count?: number
@@ -150,6 +153,13 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
             </details>
           )}
           <Credit pics={photos} name={name} />
+          {sitePlans.length > 0 && (
+            <div className="mt-5" data-testid="site-plans">
+              <h3 className="text-lg font-semibold text-slate-900">{sitePlans.some((x) => planGroup(x).key === 'site') && !sitePlans.some((x) => planGroup(x).key === 'master') ? 'Site plan' : 'Master plan'}</h3>
+              <FloorPlans plans={sitePlans} name={name} />
+              <Credit pics={sitePlans} name={name} plans />
+            </div>
+          )}
         </section>
       )}
       {plansSection}

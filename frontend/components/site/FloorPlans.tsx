@@ -13,7 +13,7 @@ import { DrawingCard, type Drawing } from '@/components/site/Plans3D'
 type Card = { group: PlanGroup; key: string } & ({ plan: ProfilePicture; drawing?: undefined } | { drawing: Drawing; plan?: undefined })
 
 /** "Sample Homes 2 BHK floor plan, 680 sq ft, Tower A": what image search reads, from what the plan itself says. */
-function altOf(p: ProfilePicture, name: string): string {
+export function altOf(p: ProfilePicture, name: string): string {
   const said = p.alt?.trim()
   if (!said) return `${name} floor plan`
   return said.toLowerCase().includes(name.toLowerCase()) ? said : `${name} ${/^[A-Z][a-z]/.test(said) ? said[0].toLowerCase() + said.slice(1) : said}`
@@ -86,7 +86,7 @@ function PlanCard({ p, name, wide, onOpen }: { p: ProfilePicture; name: string; 
 const MAX_ZOOM = 4
 
 /** One plan full screen: pinch or the buttons zoom it, a finger pans it, Esc or Close shuts it. */
-function Viewer({ p, name, onClose }: { p: ProfilePicture; name: string; onClose: () => void }) {
+export function Viewer({ p, name, onClose }: { p: ProfilePicture; name: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const area = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useState(1)

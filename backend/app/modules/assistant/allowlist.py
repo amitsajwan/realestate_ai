@@ -70,6 +70,10 @@ RULES: Tuple[Rule, ...] = (
     Rule("GET", "/newsroom/insights/maharera-sheets", "maharera_sheet_next", "read"),
     Rule("POST", "/newsroom/insights/maharera-sheets", "maharera_sheet_save", "act"),
     Rule("GET", f"/newsroom/insights/maharera-sheets/{SEG}", "maharera_sheet_get", "read"),
+    # a project page's name (Studio -> SEO -> Names): the owner's own accept and undo, each kept as an answer row and undoable
+    # (owner, 2026-12-25: "Fix those too", of Codename Crown and Lodha Massimo carrying MahaRERA's old or tower names)
+    Rule("POST", "/newsroom/insights/names/accept", "names_accept", "act"),
+    Rule("POST", "/newsroom/insights/names/undo", "names_undo", "act"),
     # the assistant's own record: its log, and the server operations it did from the PC (restarts), so the guards hold
     # across devices
     # leads, chats, agents and the bot, in a safe form (reads.py: names and numbers masked, leads by ref)

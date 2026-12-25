@@ -120,7 +120,7 @@ describe('the page states only what it can stand behind, once', () => {
       homes: [{ bhk: 2, label: '2 BHK', carpet_sqft: 730, price_inr: 12000000 }, { bhk: 3, label: '3 BHK', carpet_sqft: 890, price_inr: 15000000 }] }
     const { unmount } = render(<RegisterProjectPage p={{ ...P, home_sizes: SIZES }} siteUrl="https://avasetu.in" facts={{ offer } as never} />)
     expect(screen.queryByTestId('home-sizes')).toBeNull()
-    expect(screen.getByTestId('price-sheet')).toHaveTextContent('730 sq ft')
+    expect(screen.getByTestId('home-cards')).toHaveTextContent('730 sq ft carpet')
     unmount()
     page({ home_sizes: SIZES })
     expect(screen.getByTestId('home-sizes')).toHaveTextContent('729 sq ft')

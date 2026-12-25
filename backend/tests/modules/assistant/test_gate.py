@@ -227,3 +227,19 @@ async def test_a_read_key_sees_the_maharera_worklist_but_only_an_act_key_saves_a
                              json={"regno": "PR1260002502426", "text": "page"})
     assert (listed.status_code, refused.status_code, preview.status_code, saved.status_code) == (200, 403, 200, 200)
     assert [r["action"] for r in db.get_collection(alog.ACTIONS).docs][-1] == "maharera_sheet_save"
+
+
+def test_a_project_name_can_be_given_and_taken_back_by_an_act_key_only():
+    from app.modules.assistant import allowlist, remote
+    for path, action in (("/newsroom/insights/names/accept", "names_accept"), ("/newsroom/insights/names/undo", "names_undo")):
+        rule = allowlist.find("POST", path)
+        assert (rule.action, rule.tier) == (action, "act")
+    assert allowlist.find("POST", "/newsroom/insights/names/skip") is None   # skipping a row stays the owner's
+    assert {"names_accept", "names_undo"} <= {t["name"] for t in remote.tools()}
+
+
+def test_a_refusal_reaches_the_phone_with_its_reason_whichever_shape_the_app_answers_in():
+    from app.modules.assistant import remote
+    assert remote._why({"error": {"message": "image_url returned HTTP 406", "code": "HTTP_ERROR"}}) == "image_url returned HTTP 406"
+    assert remote._why({"detail": "No such project"}) == "No such project"
+    assert remote._why("plain text") == "plain text"
