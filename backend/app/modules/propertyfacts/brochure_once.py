@@ -77,8 +77,9 @@ Ask = Callable[[List[bytes], str], Awaitable[Any]]
 BOX = ("Find every MahaRERA registration number printed on this page. Answer JSON {\"boxes\": [[ymin, xmin, ymax, xmax]]} from "
        "0 to 1000, one box around each number with its label, or {\"boxes\": []} when no number is printed.")
 NUMBERS_MAX = 6             # boxes read on one page: Goel Ganga's Platino cover prints three wings' numbers
-NUMBER = ("Read the MahaRERA registration number on this picture character by character, exactly as printed. They look like "
-          "P52100012345, or two letters then 13 digits like PR1260001234567. JSON {\"number\": null or the number}. Never guess.")
+NUMBER = ("Read every MahaRERA registration number on this picture character by character, exactly as printed. They look like "
+          "P52100012345, or two letters then 13 digits like PR1260001234567. JSON {\"numbers\": [each number, top first]}, or "
+          "{\"numbers\": []} when none is printed. Never guess.")
 HEADINGS = ("Read the headings of this floor plan page. JSON {\"plans\": [{\"title\": as printed, \"carpet_area\": as printed or null, "
             "\"unit_label\": the flat label such as F-08 or null}]}. Never guess; null when it is not printed.")
 AREAS = ("Read the area statement table on this page exactly. For each home type give every area column printed for it, each "
@@ -182,21 +183,28 @@ def _boxes(answer: Any) -> List[List[float]]:
     return found[:NUMBERS_MAX]
 
 
+def _numbers_read(answer: Any) -> List[str]:
+    """The numbers one read of a crop gives: a list now, or the older one-number answer."""
+    if not isinstance(answer, dict):
+        return []
+    said = answer.get("numbers")
+    said = said if isinstance(said, list) else [answer.get("number")]
+    return [n for n in (bp.rera_no(str(v or "")) for v in said) if n]
+
+
 async def read_numbers(pdf: bytes, page: int, ask: Ask) -> List[str]:
-    """Every MahaRERA number printed on a picture page, first drawn first. Each is read twice from a close crop and kept only
-    when both reads agree: one wrong character can put another project's plans on a page, so a near match is no match. The
+    """Every MahaRERA number printed on a picture page, first drawn first. Each crop is read twice and a number is kept only
+    when both reads give it: one wrong character can put another project's plans on a page, so a near match is no match. The
     first alone was kept: Platino's cover prints its PQR, V (shops) and STUV numbers, and V's would have held the brochure
-    (Kharadi trial, 2026-12-25)."""
+    (Kharadi trial, 2026-12-25). A crop holds every number in it: Venkatesh Vanaya's plan prints "PHASE 3 : PR1261012601229"
+    over "PHASE 2 : PR1261012601206" in one box, each read gave one of the two, and the disagreeing reads dropped both, so its
+    own number was never found (area-page run, 2026-12-25)."""
     whole = await asyncio.to_thread(page_jpeg, pdf, page, 1600)
     out: List[str] = []
     for box in _boxes(await ask([whole], BOX)):
         crop = await asyncio.to_thread(page_jpeg, pdf, page, NUMBER_SIDE, box)
-        reads = []
-        for _ in range(2):
-            answer = await ask([crop], NUMBER)
-            reads.append(bp.rera_no(str(answer.get("number") or "")) if isinstance(answer, dict) else "")
-        if reads[0] and reads[0] == reads[1] and reads[0] not in out:
-            out.append(reads[0])
+        first, second = _numbers_read(await ask([crop], NUMBER)), _numbers_read(await ask([crop], NUMBER))
+        out += [n for n in dict.fromkeys(first) if n in second and n not in out]
     return out
 
 
@@ -612,6 +620,41 @@ async def trial_results(db, regno: str) -> dict:
                 row["reading"] = trial_summary(number, stored.get("reading") or {})
         out.append(row)
     return {"regno": number, "reads": out}
+
+
+PLAN_SIDE = 2400            # a plan page put on a project page: room sizes stay readable on a phone when zoomed
+
+
+async def plan_page(db, regno: str, url: str, page: int,
+                    download: Optional[Callable[[str], Awaitable[Optional[bytes]]]] = None) -> dict:
+    """One page of a trial read, cut from the very file that was read, for the owner's assistant to put on the project page
+    as a floor plan (owner, 2026-12-25: "Build the page cutter"). It must be a page the reader labelled a floor plan of this
+    project, and the file at the address must still be the one read (its sha256), so the picture is the page that was
+    checked by eye. The eye check itself is the assistant's (its verdicts); this only finds and draws the page.
+    -> {"image": JPEG bytes, "sha256", "numbers": the numbers the reader found, "label": the page's label}."""
+    number = bp.rera_no(regno or "")
+    if not number:
+        raise TrialError("Give the project's MahaRERA registration number.")
+    job = await db.get_collection(JOBS).find_one({"_id": f"{TRIAL}{number}:{(url or '').strip()}"})
+    if not job:
+        raise TrialError("This PDF has no trial read for this project; queue one with brochure_read first.")
+    stored = await db.get_collection(READS).find_one({"_id": job["sha256"]}) if job.get("sha256") else None
+    if job.get("status") != "done" or not stored or stored.get("status") != "done":
+        raise TrialError("The trial read of this PDF has not finished.")
+    reading = stored.get("reading") or {}
+    pages = int(reading.get("pages") or 0)
+    if not 1 <= page <= pages:
+        raise TrialError(f"The PDF has {pages} pages.")
+    label = (reading.get("labels") or {}).get(str(page)) or {}
+    if label.get("kind") != "floor_plan" or label.get("other_project"):
+        raise TrialError(f"Page {page} was not read as a floor plan of this project.")
+    data = await (download or download_pdf)(job["url"])
+    if data is None:
+        raise TrialError("The builder's PDF could not be downloaded again.")
+    if hashlib.sha256(data).hexdigest() != job["sha256"]:
+        raise TrialError("The PDF at this address has changed since it was read; read it again and check it before using it.")
+    image = await asyncio.to_thread(page_jpeg, data, page, PLAN_SIDE)
+    return {"image": image, "sha256": job["sha256"], "numbers": list(reading.get("numbers") or []), "label": label}
 
 
 async def download_pdf(url: str, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[bytes]:
