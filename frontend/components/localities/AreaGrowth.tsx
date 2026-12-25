@@ -38,11 +38,14 @@ function Chart({ name, years, caption }: { name: string; years: AreaStats['regis
           </span>
         ))}
       </div>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <thead><tr><th scope="col">Year</th><th scope="col">Projects registered in {name}</th></tr></thead>
-        <tbody>{years.map((y) => <tr key={y.year}><th scope="row">{y.year}</th><td>{y.projects}</td></tr>)}</tbody>
-      </table>
+      {/* the wrapper is hidden, not the table: a table ignores sr-only's 1px width and widens the page on a phone */}
+      <div className="sr-only">
+        <table>
+          <caption>{caption}</caption>
+          <thead><tr><th scope="col">Year</th><th scope="col">Projects registered in {name}</th></tr></thead>
+          <tbody>{years.map((y) => <tr key={y.year}><th scope="row">{y.year}</th><td>{y.projects}</td></tr>)}</tbody>
+        </table>
+      </div>
     </div>
   )
 }
