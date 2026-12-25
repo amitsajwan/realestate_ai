@@ -7,7 +7,7 @@ import pytest
 from app.modules.inbox.service import InboxError, _enc
 from app.modules.tracking.delivery import undelivered
 from app.modules.tracking.replied import replied
-from app.modules.tracking.schemas import OutcomeIn, StageUpdate
+from app.modules.tracking.schemas import LeadEdit, OutcomeIn, StageUpdate
 from app.modules.tracking.service import TrackingError
 
 from .test_inbox_team_replies import AMIT, NOW, OWNER, FakeWhatsApp, make as make_inbox, web_chat
@@ -50,14 +50,45 @@ async def test_only_the_desk_that_gave_it_out_moves_it():
         await svc.update_stage("A1", "P1", move, passed=True)
 
 
-async def test_the_calls_and_follow_up_of_a_lead_with_an_agent_stay_theirs():
+async def test_the_desk_logs_a_call_and_sets_the_follow_up_on_a_lead_it_gave_out():
+    # owner, 25 Dec 2026: "All tabs and functionality needs to be there" on a passed lead (it was the agent's alone since 22 Dec)
     svc, db, clock = await passed_lead()
-    for u in (StageUpdate(call="answered", note="Spoke"), StageUpdate(reminder_at=clock() + timedelta(days=1)), StageUpdate(reminder_at=None),
-              StageUpdate(follow_up_at=clock() + timedelta(days=1))):
+    await svc.update_stage("A1", "P1", StageUpdate(call="answered", note="Spoke, wants a Sunday visit"), by="PRIYA", passed=True)
+    at = clock() + timedelta(days=1)
+    await svc.update_stage("A1", "P1", StageUpdate(reminder_at=at), by="PRIYA", passed=True)
+    doc = await get(db)
+    assert doc["agent_id"] == "A2" and doc["calls"][-1]["by"] == "PRIYA" and doc["stage"] == "contacted"
+    assert doc["reminder"]["by"] == "PRIYA" and doc["follow_up_due_at"] == at
+    await svc.update_stage("A1", "P1", StageUpdate(reminder_at=None), by="PRIYA", passed=True)
+    assert not (await get(db)).get("reminder")
+
+
+async def test_another_desk_or_a_sales_person_still_cannot_call_or_follow_up_a_lead_it_did_not_give_out():
+    svc, db, clock = await passed_lead()
+    for account, kw in (("A1", {}), ("A3", {"passed": True}), ("A1", {"passed": True, "only": "S1"})):
         with pytest.raises(TrackingError) as e:
-            await svc.update_stage("A1", "P1", u, passed=True)
-        assert e.value.status_code == 409
+            await svc.update_stage(account, "P1", StageUpdate(call="answered", note="Spoke"), **kw)
+        assert e.value.status_code == 404
     assert not (await get(db)).get("calls")
+
+
+async def test_the_desk_edits_a_buyer_it_gave_out_and_nobody_else_does():
+    svc, db, _ = await passed_lead()
+    for account, kw in (("A1", {}), ("A3", {"passed": True}), ("A1", {"passed": True, "only": "S1"})):
+        with pytest.raises(TrackingError) as e:
+            await svc.edit_lead(account, "P1", LeadEdit(name="Jay Shah"), "PRIYA", **kw)
+        assert e.value.status_code == 404
+    assert (await svc.edit_lead("A1", "P1", LeadEdit(name="Jay Shah"), "PRIYA", passed=True))["saved"]
+    doc = await get(db)
+    assert doc["name"] == "Jay Shah" and doc["edited"]["by"] == "PRIYA" and doc["agent_id"] == "A2"
+
+
+async def test_a_new_number_for_a_passed_buyer_is_checked_against_the_agents_leads():
+    svc, db, clock = await passed_lead()
+    await db.get_collection("contacts").insert_one({"_id": "P2", "agent_id": "A2", "name": "Jay again", "phone": "+919800000002",
+                                                    "stage": "new", "created_at": clock(), "last_activity_at": clock(), "notes": []})
+    out = await svc.edit_lead("A1", "P1", LeadEdit(phone="+919800000002"), "PRIYA", passed=True)
+    assert out == {"saved": False, "same_number": {"id": "P2", "name": "Jay again"}}
 
 
 async def test_the_desk_closes_a_lead_it_gave_out_as_lost():

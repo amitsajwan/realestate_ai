@@ -240,6 +240,27 @@ async def test_on_the_house_account_the_one_who_set_it_is_told(agent_id, by, tol
     assert row["agent_id"] == told and push.open_url(row["ref"]) == "/studio/leads/L1"
 
 
+@pytest.mark.parametrize("by, set_at, told", [
+    (PRE, NOW, PRE),                          # the desk followed up on a lead it gave out: the desk is told, not the agent
+    (HOUSE, NOW, HOUSE),
+    (AGENT, NOW, AGENT),                      # the agent's own follow-up stays theirs
+    (PRE, NOW - timedelta(hours=2), AGENT),   # set before the pass: whoever has it now, as before
+])
+async def test_a_follow_up_the_desk_sets_on_a_lead_it_gave_out_rings_for_the_desk(by, set_at, told):
+    passed = {"passed_by": HOUSE, "passed_at": NOW - timedelta(hours=1)}
+    db = await db_with(lead(reminder=rem(by=by, set_at=set_at), **passed))
+    await reminders.ring_due(db, SIX)
+    (row,) = await rows(db)
+    assert row["agent_id"] == told
+
+
+async def test_the_desks_follow_up_rings_for_the_desk_even_when_the_agent_gave_the_lead_to_a_sales_person():
+    db = await db_with(lead(reminder=rem(by=PRE), assigned_to=SALES, passed_by=HOUSE, passed_at=NOW - timedelta(hours=1)))
+    await reminders.ring_due(db, SIX)
+    (row,) = await rows(db)
+    assert row["agent_id"] == PRE
+
+
 async def test_it_sounds_at_night_too():
     night = datetime(2026, 12, 22, 17, 30)   # 11 pm IST
     db = await db_with(lead(reminder=rem(night)))

@@ -44,12 +44,18 @@ def words(lead: dict) -> str:
 def who(lead: dict, desk: Iterable[str]) -> str:
     """The person working the lead: the agent's sales person it is assigned to, else the account it is on. The house account is a
     desk several people share, so there it is whoever set the reminder, while they are still on that desk (`desk`): an agent who
-    set one and gave the lead back does not hear about it."""
+    set one and gave the lead back does not hear about it. On a lead the house gave out, a reminder its desk set after the pass is
+    theirs too (owner, 25 Dec 2026: the desk follows up on passed leads): the agent is not told of the desk's own follow-up."""
     worker = due.worker_of(lead)
+    r = lead.get("reminder") or {}
+    by = r.get("by")
+    house = roles.house_accounts()
+    if (lead.get("passed_by") in house and (by in set(desk) or by in house) and r.get("set_at") and lead.get("passed_at")
+            and r["set_at"] >= lead["passed_at"]):
+        return by
     if lead.get("assigned_to"):
         return worker
-    by = (lead.get("reminder") or {}).get("by")
-    if lead.get("agent_id") in roles.house_accounts() and by in set(desk):
+    if lead.get("agent_id") in house and by in set(desk):
         return by
     return worker or ""
 

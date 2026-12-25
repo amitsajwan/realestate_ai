@@ -173,6 +173,14 @@ long scroll, and our WhatsApp or "Open this chat" left it.
 - An Inbox chat with a lead opens here on Chat (`?view=chat&back=inbox`) when the lead opens for this person and lists that chat.
   Agents' chats, comments and chats passed to someone else keep the Inbox page.
 - "Send to buyer" on a project fills the reply box; with no chat to answer, a message for their own WhatsApp. It never sends.
+- A lead passed to an agent opens the same page with the same four tabs (owner, 25 Dec 2026: "all the tabs should be shown every
+  time" and "all tabs and functionality needs to be there, chat etc"; before, it opened a short page with no tabs). A note under the
+  top says who has it. The desk that passed it (assign_leads) has every action: call and its log, WhatsApp from Avasetu, follow-up,
+  Edit, notes, stage and take back; the server allows each with `passed` (tracking.update_stage, edit_lead, followup_draft,
+  inbox.opening/start). A follow-up the desk sets after the pass rings for the person who set it, not the agent
+  (inbox/reminders.who). A WhatsApp the desk starts stays the agent's chat, passed from the desk, so the buyer's reply reaches both.
+  Anyone else on the desk only looks. Left out for everyone: the team's assign and number boxes, which are about this account's own
+  sales people.
 
 ## Leads
 

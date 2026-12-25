@@ -8,8 +8,10 @@ import { t } from '@shared/strings'
 import type { LeadDetail } from '@/lib/app/types'
 
 /** What happened with this lead: write a note, then the notes, their visits to the site and the timeline, newest first. */
-export function ActivityTab({ lead, titles, busy, onAddNote }: {
+export function ActivityTab({ lead, titles, busy, canNote = true, onAddNote }: {
   lead: LeadDetail
+  /** False on a lead passed to an agent for someone who cannot move it: the server would refuse the note. */
+  canNote?: boolean
   titles: Record<string, string>
   busy: boolean
   /** Resolves true once saved, so what was typed is kept when it was not. */
@@ -19,11 +21,13 @@ export function ActivityTab({ lead, titles, busy, onAddNote }: {
   const add = async () => { if (await onAddNote(note.trim())) setNote('') }
   return (
     <div className="space-y-4">
-      <section className="space-y-2">
-        <h2 className="font-semibold">{t('addNote')}</h2>
-        <textarea aria-label={t('addNote')} className={`${inputCls} min-h-[80px] py-3`} placeholder={t('notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
-        <Btn variant="secondary" disabled={busy || !note.trim()} onClick={add}>{t('save')}</Btn>
-      </section>
+      {canNote && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">{t('addNote')}</h2>
+          <textarea aria-label={t('addNote')} className={`${inputCls} min-h-[80px] py-3`} placeholder={t('notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Btn variant="secondary" disabled={busy || !note.trim()} onClick={add}>{t('save')}</Btn>
+        </section>
+      )}
 
       {lead.notes.length > 0 && (
         <section>
