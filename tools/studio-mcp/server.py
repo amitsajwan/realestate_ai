@@ -599,6 +599,12 @@ TOOLS: List[Dict[str, Any]] = [
      "schema": S({"path": STR}, ["path"]), "run": lambda a: post("/newsroom/insights/rankings/revert", {"path": a["path"]})},
     {"name": "refresh_project", "description": "Re-read a project (MahaRERA, web facts) and rewrite its page soon.",
      "schema": S({"regno": STR}, ["regno"]), "run": lambda a: post(f"/newsroom/insights/hot/{urllib.parse.quote(a['regno'])}/refresh")},
+    {"name": "names_accept", "description": "Give a project page the name buyers know it by, as Studio's Names list does: the "
+     "page's address follows within a day, the old one redirecting. Only a name the builder's own page or MahaRERA shows.",
+     "schema": S({"regno": STR, "name": STR}, ["regno", "name"]),
+     "run": lambda a: post("/newsroom/insights/names/accept", {"regno": a["regno"], "name": a["name"]})},
+    {"name": "names_undo", "description": "Take back a name given with names_accept: the page returns to its former name.",
+     "schema": S({"regno": STR}, ["regno"]), "run": lambda a: post("/newsroom/insights/names/undo", {"regno": a["regno"]})},
     {"name": "maharera_sheet_get", "description": "One registration's MahaRERA land sheet and what its project page now says from "
      "it: land, open space, roads and the How it compares rows. Use after a save to show the owner the result.",
      "schema": S({"regno": STR}, ["regno"]),

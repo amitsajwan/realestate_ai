@@ -39,6 +39,14 @@ IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
 # the site's own agent site (the site's NEXT_PUBLIC_DEFAULT_AGENT_SLUG): a project page shows no listing photos of it
 HOUSE_AGENT = "avasetu"
 MAX_REDIRECTS = 3   # a builder's image address that forwards to its CDN (Nivaan's, 2026-12-17): each hop checked again
+# How the image fetch introduces itself. A bare client name and an Accept line with no wildcard is what site firewalls turn away:
+# K Raheja Corp's site answered every plan with HTTP 406 (2026-12-25) though the same files open in any browser. So the fetch names
+# itself as a bot with a browser's Accept line and the builder's page as Referer (hotlink rules look for it), and only a refusal
+# (403 or 406) is asked once more as a browser, the way newsroom.adapters reads sites that refuse bots.
+FETCH_AGENTS = ("Mozilla/5.0 (compatible; AvasetuBot/1.0; +https://avasetu.in)",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+FETCH_ACCEPT = "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5"
+REFUSED = (403, 406)
 RIGHTS = ("builder_permission", "own", "licensed")
 PLAN_QUALITY = 92   # a plan's room names and sizes are small print, and 82 (a photo's) smears them
 # what a plan says about itself, beside its caption; a photo carries none of them
@@ -232,33 +240,48 @@ async def _image(body: dict) -> tuple[bytes, str]:
     url = str(body.get("image_url") or "").strip()
     if not url:
         raise ProjectPhotoError("Provide image_base64 or image_url")
+    page = str(body.get("source_url") or "").strip()
+    referer = {"Referer": page} if urlparse(page).scheme == "https" else {}
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
             for _ in range(MAX_REDIRECTS + 1):
                 _public_https(url)
-                async with client.stream("GET", url, headers={"Accept": ", ".join(sorted(IMAGE_TYPES))}) as res:
-                    if res.status_code in (301, 302, 303, 307, 308) and res.headers.get("location"):
-                        url = urljoin(url, res.headers["location"])
-                        continue
-                    if res.status_code != 200:
-                        raise ProjectPhotoError(f"image_url returned HTTP {res.status_code}")
-                    ctype = (res.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-                    if ctype not in IMAGE_TYPES:
-                        raise ProjectPhotoError("Only JPEG, PNG, WebP and AVIF images are accepted")
-                    if int(res.headers.get("content-length") or 0) > MAX_BYTES:
-                        raise ProjectPhotoError("Image must be 10 MB or smaller")
-                    chunks, size = [], 0
-                    async for chunk in res.aiter_bytes():
-                        size += len(chunk)
-                        if size > MAX_BYTES:
-                            raise ProjectPhotoError("Image must be 10 MB or smaller")
-                        chunks.append(chunk)
-                    if not chunks:
-                        raise ProjectPhotoError("Image address returned an empty file")
-                    return b"".join(chunks), url
+                for n, agent in enumerate(FETCH_AGENTS):
+                    headers = {"User-Agent": agent, "Accept": FETCH_ACCEPT, "Accept-Language": "en-IN,en;q=0.9", **referer}
+                    async with client.stream("GET", url, headers=headers) as res:
+                        if res.status_code in REFUSED and n + 1 < len(FETCH_AGENTS):
+                            continue   # a firewall's refusal of the bot: asked once more as a browser
+                        got = await _read_image(res, url)
+                        break
+                if got[0] is None:   # forwarded: the next address is checked and asked in turn
+                    url = got[1]
+                    continue
+                return got
         raise ProjectPhotoError(f"image_url forwarded more than {MAX_REDIRECTS} times")
     except httpx.HTTPError as e:
         raise ProjectPhotoError("Could not read image_url") from e
+
+
+async def _read_image(res, url: str) -> tuple:
+    """One answer of the image fetch: (None, next address) when it forwards, else (bytes, the address they came from)."""
+    if res.status_code in (301, 302, 303, 307, 308) and res.headers.get("location"):
+        return None, urljoin(url, res.headers["location"])
+    if res.status_code != 200:
+        raise ProjectPhotoError(f"image_url returned HTTP {res.status_code}")
+    ctype = (res.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if ctype not in IMAGE_TYPES:
+        raise ProjectPhotoError("Only JPEG, PNG, WebP and AVIF images are accepted")
+    if int(res.headers.get("content-length") or 0) > MAX_BYTES:
+        raise ProjectPhotoError("Image must be 10 MB or smaller")
+    chunks, size = [], 0
+    async for chunk in res.aiter_bytes():
+        size += len(chunk)
+        if size > MAX_BYTES:
+            raise ProjectPhotoError("Image must be 10 MB or smaller")
+        chunks.append(chunk)
+    if not chunks:
+        raise ProjectPhotoError("Image address returned an empty file")
+    return b"".join(chunks), url
 
 
 def _public_https(url: str) -> None:
