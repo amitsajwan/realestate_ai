@@ -6,6 +6,7 @@ from app.modules.propertyfacts import brochure as br
 from app.modules.propertyfacts import brochure_once as once
 from app.modules.propertyfacts import brochure_parse as bp
 from app.modules.propertyfacts import brochure_triage as triage
+from tests.modules.fakes import FakeDb
 
 
 def _labels(**kinds):
@@ -171,3 +172,135 @@ def test_a_highlights_page_gives_no_amenities_from_the_text_layer():
     """Arvind Elan page 4 (project highlights, labelled text): "Style", "Highlight", "your"."""
     rules = [bp.Candidate("amenities", ["Style", "Highlight", "your"], 4, "x")]
     assert once.trust_rules(rules, _labels(p4="text"), {}) == []
+
+
+# ---- the second server run (reader version 2) ------------------------------------------------------------------------------
+def test_a_lifestyle_pages_caption_still_names_the_home_type():
+    """Arvind Elan page 2, labelled lifestyle: "Arvind Elan offers 2 BHK apartments at Kothrud". Dropping it left the TYPE
+    rows with no home type, so the carpet area had none."""
+    rules = [bp.Candidate("configurations", ["2 BHK"], 2, "Arvind Elan offers 2 BHK apartments at Kothrud"),
+             bp.Candidate("amenities", ["Millennial", "Style"], 2, "x")]
+    kept = once.trust_rules(rules, _labels(p2="lifestyle"), {})
+    assert [c.key for c in kept] == ["configurations"]
+
+
+def _plan_reader(monkeypatch, texts, labels, headings, tables):
+    monkeypatch.setattr(br, "read_pdf", lambda *a, **k: br.PdfRead(pages=len(labels), texts=texts, images=[]))
+    monkeypatch.setattr(triage, "contact_sheet", lambda *a: b"sheet")
+    monkeypatch.setattr(br, "render_images", lambda pdf, folder, pages: list(pages))
+    monkeypatch.setattr(once, "page_jpeg", lambda data, n, side: f"page{n}".encode())
+    asked = []
+
+    async def ask(images, prompt):
+        image = images[0]
+        if image == b"sheet":
+            return {"pages": [{"page": n, "kind": k} for n, k in labels.items()]}
+        n = int(image.decode()[4:])
+        if prompt == once.HEADINGS:
+            return {"plans": headings.get(n, [])}
+        if prompt == once.AREAS:
+            asked.append(n)
+            left = tables.get(n, [])
+            return {"rows": left.pop(0) if left else []}
+        return {}
+    return ask, asked
+
+
+async def test_a_plan_page_that_gives_nothing_is_asked_once_more(tmp_path, monkeypatch):
+    """Green Cove page 3 gave no heading and no table on the second run, so its 3 BHK had no carpet area."""
+    row = [{"type": "3 BHK", "columns": [{"label": "AREA AS PER RERA", "sqm": 70.96, "sqft": None}]}]
+    ask, asked = _plan_reader(monkeypatch, {1: "UNIT PLAN - 3 BHK"}, {1: "floor_plan"}, {}, {1: [[], row]})
+    out = await once.read_file(b"%PDF", tmp_path, ask)
+    assert asked == [1, 1]
+    assert [(f["config"], f["value"]) for f in out["facts"] if f["key"] == "carpet_area"] == [("3 BHK", "764 sq ft")]
+    assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [["3 BHK"]]
+
+
+async def test_headings_that_name_no_home_type_leave_the_plan_to_its_table(tmp_path, monkeypatch):
+    """Majestique's "1ST FLOOR PLAN" headings (title null, area 67.80) and Green Cove's 2 BHK heading with no area printed
+    named no home type, so the plan pictures had none though their tables did."""
+    heads = {1: [{"title": None, "carpet_area": "67.80", "unit_label": "101"}],
+             2: [{"title": "UNIT PLAN - 2 BHK", "carpet_area": None, "unit_label": "2 BHK"}]}
+    tables = {1: [[{"type": "2BHK", "columns": [{"label": "FLAT CARPET AREA SQ.M", "sqm": 67.80, "sqft": None}]}]],
+              2: [[{"type": "2 BHK", "columns": [{"label": "AREA AS PER RERA [SQ. MT.]", "sqm": 55.01, "sqft": None}]}]]}
+    ask, _ = _plan_reader(monkeypatch, {1: "1ST FLOOR PLAN", 2: "UNIT PLAN - 2 BHK"}, {1: "floor_plan", 2: "floor_plan"},
+                          heads, tables)
+    out = await once.read_file(b"%PDF", tmp_path, ask)
+    assert {im["page"]: im["configs"] for im in out["images"] if im["kind"] == "floor_plan"} == {1: ["2 BHK"], 2: ["2 BHK"]}
+
+
+async def test_type_rows_take_the_brochures_one_home_type_on_the_plan_picture_too(tmp_path, monkeypatch):
+    """Arvind Elan: "UNIT PLAN- TYPE- 4" pages, rows "TYPE - 4", and a brochure that sells 2 BHK only."""
+    heads = {2: [{"title": "UNIT PLAN- TYPE- 4", "carpet_area": "59.89", "unit_label": "A: 201"}]}
+    tables = {2: [[{"type": "TYPE - 4", "columns": [{"label": "RERA CARPET AREA (A)", "sqm": 59.89, "sqft": None}]}]]}
+    ask, _ = _plan_reader(monkeypatch, {1: "Arvind Elan offers 2 BHK apartments at Kothrud", 2: "UNIT PLAN- TYPE- 4"},
+                          {1: "lifestyle", 2: "floor_plan"}, heads, tables)
+    out = await once.read_file(b"%PDF", tmp_path, ask)
+    assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [["2 BHK"]]
+    assert [(f["config"], f["value"]) for f in out["facts"] if f["key"] == "carpet_area"] == [("2 BHK", "645 sq ft")]
+
+
+# ---- reading for less (owner, 2026-12-25: "Don't waste money. Get it economical") ------------------------------------------
+def test_headings_are_read_only_when_the_table_does_not_say_which_home_each_plan_is():
+    """Majestique Towers' 14 plan pages each cost a headings call and a table call, though every table row names its BHK."""
+    named = [{"type": "3BHK A", "units": "101", "sqft": 983.3}]
+    assert not once.needs_headings(named, "")
+    assert once.needs_headings([], "")                                                       # nothing read: look again
+    assert once.needs_headings([{"type": "2 BHK", "units": "F-08+09", "sqft": 700}], "")     # a joined plan
+    assert once.needs_headings([{"type": "TYPE B - 2", "units": "B: 301", "sqft": 676}], "")  # type rows, home type unknown
+    assert not once.needs_headings([{"type": "TYPE B - 2", "units": "B: 301", "sqft": 676}], "2 BHK")   # Arvind Elan
+
+
+async def test_a_plan_page_whose_table_names_its_homes_costs_one_call(tmp_path, monkeypatch):
+    rows = [[{"type": "3BHK A", "columns": [{"label": "FLAT CARPET AREA SQ.M", "sqm": 91.35, "sqft": None}]}]]
+    ask, asked = _plan_reader(monkeypatch, {1: "TYPICAL FLOOR PLAN BUILDING D1"}, {1: "floor_plan"}, {}, {1: rows})
+    prompts = []
+
+    async def counting(images, prompt):
+        prompts.append(prompt)
+        return await ask(images, prompt)
+    out = await once.read_file(b"%PDF", tmp_path, counting)
+    assert once.HEADINGS not in prompts and prompts.count(once.AREAS) == 1
+    assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [["3 BHK"]]
+
+
+async def test_a_file_read_again_pays_only_for_answers_not_kept(monkeypatch):
+    """The same page picture and prompt is answered from the store; an empty answer is never kept, so a page that gave
+    nothing is asked again (Green Cove's 3 BHK)."""
+    calls = []
+
+    async def read_counted(images, prompt, models=(), timeout=0, thinking=""):
+        calls.append((prompt, tuple(models)))
+        return ({"rows": []} if prompt == once.AREAS else {"pages": [{"page": 1, "kind": "floor_plan"}]},
+                {"model": models[0], "tokens_in": 1000, "tokens_out": 100})
+    monkeypatch.setattr(once.gemini, "read_counted", read_counted)
+    db = FakeDb()
+    answers = db.get_collection(once.ANSWERS)
+    for _ in range(2):
+        cost = once.Cost(usd_inr=90.0)
+        ask = once.asker(cost, answers)
+        await ask([b"sheet"], "sort these pages")
+        await ask([b"page1"], once.AREAS)
+    assert [p for p, _ in calls] == ["sort these pages", once.AREAS, once.AREAS]
+    assert cost.calls == 1 and cost.reused == 1
+
+
+def test_page_facts_go_to_the_lite_model_and_tables_and_numbers_to_the_full_one():
+    assert once.models_for(once.FACTS)[0] == once.llm.GEMINI_LITE_MODEL
+    assert once.models_for(once.FACTS)[1:] == tuple(once.gemini.READ_MODELS)   # the full model if lite fails
+    for prompt in (once.AREAS, once.HEADINGS, once.NUMBER, triage.PROMPT):
+        assert tuple(once.models_for(prompt)) == tuple(once.gemini.READ_MODELS)
+
+
+async def test_a_3d_view_of_a_flat_is_asked_only_for_its_heading(tmp_path, monkeypatch):
+    """Majestique Towers pages 26 and 27, "2 BHK - 3D VIEW": no table, so the table read and its retry were wasted."""
+    heads = {1: [{"title": "2 BHK - 3D VIEW", "carpet_area": None, "unit_label": None}]}
+    ask, asked = _plan_reader(monkeypatch, {1: "2 BHK - 3D VIEW"}, {1: "floor_plan"}, heads, {})
+
+    async def cgi(images, prompt):
+        if images[0] == b"sheet":
+            return {"pages": [{"page": 1, "kind": "floor_plan", "cgi": True}]}
+        return await ask(images, prompt)
+    out = await once.read_file(b"%PDF", tmp_path, cgi)
+    assert asked == []
+    assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [[]]   # no area printed: not a home type

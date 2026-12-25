@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.modules.areastats import budget, webfacts
-from app.platform import gemini
+from app.platform import gemini, llm
 
 from . import brochure as br
 from . import brochure_parse as bp
@@ -41,8 +41,10 @@ from . import files
 
 log = logging.getLogger(__name__)
 
-VERSION = 2                 # 2: the server trial's fixes (2026-12-25); a trial file read by an older reader may be read again
+VERSION = 3                 # 2: the server trial's fixes; 3: its second run's (2026-12-25). A trial file read by an older reader may be read again
 READS, JOBS = "brochure_reads", "brochure_jobs"
+ANSWERS = "brochure_answers"   # one model answer per page picture and prompt (asker), so a reread pays only for what changed
+LITE_MODELS = (llm.GEMINI_LITE_MODEL,) + tuple(gemini.READ_MODELS)
 CAP_INR = 10.0              # owner, 2026-11-07: one brochure stops here
 MAX_TRIES = 3
 WAIT = timedelta(hours=6)   # no credit or a full day's budget: not a try, it waits
@@ -112,6 +114,7 @@ class Cost:
     tokens_in: int = 0
     tokens_out: int = 0
     calls: int = 0
+    reused: int = 0             # answers taken from ANSWERS, at no cost
     inr: float = 0.0
     usd_inr: float = field(default_factory=lambda: budget.load().usd_inr)
 
@@ -123,19 +126,50 @@ class Cost:
                                     int(usage.get("tokens_out") or 0), self.usd_inr)
 
 
-def asker(cost: Cost) -> Ask:
-    """One model call for this read, counted. A page that fails gives None; running out of credit stops the read."""
+def models_for(prompt: str) -> Sequence[str]:
+    """The page facts (names, amenities, specifications) are read by the lite model, a third of the price in; the page
+    sorting, tables and numbers, which decide what reaches a page, by the full one. Each falls back to the full model."""
+    return LITE_MODELS if prompt == FACTS else gemini.READ_MODELS
+
+
+def answer_key(images: List[bytes], prompt: str) -> str:
+    h = hashlib.sha256()
+    for part in ("|".join(models_for(prompt)).encode(), prompt.encode(), *images):
+        h.update(hashlib.sha256(part).digest())
+    return h.hexdigest()
+
+
+def empty(answer: Any) -> bool:
+    """An answer with nothing in it ({"rows": []}, {"number": null}): never kept, so asking again asks the model again."""
+    if isinstance(answer, dict):
+        return not any(v not in (None, "", [], {}) for v in answer.values())
+    return not answer
+
+
+def asker(cost: Cost, answers: Any = None) -> Ask:
+    """One model call for this read, counted. A page that fails gives None; running out of credit stops the read.
+    `answers`: the collection of earlier answers by page picture and prompt (ANSWERS). A file read again after a fix asks
+    the model only for the pages and prompts that changed (owner, 2026-12-25: "Don't waste money. Get it economical")."""
     async def ask(images: List[bytes], prompt: str) -> Any:
+        key = answer_key(images, prompt) if answers is not None else ""
+        if key:
+            held = await answers.find_one({"_id": key})
+            if held is not None:
+                cost.reused += 1
+                return held.get("answer")
         if cost.inr >= CAP_INR:
             raise OverCap()
         try:
-            out, usage = await gemini.read_counted(images, prompt, timeout=PAGE_S, thinking=THINKING)
+            out, usage = await gemini.read_counted(images, prompt, models=models_for(prompt), timeout=PAGE_S, thinking=THINKING)
         except gemini.GeminiError as e:
             if NO_TRY.search(str(e)):
                 raise NoCredit(str(e))
             log.info("brochure read: a page failed (%s)", str(e)[:120])
             return None
         cost.add(usage)
+        if key and not empty(out):
+            await answers.update_one({"_id": key}, {"$set": {"answer": out, "model": usage.get("model"), "at": datetime.utcnow()}},
+                                     upsert=True)
         return out
     return ask
 
@@ -379,7 +413,7 @@ NO_LAND = ("legal",)        # Green Cove's small print gives the township's 104 
 def trust_rules(rules: List[bp.Candidate], labels: Dict[int, dict], texts: Dict[int, str]) -> List[bp.Candidate]:
     """The text rules' findings, kept only where the page's label says they can be true. A page of another project or the
     developer's portfolio says nothing about this one, except its numbers, which the identity check needs (numbers_of runs
-    first). The MahaRERA number shown is the first one printed on this project's own pages: Godrej 24 prints Godrej Prana's
+    first); a lifestyle or people page gives only home types, an address and a number. The MahaRERA number shown is the first one printed on this project's own pages: Godrej 24 prints Godrej Prana's
     number on its "our projects" page before its own on the last page (server trial, 2026-12-25)."""
     out: List[bp.Candidate] = []
     for c in rules:
@@ -387,12 +421,14 @@ def trust_rules(rules: List[bp.Candidate], labels: Dict[int, dict], texts: Dict[
         if e is None or c.key == "rera_nos":
             out.append(c)
             continue
-        if e.get("other_project") or e.get("kind") in triage.NEVER_READ + ("corporate",):
+        if e.get("other_project") or e.get("kind") == "corporate":
             if c.key == "rera_no":
                 own = own_number(texts, labels)
                 if own:
                     out.append(own)
             continue
+        if e.get("kind") in triage.NEVER_READ and c.key not in ("configurations", "rera_no", "address"):
+            continue   # a lifestyle page's caption can still say what the project sells ("Arvind Elan offers 2 BHK apartments")
         if c.key in RULE_KINDS and e.get("kind") not in RULE_KINDS[c.key]:
             continue
         out.append(c)
@@ -409,6 +445,16 @@ def own_number(texts: Dict[int, str], labels: Dict[int, dict]) -> Optional[bp.Ca
             if bp.rera_no(m.group(0)):
                 return bp.Candidate("rera_no", bp.rera_no(m.group(0)), n, bp._line_of(texts[n], m.start()))
     return None
+
+
+def needs_headings(table: List[dict], sells: str) -> bool:
+    """Whether a plan page's headings must be read too. Its table names each home type and no joined flat on most pages, and
+    then a second call per page only doubles the cost (Majestique Towers' 14 plan pages, server trial 2026-12-25). Headings
+    are read when the table gave nothing, joins two flats ("F-08+09"), or names its rows by type ("TYPE B-2") in a brochure
+    that does not sell one home type only."""
+    if not table or any("+" in str(r.get("units") or "") for r in table):
+        return True
+    return not sells and not any(bp.plan_configs(str(r.get("type") or "")) for r in table)
 
 
 def area_pages(labels: Dict[int, dict], texts: Dict[int, str], plans: List[int]) -> List[int]:
@@ -492,16 +538,23 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
     headings: List[dict] = []
     table_pages: Dict[str, int] = {}
     page_configs: Dict[int, List[str]] = {}
+    page_rows: Dict[int, List[dict]] = {}
     plans = [n for n in sorted(labels) if labels[n]["kind"] == "floor_plan" and not labels[n]["other_project"]]
+    sells = only_config(rules, [])
     for n in plans:
         page = await asyncio.to_thread(page_jpeg, data, n, TABLE_SIDE)
-        said = await ask([page], HEADINGS)
-        for h in (said.get("plans") if isinstance(said, dict) else None) or []:
-            if isinstance(h, dict):
-                headings.append({**h, "page": n})
-        table = checked_rows(await ask([page], AREAS))
+        drawn = bool(labels[n].get("cgi"))   # a 3D view of a flat prints no table: its heading names the home
+        table = [] if drawn else checked_rows(await ask([page], AREAS))
+        if drawn or needs_headings(table, sells):   # the table alone does not say which home each plan is: one more call
+            said = await ask([page], HEADINGS)
+            for h in (said.get("plans") if isinstance(said, dict) else None) or []:
+                if isinstance(h, dict):
+                    headings.append({**h, "page": n})
+        if not drawn and not table and not [h for h in headings if h["page"] == n]:   # a plan page that gave nothing: asked once more
+            table = checked_rows(await ask([page], AREAS))                # (Green Cove's 3 BHK, second server run)
         rows += table
-        page_configs[n] = list(dict.fromkeys(c for r in table for c in bp.plan_configs(r["type"])))
+        page_configs[n] = [c for r in table for c in bp.plan_configs(r["type"])]
+        page_rows[n] = table
         for r in table:
             table_pages.setdefault(next(iter(bp.plan_configs(r["type"])), ""), n)
     for n in area_pages(labels, read.texts, plans):   # an area statement on a page that is not a plan
@@ -509,15 +562,21 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
         rows += table
         for r in table:
             table_pages.setdefault(next(iter(bp.plan_configs(r["type"])), ""), n)
+    one = only_config(rules, headings)
+    n_rows = {n: len(v) for n, v in page_rows.items()}
     for im in images:   # a joined plan keeps its picture, without a home type
         if im.get("kind") == "floor_plan":
             here = [h for h in headings if h.get("page") == im.get("page")]
             configs = [c for h in here if not joined(h) for c in bp.plan_configs(str(h.get("title") or ""))]
-            if not here:   # no heading read (Green Cove's 3 BHK, Majestique's "1ST FLOOR PLAN"): the page's own area table
-                configs = page_configs.get(int(im.get("page") or 0)) or []
+            joined_here = any("+" in str(x.get("unit_label") or x.get("units") or "")
+                              for x in here + page_rows.get(int(im.get("page") or 0), []))
+            if not configs and not joined_here:
+                # no heading names a home type (Green Cove's 3 BHK, Majestique's "1ST FLOOR PLAN", Elan's "TYPE- 4"): the
+                # page's own area table, or the brochure's one home type when its rows name none
+                configs = page_configs.get(int(im.get("page") or 0)) or ([one] if one and n_rows.get(int(im.get("page") or 0)) else [])
             im["configs"] = list(dict.fromkeys(configs))
 
-    found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages, only_config(rules, headings))
+    found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages, one)
     claims: List[str] = []
     wanted = [n for n in triage.read_order(labels, read.pages) if labels.get(n, {}).get("kind") in FACT_KINDS][:FACT_PAGES]
     for n in wanted:
@@ -607,7 +666,7 @@ async def trial_results(db, regno: str) -> dict:
         stored = await db.get_collection(READS).find_one({"_id": job["sha256"]}) if job.get("sha256") else None
         if stored:
             row.update(read_status=stored.get("status"), version=stored.get("version"), cost_inr=stored.get("cost_inr"),
-                       calls=stored.get("calls"), error=stored.get("error"))
+                       calls=stored.get("calls"), reused=stored.get("reused") or 0, error=stored.get("error"))
             if stored.get("status") == "done":
                 row["reading"] = trial_summary(number, stored.get("reading") or {})
         out.append(row)
@@ -726,12 +785,12 @@ class BrochureReads:
         cost = Cost()
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            reading = await self.read(data, folder, asker(cost))
+            reading = await self.read(data, folder, asker(cost, self.db.get_collection(ANSWERS)))
         finally:
             if cost.calls:
                 await budget.spend(self.db, self.now(), cost.inr, cost.calls, cost.tokens_in, cost.tokens_out, "brochure")
         doc = {"_id": sha, "status": "done", "version": VERSION, "reading": reading, "read_at": self.now(), "cost_inr": round(cost.inr, 2),
-               "calls": cost.calls, "tokens_in": cost.tokens_in, "tokens_out": cost.tokens_out,
+               "calls": cost.calls, "reused": cost.reused, "tokens_in": cost.tokens_in, "tokens_out": cost.tokens_out,
                "folder": folder.relative_to(self.uploads_dir).as_posix(), "first_listing": job["listing_id"]}
         await self.reads.update_one({"_id": sha}, {"$set": doc}, upsert=True)
         return doc

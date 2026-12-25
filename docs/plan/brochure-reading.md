@@ -243,3 +243,22 @@ two long brochures with many plan pages (36 and 43 calls), close to the Rs 10 ca
 `VERSION` is 2, and a trial file read by an older reader is read again once when it is queued again, so these six can be
 rerun on the same files. Open: real site photos ("Actual site image") are captioned Artist's impression; whole-floor plans
 carry every home type of the floor; the two long brochures cost near the cap.
+
+Second server run (reader version 2, same six files, Rs 22.67): Godrej 24 now gives all four carpet ranges from its
+configuration page with its own number, Majestique is named Majestique Towers, and the text-layer junk is gone. Three new
+slips, fixed in version 3: dropping a lifestyle page's text also dropped Arvind Elan's "offers 2 BHK apartments", so its TYPE
+rows had no home type (a lifestyle or people page now still gives home types, an address and a number); Green Cove's 3 BHK
+page gave neither heading nor table this time (a plan page that gives nothing is asked for its table once more); and plan
+pictures whose headings name no home type ("1ST FLOOR PLAN", a heading with no area printed, "TYPE- 4") now take the page's
+own table's types, or the brochure's one type. The model's answers vary from run to run: the same page can give a heading
+one time and only a table the next.
+
+Reading for less (owner, 2026-12-25: "Don't waste money. Get it economical"). The two long brochures cost Rs 8 to 10 each,
+mostly because every plan page took two full-model calls (headings, then table) and the six fact pages used the full model.
+Now: a plan page's table is read first and its headings only when the table does not say which home each plan is
+(`needs_headings`: nothing read, a joined flat, or type rows in a brochure that sells more than one home type); a 3D view of a
+flat is asked for its heading only; the fact pages go to the lite model (`models_for`, falling back to the full one); and
+every non-empty answer is kept in `brochure_answers` (owned by propertyfacts, written only by `brochure_once.asker`) by page
+picture and prompt, so a file read again after a fix pays only for the pages and prompts that changed. An empty answer is
+never kept, so a page that gave nothing is asked again. Page sorting, tables and numbers stay on the full model, since they
+decide what reaches a page.
