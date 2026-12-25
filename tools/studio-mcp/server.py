@@ -681,6 +681,18 @@ TOOLS: List[Dict[str, Any]] = [
      "run": lambda a: post(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/plan",
                            {k: a[k] for k in ("url", "page", "caption", "unit_type", "tower", "plan_type", "size_sqft",
                                               "regno_part", "credit") if k in a})},
+    {"name": "brochure_checks", "description": "Every item a verified brochure would put on a project page that still waits "
+     "for a tick: plans, renders, carpet areas, amenities, specifications, with kit_id, id, page and a builder-site PDF's address.",
+     "schema": S({"limit": INT}), "run": lambda a: get("/assistant/brochure-checks", limit=a.get("limit") or 100)},
+    {"name": "brochure_check", "description": "Tick (confirmed), drop or reopen (pending) one brochure item for the project page. "
+     "Look at that page of the PDF first; tick only what it prints for this project, with what it prints in note. Returns change_id.",
+     "schema": S({"kit_id": STR, "item": {"type": "string", "enum": ["image", "fact"]}, "id": STR,
+                  "state": {"type": "string", "enum": ["confirmed", "dropped", "pending"]}, "note": STR}, ["kit_id", "item", "id", "state"]),
+     "run": lambda a: post("/assistant/brochure-checks/" + urllib.parse.quote(a["kit_id"], safe=""),
+                           {k: a[k] for k in ("item", "id", "state", "note") if k in a})},
+    {"name": "brochure_check_undo", "description": "Put one brochure item back as it was before a brochure_check, by its change_id.",
+     "schema": S({"change_id": STR}, ["change_id"]),
+     "run": lambda a: post("/assistant/brochure-checks/undo/" + urllib.parse.quote(a["change_id"], safe=""))},
     {"name": "ops_history", "description": "Recent server operations and reversible project-photo changes, including before/after and change ids.",
      "schema": S({"hours": INT}), "run": lambda a: get("/assistant/ops", hours=a.get("hours") or 24)},
     {"name": "page_status", "description": "An area list page: hold (noindex now), never (do not make it again) or live.",

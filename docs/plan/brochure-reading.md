@@ -280,3 +280,31 @@ already picks "RERA CARPET", now pinned by a test), and its plan prints "PHASE 3
 PR1261012601206" in one box: the number prompt asked for one number, the two reads each gave a different one and both were
 dropped. The prompt now asks for every number in the crop and keeps those both reads give. Still open: Goel Ganga Platinum's
 number in its legal page's small print is never boxed.
+
+## The page waits for a tick (2026-12-25, BUILT)
+
+Owner, 2026-12-25: what an uploaded brochure puts on a page had never been checked. Read from code that day: a brochure an agent
+attaches to a listing in Studio is read in the background (`brochure_once`, so the reader fixes of PRs #215, #218 and #221 apply)
+and adopted as the listing's kit. Once its MahaRERA number checked out, `profile.brochure_pictures` put every plan, master plan and
+render on the project page unless the agent had removed it, and `profile.brochure_facts` said every carpet area, amenity list and
+specification not marked wrong. Nobody had to look first, and the server trial that day had the reader wrong or short on 3 of 6
+brochures. The same held for a brochure read off a builder's own site, which no agent sees in Studio at all.
+
+Now both functions take only what a person ticked (`state == "confirmed"`). In Studio a plan or render says "Not on the project
+page until you check it and tap Use", and a detail is used only once marked Right. A tick put on or taken off asks the project
+page to read the kit again (`Brochures._refresh_page`), so a ticked plan shows within the page's next round. What is unchanged:
+the MahaRERA number must still match; a dropped item still stays off; the verified brochure PDF itself is still offered behind the
+plans form (`profile.brochure_file`), since it is the builder's own file; a post's floor plan or render was already confirmed-only (`usable_images`).
+
+Readings already on pages: the brochure plans and renders come off at each page's next profile round (`kept` never carries a
+brochure picture over), and its carpet areas, amenities and specifications with it, unless an agent ticked them. A builder-site
+brochure has no agent at all.
+
+So the tick is not only the agent's (owner, 2026-12-25: "what if agent don't tick. Agent will not see all the listings", then "Ok
+so you also take the power"). Studio > Site > Brochures lists every item of a verified kit still waiting (`Brochures.waiting`:
+the newest kit of each listing, agent uploads and builder-site brochures alike, with the builder-site PDF's address), and the
+owner approves or keeps off each one. The assistant has the same list and tick (`brochure_checks`, `brochure_check`,
+`brochure_check_undo`), to look at each page against the PDF and approve it. A tick needs a note of what the page prints. Every
+owner or assistant tick is a row in `brochure_check_changes` (before, after, who, the note) and `undo_check` puts it back; an
+older change is not undone over a newer one. Nothing goes on a page unticked, and a kit whose number is not this project's
+cannot be ticked at all.

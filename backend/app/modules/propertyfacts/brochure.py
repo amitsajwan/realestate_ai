@@ -9,7 +9,11 @@ layer, and the listing gets a kit of fact candidates the agent confirms, fixes o
                brochure" whenever they use them (campaign.py)
     images  -> a page whose text says it is a floor plan, master plan, location map or an artist's impression
                (brochure_parse.image_kind) is also kept as a large JPEG (i<page>.jpg, IMAGE_LONG_SIDE px), pending until the
-               agent says "use" or "don't use". A confirmed floor plan can carry a post (campaign.floor_plan); a confirmed
+               agent says "use" or "don't use". Only a confirmed plan, map or render reaches the project page
+               (areastats.profile.brochure_pictures), and only confirmed carpet areas, amenities and specifications are said
+               there (profile.brochure_facts): the reader's own reading waits for a person's tick (owner, 2026-12-25). A
+               brochure read off a builder's site (`site:<regno>`) has no agent to tick it, so its reading stays off the page.
+               A confirmed floor plan can carry a post (campaign.floor_plan); a confirmed
                render is only ever shown labelled "Artist's impression" and never in the walkthrough reel (S4).
                Most big-builder brochures are image-only pages; there the vision triage (brochure_triage: triage.json next
                to the pages) names each page, and its plans, maps and renders join the kit the same way, pending. Pages it
@@ -21,8 +25,13 @@ layer, and the listing gets a kit of fact candidates the agent confirms, fixes o
                gets a `rera_nos` list too; the first number that is a member of a marketed project group
                (agentprojects.groups) is the one checked, and the registration names the group
 
+Owner's check -> an agent may never open a listing's kit, and a builder-site brochure has no agent at all, so the owner (in
+               Studio) or the owner's assistant (after looking at the page against the PDF) can tick or untick any pending
+               item of a verified kit too (`Brochures.waiting`, `Brochures.check`). Each such tick is one row in
+               `brochure_check_changes` with what it was before, so `Brochures.undo_check` puts it back (owner, 2026-12-25).
+
 Collection `brochures`: one document per (listing, brochure file); the listing's kit is the latest one uploaded. This module is
-its only writer. The PDF is untrusted input: pdfium reads it without forms or scripts, under page, size and time limits."""
+its only writer, and of `brochure_check_changes`. The PDF is untrusted input: pdfium reads it without forms or scripts, under page, size and time limits."""
 import asyncio
 import hashlib
 import json
@@ -45,6 +54,9 @@ from .facts import Reading
 log = logging.getLogger(__name__)
 
 COLLECTION = "brochures"
+CHECKS = "brochure_check_changes"
+SHOWN_IMAGES = ("floor_plan", "master_plan", "render")   # what areastats.profile.brochure_pictures puts on the page
+WAITING_KITS = 300
 MAX_PAGES = 40
 MAX_BYTES = 30 * 1024 * 1024
 READ_BUDGET_S = 30.0     # reading every page (text and thumbnail); a brochure that takes longer is not read
@@ -400,6 +412,13 @@ async def _check_one(clients: Any, rera: str, name: str, now: Optional[datetime]
 
 
 # ---- into the fact sheet -----------------------------------------------------------------------------------------------------
+PAGE_FACTS = ("carpet_area", "amenities", "specifications")   # what areastats.profile.brochure_facts may say on the page
+
+
+def facts_before(kit: dict, idx: int) -> str:
+    return str(((kit.get("facts") or [])[idx] or {}).get("state") or "pending")
+
+
 def confirmed(kit: Optional[dict]) -> List[dict]:
     return [f for f in (kit or {}).get("facts") or [] if f.get("state") == "confirmed"] if (kit or {}).get("status") == "done" else []
 
@@ -512,6 +531,7 @@ class Brochures:
         (None: rules only); `label_pages`: after an upload, label every page with the vision model in the background
         (brochure_triage; triage.json in the kit's folder)."""
         self.label_pages = label_pages
+        self.db = db
         self.col = db.get_collection(COLLECTION)
         self.listings = db.get_collection("listings")
         self.uploads_dir = Path(uploads_dir)
@@ -713,6 +733,8 @@ class Brochures:
         await self.col.update_one({"_id": kit["_id"]}, {"$set": update})
         if "registration" in update:
             await self._refresh_page(update["registration"])
+        elif f["key"] in PAGE_FACTS and "confirmed" in (state, facts_before(kit, idx)):
+            await self._refresh_page(reg)   # a tick put on or taken off a fact the project page says
         return await self.col.find_one({"_id": kit["_id"]}) or kit
 
     @staticmethod
@@ -763,8 +785,8 @@ class Brochures:
         im.update(state=state, decided_at=self.now())
         idx = images.index(im)
         await self.col.update_one({"_id": kit["_id"]}, {"$set": {f"images.{idx}": im}})   # one slot: taps in flight don't collide
-        if state == "dropped" or kit.get("images", [{}])[idx].get("state") == "dropped":
-            await self._refresh_page(kit.get("registration") or {})   # a page the agent drops leaves the project page too
+        if "confirmed" in (state, kit["images"][idx].get("state")):
+            await self._refresh_page(kit.get("registration") or {})   # only a ticked picture is on the project page
         return await self.col.find_one({"_id": kit["_id"]}) or {**kit, "images": images}
 
     async def image_file(self, agent_id: str, listing_id: str, image_id: str) -> Path:
@@ -784,6 +806,104 @@ class Brochures:
         if not p.is_file():
             raise BrochureError("No such page.", 404)
         return p
+
+
+    # ---- the owner's check, across every listing and builder-site brochure ------------------------------------------------
+    async def _kit_by_id(self, kit_id: str) -> dict:
+        kit = await self.col.find_one({"_id": str(kit_id), "status": "done"})
+        if not kit:
+            raise BrochureError("No such brochure.", 404)
+        return kit
+
+    async def waiting(self, limit: int = 200) -> List[dict]:
+        """Every page item of a verified kit still waiting for a tick: plans, master plans and renders, carpet areas, amenity
+        lists and specifications. Only the newest kit of each listing counts, as only it can reach the page. Newest first."""
+        out: List[dict] = []
+        seen = set()
+        names: Dict[str, str] = {}
+        kits = await self.col.find({"status": "done", "registration.status": "verified"}).sort("uploaded_at", -1).to_list(WAITING_KITS)
+        jobs = self.db.get_collection("brochure_jobs")
+        for kit in kits:
+            if kit["listing_id"] in seen:
+                continue
+            seen.add(kit["listing_id"])
+            reg = kit.get("registration") or {}
+            regno = str((reg.get("group") or {}).get("primary") or reg.get("rera_no") or "")
+            if regno not in names:
+                proj = await self.db.get_collection("projects").find_one({"$or": [{"_id": regno}, {"regno": regno}]}, {"name": 1})
+                names[regno] = str((proj or {}).get("name") or "")
+            site = str(kit["listing_id"]).startswith("site:")
+            job = await jobs.find_one({"sha256": kit.get("sha256"), "url": {"$exists": True}}, {"url": 1}) if site else None
+            base = {"kit_id": kit["_id"], "regno": regno, "project": names[regno], "listing_id": kit["listing_id"],
+                    "from": "builder_site" if site else "agent", "pdf_url": (job or {}).get("url"), "filename": kit.get("filename"),
+                    "uploaded_at": _iso(kit.get("uploaded_at"))}
+            for im in kit.get("images") or []:
+                if (im.get("state") or "pending") == "pending" and im.get("kind") in SHOWN_IMAGES:
+                    out.append({**base, "item": "image", "id": im["id"], "page": im.get("page"), "kind": im.get("kind"),
+                                "configs": im.get("configs") or [], "url": f"/api/v1/assistant/brochure-checks/{kit['_id']}/images/{im['id']}.jpg"})
+            for f in kit.get("facts") or []:
+                if (f.get("state") or "pending") == "pending" and f.get("key") in PAGE_FACTS:
+                    out.append({**base, "item": "fact", "id": f["id"], "page": f.get("page"), "kind": f["key"], "value": f.get("value"),
+                                "config": f.get("config"), "quote": f.get("quote")})
+            if len(out) >= limit:
+                break
+        return out[:limit]
+
+    async def owner_image(self, kit_id: str, image_id: str) -> Path:
+        kit = await self._kit_by_id(kit_id)
+        if not any(im["id"] == image_id for im in kit.get("images") or []):
+            raise BrochureError("No such image.", 404)
+        p = self._dir(kit["listing_id"]) / kit["sha256"] / f"{_safe(image_id)}.jpg"
+        if not p.is_file():
+            raise BrochureError("No such image.", 404)
+        return p
+
+    async def check(self, kit_id: str, item: str, item_id: str, state: str, by: str, note: str = "") -> dict:
+        """The owner's or the assistant's tick (confirmed), drop or reopen (pending) of one page item of any verified kit, kept
+        in the change ledger so `undo_check` can put it back. -> {change_id, item...}."""
+        if state not in STATES:
+            raise BrochureError("state is confirmed, dropped or pending.", 422)
+        if item not in ("image", "fact"):
+            raise BrochureError("item is image or fact.", 422)
+        kit = await self._kit_by_id(kit_id)
+        if (kit.get("registration") or {}).get("status") != "verified":
+            raise BrochureError("This brochure's MahaRERA number is not this project's: nothing from it can go on a page.", 409)
+        field_ = "images" if item == "image" else "facts"
+        rows = list(kit.get(field_) or [])
+        idx = next((i for i, r in enumerate(rows) if r.get("id") == item_id), None)
+        if idx is None:
+            raise BrochureError(f"No such {item} in this brochure.", 404)
+        row = rows[idx]
+        if item == "image" and row.get("kind") not in SHOWN_IMAGES or item == "fact" and row.get("key") not in PAGE_FACTS:
+            raise BrochureError("That item is never shown on a project page.", 422)
+        before = str(row.get("state") or "pending")
+        now = self.now()
+        await self.col.update_one({"_id": kit["_id"]}, {"$set": {f"{field_}.{idx}": {
+            **row, "state": state, "decided_at": now, "checked_by": by, "check_note": note[:600]}}})
+        change_id = uuid.uuid4().hex
+        await self.db.get_collection(CHECKS).insert_one({
+            "_id": change_id, "kit_id": kit["_id"], "listing_id": kit["listing_id"], "item": item, "id": item_id,
+            "before": before, "after": state, "by": by, "note": note[:600], "at": now})
+        if "confirmed" in (before, state):
+            await self._refresh_page(kit.get("registration") or {})
+        return {"change_id": change_id, "kit_id": kit["_id"], "item": item, "id": item_id, "before": before, "after": state}
+
+    async def undo_check(self, change_id: str, by: str) -> dict:
+        """Put one checked item back as it was before that change (a newer change to the same item is undone first)."""
+        changes = self.db.get_collection(CHECKS)
+        ch = await changes.find_one({"_id": str(change_id)})
+        if not ch:
+            raise BrochureError("No such change.", 404)
+        if ch.get("undone"):
+            raise BrochureError("This change was already undone.", 409)
+        newer = await changes.find_one({"kit_id": ch["kit_id"], "item": ch["item"], "id": ch["id"], "at": {"$gt": ch["at"]},
+                                        "undone": {"$ne": True}, "undo_of": {"$exists": False}})
+        if newer:
+            raise BrochureError(f"A newer change ({newer['_id']}) to this item stands: undo that one first.", 409)
+        out = await self.check(ch["kit_id"], ch["item"], ch["id"], ch["before"], by, f"undo of {change_id}")
+        await changes.update_one({"_id": out["change_id"]}, {"$set": {"undo_of": change_id}})
+        await changes.update_one({"_id": ch["_id"]}, {"$set": {"undone": True, "undone_by": by, "undo_change_id": out["change_id"]}})
+        return {**out, "undid": change_id}
 
 
 def default_brochures() -> Brochures:

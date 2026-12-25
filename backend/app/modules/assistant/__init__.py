@@ -16,5 +16,7 @@ from .photos import router as project_photos_router
 from .brochures import router as brochures_router
 router.include_router(project_photos_router)
 router.include_router(brochures_router)   # the brochure reader's trial: find, test read, result, eye-check verdict
+from .brochure_checks import router as brochure_checks_router
+router.include_router(brochure_checks_router)   # the owner's tick on what a brochure puts on a page, undoable
 
 __all__ = ["AssistantGate", "remote_router", "router", "summary"]

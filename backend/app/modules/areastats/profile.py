@@ -578,7 +578,9 @@ def _safe(s: str) -> str:   # as propertyfacts.brochure names a listing's folder
 async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_DIR, uploads: Path = UPLOADS) -> tuple:
     """(photos, plans, why) from the latest read brochure whose MahaRERA number is this project's (MahaRERA returned it), or one
     of its group's registrations. Floor and master plans become plans, renders photos (labelled
-    artist's impressions); pages the agent dropped are left out. Source "brochure"."""
+    artist's impressions). Only pictures a person ticked in Studio ("confirmed") are taken: a reading the reader made on its
+    own, pending, stays off the page (owner, 2026-12-25: what an uploaded brochure puts on a page must be checked first; the
+    server trial that day had the reader wrong or short on 3 of 6 brochures). Source "brochure"."""
     q = {"status": "done", "registration.status": "verified",
          "$or": [{"registration.rera_no": regno}, {"registration.group.registrations": regno}]}
     kits = await db.get_collection("brochures").find(q).sort("uploaded_at", -1).limit(3).to_list(3)
@@ -593,7 +595,7 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
         for im in kit.get("images") or []:
             kind = im.get("kind")
             f = src / f"{_safe(im.get('id'))}.jpg"
-            if im.get("state") == "dropped" or kind not in BROCHURE_PLAN_KINDS + ("render",) or not f.is_file():
+            if im.get("state") != "confirmed" or kind not in BROCHURE_PLAN_KINDS + ("render",) or not f.is_file():
                 continue
             room = plans if kind in BROCHURE_PLAN_KINDS else photos
             if len(room) >= (MAX_PLANS if room is plans else MAX_PHOTOS) or (got_plans if room is plans else got_photos):
@@ -634,6 +636,7 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
 # counts are MahaRERA's, never the brochure's: a code read gave "MEET YOUR SOULMATE" as The Strand's promoter, and "22nd floor"
 # was its clubhouse, not its height. Amenities read by the code rules were sentence pieces ("brimming with"), so only the
 # model's lists are kept. Carpet areas that contradict the page are held, not shown, and the reason stays on the record.
+# Like the pictures, only facts a person ticked in Studio ("confirmed") are said: a pending reading is the reader's alone.
 
 BHK_IN = re.compile(r"(\d(?:\.5)?)\s*BHK", re.I)
 SQFT = re.compile(r"(\d[\d,]{2,5}(?:\.\d+)?)")
@@ -701,14 +704,14 @@ def page_sizes(doc: dict) -> Dict[str, tuple]:
 
 def brochure_facts(kit: Optional[dict], doc: dict) -> dict:
     """{"carpet": [{bhk, low, high, page}], "amenities": {items, page}, "specs": {items, page}, "held": [reasons]}: what the
-    page may say from the brochure. Carpet areas are kept only when the number is in the words the brochure prints, and held
-    when they contradict the page (no home type in common, or a shared one more than DIFFERS apart)."""
+    page may say from the brochure: ticked facts only. Carpet areas are kept only when the number is in the words the brochure
+    prints, and held when they contradict the page (no home type in common, or a shared one more than DIFFERS apart)."""
     out: dict = {"carpet": [], "amenities": None, "specs": None, "held": []}
     if not kit:
         return out
     sizes: Dict[str, List[tuple]] = {}
     for f in kit.get("facts") or []:
-        if f.get("state") == "dropped":
+        if f.get("state") != "confirmed":
             continue
         key, quote = f.get("key"), str(f.get("quote") or "")
         if key == "carpet_area":

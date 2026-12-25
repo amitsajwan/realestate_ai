@@ -5,8 +5,9 @@ import { brochureApi, pendingFacts } from '@/lib/app/brochure'
 import type { BrochureApi, BrochureFact, BrochureImage, BrochureReading } from '@/lib/app/brochure'
 import { useBrochure } from '@/lib/app/useBrochure'
 
-/** "We read your brochure": each PDF is read once, in the background (docs/plan/brochure-reading.md). Plans go on the project
- *  page unless the agent removes them; a fact waits for the agent's tick; posts use only the pictures the agent picks. */
+/** "We read your brochure": each PDF is read once, in the background (docs/plan/brochure-reading.md). Nothing the reader took
+ *  goes on the project page until the agent ticks it (owner, 2026-12-25): a plan or render they mark "Use" goes on the page and
+ *  in posts, and only ticked details (carpet areas, amenities, specifications) are said on the page. */
 const POLL_MS = 8000
 const KIND: Record<BrochureImage['kind'], string> = {
   floor_plan: 'Floor plan', master_plan: 'Master plan', location_map: 'Location map', render: "Artist's impression",
@@ -31,10 +32,10 @@ function PlanCard({ listingId, image, client, busy, onSet }: {
       {src ? <img src={src} alt={`${KIND[image.kind]}, page ${image.page}`} className="w-full rounded-lg bg-gray-50" /> : <div className="h-32 rounded-lg bg-gray-100" />}
       <p className="text-sm font-semibold">{KIND[image.kind]} <span className="font-normal text-gray-600">· page {image.page}</span></p>
       <p className="text-xs text-gray-600">
-        {dropped ? 'Removed. Not on the project page or in posts.' : image.state === 'confirmed' ? 'On the project page and used in posts.' : 'On the project page. Not in posts yet.'}
+        {dropped ? 'Removed. Not on the project page or in posts.' : image.state === 'confirmed' ? 'On the project page and used in posts.' : 'Not on the project page until you check it and tap Use.'}
       </p>
       <div className="flex gap-2">
-        {image.state !== 'confirmed' && <Btn block={false} variant="secondary" disabled={busy} onClick={() => onSet('confirmed')}>Use in posts</Btn>}
+        {image.state !== 'confirmed' && <Btn block={false} variant="secondary" disabled={busy} onClick={() => onSet('confirmed')}>Use</Btn>}
         {dropped
           ? <Btn block={false} variant="secondary" disabled={busy} onClick={() => onSet('pending')}>Put back</Btn>
           : <Btn block={false} variant="secondary" disabled={busy} onClick={() => onSet('dropped')}>Remove</Btn>}
@@ -93,7 +94,7 @@ export function BrochureCheck({ listingId, client = brochureApi, pollMs = POLL_M
       <p className="font-semibold">What we read from your brochure</p>
       {held
         ? <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{kit.registration.note} Nothing from it goes on the project page until this is sorted out.</p>
-        : <p className="text-sm text-gray-600">MahaRERA {kit.registration.rera_no} matches this project. Plans go on the project page, and buyers see them after the form. Remove any that are wrong.</p>}
+        : <p className="text-sm text-gray-600">MahaRERA {kit.registration.rera_no} matches this project. Check each plan against the brochure and tap Use on the right ones. Only those go on the project page, where buyers see them after the form.</p>}
       {b.error && <ErrorBox message={b.error} />}
       {images.length > 0 && (
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -104,7 +105,7 @@ export function BrochureCheck({ listingId, client = brochureApi, pollMs = POLL_M
       )}
       {kit.facts.length > 0 && (
         <div className="space-y-2">
-          <p className="text-sm font-semibold text-gray-800">Details. Tick the ones that are right, and only those are used.</p>
+          <p className="text-sm font-semibold text-gray-800">Details. Tick the ones that are right. Only those are used, on the project page too.</p>
           <ul className="space-y-2">
             {kit.facts.map((f) => (
               <li key={f.id} className={`rounded-xl border border-gray-200 p-3 text-sm ${f.state === 'dropped' ? 'opacity-60' : ''}`}>

@@ -167,7 +167,7 @@ async def test_plans_come_from_the_newest_brochure_that_has_plans(tmp_path):
         await db.get_collection("brochures").insert_one({
             "_id": sha, "listing_id": "site:P52100000001", "sha256": sha, "status": "done", "uploaded_at": at,
             "registration": {"status": "verified", "rera_no": "P52100000001"},
-            "images": [{"id": i, "kind": k, "page": int(i[1:])} for i, k in images]})
+            "images": [{"id": i, "kind": k, "page": int(i[1:]), "state": "confirmed"} for i, k in images]})
     photos, plans, why = await profile.brochure_pictures(db, "P52100000001", "Erandwane Central", media, uploads)
     assert len(photos) == 1 and photos[0]["path"].endswith("/p1.webp")
     assert len(plans) == 1 and plans[0]["path"].endswith("/old-p5.webp")
