@@ -262,3 +262,21 @@ every non-empty answer is kept in `brochure_answers` (owned by propertyfacts, wr
 picture and prompt, so a file read again after a fix pays only for the pages and prompts that changed. An empty answer is
 never kept, so a page that gave nothing is asked again. Page sorting, tables and numbers stay on the full model, since they
 decide what reaches a page.
+## The page cutter (2026-12-25)
+
+The owner's assistant read four brochures of area-page projects whose plans exist only in PDFs. Only Venkatesh Vanaya's
+(wings H and J) had plans, two pages, checked by eye against the PDF. To put a checked page on the project page (owner: "Build
+the page cutter"), `brochure_plan` (assistant act, `POST /assistant/brochures/{regno}/plan`) asks
+`propertyfacts.plan_page` for the page: it must be a finished trial read's page labelled a floor plan of this project, the file
+at the address is downloaded again and must have the sha256 that was read, and the page is drawn at 2400 px on its long side.
+The assistant's own "right" verdict on the page is needed, none "wrong" on its kind, and the project's MahaRERA number must be
+printed on it: found by the reader, or quoted in a "right" verdict's note. The picture goes through the ordinary
+`projectphotos.service.upload` as a `floor_plan` with source `builder_site`, the PDF as its source and the builder's brochure as
+its credit, so the 16-plan cap, the daily caps and `photo_revert` all hold. A verdict now takes the PDF's `url`, so a project
+with several trial reads keeps its checks apart; an older verdict with none counts when the project has one trial read.
+
+Two reader mistakes from these reads: Vanaya's version 1 read took the total with balconies as the carpet area (version 2
+already picks "RERA CARPET", now pinned by a test), and its plan prints "PHASE 3 - PR1261012601229" over "PHASE 2 -
+PR1261012601206" in one box: the number prompt asked for one number, the two reads each gave a different one and both were
+dropped. The prompt now asks for every number in the crop and keeps those both reads give. Still open: Goel Ganga Platinum's
+number in its legal page's small print is never boxed.

@@ -663,9 +663,18 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "brochure_verdict", "description": "Record the eye check of one trial page: verdict right|wrong|unsure, what was "
      "checked, what the page prints.",
      "schema": S({"regno": STR, "page": INT, "verdict": {"type": "string", "enum": ["right", "wrong", "unsure"]},
-                  "field": STR, "note": STR}, ["regno", "page", "verdict"]),
+                  "field": STR, "note": STR, "url": STR}, ["regno", "page", "verdict"]),
      "run": lambda a: post(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/verdict",
-                           {k: a[k] for k in ("page", "verdict", "field", "note") if k in a})},
+                           {k: a[k] for k in ("page", "verdict", "field", "note", "url") if k in a})},
+    {"name": "brochure_plan", "description": "Add one checked trial page as a floor plan: a page read as this project's floor plan, "
+     "with your right verdict and the project's MahaRERA number printed on it. Caption starts Floor plan:. Only on the owner's yes. "
+     "Returns change_id for photo_revert.",
+     "schema": S({"regno": STR, "url": STR, "page": INT, "caption": STR, "unit_type": STR, "tower": STR,
+                  "plan_type": {"type": "string", "enum": ["unit", "typical_floor"]}, "size_sqft": {"type": "number"},
+                  "regno_part": STR, "credit": STR}, ["regno", "url", "page", "caption"]),
+     "run": lambda a: post(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/plan",
+                           {k: a[k] for k in ("url", "page", "caption", "unit_type", "tower", "plan_type", "size_sqft",
+                                              "regno_part", "credit") if k in a})},
     {"name": "ops_history", "description": "Recent server operations and reversible project-photo changes, including before/after and change ids.",
      "schema": S({"hours": INT}), "run": lambda a: get("/assistant/ops", hours=a.get("hours") or 24)},
     {"name": "page_status", "description": "An area list page: hold (noindex now), never (do not make it again) or live.",

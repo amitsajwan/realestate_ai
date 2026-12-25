@@ -143,7 +143,14 @@ DESCRIBE = {
                        "whether the project's own is printed, area rows with their printed headings, plan headings, pictures "
                        "and facts, with the verdicts given so far. Open the PDF and check each page against it.",
     "brochure_verdict": "Record your eye check of one page of a trial read (path_args [regno], body {page, verdict: "
-                        "right|wrong|unsure, field: what you checked, note: what the page prints}).",
+                        "right|wrong|unsure, field: what you checked, note: what the page prints, url: the PDF when the project "
+                        "has more than one trial read}).",
+    "brochure_plan": "Add one checked page of a trial read as a floor plan (path_args [regno], body {url, page, caption "
+                     "starting Floor plan:, and as printed: unit_type, tower, plan_type unit|typical_floor, size_sqft, "
+                     "regno_part}). Only a page the reader labelled a floor plan of this project, with your own right "
+                     "verdict on it and the project's MahaRERA number printed on it (found by the reader or quoted in your "
+                     "verdict's note). The picture is cut from the same file that was read and credited to the builder's "
+                     "brochure. Returns change_id for photo_revert. Only when the owner has said yes to that page.",
     "photo_revert": "Undo one photo_upload, photo_set_main, photo_order, photo_label, photo_replace or photo_remove using its change_id (path_args [change_id]). Assets are retained.",
 }
 
@@ -171,7 +178,14 @@ PHOTO_SCHEMAS = {
                        "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
     "brochure_read": {"properties": {"url": {"type": "string", "description": "The PDF's https address"}}, "required": ["url"]},
     "brochure_verdict": {"properties": {"page": {"type": "integer", "minimum": 1}, "verdict": {"type": "string", "enum": ["right", "wrong", "unsure"]},
-                                        "field": {"type": "string"}, "note": {"type": "string"}}, "required": ["page", "verdict"]},
+                                        "field": {"type": "string"}, "note": {"type": "string"},
+                                        "url": {"type": "string", "description": "The trial PDF, when the project has more than one"}},
+                         "required": ["page", "verdict"]},
+    "brochure_plan": {"properties": {"url": {"type": "string", "description": "The trial PDF's https address"},
+                                     "page": {"type": "integer", "minimum": 1},
+                                     "caption": {"type": "string", "description": "Starts with Floor plan: and names the home type as printed"},
+                                     "credit": {"type": "string"}, **{k: v for k, v in PLAN_PROPS.items() if k != "rights"}},
+                      "required": ["url", "page", "caption"]},
 }
 
 
