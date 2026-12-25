@@ -298,5 +298,13 @@ plans form (`profile.brochure_file`), since it is the builder's own file; a post
 
 Readings already on pages: the brochure plans and renders come off at each page's next profile round (`kept` never carries a
 brochure picture over), and its carpet areas, amenities and specifications with it, unless an agent ticked them. A builder-site
-brochure has no Studio screen, so its reading stays off until the owner puts a checked page on (the assistant's `brochure_plan`,
-"The page cutter" above) or an owner's approve tool is built.
+brochure has no agent at all.
+
+So the tick is not only the agent's (owner, 2026-12-25: "what if agent don't tick. Agent will not see all the listings", then "Ok
+so you also take the power"). Studio > Site > Brochures lists every item of a verified kit still waiting (`Brochures.waiting`:
+the newest kit of each listing, agent uploads and builder-site brochures alike, with the builder-site PDF's address), and the
+owner approves or keeps off each one. The assistant has the same list and tick (`brochure_checks`, `brochure_check`,
+`brochure_check_undo`), to look at each page against the PDF and approve it. A tick needs a note of what the page prints. Every
+owner or assistant tick is a row in `brochure_check_changes` (before, after, who, the note) and `undo_check` puts it back; an
+older change is not undone over a newer one. Nothing goes on a page unticked, and a kit whose number is not this project's
+cannot be ticked at all.

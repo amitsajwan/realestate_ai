@@ -151,6 +151,14 @@ DESCRIBE = {
                      "verdict on it and the project's MahaRERA number printed on it (found by the reader or quoted in your "
                      "verdict's note). The picture is cut from the same file that was read and credited to the builder's "
                      "brochure. Returns change_id for photo_revert. Only when the owner has said yes to that page.",
+    "brochure_checks": "Every item a verified brochure would put on a project page that still waits for a tick (query limit): "
+                       "plans, master plans and renders, carpet areas, amenity lists and specifications, each with its kit_id, "
+                       "id, page and, for a builder-site brochure, pdf_url. Nothing here is on a page yet.",
+    "brochure_check": "Tick (confirmed), drop or reopen (pending) one brochure item for the project page (path_args [kit_id], "
+                      "body {item: image|fact, id, state, note}). Open the PDF and look at that page first; tick only what the "
+                      "page prints for this project, and put what it prints in note (needed for a tick). Returns change_id for "
+                      "brochure_check_undo.",
+    "brochure_check_undo": "Put one brochure item back as it was before a brochure_check (path_args [change_id]).",
     "photo_revert": "Undo one photo_upload, photo_set_main, photo_order, photo_label, photo_replace or photo_remove using its change_id (path_args [change_id]). Assets are retained.",
 }
 
@@ -181,6 +189,11 @@ PHOTO_SCHEMAS = {
                                         "field": {"type": "string"}, "note": {"type": "string"},
                                         "url": {"type": "string", "description": "The trial PDF, when the project has more than one"}},
                          "required": ["page", "verdict"]},
+    "brochure_checks": {"properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 300}}},
+    "brochure_check": {"properties": {"item": {"type": "string", "enum": ["image", "fact"]}, "id": {"type": "string"},
+                                      "state": {"type": "string", "enum": ["confirmed", "dropped", "pending"]},
+                                      "note": {"type": "string", "description": "What the page prints, as printed"}},
+                       "required": ["item", "id", "state"]},
     "brochure_plan": {"properties": {"url": {"type": "string", "description": "The trial PDF's https address"},
                                      "page": {"type": "integer", "minimum": 1},
                                      "caption": {"type": "string", "description": "Starts with Floor plan: and names the home type as printed"},

@@ -118,6 +118,11 @@ RULES: Tuple[Rule, ...] = (
     Rule("POST", f"/assistant/brochures/{SEG}/verdict", "brochure_verdict", "act"),
     # a checked page of a trial read added as a floor plan, through projectphotos' change ledger (photo_revert undoes it)
     Rule("POST", f"/assistant/brochures/{SEG}/plan", "brochure_plan", "act"),
+    # what an uploaded or builder-site brochure puts on a project page waits for a tick (owner, 2026-12-25: "you also take the
+    # power"): the list, one tick a call after an eye check against the PDF, and its undo, all in the brochure check ledger
+    Rule("GET", "/assistant/brochure-checks", "brochure_checks", "read"),
+    Rule("POST", f"/assistant/brochure-checks/{SEG}", "brochure_check", "act"),
+    Rule("POST", f"/assistant/brochure-checks/undo/{SEG}", "brochure_check_undo", "act"),
 )
 
 
