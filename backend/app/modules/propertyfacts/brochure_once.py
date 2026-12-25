@@ -26,7 +26,7 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 
@@ -62,18 +62,25 @@ NOT_A_NAME = re.compile(r"area statement|floor plan|brochure|disclaimer", re.I)
 
 Ask = Callable[[List[bytes], str], Awaitable[Any]]
 
-BOX = ("Find the MahaRERA registration number printed on this page. Answer JSON {\"box\": [ymin, xmin, ymax, xmax]} from 0 to 1000 "
-       "around the number with its label, or {\"box\": null} when no number is printed.")
+BOX = ("Find every MahaRERA registration number printed on this page. Answer JSON {\"boxes\": [[ymin, xmin, ymax, xmax]]} from "
+       "0 to 1000, one box around each number with its label, or {\"boxes\": []} when no number is printed.")
+NUMBERS_MAX = 6             # boxes read on one page: Goel Ganga's Platino cover prints three wings' numbers
 NUMBER = ("Read the MahaRERA registration number on this picture character by character, exactly as printed. They look like "
           "P52100012345, or two letters then 13 digits like PR1260001234567. JSON {\"number\": null or the number}. Never guess.")
 HEADINGS = ("Read the headings of this floor plan page. JSON {\"plans\": [{\"title\": as printed, \"carpet_area\": as printed or null, "
             "\"unit_label\": the flat label such as F-08 or null}]}. Never guess; null when it is not printed.")
-AREAS = ("Read the area statement table on this page exactly. JSON {\"rows\": [{\"units\": as printed, \"type\": as printed, \"sqm\": "
-         "the number or null, \"sqft\": the number or null}]}, or {\"rows\": []} when there is no such table. Never guess.")
+AREAS = ("Read the area statement table on this page exactly. For each home type give every area column printed for it, each "
+         "with its heading as printed (carpet, RERA carpet, area as per RERA, balcony, terrace, exclusive, total, saleable and so "
+         "on). JSON {\"rows\": [{\"units\": as printed, \"type\": as printed, \"columns\": [{\"label\": that column's "
+         "heading as printed, \"sqm\": the number or null, \"sqft\": the number or null}]}]}, or {\"rows\": []} when there "
+         "is no such table. A range is given as printed, like \"50.65-50.91\". Never guess or convert; null when that unit is "
+         "not printed.")
 FACTS = ("This is a page of an Indian real-estate project brochure. Read only what is printed. JSON {\"project_name\": null, "
          "\"builder\": null, \"configurations\": [], \"possession\": null, \"amenities\": [], \"specifications\": [], \"address\": "
-         "null, \"towers\": null, \"floors\": null, \"units\": null, \"land_area\": null, \"location_claims\": []}. Never guess or "
-         "work anything out; null or [] when it is not printed.")
+         "null, \"towers\": null, \"floors\": null, \"units\": null, \"land_area\": null, \"location_claims\": []}. "
+         "configurations are the home types this project sells, from a title, plan or area table, never from a specifications "
+         "list. land_area is this project's own land, never a township's or a whole development's. Never guess or work "
+         "anything out; null or [] when it is not printed.")
 
 
 class OverCap(Exception):
@@ -145,60 +152,164 @@ def page_jpeg(pdf: bytes, n: int, long_side: int, box: Optional[Sequence[float]]
     return out.getvalue()
 
 
-def _box(answer: Any) -> Optional[List[float]]:
-    box = (answer.get("box") or answer.get("box_2d")) if isinstance(answer, dict) else None   # Gemini uses both names
-    if not isinstance(box, list) or len(box) != 4 or not all(isinstance(v, (int, float)) for v in box):
+def _box(v: Any) -> Optional[List[float]]:
+    if not isinstance(v, list) or len(v) != 4 or not all(isinstance(x, (int, float)) for x in v):
         return None
-    return box if box[0] < box[2] and box[1] < box[3] else None
+    return v if v[0] < v[2] and v[1] < v[3] else None
 
 
-async def read_number(pdf: bytes, page: int, ask: Ask) -> str:
-    """The MahaRERA number printed on a picture page, or "". Two reads of a close crop must agree: one wrong character can put
-    another project's plans on a page, so a near match is no match."""
+def _boxes(answer: Any) -> List[List[float]]:
+    """Every box the model drew; Gemini names one box "box" or "box_2d", and a list of them "boxes"."""
+    if not isinstance(answer, dict):
+        return []
+    many = answer.get("boxes")
+    if isinstance(many, list) and many and isinstance(many[0], dict):   # [{"box_2d": [...]}, ...]
+        many = [m.get("box_2d") or m.get("box") for m in many]
+    one = answer.get("box") or answer.get("box_2d")
+    found = [b for b in (many if isinstance(many, list) else [one]) if _box(b)]
+    return found[:NUMBERS_MAX]
+
+
+async def read_numbers(pdf: bytes, page: int, ask: Ask) -> List[str]:
+    """Every MahaRERA number printed on a picture page, first drawn first. Each is read twice from a close crop and kept only
+    when both reads agree: one wrong character can put another project's plans on a page, so a near match is no match. The
+    first alone was kept: Platino's cover prints its PQR, V (shops) and STUV numbers, and V's would have held the brochure
+    (Kharadi trial, 2026-12-25)."""
     whole = await asyncio.to_thread(page_jpeg, pdf, page, 1600)
-    box = _box(await ask([whole], BOX))
-    if not box:
-        return ""
-    crop = await asyncio.to_thread(page_jpeg, pdf, page, NUMBER_SIDE, box)
-    reads = []
-    for _ in range(2):
-        answer = await ask([crop], NUMBER)
-        reads.append(bp.rera_no(str(answer.get("number") or "")) if isinstance(answer, dict) else "")
-    return reads[0] if reads[0] and reads[0] == reads[1] else ""
-
-
-def checked_rows(answer: Any) -> List[dict]:
-    """The rows of an area table whose sq m and sq ft agree: code checks the model here."""
-    rows = answer.get("rows") if isinstance(answer, dict) else None
-    out = []
-    for r in rows if isinstance(rows, list) else []:
-        try:
-            sqm, sqft = float(str(r.get("sqm")).replace(",", "")), float(str(r.get("sqft")).replace(",", ""))
-        except (AttributeError, TypeError, ValueError):
-            continue
-        if sqft > 0 and abs(sqm * SQM_SQFT - sqft) / sqft <= SQM_TOLERANCE:
-            out.append({"units": str(r.get("units") or "")[:200], "type": str(r.get("type") or "")[:40], "sqm": sqm, "sqft": sqft})
+    out: List[str] = []
+    for box in _boxes(await ask([whole], BOX)):
+        crop = await asyncio.to_thread(page_jpeg, pdf, page, NUMBER_SIDE, box)
+        reads = []
+        for _ in range(2):
+            answer = await ask([crop], NUMBER)
+            reads.append(bp.rera_no(str(answer.get("number") or "")) if isinstance(answer, dict) else "")
+        if reads[0] and reads[0] == reads[1] and reads[0] not in out:
+            out.append(reads[0])
     return out
 
 
-def carpet_facts(rows: List[dict], headings: List[dict], page_of_rows: Dict[str, int]) -> List[bp.Candidate]:
+async def read_number(pdf: bytes, page: int, ask: Ask) -> str:
+    """The first number read_numbers finds, or ""."""
+    found = await read_numbers(pdf, page, ask)
+    return found[0] if found else ""
+
+
+CARPET_LABEL = re.compile(r"carpet|rera", re.I)
+
+
+RANGE = re.compile(r"^\s*(\d[\d,]*(?:\.\d+)?)\s*(?:-|–|to)\s*(\d[\d,]*(?:\.\d+)?)\s*$", re.I)
+
+
+def _number(v: Any) -> Optional[float]:
+    try:
+        return float(str(v).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _span(v: Any) -> Tuple[Optional[float], Optional[float]]:
+    """(low, high) of a printed figure: one number gives it twice, "50.65-50.91" its two ends (Godrej 24's table prints sq m
+    ranges only and gave nothing; Kharadi trial, 2026-12-25)."""
+    m = RANGE.match(str(v if v is not None else ""))
+    if m:
+        lo, hi = sorted((float(m.group(1).replace(",", "")), float(m.group(2).replace(",", ""))))
+        return lo, hi
+    n = _number(v)
+    return n, n
+
+
+def numbers_of(rules: List[bp.Candidate]) -> List[str]:
+    """Every MahaRERA number the text prints, first found first. The first alone was kept: Godrej 24's kit prints Godrej Prana's,
+    Greens' and Infinity's numbers in its other-projects pages before its own (Kharadi trial, 2026-12-25), so its own number
+    never reached the check."""
+    out: List[str] = []
+    for c in rules:
+        for v in ([c.value] if c.key == "rera_no" else c.value if c.key == "rera_nos" and isinstance(c.value, list) else []):
+            n = bp.rera_no(str(v))
+            if n and n not in out:
+                out.append(n)
+    return out
+
+
+def _label(c: dict) -> str:
+    return " ".join(str(c.get("label") or "").split())[:80]
+
+
+def carpet_column(r: dict) -> Optional[dict]:
+    """The one column of a table row that is its carpet area, chosen here and not by the model. A column headed total,
+    exclusive, balcony, terrace, built-up or saleable never is ("TOTAL CARPET AREA (A+B+C+D+E)" on Arvind Elan, "TOTAL
+    CARPET" on VTP Alpine). A heading that says carpet comes before one that only says RERA: Godrej Ivara prints "Carpet
+    Area" 61.96 sq m and "AREA AS PER RERA" 67.81 sq m, the total, for the same home (brochure trial, 2026-12-25). A row of
+    one unheaded column is taken as before; never one unheaded column among headed ones."""
+    cols = r.get("columns")
+    cols = [c for c in cols if isinstance(c, dict)] if isinstance(cols, list) else [r]   # the older one-column answer
+    headed = [c for c in cols if _label(c)]
+    if not headed:
+        return cols[0] if len(cols) == 1 else None
+    usable = [c for c in headed if CARPET_LABEL.search(_label(c)) and not bp.NOT_CARPET.search(_label(c))]
+    return next((c for c in usable if re.search(r"carpet", _label(c), re.I)), usable[0] if usable else None)
+
+
+def checked_rows(answer: Any) -> List[dict]:
+    """The rows of an area table with their carpet area, its sq m and sq ft agreeing: code checks the model here. Godrej's
+    plans print sq ft only for the total (carpet plus the exclusive balcony), and that pair agrees with itself (Kharadi trial,
+    2026-12-25), so the column is picked by its heading (carpet_column). A headed carpet column printed in one unit only is
+    kept with the other worked out: sq m only on Godrej's, sq ft only on Rohan Harita's ("Usable Carpet Area 733 to 755")."""
+    rows = answer.get("rows") if isinstance(answer, dict) else None
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        col = carpet_column(r)
+        if col is None:
+            continue
+        label = _label(col)
+        (sqm, sqm_hi), (sqft, sqft_hi) = _span(col.get("sqm")), _span(col.get("sqft"))
+        if sqm and sqft is None and label:   # "AREA AS PER RERA [SQ. MT.]" with no sq ft beside it
+            sqft, sqft_hi = round(sqm * SQM_SQFT, 1), round(sqm_hi * SQM_SQFT, 1)
+        elif sqft and sqm is None and label:
+            sqm, sqm_hi = round(sqft / SQM_SQFT, 2), round(sqft_hi / SQM_SQFT, 2)
+        if not _agree(sqm, sqft) or not _agree(sqm_hi, sqft_hi):
+            continue
+        out.append({"units": str(r.get("units") or "")[:200], "type": str(r.get("type") or "")[:40], "sqm": sqm, "sqft": sqft,
+                    **({"sqm_max": sqm_hi, "sqft_max": sqft_hi} if sqft_hi != sqft else {}), **({"label": label} if label else {})})
+    return out
+
+
+def _agree(sqm: Optional[float], sqft: Optional[float]) -> bool:
+    return sqm is not None and bool(sqft) and sqft > 0 and abs(sqm * SQM_SQFT - sqft) / sqft <= SQM_TOLERANCE
+
+
+def carpet_facts(rows: List[dict], headings: List[dict], page_of_rows: Dict[str, int], only: str = "") -> List[bp.Candidate]:
     """One carpet area per home type: from the checked table when there is one, else from the plan's own printed heading. A
-    plan with no printed area or a joined label says nothing here."""
+    plan with no printed area or a joined label says nothing here. `only`: the one home type a brochure sells, for rows that
+    name a type and no BHK ("TYPE B-2" on Arvind Elan, a 2 BHK-only building; trial 2026-12-25)."""
     spans: Dict[str, List[float]] = {}
+    labels: Dict[str, str] = {}
     for r in rows:
-        config = next(iter(bp.plan_configs(r["type"])), "")
-        spans.setdefault(config, []).append(r["sqft"])
+        config = next(iter(bp.plan_configs(r["type"])), "") or only
+        spans.setdefault(config, []).extend([r["sqft"]] + ([r["sqft_max"]] if r.get("sqft_max") else []))
+        if r.get("label"):
+            labels.setdefault(config, r["label"])
     out = []
     for config, sizes in spans.items():
         lo, hi = int(round(min(sizes))), int(round(max(sizes)))
         value = f"{lo} sq ft" if lo == hi else f"{lo}-{hi} sq ft"
-        out.append(bp.Candidate("carpet_area", value, page_of_rows.get(config, 1), f"Area statement: {value}", config=config, by="vision"))
+        said = labels.get(config) or "Area statement"   # the printed heading, so the label is never assumed to be RERA carpet
+        out.append(bp.Candidate("carpet_area", value, page_of_rows.get(config, page_of_rows.get("", 1)), f"{said}: {value}", config=config, by="vision"))
     for h in headings:
         config = next(iter(bp.plan_configs(str(h.get("title") or ""))), "")
         area = " ".join(str(h.get("carpet_area") or "").split())
         if config and area and not joined(h) and config not in spans:
             out.append(bp.Candidate("carpet_area", area, int(h.get("page") or 1), f"{h.get('title')}: {area}", config=config, by="vision"))
     return out
+
+
+def only_config(rules: List[bp.Candidate], headings: List[dict]) -> str:
+    """The brochure's one home type, when its text and its plan headings together name exactly one ("2 BHK"), else ""."""
+    named = {x for c in rules if c.key == "configurations" and isinstance(c.value, list) for x in c.value}
+    named |= {x for h in headings for x in bp.plan_configs(str(h.get("title") or ""))}
+    return next(iter(named)) if len(named) == 1 else ""
 
 
 def joined(heading: dict) -> bool:
@@ -234,13 +345,21 @@ def best_of_each(facts: List[bp.Candidate]) -> List[bp.Candidate]:
     return list(single.values()) + out
 
 
-def page_facts(answer: Any, page: int) -> List[bp.Candidate]:
+NO_CONFIGS = ("specs",)      # Venkatesh's specifications name 2 BHK and 4 BHK it does not sell (trial, 2026-12-25)
+NO_LAND = ("legal",)        # Green Cove's small print gives the township's 104 acres, not the project's
+
+
+def page_facts(answer: Any, page: int, kind: str = "") -> List[bp.Candidate]:
+    """What one page's answer says, as candidates. A specifications page names no home types and the small print no land
+    area: both are about something else (other homes, the township)."""
     if not isinstance(answer, dict):
         return []
     out = []
     for key, field_name in (("project_name", "project_name"), ("promoter", "builder"), ("possession", "possession"),
                             ("address", "address"), ("land_area", "land_area")):
         v = " ".join(str(answer.get(field_name) or "").split())
+        if key == "land_area" and kind in NO_LAND:
+            continue
         if v:
             out.append(bp.Candidate(key, v[:300], page, v[:200], by="vision"))
     for key in ("towers", "floors", "units"):
@@ -248,6 +367,8 @@ def page_facts(answer: Any, page: int) -> List[bp.Candidate]:
         if v not in (None, ""):
             out.append(bp.Candidate(key, str(v)[:40], page, str(v)[:200], by="vision"))
     for key in ("configurations", "amenities", "specifications"):
+        if key == "configurations" and kind in NO_CONFIGS:
+            continue
         items = [t[:bp.ITEM_MAX] for t in (_item(x) for x in answer.get(key) or []) if t]
         if items:
             out.append(bp.Candidate(key, items[:bp.LIST_MAX], page, ", ".join(items)[:200], by="vision"))
@@ -272,16 +393,16 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
     images = br._drawn_only(images, draw, await asyncio.to_thread(br.render_images, data, folder, draw))
 
     rules = bp.extract(sorted(read.texts.items()))
-    numbers = [c.value for c in rules if c.key == "rera_no"]
+    numbers = numbers_of(rules)
     source = "text" if numbers else ""
     number_page = 1
     if not numbers:
         pages = triage.read_order(labels, read.pages)
         order = [n for kinds in (("legal",), ("cover", "text"), ("floor_plan", "master_plan")) for n in pages if labels.get(n, {}).get("kind") in kinds]
         for n in order[:NUMBER_PAGES]:   # a one-sheet brochure prints it on the plan
-            number = await read_number(data, n, ask)
-            if number:
-                numbers, source, number_page = [number], "vision", n
+            found_here = await read_numbers(data, n, ask)
+            if found_here:
+                numbers, source, number_page = found_here, "vision", n
                 break
 
     rows: List[dict] = []
@@ -303,16 +424,18 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
             here = [h for h in headings if h.get("page") == im.get("page")]
             im["configs"] = [c for h in here if not joined(h) for c in bp.plan_configs(str(h.get("title") or ""))]
 
-    found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages)
+    found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages, only_config(rules, headings))
     claims: List[str] = []
     wanted = [n for n in triage.read_order(labels, read.pages) if labels.get(n, {}).get("kind") in FACT_KINDS][:FACT_PAGES]
     for n in wanted:
         answer = await ask([await asyncio.to_thread(page_jpeg, data, n, FACT_SIDE)], FACTS)   # the thumbnails are too small to read
-        found += page_facts(answer, n)
+        found += page_facts(answer, n, labels.get(n, {}).get("kind") or "")
         if isinstance(answer, dict):
             claims += [str(x)[:120] for x in answer.get("location_claims") or []]
     if source == "vision":
         found.append(bp.Candidate("rera_no", numbers[0], number_page, f"Read twice: {numbers[0]}", by="vision"))
+        if len(numbers) > 1:
+            found.append(bp.Candidate("rera_nos", numbers, number_page, f"Read twice: {', '.join(numbers)}", by="vision"))
     facts = best_of_each(bp.merge(found, []))
     return {"version": VERSION, "pages": read.pages, "image_only_pages": list(read.image_only), "labels": {str(k): v for k, v in labels.items()},
             "images": images, "numbers": numbers, "number_source": source, "area_rows": rows, "headings": headings,

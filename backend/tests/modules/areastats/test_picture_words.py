@@ -23,3 +23,16 @@ def test_pages_show_no_alt_that_says_nothing_and_keep_the_rest():
 def test_a_caption_names_the_project_when_the_sites_alt_says_nothing():
     assert profile._caption({"url": "https://b.in/x/DesktopSlider2.jpg", "alt": "DesktopSlider2"}, "photo", "Nivaan Meadows") \
         == "Nivaan Meadows, from the builder's website"
+
+
+def test_a_caption_never_copies_an_alt_that_names_the_builders_other_project():
+    plan = {"url": "https://www.lodhagroup.com/sites/default/files/3bed-study.webp",
+            "alt": "Lodha Magnus - 3 Bed Residence with Study Unit Plan in Pune"}
+    assert profile._caption(plan, "plan", "Lodha Camelot") == "Lodha Camelot floor plan"
+
+
+def test_a_caption_keeps_an_alt_that_names_this_project_or_no_project():
+    own = {"url": "https://www.lodhagroup.com/sites/default/files/3bed.webp", "alt": "Lodha Camelot - 3 Bed Residence Unit Plan in Kharadi"}
+    assert profile._caption(own, "plan", "Lodha Camelot") == "Lodha Camelot - 3 Bed Residence Unit Plan in Kharadi"
+    room = {"url": "https://b.in/x/a.jpg", "alt": "Living room"}
+    assert profile._caption(room, "photo", "Lodha Camelot") == "Living room"

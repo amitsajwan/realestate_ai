@@ -61,7 +61,9 @@ BHK = re.compile(r"\b(\d(?:\.5)?)\s*(?:BHK|B\.H\.K\.?|bed(?:room)?s?\s+(?:reside
 RK = re.compile(r"\b1\s*RK\b", re.I)
 AREA = re.compile(r"(?P<n>\d{2,6}(?:,\d{3})*(?:\.\d+)?)\s*(?P<u>sq\.?\s*f(?:ee)?t\.?|sqft|sft|square\s+f(?:ee|oo)t|"
                   r"sq\.?\s*m(?:trs?|eters?|etres?)?\.?|sqm|square\s+met(?:er|re)s?)(?![a-z])", re.I)
-NOT_CARPET = re.compile(r"super|saleable|salable|built[\s-]*up|\bsbua\b|\bsba\b", re.I)
+# a total, exclusive or balcony figure is not a carpet area: Godrej Green Cove's plans print "TOTAL AREA [SQ. FT.]", carpet
+# plus the exclusive balcony and deck (Kharadi trial, 2026-12-25)
+NOT_CARPET = re.compile(r"super|saleable|salable|built[\s-]*up|\bsbua\b|\bsba\b|\btotal\b|exclusive|balcon|terrace|\bdeck\b", re.I)
 POSSESSION = re.compile(
     r"(?:possession|completion|handover|hand over)[^\n]{0,40}?(?P<v>(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)"
     r"[a-z]*\.?[\s,'-]*(?:19|20)?\d{2})(?!\d)|(?:q[1-4]|quarter\s*[1-4])[\s,-]*(?:19|20)\d{2}|\d{1,2}\s*[/-]\s*(?:19|20)\d{2}|"
@@ -333,17 +335,22 @@ def _carpets(n: int, text: str) -> List[Candidate]:
     out: List[Candidate] = []
     lines = text.split("\n")
     page_configs = list(dict.fromkeys(bhk_label(float(x)) for x in BHK.findall(text)))
+    # a line with no label of its own ("2 BHK 650 sq ft") is carpet only under a carpet heading on a page that names no other
+    # kind of area: never assume RERA carpet (Kharadi trial, 2026-12-25: totals and saleable areas were taken as carpet)
+    carpet_page = bool(re.search(r"carpet", text, re.I)) and not NOT_CARPET.search(text)
     for i, ln in enumerate(lines):
         areas = list(AREA.finditer(ln))
         if not areas:
             continue
-        carpet_word = re.search(r"carpet", ln, re.I)
+        # "TOTAL CARPET AREA (A+B+C+D+E)" and "TOTAL CARPET" are carpet plus balconies, not the carpet (Arvind Elan, VTP Alpine)
+        carpet_word = next((m for m in re.finditer(r"carpet", ln, re.I)
+                            if not NOT_CARPET.search(ln[max(0, m.start() - 12):m.start()])), None)
         if NOT_CARPET.search(ln) and not carpet_word:
             continue
         configs = [bhk_label(float(x)) for x in BHK.findall(ln)]
         if not configs and carpet_word and len(page_configs) == 1:
             configs = page_configs
-        if not configs:
+        if not configs or not (carpet_word or carpet_page):
             continue
         if carpet_word:  # "2 BHK | Super 1,050 sq ft | Carpet 650 sq ft": the area after the word "carpet"
             after = [a for a in areas if a.start() > carpet_word.start()]
@@ -362,6 +369,9 @@ def _possession(n: int, text: str) -> Optional[Candidate]:
 
 def _land(n: int, text: str) -> Optional[Candidate]:
     for m in LAND.finditer(text):
+        # a township's acres are not the project's land (Green Cove's 104 acres, VTP's 200+ acre Blue Waters; trial 2026-12-25)
+        if re.search(r"township", m.group("tail") or "", re.I) or re.search(r"township", _line_of(text, m.start()), re.I):
+            continue
         if m.group("tail") or re.match(r"(?:land|plot|site)\s+area|spread|sprawl|set\s", m.group(0), re.I):
             return Candidate("land_area", _trim(m.group("v")), n, _line_of(text, m.start()))
     return None

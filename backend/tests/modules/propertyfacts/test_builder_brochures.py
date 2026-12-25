@@ -260,3 +260,33 @@ def test_the_page_gets_the_brochure_link_and_facts_but_never_what_was_held():
     shown = profile.public(stored)
     assert shown["brochure"] == {"url": "/uploads/project_media/x-brochure/the-strand-brochure-144c1a01.pdf", "pages": 24}
     assert shown["brochure_facts"] == {"carpet": [], "amenities": {"items": ["Gym", "Pool"], "page": 11}, "specs": None}
+
+
+async def test_a_file_named_bro_for_brochure_is_taken_and_a_word_holding_bro_is_not():
+    async def search(q):
+        return [{"link": "https://goelgangadevelopments.com/wp-content/uploads/2022/03/Platinum-Bro-for-Mobile-Version.pdf",
+                 "title": "Untitled-1"},
+                {"link": "https://goelgangadevelopments.com/wp-content/uploads/Platinum-Broadway-Offer.pdf", "title": "Offer"}]
+    got = await profile.searched_brochures(search, "goelgangadevelopments.com", "Ganga Platinum")
+    assert got == ["https://goelgangadevelopments.com/wp-content/uploads/2022/03/Platinum-Bro-for-Mobile-Version.pdf"]
+
+
+async def test_a_brochure_printing_other_projects_numbers_first_is_checked_on_its_own_number(tmp_path, monkeypatch):
+    monkeypatch.setattr(br, "check_registration", verified)
+    db, _, reads = await prepare(tmp_path, numbers=("P52100001372", "P52100000985", REGNO))
+    await reads.sweep()
+    await reads.run_once()
+    kit = await db.get_collection("brochures").find_one({})
+    assert kit["registration"]["status"] == "verified" and kit["registration"]["rera_no"] == REGNO
+
+
+async def test_a_number_of_another_projects_group_does_not_put_this_brochure_on_that_page(tmp_path, monkeypatch):
+    async def grouped(clients, rera, name="", now=None, others=()):
+        return {"status": "verified", "rera_no": rera, "note": "ok",
+                "group": {"name": "Godrej Prana", "primary": rera, "registrations": [rera, "P52100001373"]}}
+    monkeypatch.setattr(br, "check_registration", grouped)
+    db, _, reads = await prepare(tmp_path, numbers=("P52100001372",))
+    await reads.sweep()
+    await reads.run_once()
+    kit = await db.get_collection("brochures").find_one({})
+    assert kit["registration"]["status"] == "unverified"
