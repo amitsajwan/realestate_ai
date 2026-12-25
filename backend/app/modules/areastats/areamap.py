@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
-from app.modules.projectphotos.service import is_floor_plan
+from app.modules.projectphotos.plans import is_photo
 from app.core import paths
 
 from .cardphotos import CARD_PHOTOS
@@ -228,13 +228,13 @@ async def public(db, area: Optional[str], now: Optional[datetime] = None, limit:
                       "booked": sold if total else None, "total": total or None,
                       "completion": _day(d.get("completion_now")), "price_from": min(prices) if prices else None,
                       "photo": _photo(group)})
-    # Owner-managed pictures, when set, are the card's first image as on the project page; never a floor plan.
+    # Owner-managed pictures, when set, are the card's first image as on the project page; never a plan.
     photo_regnos = {str(r) for item in items for r in item.get("regnos", [])}
     if photo_regnos:
         manual = await db.get_collection("project_photos").find({"regno": {"$in": list(photo_regnos)}, "status": "live", "main": True}) \
             .to_list(len(photo_regnos))
         chosen = {d["regno"]: {"url": d["url"], "alt": d.get("caption") or "Project photo", "source": "manual",
-                               "credit": d.get("credit")} for d in manual if d.get("url") and not is_floor_plan(d)}
+                               "credit": d.get("credit")} for d in manual if d.get("url") and is_photo(d)}
         for item in items:
             image = next((chosen[str(r)] for r in item.get("regnos", []) if str(r) in chosen), None)
             if image:

@@ -149,6 +149,8 @@ def wire() -> None:
     project_enrich.configure(gather=_gather_project, sheet=_project_sheet, pincode_centre=_pincode_centre, view=_project_view,
                              shown=spotlight.picked_slugs)
     from app.modules.areastats import planfind
+    from app.modules.seo import plansmissing
+    planfind.configure(order=plansmissing.ranked)
     project_enrich.add_daily("floor plan discovery", planfind.refresh)
     register_watch.add_source("property_facts", _property_facts_watch)  # every project we gathered facts for to market it
     # area maps: pins found by the name a project is sold under (areastats.mappins), through propertyfacts' Google Places client

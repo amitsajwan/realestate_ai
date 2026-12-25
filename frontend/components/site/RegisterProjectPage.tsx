@@ -24,6 +24,7 @@ import { DateStatusPill } from './CardStatus'
 import { dateStatus } from '@/lib/site/dateStatus'
 import type { FacetLink } from '@/lib/site/facets'
 import ProjectProfile from '@/components/site/ProjectProfile'
+import { isPlan } from '@/lib/site/floorPlans'
 import GoogleMapsPhotos from '@/components/site/GoogleMapsPhotos'
 import { distinctPhotos } from '@/components/site/ProfilePictures'
 import CostBreakdown from '@/components/site/CostBreakdown'
@@ -1364,7 +1365,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // a floor plan is never the hero or in the gallery (owner 2026-12-24): the backend sends the owner's in profile.plans, this is
   // the last check
   const profilePhotos = distinctPhotos(p.profile?.photos ?? []).filter((x) => ['builder', 'manual'].includes(x.source ?? 'builder') && !!x.url
-    && x.photo_kind !== 'floor_plan')
+    && !isPlan(x))
   const ownPhotos = seller ? [...listed, ...profilePhotos] : [...profilePhotos.filter((x) => x.source === 'manual'), ...listed,
     ...profilePhotos.filter((x) => x.source !== 'manual')]
   // the hero's picture: the first one; the gallery below starts from the next, so it is not shown twice
@@ -1375,7 +1376,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // what the page has, decided once for the section bar and the sections it points at: no bar item leads to an empty section
   const has = {
     photos: pagePhotos.filter((x) => x.url !== heroPhoto?.url).length > 0,
-    plans: !!(p.profile?.plans?.length || p.plans_3d?.items?.length || p.profile?.brochure),
+    plans: !!(p.profile?.plans?.length || p.plans_3d?.items?.length),
+    brochure: !!p.profile?.brochure,
   }
   const gallery = listed.length || profilePhotos.length ? { read_at: null, highlights: [], plans: [], ...p.profile, photos: ownPhotos } : p.profile
   // places of worship never go in the list (owner 2026-11-28: no religion on our pages); the backend drops them too
@@ -1502,11 +1504,13 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // rest of the page is one scroll away, and a longer bar scrolled sideways on a phone.
   const sectionNav = [
     ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
+    ...(!closed && has.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
     ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
     { id: 'project-location', label: 'Location' },
     { id: 'project-record', label: 'MahaRERA' },
     ...(near ? [{ id: 'project-nearby', label: 'Nearby' }] : []),
-    ...(faq.length ? [{ id: 'project-faq', label: 'FAQ' }] : []),
+    // the bar stays short: Floor plans takes the place of the FAQ, the page's last section
+    ...(faq.length && !(has.plans && !closed) ? [{ id: 'project-faq', label: 'FAQ' }] : []),
   ]
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:pb-8 sm:pt-8" style={seller ? undefined : AVASETU_SITE_VARS}>
@@ -1605,7 +1609,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           </div>}
           {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the
               price sheet button already offers the plans */}
-          {!closed && has.plans && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
+          {!closed && (has.plans || has.brochure) && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
           {alt && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
           {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}

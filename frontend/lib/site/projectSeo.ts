@@ -11,6 +11,8 @@ import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, formatPrice, readableName } from './format'
 import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, pagePrice, placePath, possessionLabel, possessionStatus, pricesBesideOffer, soldOutOf, unitWord, wholeProject } from './register'
 import type { Faq, Offer, ProjectPrices, RegisterProject } from './register'
+import type { ProfilePicture } from './profile'
+import { isPlan, showsPlans } from './floorPlans'
 import { homeLine, sizeText } from '@/lib/site/homeLine'
 import { projectParent, projectPath } from '@/lib/site/paths'
 
@@ -203,7 +205,8 @@ function ownHomes(p: RegisterProject): { full: string; types: string } {
 
 /** The search title from a template by the page's case, at most TEMPLATE_TITLE_MAX, the least important part dropped first.
  *  With a price of its own: nearly sold "<Project>, <Area>: availability, price & similar projects"; possession date passed
- *  "<Project>, <Area>: possession status & price"; else "<Project>, <Area>: 2 BHK from ₹43 L · Price list & plans".
+ *  "<Project>, <Area>: possession status & price"; else "<Project>, <Area>: 2 BHK from ₹43 L · Price list & plans",
+ *  the plans only when the page shows one (floorPlans.showsPlans; every page said it, most with none, until 2026-12-25).
  *  With none, "price" is never said (2026-12-24: "availability, price & similar projects" on VJ Indilife, a page with no price,
  *  took 3 clicks from 1,958 views): the title answers with what the page has, its homes and its date, "VJ IndiLife, Wakad: studios
  *  232-485 sq ft, ready Jun 2027". The area is said once whatever the name holds. */
@@ -215,11 +218,12 @@ export function templateTitle(p: RegisterProject, price?: QuotedPrice): string {
   // the exact price the hero, the FAQ and the structured data say: a rounded "from" price read higher than the page's own
   // (₹1.25 Cr was ₹1.3 Cr in the title, 2026-12-17), so the title quotes the page's string
   const from = q ? `from ${q.from}` : ''
+  const plans = showsPlans(p)
   const tails = !q ? unpricedTails(p)
     : nearlySold(p) ? ['availability, price & similar projects', 'availability & similar projects', 'availability & price', 'availability']
     : possessionStatus(p) ? ['possession status & price', 'possession status']
-    : [...(q.bhks ? [`${q.bhks} ${from} · Price list & plans`, `${q.bhks} ${from} · Price list`, `${q.bhks} ${from}`] : []),
-      `${from} · Price list & plans`, `${from} · Price list`, from]
+    : [...(q.bhks ? [...(plans ? [`${q.bhks} ${from} · Price list & plans`] : []), `${q.bhks} ${from} · Price list`, `${q.bhks} ${from}`] : []),
+      ...(plans ? [`${from} · Price list & plans`] : []), `${from} · Price list`, from]
   for (const t of tails) if (`${head}: ${t}`.length <= TEMPLATE_TITLE_MAX) return `${head}: ${t}`
   return head.length <= TEMPLATE_TITLE_MAX ? head : name
 }
@@ -238,12 +242,12 @@ function unpricedTails(p: RegisterProject): string[] {
     ...out.flatMap((x) => dates.map((d) => `${x}, ${d}`)),
     ...out,
     ...(late ? status : when ? [`possession ${when}, MahaRERA record`, `possession ${when}`] : []),
-    'MahaRERA record & floor plans', 'MahaRERA record',
+    ...(showsPlans(p) ? ['MahaRERA record & floor plans'] : []), 'MahaRERA record',
   ]
 }
 
 /** The search description from the template: "<BHK> in <Area>, Pune from ₹X. Possession <date>. MahaRERA <no.>, checked by
- *  Avasetu. Get the price sheet and floor plans on WhatsApp.", parts dropped from the end to fit. A stored description (the page
+ *  Avasetu. Get the price sheet and floor plans on WhatsApp.", the plans only when the page shows one, parts dropped from the end to fit. A stored description (the page
  *  doctor's, else the page's summary) comes first only when it says what homes there are: the backend sends no other
  *  (areastats.pages.search_description). */
 export function templateDescription(p: RegisterProject, price?: QuotedPrice): string {
@@ -257,7 +261,7 @@ export function templateDescription(p: RegisterProject, price?: QuotedPrice): st
   const own = q ? '' : ownHomes(p).full
   const what = `${q?.bhks || (own && own[0].toUpperCase() + own.slice(1)) || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${q.from}` : ''}.`
   const possession = late ? `Possession was due ${monthYear(late.due)}.` : when ? `Possession ${when}.` : ''
-  const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : 'Get the price sheet and floor plans on WhatsApp.'
+  const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : `Get the price sheet${showsPlans(p) ? ' and floor plans' : ''} on WhatsApp.`
   // "<project> pin code" is searched ("gera planet of joy pin code" on page one, unclicked, 2026-12-14): said first, dropped first
   const pin = p.pincode ? `Pincode ${p.pincode}.` : ''
   const tries = [
@@ -334,7 +338,7 @@ export interface RegisterJsonLdInput {
   /** the questions the page shows (projectFaq): FAQPage carries the same words */
   faq?: Faq[]
   /** the builder's pictures the page shows, best first (site-relative or absolute) */
-  photos?: { url: string }[]
+  photos?: { url: string; photo_kind?: ProfilePicture['photo_kind'] }[]
   /** the agent's offer from the property's fact sheet: when it has a sale price the page quotes it instead of the asked prices */
   offer?: Offer | null
   /** the page's last change (projectUpdated) */
@@ -419,8 +423,8 @@ export function registerProjectJsonLd({ p, siteUrl, faq = [], photos = [], offer
     numberOfAccommodationUnits: p.homes === false ? undefined : homesOf(p).total || undefined,
     identifier: { '@type': 'PropertyValue', propertyID: 'MahaRERA registration', value: p.regno },
     builder: builder ? { '@type': 'Organization', name: builder } : undefined,
-    // the builder's pictures we keep (profile): never illustrations or unchecked ones
-    image: photos.filter((x) => !!x.url).slice(0, 6).map((x) => (x.url.startsWith('/') ? siteUrl + x.url : x.url)),
+    // the builder's pictures we keep (profile): never illustrations, plans or unchecked ones
+    image: photos.filter((x) => !!x.url && !isPlan(x)).slice(0, 6).map((x) => (x.url.startsWith('/') ? siteUrl + x.url : x.url)),
     offers: offers(p, shown, offer),
     sameAs: p.maharera_url || undefined,
     // one tower of a marketed project registered tower by tower: the whole project is the place this one is in

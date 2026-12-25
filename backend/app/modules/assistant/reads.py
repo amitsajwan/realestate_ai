@@ -12,6 +12,7 @@ their words with names and numbers masked (`scrub`), leads are named by the boar
   GET /assistant/agents          agents with their MahaRERA number, check status and listings
   GET /assistant/rera-check      a MahaRERA agent number's shape, whose it is here, and the register's search link
   GET /assistant/bot-quality     per day: buyer messages, the bot's fallback replies, buttons it did not act on, hand-offs
+  GET /assistant/plans-missing   project pages with no floor plan or no photo, in the area pages' order (seo/plansmissing.py)
 """
 import hashlib
 import re
@@ -31,6 +32,7 @@ from app.modules.tracking import leadcount
 from app.modules.tracking.live import build_live
 from app.modules.tracking.service import TrackingService
 from app.modules.knowledge.review import STATUSES
+from app.modules.seo import plansmissing
 from app.modules.whatsapp import brain as wa_brain
 from app.modules.whatsapp import checkin as wa_checkin
 
@@ -359,3 +361,10 @@ def visits_view(live: dict) -> dict:
 @router.get("/visits")
 async def visits_route(user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
     return visits_view(await build_live(TrackingService(db), roles.desk_id(user)))
+
+
+@router.get("/plans-missing")
+async def plans_missing(place: Optional[str] = None, limit: int = 60, offset: int = 0, user: User = Depends(owner_only), db=Depends(get_database)) -> dict:
+    """Which projects still need floor plans or photos: each area page's top projects first, in its order, then the area's rest."""
+    found = await plansmissing.missing(db, datetime.now(timezone.utc), place)
+    return {**found, "rows": found["rows"][max(0, offset):max(0, offset) + min(max(1, limit), 200)]}

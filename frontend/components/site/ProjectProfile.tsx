@@ -4,7 +4,9 @@ import SourceKind from './SourceKind'
 import { formatDay } from '@/lib/site/projects'
 import type { ProjectProfile as Profile } from '@/lib/site/profile'
 import { Credit, Picture, distinctPhotos, sourceOf } from '@/components/site/ProfilePictures'
-import { DrawingCard, type Drawing } from '@/components/site/Plans3D'
+import type { Drawing } from '@/components/site/Plans3D'
+import FloorPlans from '@/components/site/FloorPlans'
+import { isPlan } from '@/lib/site/floorPlans'
 
 /** Highlights, the builder's pictures and floor plans of a project still being built (backend areastats/profile.py). `part` shows
  * one of them, so a page can put the pictures first and the plans next to the prices. Verified builder plans are open to read;
@@ -76,19 +78,30 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
   count?: number
 }) {
   const showPlans = !part || part === 'plans'
-  if (!profile) return showPlans ? <section aria-labelledby="plans-title" data-testid="plans">
-    <h2 id="plans-title" className="text-xl font-bold">Floor plans</h2>
-    {plans3d.length > 0
-      ? <div className="mt-3 space-y-4">{plans3d.map((i) => <DrawingCard key={i.url} i={i} name={name} />)}</div>
-      : <p className="mt-2 text-slate-700">We have not found the builder&apos;s floor plans yet.</p>}
-  </section> : null
+  if (!profile && !showPlans) return null
+  const plans = profile?.plans ?? []
+  const brochure = profile?.brochure
+  const plansSection = showPlans && (
+    <section aria-labelledby="plans-title" data-testid="plans" id="floor-plans" className="scroll-mt-20">
+      {/* the heading names only what is under it: a project with a brochure and no plan said "Floor plans" over none */}
+      <h2 id="plans-title" className="text-xl font-bold">{plans.length || plans3d.length || !brochure ? `Floor plans${brochure ? ' and brochure' : ''}` : 'Brochure'}</h2>
+      {plans.length + plans3d.length > 0 && <FloorPlans plans={plans} drawings={plans3d} name={name} />}
+      {plans.length > 0 && <Credit pics={plans} name={name} plans />}
+      {brochure && <a href={brochure.url} target="_blank" rel="noopener nofollow" data-testid="brochure-download"
+        className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
+        Download the {name} brochure (PDF{brochure.pages ? `, ${brochure.pages} pages` : ''})
+      </a>}
+      {plans.length + plans3d.length === 0 && !brochure && <p className="mt-2 text-slate-700">We have not found the builder&apos;s floor plans yet.</p>}
+    </section>
+  )
+  if (!profile) return plansSection || null
   const highlights = !part || part === 'highlights' ? profile.highlights.filter((h) => confirmedHighlight(h) && !omit.includes(h.topic)) : []
   // land, towers and the like are facts about the project, not amenities; land first, it is what buyers ask (owner 2026-11-04)
   const projectFacts = FACT_TOPICS.flatMap((t) => highlights.filter((h) => h.topic === t))
   const amenities = highlights.filter((h) => !FACT_TOPICS.includes(h.topic))
   // no AI illustration on any page (owner 2026-12-01): the backend no longer sends them, this is the last check
-  // nor a floor plan: it shows in Floor plans (backend projectphotos.public_floor_plans, owner 2026-12-24)
-  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => sourceOf(x) !== 'ai' && x.photo_kind !== 'floor_plan' && (!skip || x.url !== skip)) : []
+  // nor a plan: it shows in Floor plans (lib/site/floorPlans, owner 2026-12-24)
+  const photos = !part || part === 'photos' ? distinctPhotos(profile.photos ?? []).filter((x) => sourceOf(x) !== 'ai' && !isPlan(x) && (!skip || x.url !== skip)) : []
   const drawn = photos.length > 0 && photos.every((p) => sourceOf(p) === 'ai')
   return (
     <>
@@ -139,25 +152,7 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
           <Credit pics={photos} name={name} />
         </section>
       )}
-      {showPlans && (
-        <section aria-labelledby="plans-title" data-testid="plans" id="floor-plans" className="scroll-mt-20">
-          <h2 id="plans-title" className="text-xl font-bold">Floor plans{profile.brochure ? ' and brochure' : ''}</h2>
-          {profile.plans.length > 0 && <div className="mt-3 space-y-4">{profile.plans.map((p) => (
-            <figure key={p.url}>
-              <div className="[&_img]:h-auto [&_img]:bg-white [&_img]:object-contain"><Picture pic={p} fallback={`${name} – floor plan`} /></div>
-              <figcaption className="mt-1 text-sm text-slate-700">{p.alt || `${name} floor plan`}</figcaption>
-              {p.found_at && <p className="text-xs text-slate-500">Source checked {formatDay(p.found_at)}{p.site ? ` · ${p.site}` : ''}</p>}
-            </figure>
-          ))}</div>}
-          {profile.plans.length > 0 && <Credit pics={profile.plans} name={name} />}
-          {plans3d.length > 0 && <div className="mt-6 space-y-4">{plans3d.map((i) => <DrawingCard key={i.url} i={i} name={name} />)}</div>}
-          {profile.brochure && <a href={profile.brochure.url} target="_blank" rel="noopener nofollow" data-testid="brochure-download"
-            className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-[var(--site-primary,#0f2340)] px-5 font-bold text-[var(--site-primary,#0f2340)] no-underline">
-            Download the {name} brochure (PDF{profile.brochure.pages ? `, ${profile.brochure.pages} pages` : ''})
-          </a>}
-          {profile.plans.length === 0 && plans3d.length === 0 && <p className="mt-2 text-slate-700">We have not found the builder&apos;s floor plans yet.</p>}
-        </section>
-      )}
+      {plansSection}
     </>
   )
 }

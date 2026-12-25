@@ -15,7 +15,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Dict, Optional
 
 from . import pages, profile, webfacts, websearch
 
@@ -79,6 +79,15 @@ async def collect(store, doc: dict, now: datetime, fetch: Optional[webfacts.Fetc
     return {"plan_sources": {"at": now, "plans": plans, "read": read}}
 
 
+Order = Callable[[list, datetime], dict]
+_deps: Dict[str, Order] = {}
+
+
+def configure(order: Order) -> None:
+    """The area pages' order ({record id: place}), from seo.plansmissing, which sits above this package (wiring.py)."""
+    _deps["order"] = order
+
+
 async def refresh(store, now: datetime) -> dict:
     """Daily bounded discovery for active project pages. Candidates stay private until approved in Studio."""
     day = now.date().isoformat()
@@ -86,7 +95,8 @@ async def refresh(store, now: datetime) -> dict:
     if await runs.find_one({"_id": day}):
         return {"done": 0, "why": "already ran today"}
     from . import plans3d
-    docs = [d for d in await store.all_projects() if not d.get("cluster_primary") and plans3d.target(d, now.date())]
+    every = await store.all_projects()
+    docs = [d for d in every if not d.get("cluster_primary") and plans3d.target(d, now.date())]
     cutoff = now - timedelta(days=REFRESH_DAYS)
     def due(d: dict) -> bool:
         # The collector fills gaps left by the builder profile; do not fetch the same project when it already has plans.
@@ -100,7 +110,9 @@ async def refresh(store, now: datetime) -> dict:
                 return False
         return not (d.get("approved_plan_sources") or {}).get("plans")
     docs = [d for d in docs if due(d)]
-    docs.sort(key=lambda d: (-int(d.get("hot_score") or 0), -int(d.get("gsc_impressions") or 0), str(d.get("regno") or d["_id"])))
+    # the projects our area pages show first, as the owner's missing-plans list has them; the rest by heat, as before
+    order = _deps["order"](every, now) if "order" in _deps else {}
+    docs.sort(key=lambda d: (order.get(str(d["_id"]), len(order)), -int(d.get("hot_score") or 0), -int(d.get("gsc_impressions") or 0), str(d.get("regno") or d["_id"])))
     done = 0
     for doc in docs[:DAILY_PROJECTS]:
         regno = str(doc.get("regno") or doc["_id"])

@@ -2,8 +2,8 @@
 review: about 12 buyers were told "Our team will send ... shortly", and 5 check-ins came back "No, nobody called").
 
 `for_page(db, slug)` gathers, from what the server already keeps:
-  plans      the floor plans the project page shows (areastats.profile: the builder's site and the brochure's pages; never a copy
-             from another site or an AI picture, profile.public), as full addresses a WhatsApp image message can fetch
+  plans      the plans the project page shows, the owner's first (pages.with_owner_plans; never a copy from another site or an AI
+             picture, profile.public), as full addresses a WhatsApp image message can fetch
   brochure   the brochure PDF an agent uploaded with a live listing of the project (listing media of kind "document"), else our
              copy of the builder's brochure proved by its MahaRERA number (profile.brochure_file)
   prices     the page's own price lines (prices.for_chat: an agent's sheet first, else the checked rows), with how they were read
@@ -36,6 +36,10 @@ def _absolute(url: str, site: str) -> str:
     return f"{site}{url}" if url.startswith("/") else url
 
 
+async def _plans(db, primary: dict, shown: dict) -> List[dict]:
+    return await pages.with_owner_plans(db, str(primary["_id"]), list(shown.get("plans") or []) + planlibrary.public(primary))
+
+
 async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = brand.SITE) -> Optional[dict]:
     """{name, slug, page, plans: [url], brochure: url|None, prices: [line], prices_said}; None when the slug is no project page."""
     store = Store(db)
@@ -45,10 +49,7 @@ async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = br
     group = [d async for d in store.projects.find({"cluster_id": doc["cluster_id"]})] if doc.get("cluster_id") else []
     primary = next((d for d in group if d["_id"] == doc.get("cluster_primary")), doc)
     shown = profile_public(primary.get("profile"), doc=primary) or {}
-    approved = planlibrary.public(primary)
-    plan_rows = list(shown.get("plans") or [])
-    existing = {p.get("url") for p in plan_rows}
-    plan_rows.extend(p for p in approved if p.get("url") not in existing)
+    plan_rows = await _plans(db, primary, shown)
     plans = [_absolute(p["url"], site) for p in plan_rows if p.get("url")][:MAX_PLANS]
     regnos = list(dict.fromkeys(d.get("regno") or d["_id"] for d in [doc, *group]))
     brochure = None
@@ -127,7 +128,7 @@ async def want(db, key: str, now: datetime) -> bool:
     primary = await store.projects.find_one({"_id": doc["cluster_primary"]}) if doc.get("cluster_primary") else None
     primary = primary or doc
     shown = profile_public(primary.get("profile"), doc=primary) or {}
-    if shown.get("plans") or shown.get("brochure") or planlibrary.public(primary):
+    if shown.get("brochure") or await _plans(db, primary, shown):
         return False
     last = primary.get("brochure_wanted_at")
     await store.projects.update_one({"_id": primary["_id"]}, {"$set": {"brochure_wanted_at": now}})

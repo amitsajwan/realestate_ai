@@ -82,13 +82,13 @@ class PhotoError(ValueError):
     """The bytes are not a photo we can keep (unreadable, too small, too many pixels)."""
 
 
-def keep_photo(body: bytes, folder: str, name: str, min_side: int = 0, root: Path = UPLOADS) -> Dict[str, Any]:
+def keep_photo(body: bytes, folder: str, name: str, min_side: int = 0, root: Path = UPLOADS, quality: int = 82) -> Dict[str, Any]:
     """Save a photo under uploads/<folder>/<name>.webp at most 1600 px on its long side, plus <name>-small.webp at 640 px.
 
     Turned upright from its EXIF orientation, then saved without EXIF: a phone writes where it stood (GPS) into every photo,
     and a public page must not carry that. Returns {url, small_url, width, height}; urls are site-relative (/uploads/...),
     which Caddy sends to the api on the public address. Raises PhotoError when it cannot be read or is under `min_side`
-    on its long side."""
+    on its long side. `quality` is the WebP quality: a floor plan's small print needs more than a photo (projectphotos)."""
     if not _NAME_RE.match(name) or not all(_NAME_RE.match(p) for p in folder.split("/")):
         raise PhotoError("bad file name")
     try:
@@ -110,7 +110,7 @@ def keep_photo(body: bytes, folder: str, name: str, min_side: int = 0, root: Pat
     for suffix, side in PHOTO_SIZES:
         copy = im.copy()
         copy.thumbnail((side, side), Image.LANCZOS)
-        copy.save(out_dir / f"{name}{suffix}.webp", "WEBP", quality=82, method=4)
+        copy.save(out_dir / f"{name}{suffix}.webp", "WEBP", quality=quality, method=4)
         if not suffix:
             out.update(url=f"/uploads/{rel}/{name}.webp", width=copy.width, height=copy.height)
         else:

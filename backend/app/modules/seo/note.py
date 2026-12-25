@@ -28,7 +28,7 @@ from app.modules.notifications.service import notify
 from app.modules.tracking.origin import leads_from_ai
 from app.core import paths
 
-from . import aivisits, coverage, review, scoreboard, targets
+from . import aivisits, coverage, plansmissing, review, scoreboard, targets
 
 MARK = "seo_note"
 KIND = "seo_week"
@@ -137,11 +137,11 @@ def brand_line(b: dict) -> str:
 
 
 def notes(week_text: str, ai_text: str, brand_text: str, portal_text: str, review_text: str = "", launch_text: str = "",
-          post_text: str = "") -> List[str]:
+          plans_text: str = "", post_text: str = "") -> List[str]:
     """The week as Studio notifications, each within the notification's length (notifications.service MAX_SUMMARY): the numbers;
     AI search and searches by name; the portal watch when it fired and the sites above us most often; the page check; new launches;
-    the Business Profile post to paste. One long text was cut off at the AI line before."""
-    return [t for t in (week_text, f"{ai_text} {brand_text}".strip(), portal_text, review_text, launch_text, post_text) if t]
+    the projects with no floor plan; the Business Profile post to paste. One long text was cut off at the AI line before."""
+    return [t for t in (week_text, f"{ai_text} {brand_text}".strip(), portal_text, review_text, launch_text, plans_text, post_text) if t]
 
 
 POST_HEAD = "Post this on Google Business Profile (Add update): "
@@ -216,7 +216,7 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
                   brand_line(await branded(store, now)), " ".join(t for t in (portal_line(board), scoreboard.leader_line(board)) if t),
                   review.week_line(await review.summary(store, now)),
                   launches.week_line(launches.summary(docs := await store.all_projects(), now)),
-                  business_post(docs, now))
+                  plansmissing.week_line(await plansmissing.missing(store.db, now)), business_post(docs, now))
     text = " ".join(parts)
     for owner in owners:
         for part in parts:

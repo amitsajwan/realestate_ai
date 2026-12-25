@@ -1425,20 +1425,21 @@ async def profile_for(db, regno: str) -> Optional[dict]:
     if manual is not None:
         out["photos"] = manual + await _unhidden(db, str(doc["_id"]), out.get("photos"))
     plans = planlibrary.public(doc)
-    out["plans"] = await _with_owner_plans(db, str(doc["_id"]), (out.get("plans") or []) + plans)
+    out["plans"] = await with_owner_plans(db, str(doc["_id"]), (out.get("plans") or []) + plans)
     return out if out["plans"] or out.get("photos") or out.get("highlights") else None
 
 
-async def _with_owner_plans(db, regno: str, plans: list) -> list:
-    """The owner's floor plans from the photo tool (projectphotos.public_floor_plans) first, then the builder's and the approved
-    library's, each address once: a floor plan the owner adds is shown in Floor plans, never in the gallery."""
-    from app.modules.projectphotos.service import public_floor_plans
-    out, seen = [], set()
-    for p in await public_floor_plans(db, regno) + list(plans or []):
-        if p.get("url") and p["url"] not in seen:
-            seen.add(p["url"])
-            out.append(p)
-    return out
+async def with_owner_plans(db, regno: str, plans: Optional[list]) -> list:
+    """A project's plans as its page shows them: the owner's from the photo tool first (projectphotos.public_plans), then the
+    builder's and the approved library's, each address once, less any the owner hid, with the master and site plans last. The page,
+    the WhatsApp bot (materials) and the project sheet all read this, so a buyer is sent the plans the page shows."""
+    from app.modules.projectphotos.plans import SITE_KINDS
+    from app.modules.projectphotos.service import public_plans
+    out, seen = await public_plans(db, regno), set()
+    if plans:
+        out += await _unhidden(db, regno, plans)
+    out = [p for p in out if p.get("url") and not (p["url"] in seen or seen.add(p["url"]))]
+    return sorted(out, key=lambda p: p.get("photo_kind") in SITE_KINDS)
 
 
 async def _unhidden(db, regno: str, photos: Optional[list]) -> list:
@@ -1939,7 +1940,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         out["profile"] = profile
     approved_plans = planlibrary.public(group)
     profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
-    profile["plans"] = await _with_owner_plans(db, str(group["_id"]), (profile.get("plans") or []) + approved_plans)
+    profile["plans"] = await with_owner_plans(db, str(group["_id"]), (profile.get("plans") or []) + approved_plans)
     if out["profile"] or profile["plans"]:
         out["profile"] = profile
     out["plans_3d"] = plans3d.public(group.get("plans_3d"))   # 3D drawings of its checked floor plans

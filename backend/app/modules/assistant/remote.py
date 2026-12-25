@@ -33,6 +33,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from app.core import brand
 from app.core.database import get_database
+from app.modules.projectphotos.plans import MAX_ROWS
 
 from . import allowlist
 
@@ -61,9 +62,10 @@ the preview's confirm code only after the owner's yes in this chat. Body: {to_ki
 
 Project photos: call photos_list first. Upload only builder_site, builder_maps_post (a photo the builder posted on its own Maps
 listing), or own_photo, with the real source and credit. Never use Google user photos or guess ownership. Label renders as render
-and floor plans as floor_plan (with unit_type and size_sqft when shown); a plan is never the main picture.
+and plans as floor_plan (one home or a typical floor), master_plan or site_plan; open each picture and read a floor plan's
+unit_type, tower and size_sqft off it. A plan is never the main picture. plans_missing says which projects need plans or photos.
 Every photo change returns change_id; call photo_revert with it to undo. Removes hide photos and preserve the files. The server
-limits each project to 20 photos, uploads to 400 a day and photo changes to 400 a day (apart from other acts), accepts JPEG/PNG/WebP/AVIF up to 10 MB (an image_url may forward up to 3 times, each address checked again), strips location metadata, and dates the project page so its saved copy is remade within minutes.
+limits each project to 20 photos, 16 floor plans and 4 master or site plans, uploads to 400 a day and photo changes to 400 a day (apart from other acts), accepts JPEG/PNG/WebP/AVIF up to 10 MB (an image_url may forward up to 3 times, each address checked again), strips location metadata, and dates the project page so its saved copy is remade within minutes.
 
 Area partners: partners_list shows the areas with buyers and the ones that have a partner (never offer those). Find agents on
 the web, show the owner a table (name, mobile, area, where found), partners_add only the ones they pick (body {rows: "Name,
@@ -122,30 +124,36 @@ DESCRIBE = {
                           "space, roads and the How it compares rows. Use it after a save to show the owner the result.",
     "maharera_sheet_save": "Save one registration's MahaRERA page after its captcha was passed: body {regno, text = the "
                            "page's whole text}. Code reads land, open space, built-up area and roads; 400 says why a page was refused.",
-    "photos_list": "List owner-managed project photos by MahaRERA registration: id, order, main, kind (render, real or floor_plan), unit type and size of a floor plan, source, source URL, credit and date. Includes hidden photos.",
-    "photo_upload": "Add a project photo. Provide image_url (public HTTPS JPEG/PNG/WebP/AVIF) or image_base64, source in builder_site|builder_maps_post|own_photo, credit, kind in render|real|floor_plan, caption, and taken_on (optional, real photos). kind floor_plan puts it in the page's Floor plans section (never the gallery or main picture), with optional unit_type (e.g. 2 BHK) and size_sqft; a caption opening Floor plan: makes it one too. builder_site and builder_maps_post need source_url. Google user photos are refused. Returns change_id for photo_revert.",
-    "photo_set_main": "Put one live project photo first on the page and list cards (path_args [regno, photo_id]); a floor plan cannot be main. Returns change_id for photo_revert.",
-    "photo_order": "Set the complete gallery order (body {photo_ids}, path_args [regno]); first id is main. Returns change_id for photo_revert.",
-    "photo_label": "Set kind render/real/floor_plan, caption, optional taken_on, and a floor plan's optional unit_type and size_sqft (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "plans_missing": "Project pages with no floor plan or no photo, each area page's top projects first in its order: what is missing, the builder and its site, and when a buyer last asked (query place, limit, offset).",
+    "photos_list": "List owner-managed project pictures by MahaRERA registration: id, order, main, kind (render, real, floor_plan, master_plan or site_plan), what a floor plan shows (unit type, BHK, tower, size), source, source URL, credit and date, with `groups`: the live ids in each section of the page. Includes hidden ones.",
+    "photo_upload": "Add a project picture. Provide image_url (public HTTPS JPEG/PNG/WebP/AVIF) or image_base64, source in builder_site|builder_maps_post|own_photo, credit, kind in render|real|floor_plan|master_plan|site_plan, caption, and taken_on (optional, real photos). Plans go in the page's Floor plans section, never the gallery or the main picture; a floor_plan takes optional unit_type (e.g. 2 BHK), tower, size_sqft, plan_type (unit|typical_floor) and regno_part, read from the caption when left out; a caption opening Floor plan: makes it one too. builder_site and builder_maps_post need source_url. Google user photos are refused. Returns change_id for photo_revert.",
+    "photo_set_main": "Put one live project photo first on the page and list cards (path_args [regno, photo_id]); a plan cannot be main. Returns change_id for photo_revert.",
+    "photo_order": "Set the order (body {photo_ids}, path_args [regno]): every live photo, first one main, or every live floor plan to order the plans. Returns change_id for photo_revert.",
+    "photo_label": "Set kind render/real/floor_plan/master_plan/site_plan, caption, optional taken_on, and a floor plan's optional unit_type, tower, size_sqft, plan_type and regno_part (path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_replace": "Replace a photo's image while keeping its source, credit, labels and order (image_url or image_base64; path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_remove": "Hide a project photo without deleting it (path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_revert": "Undo one photo_upload, photo_set_main, photo_order, photo_label, photo_replace or photo_remove using its change_id (path_args [change_id]). Assets are retained.",
 }
 
+PLAN_PROPS = {"unit_type": {"type": "string", "description": "A floor plan's home as the builder names it, e.g. 2 BHK"},
+              "tower": {"type": "string", "description": "e.g. Tower A"},
+              "size_sqft": {"type": "number", "description": "The size printed on the floor plan, in sq ft"},
+              "plan_type": {"type": "string", "enum": ["unit", "typical_floor"]},
+              "regno_part": {"type": "string", "description": "The registration a plan belongs to, when the page stands for several"},
+              "rights": {"type": "string", "enum": ["builder_permission", "own", "licensed"]}}
 PHOTO_SCHEMAS = {
     "photo_upload": {"properties": {"image_url": {"type": "string", "description": "Public HTTPS image URL (JPEG, PNG or WebP), or use image_base64"},
                                       "image_base64": {"type": "string", "description": "Base64 encoded JPEG, PNG or WebP, up to 10 MB decoded"},
                                       "source": {"type": "string", "enum": ["builder_site", "builder_maps_post", "own_photo"]},
                                       "source_url": {"type": "string", "description": "Required source page for builder_site and builder_maps_post"},
-                                      "credit": {"type": "string"}, "kind": {"type": "string", "enum": ["render", "real", "floor_plan"]},
+                                      "credit": {"type": "string"}, "kind": {"type": "string", "enum": ["render", "real", "floor_plan", "master_plan", "site_plan"]},
                                       "caption": {"type": "string"}, "taken_on": {"type": "string", "description": "YYYY-MM or YYYY-MM-DD for real photos"},
-                                      "unit_type": {"type": "string", "description": "A floor plan's home, e.g. 2 BHK (floor_plan only)"},
-                                      "size_sqft": {"type": "number", "description": "A floor plan's size in sq ft (floor_plan only)"}},
+                                      **PLAN_PROPS},
                        "required": ["source", "credit", "kind"],
                        "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
-    "photo_order": {"properties": {"photo_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20}}, "required": ["photo_ids"]},
-    "photo_label": {"properties": {"kind": {"type": "string", "enum": ["render", "real", "floor_plan"]}, "caption": {"type": "string"},
-                                     "taken_on": {"type": "string"}, "unit_type": {"type": "string"}, "size_sqft": {"type": "number"}},
+    "photo_order": {"properties": {"photo_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_ROWS}}, "required": ["photo_ids"]},
+    "photo_label": {"properties": {"kind": {"type": "string", "enum": ["render", "real", "floor_plan", "master_plan", "site_plan"]}, "caption": {"type": "string"},
+                                     "taken_on": {"type": "string"}, **PLAN_PROPS},
                     "required": ["kind"]},
     "photo_replace": {"properties": {"image_url": {"type": "string"}, "image_base64": {"type": "string"}},
                        "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},

@@ -119,12 +119,14 @@ async def content(db, slug: str, now: datetime, uploads: Path = UPLOADS) -> Opti
               for c in said.get("carpet") or []]
     specs += list((said.get("specs") or {}).get("items") or [])
     plans = []
-    for p in list(shown.get("plans") or []) + planlibrary.public(primary):
+    for p in await pages.with_owner_plans(db, str(primary["_id"]), list(shown.get("plans") or []) + planlibrary.public(primary)):
         f = _local(p.get("url") or "", uploads)
         if f and str(f) not in {x["file"] for x in plans}:
-            where = ("the builder's brochure" if p.get("source") == "brochure" else
+            # a plan added in the photo tool says who it is credited to, as the page does (projectphotos)
+            where = (p.get("credit") or "the builder" if p.get("source") == "manual" else
+                     "the builder's brochure" if p.get("source") == "brochure" else
                      f"the builder's website ({p['site']})" if p.get("site") else "the builder's website")
-            plans.append({"file": str(f), "caption": p.get("alt") or "Floor plan", "from": where})
+            plans.append({"file": str(f), "caption": p.get("label") or p.get("alt") or "Floor plan", "from": where})
     read_at = shown.get("read_at")
     return {"slug": doc["page_slug"], "regno": doc.get("regno") or doc["_id"], "name": pages.names(primary)[0],
             "place": str(doc.get("pune_place_name") or "").strip(), "promoter": str(doc.get("promoter") or "").strip(),

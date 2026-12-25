@@ -29,6 +29,7 @@ import { pageMetadata } from '@/lib/marketing/seo'
 import { getRegisterProject, getRegisterProjectByRegno, homesOf, longDay, pagePrice, pointsOf, listingOfRegister, registerOfListing, type RegisterProject } from '@/lib/site/register'
 import ListThisProject from '@/components/site/ListThisProject'
 import { searchDescription, searchTitle } from '@/lib/site/projectSeo'
+import { isPlan } from '@/lib/site/floorPlans'
 import type { Offer } from '@/lib/site/register'
 import { bhkRange, mainAgent, priceRange, projectLead, projectWhatsAppMessage } from '@/lib/site/projects'
 import { catalogProjectMetadata, projectJsonLd } from '@/lib/site/seo'
@@ -83,9 +84,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!r) return { title: 'Project not found', robots: { index: false } }
   // the register address of an agent-listed project is its page now (1e), so it stays in search as the catalog address did
   const listedHere = !!listed || !!(await listingOfRegister(r))
-  // the first builder picture is the preview of a shared link and the page's image in search, else the brand card
+  // the first builder photo is the preview of a shared link and the page's image in search, never a plan, else the brand card
   const photo = r.profile?.photos?.find((x) => ((x.source ?? 'builder') === 'builder' || x.source === 'manual')
-    && x.url.startsWith('/') && x.width && x.height)
+    && !isPlan(x) && x.url.startsWith('/') && x.width && x.height)
   // an agent's live price sheet is the page's price, so the search result quotes it too (the same fetch as the page's)
   const facts = await getPropertyFacts({ rera: r.regno, project: r.name, locality: r.area?.name }).catch(() => null)
   const price = r.plotted ? null : pagePrice(r, (facts as unknown as { offer?: Offer } | null)?.offer)
