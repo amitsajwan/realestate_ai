@@ -41,7 +41,7 @@ from . import files
 
 log = logging.getLogger(__name__)
 
-VERSION = 2                 # 2: the server trial's fixes (2026-12-25); a trial file read by an older reader may be read again
+VERSION = 3                 # 2: the server trial's fixes; 3: its second run's (2026-12-25). A trial file read by an older reader may be read again
 READS, JOBS = "brochure_reads", "brochure_jobs"
 CAP_INR = 10.0              # owner, 2026-11-07: one brochure stops here
 MAX_TRIES = 3
@@ -379,7 +379,7 @@ NO_LAND = ("legal",)        # Green Cove's small print gives the township's 104 
 def trust_rules(rules: List[bp.Candidate], labels: Dict[int, dict], texts: Dict[int, str]) -> List[bp.Candidate]:
     """The text rules' findings, kept only where the page's label says they can be true. A page of another project or the
     developer's portfolio says nothing about this one, except its numbers, which the identity check needs (numbers_of runs
-    first). The MahaRERA number shown is the first one printed on this project's own pages: Godrej 24 prints Godrej Prana's
+    first); a lifestyle or people page gives only home types, an address and a number. The MahaRERA number shown is the first one printed on this project's own pages: Godrej 24 prints Godrej Prana's
     number on its "our projects" page before its own on the last page (server trial, 2026-12-25)."""
     out: List[bp.Candidate] = []
     for c in rules:
@@ -387,12 +387,14 @@ def trust_rules(rules: List[bp.Candidate], labels: Dict[int, dict], texts: Dict[
         if e is None or c.key == "rera_nos":
             out.append(c)
             continue
-        if e.get("other_project") or e.get("kind") in triage.NEVER_READ + ("corporate",):
+        if e.get("other_project") or e.get("kind") == "corporate":
             if c.key == "rera_no":
                 own = own_number(texts, labels)
                 if own:
                     out.append(own)
             continue
+        if e.get("kind") in triage.NEVER_READ and c.key not in ("configurations", "rera_no", "address"):
+            continue   # a lifestyle page's caption can still say what the project sells ("Arvind Elan offers 2 BHK apartments")
         if c.key in RULE_KINDS and e.get("kind") not in RULE_KINDS[c.key]:
             continue
         out.append(c)
@@ -492,6 +494,7 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
     headings: List[dict] = []
     table_pages: Dict[str, int] = {}
     page_configs: Dict[int, List[str]] = {}
+    page_rows: Dict[int, List[dict]] = {}
     plans = [n for n in sorted(labels) if labels[n]["kind"] == "floor_plan" and not labels[n]["other_project"]]
     for n in plans:
         page = await asyncio.to_thread(page_jpeg, data, n, TABLE_SIDE)
@@ -500,8 +503,11 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
             if isinstance(h, dict):
                 headings.append({**h, "page": n})
         table = checked_rows(await ask([page], AREAS))
+        if not table and not [h for h in headings if h["page"] == n]:   # a plan page that gave nothing: asked once more
+            table = checked_rows(await ask([page], AREAS))                # (Green Cove's 3 BHK, second server run)
         rows += table
-        page_configs[n] = list(dict.fromkeys(c for r in table for c in bp.plan_configs(r["type"])))
+        page_configs[n] = [c for r in table for c in bp.plan_configs(r["type"])]
+        page_rows[n] = table
         for r in table:
             table_pages.setdefault(next(iter(bp.plan_configs(r["type"])), ""), n)
     for n in area_pages(labels, read.texts, plans):   # an area statement on a page that is not a plan
@@ -509,15 +515,19 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
         rows += table
         for r in table:
             table_pages.setdefault(next(iter(bp.plan_configs(r["type"])), ""), n)
+    one = only_config(rules, headings)
+    n_rows = {n: len(v) for n, v in page_rows.items()}
     for im in images:   # a joined plan keeps its picture, without a home type
         if im.get("kind") == "floor_plan":
             here = [h for h in headings if h.get("page") == im.get("page")]
             configs = [c for h in here if not joined(h) for c in bp.plan_configs(str(h.get("title") or ""))]
-            if not here:   # no heading read (Green Cove's 3 BHK, Majestique's "1ST FLOOR PLAN"): the page's own area table
-                configs = page_configs.get(int(im.get("page") or 0)) or []
+            if not configs and not any("+" in str(h.get("unit_label") or "") for h in here):
+                # no heading names a home type (Green Cove's 3 BHK, Majestique's "1ST FLOOR PLAN", Elan's "TYPE- 4"): the
+                # page's own area table, or the brochure's one home type when its rows name none
+                configs = page_configs.get(int(im.get("page") or 0)) or ([one] if one and n_rows.get(int(im.get("page") or 0)) else [])
             im["configs"] = list(dict.fromkeys(configs))
 
-    found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages, only_config(rules, headings))
+    found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages, one)
     claims: List[str] = []
     wanted = [n for n in triage.read_order(labels, read.pages) if labels.get(n, {}).get("kind") in FACT_KINDS][:FACT_PAGES]
     for n in wanted:
