@@ -101,7 +101,8 @@ and the reply checks still refuse any number not in them. Unset `QDRANT_URL`/`EM
 The operator console owns `concierge_agents`, `concierge_audit`, `system_watch` and `component_days`; the platform owns `admin_settings` (controls) and
 `worker_leases`.
 The owner's assistant (`assistant`, the top layer, docs/plan/studio-assistant.md) owns `assistant_actions` (every call its key
-made), `assistant_ops` (its restarts, for the guards) and `assistant_index_asks` (the owner's "Request indexing" list). Its gate
+made), `assistant_ops` (its restarts, for the guards), `assistant_index_asks` (the owner's "Request indexing" list) and
+`assistant_brochure_verdicts` (its eye checks of the brochure reader's trial reads). Its gate
 (`assistant/gate.py`, ASGI middleware) is the only way a key reaches a route: allowlisted routes run as the owner with a
 two-minute token; login itself is untouched.
 

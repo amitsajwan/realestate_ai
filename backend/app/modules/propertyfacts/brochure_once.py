@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlparse
 
 import httpx
 
@@ -445,8 +446,70 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
 
 
 SITE = "site:"              # a job for a brochure a builder's site links, not one an agent attached
+TRIAL = "trial:"            # a job the owner's assistant queued to test the reader: read and stored, never adopted
 SITE_BROCHURES = 4
 MAX_PDF_BYTES = 60_000_000
+TRIAL_RESULTS = 10
+TRIAL_FACTS = 120
+
+
+class TrialError(ValueError):
+    """A trial read that cannot be queued: the answer says why."""
+
+
+async def queue_trial(db, regno: str, url: str, now: datetime) -> dict:
+    """Queue one PDF for a test read (owner, 2026-12-25: test the reader through the assistant's tools before the wider
+    search). It is read like a builder's brochure (robots.txt, the same host after redirects, the day's Gemini budget) and
+    stored by its sha256 like any reading, so a later real job of the same file costs nothing, but it never becomes a kit:
+    no plan, render or fact reaches a page from a trial."""
+    number = bp.rera_no(regno or "")
+    if not number:
+        raise TrialError("Give the project's MahaRERA registration number.")
+    url = (url or "").strip()
+    if not url.startswith("https://") or len(url) > 2048 or not urlparse(url).path.lower().endswith(".pdf"):
+        raise TrialError("Give the brochure's https address ending in .pdf.")
+    jobs = db.get_collection(JOBS)
+    jid = f"{TRIAL}{number}:{url}"
+    held = await jobs.find_one({"_id": jid})
+    if held:
+        return {"job_id": jid, "status": held.get("status"), "note": held.get("note") or None, "new": False}
+    await jobs.insert_one({"_id": jid, "listing_id": f"{TRIAL}{number}", "agent_id": None, "regno": number, "url": url,
+                           "trial": True, "file": url.rsplit("/", 1)[-1][:120] or "brochure.pdf", "status": "queued",
+                           "tries": 0, "not_before": now, "created_at": now})
+    return {"job_id": jid, "status": "queued", "note": None, "new": True}
+
+
+def trial_summary(regno: str, reading: dict) -> dict:
+    """What a stored reading says, page by page, for checking it against the PDF by eye."""
+    numbers = list(reading.get("numbers") or [])
+    return {"pages": reading.get("pages"), "image_only_pages": reading.get("image_only_pages") or [],
+            "labels": reading.get("labels") or {}, "numbers": numbers, "number_source": reading.get("number_source") or "",
+            "own_number_printed": bp.rera_no(regno) in numbers,
+            "images": [{k: im.get(k) for k in ("page", "kind", "configs", "label", "state", "by")} for im in reading.get("images") or []],
+            "area_rows": reading.get("area_rows") or [], "headings": reading.get("headings") or [],
+            "facts": [{k: f.get(k) for k in ("key", "value", "page", "quote", "config", "by")}
+                      for f in (reading.get("facts") or [])[:TRIAL_FACTS]],
+            "location_claims": reading.get("location_claims") or []}
+
+
+async def trial_results(db, regno: str) -> dict:
+    """The project's trial reads, newest first: each job's state and, once read, what the reader took from every page."""
+    number = bp.rera_no(regno or "")
+    if not number:
+        raise TrialError("Give the project's MahaRERA registration number.")
+    out = []
+    jobs = db.get_collection(JOBS)
+    for job in await jobs.find({"listing_id": f"{TRIAL}{number}"}).sort("created_at", -1).limit(TRIAL_RESULTS).to_list(TRIAL_RESULTS):
+        row = {"job_id": job["_id"], "url": job.get("url"), "status": job.get("status"), "note": job.get("note") or None,
+               "tries": job.get("tries") or 0, "sha256": job.get("sha256")}
+        stored = await db.get_collection(READS).find_one({"_id": job["sha256"]}) if job.get("sha256") else None
+        if stored:
+            row.update(read_status=stored.get("status"), version=stored.get("version"), cost_inr=stored.get("cost_inr"),
+                       calls=stored.get("calls"), error=stored.get("error"))
+            if stored.get("status") == "done":
+                row["reading"] = trial_summary(number, stored.get("reading") or {})
+        out.append(row)
+    return {"regno": number, "reads": out}
 
 
 async def download_pdf(url: str, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[bytes]:
@@ -595,6 +658,9 @@ class BrochureReads:
             stored = await self._reading(job, sha, data, self.kits._dir(job["listing_id"]) / sha)
             if not stored:
                 await self._close(job, "failed", "We could not read this brochure. Your listing is fine; its plans just stay off the page.")
+                return True
+            if job.get("trial"):   # a test read: stored for trial_results, never a kit, so nothing reaches a page
+                await self._close(job, "done", "Trial read: kept off every page.")
                 return True
             await self.kits.adopt(listing, sha, job["file"], stored["reading"], data)
             await self._close(job, "done")

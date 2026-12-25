@@ -639,6 +639,23 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "photo_revert", "description": "Undo one photo upload, main/order/label change, replace or remove using its change_id.",
      "schema": S({"change_id": STR}, ["change_id"]),
      "run": lambda a: post("/assistant/project-photos/revert/" + urllib.parse.quote(a["change_id"], safe=""))},
+    # the brochure reader's trial: a test read is stored, never put on a page
+    {"name": "brochure_find", "description": "A project's brochure PDFs its builder's page links, and its trial reads so far.",
+     "schema": S({"regno": STR}, ["regno"]),
+     "run": lambda a: get("/assistant/brochures/" + urllib.parse.quote(a["regno"], safe=""))},
+    {"name": "brochure_read", "description": "Queue one brochure PDF (https, .pdf) for a test read: about Rs 3, once per file, "
+     "nothing reaches a page. A PDF on another site counts only if it prints the project's MahaRERA number.",
+     "schema": S({"regno": STR, "url": STR}, ["regno", "url"]),
+     "run": lambda a: post(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/read", {"url": a["url"]})},
+    {"name": "brochure_result", "description": "What the reader took from each page of the project's trial PDFs, with the "
+     "verdicts so far. Check each page against the PDF.", "schema": S({"regno": STR}, ["regno"]),
+     "run": lambda a: get(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/result")},
+    {"name": "brochure_verdict", "description": "Record the eye check of one trial page: verdict right|wrong|unsure, what was "
+     "checked, what the page prints.",
+     "schema": S({"regno": STR, "page": INT, "verdict": {"type": "string", "enum": ["right", "wrong", "unsure"]},
+                  "field": STR, "note": STR}, ["regno", "page", "verdict"]),
+     "run": lambda a: post(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/verdict",
+                           {k: a[k] for k in ("page", "verdict", "field", "note") if k in a})},
     {"name": "ops_history", "description": "Recent server operations and reversible project-photo changes, including before/after and change ids.",
      "schema": S({"hours": INT}), "run": lambda a: get("/assistant/ops", hours=a.get("hours") or 24)},
     {"name": "page_status", "description": "An area list page: hold (noindex now), never (do not make it again) or live.",
