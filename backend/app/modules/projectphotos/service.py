@@ -548,9 +548,11 @@ async def revert(db, change_id: str, by: str, now: datetime) -> dict:
 
 
 def _credit(credit: Optional[str]) -> Optional[str]:
-    """Who to credit, without a "Photo:" of its own: the page writes "Photo: <credit>", and a builder's photo taken into the tool
-    is credited "Photo: <site>" (_profile_item), so The Strand's page read "Photo: Photo: abodes.thestrand.in" (2026-12-18)."""
-    return re.sub(r"^\s*photo\s*:\s*", "", credit or "", flags=re.I) or None
+    """Who to credit, without a "Photo:" or "Plan:" of its own: the page writes "Photo: <credit>" under a photo and "Plan: <credit>"
+    under a plan, and a builder's photo taken into the tool is credited "Photo: <site>" (_profile_item), so The Strand's page read
+    "Photo: Photo: abodes.thestrand.in" (2026-12-18). The night run of 2026-12-25 credited its plans "Plan: Duville Estates", which
+    the Floor plans section would have shown as "Plan: Plan: Duville Estates"."""
+    return re.sub(r"^\s*(?:(?:photo|plan)\s*:\s*)+", "", credit or "", flags=re.I) or None
 
 
 async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:

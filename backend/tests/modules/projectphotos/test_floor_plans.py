@@ -323,3 +323,12 @@ async def test_the_report_lists_the_readers_photos_that_look_like_plans_and_chan
     found = await script.report(db)
     assert [(r["why"], r["page"].rsplit("/", 1)[-1]) for r in found] == [("how it looks", "drawn.webp"), ("its words", "gone.webp")]
     assert db.get_collection(service.PHOTOS).docs == before
+
+
+def test_a_credit_loses_its_own_photo_or_plan_word_so_the_page_never_says_it_twice():
+    # the night run of 2026-12-25 credited Riverdale Grove's duplex plans "Plan: Duville Estates"
+    assert service._credit("Plan: Duville Estates") == "Duville Estates"
+    assert service._credit("Photo: Plan: Duville Estates") == "Duville Estates"
+    assert service._credit("photo: abodes.thestrand.in") == "abodes.thestrand.in"
+    assert service._credit("Planet Homes") == "Planet Homes"
+    assert service._credit("Plan:") is None
