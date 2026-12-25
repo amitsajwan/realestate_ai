@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from app.modules.assistant import log as alog
-from app.modules.assistant.config import Config, digest, parse_keys
+from app.modules.assistant.config import Config, digest, load, parse_keys
 from app.modules.assistant.gate import AssistantGate
 
 from ..fakes import FakeDb
@@ -26,7 +26,8 @@ PC, MOBILE = "pc-key-123", "mobile-key-456"
 def config(**kw) -> Config:
     keys = parse_keys(f"pc:act:{digest(PC)},mobile:read:{digest(MOBILE)}")
     return Config(keys=keys, owner_id=kw.get("owner_id", OWNER), calls_per_minute=kw.get("per_minute", 60),
-                  acts_per_day=kw.get("per_day", 200), photo_acts_per_day=kw.get("photo_per_day", 400))
+                  acts_per_day=kw.get("per_day", 200), photo_acts_per_day=kw.get("photo_per_day", 400),
+                  brochure_acts_per_day=kw.get("brochure_per_day", 1000))
 
 
 async def echo(request: Request):
@@ -39,7 +40,9 @@ inner = Starlette(routes=[Route(p, echo, methods=["GET", "POST"]) for p in (
     "/api/v1/admin/overview", "/api/v1/newsroom/trackers", "/api/v1/newsroom/trackers/{slug}/status",
     "/api/v1/admin/controls", "/api/v1/lead-board", "/api/v1/newsroom/items/{id}/approve",
     "/api/v1/newsroom/insights/maharera-sheets", "/api/v1/newsroom/insights/maharera-sheets/{regno}",
-    "/api/v1/assistant/project-photos/{regno}", "/api/v1/assistant/project-photos/{regno}/{photo}/main")])
+    "/api/v1/assistant/project-photos/{regno}", "/api/v1/assistant/project-photos/{regno}/{photo}/main",
+    "/api/v1/assistant/brochure-checks", "/api/v1/assistant/brochure-checks/{kit}",
+    "/api/v1/assistant/brochure-checks/undo/{change}")])
 
 
 def client(db, **kw):
@@ -146,6 +149,37 @@ async def test_photo_changes_have_their_own_day_apart_from_other_acts_and_reads_
     assert acts == [200, 200] and photos == [200, 200, 200, 429] and more == 429
     refused = [r for r in db.get_collection(alog.ACTIONS).docs if r["status"] == 429]
     assert [r["answer"] for r in refused] == ["3 photo changes today already", "2 acts today already"]
+
+
+@pytest.mark.asyncio
+async def test_brochure_checks_have_their_own_day_apart_from_photos_and_other_acts():
+    # the first pass over waiting builder brochures stopped at "200 acts today already" (owner, 2026-12-25: "raise the limit")
+    db = FakeDb()
+    key = {"X-Assistant-Key": PC}
+    kit, change = "b" * 32, "c" * 32
+    async with client(db, per_day=2, photo_per_day=1, brochure_per_day=3) as c:
+        assert (await c.get("/api/v1/assistant/brochure-checks", headers=key)).status_code == 200   # a read counts for none
+        acts = [(await c.post("/api/v1/newsroom/trackers/x/status", headers=key, json={})).status_code for _ in range(2)]
+        photo = (await c.post("/api/v1/assistant/project-photos/P52100056021/" + "a" * 32 + "/main", headers=key,
+                              json={})).status_code
+        checks = [(await c.post(f"/api/v1/assistant/brochure-checks/{kit}", headers=key, json={})).status_code
+                  for _ in range(2)]
+        undo = (await c.post(f"/api/v1/assistant/brochure-checks/undo/{change}", headers=key, json={})).status_code
+        over = (await c.post(f"/api/v1/assistant/brochure-checks/{kit}", headers=key, json={})).status_code
+        more = (await c.post("/api/v1/newsroom/trackers/x/status", headers=key, json={})).status_code
+    assert acts == [200, 200] and photo == 200 and checks == [200, 200] and undo == 200
+    assert over == 429 and more == 429
+    refused = [r["answer"] for r in db.get_collection(alog.ACTIONS).docs if r["status"] == 429]
+    assert refused == ["3 brochure checks today already", "2 acts today already"]
+
+
+def test_brochure_checks_default_to_1000_a_day_and_other_acts_keep_200(monkeypatch):
+    for name in ("ASSISTANT_ACTS_PER_DAY", "ASSISTANT_PHOTO_ACTS_PER_DAY", "ASSISTANT_BROCHURE_ACTS_PER_DAY"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = load()
+    assert (cfg.acts_per_day, cfg.photo_acts_per_day, cfg.brochure_acts_per_day) == (200, 400, 1000)
+    monkeypatch.setenv("ASSISTANT_BROCHURE_ACTS_PER_DAY", "50")
+    assert load().brochure_acts_per_day == 50
 
 
 @pytest.mark.asyncio
