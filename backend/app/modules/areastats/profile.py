@@ -151,10 +151,11 @@ async def read_highlights(llm, src: dict, name: str, text: str, regno: str = "")
     except Exception as e:
         log.exception("profile: model call failed for %s", src["url"])
         return [], f"model call failed ({type(e).__name__})"
-    if not isinstance(out, dict):
+    rows = webfacts.listed(out, "highlights")
+    if rows is None:
         return [], webfacts.NO_ANSWER
     readings, refused = [], 0
-    for h in (out or {}).get("highlights") or []:
+    for h in rows:
         topic, bullet, quote = str(h.get("topic") or ""), " ".join(str(h.get("text") or "").split()), str(h.get("quote") or "")
         if topic not in TOPICS:
             continue

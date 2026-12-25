@@ -62,6 +62,13 @@ against the caps, answers served from the kept ones, questions put off, per step
 the model) and per project `reading_due` / `read_at`. Chat and the creative room use the same Gemini key and are not counted
 by this meter: a budget alert on the key in Google Cloud stays the real guard on the bill.
 
+## A read that breaks (2026-12-25, BUILT)
+
+The web and highlight readers took the model's list as asked. An answer in another shape (facts as one dict, sentences in a
+list) raised an error that lost the whole step, and the kept answer did it again. Such an answer now counts as no answer: it
+is not kept, and the next pool is asked. A step that raised or timed out is read again the next day instead of after 14 to 60
+days, and Admin > Health warns when a fifth of a day's projects had one.
+
 ## Data
 
 - `projects` (the register): new fields `reading_due`, `read_at`, `read_failed_at`; written through `Store.set_project` as before.
