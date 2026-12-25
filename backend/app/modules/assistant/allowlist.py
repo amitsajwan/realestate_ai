@@ -116,6 +116,8 @@ RULES: Tuple[Rule, ...] = (
     Rule("POST", f"/assistant/brochures/{SEG}/read", "brochure_read", "act"),
     Rule("GET", f"/assistant/brochures/{SEG}/result", "brochure_result", "read"),
     Rule("POST", f"/assistant/brochures/{SEG}/verdict", "brochure_verdict", "act"),
+    # a checked page of a trial read added as a floor plan, through projectphotos' change ledger (photo_revert undoes it)
+    Rule("POST", f"/assistant/brochures/{SEG}/plan", "brochure_plan", "act"),
 )
 
 

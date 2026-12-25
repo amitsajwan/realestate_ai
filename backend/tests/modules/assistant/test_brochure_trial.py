@@ -111,10 +111,11 @@ async def test_the_tools_find_the_builders_links_and_keep_the_verdicts(tmp_path)
     assert [(v["page"], v["verdict"], v["by"]) for v in result["verdicts"]] == [(1, "right", "remote")]
 
 
-def test_the_four_tools_are_on_the_allowlist_and_offered_to_the_remote_client():
+def test_the_trial_tools_are_on_the_allowlist_and_offered_to_the_remote_client():
     acts = {r.action: (r.method, r.tier) for r in allowlist.RULES if r.action.startswith("brochure_")}
     assert acts == {"brochure_find": ("GET", "read"), "brochure_read": ("POST", "act"),
-                    "brochure_result": ("GET", "read"), "brochure_verdict": ("POST", "act")}
+                    "brochure_result": ("GET", "read"), "brochure_verdict": ("POST", "act"),
+                    "brochure_plan": ("POST", "act")}
     assert allowlist.find("POST", f"/assistant/brochures/{REGNO}/read").action == "brochure_read"
     names = {t["name"]: t for t in remote.tools()}
     assert {"brochure_find", "brochure_read", "brochure_result", "brochure_verdict"} <= set(names)

@@ -172,3 +172,33 @@ async def test_plans_come_from_the_newest_brochure_that_has_plans(tmp_path):
     assert len(photos) == 1 and photos[0]["path"].endswith("/p1.webp")
     assert len(plans) == 1 and plans[0]["path"].endswith("/old-p5.webp")
     assert why == "brochure: 1 renders, 1 plans"
+
+
+async def test_two_numbers_in_one_box_are_both_kept_when_each_read_gives_both(monkeypatch):
+    """Venkatesh Vanaya's plan prints "PHASE 3 - PR1261012601229" over "PHASE 2 - PR1261012601206" in one box. Read one at a
+    time, the two reads gave different numbers and both were dropped, so the project's own was never found (2026-12-25)."""
+    monkeypatch.setattr(once, "page_jpeg", lambda *a: b"x")
+    said = iter([{"boxes": [[10, 10, 30, 60]]},
+                 {"numbers": ["PR1261012601229", "PR1261012601206"]}, {"numbers": ["PR1261012601229", "PR1261012601206"]}])
+
+    async def ask(images, prompt):
+        return next(said)
+    assert await once.read_numbers(b"", 1, ask) == ["PR1261012601229", "PR1261012601206"]
+    assert "every" in once.NUMBER and "numbers" in once.NUMBER
+
+
+async def test_a_number_only_one_read_gives_is_dropped_and_the_other_kept(monkeypatch):
+    monkeypatch.setattr(once, "page_jpeg", lambda *a: b"x")
+    said = iter([{"boxes": [[10, 10, 30, 60]]},
+                 {"numbers": ["PR1261012601229", "PR1261012601206"]}, {"numbers": ["PR1261012601206", "PR1261012601228"]}])
+
+    async def ask(images, prompt):
+        return next(said)
+    assert await once.read_numbers(b"", 1, ask) == ["PR1261012601206"]
+
+
+def test_a_rera_carpet_column_beats_the_total_with_balconies():
+    """Venkatesh Vanaya prints RERA CARPET 98.66 sq m beside the total with its balconies; the first reader took the total."""
+    rows = once.checked_rows({"rows": [{"type": "3 BHK", "columns": _cols(("RERA CARPET", 98.66, 1062.0),
+                                                                         ("TOTAL AREA (CARPET + BALCONY)", 109.4, 1177.6))}]})
+    assert [(r["sqm"], r["label"]) for r in rows] == [(98.66, "RERA CARPET")]
