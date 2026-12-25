@@ -163,7 +163,37 @@ describe('LeadDetailView, a lead the owner passed', () => {
     expect(screen.getByRole('tabpanel', { name: 'Projects' })).toBeVisible()
   })
 
-  it('leaves out what is the agent’s now: Call, WhatsApp, Follow-up, Edit and the call log', async () => {
+  it('gives the desk every action on top and on Details (owner, 25 Dec 2026: all tabs and functionality)', async () => {
+    passTo()
+    await asDesk(async () => {
+      render(<LeadDetailView id="c1" />)
+      await screen.findByText(/Passed to House Deal/)
+      const bar = within(screen.getByTestId('contact-bar'))
+      expect(bar.getByRole('link', { name: 'Call' })).toBeInTheDocument()
+      expect(bar.getByRole('button', { name: 'WhatsApp' })).toBeInTheDocument()
+      expect(bar.getByRole('button', { name: 'Follow-up' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+      openTab('Details')
+      expect(screen.getByRole('region', { name: 'Follow-up' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Move to' })).toBeInTheDocument()
+      fireEvent.click(bar.getByRole('link', { name: 'Call' }))
+      expect(await screen.findByRole('button', { name: 'Answered' })).toBeInTheDocument()
+    })
+  })
+
+  it('sets the desk’s own follow-up on a passed lead, and says the alert comes to them', async () => {
+    passTo({ assigned: { id: 's1', name: 'Rahul Patil', at: null } })
+    await asDesk(async () => {
+      render(<LeadDetailView id="c1" />)
+      await screen.findByText(/Passed to House Deal/)
+      fireEvent.click(within(screen.getByTestId('contact-bar')).getByRole('button', { name: 'Follow-up' }))
+      const sheet = within(screen.getByRole('dialog'))
+      expect(sheet.getByText('You get an alert when the time comes.')).toBeInTheDocument()
+      expect(sheet.queryByText(/Rahul gets/)).toBeNull()
+    })
+  })
+
+  it('leaves the actions out for someone on the desk who cannot move it: they only look', async () => {
     passTo()
     render(<LeadDetailView id="c1" />)
     await screen.findByText(/Passed to House Deal/)

@@ -146,7 +146,7 @@ async def listing_activity(listing_id: str, limit: int = Query(50, ge=1, le=100)
 async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, seat: Seat = Depends(current_seat),
                          svc: TrackingService = Depends(get_service)):
     try:
-        return await svc.followup_draft(seat.account, lead_id, body, only=seat.only)
+        return await svc.followup_draft(seat.account, lead_id, body, only=seat.only, passed=seat.can("assign_leads"))
     except TrackingError as e:
         raise _http(e)
 
@@ -155,7 +155,7 @@ async def followup_draft(lead_id: str, body: Optional[DraftIn] = None, seat: Sea
 async def edit_lead(lead_id: str, body: LeadEdit, seat: Seat = Depends(current_seat), svc: TrackingService = Depends(get_service)):
     """Studio's Edit buyer: name, numbers and what they want. `same_number` names the lead that already has a new number."""
     try:
-        return await svc.edit_lead(seat.account, lead_id, body, seat.person, only=seat.only)
+        return await svc.edit_lead(seat.account, lead_id, body, seat.person, only=seat.only, passed=seat.can("assign_leads"))
     except TrackingError as e:
         raise _http(e)
 

@@ -352,10 +352,14 @@ class TrackingService:
             added = len(docs)
         return {"rows": results, "counts": importing.counts(results), "saved": body.save, "added": added}
 
-    async def edit_lead(self, agent_id: str, contact_id: str, e: LeadEdit, by: str, only: Optional[str] = None) -> dict:
+    async def edit_lead(self, agent_id: str, contact_id: str, e: LeadEdit, by: str, only: Optional[str] = None,
+                        passed: bool = False) -> dict:
         """Studio's Edit buyer. A new main number that is already another lead on this account changes nothing: the answer names
-        that lead (`same_number`) so the agent can merge the two instead."""
+        that lead (`same_number`) so the agent can merge the two instead. `passed`: the desk also edits a buyer it gave out (owner,
+        25 Dec 2026: every tab and action on a passed lead); the number is checked against the account the lead is on."""
         contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
+        if not contact and passed and not only:
+            contact = await self.contacts.find_one(self._given_out(agent_id, contact_id))
         if not contact:
             raise TrackingError("Lead not found", 404)
         sent = e.model_fields_set
@@ -366,7 +370,7 @@ class TrackingService:
         if e.name is not None and e.name != contact.get("name"):
             changes["name"] = e.name
         if e.phone is not None and e.phone != contact.get("phone"):
-            same = await self.contacts.find_one({"agent_id": agent_id, "phone": e.phone, "_id": {"$ne": contact_id}})
+            same = await self.contacts.find_one({"agent_id": contact["agent_id"], "phone": e.phone, "_id": {"$ne": contact_id}})
             if same and only and same.get("assigned_to") != only:
                 raise TrackingError(ANOTHER_LEAD, 409)
             if same:
@@ -834,7 +838,8 @@ class TrackingService:
         """`agent_id` is the account the lead is on (presales work the house's, roles.desk_id); `by` the person signed in, recorded
         on the note, the call and the stage change (docs/plan/studio-crm.md step 6). Without it, the account.
         `passed`: the desk may also move a buyer it gave out (owner, 22 Dec 2026: 66 leads stood in New and only their agents could
-        move them). Stage, note and deal value only: the calls and the follow-up are the holder's."""
+        move them), and since 25 Dec 2026 log a call and set the follow-up too (owner: "all tabs and functionality needs to be there").
+        A reminder the desk sets rings for the person who set it, not the agent (inbox/reminders.who)."""
         by = by or agent_id
         mine = for_account(agent_id, only, contact_id)
         contact = await self.contacts.find_one(mine)
@@ -842,8 +847,6 @@ class TrackingService:
         if not contact and passed and not only:
             away = contact = await self.contacts.find_one(self._given_out(agent_id, contact_id))
             if away:
-                if u.call or u.follow_up_at is not None or "reminder_at" in u.model_fields_set:
-                    raise TrackingError("This lead is with an agent: the calls and the follow-up are theirs. Take the lead back to do it yourself.", 409)
                 mine = {"_id": contact_id, "agent_id": away["agent_id"]}
         if not contact:
             raise TrackingError("Lead not found", 404)
@@ -943,8 +946,12 @@ class TrackingService:
                 "listing_id": won_listing["_id"], "status": "rented" if won_listing.get("transaction") == "rent" else "sold"}
         return detail
 
-    async def followup_draft(self, agent_id: str, contact_id: str, body: Optional[DraftIn] = None, only: Optional[str] = None) -> dict:
+    async def followup_draft(self, agent_id: str, contact_id: str, body: Optional[DraftIn] = None, only: Optional[str] = None,
+                             passed: bool = False) -> dict:
+        """`passed`: also for a buyer the desk gave out (edit_lead)."""
         contact = await self.contacts.find_one(for_account(agent_id, only, contact_id))
+        if not contact and passed and not only:
+            contact = await self.contacts.find_one(self._given_out(agent_id, contact_id))
         if not contact:
             raise TrackingError("Lead not found", 404)
         listings = await self._agent_listings(agent_id)

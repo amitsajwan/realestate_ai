@@ -65,8 +65,9 @@ function VisitBox({ lead, closed, busy, onVisit }: { lead: LeadDetail; closed: b
  * Who they are, what they want and where the lead stands. What waits for an answer comes first, then the number, the call, the
  * stage and the follow-up, which change most; then the team, the assistant and where the buyer came from.
  *
- * A lead passed to an agent shows the same, without what is the agent's now (owner, 22 Dec 2026, tracking.update_stage): the call
- * log, the follow-up and the team's boxes. Who may move it (the desk that passed it) still moves it and books its visit.
+ * A lead passed to an agent shows the same for the desk that gave it out (owner, 25 Dec 2026: every tab and action), with what the
+ * agent got in place of Pass, and without the team's boxes, which are about this account's own sales people. Anyone else who opens
+ * it only looks: the number as text, no call log, no stage to pick, no follow-up to set.
  */
 export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = true, approves = false, columns, busy, claimed, canPass, callLog, onMove, onVisit, onReopen, onFollowUp, onDraftFollowUp,
   onSchedule, onClaim, onLead, onActivity, briefStale, onBrief, onUseBrief }: {
@@ -128,20 +129,23 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
             <Btn variant="secondary" disabled={busy} onClick={onClaim}>Claim: tell the team you are on it</Btn>
           )}
         </div>
-      ) : passedTo ? (
+      ) : passedTo && !canMove ? (
         <div id="lead-number" className="space-y-3">
           {lead.phone && <p className="text-gray-800">{displayPhone(lead.phone)}</p>}
           {approves && <NumberApprovePanel leadId={lead.id} />}
         </div>
       ) : (
-        <p className="text-gray-800">
-          <a href={`tel:${lead.phone}`} aria-label={`Phone ${displayPhone(lead.phone)}`} className="font-semibold">{displayPhone(lead.phone)}</a>
-          {!!lead.other_phones?.length && (
-            <span className="block text-sm text-gray-600" data-testid="other-phones">
-              Also: {lead.other_phones.map((p, i) => <React.Fragment key={p}>{i > 0 && ', '}<a className="underline" href={`tel:${p}`}>{displayPhone(p)}</a></React.Fragment>)}
-            </span>
-          )}
-        </p>
+        <div id="lead-number" className="space-y-3">
+          <p className="text-gray-800">
+            <a href={`tel:${lead.phone}`} aria-label={`Phone ${displayPhone(lead.phone)}`} className="font-semibold">{displayPhone(lead.phone)}</a>
+            {!!lead.other_phones?.length && (
+              <span className="block text-sm text-gray-600" data-testid="other-phones">
+                Also: {lead.other_phones.map((p, i) => <React.Fragment key={p}>{i > 0 && ', '}<a className="underline" href={`tel:${p}`}>{displayPhone(p)}</a></React.Fragment>)}
+              </span>
+            )}
+          </p>
+          {passedTo && approves && <NumberApprovePanel leadId={lead.id} />}
+        </div>
       )}
       {callLog}
 
@@ -162,7 +166,7 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
       )}
       <VisitBox lead={lead} closed={closed || !canMove} busy={busy} onVisit={onVisit} />
 
-      {!closed && !passedTo && (
+      {!closed && canMove && (
         <section aria-label={t('followUpDue')} className="items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-3 [display:flex]">
           <div className="min-w-0">
             <h2 className="font-semibold">{t('followUpDue')}</h2>
