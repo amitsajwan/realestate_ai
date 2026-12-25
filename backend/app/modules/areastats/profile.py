@@ -582,6 +582,10 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
     q = {"status": "done", "registration.status": "verified",
          "$or": [{"registration.rera_no": regno}, {"registration.group.registrations": regno}]}
     kits = await db.get_collection("brochures").find(q).sort("uploaded_at", -1).limit(3).to_list(3)
+    # plans from the newest brochure that has plans, renders from the newest that has renders: a newer edition with renders
+    # only (Venkatesh's link now opens one) must not take the plans off the page (Kharadi trial, 2026-12-25)
+    got_photos: list = []
+    got_plans: list = []
     for kit in kits:
         src = uploads / "brochures" / _safe(kit["listing_id"]) / str(kit.get("sha256") or "")
         out = media_dir / (re.sub(r"[^A-Za-z0-9]", "", regno).lower() + "-brochure")
@@ -592,7 +596,7 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
             if im.get("state") == "dropped" or kind not in BROCHURE_PLAN_KINDS + ("render",) or not f.is_file():
                 continue
             room = plans if kind in BROCHURE_PLAN_KINDS else photos
-            if len(room) >= (MAX_PLANS if room is plans else MAX_PHOTOS):
+            if len(room) >= (MAX_PLANS if room is plans else MAX_PHOTOS) or (got_plans if room is plans else got_photos):
                 continue
             try:
                 pic = Image.open(f)
@@ -602,7 +606,8 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
                 continue
             pic.thumbnail((KEEP_SIDE, KEEP_SIDE))
             out.mkdir(parents=True, exist_ok=True)
-            file = f"{_safe(im.get('id'))}.webp"
+            # an older brochure's pictures get its file's name in front: two kits both have a "p5"
+            file = f"{_safe(im.get('id'))}.webp" if kit is kits[0] else f"{str(kit.get('sha256') or '')[:8]}-{_safe(im.get('id'))}.webp"
             pic.save(out / file, "WEBP", quality=82, method=4)
             if room is photos:
                 make_small(out / file)
@@ -613,8 +618,12 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
             room.append({"path": f"{rel}/{file}", "width": pic.size[0], "height": pic.size[1],
                          "alt": f"{alt} (page {im.get('page')} of the builder's brochure)", "site": None, "page_url": None,
                          "source": "brochure"})
-        if photos or plans:
-            return photos, plans, f"brochure: {len(photos)} renders, {len(plans)} plans"
+        got_photos = got_photos or photos
+        got_plans = got_plans or plans
+        if got_photos and got_plans:
+            break
+    if got_photos or got_plans:
+        return got_photos, got_plans, f"brochure: {len(got_photos)} renders, {len(got_plans)} plans"
     return [], [], "no brochure" if not kits else "brochure has no plans or renders"
 
 

@@ -206,5 +206,16 @@ carpet column and its heading and `checked_rows` drops a total, exclusive or bal
 in sq m only; `NOT_CARPET` also skips total, exclusive, balcony, terrace and deck lines; and only the first MahaRERA number
 printed reached the check (Godrej 24's kit prints Godrej Prana's first): `numbers_of` passes them all, `Brochures.adopt` checks
 the listing's own first, and another project's group no longer lets a brochure onto that project's page.
-Open, needing a real run: a picture brochure's MahaRERA numbers are read one only, sq m ranges are not read, spreads cut in
-two give half pictures, stock interiors can pass as renders, and testimonial pages have no kind of their own.
+Round 3 (six more: Arvind Elan, Rohan Harita, Godrej Park Greens, VTP Earth One, Godrej Ivara, Majestique Towers) showed the
+model should not pick the carpet column at all: Ivara prints "Carpet Area" and "AREA AS PER RERA" (the total) for one home,
+and Park Greens puts its total under an "AREA AS PER RERA" heading. `AREAS` now asks for every area column with its heading,
+and `carpet_column` picks in code: never a total, exclusive, balcony, terrace, built-up or saleable heading; carpet before
+RERA alone. A headed carpet column in sq ft only (Rohan Harita) or sq m only keeps the other worked out, ranges ("50.65-50.91",
+"733 to 755") are read as low and high, rows named "TYPE B-2" take the brochure's one home type (`only_config`), and
+`_carpets` no longer reads "TOTAL CARPET" as carpet or a bare "2 BHK 650 sq ft" as carpet unless the page's heading says
+carpet and it names no other area. `read_numbers` reads every number on a picture page (each twice), a specifications page
+names no home types and the small print no land area, township acres are skipped, a `people` page kind (testimonials, staff
+contacts) is never read, the sorting prompt calls stock pictures lifestyle and a township plan another project's, and
+`profile.brochure_pictures` takes plans from the newest brochure that has plans, so a newer renders-only edition keeps them.
+Open, needing a real server run: whether the model lists the columns and the numbers as asked; stock and township pages;
+spreads cut in two; a project name taken from the text layer can be another project's (VTP's text names VTP Alpine first).
