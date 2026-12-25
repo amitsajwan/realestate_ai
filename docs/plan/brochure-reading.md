@@ -308,3 +308,19 @@ owner approves or keeps off each one. The assistant has the same list and tick (
 owner or assistant tick is a row in `brochure_check_changes` (before, after, who, the note) and `undo_check` puts it back; an
 older change is not undone over a newer one. Nothing goes on a page unticked, and a kit whose number is not this project's
 cannot be ticked at all.
+
+## What checking by eye found (2026-12-25, reader version 4)
+
+Claude checked about 500 waiting items against their PDFs. Four reader faults came back often enough to fix:
+
+| Fault | Seen on | Now |
+|---|---|---|
+| 1 BHK flats filed as 2 BHK | Rajmudra Nagari: "2 BHK - CARPET AREA STATEMENT" over rows of both, and "1 & 2 BHK" read as 2 BHK | a table's title is never a plan's heading; a row's type is its own; "1 & 2 BHK" names both; a figure too small for its home type is left out |
+| Square metres with no unit | Godrej Woodsville, 62.77 | a heading's figure needs its unit; metres are turned into sq ft |
+| Totals with balconies, or unnamed sizes, taken as carpet | 57 Elevate, Pratham Vihar, Rajmudra's "662 SQFT" | the heading must call the figure carpet and never total, saleable or balcony |
+| Captions and footnotes as amenities | Livience, Nidita, Altura | such lines are dropped, and a list that is mostly not facilities goes altogether |
+
+One fact is now made per home type from the plan headings, not one per plan, so there is less to tick.
+
+Not fixed: an area table that prints no unit gives nothing (Rajmudra's 409 to 582 sq ft), and the model can still misread a
+digit (662 as 862). Kits already read keep what they hold; only a new reading, or a trial read, uses version 4.

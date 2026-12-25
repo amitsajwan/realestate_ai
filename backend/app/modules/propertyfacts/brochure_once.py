@@ -41,7 +41,7 @@ from . import files
 
 log = logging.getLogger(__name__)
 
-VERSION = 3                 # 2: the server trial's fixes; 3: its second run's (2026-12-25). A trial file read by an older reader may be read again
+VERSION = 4                 # 2: the server trial's fixes; 3: its second run's; 4: what checking by eye found (2026-12-25). A trial file read by an older reader may be read again
 READS, JOBS = "brochure_reads", "brochure_jobs"
 ANSWERS = "brochure_answers"   # one model answer per page picture and prompt (asker), so a reread pays only for what changed
 LITE_MODELS = (llm.GEMINI_LITE_MODEL,) + tuple(gemini.READ_MODELS)
@@ -82,9 +82,13 @@ NUMBERS_MAX = 6             # boxes read on one page: Goel Ganga's Platino cover
 NUMBER = ("Read every MahaRERA registration number on this picture character by character, exactly as printed. They look like "
           "P52100012345, or two letters then 13 digits like PR1260001234567. JSON {\"numbers\": [each number, top first]}, or "
           "{\"numbers\": []} when none is printed. Never guess.")
-HEADINGS = ("Read the headings of this floor plan page. JSON {\"plans\": [{\"title\": as printed, \"carpet_area\": as printed or null, "
-            "\"unit_label\": the flat label such as F-08 or null}]}. Never guess; null when it is not printed.")
-AREAS = ("Read the area statement table on this page exactly. For each home type give every area column printed for it, each "
+HEADINGS = ("Read the headings of this floor plan page. JSON {\"plans\": [{\"title\": that plan's own heading as printed, "
+            "\"carpet_area\": its carpet area with the unit as printed or null, \"area_label\": the words printed with that "
+            "figure (such as carpet, RERA carpet, total, saleable) or null when none are, \"unit_label\": the flat label such as "
+            "F-08 or null}]}. One entry for each plan drawn, never the rows of an area table. A figure that includes a balcony or "
+            "terrace is not the carpet area. Never guess; null when it is not printed.")
+AREAS = ("Read the area statement table on this page exactly. A row's type is the one printed in that row (a FLAT TYPE column), "
+         "not the table's or the page's title, which may name one type over rows of several. For each home type give every area column printed for it, each "
          "with its heading as printed (carpet, RERA carpet, area as per RERA, balcony, terrace, exclusive, total, saleable and so "
          "on). JSON {\"rows\": [{\"units\": as printed, \"type\": as printed, \"columns\": [{\"label\": that column's "
          "heading as printed, \"sqm\": the number or null, \"sqft\": the number or null}]}]}, or {\"rows\": []} when there "
@@ -94,7 +98,8 @@ FACTS = ("This is a page of an Indian real-estate project brochure. Read only wh
          "\"builder\": null, \"configurations\": [], \"possession\": null, \"amenities\": [], \"specifications\": [], \"address\": "
          "null, \"towers\": null, \"floors\": null, \"units\": null, \"land_area\": null, \"location_claims\": []}. "
          "configurations are the home types this project sells, from a title, plan or area table, never from a specifications "
-         "list. land_area is this project's own land, never a township's or a whole development's. Never guess or work "
+         "list. amenities are facilities a resident can use, never a headline, a slogan, a level's name or a footnote. "
+         "land_area is this project's own land, never a township's or a whole development's. Never guess or work "
          "anything out; null or [] when it is not printed.")
 
 
@@ -350,14 +355,21 @@ def _agree(sqm: Optional[float], sqft: Optional[float]) -> bool:
 
 
 def carpet_facts(rows: List[dict], headings: List[dict], page_of_rows: Dict[str, int], only: str = "") -> List[bp.Candidate]:
-    """One carpet area per home type: from the checked table when there is one, else from the plan's own printed heading. A
-    plan with no printed area or a joined label says nothing here. `only`: the one home type a brochure sells, for rows that
-    name a type and no BHK ("TYPE B-2" on Arvind Elan, a 2 BHK-only building; trial 2026-12-25)."""
+    """One carpet area per home type: from the checked table when there is one, else from the plans' own printed headings. A
+    plan with no printed area or a joined label says nothing here, nor does a figure too small for its home type. `only`: the
+    one home type a brochure sells, for rows that name a type and no BHK ("TYPE B-2" on Arvind Elan, a 2 BHK-only building;
+    trial 2026-12-25)."""
     spans: Dict[str, List[float]] = {}
     labels: Dict[str, str] = {}
     for r in rows:
-        config = next(iter(bp.plan_configs(r["type"])), "") or only
-        spans.setdefault(config, []).extend([r["sqft"]] + ([r["sqft_max"]] if r.get("sqft_max") else []))
+        named = bp.plan_configs(r["type"])
+        if len(named) > 1:   # "1 & 2 BHK": the row does not say which
+            continue
+        config = named[0] if named else only
+        sizes = [r["sqft"]] + ([r["sqft_max"]] if r.get("sqft_max") else [])
+        if config and not all(bp.plausible(config, x) for x in sizes):
+            continue
+        spans.setdefault(config, []).extend(sizes)
         if r.get("label"):
             labels.setdefault(config, r["label"])
     out = []
@@ -366,12 +378,46 @@ def carpet_facts(rows: List[dict], headings: List[dict], page_of_rows: Dict[str,
         value = f"{lo} sq ft" if lo == hi else f"{lo}-{hi} sq ft"
         said = labels.get(config) or "Area statement"   # the printed heading, so the label is never assumed to be RERA carpet
         out.append(bp.Candidate("carpet_area", value, page_of_rows.get(config, page_of_rows.get("", 1)), f"{said}: {value}", config=config, by="vision"))
+    drawn: Dict[str, List[dict]] = {}
     for h in headings:
-        config = next(iter(bp.plan_configs(str(h.get("title") or ""))), "")
-        area = " ".join(str(h.get("carpet_area") or "").split())
-        if config and area and not joined(h) and config not in spans:
-            out.append(bp.Candidate("carpet_area", area, int(h.get("page") or 1), f"{h.get('title')}: {area}", config=config, by="vision"))
+        plan = heading_area(h)
+        if plan and plan["config"] not in spans:
+            drawn.setdefault(plan["config"], []).append(plan)
+    for config, plans in drawn.items():
+        first = plans[0]
+        if len(plans) == 1 and not first["metric"]:
+            value, quote = first["printed"], f"{first['title']}: {first['printed']}"
+        else:
+            lo, hi = int(round(min(p["low"] for p in plans))), int(round(max(p["high"] for p in plans)))
+            value = f"{lo} sq ft" if lo == hi else f"{lo}-{hi} sq ft"
+            printed = ", ".join(dict.fromkeys(p["printed"] for p in plans))
+            quote = f"{first['title']}: {value} (printed {printed})"
+        out.append(bp.Candidate("carpet_area", value, first["page"], quote, config=config, by="vision"))
     return out
+
+
+TABLE_TITLE = re.compile(r"statement|table|schedule of", re.I)
+
+
+def heading_area(h: dict) -> Optional[dict]:
+    """What one plan heading says of its carpet area, or None when it cannot be taken: a table's title over its rows ("2 BHK -
+    CARPET AREA STATEMENT" gave five 1 BHK flats as 2 BHK), two home types in one title, a figure with no unit, one that
+    includes a balcony or terrace, or one nothing calls carpet (Rajmudra Nagari and Godrej Woodsville, 2026-12-25)."""
+    title = " ".join(str(h.get("title") or "").split())
+    printed = " ".join(str(h.get("carpet_area") or "").split())
+    label = " ".join(str(h.get("area_label") or "").split())
+    named = bp.plan_configs(title)
+    if len(named) != 1 or not printed or joined(h) or TABLE_TITLE.search(title):
+        return None
+    if bp.NOT_CARPET.search(f"{label} {printed}") or re.search(r"(?i)\btotal\b|balcon|saleable", title):
+        return None
+    if "area_label" in h and not CARPET_LABEL.search(f"{label} {printed} {title}"):
+        return None
+    span = bp.area_span(printed)
+    if span is None or not (bp.plausible(named[0], span[0]) and bp.plausible(named[0], span[1])):
+        return None
+    return {"config": named[0], "title": title, "printed": printed, "low": span[0], "high": span[1], "metric": span[2],
+            "page": int(h.get("page") or 1)}
 
 
 def only_config(rules: List[bp.Candidate], headings: List[dict]) -> str:
@@ -506,6 +552,8 @@ def page_facts(answer: Any, page: int, kind: str = "") -> List[bp.Candidate]:
         if key == "configurations" and kind in NO_CONFIGS:
             continue
         items = [t[:bp.ITEM_MAX] for t in (_item(x) for x in answer.get(key) or []) if t]
+        if key == "amenities":
+            items = bp.amenity_items(items)
         if items:
             out.append(bp.Candidate(key, items[:bp.LIST_MAX], page, ", ".join(items)[:200], by="vision"))
     return out
