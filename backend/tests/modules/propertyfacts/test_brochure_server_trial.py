@@ -6,6 +6,7 @@ from app.modules.propertyfacts import brochure as br
 from app.modules.propertyfacts import brochure_once as once
 from app.modules.propertyfacts import brochure_parse as bp
 from app.modules.propertyfacts import brochure_triage as triage
+from tests.modules.fakes import FakeDb
 
 
 def _labels(**kinds):
@@ -237,3 +238,69 @@ async def test_type_rows_take_the_brochures_one_home_type_on_the_plan_picture_to
     out = await once.read_file(b"%PDF", tmp_path, ask)
     assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [["2 BHK"]]
     assert [(f["config"], f["value"]) for f in out["facts"] if f["key"] == "carpet_area"] == [("2 BHK", "645 sq ft")]
+
+
+# ---- reading for less (owner, 2026-12-25: "Don't waste money. Get it economical") ------------------------------------------
+def test_headings_are_read_only_when_the_table_does_not_say_which_home_each_plan_is():
+    """Majestique Towers' 14 plan pages each cost a headings call and a table call, though every table row names its BHK."""
+    named = [{"type": "3BHK A", "units": "101", "sqft": 983.3}]
+    assert not once.needs_headings(named, "")
+    assert once.needs_headings([], "")                                                       # nothing read: look again
+    assert once.needs_headings([{"type": "2 BHK", "units": "F-08+09", "sqft": 700}], "")     # a joined plan
+    assert once.needs_headings([{"type": "TYPE B - 2", "units": "B: 301", "sqft": 676}], "")  # type rows, home type unknown
+    assert not once.needs_headings([{"type": "TYPE B - 2", "units": "B: 301", "sqft": 676}], "2 BHK")   # Arvind Elan
+
+
+async def test_a_plan_page_whose_table_names_its_homes_costs_one_call(tmp_path, monkeypatch):
+    rows = [[{"type": "3BHK A", "columns": [{"label": "FLAT CARPET AREA SQ.M", "sqm": 91.35, "sqft": None}]}]]
+    ask, asked = _plan_reader(monkeypatch, {1: "TYPICAL FLOOR PLAN BUILDING D1"}, {1: "floor_plan"}, {}, {1: rows})
+    prompts = []
+
+    async def counting(images, prompt):
+        prompts.append(prompt)
+        return await ask(images, prompt)
+    out = await once.read_file(b"%PDF", tmp_path, counting)
+    assert once.HEADINGS not in prompts and prompts.count(once.AREAS) == 1
+    assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [["3 BHK"]]
+
+
+async def test_a_file_read_again_pays_only_for_answers_not_kept(monkeypatch):
+    """The same page picture and prompt is answered from the store; an empty answer is never kept, so a page that gave
+    nothing is asked again (Green Cove's 3 BHK)."""
+    calls = []
+
+    async def read_counted(images, prompt, models=(), timeout=0, thinking=""):
+        calls.append((prompt, tuple(models)))
+        return ({"rows": []} if prompt == once.AREAS else {"pages": [{"page": 1, "kind": "floor_plan"}]},
+                {"model": models[0], "tokens_in": 1000, "tokens_out": 100})
+    monkeypatch.setattr(once.gemini, "read_counted", read_counted)
+    db = FakeDb()
+    answers = db.get_collection(once.ANSWERS)
+    for _ in range(2):
+        cost = once.Cost(usd_inr=90.0)
+        ask = once.asker(cost, answers)
+        await ask([b"sheet"], "sort these pages")
+        await ask([b"page1"], once.AREAS)
+    assert [p for p, _ in calls] == ["sort these pages", once.AREAS, once.AREAS]
+    assert cost.calls == 1 and cost.reused == 1
+
+
+def test_page_facts_go_to_the_lite_model_and_tables_and_numbers_to_the_full_one():
+    assert once.models_for(once.FACTS)[0] == once.llm.GEMINI_LITE_MODEL
+    assert once.models_for(once.FACTS)[1:] == tuple(once.gemini.READ_MODELS)   # the full model if lite fails
+    for prompt in (once.AREAS, once.HEADINGS, once.NUMBER, triage.PROMPT):
+        assert tuple(once.models_for(prompt)) == tuple(once.gemini.READ_MODELS)
+
+
+async def test_a_3d_view_of_a_flat_is_asked_only_for_its_heading(tmp_path, monkeypatch):
+    """Majestique Towers pages 26 and 27, "2 BHK - 3D VIEW": no table, so the table read and its retry were wasted."""
+    heads = {1: [{"title": "2 BHK - 3D VIEW", "carpet_area": None, "unit_label": None}]}
+    ask, asked = _plan_reader(monkeypatch, {1: "2 BHK - 3D VIEW"}, {1: "floor_plan"}, heads, {})
+
+    async def cgi(images, prompt):
+        if images[0] == b"sheet":
+            return {"pages": [{"page": 1, "kind": "floor_plan", "cgi": True}]}
+        return await ask(images, prompt)
+    out = await once.read_file(b"%PDF", tmp_path, cgi)
+    assert asked == []
+    assert [im["configs"] for im in out["images"] if im["kind"] == "floor_plan"] == [[]]   # no area printed: not a home type

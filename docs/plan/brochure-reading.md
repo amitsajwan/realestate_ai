@@ -252,3 +252,13 @@ page gave neither heading nor table this time (a plan page that gives nothing is
 pictures whose headings name no home type ("1ST FLOOR PLAN", a heading with no area printed, "TYPE- 4") now take the page's
 own table's types, or the brochure's one type. The model's answers vary from run to run: the same page can give a heading
 one time and only a table the next.
+
+Reading for less (owner, 2026-12-25: "Don't waste money. Get it economical"). The two long brochures cost Rs 8 to 10 each,
+mostly because every plan page took two full-model calls (headings, then table) and the six fact pages used the full model.
+Now: a plan page's table is read first and its headings only when the table does not say which home each plan is
+(`needs_headings`: nothing read, a joined flat, or type rows in a brochure that sells more than one home type); a 3D view of a
+flat is asked for its heading only; the fact pages go to the lite model (`models_for`, falling back to the full one); and
+every non-empty answer is kept in `brochure_answers` (owned by propertyfacts, written only by `brochure_once.asker`) by page
+picture and prompt, so a file read again after a fix pays only for the pages and prompts that changed. An empty answer is
+never kept, so a page that gave nothing is asked again. Page sorting, tables and numbers stay on the full model, since they
+decide what reaches a page.
