@@ -28,7 +28,8 @@ def db(monkeypatch):
         _project(1, "Aster Park", 10, brochure_wanted_at=NOW),
         _project(2, "Zen Heights", 150, profile={"read": [
             {"site": "portal.example", "url": "https://portal.example/x", "official": False},
-            {"site": "sample.example", "url": "https://sample.example/zen", "official": True}]}),
+            {"site": "sample.example", "url": "https://sample.example/zen", "official": True}],
+            "pictures": "no builder page for the project: the address is for sale or parked"}),
         _project(3, "Birch Court", 60)]
     db.get_collection(photos.SETTINGS).docs = [{"_id": "P52100000003", "curated": True}]
     db.get_collection(photos.PHOTOS).docs = [
@@ -45,6 +46,8 @@ async def test_the_fastest_seller_leads_and_a_buyers_ask_is_shown_but_does_not_m
     assert zen["builder"] == "Sample Developers" and zen["builder_site"] == "sample.example" and zen["asked_on"] is None
     assert zen["missing"] == ["plans", "photos"]
     assert aster["asked_on"] == "2026-12-25" and aster["builder_site"] is None
+    # why the pipeline has no pictures, so whoever picks the row up knows what to do by hand
+    assert zen["why"] == "no builder page for the project: the address is for sale or parked" and aster["why"] is None
 
 
 async def test_a_master_plan_alone_still_leaves_the_floor_plans_missing(db):

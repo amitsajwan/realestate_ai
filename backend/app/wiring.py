@@ -158,6 +158,9 @@ def wire() -> None:
     mappins.configure(search=_places_search)
     # a page's own pin is asked under the same names (propertyfacts.pin); mappins sits above enrich, so they come in here
     project_enrich.configure(sold_names=mappins.names_for)
+    # a builder page someone used by hand for a project's pictures is read for it from then on
+    from app.modules.projectphotos import service as project_photos
+    project_enrich.configure(checked_pages=project_photos.source_pages)
     project_enrich.add_daily("map pins", mappins.refresh)
     # builder logos for project pages with no picture of their own (areastats.logos)
     from app.modules.areastats import logos

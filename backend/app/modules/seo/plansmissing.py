@@ -58,7 +58,8 @@ async def missing(db, now: datetime, place: Optional[str] = None) -> dict:
             asked = d.get("brochure_wanted_at")
             rows.append({"rank": rank, "place": place_name(p, docs), "name": link_name(d), "regno": d.get("regno") or key,
                          "path": paths.project_path(d), "missing": lacks, "builder": builder_name(d), "builder_site": _builder_site(d),
-                         "asked_on": asked.date().isoformat() if isinstance(asked, datetime) else None})
+                         "asked_on": asked.date().isoformat() if isinstance(asked, datetime) else None,
+                         "why": str((d.get("profile") or {}).get("pictures") or "")[:200] or None})
     return {"projects": len(listed), "no_plans": sum("plans" in r["missing"] for r in rows),
             "no_photos": sum("photos" in r["missing"] for r in rows), "rows": rows}
 

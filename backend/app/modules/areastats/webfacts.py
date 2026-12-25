@@ -72,7 +72,12 @@ COMPANY_WORDS = {"private", "pvt", "limited", "ltd", "llp", "and", "the", "group
                  "homes", "landmarks", "spaces", "lifespaces", "housing", "enterprises", "corporation", "company", "co"}
 REGNO = re.compile(r"\bP[RMPC]?\d{11,13}\b")
 MAX_REGNOS = 8                        # a project's own page lists its phases; more than this is a list of projects
-MARKETER_WORDS = re.compile(r"(?i)authori[sz]ed marketing partner|marketing partner of|for informational purposes only")
+MARKETER_WORDS = re.compile(r"(?i)authori[sz]ed marketing partner|marketing partner of|for informational purposes only|"
+                            # "managed by a RERA authorized [partner]", the name left blank (Palm Drive, Austin Lush, 2026-12-25)
+                            r"managed by (?:a |an )?(?:maha)?rera[- ]authori[sz]ed|(?:maha)?rera[- ]authori[sz]ed (?:channel |marketing )?partner")
+MARKETED_BY = re.compile(r"(?i)\bmarketed by\s*:?\s*([a-z0-9&.' ]{2,40})")
+# an address that lapsed and is for sale says nothing about any project (kingscountywakad.com, 2026-12-25)
+PARKED_WORDS = re.compile(r"(?i)\bdomain(?: name)? (?:is |may be )?for sale\b|\bbuy this domain\b|\bthis domain (?:has expired|is parked)\b|\bdomain parking\b")
 REGNO_SEARCH_DAYS = 30                # Google is asked about a MahaRERA number again after this
 RETRY_PAUSE = 1.5                     # seconds before a page that did not answer is asked once more
 # words a line must have (one of) to be read: the facts in KEYS, and the project's own name
@@ -570,6 +575,33 @@ def marketer_page(text: str) -> bool:
     return MARKETER_WORDS.search(text or "") is not None
 
 
+def marketed_by_other(doc: dict, text: str, url: str = "") -> bool:
+    """"Marketed by Beyondwalls" on a page: a marketer's, unless the name is the builder's own or the builder "developed and
+    marketed" it (Rajveer Garima, 57 Elevate, 2026-12-25). False when we do not know the builder."""
+    words = builder_words(doc)
+    label = websearch.site(url).split(".")[0] if url else ""
+    for m in MARKETED_BY.finditer(text or ""):
+        before = text[max(0, m.start() - 25):m.start()].lower()
+        parts = re.findall(r"[a-z0-9]+", m.group(1).lower())
+        if not words or not parts or re.search(r"develop|design|built|promot", before):
+            continue
+        own_site = len(parts[0]) >= 4 and parts[0] in label   # "Marketed by Godrej Properties" on godrejproperties.com
+        if not own_site and not any(w in "".join(parts) for w in words):
+            return True
+    return False
+
+
+def parked_page(text: str) -> bool:
+    """The address is for sale or parked, whatever name it carries."""
+    return PARKED_WORDS.search(text or "") is not None
+
+
+def other_numbers(text: str, own: set) -> List[str]:
+    """The MahaRERA numbers a page prints when none of them is this page's: another project's, or another phase's, page."""
+    found = set(REGNO.findall((text or "").upper()))
+    return sorted(found) if found and not found & {str(n).upper() for n in own} else []
+
+
 AGENT_NO = re.compile(r"\bA\d{11,12}\b")   # a MahaRERA agent's registration (A51700000043): an agent's page must print it
 OWN_NAME_CHARS = 6
 
@@ -623,6 +655,11 @@ def sources_for(doc: dict, results: List[dict], name: str, limit: int = MAX_SOUR
     if settled and websearch.site(settled) not in {p["site"] for p in pinned}:
         pinned.append({"url": settled, "site": websearch.site(settled), "official": True, "pinned": True})
     seen = {p["site"] for p in pinned}
+    # pages a person has already taken this project's pictures from (wiring: projectphotos.source_pages)
+    for u in doc.get("learned_pages") or []:
+        if isinstance(u, str) and u.startswith("http") and websearch.site(u) not in seen:
+            pinned.append({"url": u, "site": websearch.site(u), "official": True, "pinned": True, "learned": True})
+            seen.add(websearch.site(u))
     own = builder_words(doc)
     rest = [r for r in pick_sources(results, name, builder_words(doc, results), limit=limit) if r["site"] not in seen]
     for r in rest:
@@ -649,6 +686,8 @@ def about_project(doc: dict, name: str, text: str, src: Optional[dict] = None) -
     home listing in Pune (BHK, RERA or carpet-area words, and Pune or the area's name). A page checked by hand (`pinned`) passes
     (the builder's page of "August Towers" stands for August Towers Ph 2). 2026-10-22: a Chakan hotel called The Monarch, a Kharadi dental clinic of a Dr Hemant and a Haridwar retreat
     called Ekaanta named "the project" and gave pictures and highlights to three Kharadi pages."""
+    if parked_page(text):
+        return False, "parked domain"
     if (src or {}).get("pinned") or prints_regno(doc, text):
         return True, ""
     if not websearch.mentions(name, text):

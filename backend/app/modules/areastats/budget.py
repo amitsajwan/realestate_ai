@@ -68,6 +68,8 @@ def route(tier: str, step: str) -> List[str]:
         return [GEMINI, FREE]
     if tier == PREMIUM and step in ("prices", "text"):
         return [GEMINI, FREE]
+    if step == "builder_pictures":   # a contact sheet of a builder page's pictures (picturejudge): vision, lite first
+        return [LITE, GEMINI]
     if step == "area_picture":   # judging a satellite picture: Gemini's vision, lite first (the free tiers do not take images)
         return [LITE, GEMINI]
     if step in ("site_from_above", "area_from_space"):   # a project's or an area's seasons from above, all its pictures at
