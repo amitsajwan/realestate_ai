@@ -62,7 +62,7 @@ rings. One failure, one message, with the affected components listed under it.
 | Buyers | website chat, WhatsApp and DM replies, lead clock, follow-ups, alerts to phones | messages waiting without a reply; last delivered |
 | Search | sitemap, IndexNow, index checks, page doctor, page check, page rebuild | pages sent, checked, fixed |
 | Content | newsroom, trackers, neighbourhood articles, calendar, reels, press | last item published per channel |
-| Project facts | enrichment, prices, photos, Site from above, MahaRERA desk | projects finished against projects waiting |
+| Project facts | enrichment, prices, photos, Site from above, MahaRERA desk, brochure checks (a person's ticks) | projects finished against projects waiting |
 
 ## 5. Steps, in order
 
