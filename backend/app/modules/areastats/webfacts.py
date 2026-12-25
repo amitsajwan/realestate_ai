@@ -712,6 +712,20 @@ def no_answer_note(read: List[dict]) -> str:
     return f"; {NO_ANSWER} on {n} of {len(read)} pages" if n else ""
 
 
+def listed(out: Any, key: str) -> Optional[List[dict]]:
+    """The objects a model's answer lists under `key`: [] when it lists none, None when the answer is some other shape, such
+    as facts as one dict or sentences in a list. Read as the asked shape, those raised AttributeError and lost the whole
+    step, and the kept answer did it again at the next read (2026-12-25)."""
+    if not isinstance(out, dict):
+        return None
+    got = out.get(key)
+    if not got:
+        return []
+    if not isinstance(got, list):
+        return None
+    return [x for x in got if isinstance(x, dict)] or None
+
+
 async def read_source(llm, src: dict, name: str, fetch: Fetch, doc: Optional[dict] = None) -> tuple:
     """(readings, why): readings are [{key, value, quote, site, url, official}] that passed the page checks."""
     raw = await fetch(src["url"])
@@ -730,10 +744,11 @@ async def read_source(llm, src: dict, name: str, fetch: Fetch, doc: Optional[dic
     except Exception as e:
         log.exception("webfacts: model call failed for %s", src["url"])
         return [], f"model call failed ({type(e).__name__})"
-    if not isinstance(out, dict):
+    rows = listed(out, "facts")
+    if rows is None:
         return [], NO_ANSWER
     readings, refused = [], 0
-    for f in (out or {}).get("facts") or []:
+    for f in rows:
         key, quote, value = str(f.get("key") or ""), str(f.get("quote") or ""), f.get("value")
         if key not in KEYS or value in (None, "", []):
             continue

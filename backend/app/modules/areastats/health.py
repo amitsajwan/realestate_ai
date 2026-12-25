@@ -105,6 +105,11 @@ def reading_row(on: bool, r: Optional[Dict]) -> Optional[Dict]:
                     "Google may have hit its spending cap: https://ai.studio/spend; else check GEMINI_API_KEY")
     if reads == 0:
         return row("reading", label, BAD, "No project read in 24 hours", fix)
+    broke = r.get("broke", 0)
+    share = broke / reads if reads >= READ_MIN else 0
+    if share >= READ_NO_ANSWER_WARN:
+        status = BAD if share >= READ_NO_ANSWER_BAD else WARN
+        return row("reading", label, status, f"Website reading broke on {broke} of {reads} projects in 24 hours (retried tomorrow){tail}", fix)
     share = none / sites if sites >= READ_MIN else 0
     if share >= READ_NO_ANSWER_WARN:
         status = BAD if share >= READ_NO_ANSWER_BAD else WARN

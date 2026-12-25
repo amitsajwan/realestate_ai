@@ -317,11 +317,17 @@ async def count_wider(store: Store, now: datetime) -> None:
 _UNANSWERED = ("did not answer", "model call failed", "no model answer")
 
 
+def crashed(step: Optional[dict]) -> bool:
+    """The step raised or ran out of time (`model_step` writes "failed (TheError)"): our fault, not the project's."""
+    return not (step or {}).get("ok") and str((step or {}).get("checked") or "").startswith("failed (")
+
+
 def unanswered(d: dict) -> bool:
-    """The last round failed a step because a service did not answer (MahaRERA busy, model down), not because of the project."""
+    """The last round failed a step because a service did not answer (MahaRERA busy, model down) or the step itself broke
+    (`crashed`), not because of the project. A broken step was stamped as read and waited 14 to 60 days (2026-12-25)."""
     for st in ((d.get("enrichment") or {}).get("steps") or {}).values():
         why = " ".join([str(st.get("checked") or "")] + [str(r) for r in st.get("refused_reasons") or []])
-        if not st.get("ok") and any(w in why for w in _UNANSWERED):
+        if not st.get("ok") and (crashed(st) or any(w in why for w in _UNANSWERED)):
             return True
     return False
 
@@ -1240,9 +1246,18 @@ def tier_of(doc: dict, urgent: bool = False, now: Optional[datetime] = None) -> 
     return budget.URGENT if urgent else pricing.tier_of(doc, now)
 
 
+# the list each page reader needs: an answer without that shape is never kept or given again, and the next pool is asked
+ANSWER_LISTS = {"web": "facts", "profile": "highlights"}
+
+
 def _ask(llm, tier: str, step: str):
     """The client one step uses: the budgeted Reader's view for that step, or a plain client as it is (tests, scripts)."""
-    return llm.ask(tier, step) if hasattr(llm, "ask") else llm
+    if not hasattr(llm, "ask"):
+        return llm
+    key = ANSWER_LISTS.get(step)
+    if key is None:
+        return llm.ask(tier, step)
+    return llm.ask(tier, step, lambda answer: webfacts.listed(answer, key) is not None)
 
 
 def can_read(llm, tier: str) -> bool:
