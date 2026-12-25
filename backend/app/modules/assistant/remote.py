@@ -120,6 +120,10 @@ DESCRIBE = {
                            "and `why` (which area it brings to stars, or a new MahaRERA certificate); `areas` says how far each "
                            "area is from stars. Tell the owner the why. Each page's captcha: the owner types it, or you complete it only after the "
                            "owner allows that check on your captcha card; never by code.",
+    "names_accept": "Give a project page the name buyers know it by (body {regno, name}), as the owner does in Studio's Names "
+                    "list: every page name honours it first, and within a day the page moves to the address the name gives, the old "
+                    "address answering 308 to it. Only a name the builder's own page or MahaRERA shows; names_undo takes it back.",
+    "names_undo": "Take back a name given with names_accept (body {regno}): the page returns to its former name.",
     "maharera_sheet_get": "One registration's sheet and what its project page now says from it (path_args [regno]): land, open "
                           "space, roads and the How it compares rows. Use it after a save to show the owner the result.",
     "maharera_sheet_save": "Save one registration's MahaRERA page after its captcha was passed: body {regno, text = the "
@@ -213,6 +217,18 @@ def _connector_code() -> str:
     return (os.environ.get("ASSISTANT_CONNECTOR_CODE") or "").strip()
 
 
+def _why(data: Any) -> Any:
+    """A refusal's reason. FastAPI's own answers carry `detail`, but the app's error handler (core.error_handlers) wraps an
+    HTTPException as {"error": {"message": ...}}, so the photo tools' "image_url returned HTTP 406" reached the phone as
+    detail null (2026-12-25) and nobody could tell a firewall from a bad address."""
+    if not isinstance(data, dict):
+        return data
+    if data.get("detail") is not None:
+        return data["detail"]
+    err = data.get("error")
+    return err.get("message") if isinstance(err, dict) else err
+
+
 # ---- tools from the allowlist ------------------------------------------------------------------------------------------
 def tools() -> List[dict]:
     out = []
@@ -260,7 +276,7 @@ async def call_tool(app, name: str, args: dict) -> dict:
     except ValueError:
         data = resp.text[:2000]
     if resp.status_code >= 400:
-        return _text({"error": resp.status_code, "detail": data.get("detail") if isinstance(data, dict) else data}, True)
+        return _text({"error": resp.status_code, "detail": _why(data)}, True)
     return _text(data, isinstance(data, dict) and "refused" in data)
 
 

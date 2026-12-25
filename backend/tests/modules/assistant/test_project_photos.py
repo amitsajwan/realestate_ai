@@ -130,6 +130,43 @@ async def test_an_address_that_forwards_without_end_is_refused(monkeypatch):
         await service._image({"image_url": "https://loop.example/a.jpg"})
 
 
+@pytest.mark.asyncio
+async def test_a_site_firewall_that_refuses_the_bot_is_asked_once_more_as_a_browser_with_the_builders_page_as_referer(monkeypatch):
+    # K Raheja Corp's site answered every plan with 406 (2026-12-25) while the same file opened in a browser
+    import socket
+    monkeypatch.setattr(service.socket, "getaddrinfo",
+                        lambda host, port, type=None: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))])
+    seen = []
+
+    def handler(request):
+        seen.append(dict(request.headers))
+        if "AvasetuBot" in request.headers["user-agent"]:
+            return httpx.Response(406)
+        return httpx.Response(200, headers={"content-type": "image/jpeg"}, content=b"plan bytes")
+    monkeypatch.setattr(service.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(handler), **kw))
+    page = "https://builder.example/project/sterling/"
+    raw, came_from = await service._image({"image_url": "https://builder.example/plan-1.jpg", "source_url": page})
+    assert raw == b"plan bytes" and came_from == "https://builder.example/plan-1.jpg"
+    assert len(seen) == 2 and "Chrome" in seen[1]["user-agent"]
+    assert all(h["referer"] == page and "*/*" in h["accept"] for h in seen)
+
+
+@pytest.mark.asyncio
+async def test_an_address_that_is_simply_missing_is_asked_once_and_says_its_status(monkeypatch):
+    asked = _web(monkeypatch, {})
+    with pytest.raises(service.ProjectPhotoError, match="HTTP 404"):
+        await service._image({"image_url": "https://builder.example/gone.jpg"})
+    assert asked == ["https://builder.example/gone.jpg"]
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_from_both_agents_says_the_status(monkeypatch):
+    asked = _web(monkeypatch, {"https://builder.example/x.jpg": httpx.Response(406)})
+    with pytest.raises(service.ProjectPhotoError, match="HTTP 406"):
+        await service._image({"image_url": "https://builder.example/x.jpg"})
+    assert asked == ["https://builder.example/x.jpg"] * 2
+
+
 def _with_house_deals_listing(db):
     db.get_collection("listings").docs = [{"_id": "l1", "rera_no": REGNO, "status": "live", "agent_id": "hd",
                                            "media": [{"url": f"/uploads/images/hd-sample-0{i}.jpg", "order": i} for i in (1, 2)]}]
