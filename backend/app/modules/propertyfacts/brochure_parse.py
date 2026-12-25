@@ -59,6 +59,11 @@ _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
 RERA = _rera.SPACED   # P + 11 digits or PR/PP/PM + 13, spaces allowed (core/rera.py)
 BHK = re.compile(r"\b(\d(?:\.5)?)\s*(?:BHK|B\.H\.K\.?|bed(?:room)?s?\s+(?:residences?|apartments?|homes?|flats?))(?![a-z])", re.I)
 RK = re.compile(r"\b1\s*RK\b", re.I)
+# "1 & 2 BHK", "1, 2 and 3 BHK": one word BHK for several numbers. Only the last was read, so a brochure selling both seemed to
+# sell 2 BHK alone and its 1 BHK sizes were filed as 2 BHK (Rajmudra Nagari, 2026-12-25)
+BHK_LIST = re.compile(r"(?<![\d.])(?P<n>\d(?:\.5)?(?:\s*(?:,|&|/|\band\b)\s*\d(?:\.5)?)*)\s*"
+                      r"(?:BHK|B\.H\.K\.?|bed(?:room)?s?\s+(?:residences?|apartments?|homes?|flats?))(?![a-z])", re.I)
+_NUMBERED = re.compile(r"(?:tower|wing|phase|building|block|floor|plot|type|no\.?)\s*[-:]?\s*$", re.I)   # "Phase 1, 2 BHK"
 AREA = re.compile(r"(?P<n>\d{2,6}(?:,\d{3})*(?:\.\d+)?)\s*(?P<u>sq\.?\s*f(?:ee)?t\.?|sqft|sft|square\s+f(?:ee|oo)t|"
                   r"sq\.?\s*m(?:trs?|eters?|etres?)?\.?|sqm|square\s+met(?:er|re)s?)(?![a-z])", re.I)
 # a total, exclusive or balcony figure is not a carpet area: Godrej Green Cove's plans print "TOTAL AREA [SQ. FT.]", carpet
@@ -199,9 +204,18 @@ def image_kind(text: str) -> str:
     return ""
 
 
+def bhk_numbers(text: str) -> List[str]:
+    """The BHK numbers a text names, in its order, a list before one "BHK" included."""
+    out: List[str] = []
+    for m in BHK_LIST.finditer(text or ""):
+        found = re.findall(r"\d(?:\.5)?", m.group("n"))
+        out += found[-1:] if _NUMBERED.search(text[max(0, m.start() - 12):m.start()]) else found
+    return out
+
+
 def plan_configs(text: str) -> List[str]:
     """The configurations a plan page names ("2 BHK"), in page order."""
-    return list(dict.fromkeys([bhk_label(float(x)) for x in BHK.findall(text or "")] + (["1 RK"] if RK.search(text or "") else [])))
+    return list(dict.fromkeys([bhk_label(float(x)) for x in bhk_numbers(text)] + (["1 RK"] if RK.search(text or "") else [])))
 
 
 def _line_of(text: str, start: int) -> str:
@@ -242,6 +256,50 @@ def area_sqft(s: Any) -> Optional[int]:
         return None
     factor = next((f for u, f in _AREA_FACTOR if unit.startswith(u.replace(".", ""))), 1.0)
     return int(round(float(m.group(1).replace(",", "")) * factor))
+
+
+# the smallest carpet a home of that type has, in sq ft: a figure under it is another home's, a room's or a garbled range
+# ("109-1050 sq ft" for a 3 BHK on Life Republic; 1 BHK sizes of 409-426 filed as 2 BHK on Rajmudra Nagari, 2026-12-25)
+LEAST_SQFT = {"1 RK": 150, "1 BHK": 250, "1.5 BHK": 300, "2 BHK": 430, "2.5 BHK": 500, "3 BHK": 600, "3.5 BHK": 800,
+              "4 BHK": 850, "5 BHK": 1200}
+MOST_SQFT = 15000
+CARPET_SPAN = re.compile(r"(?P<a>\d[\d,]*(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(?P<b>\d[\d,]*(?:\.\d+)?))?\s*"
+                         r"(?P<u>sq\.?\s*f(?:ee)?t\.?|sqft|sft|square\s+f(?:ee|oo)t|sq\.?\s*m(?:trs?|eters?|etres?)?\.?|sqm|"
+                         r"square\s+met(?:er|re)s?)(?![a-z])", re.I)
+
+
+def plausible(config: str, sqft: Optional[float]) -> bool:
+    return sqft is not None and LEAST_SQFT.get(config, 150) <= sqft <= MOST_SQFT
+
+
+def area_span(s: str) -> Optional[Tuple[float, float, bool]]:
+    """(low, high, printed in metres) in sq ft of a printed area that has its unit, a range included; the sq ft figure when
+    both units are printed. None without a unit: "62.77" on Godrej Woodsville was square metres."""
+    found = list(CARPET_SPAN.finditer(s or ""))
+    feet = [m for m in found if not re.search(r"m", re.sub(r"(?i)square|sq", "", m.group("u")), re.I)]
+    for group, factor, metric in ((feet, 1.0, False), (found, 10.7639, True)):
+        if group:
+            sizes = [float(v.replace(",", "")) * factor for v in (group[0].group("a"), group[0].group("b")) if v]
+            return min(sizes), max(sizes), metric
+    return None
+
+
+# a page's headline, footnote or level name is not something a resident can use (Life Republic, Nidita, Livience, 2026-12-25)
+FACILITY = re.compile(r"pool|gym|garden|lawn|court|track|play|yoga|club|hall|lounge|deck|librar|theat|walk|sit|seat|zone|"
+                      r"area|gazebo|pavil|plaza|temple|secur|cctv|lift|elevator|park|backup|water|solar|stp|sewage|fire|pet|"
+                      r"senior|kid|toddler|indoor|game|cricket|basket|badminton|tennis|skat|cycl|jog|amphi|bbq|barb|caf|co-?work|"
+                      r"medit|spa\b|sauna|jacuzzi|pergola|sculpt|pond|fountain|cabana|banquet|creche|charg|intercom|entrance|"
+                      r"gate|road|light|landscap|terrace|fitness|sport|turf|net\b|trail|corner|arena|court|podium|bar\b|room", re.I)
+NOT_AN_ITEM = re.compile(r"artist|impression|subject to|conditions apply|exclusively|preliminary|conceptual|indicative|"
+                         r"disclaimer|©|\bare\b|^(?:at\s+(?:the\s+)?)?(?:ground|podium|terrace|roof\s?top|stilt|basement|"
+                         r"\d+(?:st|nd|rd|th)?)\s+(?:level|floor)s?$|^(?:experiences?|amenities|lifestyle|features)$|"
+                         r"\b(?:and|of|for|with|the|a|an|to|around)$|^(?:and|of|for|with|to)\b|(?-i:\b(?:[A-Z] ){2,})", re.I)
+
+
+def amenity_items(items: Sequence[str]) -> List[str]:
+    """The entries of an amenities list that are facilities; none at all when most of the list is not (a column of slogans)."""
+    kept = [i for i in items if not NOT_AN_ITEM.search(i.strip())]
+    return kept if kept and sum(bool(FACILITY.search(i)) for i in kept) * 2 >= len(kept) else []
 
 
 def count_of(v: Any) -> Optional[int]:
@@ -326,9 +384,9 @@ def _configurations(n: int, text: str) -> Optional[Candidate]:
     found: List[str] = []
     quote = ""
     for ln in text.split("\n"):
-        here = [bhk_label(float(m.group(1))) for m in BHK.finditer(ln)] + (["1 RK"] if RK.search(ln) else [])
+        here = plan_configs(ln)
         new = [c for c in dict.fromkeys(here) if c not in found]
-        if new and (not quote or len(set(here)) > len(set(BHK.findall(quote)))):
+        if new and (not quote or len(set(here)) > len(set(bhk_numbers(quote)))):
             quote = ln
         found += new
     if not found:
@@ -340,7 +398,7 @@ def _configurations(n: int, text: str) -> Optional[Candidate]:
 def _carpets(n: int, text: str) -> List[Candidate]:
     out: List[Candidate] = []
     lines = text.split("\n")
-    page_configs = list(dict.fromkeys(bhk_label(float(x)) for x in BHK.findall(text)))
+    page_configs = list(dict.fromkeys(bhk_label(float(x)) for x in bhk_numbers(text)))
     # a line with no label of its own ("2 BHK 650 sq ft") is carpet only under a carpet heading on a page that names no other
     # kind of area: never assume RERA carpet (Kharadi trial, 2026-12-25: totals and saleable areas were taken as carpet)
     carpet_page = bool(re.search(r"carpet", text, re.I)) and not NOT_CARPET.search(text)
@@ -353,7 +411,10 @@ def _carpets(n: int, text: str) -> List[Candidate]:
                             if not NOT_CARPET.search(ln[max(0, m.start() - 12):m.start()])), None)
         if NOT_CARPET.search(ln) and not carpet_word:
             continue
-        configs = [bhk_label(float(x)) for x in BHK.findall(ln)]
+        if any(len(re.findall(r"\d(?:\.5)?", m.group("n"))) > 1 and not _NUMBERED.search(ln[max(0, m.start() - 12):m.start()])
+               for m in BHK_LIST.finditer(ln)):
+            continue   # "1 & 2 BHK ... 650 sq ft": which of the two it is, the line does not say
+        configs = [bhk_label(float(x)) for x in bhk_numbers(ln)]
         if not configs and carpet_word and len(page_configs) == 1:
             configs = page_configs
         if not configs or not (carpet_word or carpet_page):
@@ -361,6 +422,8 @@ def _carpets(n: int, text: str) -> List[Candidate]:
         if carpet_word:  # "2 BHK | Super 1,050 sq ft | Carpet 650 sq ft": the area after the word "carpet"
             after = [a for a in areas if a.start() > carpet_word.start()]
             areas = after or areas
+        if not plausible(configs[0], area_sqft(areas[0].group(0))):
+            continue
         out.append(Candidate("carpet_area", areas[0].group(0).strip(), n, ln, f"Carpet area ({configs[0]})", configs[0]))
     return out
 
@@ -422,7 +485,7 @@ def _amenities(n: int, text: str, kind: str) -> Optional[Candidate]:
                 items.append(text[m.start():m.end()])
         if len(items) < 3:
             return None
-    items = [i for i in items if not RERA.search(i)][:LIST_MAX]
+    items = amenity_items([i for i in items if not RERA.search(i)])[:LIST_MAX]
     return Candidate("amenities", items, n, _span(text, items)) if items else None
 
 
