@@ -4,10 +4,10 @@ Every fact keeps where it came from; code decides how far it can be trusted (`fa
 facts the agent confirmed from the builder's brochure (`brochure`, level builder_claim) only with "as per the builder's brochure".
 
 Public API: the brochure kit (`Brochures`, `BrochureError`, `kit_out`, `read_pdf`), the owner's test reads of the brochure
-reader (`queue_trial`, `trial_results`, `TrialError`) and the fact levels (`Fact`, `Reading`, `decide`, `sheet`)."""
+reader (`queue_trial`, `trial_results`, `TrialError`), the page of a trial read that becomes a floor plan (`plan_page`) and the fact levels (`Fact`, `Reading`, `decide`, `sheet`)."""
 from .brochure import BrochureError, Brochures, kit_out, read_pdf
-from .brochure_once import TrialError, queue_trial, trial_results
+from .brochure_once import TrialError, plan_page, queue_trial, trial_results
 from .facts import Fact, Reading, decide, sheet
 
-__all__ = ["BrochureError", "Brochures", "Fact", "Reading", "TrialError", "decide", "kit_out", "queue_trial", "read_pdf", "sheet",
+__all__ = ["BrochureError", "Brochures", "Fact", "Reading", "TrialError", "decide", "kit_out", "plan_page", "queue_trial", "read_pdf", "sheet",
            "trial_results"]
