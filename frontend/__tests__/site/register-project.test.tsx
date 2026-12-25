@@ -228,11 +228,11 @@ describe('one price on the page', () => {
     expect(offerPrice({ transaction: 'rent', price_inr: 30_000 })).toBeNull()
   })
 
-  it('puts the price sheet first in the main column, in "<name> price", before the location and About', () => {
+  it('puts the price sheet first in the main column, as the Homes block, before the location and About', () => {
     render(<RegisterProjectPage p={{ ...P, sections: [{ heading: 'The project', text: 'Two towers on the main road.' }] }} siteUrl="https://avasetu.in" facts={SHEET} />)
     const offer = screen.getByTestId('offer')
     expect(offer.closest('aside')).toBeNull()
-    expect(within(screen.getByTestId('prices-section')).getByRole('heading', { level: 2 })).toHaveTextContent(/^Price$/)
+    expect(within(screen.getByTestId('prices-section')).getByRole('heading', { level: 2 })).toHaveTextContent(/^Homes and prices$/)
     expect(screen.getByTestId('prices-section')).toContainElement(offer)
     const location = screen.getByRole('heading', { name: 'Location' })
     const about = screen.getByRole('heading', { name: 'About the project' })

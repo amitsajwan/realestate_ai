@@ -187,7 +187,8 @@ describe("an agent's all-inclusive price (House Deal, 2026-11-30: their prices a
     expect(box.getByTestId('offer-all-in')).toHaveTextContent('These prices are all inclusive: GST, stamp duty and registration are in them, as House Deal quotes.')
     expect(box.getByTestId('all-in-included')).toHaveTextContent('The 2 BHK at ₹84 L is all inclusive: what the price holds')
     expect(box.getByTestId('all-in-total')).toHaveTextContent('₹84 L')
-    expect(box.getByText('Price, all in')).toBeInTheDocument()
+    // each home's card says its price is all in, under the price
+    expect(box.getAllByText('all in')).toHaveLength(2)
     expect(box.getByTestId('own-cash')).toHaveTextContent(formatPrice(ownCashAllIn(8_400_000, 7_473_214)))
     expect(box.getByTestId('emi')).toHaveTextContent(`about ${formatPrice(emiFor(7_473_214)!.emi)} a month`)
     expect(box.getByTestId('emi')).toHaveTextContent('80% of the agreement value')
