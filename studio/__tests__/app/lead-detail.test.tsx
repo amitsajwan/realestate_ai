@@ -143,15 +143,78 @@ let desk = false
 jest.mock('@/components/app/agents/useIsOwner', () => ({ ...jest.requireActual('@/components/app/agents/useIsOwner'), useManagesLeads: () => desk }))
 
 describe('LeadDetailView, a lead the owner passed', () => {
-  it('lets the desk change its stage or take it back, and nobody else', async () => {
+  const passTo = (extra: object = {}) => {
     const real = fx.getLead.bind(fx)
-    fx.getLead = async (id: string) => ({ ...(await real(id)), passed_to: 'House Deal' })
+    fx.getLead = async (id: string) => ({ ...(await real(id)), passed_to: 'House Deal', ...extra })
+  }
+  const asDesk = async (work: () => Promise<void>) => {
+    desk = true
+    try { await work() } finally { desk = false }
+  }
+
+  it('shows the same four tabs as any other lead (owner, 25 Dec 2026: all the tabs every time)', async () => {
+    passTo()
+    render(<LeadDetailView id="c1" />)
+    await screen.findByText(/Passed to House Deal\. They work this lead now/)
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Details', 'Projects', 'Activity'])
+    openTab('Activity')
+    expect(screen.getByRole('tabpanel', { name: 'Activity' })).toBeVisible()
+    openTab('Projects')
+    expect(screen.getByRole('tabpanel', { name: 'Projects' })).toBeVisible()
+  })
+
+  it('gives the desk every action on top and on Details (owner, 25 Dec 2026: all tabs and functionality)', async () => {
+    passTo()
+    await asDesk(async () => {
+      render(<LeadDetailView id="c1" />)
+      await screen.findByText(/Passed to House Deal/)
+      const bar = within(screen.getByTestId('contact-bar'))
+      expect(bar.getByRole('link', { name: 'Call' })).toBeInTheDocument()
+      expect(bar.getByRole('button', { name: 'WhatsApp' })).toBeInTheDocument()
+      expect(bar.getByRole('button', { name: 'Follow-up' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+      openTab('Details')
+      expect(screen.getByRole('region', { name: 'Follow-up' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Move to' })).toBeInTheDocument()
+      fireEvent.click(bar.getByRole('link', { name: 'Call' }))
+      expect(await screen.findByRole('button', { name: 'Answered' })).toBeInTheDocument()
+    })
+  })
+
+  it('sets the desk’s own follow-up on a passed lead, and says the alert comes to them', async () => {
+    passTo({ assigned: { id: 's1', name: 'Rahul Patil', at: null } })
+    await asDesk(async () => {
+      render(<LeadDetailView id="c1" />)
+      await screen.findByText(/Passed to House Deal/)
+      fireEvent.click(within(screen.getByTestId('contact-bar')).getByRole('button', { name: 'Follow-up' }))
+      const sheet = within(screen.getByRole('dialog'))
+      expect(sheet.getByText('You get an alert when the time comes.')).toBeInTheDocument()
+      expect(sheet.queryByText(/Rahul gets/)).toBeNull()
+    })
+  })
+
+  it('leaves the actions out for someone on the desk who cannot move it: they only look', async () => {
+    passTo()
+    render(<LeadDetailView id="c1" />)
+    await screen.findByText(/Passed to House Deal/)
+    expect(screen.queryByTestId('contact-bar')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Answered' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Follow-up' })).toBeNull()
+    expect(within(screen.getByTestId('lead-facts')).getByText('With House Deal')).toBeInTheDocument()
+    openTab('Chat')
+    expect(screen.getByText('No chats with us. House Deal writes to them now.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /own WhatsApp|follow-up/i })).toBeNull()
+  })
+
+  it('lets the desk change its stage or take it back, and nobody else', async () => {
+    passTo()
     const { unmount } = render(<LeadDetailView id="c1" />)
     await screen.findByText(/Passed to House Deal/)
     expect(screen.queryByRole('button', { name: 'Change stage or take back' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Move to' })).not.toBeInTheDocument()
     unmount()
-    desk = true
-    try {
+    await asDesk(async () => {
       render(<LeadDetailView id="c1" />)
       fireEvent.click(await screen.findByRole('button', { name: 'Change stage or take back' }))
       const sheet = within(screen.getByRole('dialog'))
@@ -160,18 +223,35 @@ describe('LeadDetailView, a lead the owner passed', () => {
       fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'House Deal spoke to them' } })
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { stage: 'contacted', note: 'House Deal spoke to them' }))
-    } finally {
-      desk = false
-    }
+    })
   })
 
-  it('says who has it and shows the card they got, with nothing to change', async () => {
-    const real = fx.getLead.bind(fx)
-    fx.getLead = async (id: string) => ({ ...(await real(id)), passed_to: 'House Deal', handover: { text: 'New buyer for you from Avasetu\nProject: Mansha Phase-II', at: null } })
+  it('lets the desk add a note on Activity, and nobody else', async () => {
+    passTo()
+    const { unmount } = render(<LeadDetailView id="c1" />)
+    await screen.findByText(/Passed to House Deal/)
+    openTab('Activity')
+    expect(screen.queryByLabelText('Add a note')).toBeNull()
+    unmount()
+    await asDesk(async () => {
+      render(<LeadDetailView id="c1" />)
+      await screen.findByText(/Passed to House Deal/)
+      openTab('Activity')
+      const panel = within(screen.getByRole('tabpanel', { name: 'Activity' }))
+      fireEvent.change(panel.getByLabelText('Add a note'), { target: { value: 'Asked House Deal for an update' } })
+      fireEvent.click(panel.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { note: 'Asked House Deal for an update' }))
+    })
+  })
+
+  it('shows the card the agent got on Details', async () => {
+    passTo({ handover: { text: 'New buyer for you from Avasetu\nProject: Mansha Phase-II', at: null } })
     render(<LeadDetailView id="c1" />)
-    expect(await screen.findByText(/Passed to House Deal\. They work this lead now/)).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'What the agent got' })).getByText(/Project: Mansha Phase-II/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Answered' })).not.toBeInTheDocument()
+    await screen.findByText(/Passed to House Deal\. They work this lead now/)
+    openTab('Details')
+    const card = screen.getByRole('region', { name: 'What the agent got' })
+    expect(within(card).getByRole('heading', { name: 'What House Deal got' })).toBeInTheDocument()
+    expect(within(card).getByText(/Project: Mansha Phase-II/)).toBeInTheDocument()
   })
 })
 

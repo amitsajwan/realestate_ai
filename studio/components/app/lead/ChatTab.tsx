@@ -8,9 +8,12 @@ import { t } from '@shared/strings'
 import type { LeadDetail } from '@/lib/app/types'
 
 /** Every chat with the buyer and every way to write to them: a reply in place, our approved WhatsApp, or a message drafted for the
- *  agent's own WhatsApp. */
-export function ChatTab({ lead, threads, hidden, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn, ready }: {
+ *  agent's own WhatsApp. A lead passed to an agent shows its chats with us as before, but offers no new way to write: the agent
+ *  writes to the buyer now. */
+export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn, ready }: {
   lead: LeadDetail
+  /** The agent it was passed to, who works it now. */
+  passedTo?: string | null
   threads: InboxThreadFull[]
   hidden: boolean
   canBrand: boolean
@@ -40,8 +43,13 @@ export function ChatTab({ lead, threads, hidden, canBrand, busy, shown, drafts, 
           <p className="whitespace-pre-line break-words rounded-lg bg-white p-2">{waitingText}</p>
         </div>
       )}
-      <LeadConversations ready={ready} threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft} onBrand={onBrand} busy={busy} shown={shown} compact />
-      {hidden ? null : showDraft || ownText !== null ? (
+      {passedTo && threads.length === 0 ? (
+        <p className="rounded-xl bg-white p-3 text-sm text-gray-700">No chats with us. {passedTo} writes to them now.</p>
+      ) : (
+        <LeadConversations ready={ready} threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft}
+          onBrand={passedTo ? undefined : onBrand} busy={busy} shown={shown} compact />
+      )}
+      {hidden || passedTo ? null : showDraft || ownText !== null ? (
         <OwnMessage id="own-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} ready={ready} onClose={onCloseOwn} />
       ) : (
         <div className="space-y-1">
