@@ -643,7 +643,7 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "brochure_find", "description": "A project's brochure PDFs its builder's page links, and its trial reads so far.",
      "schema": S({"regno": STR}, ["regno"]),
      "run": lambda a: get("/assistant/brochures/" + urllib.parse.quote(a["regno"], safe=""))},
-    {"name": "brochure_read", "description": "Queue one brochure PDF (https, .pdf) for a test read: about Rs 3, once per file, "
+    {"name": "brochure_read", "description": "Queue one brochure PDF (https, .pdf) for a test read: Rs 1 to 10 by length, once per file (again only after a reader change), "
      "nothing reaches a page. A PDF on another site counts only if it prints the project's MahaRERA number.",
      "schema": S({"regno": STR, "url": STR}, ["regno", "url"]),
      "run": lambda a: post(f"/assistant/brochures/{urllib.parse.quote(a['regno'], safe='')}/read", {"url": a["url"]})},

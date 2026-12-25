@@ -219,3 +219,27 @@ contacts) is never read, the sorting prompt calls stock pictures lifestyle and a
 `profile.brochure_pictures` takes plans from the newest brochure that has plans, so a newer renders-only edition keeps them.
 Open, needing a real server run: whether the model lists the columns and the numbers as asked; stock and township pages;
 spreads cut in two; a project name taken from the text layer can be another project's (VTP's text names VTP Alpine first).
+
+## First server run (2026-12-25)
+
+Six brochures went through the assistant's trial tools (`brochure_read`, `brochure_result`, `brochure_verdict`): Godrej
+Nurture, Green Cove and Park Greens (one-sheet unit plans), Majestique Towers (30 pages), Godrej 24 (54-page kit) and Arvind
+Elan (34 pages). The model listed the area columns as asked, and the carpet area came out as printed, with its heading, on
+every home type of five of them. It cost Rs 0.85 to 0.87 a plan sheet, Rs 1.97 for Godrej 24 and Rs 7.94 and 9.33 for the
+two long brochures with many plan pages (36 and 43 calls), close to the Rs 10 cap. What it got wrong, now fixed with tests
+(`tests/modules/propertyfacts/test_brochure_server_trial.py`):
+- Godrej 24's only areas are on a "PRODUCT CONFIGURATION" page labelled specs, and the table read ran on plan pages only, so
+  it gave none: `area_pages` also reads up to two pages whose text names a carpet area and a BHK.
+- The MahaRERA number shown was the first printed, Godrej Prana's, from Godrej 24's other-projects page. `trust_rules` drops
+  every text-rule finding from another project's, corporate, lifestyle or people page and shows the first number printed on
+  this project's own pages (`own_number`); all numbers still go to the identity check.
+- Text rules on pages the labels rule out: "UNIT TYPE: 2 BHK" as the project name, plan room sizes as specifications,
+  render and lifestyle headlines and plan small print ("other website") as amenities, "52 buildings" from "76.52\nBUILDING".
+  Each text-rule key now has the page kinds it may come from (`RULE_KINDS`), counts stay on one line, a room size or an empty
+  detail is not a specification, a model list replaces the text layer's list of the same page (`vision_lists_first`), and a
+  count from the model must be a number, never a list of building names.
+- A plan with no heading read (Green Cove's 3 BHK, Majestique's "1ST FLOOR PLAN") had no home type: it takes its own table's.
+- Smaller: "Towers" and "2 BHK" as project names, a builder starting "Pune.", a heading said twice, location claims as lists.
+`VERSION` is 2, and a trial file read by an older reader is read again once when it is queued again, so these six can be
+rerun on the same files. Open: real site photos ("Actual site image") are captioned Artist's impression; whole-floor plans
+carry every home type of the floor; the two long brochures cost near the cap.

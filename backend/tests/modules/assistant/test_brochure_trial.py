@@ -65,6 +65,35 @@ async def test_a_trial_read_is_stored_and_never_becomes_a_kit(tmp_path, monkeypa
     assert got["facts"][0]["quote"] == "AREA AS PER RERA: 488 sq ft"
 
 
+async def test_a_trial_file_read_by_an_older_reader_is_read_again_once_and_a_current_one_never(tmp_path, monkeypatch):
+    """The server trial of 2026-12-25 read six files with reader version 1; its fixes are only seen if the same files can
+    be read again by the newer reader. A real brochure's stored reading is reused whatever its version."""
+    db = FakeDb()
+    calls = []
+
+    async def no_adopt(*a, **k):
+        return None
+
+    async def download(url):
+        return b"%PDF-1.7 park greens"
+
+    async def read(data, folder, ask):
+        calls.append(1)
+        return reading()
+    kits = br.Brochures(db, tmp_path, now=lambda: NOW)
+    monkeypatch.setattr(kits, "adopt", no_adopt)
+    reads = once.BrochureReads(db, tmp_path, kits, now=lambda: NOW + timedelta(minutes=1), read=read, download=download)
+    await queue_trial(db, REGNO, URL, NOW)
+    assert await reads.run_once() and len(calls) == 1
+    await db.get_collection("brochure_reads").update_one({}, {"$set": {"version": once.VERSION - 1}})
+    again = await queue_trial(db, REGNO, URL, NOW)
+    assert again["new"] and again["status"] == "queued"
+    assert await reads.run_once() and len(calls) == 2
+    assert (await db.get_collection("brochure_reads").find_one({}))["version"] == once.VERSION
+    third = await queue_trial(db, REGNO, URL, NOW)
+    assert not third["new"] and third["status"] == "done"
+
+
 async def test_the_tools_find_the_builders_links_and_keep_the_verdicts(tmp_path):
     db = FakeDb()
     await db.get_collection("projects").insert_one({"_id": REGNO, "regno": REGNO, "name": "Godrej Park Greens",

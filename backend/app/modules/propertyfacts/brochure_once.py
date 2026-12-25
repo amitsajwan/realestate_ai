@@ -41,7 +41,7 @@ from . import files
 
 log = logging.getLogger(__name__)
 
-VERSION = 1
+VERSION = 2                 # 2: the server trial's fixes (2026-12-25); a trial file read by an older reader may be read again
 READS, JOBS = "brochure_reads", "brochure_jobs"
 CAP_INR = 10.0              # owner, 2026-11-07: one brochure stops here
 MAX_TRIES = 3
@@ -59,7 +59,18 @@ MAX_PAGES = 64
 SQM_SQFT, SQM_TOLERANCE = 10.7639, 0.015
 FACT_KINDS = ("legal", "cover", "amenities", "specs", "text", "master_plan", "location_map")
 NO_TRY = re.compile(r"HTTP (401|402|403|429)\b")
-NOT_A_NAME = re.compile(r"area statement|floor plan|brochure|disclaimer", re.I)
+NOT_A_NAME = re.compile(r"area statement|floor plan|brochure|disclaimer|\bbhk\b|unit\s+(?:type|plan)|"
+                        r"^\W*(?:the\s+)?(?:towers?|residences?|homes|heights|apartments?|phase\s*\w*)\W*$", re.I)
+# which page kinds a text rule's finding may come from (server trial, 2026-12-25): a floor plan's room labels are not
+# specifications ("Kitchen 3825 x 1050" on Godrej Nurture), its "UNIT TYPE: 2 BHK" is not the project's name, and a render's or
+# lifestyle page's headline ("The wonder of a ready, grand CLUBHOUSE" on Majestique Towers, "Style Highlight your" on Arvind
+# Elan's highlights page) is not an amenities list
+RULE_KINDS = {"amenities": ("amenities", "specs", "master_plan"), "specifications": ("specs", "text"),
+              "project_name": ("cover", "legal", "text"), "towers": ("cover", "text", "master_plan", "legal", "specs"),
+              "floors": ("cover", "text", "master_plan", "legal", "specs"), "units": ("cover", "text", "master_plan", "legal", "specs")}
+COUNT = re.compile(r"\s*\d{1,4}\s*(?:towers?|buildings?|wings?|floors?|storeys?|units|flats|homes|apartments)?\s*", re.I)
+AREA_PAGES = 2              # pages that are not plans but print an area statement (Godrej 24's "PRODUCT CONFIGURATION")
+CARPET_WORDS = re.compile(r"carpet\s+area|area\s+as\s+per\s+rera|rera\s+carpet", re.I)
 
 Ask = Callable[[List[bytes], str], Awaitable[Any]]
 
@@ -233,7 +244,22 @@ def numbers_of(rules: List[bp.Candidate]) -> List[str]:
 
 
 def _label(c: dict) -> str:
-    return " ".join(str(c.get("label") or "").split())[:80]
+    return _once(" ".join(str(c.get("label") or "").split()))[:80]
+
+
+def _once(text: str) -> str:
+    """A heading said twice in a row said once: a group heading over its own column ("AREA AS PER RERA AREA AS PER RERA
+    [SQ. MT.]" on Godrej Green Cove's 3 BHK)."""
+    words = text.split()
+    i = 0
+    while i < len(words):
+        for size in range((len(words) - i) // 2, 0, -1):
+            if [w.lower() for w in words[i:i + size]] == [w.lower() for w in words[i + size:i + 2 * size]]:
+                del words[i:i + size]
+                break
+        else:
+            i += 1
+    return " ".join(words)
 
 
 def carpet_column(r: dict) -> Optional[dict]:
@@ -350,6 +376,61 @@ NO_CONFIGS = ("specs",)      # Venkatesh's specifications name 2 BHK and 4 BHK i
 NO_LAND = ("legal",)        # Green Cove's small print gives the township's 104 acres, not the project's
 
 
+def trust_rules(rules: List[bp.Candidate], labels: Dict[int, dict], texts: Dict[int, str]) -> List[bp.Candidate]:
+    """The text rules' findings, kept only where the page's label says they can be true. A page of another project or the
+    developer's portfolio says nothing about this one, except its numbers, which the identity check needs (numbers_of runs
+    first). The MahaRERA number shown is the first one printed on this project's own pages: Godrej 24 prints Godrej Prana's
+    number on its "our projects" page before its own on the last page (server trial, 2026-12-25)."""
+    out: List[bp.Candidate] = []
+    for c in rules:
+        e = labels.get(c.page)
+        if e is None or c.key == "rera_nos":
+            out.append(c)
+            continue
+        if e.get("other_project") or e.get("kind") in triage.NEVER_READ + ("corporate",):
+            if c.key == "rera_no":
+                own = own_number(texts, labels)
+                if own:
+                    out.append(own)
+            continue
+        if c.key in RULE_KINDS and e.get("kind") not in RULE_KINDS[c.key]:
+            continue
+        out.append(c)
+    return out
+
+
+def own_number(texts: Dict[int, str], labels: Dict[int, dict]) -> Optional[bp.Candidate]:
+    """The first MahaRERA number printed on a page that is about this project, or None."""
+    for n in sorted(texts):
+        e = labels.get(n) or {}
+        if e.get("other_project") or e.get("kind") in triage.NEVER_READ + ("corporate",):
+            continue
+        for m in bp.RERA.finditer(texts[n]):
+            if bp.rera_no(m.group(0)):
+                return bp.Candidate("rera_no", bp.rera_no(m.group(0)), n, bp._line_of(texts[n], m.start()))
+    return None
+
+
+def area_pages(labels: Dict[int, dict], texts: Dict[int, str], plans: List[int]) -> List[int]:
+    """Pages that are not plans but whose text names a carpet area: an area statement or configuration table. Godrej 24
+    prints its only carpet areas on such a page, labelled specs, so the plan pages' table read never saw them."""
+    out = []
+    for n in sorted(texts):
+        e = labels.get(n) or {}
+        if n in plans or e.get("other_project") or e.get("kind") in ("legal", "people", "corporate", "lifestyle"):
+            continue
+        if CARPET_WORDS.search(texts[n]) and re.search(r"\b\d(?:\.5)?\s*BHK\b", texts[n], re.I):
+            out.append(n)
+    return out[:AREA_PAGES]
+
+
+def vision_lists_first(found: List[bp.Candidate]) -> List[bp.Candidate]:
+    """A list the model read from a page replaces the text rules' list of the same page: a two-column page's text layer runs
+    the columns together ("Kitchen: Toilet doors – Flush doors laminated with" on Majestique Towers' specifications)."""
+    seen = {(c.key, c.page) for c in found if c.by == "vision" and c.key in ("amenities", "specifications")}
+    return [c for c in found if not (c.by != "vision" and (c.key, c.page) in seen)]
+
+
 def page_facts(answer: Any, page: int, kind: str = "") -> List[bp.Candidate]:
     """What one page's answer says, as candidates. A specifications page names no home types and the small print no land
     area: both are about something else (other homes, the township)."""
@@ -365,8 +446,8 @@ def page_facts(answer: Any, page: int, kind: str = "") -> List[bp.Candidate]:
             out.append(bp.Candidate(key, v[:300], page, v[:200], by="vision"))
     for key in ("towers", "floors", "units"):
         v = answer.get(key)
-        if v not in (None, ""):
-            out.append(bp.Candidate(key, str(v)[:40], page, str(v)[:200], by="vision"))
+        if isinstance(v, (int, str)) and not isinstance(v, bool) and COUNT.fullmatch(str(v)):
+            out.append(bp.Candidate(key, bp.count_of(v), page, str(v)[:200], by="vision"))   # never a list of building names
     for key in ("configurations", "amenities", "specifications"):
         if key == "configurations" and kind in NO_CONFIGS:
             continue
@@ -395,6 +476,7 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
 
     rules = bp.extract(sorted(read.texts.items()))
     numbers = numbers_of(rules)
+    rules = trust_rules(rules, labels, read.texts)
     source = "text" if numbers else ""
     number_page = 1
     if not numbers:
@@ -409,6 +491,7 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
     rows: List[dict] = []
     headings: List[dict] = []
     table_pages: Dict[str, int] = {}
+    page_configs: Dict[int, List[str]] = {}
     plans = [n for n in sorted(labels) if labels[n]["kind"] == "floor_plan" and not labels[n]["other_project"]]
     for n in plans:
         page = await asyncio.to_thread(page_jpeg, data, n, TABLE_SIDE)
@@ -418,12 +501,21 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
                 headings.append({**h, "page": n})
         table = checked_rows(await ask([page], AREAS))
         rows += table
+        page_configs[n] = list(dict.fromkeys(c for r in table for c in bp.plan_configs(r["type"])))
+        for r in table:
+            table_pages.setdefault(next(iter(bp.plan_configs(r["type"])), ""), n)
+    for n in area_pages(labels, read.texts, plans):   # an area statement on a page that is not a plan
+        table = checked_rows(await ask([await asyncio.to_thread(page_jpeg, data, n, TABLE_SIDE)], AREAS))
+        rows += table
         for r in table:
             table_pages.setdefault(next(iter(bp.plan_configs(r["type"])), ""), n)
     for im in images:   # a joined plan keeps its picture, without a home type
         if im.get("kind") == "floor_plan":
             here = [h for h in headings if h.get("page") == im.get("page")]
-            im["configs"] = [c for h in here if not joined(h) for c in bp.plan_configs(str(h.get("title") or ""))]
+            configs = [c for h in here if not joined(h) for c in bp.plan_configs(str(h.get("title") or ""))]
+            if not here:   # no heading read (Green Cove's 3 BHK, Majestique's "1ST FLOOR PLAN"): the page's own area table
+                configs = page_configs.get(int(im.get("page") or 0)) or []
+            im["configs"] = list(dict.fromkeys(configs))
 
     found: List[bp.Candidate] = list(rules) + carpet_facts(rows, headings, table_pages, only_config(rules, headings))
     claims: List[str] = []
@@ -432,12 +524,12 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
         answer = await ask([await asyncio.to_thread(page_jpeg, data, n, FACT_SIDE)], FACTS)   # the thumbnails are too small to read
         found += page_facts(answer, n, labels.get(n, {}).get("kind") or "")
         if isinstance(answer, dict):
-            claims += [str(x)[:120] for x in answer.get("location_claims") or []]
+            claims += [t[:120] for t in (_item(x) for x in answer.get("location_claims") or []) if t]
     if source == "vision":
         found.append(bp.Candidate("rera_no", numbers[0], number_page, f"Read twice: {numbers[0]}", by="vision"))
         if len(numbers) > 1:
             found.append(bp.Candidate("rera_nos", numbers, number_page, f"Read twice: {', '.join(numbers)}", by="vision"))
-    facts = best_of_each(bp.merge(found, []))
+    facts = best_of_each(bp.merge(vision_lists_first(found), []))
     return {"version": VERSION, "pages": read.pages, "image_only_pages": list(read.image_only), "labels": {str(k): v for k, v in labels.items()},
             "images": images, "numbers": numbers, "number_source": source, "area_rows": rows, "headings": headings,
             "location_claims": list(dict.fromkeys(claims))[:40],
@@ -451,6 +543,11 @@ SITE_BROCHURES = 4
 MAX_PDF_BYTES = 60_000_000
 TRIAL_RESULTS = 10
 TRIAL_FACTS = 120
+
+
+def older(stored: dict) -> bool:
+    """A stored reading made by an earlier version of the reader."""
+    return int(stored.get("version") or 1) < VERSION
 
 
 class TrialError(ValueError):
@@ -472,7 +569,12 @@ async def queue_trial(db, regno: str, url: str, now: datetime) -> dict:
     jid = f"{TRIAL}{number}:{url}"
     held = await jobs.find_one({"_id": jid})
     if held:
-        return {"job_id": jid, "status": held.get("status"), "note": held.get("note") or None, "new": False}
+        stored = await db.get_collection(READS).find_one({"_id": held["sha256"]}) if held.get("sha256") else None
+        if not (held.get("status") == "done" and stored and stored.get("status") == "done" and older(stored)):
+            return {"job_id": jid, "status": held.get("status"), "note": held.get("note") or None, "new": False}
+        # read by an older reader: the trial reads it once more, so a fix can be checked on the same file
+        await jobs.update_one({"_id": jid}, {"$set": {"status": "queued", "tries": 0, "not_before": now, "note": ""}})
+        return {"job_id": jid, "status": "queued", "note": f"Read again by reader version {VERSION}.", "new": True}
     await jobs.insert_one({"_id": jid, "listing_id": f"{TRIAL}{number}", "agent_id": None, "regno": number, "url": url,
                            "trial": True, "file": url.rsplit("/", 1)[-1][:120] or "brochure.pdf", "status": "queued",
                            "tries": 0, "not_before": now, "created_at": now})
@@ -611,7 +713,7 @@ class BrochureReads:
     async def _reading(self, job: dict, sha: str, data: bytes, folder: Path) -> Optional[dict]:
         """The stored reading of this very file, made now if it has none. None when it could not be read before: never retried."""
         stored = await self.reads.find_one({"_id": sha})
-        if stored and stored.get("status") == "done":
+        if stored and stored.get("status") == "done" and not (job.get("trial") and older(stored)):
             first = self.uploads_dir / str(stored.get("folder") or "")
             if stored.get("folder") and first != folder and first.is_dir() and not folder.is_dir():
                 await asyncio.to_thread(shutil.copytree, first, folder)
