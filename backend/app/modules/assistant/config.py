@@ -29,6 +29,7 @@ class Config:
     calls_per_minute: int
     acts_per_day: int
     photo_acts_per_day: int = 400   # photo changes have their own day (gate.PHOTO_CHANGES), apart from every other act
+    brochure_acts_per_day: int = 1000   # and so do brochure checks (gate.BROCHURE_CHECKS)
 
 
 def parse_keys(raw: str) -> Dict[str, Key]:
@@ -52,4 +53,5 @@ def load() -> Config:
                   owner_id=(os.environ.get("ASSISTANT_OWNER_ID") or "").strip() or None,
                   calls_per_minute=int(os.environ.get("ASSISTANT_CALLS_PER_MINUTE") or 60),
                   acts_per_day=int(os.environ.get("ASSISTANT_ACTS_PER_DAY") or 200),
-                  photo_acts_per_day=int(os.environ.get("ASSISTANT_PHOTO_ACTS_PER_DAY") or 400))
+                  photo_acts_per_day=int(os.environ.get("ASSISTANT_PHOTO_ACTS_PER_DAY") or 400),
+                  brochure_acts_per_day=int(os.environ.get("ASSISTANT_BROCHURE_ACTS_PER_DAY") or 1000))
