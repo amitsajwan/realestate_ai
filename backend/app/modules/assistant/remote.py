@@ -132,7 +132,8 @@ DESCRIBE = {
                      "reads so far with their state. Search the web yourself for others; a PDF on another site counts only "
                      "if it prints this project's MahaRERA number.",
     "brochure_read": "Queue one brochure PDF for a test read by the brochure reader (path_args [regno], body {url}: https, "
-                     "ending .pdf). Read under robots.txt within the day's AI budget, about Rs 3 a file, once per file ever. "
+                     "ending .pdf). Read under robots.txt within the day's AI budget, about Rs 1 for a short plan sheet and up to Rs 10 for a "
+                     "30-page brochure, once per file, read again only when the reader has changed since. "
                      "Nothing from a test read reaches a page.",
     "brochure_result": "What the reader took from each trial PDF (path_args [regno]): page kinds, MahaRERA numbers read and "
                        "whether the project's own is printed, area rows with their printed headings, plan headings, pictures "

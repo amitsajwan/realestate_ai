@@ -73,7 +73,9 @@ LAND = re.compile(
     r"(?:(?:land|plot|site)\s+area\s*[:\-–]?\s*|(?:spread|sprawl\w*|set)\s+(?:over|across|on|in)\s+)?"
     r"(?P<v>\d[\d,.]*\s*(?:acres?|hectares?|guntha|gunthe|sq\.?\s*m(?:trs?|eters?|etres?)?|sqm|sq\.?\s*ft|sqft))"
     r"(?P<tail>\s*(?:of\s+)?(?:land|plot|site|campus|township|layout|land\s+parcel|development))?", re.I)
-TOWERS = re.compile(r"\b(?P<v>\d{1,2})\s+(?:towers?|buildings?|wings?)\b", re.I)
+# a count is on one line and is not the tail of another number ("76.52\nBUILDING - D1" on Majestique Towers' plan read as
+# 52 buildings, server trial 2026-12-25)
+TOWERS = re.compile(r"(?<![\d.,])\b(?P<v>\d{1,2})[ \t]+(?:towers?|buildings?|wings?)\b", re.I)
 FLOORS = re.compile(r"\b(?:G|ground|stilt|P|podium)\s*\+\s*(?P<v>\d{1,2})\b|\b(?P<w>\d{1,2})\s*(?:storeys?|storied|floors)\b", re.I)
 UNITS = re.compile(r"\b(?P<v>\d{1,4})\s+(?:units|apartments|residences|homes|flats|plots|villas)\b|"
                    r"\b(?:total\s+|no\.?\s+of\s+)?(?:units|apartments|flats|plots)\s*[:\-–]\s*(?P<w>\d{1,4})\b", re.I)
@@ -81,7 +83,7 @@ PROMOTER = re.compile(
     r"(?:developed|promoted|presented|constructed|built|marketed)\s+by\s*[:\-–]?\s*(?P<v>[^\n,;|]{3,80})|"
     r"(?:a\s+project\s+by|an?\s+initiative\s+(?:of|by))\s*[:\-–]?\s*(?P<w>[^\n,;|]{3,80})|"
     r"\b(?:promoter|developer|builder)s?(?:'s)?\s*(?:name)?\s*[:\-–]\s*(?P<x>[^\n,;|]{3,80})", re.I)
-ORG = re.compile(r"\b(?:[A-Z][\w&'.-]*\s+){1,4}(?:Developers?|Builders?|Constructions?|Realty|Infra(?:structure)?|Buildcon|"
+ORG = re.compile(r"\b(?:[A-Z][\w&'.-]*[ \t]+){1,4}(?:Developers?|Builders?|Constructions?|Realty|Infra(?:structure)?|Buildcon|"
                  r"Promoters|Properties|LLP|Ltd\.?|Limited)(?:\s+(?:Pvt\.?|Private)\s+(?:Ltd\.?|Limited))?")
 PROJECT = re.compile(r"\b(?:project\s*name|name\s+of\s+(?:the\s+)?project|project)\s*[:\-–]\s*(?P<v>[^\n|]{2,60})", re.I)
 ADDRESS = re.compile(r"\b(?:site\s+address|project\s+address|site\s+office|address|location)\s*[:\-–]\s*(?P<v>[^\n]{5,160})", re.I)
@@ -302,7 +304,11 @@ def _promoter(n: int, text: str) -> Optional[Candidate]:
     if got:
         return Candidate("promoter", got[0], n, got[1])
     m = ORG.search(text)
-    return Candidate("promoter", _trim(m.group(0)), n, _line_of(text, m.start())) if m else None
+    if not m:
+        return None
+    # a sentence's last word is not part of the name: "... at Village Mahalunge, Pune. Mahalunge Township Developers LLP"
+    name = re.sub(r"^(?:[A-Z][a-z]{2,}\.[ \t]+)+", "", _trim(m.group(0)))
+    return Candidate("promoter", name, n, _line_of(text, m.start()))
 
 
 def _address(n: int, text: str) -> Optional[Candidate]:
@@ -420,6 +426,7 @@ def _amenities(n: int, text: str, kind: str) -> Optional[Candidate]:
     return Candidate("amenities", items, n, _span(text, items)) if items else None
 
 
+ROOM_SIZE = re.compile(r"[\d.'\" ]+[x×][\d.'\" ]+(?:\(.*\))?\s*", re.I)   # "3825 x 1050", "12'7\" x 3'5\""
 SPEC = re.compile(r"^(?P<k>" + "|".join(re.escape(w) for w in SPEC_WORDS) + r")\b\s*(?P<rest>.*)$", re.I)
 
 
@@ -439,6 +446,12 @@ def _specifications(n: int, text: str) -> Optional[Candidate]:
         elif not rest and i + 1 < len(lines) and lines[i + 1].strip() and not SPEC.match(lines[i + 1]):
             item, last = f"{_trim(body).capitalize()}: {_trim(lines[i + 1])}", lines[i + 1]
         else:
+            continue
+        item = re.sub(r"[\ue000-\uf8ff]\s*", "", item).strip()   # a font's private bullet glyph ("\uf0b7")
+        detail = item.split(":", 1)[1] if ":" in item else item
+        # a heading whose details the text lost ("Structure: " on Arvind Elan), or a plan's room label with its size
+        # ("Kitchen 3825 x 1050" on Godrej Nurture), is not a specification
+        if not _trim(detail) or ROOM_SIZE.fullmatch(detail):
             continue
         if len(item) <= ITEM_MAX and item not in items:
             items.append(item)
