@@ -17,6 +17,13 @@
   box-sizing: border-box;
 }
 
+/* A swipe row clips only what is positioned inside it. Screen-reader-only labels (sr-only) are position: absolute, so in a
+   card off to the right they widened the whole page, and a phone could slide it away to an empty dark area. In the base
+   layer, so a row with its own position class (sticky, absolute) keeps it. */
+@layer base {
+  .overflow-x-auto { position: relative; }
+}
+
 body {
   font-family: var(--font-family);
   background: var(--gray-50);
