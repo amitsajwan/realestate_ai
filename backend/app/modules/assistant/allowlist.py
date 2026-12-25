@@ -97,6 +97,7 @@ RULES: Tuple[Rule, ...] = (
     Rule("POST", "/assistant/messages/send", "message_send", "act"),
     Rule("GET", "/lead-board/partners", "partners_list", "read"),
     Rule("POST", "/lead-board/partners", "partners_add", "act"),
+    Rule("GET", "/assistant/plans-missing", "plans_missing", "read"),
     Rule("GET", "/assistant/whoami", "whoami", "read"),
     Rule("GET", "/assistant/actions", "assistant_log", "read"),
     Rule("GET", "/assistant/ops", "ops_history", "read"),

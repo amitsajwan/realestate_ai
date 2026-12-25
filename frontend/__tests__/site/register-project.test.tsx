@@ -726,6 +726,7 @@ describe('the order of a project page', () => {
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent)
     // five items at most, in the page's order; a section the page lacks is not listed (step 3 of the phone page)
     expect(labels.length).toBeLessThanOrEqual(5)
+    expect(labels.slice(0, 3)).toEqual(['Prices', 'Floor plans', 'Photos'])
     expect(labels.indexOf('Prices')).toBeLessThan(labels.indexOf('Photos'))
     expect(labels.indexOf('Photos')).toBeLessThan(labels.indexOf('Location'))
     expect(labels.indexOf('Location')).toBeLessThan(labels.indexOf('MahaRERA'))

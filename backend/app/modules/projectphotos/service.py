@@ -22,10 +22,12 @@ from app.modules.listings import projectlive
 from app.modules.newsroom.store import Store
 from app.platform.media import gone, keep_photo, PhotoError, small_url_of, UPLOADS
 
+from . import plans
+from .plans import CAPS, FLOOR_PLAN, KINDS, MAX_ROWS, PLAN_TYPES, SITE_KINDS, is_photo, kind_of, section_of
+
 PHOTOS = "project_photos"
 CHANGES = "project_photo_changes"
 SETTINGS = "project_photo_settings"
-MAX_PER_PROJECT = 20
 MAX_PER_DAY = 400   # uploads and replacements a day (IST); raised from 200 with the assistant's photo day, 2026-12-18
 MAX_BYTES = 10 * 1024 * 1024
 REGNO = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
@@ -37,6 +39,10 @@ IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
 # the site's own agent site (the site's NEXT_PUBLIC_DEFAULT_AGENT_SLUG): a project page shows no listing photos of it
 HOUSE_AGENT = "avasetu"
 MAX_REDIRECTS = 3   # a builder's image address that forwards to its CDN (Nivaan's, 2026-12-17): each hop checked again
+RIGHTS = ("builder_permission", "own", "licensed")
+PLAN_QUALITY = 92   # a plan's room names and sizes are small print, and 82 (a photo's) smears them
+# what a plan says about itself, beside its caption; a photo carries none of them
+PLAN_FIELDS = ("plan_type", "unit_type", "bhk", "tower", "size_sqft", "regno_part", "unit_type_key")
 
 
 class ProjectPhotoError(ValueError):
@@ -59,12 +65,34 @@ async def _primary(db, regno: str) -> dict:
 
 
 def _view(doc: dict) -> dict:
-    return {k: doc.get(k) for k in ("id", "regno", "url", "small_url", "width", "height", "order", "main", "kind", "caption",
-                                      "taken_on", "source", "source_url", "credit", "added_at", "added_by", "status", "managed")}
+    out = {k: doc.get(k) for k in ("id", "regno", "url", "small_url", "width", "height", "order", "main", "kind", "caption",
+                                     "taken_on", "source", "source_url", "credit", "added_at", "added_by", "status", "managed",
+                                     "rights", "section_order", "migrated_from", *PLAN_FIELDS)}
+    out["kind"] = kind_of(doc) or None
+    if not is_photo(doc):
+        out["main"] = False
+    return out
+
+
+def _in_order(rows: list[dict]) -> list[dict]:
+    return sorted((d for d in rows if d.get("status") == "live"), key=lambda d: (d.get("order", 0), d.get("id", "")))
+
+
+async def _settle(coll, live: list[dict], now: datetime, by: str) -> None:
+    """Write the order these live rows stand in, each one's place inside its own section, and the main picture: the first photo.
+    A plan is never main, so a project with only plans has no main picture (its page opens on the builder's pictures, or none)."""
+    main_id = next((d["id"] for d in live if is_photo(d)), None)
+    places: dict[str, int] = {}
+    for i, d in enumerate(live):
+        name = section_of(d)
+        want = {"order": i, "section_order": places.get(name, 0), "main": d["id"] == main_id}
+        places[name] = want["section_order"] + 1
+        if any(d.get(k) != v for k, v in want.items()):
+            await coll.update_one({"_id": d["_id"]}, {"$set": {**want, "updated_at": now, "updated_by": by}})
 
 
 async def _all(coll, regno: str) -> list[dict]:
-    return await coll.find({"regno": regno}).sort("order", 1).sort("id", 1).to_list(MAX_PER_PROJECT)
+    return await coll.find({"regno": regno}).sort("order", 1).sort("id", 1).to_list(MAX_ROWS)
 
 
 async def _dated(db, regno: str, now: datetime) -> None:
@@ -148,14 +176,20 @@ async def _outside_items(db, project: dict, regno: str) -> list[dict]:
     return [x for x in items if not (x["url"] in seen or seen.add(x["url"]))]
 
 
+def _room(rows: list[dict], item: dict) -> bool:
+    """Room for one more in the item's section (plans.CAPS). Hidden rows count: they can come back."""
+    name = section_of(item)
+    return sum(section_of(d) == name for d in rows) < CAPS[name]
+
+
 async def _seed_profile(coll, regno: str, items: list[dict], by: str, now: datetime) -> None:
     rows = await _all(coll, regno)
     known_urls = {d.get("url") for d in rows}
     active = [d for d in rows if d.get("status") == "live"]
     for item in items:
-        if item["url"] in known_urls or len(rows) >= MAX_PER_PROJECT:
+        if item["url"] in known_urls or not _room(rows, item):
             continue
-        row = {**item, "order": len(active), "main": not active}
+        row = {**item, "order": len(active), "main": is_photo(item) and not any(is_photo(d) for d in active)}
         row.update({"managed": False, "added_at": now, "updated_at": now, "updated_by": by})
         await coll.insert_one(row)
         rows.append(row)
@@ -170,13 +204,19 @@ async def list_photos(db, regno: str) -> dict:
     known = {d.get("url") for d in rows}
     active_count = sum(d.get("status") == "live" for d in rows)
     i = 0
+    has_main = any(d.get("status") == "live" and d.get("main") and is_photo(d) for d in rows)
     for item in await _outside_items(db, project, key):
-        if item["url"] not in known and len(rows) < MAX_PER_PROJECT:
-            rows.append({**item, "order": active_count + i, "main": active_count + i == 0})
+        if item["url"] not in known and _room(rows, item):
+            main = not has_main and is_photo(item)
+            has_main = has_main or main
+            rows.append({**item, "order": active_count + i, "main": main})
             i += 1
     rows.sort(key=lambda d: (d.get("status") != "live", not d.get("main"), d.get("order", 0)))
+    live = _in_order(rows)
     return {"regno": str(project["_id"]), "project": project.get("marketed_name_override") or project.get("name"),
-            "limit_per_project": MAX_PER_PROJECT, "items": [_view(d) for d in rows]}
+            "limits": dict(CAPS), "items": [_view(d) for d in rows],
+            # the live ids of each section in its own order, so nobody has to read the kinds to know what shows where
+            "groups": {name: [d["id"] for d in live if section_of(d) == name] for name in CAPS}}
 
 
 async def _image(body: dict) -> tuple[bytes, str]:
@@ -261,9 +301,10 @@ def _source(source: str, source_url: Optional[str], credit: str) -> tuple[str, O
     return source, source_url, credit
 
 
-def _photo_image(raw: bytes, regno: str, photo_id: str) -> dict:
+def _photo_image(raw: bytes, regno: str, photo_id: str, kind: str = "") -> dict:
     try:
-        saved = keep_photo(raw, f"project_manual/{regno}", photo_id, root=UPLOADS)
+        saved = keep_photo(raw, f"project_manual/{regno}", photo_id, root=UPLOADS,
+                           **({} if is_photo({"kind": kind}) else {"quality": PLAN_QUALITY}))
     except PhotoError as e:
         raise ProjectPhotoError(str(e)) from e
     return {"url": saved["url"], "small_url": saved["small_url"], "width": saved["width"], "height": saved["height"]}
@@ -271,11 +312,15 @@ def _photo_image(raw: bytes, regno: str, photo_id: str) -> dict:
 
 def _kind(kind: str, caption: str, taken_on: Optional[str]) -> tuple[str, str, Optional[str]]:
     kind = str(kind or "").strip()
-    if kind not in {"render", "real"}:
-        raise ProjectPhotoError("kind must be render or real")
+    if kind not in KINDS:
+        raise ProjectPhotoError("kind must be one of: " + ", ".join(KINDS))
     caption = " ".join(str(caption or "").split())[:200]
+    if plans.OPENS.match(caption) and kind not in SITE_KINDS:
+        kind = FLOOR_PLAN
     if not caption:
-        caption = "Artist's impression" if kind == "render" else "Project photo"
+        caption = {"render": "Artist's impression", **plans.NAMES}.get(kind, "Project photo")
+    if not is_photo({"kind": kind}) and taken_on:
+        raise ProjectPhotoError("taken_on is for a real photo, not a plan")
     if taken_on:
         if kind != "real" or not re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", str(taken_on)):
             raise ProjectPhotoError("taken_on is optional, and must be YYYY-MM or YYYY-MM-DD for a real photo")
@@ -284,6 +329,55 @@ def _kind(kind: str, caption: str, taken_on: Optional[str]) -> tuple[str, str, O
         except ValueError as e:
             raise ProjectPhotoError("taken_on is not a valid date") from e
     return kind, caption, taken_on
+
+
+def _text(value, limit: int = 40) -> Optional[str]:
+    return " ".join(str(value or "").split())[:limit] or None
+
+
+def _plan_facts(kind: str, given: dict, caption: str) -> dict:
+    """What a floor plan says about itself: its home type ("2 BHK"), tower, size and whether it is one home or a whole floor. What
+    the owner sends wins; what they leave out is read from the caption ("Floor plan: 2 BHK, Tower A"). A photo carries none of it,
+    and a master or site plan is of the whole site, so it only names its registration."""
+    sent = {k: given.get(k) for k in PLAN_FIELDS if given.get(k) not in ("", None)}
+    allowed = PLAN_FIELDS if kind == FLOOR_PLAN else ("tower", "regno_part") if kind in SITE_KINDS else ()
+    wrong = [k for k in sent if k not in allowed and k != "bhk"]
+    if wrong:
+        raise ProjectPhotoError(f"{', '.join(wrong)}: only for a floor plan (kind floor_plan)")
+    if kind not in (FLOOR_PLAN, *SITE_KINDS):
+        return {k: None for k in PLAN_FIELDS}
+    said = plans.read_caption(caption) if kind == FLOOR_PLAN else {}
+    out = {k: _text(sent.get(k) or said.get(k)) for k in ("unit_type", "tower", "plan_type", "unit_type_key")}
+    if out["plan_type"] not in (None, *PLAN_TYPES):
+        raise ProjectPhotoError("plan_type must be unit or typical_floor")
+    if kind == FLOOR_PLAN and not out["plan_type"] and out["unit_type"]:
+        out["plan_type"] = "unit"
+    out["bhk"] = plans.bhk_of(out["unit_type"])
+    out["regno_part"] = str(sent["regno_part"]).strip().upper() if sent.get("regno_part") else None
+    if out["regno_part"] and not REGNO.fullmatch(out["regno_part"]):
+        raise ProjectPhotoError("regno_part must be the MahaRERA registration the plan belongs to")
+    size = sent.get("size_sqft", said.get("size_sqft"))
+    if size is not None:
+        try:
+            size = int(round(float(size)))
+        except (TypeError, ValueError, OverflowError) as e:
+            raise ProjectPhotoError("size_sqft must be a number of square feet") from e
+        if not plans.SQFT[0] <= size <= plans.SQFT[1]:
+            raise ProjectPhotoError(f"size_sqft must be between {plans.SQFT[0]} and {plans.SQFT[1]}")
+    return {**out, "size_sqft": size}
+
+
+def _rights(value, source: str) -> str:
+    """Why we may show it: the builder's permission for what is theirs, our own otherwise, unless the owner says it is licensed."""
+    value = str(value or "").strip() or ("own" if source == "own_photo" else "builder_permission")
+    if value not in RIGHTS:
+        raise ProjectPhotoError("rights must be builder_permission, own or licensed")
+    return value
+
+
+def _full(kind: str) -> ProjectPhotoError:
+    name = section_of({"kind": kind})
+    return ProjectPhotoError(f"This project has reached its limit of {CAPS[name]} {plans.SAID[name]}s; hidden ones count, and can be shown again")
 
 
 async def _daily_room(db, now: datetime) -> None:
@@ -304,17 +398,21 @@ async def upload(db, regno: str, body: dict, by: str, now: datetime) -> dict:
     await _seed_profile(coll, key, await _outside_items(db, project, key), by, now)
     rows = await _all(coll, key)
     live = [d for d in rows if d.get("status") == "live"]
-    if len(rows) >= MAX_PER_PROJECT:
-        raise ProjectPhotoError(f"This project has reached its {MAX_PER_PROJECT}-photo lifetime limit; hidden photos remain restorable")
     await _daily_room(db, now)
     source, source_url, credit = _source(body.get("source"), body.get("source_url"), body.get("credit"))
     kind, caption, taken_on = _kind(body.get("kind"), body.get("caption"), body.get("taken_on"))
+    if not _room(rows, {"kind": kind}):
+        raise _full(kind)
+    plan = _plan_facts(kind, body, caption)
+    rights = _rights(body.get("rights"), source)
     raw, image_from = await _image(body)
     pid = uuid.uuid4().hex
-    stored = _photo_image(raw, key, pid)
+    stored = _photo_image(raw, key, pid, kind)
     before = await _all(coll, key)
-    item = {"id": pid, "regno": key, **stored, "order": len(live), "main": not live, "kind": kind, "caption": caption,
-            "taken_on": taken_on, "source": source, "source_url": source_url, "image_from": image_from, "credit": credit,
+    item = {"id": pid, "regno": key, **stored, "order": len(live),
+            "section_order": sum(section_of(d) == section_of({"kind": kind}) for d in live),
+            "main": is_photo({"kind": kind}) and not any(is_photo(d) for d in live), "kind": kind, "rights": rights,
+            "caption": caption, "taken_on": taken_on, **plan, "source": source, "source_url": source_url, "image_from": image_from, "credit": credit,
             "status": "live", "added_at": now, "added_by": by, "updated_at": now, "updated_by": by}
     await coll.insert_one(item)
     await settings.update_one({"_id": key}, {"$set": {"curated": True, "updated_at": now, "updated_by": by}}, upsert=True)
@@ -343,25 +441,28 @@ async def _mutate(db, regno: str, action: str, by: str, now: datetime, fn) -> di
 
 async def set_main(db, regno: str, photo_id: str, by: str, now: datetime) -> dict:
     async def apply(coll, key, rows):
-        active = [d for d in rows if d.get("status") == "live"]
-        if not any(d.get("id") == photo_id for d in active):
+        active = _in_order(rows)
+        chosen = next((d for d in active if d.get("id") == photo_id), None)
+        if not chosen:
             raise ProjectPhotoError("No live photo with that id belongs to this project")
-        ordered = [next(d for d in active if d["id"] == photo_id), *[d for d in active if d["id"] != photo_id]]
-        for i, d in enumerate(ordered):
-            await coll.update_one({"_id": d["_id"]}, {"$set": {"main": i == 0, "order": i, "updated_at": now, "updated_by": by}})
+        if not is_photo(chosen):
+            raise ProjectPhotoError("A plan cannot be the main picture; it shows in the page's Floor plans section")
+        await _settle(coll, [chosen, *[d for d in active if d["id"] != photo_id]], now, by)
         return {"main_photo_id": photo_id}
     return await _mutate(db, regno, "photo_set_main", by, now, apply)
 
 
 async def reorder(db, regno: str, photo_ids: list[str], by: str, now: datetime) -> dict:
+    """The order of the whole project, or of one or more whole sections (every photo, or every floor plan): the rest keep theirs."""
     async def apply(coll, key, rows):
-        active = [d for d in rows if d.get("status") == "live"]
-        ids = [d.get("id") for d in active]
-        if len(photo_ids) != len(set(photo_ids)) or set(photo_ids) != set(ids):
-            raise ProjectPhotoError("photo_ids must include every live photo exactly once")
-        for i, pid in enumerate(photo_ids):
-            await coll.update_one({"regno": key, "id": pid, "status": "live"}, {"$set": {"order": i, "main": i == 0,
-                                                                                         "updated_at": now, "updated_by": by}})
+        active = _in_order(rows)
+        by_id = {d["id"]: d for d in active}
+        named = {section_of(by_id[i]) for i in photo_ids if i in by_id}
+        moving = [d["id"] for d in active if section_of(d) in named]
+        if len(photo_ids) != len(set(photo_ids)) or set(photo_ids) != set(moving):
+            raise ProjectPhotoError("photo_ids must include every live photo exactly once (or every live plan, to order the plans)")
+        turn = iter(photo_ids)
+        await _settle(coll, [by_id[next(turn)] if section_of(d) in named else d for d in active], now, by)
         return {"order": photo_ids}
     return await _mutate(db, regno, "photo_order", by, now, apply)
 
@@ -371,11 +472,24 @@ async def label(db, regno: str, photo_id: str, body: dict, by: str, now: datetim
         doc = next((d for d in rows if d.get("id") == photo_id and d.get("status") == "live"), None)
         if not doc:
             raise ProjectPhotoError("No live photo with that id belongs to this project")
-        kind, caption, taken_on = _kind(body.get("kind", doc.get("kind")), body.get("caption", doc.get("caption")),
-                                        body.get("taken_on", doc.get("taken_on")))
-        await coll.update_one({"_id": doc["_id"]}, {"$set": {"kind": kind, "caption": caption, "taken_on": taken_on,
-                                                                  "updated_at": now, "updated_by": by}})
-        return {"photo_id": photo_id, "kind": kind, "caption": caption, "taken_on": taken_on}
+        kind = body.get("kind", doc.get("kind"))
+        taken_on = body.get("taken_on", doc.get("taken_on"))
+        if kind in KINDS and not is_photo({"kind": kind}) and "taken_on" not in body:
+            taken_on = None   # a photo turned into a plan drops the date it was taken
+        kind, caption, taken_on = _kind(kind, body.get("caption", doc.get("caption")), taken_on)
+        name = section_of({"kind": kind})
+        if section_of(doc) != name and not _room(rows, {"kind": kind}):
+            raise _full(kind)
+        # a plan keeps what it said unless told otherwise; its old facts go when it becomes another kind of picture, and what was
+        # read from the old caption goes when the caption changes
+        kept = {k: doc.get(k) for k in PLAN_FIELDS} if kind_of(doc) == kind and "caption" not in body else {}
+        plan = _plan_facts(kind, {**kept, **{k: v for k, v in body.items() if k in PLAN_FIELDS}}, caption)
+        change = {"kind": kind, "caption": caption, "taken_on": taken_on, **plan}
+        if "rights" in body:
+            change["rights"] = _rights(body["rights"], doc.get("source") or "")
+        await coll.update_one({"_id": doc["_id"]}, {"$set": {**change, "updated_at": now, "updated_by": by}})
+        await _settle(coll, _in_order(await _all(coll, key)), now, by)
+        return {"photo_id": photo_id, **change}
     return await _mutate(db, regno, "photo_label", by, now, apply)
 
 
@@ -384,7 +498,8 @@ async def replace_project(db, regno: str, photo_id: str, body: dict, by: str, no
     key = str(project["_id"])
     await _daily_room(db, now)
     raw, image_from = await _image(body)
-    new_image = _photo_image(raw, key, uuid.uuid4().hex)
+    old = next((d for d in await _all(db.get_collection(PHOTOS), key) if d.get("id") == photo_id), {})
+    new_image = _photo_image(raw, key, uuid.uuid4().hex, kind_of(old))
     async def apply(c, row_key, rows):
         doc = next((d for d in rows if d.get("id") == photo_id and d.get("status") == "live"), None)
         if not doc:
@@ -402,10 +517,7 @@ async def remove(db, regno: str, photo_id: str, by: str, now: datetime) -> dict:
             raise ProjectPhotoError("No live photo with that id belongs to this project")
         await coll.update_one({"_id": doc["_id"]}, {"$set": {"status": "removed", "main": False,
                                                                   "updated_at": now, "updated_by": by}})
-        remain = [d for d in rows if d.get("id") != photo_id and d.get("status") == "live"]
-        remain.sort(key=lambda d: (d.get("order", 0), d.get("id", "")))
-        for i, item in enumerate(remain):
-            await coll.update_one({"_id": item["_id"]}, {"$set": {"order": i, "main": i == 0}})
+        await _settle(coll, _in_order(await _all(coll, key)), now, by)
         return {"removed_photo_id": photo_id, "hidden": True}
     return await _mutate(db, regno, "photo_remove", by, now, apply)
 
@@ -436,9 +548,11 @@ async def revert(db, change_id: str, by: str, now: datetime) -> dict:
 
 
 def _credit(credit: Optional[str]) -> Optional[str]:
-    """Who to credit, without a "Photo:" of its own: the page writes "Photo: <credit>", and a builder's photo taken into the tool
-    is credited "Photo: <site>" (_profile_item), so The Strand's page read "Photo: Photo: abodes.thestrand.in" (2026-12-18)."""
-    return re.sub(r"^\s*photo\s*:\s*", "", credit or "", flags=re.I) or None
+    """Who to credit, without a "Photo:" or "Plan:" of its own: the page writes "Photo: <credit>" under a photo and "Plan: <credit>"
+    under a plan, and a builder's photo taken into the tool is credited "Photo: <site>" (_profile_item), so The Strand's page read
+    "Photo: Photo: abodes.thestrand.in" (2026-12-18). The night run of 2026-12-25 credited its plans "Plan: Duville Estates", which
+    the Floor plans section would have shown as "Plan: Plan: Duville Estates"."""
+    return re.sub(r"^\s*(?:(?:photo|plan)\s*:\s*)+", "", credit or "", flags=re.I) or None
 
 
 async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:
@@ -446,13 +560,37 @@ async def public_photos(db, primary_regno: str) -> Optional[list[dict]]:
     if not setting or not setting.get("curated"):
         return None
     rows = await _all(db.get_collection(PHOTOS), primary_regno)
-    rows = [d for d in rows if d.get("status") == "live" and not gone(d["url"])]
+    rows = [d for d in rows if d.get("status") == "live" and is_photo(d) and not gone(d["url"])]
     rows.sort(key=lambda d: (not d.get("main"), d.get("order", 0)))
     # a builder's photo taken into the tool was stored with no small copy: the one on disk, once photo_sizes has made it
     return [{"url": d["url"], "small_url": d.get("small_url") or small_url_of(d["url"]), "width": d.get("width"), "height": d.get("height"),
              "alt": d.get("caption") or "Project photo", "site": None, "page_url": None, "source": "manual", "credit": _credit(d.get("credit")), "source_url": d.get("source_url"),
              "photo_kind": d.get("kind"), "taken_on": d.get("taken_on"), "order": d.get("order"), "id": d.get("id")}
             for d in rows]
+
+
+async def public_plans(db, primary_regno: str) -> list[dict]:
+    """The owner's plans for the page's Floor plans section, floor plans first and then the master and site plans, each in the
+    tool's order: shaped like the builder's plans (areastats.profile) so the section shows them first, with what each one says and
+    its credit. Never in the gallery (public_photos) or on a card (main_photos)."""
+    setting = await db.get_collection(SETTINGS).find_one({"_id": primary_regno})
+    if not setting or not setting.get("curated"):
+        return []
+    rows = _in_order(await _all(db.get_collection(PHOTOS), primary_regno))
+    rows = [d for d in rows if not is_photo(d) and not gone(d["url"])]
+    rows.sort(key=lambda d: kind_of(d) != FLOOR_PLAN)
+    out = []
+    for d in rows:
+        # a row from before the kind existed ("Floor plan: 2 BHK, Tower A") is read from its caption until the migration has run
+        said = plans.read_caption(d.get("caption")) if kind_of(d) == FLOOR_PLAN else {}
+        d = {**d, **{k: d.get(k) or said.get(k) for k in ("plan_type", "unit_type", "tower", "size_sqft")}}
+        out.append({"url": d["url"], "small_url": d.get("small_url") or small_url_of(d["url"]), "width": d.get("width"),
+                    "height": d.get("height"), "alt": plans.alt(d), "label": plans.label(d), "site": None, "page_url": None,
+                    "source": "manual", "credit": _credit(d.get("credit")), "source_url": d.get("source_url"),
+                    "photo_kind": kind_of(d), "plan_type": d.get("plan_type"), "unit_type": d.get("unit_type"),
+                    "bhk": plans.bhk_of(d.get("unit_type")), "tower": d.get("tower"), "size_sqft": d.get("size_sqft"),
+                    "regno_part": d.get("regno_part"), "id": d.get("id")})
+    return out
 
 
 async def main_photos(db, regnos: list[str]) -> dict[str, list[dict]]:
@@ -466,18 +604,27 @@ async def main_photos(db, regnos: list[str]) -> dict[str, list[dict]]:
     if not curated:
         return {}
     rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}, "status": "live"}) \
-        .to_list(len(curated) * MAX_PER_PROJECT)
+        .to_list(len(curated) * MAX_ROWS)
     out: dict[str, list[dict]] = {}
     for d in sorted(rows, key=lambda d: (not d.get("main"), d.get("order", 0))):
-        if d.get("url"):
+        if d.get("url") and is_photo(d):
             out.setdefault(d["regno"], []).append({"url": d["url"], "alt": d.get("caption") or "", "source": "manual"})
     return out
+
+
+async def planned(db, regnos: list[str]) -> set[str]:
+    """The registrations with a floor plan of the owner's on their page; a master or site plan alone is no floor plan."""
+    wanted = [r for r in dict.fromkeys(regnos) if r]
+    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": wanted}, "status": "live"}).to_list(None) if wanted else []
+    return {d["regno"] for d in rows if kind_of(d) == FLOOR_PLAN and not gone(d["url"])}
 
 
 async def hidden_urls(db, regnos: list[str]) -> dict[str, set[str]]:
     """{regno: the addresses of the photos the owner hid} for the projects whose photos the owner curates. A hidden builder's
     picture is still in the record's own profile, which pages and cards add after the owner's list, so they leave these out:
-    hiding one in the photo tool left it on the page (My Home Sanctuary's three builder photos, 2026-12-18)."""
+    hiding one in the photo tool left it on the page (My Home Sanctuary's three builder photos, 2026-12-18). A builder's picture
+    the owner marked a plan is named here too: the page shows it in Floor plans (public_plans), not again among the
+    photos or on a card."""
     wanted = [r for r in dict.fromkeys(regnos) if r]
     if not wanted:
         return {}
@@ -485,11 +632,12 @@ async def hidden_urls(db, regnos: list[str]) -> dict[str, set[str]]:
                if d.get("curated")}
     if not curated:
         return {}
-    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}}).to_list(len(curated) * MAX_PER_PROJECT)
-    live = {(d["regno"], d.get("url")) for d in rows if d.get("status") == "live"}
+    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}}).to_list(len(curated) * MAX_ROWS)
+    live = {(d["regno"], d.get("url")) for d in rows if d.get("status") == "live" and is_photo(d)}
     out: dict[str, set[str]] = {}
     for d in rows:
-        if d.get("status") == "removed" and d.get("url") and (d["regno"], d["url"]) not in live:
+        plan = d.get("status") == "live" and not is_photo(d)
+        if (plan or d.get("status") == "removed") and d.get("url") and (d["regno"], d["url"]) not in live:
             out.setdefault(d["regno"], set()).add(d["url"])
     return out
 
@@ -505,7 +653,7 @@ async def taken_urls(db, regnos: list[str]) -> dict[str, set[str]]:
                if d.get("curated")}
     if not curated:
         return {}
-    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}}).to_list(len(curated) * MAX_PER_PROJECT)
+    rows = await db.get_collection(PHOTOS).find({"regno": {"$in": sorted(curated)}}).to_list(len(curated) * MAX_ROWS)
     out: dict[str, set[str]] = {}
     for d in rows:
         if d.get("url"):
@@ -526,3 +674,54 @@ async def history(db, since: datetime, limit: int = 200) -> list[dict]:
              "reverted": bool(d.get("reverted")), "revert_change_id": d.get("revert_change_id"),
              "before": [_view(x) for x in d.get("before") or []], "after": [_view(x) for x in d.get("after") or []]}
             for d in rows]
+
+
+MIGRATED = ("kind", "plan_type", "unit_type", "tower", "size_sqft")
+
+
+async def plan_rows(db, regno: Optional[str] = None) -> list[dict]:
+    """The live uploads whose caption says they are a plan and whose kind does not yet: what the migration would move, and to
+    what. The builder-site reader's pictures are not here: it named photos wrongly before, so those are only reported
+    (scripts/move_floor_plans.py) for the owner to relabel."""
+    found = []
+    for d in await db.get_collection(PHOTOS).find({"status": "live", **({"regno": regno} if regno else {})}).to_list(None):
+        said = plans.read_caption(d.get("caption"))
+        if said and d.get("managed") is not False and d.get("kind") not in (FLOOR_PLAN, *SITE_KINDS):
+            found.append({"id": d["id"], "regno": d["regno"], "url": d.get("url"), "caption": d.get("caption"),
+                          "main": bool(d.get("main")), "order": d.get("order", 0), "from": d.get("kind"),
+                          **{k: said.get(k) for k in MIGRATED}})
+    return sorted(found, key=lambda x: (x["regno"], x["order"], x["id"]))
+
+
+async def move_plans(db, reviewed: dict[str, dict], by: str, now: datetime) -> dict:
+    """Give each reviewed plan its own kind. `reviewed` is {photo id: what the eye check read off the plan}: only those rows move
+    (docs/plan/project-pages.md: nothing moves on its caption alone), and a value read off the picture wins over the caption's.
+    The order stays, a plan that was the main picture gives its place to the next photo, and the old caption is kept in
+    `migrated_from`. One change a project in the ledger, so photo_revert undoes it. A second run finds nothing left to move."""
+    coll, changes = db.get_collection(PHOTOS), db.get_collection(CHANGES)
+    todo: dict[str, list[dict]] = {}
+    for row in await plan_rows(db):
+        if row["id"] in reviewed:
+            todo.setdefault(row["regno"], []).append({**row, **{k: v for k, v in reviewed[row["id"]].items() if k in MIGRATED and v}})
+    # everything is checked before anything is written: one bad value in the reviewed list must not leave half the projects moved
+    facts = {}
+    for found in todo.values():
+        for row in found:
+            if row["kind"] not in (FLOOR_PLAN, *SITE_KINDS):
+                raise ProjectPhotoError(f"{row['id']}: a plan's kind must be floor_plan, master_plan or site_plan")
+            given = {k: row[k] for k in MIGRATED[1:]} if row["kind"] == FLOOR_PLAN else {}
+            facts[row["id"]] = _plan_facts(row["kind"], given, row["caption"] or "")
+    moved = {}
+    for regno, found in todo.items():
+        before = await _all(coll, regno)
+        for row in found:
+            await coll.update_one({"regno": regno, "id": row["id"]}, {"$set": {
+                **facts[row["id"]], "kind": row["kind"], "taken_on": None, "migrated_from": row["caption"],
+                "updated_at": now, "updated_by": by}})
+        await _settle(coll, _in_order(await _all(coll, regno)), now, by)
+        setting = await db.get_collection(SETTINGS).find_one({"_id": regno})
+        curated = bool(setting and setting.get("curated"))
+        moved[regno] = {"photos": [row["id"] for row in found],
+                        "change_id": await _save_change(changes, regno, "photo_label", before, await _all(coll, regno), by, now, curated, curated)}
+        await _dated(db, regno, now)
+    return {"projects": len(moved), "plans": sum(len(v["photos"]) for v in moved.values()), "moved": moved}

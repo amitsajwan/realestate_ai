@@ -81,9 +81,11 @@ safe_cleanup: only when disk_report shows the disk at 75% or more, or the owner 
 than three days, the build cache and old system logs, never volumes, uploads or the database; same limits as a restart.
 
 Project photos: call photos_list first. Upload only builder_site, builder_maps_post (a photo the builder posted on its own Maps
-listing), or own_photo, with the source and credit. Never copy Google user photos or guess ownership. Label renders as render.
+listing), or own_photo, with the source and credit. Never copy Google user photos or guess ownership. Label renders as render
+and plans as floor_plan (one home or a typical floor), master_plan or site_plan; open each picture and read a floor plan's
+unit_type, tower and size_sqft off it. A plan is never the main picture. plans_missing says which projects need plans or photos.
 Every change returns a change_id; use photo_revert with it to undo. photo_remove hides a photo and keeps its file. The server
-limits projects to 20 photos and 400 uploads a day; JPEG/PNG/WebP/AVIF up to 10 MB are resized and stripped of location metadata.
+limits projects to 20 photos, 16 floor plans and 4 master or site plans, and 400 uploads a day; JPEG/PNG/WebP/AVIF up to 10 MB are resized and stripped of location metadata.
 
 "Ask for indexing" means ask_index: IndexNow plus the owner's hand list in Search Console (at most 10 a day). Use it only for a
 page that is ready and out of the index (index_status first)."""
@@ -550,6 +552,9 @@ def S(props: Optional[dict] = None, required: Optional[List[str]] = None) -> dic
 STR = {"type": "string"}
 INT = {"type": "integer"}
 BOOL = {"type": "boolean"}
+PHOTO_KIND = {"type": "string", "enum": ["render", "real", "floor_plan", "master_plan", "site_plan"]}
+PLAN_FACTS = {"unit_type": STR, "tower": STR, "size_sqft": {"type": "number"}, "plan_type": {"type": "string", "enum": ["unit", "typical_floor"]},
+              "regno_part": STR, "rights": {"type": "string", "enum": ["builder_permission", "own", "licensed"]}}
 
 TOOLS: List[Dict[str, Any]] = [
     # health and server
@@ -609,26 +614,31 @@ TOOLS: List[Dict[str, Any]] = [
      "send the page's whole text. Code reads land, open space, built-up area and roads and returns the figures; a refusal says why.",
      "schema": S({"regno": STR, "text": STR}, ["regno", "text"]),
      "run": lambda a: post("/newsroom/insights/maharera-sheets", {"regno": a["regno"], "text": a["text"]})},
-    {"name": "photos_list", "description": "Owner-managed project photos: ids, order, main, source, credit and labels; includes hidden photos.",
+    {"name": "plans_missing", "description": "Project pages with no floor plan or no photo, each area page's top projects first in "
+     "its order: what is missing, the builder and its site, and when a buyer last asked. Filter by place.",
+     "schema": S({"place": STR, "limit": INT, "offset": INT}),
+     "run": lambda a: get("/assistant/plans-missing", place=a.get("place"), limit=a.get("limit") or 60, offset=a.get("offset") or 0)},
+    {"name": "photos_list", "description": "Owner-managed project photos: ids, order, main, source, credit and labels (render, real, floor_plan, master_plan or site_plan, with a floor plan's unit type, tower and size), and `groups`: the live ids in each section; includes hidden photos.",
      "schema": S({"regno": STR}, ["regno"]),
      "run": lambda a: get("/assistant/project-photos/" + urllib.parse.quote(a["regno"], safe=""))},
-    {"name": "photo_upload", "description": "Upload one JPEG/PNG/WebP/AVIF project photo (image_url or image_base64), source builder_site|builder_maps_post|own_photo, credit, kind render|real, optional caption/taken_on. Google user photos are refused. Save the returned change_id for photo_revert.",
+    {"name": "photo_upload", "description": "Upload one JPEG/PNG/WebP/AVIF project photo (image_url or image_base64), source builder_site|builder_maps_post|own_photo, credit, kind render|real|floor_plan|master_plan|site_plan, optional caption/taken_on. Plans go in the page's Floor plans section, never the gallery or main picture; a floor_plan takes optional unit_type (e.g. 2 BHK), tower, size_sqft, plan_type and regno_part; a caption opening Floor plan: makes it one too. Google user photos are refused. Save the returned change_id for photo_revert.",
      "schema": S({"regno": STR, "image_url": STR, "image_base64": STR,
                    "source": {"type": "string", "enum": ["builder_site", "builder_maps_post", "own_photo"]},
-                   "source_url": STR, "credit": STR, "kind": {"type": "string", "enum": ["render", "real"]},
-                   "caption": STR, "taken_on": STR}, ["regno", "source", "credit", "kind"]),
+                   "source_url": STR, "credit": STR, "kind": PHOTO_KIND,
+                   "caption": STR, "taken_on": STR, **PLAN_FACTS}, ["regno", "source", "credit", "kind"]),
      "run": lambda a: post("/assistant/project-photos/" + urllib.parse.quote(a["regno"], safe=""),
                            {k: v for k, v in a.items() if k != "regno"})},
-    {"name": "photo_set_main", "description": "Make a live photo first on the project page and list cards. Returns change_id.",
+    {"name": "photo_set_main", "description": "Make a live photo first on the project page and list cards (a plan cannot be main). Returns change_id.",
      "schema": S({"regno": STR, "photo_id": STR}, ["regno", "photo_id"]),
      "run": lambda a: post(f"/assistant/project-photos/{urllib.parse.quote(a['regno'], safe='')}/{urllib.parse.quote(a['photo_id'], safe='')}/main")},
-    {"name": "photo_order", "description": "Set the full live gallery order; the first photo is main. Returns change_id.",
-     "schema": S({"regno": STR, "photo_ids": {"type": "array", "items": STR, "minItems": 1, "maxItems": 20}}, ["regno", "photo_ids"]),
+    {"name": "photo_order", "description": "Set the order of every live photo (the first is main), or of every live floor plan. Returns change_id.",
+     "schema": S({"regno": STR, "photo_ids": {"type": "array", "items": STR, "minItems": 1, "maxItems": 40}}, ["regno", "photo_ids"]),
      "run": lambda a: post("/assistant/project-photos/" + urllib.parse.quote(a["regno"], safe="") + "/order", {"photo_ids": a["photo_ids"]})},
-    {"name": "photo_label", "description": "Set render/real, caption and optional taken_on. Returns change_id.",
-     "schema": S({"regno": STR, "photo_id": STR, "kind": {"type": "string", "enum": ["render", "real"]}, "caption": STR, "taken_on": STR}, ["regno", "photo_id", "kind"]),
+    {"name": "photo_label", "description": "Set kind render/real/floor_plan/master_plan/site_plan, caption, optional taken_on, and a floor plan's optional unit_type, tower, size_sqft, plan_type and regno_part. Returns change_id.",
+     "schema": S({"regno": STR, "photo_id": STR, "kind": PHOTO_KIND, "caption": STR, "taken_on": STR,
+                  **PLAN_FACTS}, ["regno", "photo_id", "kind"]),
      "run": lambda a: post(f"/assistant/project-photos/{urllib.parse.quote(a['regno'], safe='')}/{urllib.parse.quote(a['photo_id'], safe='')}/label",
-                           {k: a[k] for k in ("kind", "caption", "taken_on") if k in a})},
+                           {k: a[k] for k in ("kind", "caption", "taken_on", *PLAN_FACTS) if k in a})},
     {"name": "photo_replace", "description": "Replace an image while keeping its id, order, source, credit and labels. Returns change_id.",
      "schema": S({"regno": STR, "photo_id": STR, "image_url": STR, "image_base64": STR}, ["regno", "photo_id"]),
      "run": lambda a: post(f"/assistant/project-photos/{urllib.parse.quote(a['regno'], safe='')}/{urllib.parse.quote(a['photo_id'], safe='')}/replace",

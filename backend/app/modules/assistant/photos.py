@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.core.database import get_database
 from app.models.user import User
 
+from app.modules.projectphotos.plans import MAX_ROWS
 from app.modules.projectphotos.service import ProjectPhotoError, label, list_photos, remove, reorder, replace_project, revert, set_main, upload
 from .router import owner_only, caller
 
@@ -27,13 +28,23 @@ def _run(awaitable):
     return checked()
 
 
-class PhotoBody(BaseModel):
+class PlanFacts(BaseModel):
+    """What a floor plan says about itself; projectphotos.service reads what is left out from the caption and checks the rest."""
+    plan_type: Optional[Literal["unit", "typical_floor"]] = None
+    unit_type: Optional[str] = Field(None, max_length=40)   # "2 BHK with study", as the builder names it
+    tower: Optional[str] = Field(None, max_length=40)
+    regno_part: Optional[str] = Field(None, max_length=40)   # the registration it belongs to, when the page stands for several
+    size_sqft: Optional[float] = Field(None, ge=50, le=20000)
+    rights: Optional[Literal["builder_permission", "own", "licensed"]] = None
+
+
+class PhotoBody(PlanFacts):
     image_base64: Optional[str] = None
     image_url: Optional[str] = Field(None, max_length=2048)
     source: Literal["builder_site", "builder_maps_post", "own_photo"]
     source_url: Optional[str] = Field(None, max_length=2048)
     credit: str = Field(..., min_length=1, max_length=160)
-    kind: Literal["render", "real"]
+    kind: Literal["render", "real", "floor_plan", "master_plan", "site_plan"]
     caption: str = Field("", max_length=200)
     taken_on: Optional[str] = Field(None, max_length=10)
 
@@ -44,11 +55,11 @@ class ReplaceBody(BaseModel):
 
 
 class OrderBody(BaseModel):
-    photo_ids: list[str] = Field(..., min_length=1, max_length=20)
+    photo_ids: list[str] = Field(..., min_length=1, max_length=MAX_ROWS)
 
 
-class LabelBody(BaseModel):
-    kind: Literal["render", "real"]
+class LabelBody(PlanFacts):
+    kind: Literal["render", "real", "floor_plan", "master_plan", "site_plan"]
     caption: str = Field("", max_length=200)
     taken_on: Optional[str] = Field(None, max_length=10)
 

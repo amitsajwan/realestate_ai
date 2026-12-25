@@ -56,7 +56,7 @@ export function Picture({ pic, eager, fallback }: { pic: ProfilePicture; eager?:
 /** Where the pictures came from, in one line, and the renders' warning once: a gallery from an agent's listing and the builder's
  *  site said the same warning twice, back to back (outside review of Godrej Ivara, 2026-11-20). AI illustrations keep their own
  *  line, since what it says is different: they are not pictures of the project at all. */
-export function Credit({ pics, name }: { pics: ProfilePicture[]; name?: string }) {
+export function Credit({ pics, name, plans = false }: { pics: ProfilePicture[]; name?: string; plans?: boolean }) {
   const drawn = pics.some((p) => sourceOf(p) === 'ai')
   const own = pics.filter((p) => sourceOf(p) === 'builder')
   const manual = pics.filter((p) => sourceOf(p) === 'manual')
@@ -66,14 +66,14 @@ export function Credit({ pics, name }: { pics: ProfilePicture[]; name?: string }
   const from: React.ReactNode[] = []
   if (agent) from.push(<>{agent}&apos;s listing</>)
   if (own.length) from.push(url ? <a href={url} target="_blank" rel="noopener nofollow" className="underline underline-offset-2">the builder&apos;s website</a> : <>the builder&apos;s website</>)
-  if (manual.length) from.push(<>Avasetu&apos;s checked project photos, with their credits below</>)
+  if (manual.length) from.push(<>Avasetu&apos;s checked project {plans ? 'plans, each with its credit' : 'photos, with their credits below'}</>)
   if (brochure) from.push(<>the builder&apos;s brochure, shared by an agent</>)
   return (
     <>
       {from.length > 0 && (
         <p className="mt-2 text-xs text-slate-600" data-testid="pictures-credit">
           From {from.map((x, i) => <React.Fragment key={i}>{i === 0 ? '' : i === from.length - 1 ? ' and ' : ', '}{x}</React.Fragment>)}.
-          {' '}Renders are the builder&apos;s artist&apos;s impressions and plans are indicative: check the sanctioned plans before you book.
+          {' '}{plans ? 'Plans are indicative and sizes are as the plan prints them' : 'Renders are the builder\u2019s artist\u2019s impressions and plans are indicative'}: check the sanctioned plans before you book.
         </p>
       )}
       {drawn && (

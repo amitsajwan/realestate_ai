@@ -492,3 +492,34 @@ possession date and homes booked had to scroll the whole page to ask. Both kinds
   the owner's order, and a hidden one nowhere (`projectphotos.taken_urls`, read by `with_sheet` and `areastats.cardphotos`). A
   project the owner has not touched shows what it showed before. The site's own agent site (`avasetu`) is never listed, as
   the page shows none of its photos.
+
+## Floor plans are their own section (2026-12-25)
+
+Owner, 2026-12-24: "I think we should have floor plan section. That this means we need to fix all existing pages and db". Phase 1 of
+the approved build spec; the unit types table (phase 2) and brochures and videos in the photo tool (phase 3) are not built.
+
+- **Kinds.** A `project_photos` row is `render` or `real` (photos), `floor_plan`, or `master_plan` / `site_plan`. The rules are in
+  one file, `projectphotos/plans.py`. Only a photo can be the hero, in the gallery, on a list card, on the area map, a shared
+  link's picture or the structured data's image; `photo_set_main` refuses a plan. The site's own last check is `isPlan`
+  (`frontend/lib/site/floorPlans.ts`).
+- **What a floor plan says:** `unit_type` ("2 BHK with study"), `bhk` (read by the server), `tower`, `size_sqft` (as the plan
+  prints it, never called carpet), `plan_type` (`unit` or `typical_floor`), `regno_part` (the registration, when the page stands
+  for several) and `rights`. What the owner leaves out is read from the caption. `unit_type_key` waits for phase 2.
+- **"Floor plan:" captions.** An upload whose caption opens "Floor plan:" is shown as a floor plan whatever kind it was sent with:
+  the night photo run of 2026-12-25 uploaded plans that way before the kind existed. This does not apply to the builder-site
+  reader's own pictures, which it named wrongly before.
+- **Limits a project:** 20 photos, 16 floor plans, 4 master or site plans. `photos_list` returns `groups` (the ids in each
+  section); `photo_order` takes every photo or every plan. Plans are saved at WebP quality 92, so room sizes stay readable.
+- **One list of plans for everybody.** `areastats.pages.with_owner_plans`: the owner's first, then the builder's and the approved
+  library's, each address once, less the hidden ones, master and site plans last. The page, the WhatsApp bot
+  (`areastats/materials.py`) and the project sheet all read it; the last two did not send the owner's plans before.
+- **The section** (`FloorPlans.tsx`) stays before the pictures (owner, 2026-12-18): a chip a home type, one card a screen on a phone,
+  two a row on a desktop, our 3D drawing after the plans of its home, full screen with zoom on a tap. With no plan there is no
+  section, no item in the section bar, and no "plans" in the title or description. With one, Floor plans takes the FAQ's place in
+  the bar, which stays short.
+- **Existing rows:** `scripts/move_floor_plans.py`, after the deploy. It lists what each caption says (`--out plans.csv`); every
+  picture is opened and given a verdict; `--reviewed plans.csv --apply` moves only the rows marked ok, one change a project that
+  `photo_revert` undoes. `--report` lists the reader's photos that look like plans, for the owner to relabel; it changes nothing.
+- **What is missing:** `seo/plansmissing.py`, the Studio tool `plans_missing` and a line in the weekly SEO note: projects with no
+  floor plan or photo, each area page's top projects first in its own order, with the builder, its site and the last buyer's ask.
+  The daily plan finder (`areastats/planfind.py`) takes projects in the same order.

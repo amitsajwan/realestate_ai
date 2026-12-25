@@ -21,7 +21,7 @@ def setup_photos(monkeypatch):
         {"url": URL, "alt": "Old builder photo", "site": "builder.example", "page_url": "https://builder.example/project"}
     ])
     monkeypatch.setattr(service, "_image", lambda body: _resolved((b"image bytes", "https://builder.example/new.jpg")))
-    monkeypatch.setattr(service, "_photo_image", lambda raw, regno, photo_id: {
+    monkeypatch.setattr(service, "_photo_image", lambda raw, regno, photo_id, kind="": {
         "url": f"/uploads/{photo_id}.webp", "small_url": f"/uploads/{photo_id}-small.webp", "width": 1200, "height": 800
     })
     return FakeDb()

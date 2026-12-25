@@ -19,8 +19,18 @@ export interface ProfilePicture {
   source?: 'builder' | 'brochure' | 'ai' | 'agent' | 'manual'
   credit?: string | null
   source_url?: string | null
-  photo_kind?: 'render' | 'real'
+  /** the owner's own label in Studio's photo tool; the three plan kinds are sent in `plans`, never in `photos` (lib/site/floorPlans) */
+  photo_kind?: 'render' | 'real' | 'floor_plan' | 'master_plan' | 'site_plan'
+  /** what the owner's plan says about itself (backend projectphotos/plans.py): the line under it and the home it draws */
+  label?: string | null
+  plan_type?: 'unit' | 'typical_floor' | null
+  bhk?: number | null
+  tower?: string | null
+  /** the registration the plan belongs to, when the page stands for several */
+  regno_part?: string | null
   taken_on?: string | null
+  unit_type?: string | null
+  size_sqft?: number | null
   /** Date the approved plan was found and checked for the project page. */
   found_at?: string | null
 }

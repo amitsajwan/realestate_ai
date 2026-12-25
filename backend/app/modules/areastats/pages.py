@@ -1425,9 +1425,21 @@ async def profile_for(db, regno: str) -> Optional[dict]:
     if manual is not None:
         out["photos"] = manual + await _unhidden(db, str(doc["_id"]), out.get("photos"))
     plans = planlibrary.public(doc)
-    existing = {p.get("url") for p in out.get("plans") or []}
-    out["plans"] = (out.get("plans") or []) + [p for p in plans if p.get("url") not in existing]
+    out["plans"] = await with_owner_plans(db, str(doc["_id"]), (out.get("plans") or []) + plans)
     return out if out["plans"] or out.get("photos") or out.get("highlights") else None
+
+
+async def with_owner_plans(db, regno: str, plans: Optional[list]) -> list:
+    """A project's plans as its page shows them: the owner's from the photo tool first (projectphotos.public_plans), then the
+    builder's and the approved library's, each address once, less any the owner hid, with the master and site plans last. The page,
+    the WhatsApp bot (materials) and the project sheet all read this, so a buyer is sent the plans the page shows."""
+    from app.modules.projectphotos.plans import SITE_KINDS
+    from app.modules.projectphotos.service import public_plans
+    out, seen = await public_plans(db, regno), set()
+    if plans:
+        out += await _unhidden(db, regno, plans)
+    out = [p for p in out if p.get("url") and not (p["url"] in seen or seen.add(p["url"]))]
+    return sorted(out, key=lambda p: p.get("photo_kind") in SITE_KINDS)
 
 
 async def _unhidden(db, regno: str, photos: Optional[list]) -> list:
@@ -1927,10 +1939,9 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         profile["photos"] = manual + await _unhidden(db, str(group["_id"]), profile.get("photos"))
         out["profile"] = profile
     approved_plans = planlibrary.public(group)
-    if approved_plans:
-        profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
-        existing = {p.get("url") for p in profile.get("plans") or []}
-        profile["plans"] = (profile.get("plans") or []) + [p for p in approved_plans if p.get("url") not in existing]
+    profile = out["profile"] or {"plans": [], "photos": [], "highlights": []}
+    profile["plans"] = await with_owner_plans(db, str(group["_id"]), (profile.get("plans") or []) + approved_plans)
+    if out["profile"] or profile["plans"]:
         out["profile"] = profile
     out["plans_3d"] = plans3d.public(group.get("plans_3d"))   # 3D drawings of its checked floor plans
     from .prices import homes_only, ideas, public as prices_public, starts   # asked prices per home size, from the builder's site or two sites

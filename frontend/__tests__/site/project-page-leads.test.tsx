@@ -87,6 +87,9 @@ describe("a phone's first screen", () => {
 import { projectFaq } from '@/lib/site/register'
 import { searchDescription, searchTitle, templateTitle, TITLE_HOLD_UNTIL } from '@/lib/site/projectSeo'
 
+// the description promises floor plans only where the page shows one (owner-floor-plans.test.tsx has the pages without)
+const WITH_PLAN = { photos: [], highlights: [], read_at: null, plans: [{ url: '/uploads/plan.webp', alt: '2 BHK floor plan', width: 1, height: 1, site: null, page_url: null }] }
+
 const AFTER = TITLE_HOLD_UNTIL + 1
 const NIRVANA = { ...P, slug: 'nirvana-lifecity-lohegaon', name: 'Nirvana Lifecity', area: { key: 'lohegaon', slug: 'lohegaon', name: 'Lohegaon' },
   completion_now: '2026-03-31', completion_at_registration: '2025-06-30', completion_passed: true, units_total: 120, units_booked: 60, prices: null,
@@ -151,14 +154,14 @@ describe('search titles from the templates', () => {
   it('waits for the title hold to end', () => {
     expect(searchTitle(NIRVANA, undefined, TITLE_HOLD_UNTIL - 1)).not.toContain('possession status')
     expect(searchTitle(NIRVANA, undefined, AFTER)).toBe('Nirvana Lifecity, Lohegaon: possession status, due Mar 2026')
-    const d = searchDescription({ ...P, completion_now: '2027-06-30', units_booked: 10 } as RegisterProject, undefined, AFTER)
+    const d = searchDescription({ ...P, profile: WITH_PLAN, completion_now: '2027-06-30', units_booked: 10 } as RegisterProject, undefined, AFTER)
     // the pincode is searched ("<project> pin code"): said before the MahaRERA number, "checked by" giving way to it
     expect(d).toBe('2 BHK in Wakad, Pune from ₹80 L. Possession Jun 2027. Pincode 411057. MahaRERA P52100012345. Get the price sheet and floor plans on WhatsApp.')
     expect(d.length).toBeLessThanOrEqual(155)
   })
 
   it('leaves the pincode out when there is none, and keeps "checked by"', () => {
-    const d = searchDescription({ ...P, pincode: null, completion_now: '2027-06-30', units_booked: 10 } as unknown as RegisterProject, undefined, AFTER)
+    const d = searchDescription({ ...P, profile: WITH_PLAN, pincode: null, completion_now: '2027-06-30', units_booked: 10 } as unknown as RegisterProject, undefined, AFTER)
     expect(d).toBe('2 BHK in Wakad, Pune from ₹80 L. Possession Jun 2027. MahaRERA P52100012345, checked by Avasetu. Get the price sheet and floor plans on WhatsApp.')
   })
 })
