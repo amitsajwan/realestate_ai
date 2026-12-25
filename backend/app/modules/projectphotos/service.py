@@ -584,6 +584,8 @@ async def public_plans(db, primary_regno: str) -> list[dict]:
         # a row from before the kind existed ("Floor plan: 2 BHK, Tower A") is read from its caption until the migration has run
         said = plans.read_caption(d.get("caption")) if kind_of(d) == FLOOR_PLAN else {}
         d = {**d, **{k: d.get(k) or said.get(k) for k in ("plan_type", "unit_type", "tower", "size_sqft")}}
+        if d["plan_type"] == "typical_floor" and plans.several_types(d.get("caption")):
+            d["unit_type"] = None   # saved as its first type before the caption rule knew better (2026-12-25)
         out.append({"url": d["url"], "small_url": d.get("small_url") or small_url_of(d["url"]), "width": d.get("width"),
                     "height": d.get("height"), "alt": plans.alt(d), "label": plans.label(d), "site": None, "page_url": None,
                     "source": "manual", "credit": _credit(d.get("credit")), "source_url": d.get("source_url"),
