@@ -646,9 +646,15 @@ class Brochures:
                  for i, f in enumerate(reading.get("facts") or [])]
         name = next((f["value"] for f in facts if f["key"] == "project_name"), "") or (listing.get("project_name") or "")
         clients = self.clients_factory() if self.clients_factory else None
-        reg = await check_registration(clients, numbers[0] if numbers else "", name, now, numbers[1:])
         own = bp.rera_no(str(listing.get("rera_no") or ""))
-        if reg.get("status") == "verified" and own and reg.get("rera_no") != own and not reg.get("group"):
+        # a brochure printing several numbers is checked on the listing's own one first: Godrej 24's kit prints Godrej
+        # Prana's, Greens' and Infinity's numbers in its other-projects pages before its own (Kharadi trial, 2026-12-25)
+        if own and own in numbers:
+            numbers = [own] + [n for n in numbers if n != own]
+        reg = await check_registration(clients, numbers[0] if numbers else "", name, now, numbers[1:])
+        group_regs = (reg.get("group") or {}).get("registrations") or []
+        # another project's group is no licence: its page would take this brochure's plans
+        if reg.get("status") == "verified" and own and reg.get("rera_no") != own and own not in group_regs:
             reg = {**reg, "status": "unverified",
                    "note": f"The brochure shows {reg['rera_no']}, but this listing is {own}. Its plans stay off the page until this is sorted out."}
         doc = {"_id": uuid.uuid4().hex, "listing_id": listing_id, "agent_id": listing.get("agent_id"), "sha256": sha,

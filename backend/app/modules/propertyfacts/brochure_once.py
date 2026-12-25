@@ -68,8 +68,11 @@ NUMBER = ("Read the MahaRERA registration number on this picture character by ch
           "P52100012345, or two letters then 13 digits like PR1260001234567. JSON {\"number\": null or the number}. Never guess.")
 HEADINGS = ("Read the headings of this floor plan page. JSON {\"plans\": [{\"title\": as printed, \"carpet_area\": as printed or null, "
             "\"unit_label\": the flat label such as F-08 or null}]}. Never guess; null when it is not printed.")
-AREAS = ("Read the area statement table on this page exactly. JSON {\"rows\": [{\"units\": as printed, \"type\": as printed, \"sqm\": "
-         "the number or null, \"sqft\": the number or null}]}, or {\"rows\": []} when there is no such table. Never guess.")
+AREAS = ("Read the area statement table on this page exactly. For each home type give its CARPET area: the column headed carpet, "
+         "RERA carpet or area as per RERA, never a total, exclusive, balcony, terrace, built-up or saleable column. JSON "
+         "{\"rows\": [{\"units\": as printed, \"type\": as printed, \"label\": that column's heading as printed, \"sqm\": "
+         "the number or null, \"sqft\": the number or null}]}, or {\"rows\": []} when there is no such table. Never guess or "
+         "convert; null when that unit is not printed.")
 FACTS = ("This is a page of an Indian real-estate project brochure. Read only what is printed. JSON {\"project_name\": null, "
          "\"builder\": null, \"configurations\": [], \"possession\": null, \"amenities\": [], \"specifications\": [], \"address\": "
          "null, \"towers\": null, \"floors\": null, \"units\": null, \"land_area\": null, \"location_claims\": []}. Never guess or "
@@ -167,17 +170,48 @@ async def read_number(pdf: bytes, page: int, ask: Ask) -> str:
     return reads[0] if reads[0] and reads[0] == reads[1] else ""
 
 
+CARPET_LABEL = re.compile(r"carpet|rera", re.I)
+
+
+def _number(v: Any) -> Optional[float]:
+    try:
+        return float(str(v).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def numbers_of(rules: List[bp.Candidate]) -> List[str]:
+    """Every MahaRERA number the text prints, first found first. The first alone was kept: Godrej 24's kit prints Godrej Prana's,
+    Greens' and Infinity's numbers in its other-projects pages before its own (Kharadi trial, 2026-12-25), so its own number
+    never reached the check."""
+    out: List[str] = []
+    for c in rules:
+        for v in ([c.value] if c.key == "rera_no" else c.value if c.key == "rera_nos" and isinstance(c.value, list) else []):
+            n = bp.rera_no(str(v))
+            if n and n not in out:
+                out.append(n)
+    return out
+
+
 def checked_rows(answer: Any) -> List[dict]:
-    """The rows of an area table whose sq m and sq ft agree: code checks the model here."""
+    """The rows of an area table whose sq m and sq ft agree: code checks the model here. A row whose column heading is not a
+    carpet one is dropped: Godrej's plans print sq ft only for the total (carpet plus the exclusive balcony), and that pair
+    agrees with itself (Kharadi trial, 2026-12-25). A carpet column printed in sq m only is kept, its sq ft worked out."""
     rows = answer.get("rows") if isinstance(answer, dict) else None
     out = []
     for r in rows if isinstance(rows, list) else []:
-        try:
-            sqm, sqft = float(str(r.get("sqm")).replace(",", "")), float(str(r.get("sqft")).replace(",", ""))
-        except (AttributeError, TypeError, ValueError):
+        if not isinstance(r, dict):
             continue
-        if sqft > 0 and abs(sqm * SQM_SQFT - sqft) / sqft <= SQM_TOLERANCE:
-            out.append({"units": str(r.get("units") or "")[:200], "type": str(r.get("type") or "")[:40], "sqm": sqm, "sqft": sqft})
+        label = " ".join(str(r.get("label") or "").split())[:80]
+        if label and (bp.NOT_CARPET.search(label) or not CARPET_LABEL.search(label)):
+            continue
+        sqm, sqft = _number(r.get("sqm")), _number(r.get("sqft"))
+        if sqm and sqft is None and label:   # "AREA AS PER RERA [SQ. MT.]" with no sq ft beside it
+            sqft = round(sqm * SQM_SQFT, 1)
+        if sqm is None or not sqft or sqft <= 0 or abs(sqm * SQM_SQFT - sqft) / sqft > SQM_TOLERANCE:
+            continue
+        out.append({"units": str(r.get("units") or "")[:200], "type": str(r.get("type") or "")[:40], "sqm": sqm, "sqft": sqft,
+                    **({"label": label} if label else {})})
     return out
 
 
@@ -185,14 +219,18 @@ def carpet_facts(rows: List[dict], headings: List[dict], page_of_rows: Dict[str,
     """One carpet area per home type: from the checked table when there is one, else from the plan's own printed heading. A
     plan with no printed area or a joined label says nothing here."""
     spans: Dict[str, List[float]] = {}
+    labels: Dict[str, str] = {}
     for r in rows:
         config = next(iter(bp.plan_configs(r["type"])), "")
         spans.setdefault(config, []).append(r["sqft"])
+        if r.get("label"):
+            labels.setdefault(config, r["label"])
     out = []
     for config, sizes in spans.items():
         lo, hi = int(round(min(sizes))), int(round(max(sizes)))
         value = f"{lo} sq ft" if lo == hi else f"{lo}-{hi} sq ft"
-        out.append(bp.Candidate("carpet_area", value, page_of_rows.get(config, 1), f"Area statement: {value}", config=config, by="vision"))
+        said = labels.get(config) or "Area statement"   # the printed heading, so the label is never assumed to be RERA carpet
+        out.append(bp.Candidate("carpet_area", value, page_of_rows.get(config, 1), f"{said}: {value}", config=config, by="vision"))
     for h in headings:
         config = next(iter(bp.plan_configs(str(h.get("title") or ""))), "")
         area = " ".join(str(h.get("carpet_area") or "").split())
@@ -272,7 +310,7 @@ async def read_file(data: bytes, folder: Path, ask: Ask) -> Dict[str, Any]:
     images = br._drawn_only(images, draw, await asyncio.to_thread(br.render_images, data, folder, draw))
 
     rules = bp.extract(sorted(read.texts.items()))
-    numbers = [c.value for c in rules if c.key == "rera_no"]
+    numbers = numbers_of(rules)
     source = "text" if numbers else ""
     number_page = 1
     if not numbers:

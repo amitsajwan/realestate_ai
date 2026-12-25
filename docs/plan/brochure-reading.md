@@ -193,3 +193,18 @@ read, official amenities and specs, and each builder floor plan with its source.
 - On WhatsApp: sent as a document when the buyer asks for a brochure we do not keep; the plans also go as pictures. The team
   still owes the builder's brochure.
 - Address: `/api/v1/public/register/sheet/<slug>.pdf` (noindex). It is drawn when first fetched.
+
+## Kharadi trial fixes (2026-12-25)
+
+The first five projects of the 7c trial (log: avasetu-build-spec/brochure-trial.md in the project files) found two small
+faults, fixed with tests: a builder's PDF named "Platinum-Bro-for-Mobile-Version.pdf" was not taken as a brochure
+(`BROCHURE_LINK` now takes "bro" as a whole word), and a plan caption copied alt text that named the builder's other project
+("Lodha Magnus" under Lodha Camelot's plan); `profile._caption` now uses the project's own caption then
+(`profile.names_another`). Round 2 (five more Pune brochures with plans) found and fixed three more: an area table's agreeing sq m / sq ft pair was
+taken as the carpet area though on Godrej's tables it is the total (carpet plus exclusive balcony): `AREAS` now asks for the
+carpet column and its heading and `checked_rows` drops a total, exclusive or balcony column and keeps a carpet column printed
+in sq m only; `NOT_CARPET` also skips total, exclusive, balcony, terrace and deck lines; and only the first MahaRERA number
+printed reached the check (Godrej 24's kit prints Godrej Prana's first): `numbers_of` passes them all, `Brochures.adopt` checks
+the listing's own first, and another project's group no longer lets a brochure onto that project's page.
+Open, needing a real run: a picture brochure's MahaRERA numbers are read one only, sq m ranges are not read, spreads cut in
+two give half pictures, stock interiors can pass as renders, and testimonial pages have no kind of their own.

@@ -61,7 +61,9 @@ BHK = re.compile(r"\b(\d(?:\.5)?)\s*(?:BHK|B\.H\.K\.?|bed(?:room)?s?\s+(?:reside
 RK = re.compile(r"\b1\s*RK\b", re.I)
 AREA = re.compile(r"(?P<n>\d{2,6}(?:,\d{3})*(?:\.\d+)?)\s*(?P<u>sq\.?\s*f(?:ee)?t\.?|sqft|sft|square\s+f(?:ee|oo)t|"
                   r"sq\.?\s*m(?:trs?|eters?|etres?)?\.?|sqm|square\s+met(?:er|re)s?)(?![a-z])", re.I)
-NOT_CARPET = re.compile(r"super|saleable|salable|built[\s-]*up|\bsbua\b|\bsba\b", re.I)
+# a total, exclusive or balcony figure is not a carpet area: Godrej Green Cove's plans print "TOTAL AREA [SQ. FT.]", carpet
+# plus the exclusive balcony and deck (Kharadi trial, 2026-12-25)
+NOT_CARPET = re.compile(r"super|saleable|salable|built[\s-]*up|\bsbua\b|\bsba\b|\btotal\b|exclusive|balcon|terrace|\bdeck\b", re.I)
 POSSESSION = re.compile(
     r"(?:possession|completion|handover|hand over)[^\n]{0,40}?(?P<v>(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)"
     r"[a-z]*\.?[\s,'-]*(?:19|20)?\d{2})(?!\d)|(?:q[1-4]|quarter\s*[1-4])[\s,-]*(?:19|20)\d{2}|\d{1,2}\s*[/-]\s*(?:19|20)\d{2}|"

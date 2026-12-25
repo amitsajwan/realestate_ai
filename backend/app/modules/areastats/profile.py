@@ -349,9 +349,20 @@ def _caption(c: dict, kind: str, name: str) -> str:
         m = re.search(r"(\d(?:\.5)?)[-_ ]?bhk([-_ ]?with[-_ ]?study)?", f, re.I)
         if m:
             return f"{name} {m.group(1)} BHK{' with study' if m.group(2) else ''} floor plan"
-    if len(alt) >= 4 and not re.fullmatch(r"(?i)(image|img|photo|banner|slide)?[\s_-]*\d*", alt) and alt.lower() != name.lower():
+    if (len(alt) >= 4 and not re.fullmatch(r"(?i)(image|img|photo|banner|slide)?[\s_-]*\d*", alt) and alt.lower() != name.lower()
+            and not names_another(alt, name)):
         return alt
     return f"{name} floor plan" if kind == "plan" else f"{name}, from the builder's website"
+
+
+def names_another(alt: str, name: str) -> bool:
+    """True when the alt names some words of this project's name but not all of them: the builder's other project. Lodha
+    Camelot's plans page labels its 3 Bed with study plan "Lodha Magnus - 3 Bed Residence with Study Unit Plan" (2026-12-25),
+    and a caption copied from it would put another project's name under this project's plan."""
+    words = [w for w in re.findall(r"[a-z0-9]+", name.lower()) if len(w) > 2]
+    said = set(re.findall(r"[a-z0-9]+", alt.lower()))
+    hits = [w for w in words if w in said]
+    return bool(hits) and len(hits) < len(words)
 
 
 # where a builder's site may keep its pictures. A picture anywhere else is not the builder's (2026-11-04: a dead link on Empyrean's
@@ -378,7 +389,8 @@ def builders_page(s: dict, raw: str, name: str, regno: str) -> bool:
     return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
 
 
-BROCHURE_LINK = re.compile(r"brochure|floor[-_ ]?plans?|master[-_ ]?plan|unit[-_ ]?plans?|e[-_ ]?brochure", re.I)
+# "Bro" on its own is a brochure in a file name: Goel Ganga's "Platinum-Bro-for-Mobile-Version.pdf" (2026-12-25)
+BROCHURE_LINK = re.compile(r"brochure|floor[-_ ]?plans?|master[-_ ]?plan|unit[-_ ]?plans?|e[-_ ]?brochure|(?<![a-z])bro(?![a-z])", re.I)
 MAX_BROCHURE_LINKS = 4
 # a PDF address anywhere in the page or its scripts: buttons that open the file by script, data-href, JSON page data
 PDF_IN_PAGE = re.compile(r"""["'(]([^"'<>()]*?\.pdf)(?:[?#][^"'<>()]*)?["')]""", re.I)   # whole, between quotes: names have spaces
