@@ -39,7 +39,7 @@ test('the section bar is five items at most, in the page order, and names only s
   const { container } = render(<RegisterProjectPage p={{ ...P, profile: { read_at: null, highlights: [], plans: [], photos: [pic(1), pic(2)] } } as never} siteUrl="https://avasetu.in" facts={SHEET} />)
   const labels = within(screen.getByRole('navigation', { name: 'Project sections' })).getAllByRole('link').map((a) => a.textContent)
   expect(labels.length).toBeLessThanOrEqual(5)
-  expect(labels.slice(0, 4)).toEqual(['Prices', 'Photos', 'Location', 'MahaRERA'])
+  expect(labels.slice(0, 4)).toEqual(['Homes', 'Photos', 'Location', 'MahaRERA'])
   const order = ['project-prices', 'project-photos', 'project-location', 'project-record']
   const els = order.map((id) => container.querySelector('#' + id)!)
   els.forEach((e, i) => { if (i) expect(els[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy() })
@@ -51,19 +51,19 @@ test('a page with no photos has no Photos item', () => {
   expect(labels).not.toContain('Photos')
 })
 
-test('each size is one row on a phone and a table row from sm up, from the same cells (each price once in the HTML)', () => {
+test('each home type is one card, swiped on a phone and two a row from sm up, with each price once in the HTML', () => {
   render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
-  const table = screen.getByTestId('price-sheet')
-  expect(table).toHaveClass('block', 'sm:table')
-  expect(table.querySelector('thead')).toHaveClass('hidden', 'sm:table-header-group')
-  const row = table.querySelector('tbody tr')!
-  expect(row).toHaveClass('max-sm:grid')
-  expect(row).toHaveTextContent('2 BHK')
-  expect(row).toHaveTextContent('811 sq ft')
-  expect(row).toHaveTextContent('₹13,933/sq ft')
-  // "Request cost breakup" stays a small link on each row
-  expect(within(row as HTMLElement).getByRole('link', { name: /cost breakup/i })).toBeInTheDocument()
-  expect(table.textContent!.match(/₹1\.13 Cr/g)).toHaveLength(1)
+  const block = screen.getByTestId('home-cards')
+  const cards = within(block).getAllByTestId('home-card')
+  expect(cards).toHaveLength(3)
+  expect(cards[0].closest('ul')).toHaveClass('snap-x', 'snap-mandatory', 'overflow-x-auto', 'sm:grid-cols-2')
+  expect(cards[0]).toHaveTextContent('2 BHK')
+  expect(cards[0]).toHaveTextContent('811 sq ft carpet')
+  expect(cards[0]).toHaveTextContent('₹13,933 a sq ft')
+  // one ask a card, in place of "Request cost breakup" on every row
+  expect(within(cards[0]).getAllByTestId('home-ask')).toHaveLength(1)
+  expect(within(block).queryByRole('link', { name: /cost breakup/i })).toBeNull()
+  expect(block.textContent!.match(/₹1\.13 Cr/g)).toHaveLength(1)
 })
 
 test('the photo preview is one swipe row on a phone with every photo a real image, and four across on a desktop', () => {
@@ -95,9 +95,9 @@ test('a size priced far above the others per sq ft carries a note to confirm it,
   const homes = [{ bhk: 2, label: '2 BHK', carpet_sqft: 811, price_inr: 11_300_000 }, { bhk: 3, label: '3 BHK', carpet_sqft: 1103, price_inr: 16_400_000 },
     { bhk: 3.5, label: '3.5 BHK', carpet_sqft: 1300, price_inr: 28_000_000 }, { bhk: 4, label: '4 BHK', carpet_sqft: 1688, price_inr: 24_900_000 }]
   render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={{ offer: { ...OFFER, homes } } as never} />)
-  const rows = screen.getByTestId('price-sheet').querySelectorAll('tbody tr')
+  const rows = within(screen.getByTestId('home-cards')).getAllByTestId('home-size')
   expect(rows[2]).toHaveTextContent('₹2.8 Cr')
-  expect(within(rows[2] as HTMLElement).getByTestId('price-odd')).toBeInTheDocument()
+  expect(within(rows[2]).getByTestId('price-odd')).toBeInTheDocument()
   expect(screen.getAllByTestId('price-odd')).toHaveLength(1)
 })
 

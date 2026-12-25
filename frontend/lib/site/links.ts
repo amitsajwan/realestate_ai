@@ -28,6 +28,18 @@ export function pageWhatsApp(base: string | null | undefined, name: string, slug
   return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
 }
 
+/** The ask on one home of the Homes block: names the home and its size, so the team quotes the right one. With a plan on the
+ *  card the buyer asks for today's price; without one, for the plan as well. Ends "(page <slug>)" like the page's own ask, so the
+ *  bot loads the project (whatsapp/brain.py PAGE_ASK). */
+export function homeWhatsApp(base: string | null | undefined, name: string, home: { label: string; carpet_sqft?: number | null },
+  slug: string, pageUrl: string | undefined, withPlan: boolean): string | null {
+  if (!base) return null
+  const what = `the ${home.label}${home.carpet_sqft ? `, ${home.carpet_sqft.toLocaleString('en-IN')} sq ft carpet` : ''}`
+  const want = withPlan ? `today's price and cost sheet for ${what}` : `the floor plan and today's price for ${what}`
+  const text = `Hi Avasetu, please send ${want} at ${name}. ${pageUrl ?? ''} (page ${slug})`.replace(/\s+/g, ' ').trim()
+  return base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(text)
+}
+
 /** The ask on a nearly sold-out project's page: similar options in its area. It ends "(page <slug>, alt)" so the team can tell
  *  these leads from the price-sheet asks (project-page-leads change 1). */
 export function similarWhatsApp(base: string | null | undefined, name: string, area: string | null, slug: string): string | null {

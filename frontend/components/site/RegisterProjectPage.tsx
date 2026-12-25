@@ -57,6 +57,8 @@ import { COMPARE_PATH } from '@/lib/site/compareRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
 import { watchVideos } from '@/lib/site/projectVideos'
 import type { ProfilePicture } from '@/lib/site/profile'
+import HomeCards, { type HomeAsk } from '@/components/site/HomeCards'
+import { homeTypes, oddRates, type HomeType } from '@/lib/site/homeCards'
 import type { PropertyFactsView, PublicListing } from '@/lib/site/types'
 import type { WebFact } from '@/lib/site/webfacts'
 import { formatPrice, groupIndian, readableName } from '@/lib/site/format'
@@ -90,8 +92,10 @@ export function AgentNote({ note, by }: { note: string; by: string | null }) {
   )
 }
 
-function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView['numbers']; stage: Stage }) {
+function OfferBox({ o, numbers, stage, cards = null }: { o: Offer; numbers: PropertyFactsView['numbers']; stage: Stage; cards?: OfferCards | null }) {
   const sheet = o.homes && o.homes.length > 1 ? o.homes : null
+  // the Homes block: a card a home type with its plan in place of the table; the hero already says the range and the "from" price
+  const homes = sheet && cards ? cards : null
   // the home the headline price is for: its size decides the affordable GST rate, so it is never taken from another home
   const priced = sheet ? sheet.find((h) => h.price_inr === o.price_inr) : null
   const sizes = (sheet || []).map((h) => h.carpet_sqft || 0).filter(Boolean)
@@ -101,16 +105,9 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
       .filter(Boolean).join(' · ')
     : [o.bhk ? `${o.bhk} BHK` : null, o.property_type, o.plot_sqft ? `plot ${o.plot_sqft.toLocaleString('en-IN')} sq ft` : null,
       o.carpet_sqft ? `${o.carpet_sqft.toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ')
-  // a size priced far above the others per sq ft is most often a typo in the agent's sheet (Pristine O2 World: the 3.5 BHK at
-  // ₹2.8 Cr above the 4 BHK's ₹2.49 Cr). The price stays as the agent listed it, with a note to confirm it, never silently changed.
-  const rates = (sheet ?? []).map((h) => (h.price_inr && h.carpet_sqft ? h.price_inr / h.carpet_sqft : null))
-  const oddRate = (i: number) => {
-    const mine = rates[i]
-    const rest = rates.filter((r, j): r is number => j !== i && r != null).sort((a, b) => a - b)
-    if (mine == null || rest.length < 2) return false
-    const mid = rest.length % 2 ? rest[(rest.length - 1) / 2] : (rest[rest.length / 2 - 1] + rest[rest.length / 2]) / 2
-    return mine > 1.3 * mid
-  }
+  // a size priced far above the others per sq ft: a note to confirm it (lib/site/homeCards oddRates)
+  const odd = oddRates(sheet ?? [])
+  const oddRate = (i: number) => odd[i]
   const n = numbers || {}
   const shop = isCommercial(o.property_type)
   // an all-inclusive quote holds the taxes already: the loan, the EMI and the own cash are worked on the agreement value inside it
@@ -128,14 +125,14 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
         </p>
       ) : null}
       {o.agent_note ? <AgentNote note={o.agent_note} by={o.agent?.slug === HOUSE_AGENT ? null : o.agent?.name ?? null} /> : null}
-      {o.price_inr ? <p className="mt-1 text-2xl font-extrabold text-slate-900">{sheet ? 'From ' : ''}{formatPrice(o.price_inr)}</p> : null}
-      {what && <p className="mt-1 text-slate-800">{what}</p>}
+      {o.price_inr && !homes ? <p className="mt-1 text-2xl font-extrabold text-slate-900">{sheet ? 'From ' : ''}{formatPrice(o.price_inr)}</p> : null}
+      {what && !homes && <p className="mt-1 text-slate-800">{what}</p>}
       {o.payment_plan ? (
         <p className="mt-2 text-slate-900" data-testid="payment-plan">
           Payment plan: <strong>{o.payment_plan}</strong> <span className="text-sm text-slate-600">(the builder&apos;s plan)</span>
         </p>
       ) : null}
-      {sheet ? (
+      {homes ? <div className="mt-3"><HomeCards types={homes.types} allIn={!!o.all_in} ask={homes.ask} /></div> : sheet ? (
         <div className="mt-3 overflow-x-auto">
           <table className="block w-full text-left text-sm sm:table sm:min-w-[16rem]" data-testid="price-sheet">
             <thead className="hidden sm:table-header-group">
@@ -174,6 +171,7 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
           registration are in {o.homes && o.homes.length > 1 ? 'them' : 'it'}, as {o.agent?.name || 'the agent'} quotes.
         </p>
       ) : null}
+      <MoneyFold folded={!!homes} what={priced ? `the ${priced.label}` : 'this home'}>
       {o.price_inr && o.transaction !== 'rent' && !shop && (!o.all_in || base) ? (
         <p className="mt-2 text-sm text-slate-800" data-testid="own-cash">
           With a home loan, your own cash{priced ? ` for the ${priced.label}` : ''}: about <strong>{formatPrice(base ? ownCashAllIn(o.price_inr, base) : ownCash(o.price_inr))}</strong>
@@ -192,8 +190,24 @@ function OfferBox({ o, numbers, stage }: { o: Offer; numbers: PropertyFactsView[
         <CostBreakdown price={o.price_inr} stage={stage} sqft={sqftOfPrice} commercial={shop} included={!!o.all_in}
           what={`${priced ? `the ${priced.label}` : shop ? 'this unit' : 'this home'} at ${formatPrice(o.price_inr)}`} />
       ) : null}
+      </MoneyFold>
       <p className="mt-2 text-xs text-slate-600">From {o.source || "the agent's listing"}{o.read_at ? `, ${longDay(o.read_at)}` : ''}.</p>
     </div>
+  )
+}
+
+/** The Homes block's cards for the offer's price sheet: the home types with their plans, and where each card's ask goes. */
+export interface OfferCards { types: HomeType[]; ask: HomeAsk }
+
+/** The loan, own cash and all-in lines: open under a single price, folded under the Homes block's cards, where they are the
+ *  detail after the choice of home and not the first thing on a phone. */
+function MoneyFold({ folded, what, children }: { folded: boolean; what: string; children: React.ReactNode }) {
+  if (!folded) return <>{children}</>
+  return (
+    <details className="mt-3 rounded-xl border border-amber-200 bg-white px-3 py-2" data-testid="offer-money">
+      <summary className="min-h-[44px] cursor-pointer py-2 font-semibold text-slate-900">Loan, own cash and what the price holds, for {what}</summary>
+      {children}
+    </details>
   )
 }
 
@@ -543,9 +557,9 @@ function PublishedEmi({ p, stage }: { p: RegisterProject; stage: Stage }) {
 /** Prices and sizes ("<name> price"): the agent's offer first when there is one (the page's one price), else the published asked
  *  prices per home size, then the rough price guide (sizes one site prices, the area's usual bands); the area's ₹ per sq ft
  *  beside them, then what the buyer gets by asking. */
-function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists }: {
+function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, cards = null }: {
   p: RegisterProject; shown: string; offer: Offer | null; priced: boolean; numbers: PropertyFactsView['numbers']; stage: Stage
-  help: PriceHelpText | null; lists: FacetLink[]
+  help: PriceHelpText | null; lists: FacetLink[]; cards?: OfferCards | null
 }) {
   const rows = !priced && (p.prices?.rows ?? []).length > 0
   const besides = priced ? pricesBesideOffer(p.prices, offer) : null
@@ -566,9 +580,9 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists }:
   )
   return (
     <section aria-labelledby="prices-title" data-testid="prices-section">
-      <SectionHead id="prices-title" title={own ? 'Homes and price' : 'Price'} />
+      <SectionHead id="prices-title" title={cards ? 'Homes and prices' : own ? 'Homes and price' : 'Price'} />
       <div className="mt-3 space-y-4">
-        {offer && <OfferBox o={offer} numbers={numbers} stage={stage} />}
+        {offer && <OfferBox o={offer} numbers={numbers} stage={stage} cards={cards} />}
         {!priced && <PriceBox prices={p.prices} stage={stage} />}
         {besides && (
           <div data-testid="prices-beside-offer">
@@ -589,7 +603,8 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists }:
         {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
         {idea && <PriceIdea idea={unpriced ? { ...idea, area: [] } : idea} shown={shown} lists={lists} />}
         {!unpriced && areaRate}
-        <PriceHelp help={help} />
+        {/* each card asks for its home's price: "Want this at today's price?" under them asked a fourth time */}
+        {!cards && <PriceHelp help={help} />}
         {unpriced && place && (!!idea?.area.length || areaRate) && (
           <div className="space-y-3 pt-2" data-testid="area-prices">
             <h3 className="text-base font-semibold text-slate-900">What other projects in {place} ask</h3>
@@ -1502,15 +1517,24 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // a few items, in the page's order (docs/plan/phone-project-page.md step 3; Nearby added 2026-12-22, six screens down with nothing
   // pointing to it); a section the page lacks is not listed. The
   // rest of the page is one scroll away, and a longer bar scrolled sideways on a phone.
+  // the Homes block (owner 2026-12-25, "you decide"): the agent's price sheet as a card a home type, each size with the plan that
+  // draws it; the plans no card shows stay in Floor plans, and the master and site plans join the pictures
+  const sheetOffer = !closed && !p.plotted ? liveOffer(facts) : null
+  const split = sheetOffer?.homes && sheetOffer.homes.length > 1 ? homeTypes(sheetOffer.homes, p.profile?.plans ?? []) : null
+  const cards: OfferCards | null = split ? { types: split.types,
+    ask: { base: seller ? null : whatsappUrl ?? null, name: shown, slug: p.slug, pageUrl: url, agentSlug: leadSlug, listingId: p.slug } } : null
+  const sitePlans = split && has.photos ? split.site : []
+  const plansLeft = split ? [...split.rest, ...(sitePlans.length ? [] : split.site)] : p.profile?.plans ?? []
+  const planPart = { plans: plansLeft.length > 0 || !!p.plans_3d?.items?.length, brochure: has.brochure }
   const sectionNav = [
-    ...(!closed && !p.plotted ? [{ id: 'project-prices', label: 'Prices' }] : []),
-    ...(!closed && has.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
+    ...(!closed && !p.plotted ? [{ id: 'project-prices', label: cards ? 'Homes' : 'Prices' }] : []),
+    ...(!closed && planPart.plans ? [{ id: 'project-floor-plans', label: 'Floor plans' }] : []),
     ...(has.photos ? [{ id: 'project-photos', label: 'Photos' }] : []),
     { id: 'project-location', label: 'Location' },
     { id: 'project-record', label: 'MahaRERA' },
     ...(near ? [{ id: 'project-nearby', label: 'Nearby' }] : []),
     // the bar stays short: Floor plans takes the place of the FAQ, the page's last section
-    ...(faq.length && !(has.plans && !closed) ? [{ id: 'project-faq', label: 'FAQ' }] : []),
+    ...(faq.length && !(planPart.plans && !closed) ? [{ id: 'project-faq', label: 'FAQ' }] : []),
   ]
   return (
     <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:pb-8 sm:pt-8" style={seller ? undefined : AVASETU_SITE_VARS}>
@@ -1589,7 +1613,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
           {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
-          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} /></div>}
+          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} cards={cards} /></div>}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
           {/* One form for the hero's two actions (two side-by-side copies read as a duplicate): the buyer picks price sheet or visit in
               it, `#visit` opens it on the visit, and a visit carries its own topic so the team knows what to arrange. Right after the
@@ -1609,13 +1633,13 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           </div>}
           {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the
               price sheet button already offers the plans */}
-          {!closed && (has.plans || has.brochure) && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
+          {!closed && (planPart.plans || planPart.brochure) && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile ? { ...p.profile, plans: plansLeft } : p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
           {alt && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
           {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
           {/* pictures after the prices and plans (spec Part 3, 2026-12-18): first they came before them, and a buyer scrolled past
               a big photo, the Maps photos and the videos to reach a price; the hero still opens on the main photo */}
-          <div id="project-photos" className="scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} /></div>
+          <div id="project-photos" className="scroll-mt-32"><ProjectProfile profile={gallery} name={shown} part="photos" skip={heroPhoto?.url} photoPreview count={pagePhotos.length} sitePlans={sitePlans} /></div>
           {/* visitors' photos from Google Maps, under ours and apart from them, for a project the owner turned on (backend mapphotos) */}
           <GoogleMapsPhotos regnos={[p.regno, ...(p.towers ?? []).map((t) => t.regno)]} name={shown} />
           {/* one "Video" section for both: the listing agent's sample-flat videos (our kept copies, else from their website; owners

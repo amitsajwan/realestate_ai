@@ -523,3 +523,32 @@ the approved build spec; the unit types table (phase 2) and brochures and videos
 - **What is missing:** `seo/plansmissing.py`, the Studio tool `plans_missing` and a line in the weekly SEO note: projects with no
   floor plan or photo, each area page's top projects first in its own order, with the builder, its site and the last buyer's ask.
   The daily plan finder (`areastats/planfind.py`) takes projects in the same order.
+
+## Homes and prices: one card a home type (2026-12-25)
+
+Owner, 2026-12-25, on how plans, photos and sizes should sit ("think ux ... You decide. Also we may not get floor plans for all
+projects"). The design write-up and its mockups compared Housiey and Housing.com: both show plans open and ask a number only for
+the price sheet or the brochure. The live pages said the size range three times before a photo and asked for the same thing six ways.
+
+- **Where:** on a page whose live offer has a price sheet of two or more homes (`Offer.homes`), the price table becomes the Homes
+  block (`components/site/HomeCards.tsx`, grouping in `lib/site/homeCards.ts`). The section is "Homes and prices", the bar item
+  "Homes" (same `#project-prices` anchor). A single-price offer, published prices and the price guide are unchanged.
+- **A card a home type:** a chip a type ("All" first) when there are two or more; a phone swipes one card a screen, a desktop shows
+  two a row. Each card: the type's floor plan (tap for the full-screen viewer), every size as one row with "<n> sq ft carpet", ₹ a sq
+  ft, the price and "all in", the plan's credit, and one ask. Every card, size and price is in the HTML; chips and size buttons only
+  choose what is in view.
+- **Plans on cards:** a plan of the type whose printed size is within 3% of a size's carpet draws that size; else as many plans as
+  sizes go one to each in order; else the first draws them all. Size buttons appear only when the sizes have different plans. A plan
+  is never moved to another type.
+- **No plan:** no picture and no empty box. The card asks "Get the <type> plan and price" (WhatsApp, the home and size filled in,
+  `links.homeWhatsApp`); with a plan it asks "Get today's <type> price". An agent's copy has no WhatsApp ask: the button opens the
+  enquiry form with the home in its note.
+- **Said once:** the hero keeps the range ("827 to 1,028 sq ft carpet"); the offer box drops its "From" and range lines, the
+  per-row "Request cost breakup" and the "Want this at today's price?" banner. The own cash, EMI and what-the-price-holds lines fold
+  under the cards ("Loan, own cash and what the price holds"); "These prices are all inclusive" stays open.
+- **The other plans:** master and site plans join Pictures under the photos when the page has photos; plans no card shows (typical
+  floors, a type the sheet does not sell, a second plan of one size) and the 3D drawings stay in Floor plans, which the bar names only
+  then, so FAQ keeps its place on most pages.
+- **Waits for unit types (phase 2):** balcony and terrace lines, homes left a type, MahaRERA's carpet beside the builder's, and cards
+  for pages with plans but no price sheet (they keep today's Floor plans section).
+
