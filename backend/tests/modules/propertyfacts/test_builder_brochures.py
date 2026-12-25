@@ -209,6 +209,7 @@ def strand_kit(**over):
         {"key": "amenities", "value": ["Infinity Swimming Pool", "Gym", "Gym", "The Strand", "Pet Park"], "page": 11, "quote": "", "by": "vision"},
         {"key": "floors", "value": "22nd Floor", "page": 11, "quote": "22nd Floor", "by": "vision"},
     ]
+    facts = [{**f, "state": "confirmed"} for f in facts]   # ticked in Studio: only ticked facts reach the page
     return {"listing_id": f"site:{REGNO}", "sha256": "144c1a01d8eb" + "0" * 52, "pages": 24, "status": "done",
             "registration": {"status": "verified", "rera_no": REGNO}, "facts": facts, **over}
 

@@ -9,7 +9,11 @@ layer, and the listing gets a kit of fact candidates the agent confirms, fixes o
                brochure" whenever they use them (campaign.py)
     images  -> a page whose text says it is a floor plan, master plan, location map or an artist's impression
                (brochure_parse.image_kind) is also kept as a large JPEG (i<page>.jpg, IMAGE_LONG_SIDE px), pending until the
-               agent says "use" or "don't use". A confirmed floor plan can carry a post (campaign.floor_plan); a confirmed
+               agent says "use" or "don't use". Only a confirmed plan, map or render reaches the project page
+               (areastats.profile.brochure_pictures), and only confirmed carpet areas, amenities and specifications are said
+               there (profile.brochure_facts): the reader's own reading waits for a person's tick (owner, 2026-12-25). A
+               brochure read off a builder's site (`site:<regno>`) has no agent to tick it, so its reading stays off the page.
+               A confirmed floor plan can carry a post (campaign.floor_plan); a confirmed
                render is only ever shown labelled "Artist's impression" and never in the walkthrough reel (S4).
                Most big-builder brochures are image-only pages; there the vision triage (brochure_triage: triage.json next
                to the pages) names each page, and its plans, maps and renders join the kit the same way, pending. Pages it
@@ -400,6 +404,13 @@ async def _check_one(clients: Any, rera: str, name: str, now: Optional[datetime]
 
 
 # ---- into the fact sheet -----------------------------------------------------------------------------------------------------
+PAGE_FACTS = ("carpet_area", "amenities", "specifications")   # what areastats.profile.brochure_facts may say on the page
+
+
+def facts_before(kit: dict, idx: int) -> str:
+    return str(((kit.get("facts") or [])[idx] or {}).get("state") or "pending")
+
+
 def confirmed(kit: Optional[dict]) -> List[dict]:
     return [f for f in (kit or {}).get("facts") or [] if f.get("state") == "confirmed"] if (kit or {}).get("status") == "done" else []
 
@@ -713,6 +724,8 @@ class Brochures:
         await self.col.update_one({"_id": kit["_id"]}, {"$set": update})
         if "registration" in update:
             await self._refresh_page(update["registration"])
+        elif f["key"] in PAGE_FACTS and "confirmed" in (state, facts_before(kit, idx)):
+            await self._refresh_page(reg)   # a tick put on or taken off a fact the project page says
         return await self.col.find_one({"_id": kit["_id"]}) or kit
 
     @staticmethod
@@ -763,8 +776,8 @@ class Brochures:
         im.update(state=state, decided_at=self.now())
         idx = images.index(im)
         await self.col.update_one({"_id": kit["_id"]}, {"$set": {f"images.{idx}": im}})   # one slot: taps in flight don't collide
-        if state == "dropped" or kit.get("images", [{}])[idx].get("state") == "dropped":
-            await self._refresh_page(kit.get("registration") or {})   # a page the agent drops leaves the project page too
+        if "confirmed" in (state, kit["images"][idx].get("state")):
+            await self._refresh_page(kit.get("registration") or {})   # only a ticked picture is on the project page
         return await self.col.find_one({"_id": kit["_id"]}) or {**kit, "images": images}
 
     async def image_file(self, agent_id: str, listing_id: str, image_id: str) -> Path:

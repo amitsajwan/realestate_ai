@@ -262,3 +262,24 @@ every non-empty answer is kept in `brochure_answers` (owned by propertyfacts, wr
 picture and prompt, so a file read again after a fix pays only for the pages and prompts that changed. An empty answer is
 never kept, so a page that gave nothing is asked again. Page sorting, tables and numbers stay on the full model, since they
 decide what reaches a page.
+
+## The page waits for a tick (2026-12-25, BUILT)
+
+Owner, 2026-12-25: what an uploaded brochure puts on a page had never been checked. Read from code that day: a brochure an agent
+attaches to a listing in Studio is read in the background (`brochure_once`, so the reader fixes of PRs #215, #218 and #221 apply)
+and adopted as the listing's kit. Once its MahaRERA number checked out, `profile.brochure_pictures` put every plan, master plan and
+render on the project page unless the agent had removed it, and `profile.brochure_facts` said every carpet area, amenity list and
+specification not marked wrong. Nobody had to look first, and the server trial that day had the reader wrong or short on 3 of 6
+brochures. The same held for a brochure read off a builder's own site, which no agent sees in Studio at all.
+
+Now both functions take only what a person ticked (`state == "confirmed"`). In Studio a plan or render says "Not on the project
+page until you check it and tap Use", and a detail is used only once marked Right. A tick put on or taken off asks the project
+page to read the kit again (`Brochures._refresh_page`), so a ticked plan shows within the page's next round. What is unchanged:
+the MahaRERA number must still match; a dropped item still stays off; the verified brochure PDF itself is still offered behind the
+plans form (`profile.brochure_file`), since it is the builder's own file; a post's floor plan or render was already confirmed-only (`usable_images`).
+
+Readings already on pages: the brochure plans and renders come off at each page's next profile round (`kept` never carries a
+brochure picture over), and its carpet areas, amenities and specifications with it, unless an agent ticked them. A builder-site
+brochure has no Studio screen, so its reading stays off until the owner puts a checked page on (the assistant's `brochure_plan`,
+draft PR #222) or an owner's approve tool is built.
+
