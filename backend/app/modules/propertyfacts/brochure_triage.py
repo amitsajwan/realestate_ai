@@ -23,7 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 log = logging.getLogger(__name__)
 
 KINDS = ("cover", "corporate", "lifestyle", "render", "master_plan", "floor_plan", "location_map", "amenities", "specs",
-         "price", "legal", "text", "other")
+         "price", "legal", "text", "people", "other")
 SHEET_MAX = 18          # pages on one contact sheet (35 pages: two sheets)
 SHEET_W = 1200          # contact sheet width in pixels; its height stays under SHEET_H_MAX
 SHEET_H_MAX = 1100
@@ -35,20 +35,24 @@ NOTE_MAX = 80
 
 # what to read for facts, best first; never corporate or lifestyle pages, never another project's page
 READ_RANK = ("legal", "price", "floor_plan", "master_plan", "location_map", "amenities", "specs", "text", "cover", "other")
-NEVER_READ = ("corporate", "lifestyle")
+# people: buyers' testimonials with names and employers, staff mobiles and emails (Platino pages 12 and 14, trial 2026-12-25)
+NEVER_READ = ("corporate", "lifestyle", "people")
 
 SYSTEM = "You label the pages of a real-estate brochure from a contact sheet. Reply with JSON only."
 PROMPT = (
     "This contact sheet shows pages {first}-{last} of an Indian real-estate project brochure, each small, with its page number "
     "in a yellow box at its top-left corner. Label EVERY page {first} to {last}. kind is one of: cover (title page of THIS "
     "project), corporate (the developer's company, history, awards, sustainability, management, other cities), lifestyle "
-    "(stock photos where a person, hands or an object fill the picture, or a city view that does not show the project), "
+    "(stock photos where a person, hands or an object fill the picture, a city view that does not show the project, or any "
+    "picture marked stock image, for representation or for illustration only), "
     "render (a picture of this project's building, facade, lobby, clubhouse, pool, or a furnished flat interior or balcony: "
     "brochures caption these small \"(CGI)\"; a polished interior of a home is a render even with a person in it), "
-    "master_plan (site layout of the whole project), floor_plan (typical floor or unit "
+    "master_plan (site layout of the whole project; a township or area plan that names several projects is not: mark "
+    "it other_project), floor_plan (typical floor or unit "
     "plans with room sizes), location_map (map, connectivity, distances or travel minutes), amenities (list or legend of "
     "amenities), specs (specifications: flooring, fittings), price (prices, payment plan, offer), legal (RERA registration "
-    "numbers, disclaimer, small print), text (other text about this project), other. other_project: true when the page shows "
+    "numbers, disclaimer, small print), people (testimonials, customers' or staff names, phone numbers, emails), text (other "
+    "text about this project), other. other_project: true when the page shows "
     "a DIFFERENT project or the developer's portfolio (other buildings, other cities, \"our landmarks\"). cgi: true when the "
     "page is labelled CGI, artist's impression or render, or is clearly a computer render. note: at most 8 words on what "
     "the page shows. Reply: {{\"pages\": [{{\"page\": {first}, \"kind\": \"cover\", \"other_project\": false, \"cgi\": false, "

@@ -132,6 +132,17 @@ DESCRIBE = {
     "photo_label": "Set kind render/real/floor_plan/master_plan/site_plan, caption, optional taken_on, and a floor plan's optional unit_type, tower, size_sqft, plan_type and regno_part (path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_replace": "Replace a photo's image while keeping its source, credit, labels and order (image_url or image_base64; path_args [regno, photo_id]); returns change_id for photo_revert.",
     "photo_remove": "Hide a project photo without deleting it (path_args [regno, photo_id]); returns change_id for photo_revert.",
+    "brochure_find": "A project's brochure PDFs (path_args [regno]): the ones its builder's own page links, and the trial "
+                     "reads so far with their state. Search the web yourself for others; a PDF on another site counts only "
+                     "if it prints this project's MahaRERA number.",
+    "brochure_read": "Queue one brochure PDF for a test read by the brochure reader (path_args [regno], body {url}: https, "
+                     "ending .pdf). Read under robots.txt within the day's AI budget, about Rs 3 a file, once per file ever. "
+                     "Nothing from a test read reaches a page.",
+    "brochure_result": "What the reader took from each trial PDF (path_args [regno]): page kinds, MahaRERA numbers read and "
+                       "whether the project's own is printed, area rows with their printed headings, plan headings, pictures "
+                       "and facts, with the verdicts given so far. Open the PDF and check each page against it.",
+    "brochure_verdict": "Record your eye check of one page of a trial read (path_args [regno], body {page, verdict: "
+                        "right|wrong|unsure, field: what you checked, note: what the page prints}).",
     "photo_revert": "Undo one photo_upload, photo_set_main, photo_order, photo_label, photo_replace or photo_remove using its change_id (path_args [change_id]). Assets are retained.",
 }
 
@@ -157,6 +168,9 @@ PHOTO_SCHEMAS = {
                     "required": ["kind"]},
     "photo_replace": {"properties": {"image_url": {"type": "string"}, "image_base64": {"type": "string"}},
                        "anyOf": [{"required": ["image_url"]}, {"required": ["image_base64"]}]},
+    "brochure_read": {"properties": {"url": {"type": "string", "description": "The PDF's https address"}}, "required": ["url"]},
+    "brochure_verdict": {"properties": {"page": {"type": "integer", "minimum": 1}, "verdict": {"type": "string", "enum": ["right", "wrong", "unsure"]},
+                                        "field": {"type": "string"}, "note": {"type": "string"}}, "required": ["page", "verdict"]},
 }
 
 

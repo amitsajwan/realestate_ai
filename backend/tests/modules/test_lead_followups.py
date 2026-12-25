@@ -192,6 +192,23 @@ async def test_the_message_shown_before_sending_is_the_one_that_goes_and_reading
     assert wa.names[0][2] == shown["text"]
 
 
+async def test_the_desk_sends_our_whatsapp_to_a_buyer_it_gave_out_and_the_chat_stays_with_the_agent():
+    # owner, 25 Dec 2026: every action on a passed lead, WhatsApp included
+    db = await setup(subhash() | {"agent_id": "B", "passed_by": "A"})
+    wa = Templates()
+    inbox = await project_inbox(db, wa)
+    for account, kw in (("A", {}), ("C", {"passed": True}), ("A", {"passed": True, "only": "S1"})):
+        with pytest.raises(InboxError) as e:
+            await inbox.opening(account, "subhash", **kw)
+        assert e.value.status_code == 404
+    assert (await inbox.opening("A", "subhash", passed=True))["can_write"] is False
+    assert (await inbox.start("A", "subhash", "person", by_id="PRIYA", passed=True))["sent"]
+    conv = await db.get_collection("whatsapp_conversations").find_one({"_id": "P:919730369091"})
+    assert conv["agent_id"] == "B" and conv["passed_by"] == "A" and conv["passed_to"] == "B"
+    lead_now = await db.get_collection("contacts").find_one({"_id": "subhash"})
+    assert lead_now["stage"] == "contacted" and lead_now["agent_id"] == "B"
+
+
 async def test_there_is_no_fixed_message_to_show_when_they_wrote_today_and_none_after_one_went_today():
     db = await setup(lead("pramod", stage="contacted"))
     await told_the_bot(db, last_inbound_at=NOW - timedelta(hours=2))

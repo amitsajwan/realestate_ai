@@ -679,10 +679,13 @@ class InboxService:
     # Our number is on the Cloud API, so nobody can open it in the WhatsApp app (owner, 2026-10-21: "we need a way to send a
     # WhatsApp message"). Inside the 24-hour window the person just writes in the thread; outside it the only thing WhatsApp allows is
     # an approved template, sent at most once per TEMPLATE_GAP so a quiet buyer is not chased.
-    async def _opening(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
+    async def _opening(self, agent_id: str, lead_id: str, only: Optional[str] = None, passed: bool = False) -> dict:
         """What a message from our number to this lead would be now: the lead, their number, the chat if there is one, and the approved
-        templates to try in order (none when they wrote in the last 24 hours, so the person can write freely). Sends and saves nothing."""
+        templates to try in order (none when they wrote in the last 24 hours, so the person can write freely). Sends and saves nothing.
+        `passed`: also a buyer this desk gave out (owner, 25 Dec 2026: every action on a passed lead, WhatsApp included)."""
         lead = await self.c("contacts").find_one(for_account(agent_id, only, lead_id))
+        if not lead and passed and not only:
+            lead = await self.c("contacts").find_one({"_id": lead_id, "passed_by": {"$in": roles.desk_accounts(agent_id)}})
         if not lead:
             raise InboxError("Lead not found", 404)
         digits = _wa_digits(lead.get("phone"))
@@ -708,17 +711,18 @@ class InboxService:
             tries += [(FOLLOWUP_TEMPLATE, FOLLOWUP_BODY, followup_params(lead, project)), (FOLLOWUP_OLD, FOLLOWUP_OLD_BODY, followup_params(lead, project))]
         return {**out, "project": project, "tries": tries}
 
-    async def opening(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
+    async def opening(self, agent_id: str, lead_id: str, only: Optional[str] = None, passed: bool = False) -> dict:
         """The words `start` would send, for the person to read before they press Send (owner, 22 Dec 2026: the button sent a message
         nobody had seen). `text` is the first template tried; an older wording goes only if Meta refuses it."""
-        o = await self._opening(agent_id, lead_id, only)
+        o = await self._opening(agent_id, lead_id, only, passed)
         if not o["tries"]:
             return {"can_write": True, "text": None}
         _, body, params = o["tries"][0]
         return {"can_write": False, "text": body.format(*params)}
 
-    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None, only: Optional[str] = None) -> dict:
-        o = await self._opening(agent_id, lead_id, only)
+    async def start(self, agent_id: str, lead_id: str, by: str, by_id: Optional[str] = None, only: Optional[str] = None,
+                    passed: bool = False) -> dict:
+        o = await self._opening(agent_id, lead_id, only, passed)
         lead, digits, pid, cid, conv, project = (o[k] for k in ("lead", "digits", "pid", "cid", "conv", "project"))
         now = self.now()
         tid = self._wa_tid(agent_id, lead, cid, only)
@@ -727,7 +731,11 @@ class InboxService:
         if not conv:
             name = (lead.get("name") or "").strip()[:60]
             from app.modules.whatsapp import adapters
-            conv = {"_id": cid, "wa_id": digits, "phone_number_id": pid, "agent_id": agent_id, "routed_by": "lead_start", "name": name,
+            # a buyer the desk gave out: the chat is the agent's, as a passed chat is, so their replies reach the one working the lead
+            away = lead["agent_id"] != agent_id and lead.get("passed_by")
+            given = ({"agent_id": lead["agent_id"], "passed_by": lead["passed_by"], "passed_to": lead["agent_id"], "passed_at": now}
+                     if away else {"agent_id": agent_id})
+            conv = {"_id": cid, "wa_id": digits, "phone_number_id": pid, **given, "routed_by": "lead_start", "name": name,
                     "data": adapters.new_chat_state("+" + digits, name or None), "messages": [], "created_at": now, "opted_out": False,
                     "notice_sent_at": None, "lead_id": lead_id, "context": None, "language": None, "needs_human_notified": False, "replies": []}
             await self.c("whatsapp_conversations").insert_one(conv)
@@ -749,7 +757,7 @@ class InboxService:
         await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": changes})
         if lead.get("stage", "new") == "new":
             # who moved it (5 Dec 2026): "auto" for the automatic follow-up, so "Contacted" is never read as a person having called
-            await self.c("contacts").update_one({"_id": lead_id, "agent_id": agent_id, "stage": "new"}, {"$set": {
+            await self.c("contacts").update_one({"_id": lead_id, "agent_id": lead["agent_id"], "stage": "new"}, {"$set": {
                 "stage": "contacted", "contacted_at": now, "follow_up_due_at": now + timedelta(days=2), "last_activity_at": now},
                 "$push": {"stage_changes": {"from": "new", "to": "contacted", "at": now, "by": by, "why": "WhatsApp follow-up sent"}}})
         return {"id": tid, "sent": True}
