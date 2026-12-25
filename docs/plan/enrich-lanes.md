@@ -69,6 +69,31 @@ list) raised an error that lost the whole step, and the kept answer did it again
 is not kept, and the next pool is asked. A step that raised or timed out is read again the next day instead of after 14 to 60
 days, and Admin > Health warns when a fifth of a day's projects had one.
 
+## What the hand check taught the reader (2026-12-25, BUILT)
+
+A day of adding photos and plans by hand showed what code let through. These rules now run by themselves.
+
+Which page is the builder's (`profile.page_problem`; the reason is kept in `profile.pictures` and shown in the list of pages
+missing pictures):
+
+| Turned down | Seen that day |
+|---|---|
+| A parked or for-sale address | kingscountywakad.com |
+| A marketer's site: "marketing partner", "managed by a RERA authorized", "marketed by" someone else | Palm Drive, Austin Lush, Rajveer Garima, 57 Elevate |
+| A page printing only another MahaRERA number (another phase or project) | Sukhwani Ambar, Tulsi Homes |
+| A page without our number that never says Pune (another firm of the same name) | a Jamshedpur site for Saina Serenity |
+
+Which pictures may show (`picturejudge`): Gemini looks at one numbered sheet per project and keeps buildings, unit plans and
+master plans. It turns down room shots, model shots, pictures with a price or slogan across them, stock or unrelated scenes,
+maps, and drawings. In doubt it turns a picture down. What was turned down is remembered (`profile.rejected`) and not fetched
+again; pictures a look passed are remembered too (`profile.checked_pictures`), and a round that cannot look takes only those.
+One cheap call per new set of pictures, inside the Rs 50 a day.
+
+A builder page a person took pictures from (Studio or the assistant) is read for that project from then on.
+
+Still a person's: the MahaRERA captcha, the tick on brochure items (Health now says how many wait), name fixes (the owner's
+list), and pictures a builder's server refuses to a script.
+
 ## Data
 
 - `projects` (the register): new fields `reading_due`, `read_at`, `read_failed_at`; written through `Store.set_project` as before.

@@ -815,6 +815,19 @@ class Brochures:
             raise BrochureError("No such brochure.", 404)
         return kit
 
+    async def waiting_count(self) -> Tuple[int, int]:
+        """(items, projects' brochures) still waiting for a tick, counted as `waiting` lists them, for Health."""
+        items, kits_waiting, seen = 0, 0, set()
+        kits = await self.col.find({"status": "done", "registration.status": "verified"}).sort("uploaded_at", -1).to_list(WAITING_KITS)
+        for kit in kits:
+            if kit["listing_id"] in seen:
+                continue
+            seen.add(kit["listing_id"])
+            n = sum(1 for im in kit.get("images") or [] if (im.get("state") or "pending") == "pending" and im.get("kind") in SHOWN_IMAGES)
+            n += sum(1 for f in kit.get("facts") or [] if (f.get("state") or "pending") == "pending" and f.get("key") in PAGE_FACTS)
+            items, kits_waiting = items + n, kits_waiting + bool(n)
+        return items, kits_waiting
+
     async def waiting(self, limit: int = 200) -> List[dict]:
         """Every page item of a verified kit still waiting for a tick: plans, master plans and renders, carpet areas, amenity
         lists and specifications. Only the newest kit of each listing counts, as only it can reach the page. Newest first."""

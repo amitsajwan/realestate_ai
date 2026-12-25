@@ -180,13 +180,14 @@ STOCK = re.compile(r"sales? agreement|possession (?:date|timeline)|maharera reco
                    r"specific (?:registration|phase|portion|part)|(?:broader|wider|larger) (?:development|project)|consists? of|"
                    r"takes shape|boutique|footprint|solitary|ventures?\b|true low-rise|the structures? (?:is|are)", re.I)
 
+CheckedPages = Callable[..., Awaitable[List[str]]]          # pages(db, regno) -> pages a person took this project's pictures from
 Gather = Callable[..., Awaitable[Optional[dict]]]   # gather(db, regno, name, locality, city="Pune", now=None, names=None) -> {"view", "notes", ...}
 PincodeCentre = Callable[..., Awaitable[Optional[tuple]]]   # centre(db, pincode) -> (lat, lon) or None
 SheetOf = Callable[..., Awaitable[Optional[dict]]]          # sheet(db, regno) -> the kept property-facts document or None
 KeptView = Callable[..., Awaitable[Optional[dict]]]         # view(db, regno) -> the public view of the kept facts sheet, or None
 Shown = Callable[..., Awaitable[set]]                       # shown(db) -> page slugs the owner picked for the banner (spotlight)
 SoldNames = Callable[[dict], List[str]]                     # sold_names(record) -> the names it is sold under (mappins.names_for)
-_deps: Dict[str, Any] = {"gather": None, "pincode_centre": None, "sheet": None, "view": None, "shown": None, "sold_names": None,
+_deps: Dict[str, Any] = {"checked_pages": None, "gather": None, "pincode_centre": None, "sheet": None, "view": None, "shown": None, "sold_names": None,
                          "general": project_api.make_fetch(), "buildings": project_api.make_fetch_buildings()}
 
 
@@ -202,9 +203,11 @@ def add_daily(name: str, fn: Daily) -> None:
 
 def configure(gather: Optional[Gather] = None, pincode_centre: Optional[PincodeCentre] = None, sheet: Optional[SheetOf] = None,
               general: Optional[project_api.Fetch] = None, buildings: Optional[project_api.Fetch] = None,
-              view: Optional[KeptView] = None, shown: Optional[Shown] = None, sold_names: Optional[SoldNames] = None) -> None:
+              view: Optional[KeptView] = None, shown: Optional[Shown] = None, sold_names: Optional[SoldNames] = None,
+              checked_pages: Optional[CheckedPages] = None) -> None:
     for k, v in (("gather", gather), ("pincode_centre", pincode_centre), ("sheet", sheet), ("general", general),
-                 ("buildings", buildings), ("view", view), ("shown", shown), ("sold_names", sold_names)):
+                 ("buildings", buildings), ("view", view), ("shown", shown), ("sold_names", sold_names),
+                 ("checked_pages", checked_pages)):
         if v is not None:
             _deps[k] = v
 
@@ -1390,6 +1393,14 @@ async def _round(store: Store, doc: dict, llm, now: datetime, reread: bool = Tru
                 gathered = await _deps["view"](store.db, regno)
             except Exception:
                 log.exception("enrich: kept facts read failed for %s", regno)
+    if _deps["checked_pages"] is not None and reread and spends:
+        try:
+            learned = await _deps["checked_pages"](store.db, regno)
+        except Exception:
+            log.exception("enrich: checked pages not read for %s", regno)
+            learned = []
+        if learned:
+            doc = {**doc, "learned_pages": learned}
     fetch = webfacts.memo(webfacts.read_page)   # the web facts and the profile read the same pages: each once
     web, prof, put_off = {}, {}, []
     ran = set()

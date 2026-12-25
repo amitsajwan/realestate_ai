@@ -205,6 +205,21 @@ async def _seed_profile(coll, regno: str, items: list[dict], by: str, now: datet
         known_urls.add(item["url"])
 
 
+async def source_pages(db, regno: str, limit: int = 3) -> list[str]:
+    """The builder pages a person (the owner, or the owner's assistant) took this project's shown pictures from. The
+    enrichment reads them as the builder's own, so a site found by hand is not looked for again (2026-12-25)."""
+    rows = await db.get_collection(PHOTOS).find({"regno": regno, "status": "live", "source": "builder_site"}).to_list(200)
+    out: list[str] = []
+    for d in rows:
+        url = str(d.get("source_url") or "")
+        if d.get("added_by") in ("builder_profile", "agent_listing") or not url.startswith("http"):
+            continue
+        if re.search(r"\.(?:jpe?g|png|webp|avif|pdf)(?:\?.*)?$", url, re.I) or url in out:
+            continue
+        out.append(url)
+    return out[:limit]
+
+
 async def list_photos(db, regno: str) -> dict:
     project = await _primary(db, regno)
     key = str(project["_id"])

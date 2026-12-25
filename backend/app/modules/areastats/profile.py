@@ -42,7 +42,7 @@ from app.core.areas import AREAS, BY_KEY
 from app.modules.photoquality import checks as picture_checks
 from app.platform.media import gone, make_small, small_url_of
 
-from . import config, hot, pages, webfacts, websearch
+from . import config, hot, pages, picturejudge, webfacts, websearch
 from .text import home_sizes, readable_alt
 
 log = logging.getLogger(__name__)
@@ -53,6 +53,7 @@ MAX_HIGHLIGHTS = 8
 MAX_PHOTOS = 8
 MAX_PLANS = 8
 MAX_CANDIDATES = 40                   # pictures downloaded per project, at most
+MAX_REJECTED = 200                    # addresses of turned-down pictures a project remembers
 MAX_IMAGE_BYTES = 8_000_000
 MIN_PHOTO_W, MIN_PHOTO_H = 800, 450
 MIN_PLAN_SIDE = 500
@@ -378,16 +379,41 @@ def foreign_picture(url: str, site: str) -> bool:
     return not websearch.site(url).endswith(IMAGE_HOSTS) and not webfacts.same_owner(url, "https://" + site)
 
 
-def builders_page(s: dict, raw: str, name: str, regno: str) -> bool:
-    """The builder's own page for this project: the address names the project, or the page prints its MahaRERA number
-    (rohanbuilders.com/pune-homes/abhilasha-4 for "Rohan Abhilasha 4 Phase 1"); never a page calling itself a marketer's, even on
-    a domain with the builder's name."""
+NOT_ITS_PAGE = "the page is not this project's page"
+PUNE_PLACES = re.compile(r"\b(?:pune|pimpri|chinchwad|pcmc|" + "|".join(re.escape(a.name.lower()) for a in AREAS) + r")\b")
+
+
+def page_problem(s: dict, raw: str, name: str, regno: str, own: frozenset = frozenset(), doc: Optional[dict] = None) -> Optional[str]:
+    """Why this page is not the builder's own page for this project, or None when it is. The address names the project, or the
+    page prints its MahaRERA number (rohanbuilders.com/pune-homes/abhilasha-4 for "Rohan Abhilasha 4 Phase 1"). Never a parked
+    address or a marketer's page, even on a domain with the builder's name. The rest are what the hand check of 2026-12-25 turned
+    down: a page printing only other MahaRERA numbers is another project or phase (`own`: the numbers this page stands for), and
+    one that prints none of ours and never says Pune may be another firm's project of the same name (a Jamshedpur "Serenity")."""
     if not s.get("official") or not raw:
-        return False
-    if s.get("pinned"):
-        return True
+        return "not the builder's site"
+    if s.get("pinned") and not s.get("learned"):   # checked by hand
+        return None
     text = webfacts.page_text(raw)
-    return not webfacts.marketer_page(text) and (project_page(s["url"], name) or webfacts.prints_regno({"regno": regno}, text))
+    if webfacts.parked_page(text):
+        return "the address is for sale or parked"
+    if webfacts.marketer_page(text) or webfacts.marketed_by_other(doc or {"promoter": ""}, text, s["url"]):
+        return "the site is a marketer's, not the builder's"
+    if s.get("learned"):   # a person took this project's pictures from here before
+        return None
+    numbers = {str(regno).upper(), *(str(n).upper() for n in own)}
+    others = webfacts.other_numbers(text, numbers)
+    if others:
+        return f"the page prints another MahaRERA number ({others[0]})"
+    prints = any(webfacts.prints_regno({"regno": n}, text) for n in numbers)
+    if not prints and not project_page(s["url"], name):
+        return NOT_ITS_PAGE
+    if not prints and not PUNE_PLACES.search(f"{s['url']} {text}".lower()):
+        return "the page never says Pune: it may be another firm's project of the same name"
+    return None
+
+
+def builders_page(s: dict, raw: str, name: str, regno: str, own: frozenset = frozenset(), doc: Optional[dict] = None) -> bool:
+    return page_problem(s, raw, name, regno, own, doc) is None
 
 
 # "Bro" on its own is a brochure in a file name: Goel Ganga's "Platinum-Bro-for-Mobile-Version.pdf" (2026-12-25)
@@ -406,7 +432,8 @@ def pdf_url(base: str, link: str) -> str:
     return url.replace(" ", "%20")
 
 
-def brochure_links(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str) -> List[str]:
+def brochure_links(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str, own: frozenset = frozenset(),
+                   doc: Optional[dict] = None) -> List[str]:
     """PDFs the builder's own project page links, on its own site, that name a brochure or plans: the brochure reader
     (propertyfacts.brochure_once) reads each once and its plans reach the page when the brochure prints this project's MahaRERA
     number. The Strand's site hands its brochure to anyone who fills a form; the file is a plain link in its script (2026-12-01).
@@ -423,7 +450,7 @@ def brochure_links(sources: List[dict], raw_of: Dict[str, str], name: str, regno
                 and BROCHURE_LINK.search(path + " " + words) and url not in out):
             out.append(url)
 
-    pages_ = [s for s in sources if builders_page(s, raw_of.get(s["url"]) or "", name, regno)]
+    pages_ = [s for s in sources if builders_page(s, raw_of.get(s["url"]) or "", name, regno, own, doc)]
     seen = {s["url"] for s in pages_}
     for s in pages_:   # its subpages (gallery, plans) after it, on the same site
         stem = s["url"].rstrip("/") + "/"
@@ -467,10 +494,11 @@ def brochure_target(doc: dict, now: datetime) -> bool:
     return bool(prices) and max(prices) >= BROCHURE_MIN_INR
 
 
-def own_domain(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str) -> str:
+def own_domain(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str, own: frozenset = frozenset(),
+               doc: Optional[dict] = None) -> str:
     """The builder's own site for this project (its project page read), or ""."""
     for s in sources:
-        if builders_page(s, raw_of.get(s["url"]) or "", name, regno):
+        if builders_page(s, raw_of.get(s["url"]) or "", name, regno, own, doc):
             return urlparse(s["url"]).netloc
     return ""
 
@@ -499,11 +527,21 @@ async def searched_brochures(search: Optional[websearch.Search], domain: str, na
 
 
 async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno: str, fetch: FetchBytes,
-                   media_dir: Path = MEDIA_DIR, page: Optional[webfacts.Fetch] = None) -> tuple:
-    """(photos, plans, why): saved pictures from the builder's own project page(s) and its gallery / plans pages."""
-    pages_ = [s for s in sources if builders_page(s, raw_of.get(s["url"]) or "", name, regno)]
+                   media_dir: Path = MEDIA_DIR, page: Optional[webfacts.Fetch] = None, own: frozenset = frozenset(),
+                   doc: Optional[dict] = None, look: Optional[picturejudge.Look] = None,
+                   rejected: Optional[Dict[str, str]] = None, checked: Optional[Dict[str, str]] = None) -> tuple:
+    """(photos, plans, why): saved pictures from the builder's own project page(s) and its gallery / plans pages. `look` judges
+    them by eye (picturejudge); `rejected` ({address: kind}) are the ones turned down before, never fetched again, and gets
+    this round's. `checked` ({address: photo or plan}) is what a look has passed: once a project has some, a round that cannot
+    look (no key, no room today) takes only those, so what was turned away does not come back through the side door."""
+    rejected = {} if rejected is None else rejected
+    checked = {} if checked is None else checked
+    problems = {s["url"]: page_problem(s, raw_of.get(s["url"]) or "", name, regno, own, doc) for s in sources}
+    pages_ = [s for s in sources if problems[s["url"]] is None]
     if not pages_:
-        return [], [], "no builder page for the project"
+        why = next((problems[s["url"]] for s in sources if s.get("official") and raw_of.get(s["url"])
+                    and problems[s["url"]] != NOT_ITS_PAGE), None)
+        return [], [], "no builder page for the project" + (f": {why}" if why else "")
     if page is not None:   # its own gallery and plans pages first: the main page spends the budget on icons
         subs = []
         for sub in subpages(raw_of[pages_[0]["url"]], pages_[0]["url"]):
@@ -525,7 +563,8 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
             room = (plans if kind == "plan" else photos)
             if tried >= MAX_CANDIDATES or len(photos) >= MAX_PHOTOS and len(plans) >= MAX_PLANS:
                 break
-            if len(room) >= (MAX_PLANS if kind == "plan" else MAX_PHOTOS) or foreign_picture(c["url"], src["site"]):
+            if (len(room) >= (MAX_PLANS if kind == "plan" else MAX_PHOTOS) or foreign_picture(c["url"], src["site"])
+                    or c["url"] in rejected):
                 continue
             tried += 1
             body = await fetch(c["url"])
@@ -554,9 +593,12 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
             room.insert(at, {"file": file, "width": im.size[0], "height": im.size[1],
                              "alt": _caption(c, kind, name), "image_url": c["url"], "page_url": src["url"], "site": src["site"],
                              "source": "builder"})
+    turned_down = ""
+    if photos or plans:
+        photos, plans, turned_down = await judged(photos, plans, tmp, look, rejected, checked)
     if not photos and not plans:
         shutil.rmtree(tmp, ignore_errors=True)
-        return [], [], f"no usable pictures ({tried} tried)"
+        return [], [], f"no usable pictures ({tried} tried){turned_down}"
     shutil.rmtree(folder, ignore_errors=True)   # the new set replaces the old one
     tmp.rename(folder)
     rel = folder.relative_to(Path("uploads")).as_posix() if folder.is_relative_to(Path("uploads")) else folder.as_posix()
@@ -564,7 +606,49 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
         p["path"] = f"{rel}/{p.pop('file')}"
     for p in photos:   # the 640 px copy a phone is sent (the plans are not shown small)
         make_small(folder / Path(p["path"]).name)
-    return photos, plans, f"{len(photos)} photos, {len(plans)} floor plans ({tried} tried)"
+    return photos, plans, f"{len(photos)} photos, {len(plans)} floor plans ({tried} tried){turned_down}"
+
+
+async def judged(photos: List[dict], plans: List[dict], folder: Path, look: Optional[picturejudge.Look],
+                 rejected: Dict[str, str], checked: Dict[str, str]) -> tuple:
+    """(photos, plans, note) after the model has looked: what it turns down is deleted and remembered, a plan among the photos
+    moves to the plans, and the other way round. No verdict leaves a picture where it was, unless the project has pictures a
+    look has passed before (`checked`, which also gets this round's): then only those stay."""
+    items = [(x, picturejudge.PHOTO) for x in photos] + [(x, picturejudge.PLAN) for x in plans]
+    images = []
+    for x, _ in items:
+        with Image.open(folder / x["file"]) as im:
+            images.append(im.convert("RGB"))
+    found = await look(images) if look is not None else None
+    if not found:
+        if not checked:
+            return photos, plans, ""
+        passed: Dict[str, List[dict]] = {picturejudge.PHOTO: [], picturejudge.PLAN: []}
+        waiting = 0
+        for x, _ in items:
+            as_was = checked.get(x["image_url"])
+            if as_was in passed:
+                passed[as_was].append(x)
+            else:
+                waiting += 1
+                (folder / x["file"]).unlink(missing_ok=True)
+        note = f"; {waiting} new pictures wait to be looked at" if waiting else ""
+        return passed[picturejudge.PHOTO], passed[picturejudge.PLAN], note
+    keep: Dict[str, List[dict]] = {picturejudge.PHOTO: [], picturejudge.PLAN: []}
+    dropped: Counter = Counter()
+    for i, (x, was) in enumerate(items):
+        kind = found.get(i)
+        if kind in picturejudge.DROPPED:
+            dropped[picturejudge.DROPPED[kind]] += 1
+            rejected[x["image_url"]] = kind
+            checked.pop(x["image_url"], None)
+            (folder / x["file"]).unlink(missing_ok=True)
+            continue
+        if kind:
+            checked[x["image_url"]] = picturejudge.KEPT[kind]
+        keep[picturejudge.KEPT[kind] if kind else was].append(x)
+    note = "; turned down " + ", ".join(f"{n} {what}" for what, n in sorted(dropped.items())) if dropped else ""
+    return keep[picturejudge.PHOTO][:MAX_PHOTOS], keep[picturejudge.PLAN][:MAX_PLANS], note
 
 
 # ---- the builder's brochure, uploaded by an agent (propertyfacts.brochure) -------------------------------------------------
@@ -832,6 +916,13 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
     sources = webfacts.sources_for(doc, results, name, limit=webfacts.MAX_TRIES)
     regno = doc.get("regno") or doc["_id"]
     old = doc.get("profile") or {}
+    own = {str(regno)}   # every MahaRERA number this page stands for
+    if doc.get("cluster_id"):
+        async for d in store.db.get_collection("projects").find({"cluster_id": doc["cluster_id"]}, {"regno": 1}):
+            own.add(str(d.get("regno") or d["_id"]))
+    own = frozenset(own)
+    rejected = {r["url"]: r.get("why", "") for r in old.get("rejected") or [] if r.get("url")}
+    checked = {r["url"]: r.get("kind", "") for r in old.get("checked_pictures") or [] if r.get("url")}
     try:   # an agent's uploaded brochure of this project (or of its group): the builder's own plans and renders
         b_photos, b_plans, b_why = await brochure_pictures(store.db, regno, exact, media_dir)
     except Exception as e:
@@ -846,6 +937,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
         b_file, b_facts = None, None
     readings, read, raw_of = [], [], {}
     photos, plans, why = [], [], "no web results name the project"
+    read_put_off = None
     if sources:
         fetch = fetch or webfacts.read_page
         for src in sources:
@@ -868,13 +960,16 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
             got, why_ = await read_highlights(llm, src, name, text, str(regno))
             readings += got
             read.append({"site": src["site"], "url": src["url"], "official": src["official"], "ok": bool(got), "why": why_})
+        read_put_off = llm is None or getattr(llm, "deferred", 0) > deferred   # before the picture judge asks anything
         try:
-            photos, plans, why = await pictures(sources, raw_of, name, regno, image or fetch_bytes, media_dir, page=fetch)
+            photos, plans, why = await pictures(sources, raw_of, name, regno, image or fetch_bytes, media_dir, page=fetch,
+                                                own=own, doc=doc, look=picturejudge.looker(llm, name), rejected=rejected,
+                                                checked=checked)
         except Exception as e:
             log.exception("profile: pictures failed for %s", regno)
             photos, plans, why = [], [], f"pictures failed ({type(e).__name__})"
     highlights = agree(readings)
-    put_off = llm is None or getattr(llm, "deferred", 0) > deferred
+    put_off = read_put_off if read_put_off is not None else llm is None or getattr(llm, "deferred", 0) > deferred
     if put_off and old.get("highlights"):   # some pages were not read: the last full reading stands
         highlights = []
     # the builder's site, then the brochure (its plans first: they are the builder's own), then illustrations. Other sites'
@@ -889,14 +984,14 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
         except Exception as e:
             log.exception("profile: illustrations failed for %s", regno)
             why += f"; illustrations failed ({type(e).__name__})"
-    links = brochure_links(sources, raw_of, name, regno) if sources else []
+    links = brochure_links(sources, raw_of, name, regno, own, doc) if sources else []
     searched_at = old.get("brochure_searched_at")
     if (not links and not old.get("brochure_links") and sources and brochure_target(doc, now)
             and (not isinstance(searched_at, datetime)
                  or (now.replace(tzinfo=None) - searched_at.replace(tzinfo=None)).days >= BROCHURE_SEARCH_DAYS
                  or (isinstance(doc.get("brochure_wanted_at"), datetime)
                      and doc["brochure_wanted_at"].replace(tzinfo=None) > searched_at.replace(tzinfo=None)))):
-        domain = own_domain(sources, raw_of, name, regno)
+        domain = own_domain(sources, raw_of, name, regno, own, doc)
         if domain:
             links = await searched_brochures(search if search is not None else websearch.provider(), domain, exact)
             searched_at = now
@@ -905,7 +1000,10 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
                # a round that finds nothing keeps the last good ones (a builder's site that is down for a day)
                # but never one that came from a site now known to be another project's
                "highlights": highlights or webfacts.without_sites(old.get("highlights"), webfacts.other_project_sites(read)),
-               "photos": distinct_photos(photos or kept(old.get("photos"))), "plans": plans or kept(old.get("plans")),
+               "photos": distinct_photos(photos or [x for x in kept(old.get("photos")) if x.get("image_url") not in rejected]),
+               "plans": plans or [x for x in kept(old.get("plans")) if x.get("image_url") not in rejected],
+               "rejected": [{"url": u, "why": w} for u, w in list(rejected.items())[-MAX_REJECTED:]],
+               "checked_pictures": [{"url": u, "kind": k} for u, k in list(checked.items())[-MAX_REJECTED:]],
                "brochure_links": links or old.get("brochure_links") or [],
                "brochure": b_file or old.get("brochure"),
                "brochure_facts": b_facts if b_facts is not None else old.get("brochure_facts")}
