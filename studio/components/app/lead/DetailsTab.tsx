@@ -2,7 +2,7 @@
 import React from 'react'
 import { BuyerBrief } from '@/components/app/BuyerBrief'
 import { AiSummaryCard, RequirementChips } from '@/components/app/LeadPanels'
-import { NumberHiddenPanel } from '@/components/app/NumberPanels'
+import { NumberApprovePanel, NumberHiddenPanel } from '@/components/app/NumberPanels'
 import { OutcomeSummary } from '@/components/app/OutcomeSheets'
 import { PassBox } from '@/components/app/PassBox'
 import { AssignBox } from '@/components/app/team/AssignBox'
@@ -64,12 +64,21 @@ function VisitBox({ lead, closed, busy, onVisit }: { lead: LeadDetail; closed: b
 /**
  * Who they are, what they want and where the lead stands. What waits for an answer comes first, then the number, the call, the
  * stage and the follow-up, which change most; then the team, the assistant and where the buyer came from.
+ *
+ * A lead passed to an agent shows the same, without what is the agent's now (owner, 22 Dec 2026, tracking.update_stage): the call
+ * log, the follow-up and the team's boxes. Who may move it (the desk that passed it) still moves it and books its visit.
  */
-export function DetailsTab({ lead, titles, hidden, columns, busy, claimed, canPass, callLog, onMove, onVisit, onReopen, onFollowUp, onDraftFollowUp,
+export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = true, approves = false, columns, busy, claimed, canPass, callLog, onMove, onVisit, onReopen, onFollowUp, onDraftFollowUp,
   onSchedule, onClaim, onLead, onActivity, briefStale, onBrief, onUseBrief }: {
   lead: LeadDetail
   titles: Record<string, string>
   hidden: boolean
+  /** The agent it was passed to, who works it now. */
+  passedTo?: string | null
+  /** False for someone who may only look at it: a passed lead moves only from the desk (the server's assign_leads). */
+  canMove?: boolean
+  /** Shows the panel that gives the agent the number or hides it again, on a passed lead. */
+  approves?: boolean
   columns: PipelineColumn[]
   busy: boolean
   claimed: boolean
@@ -119,6 +128,11 @@ export function DetailsTab({ lead, titles, hidden, columns, busy, claimed, canPa
             <Btn variant="secondary" disabled={busy} onClick={onClaim}>Claim: tell the team you are on it</Btn>
           )}
         </div>
+      ) : passedTo ? (
+        <div id="lead-number" className="space-y-3">
+          {lead.phone && <p className="text-gray-800">{displayPhone(lead.phone)}</p>}
+          {approves && <NumberApprovePanel leadId={lead.id} />}
+        </div>
       ) : (
         <p className="text-gray-800">
           <a href={`tel:${lead.phone}`} aria-label={`Phone ${displayPhone(lead.phone)}`} className="font-semibold">{displayPhone(lead.phone)}</a>
@@ -140,13 +154,15 @@ export function DetailsTab({ lead, titles, hidden, columns, busy, claimed, canPa
         />
       )}
 
-      <section id="lead-stage">
-        <h2 className="mb-2 font-semibold">Move to</h2>
-        <StagePicker lead={lead} columns={columns} busy={busy} onPick={onMove} />
-      </section>
-      <VisitBox lead={lead} closed={closed} busy={busy} onVisit={onVisit} />
+      {canMove && (
+        <section id="lead-stage">
+          <h2 className="mb-2 font-semibold">Move to</h2>
+          <StagePicker lead={lead} columns={columns} busy={busy} onPick={onMove} />
+        </section>
+      )}
+      <VisitBox lead={lead} closed={closed || !canMove} busy={busy} onVisit={onVisit} />
 
-      {!closed && (
+      {!closed && !passedTo && (
         <section aria-label={t('followUpDue')} className="items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-3 [display:flex]">
           <div className="min-w-0">
             <h2 className="font-semibold">{t('followUpDue')}</h2>
@@ -160,14 +176,16 @@ export function DetailsTab({ lead, titles, hidden, columns, busy, claimed, canPa
         </section>
       )}
 
-      <div id="lead-team" className="space-y-4 empty:hidden">
-        <AssignBox lead={lead} onChanged={onLead} />
-        <TeamNumberBox lead={lead} onChanged={onLead} />
-      </div>
-      {canPass && <div id="lead-pass"><PassBox leadId={lead.id} /></div>}
+      {!passedTo && (
+        <div id="lead-team" className="space-y-4 empty:hidden">
+          <AssignBox lead={lead} onChanged={onLead} />
+          <TeamNumberBox lead={lead} onChanged={onLead} />
+        </div>
+      )}
+      {canPass && !passedTo && <div id="lead-pass"><PassBox leadId={lead.id} /></div>}
       {lead.handover && (
-        <section aria-label="Passed to you" className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
-          <h2 className="font-semibold text-sky-900">Passed to you{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
+        <section aria-label={passedTo ? 'What the agent got' : 'Passed to you'} className="space-y-1 rounded-2xl border border-sky-200 bg-sky-50 p-3">
+          <h2 className="font-semibold text-sky-900">{passedTo ? `What ${passedTo} got` : 'Passed to you'}{lead.handover.at ? ` ${timeAgo(lead.handover.at)}` : ''}</h2>
           <p className="whitespace-pre-line break-words text-sm text-gray-900">{lead.handover.text}</p>
         </section>
       )}

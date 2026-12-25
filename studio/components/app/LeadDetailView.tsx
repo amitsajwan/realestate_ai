@@ -9,14 +9,13 @@ import { DetailsTab } from '@/components/app/lead/DetailsTab'
 import { FollowUpSheet } from '@/components/app/lead/FollowUpSheet'
 import { LeadHeader } from '@/components/app/lead/LeadHeader'
 import { LeadTabs, panelId, tabId, VIEWS, type LeadView } from '@/components/app/lead/LeadTabs'
-import { PassedLead } from '@/components/app/lead/PassedLead'
 import { ProjectsTab } from '@/components/app/lead/ProjectsTab'
 import { useWide } from '@/components/app/lead/useWide'
 import { WhatsAppSheet, type WhatsAppWay } from '@/components/app/lead/WhatsAppSheet'
 import { useUrlTab } from '@/components/app/list'
 import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
 import { StepsTrack } from '@/components/app/lead/StepsTrack'
-import { ErrorBox, Spinner } from '@/components/app/ui'
+import { Btn, ErrorBox, Spinner } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { whenText } from '@/lib/app/followUp'
 import { normalizePhone } from '@/lib/app/format'
@@ -57,6 +56,11 @@ const canWrite = (x: InboxThreadFull) => x.can_reply && !x.opted_out
  * page to chats"). Who they are and the four things done between calls stay on top; chat, details, projects and activity are tabs of
  * the same page on a phone, and on a wide screen the chat has a column of its own beside the other three. Every panel stays mounted,
  * so what was typed in one is there after looking at another.
+ *
+ * A lead passed to an agent opens the same page with the same four tabs (owner, 25 Dec 2026: "all the tabs should be shown every
+ * time"). Only what is the agent's now is left out: Call, WhatsApp, Follow-up and Edit on top, the call log and follow-up on Details,
+ * new ways to write on Chat. The desk that passed it moves its stage, adds notes or takes it back, as the server allows
+ * (tracking.update_stage with `passed`).
  */
 export function LeadDetailView({ doing = null, columns = DEFAULT_COLUMNS, top = null, ...rest }: Partial<Around> & { id: string }) {
   // a page of its own per lead: nothing typed for one buyer can turn up under another
@@ -73,8 +77,7 @@ function LeadLoader({ id, ...around }: Around & { id: string }) {
   const approves = useCan('approve_numbers')
   if (loading && !data) return <>{around.top}<Spinner /></>
   if (!data) return <div className="space-y-3">{around.top}<ErrorBox message={error ?? t('notFound')} onRetry={error ? reload : undefined} /></div>
-  if (data.lead.passed_to) return <PassedLead lead={data.lead} threads={data.threads} approves={approves} columns={around.columns} top={around.top} onChanged={() => { void reload(); around.onChanged?.() }} />
-  return <LeadPage id={id} {...around} data={data} setData={setData} reload={reload} loadError={error} />
+  return <LeadPage id={id} {...around} data={data} setData={setData} reload={reload} loadError={error} approves={approves} />
 }
 
 /** Opens on the chat while the buyer waits for an answer, else on the details. */
@@ -82,8 +85,10 @@ function firstView({ lead, threads }: Loaded): LeadView {
   return lead.contact?.state === 'waiting_you' || threads.some((x) => x.needs_you) ? 'chat' : 'details'
 }
 
-function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, reload, loadError }: Around & {
+function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, reload, loadError, approves }: Around & {
   id: string
+  /** May give a passed lead's agent the number, or hide it again (NumberApprovePanel). */
+  approves: boolean
   data: Loaded
   setData: React.Dispatch<React.SetStateAction<Loaded | null>>
   reload: () => Promise<void>
@@ -92,6 +97,9 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   const { lead, listings, threads } = data
   const titles: Record<string, string> = Object.fromEntries(listings.map((l) => [l.id, l.title]))
   const manages = useManagesLeads()   // admin and presales pass leads on (lib/app/team.ts)
+  // passed to an agent who works it now: only the desk moves it, adds a note or takes it back (the server's assign_leads)
+  const passedTo = lead.passed_to || null
+  const canMove = !passedTo || manages
   const chair = useChair()
   const wide = useWide()
   const [opensOn] = useState(() => firstView(data))   // fixed: answering the buyer must not turn the page to another tab
@@ -228,6 +236,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
   /** The header's WhatsApp. With the number hidden and a chat to answer there is nothing to choose: straight to the reply box. */
   function whatsapp(way: WhatsAppWay | null = null) {
+    if (passedTo) return   // the agent writes to them now
     if (hidden && waChat && canWrite(waChat)) reply(waChat.id)
     else { setWaWay(way ?? (hidden ? 'approved' : null)); show('whatsapp') }
   }
@@ -238,7 +247,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
     const u = new URL(window.location.href)
     u.searchParams.delete('do')
     window.history.replaceState(window.history.state, '', u.toString())
-    if (doing === 'call' && !hidden) setCalled(true)
+    if (passedTo && (doing === 'call' || doing === 'whatsapp' || doing === 'reply' || doing === 'assign')) open('details', 'lead-passed')
+    else if (doing === 'call' && !hidden) setCalled(true)
     else if (doing === 'whatsapp') whatsapp()
     else if (doing === 'reply') { const box = openChat(); if (box) reply(box.id); else if (threads.length) open('chat'); else whatsapp() }
     else if (doing === 'number') open('details', 'lead-number')
@@ -269,6 +279,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   /** The chat this buyer can be answered in now, if any; a website chat they have left only when WhatsApp cannot reach them. */
   const openChat = () => threads.find((x) => canWrite(x) && (x.channel !== 'website' || x.visitor?.here)) ?? (hidden || !canBrand ? threads.find(canWrite) : undefined)
 
+  const writesNow = `${passedTo} writes to them now and there is no chat with us to answer. Take the lead back to write to them yourself.`
+
   /** The buyer brief's reply, into that box. A message already half written stays: the reply is offered under it. */
   function sendBrief(words: string) {
     setSaid(null)
@@ -276,6 +288,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
     if (box) {
       setDrafts((d) => (d[box.id]?.trim() ? d : { ...d, [box.id]: words }))
       reply(box.id)
+    } else if (passedTo) {
+      setSaid(writesNow)
     } else {
       setOwnText((had) => (had?.trim() ? had : words))
       open('chat', 'own-text')
@@ -290,6 +304,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
     if (box) {
       setDrafts((d) => ({ ...d, [box.id]: addToDraft(d[box.id], words) }))
       reply(box.id)
+    } else if (passedTo) {
+      setSaid(writesNow)
     } else if (!hidden && canBrand) {
       setOwnText((had) => addToDraft(had ?? `Hi ${firstName}, you may like this project too:`, words))
       open('chat', 'own-text')
@@ -300,13 +316,13 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   }
 
   const callFirst = called || !!pending
-  const callLog = !hidden && (
+  const callLog = !hidden && !passedTo && (
     <CallLog pending={pending} busy={busy} error={err} onPick={(call) => { setErr(null); setPending(call) }} onSave={saveCall} onSaveNext={onNext && ((note) => saveCall(note, onNext))}
       onCancel={() => { setPending(null); setErr(null) }}
       onDismiss={callFirst ? () => setCalled(false) : undefined} />
   )
   const waits = threads.filter((x) => x.needs_you).length
-  const who = chair?.sales_chair ? null : lead.assigned ? `With ${lead.assigned.name.split(' ')[0]}` : lead.holder ? `With ${lead.holder.name}` : chair?.runs_team ? 'Not assigned' : null
+  const who = passedTo ? `With ${passedTo}` : chair?.sales_chair ? null : lead.assigned ? `With ${lead.assigned.name.split(' ')[0]}` : lead.holder ? `With ${lead.holder.name}` : chair?.runs_team ? 'Not assigned' : null
   const tabs = <LeadTabs views={wide ? VIEWS.filter((v) => v !== 'chat') : VIEWS} value={wide ? beside : view} onChange={setView} waiting={waits} />
   const problem = err && !sheet && !pending ? err : loadError
 
@@ -322,10 +338,10 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
     <div ref={page} data-testid="lead-page" className={wide ? 'h-[calc(100dvh-1rem)] min-h-[480px] flex-col [display:flex]' : 'pb-8'}>
       <div className={wide ? 'flex-none pb-1' : 'sticky -top-4 z-20 -mx-4 -mt-4 bg-gray-50 px-4 pt-1 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static'}>
         {top}
-        <LeadHeader lead={lead} hidden={hidden} state={columnOf(lead, columns).name} busy={busy} who={who}
+        <LeadHeader lead={lead} hidden={hidden} passed={!!passedTo} state={columnOf(lead, columns).name} busy={busy} who={who}
           onEdit={() => { setSaid(null); setEditing(true) }}
-          onStage={() => open('details', 'lead-stage')}
-          onWho={() => open('details', 'lead-team')}
+          onStage={() => (passedTo ? (manages ? setMoving({}) : open('details', 'lead-passed')) : open('details', 'lead-stage'))}
+          onWho={() => open('details', passedTo ? 'lead-passed' : 'lead-team')}
           onCall={() => setCalled(true)}
           onAskNumber={() => open('details', 'lead-number')}
           onWhatsapp={() => whatsapp()}
@@ -333,6 +349,18 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
           onReopen={() => moveTo('contacted')} />
         {!wide && <div className="mt-1">{tabs}</div>}
       </div>
+
+      {passedTo && (
+        <section id="lead-passed" aria-label="Passed" className="flex-none space-y-2 rounded-xl bg-sky-50 p-3 mt-2">
+          <p className="text-sm font-semibold text-sky-900">Passed to {passedTo}. They work this lead now.</p>
+          {manages && (
+            <>
+              <p className="text-sm text-sky-900">Calls and follow-ups are theirs. You can move its stage, add a note or take it back.</p>
+              <Btn variant="secondary" disabled={busy} onClick={() => { setErr(null); setMoving({}) }}>Change stage or take back</Btn>
+            </>
+          )}
+        </section>
+      )}
 
       <div className="flex-none pt-2"><StepsTrack lead={lead} /></div>
 
@@ -346,7 +374,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
       <div className={wide ? 'mt-2 min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] gap-4 border-t border-gray-200 [display:grid]' : ''}>
         {panel('chat', (
-          <ChatTab lead={lead} threads={threads} hidden={hidden} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
+          <ChatTab lead={lead} threads={threads} hidden={hidden} passedTo={passedTo} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
             onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={() => whatsapp('approved')}
             ownText={ownText} onOwnText={setOwnText} waitingText={waitingText} showDraft={showDraft} onShowDraft={() => setShowDraft(true)}
             ready={ready} onCloseOwn={() => { setOwnText(null); setShowDraft(false) }} />
@@ -354,17 +382,18 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
         <div className={wide ? 'min-h-0 flex-col [display:flex]' : ''}>
           {wide && tabs}
           {panel('details', (
-            <DetailsTab lead={lead} titles={titles} hidden={hidden} columns={columns} busy={busy} claimed={claimed} canPass={manages && !lead.handover}
+            <DetailsTab lead={lead} titles={titles} hidden={hidden} passedTo={passedTo} canMove={canMove} approves={approves} columns={columns} busy={busy} claimed={claimed} canPass={manages && !lead.handover}
               callLog={callFirst ? null : callLog}
               onMove={(to) => setMoving({ to })} onVisit={(start) => setMoving({ start })} onReopen={() => moveTo('contacted')}
               onFollowUp={() => show('follow_up')} onSchedule={() => moveTo('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
               briefStale={briefStale} onBrief={setBrief} onUseBrief={sendBrief}
               onDraftFollowUp={() => {
-                if (!hidden) { setShowDraft(true); open('chat') } else if (canBrand) whatsapp()
+                if (passedTo) open('chat')
+                else if (!hidden) { setShowDraft(true); open('chat') } else if (canBrand) whatsapp()
               }} />
           ))}
           {panel('projects', <ProjectsTab lead={lead} active={shown('projects')} onSend={sendProject} />)}
-          {panel('activity', <ActivityTab lead={lead} titles={titles} busy={busy} onAddNote={async (note) => !!await patch({ note })} />)}
+          {panel('activity', <ActivityTab lead={lead} titles={titles} busy={busy} canNote={canMove} onAddNote={async (note) => !!await patch({ note })} />)}
         </div>
       </div>
 
@@ -374,7 +403,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
         <WhatsAppSheet lead={lead} hidden={hidden} canBrand={canBrand} chat={waChat} busy={busy} start={waWay} ownText={ownText} onOwnText={setOwnText} ready={ready} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
       )}
       {moving && (
-        <MoveLead lead={lead} {...moving} listings={listings} columns={columns} desk={manages} canAssign={isUnassigned(lead)} onNext={onNext}
+        <MoveLead lead={lead} {...moving} holder={passedTo} listings={passedTo ? [] : listings} columns={columns} desk={manages}
+          canAssign={!passedTo && isUnassigned(lead)} onNext={onNext}
           onChanged={(updated) => { if (updated) setLead(updated); else void reload(); onChanged?.() }} onClose={() => setMoving(null)} />
       )}
     </div>

@@ -14,10 +14,13 @@ const PLAIN = `${ACTION} border border-gray-300 bg-white text-[#0f2340] active:b
 /**
  * What an agent needs in sight whatever they are reading on the lead page: who this is and how hot, the project and its price, the
  * stage, who has the lead and when it is due, and the three things done between calls (Call, WhatsApp, Follow-up). Where
- * it goes next, Lost and Not interested among them, is under Move to on Details.
+ * it goes next, Lost and Not interested among them, is under Move to on Details. A lead passed to an agent shows no Edit and no
+ * actions: the agent calls, messages and follows up now, and the buyer's details are on their account (owner, 22 Dec 2026).
  */
-export function LeadHeader({ lead, hidden, state, busy, who, onEdit, onStage, onWho, onCall, onAskNumber, onWhatsapp, onFollowUp, onReopen }: {
+export function LeadHeader({ lead, hidden, passed = false, state, busy, who, onEdit, onStage, onWho, onCall, onAskNumber, onWhatsapp, onFollowUp, onReopen }: {
   lead: LeadDetail
+  /** Passed to an agent, who works it now. */
+  passed?: boolean
   /** The buyer's number is hidden from this person: ask for it takes the place of Call. */
   hidden: boolean
   /** The name of the column it is in. */
@@ -42,7 +45,7 @@ export function LeadHeader({ lead, hidden, state, busy, who, onEdit, onStage, on
       <div className="items-center gap-2 [display:flex]">
         <h1 className="min-w-0 flex-1 truncate text-lg font-bold leading-tight text-gray-900">{lead.name}</h1>
         <TempChip temperature={lead.temperature} score={lead.score} />
-        {!hidden && (
+        {!hidden && !passed && (
           <button type="button" onClick={onEdit}
             className="min-h-[44px] flex-none rounded-full border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800">Edit</button>
         )}
@@ -72,7 +75,7 @@ export function LeadHeader({ lead, hidden, state, busy, who, onEdit, onStage, on
         )}
       </div>
 
-      <div data-testid="contact-bar" role="group" aria-label="Actions" className="grid-cols-3 gap-1.5 [display:grid]">
+      {!passed && <div data-testid="contact-bar" role="group" aria-label="Actions" className="grid-cols-3 gap-1.5 [display:grid]">
         {hidden ? (
           <button type="button" onClick={onAskNumber} className={PLAIN}><Icon name="lock" />Ask number</button>
         ) : (
@@ -84,7 +87,7 @@ export function LeadHeader({ lead, hidden, state, busy, who, onEdit, onStage, on
         ) : (
           <button type="button" disabled={busy} onClick={onFollowUp} className={PLAIN}><Icon name="clock" />{t('followUpDue')}</button>
         )}
-      </div>
+      </div>}
     </div>
   )
 }
