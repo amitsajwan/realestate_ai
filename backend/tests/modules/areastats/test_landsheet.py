@@ -163,6 +163,19 @@ def test_a_read_registration_returns_only_after_a_newer_certificate():
     assert w["remaining"] == 1 and w["next"][0]["again"] is True
 
 
+def test_a_certificate_the_register_learns_after_the_reading_is_due_only_when_it_is_newer_than_the_reading():
+    # the sheet was saved before the register knew any certificate date; the date arriving later is not a new certificate
+    db = seed(proj(REGNO))
+    run(landsheet.save(db, REGNO, IVARA, "assistant", NOW))   # read on 2026-12-16
+    projects = db.get_collection("projects")
+    for day in ("2021-09-08", "2026-12-16"):
+        run(projects.update_one({"_id": REGNO}, {"$set": {"maharera_certificate_at": day}}))
+        assert run(landsheet.worklist(db))["remaining"] == 0, day
+    run(projects.update_one({"_id": REGNO}, {"$set": {"maharera_certificate_at": "2026-12-22"}}))
+    w = run(landsheet.worklist(db))
+    assert w["remaining"] == 1 and "new certificate on 2026-12-22" in w["next"][0]["why"]
+
+
 def test_a_first_sheet_dates_the_registrations_page():
     db = seed(proj(REGNO))
     run(landsheet.save(db, REGNO, IVARA, "assistant", NOW))

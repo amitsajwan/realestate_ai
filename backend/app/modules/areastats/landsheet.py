@@ -334,13 +334,19 @@ def _old(sheet: dict, now: datetime) -> bool:
 
 
 def _stale(d: dict, sheet: Optional[dict], now: Optional[datetime] = None) -> bool:
-    """No sheet yet, read 3 months ago or more, or MahaRERA has issued a certificate (a correction, an extension) since."""
+    """No sheet yet, read 3 months ago or more, or MahaRERA has issued a certificate (a correction, an extension) since.
+    A sheet saved before the register knew any certificate date has none of its own, so the day it was read stands in: a date
+    learnt later but issued on or before that day was already on the page we read."""
     if not sheet:
         return True
     if now is not None and _old(sheet, now):
         return True
     cert, had = d.get("maharera_certificate_at"), sheet.get("certificate_at")
-    return bool(cert) and (not had or str(cert) > str(had))
+    if not cert:
+        return False
+    read = sheet.get("captured_at")
+    had = had or (read.date().isoformat() if isinstance(read, datetime) else None)
+    return not had or str(cert)[:10] > str(had)[:10]
 
 
 async def preview(db, regno: str) -> dict:
