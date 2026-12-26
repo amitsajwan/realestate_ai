@@ -101,8 +101,10 @@ days is skipped.
 **Log** every fix in `seo_actions`:
 `{path, phrase, fix, at, before: {position, impressions, clicks}, after14: null, after28: null}`.
 The same daily run fills `after14` and `after28` from Search Console. `doctor.results()` gives each fix type its count, the
-median change in position and the share of pages that improved. The doctor tries fix types with better results first, with
-a floor of 2 per type per day so every fix keeps being measured.
+median change in position and the share of pages that improved. The doctor tries fix types with few results first, then
+those with better results. Every fifth page it could fix is left alone and measured like a fix (`none`); a type with 20 or
+more results that did worse than those pages and improved under half is rested to one a day, and a link slot or refresh that
+did not move a page is not repeated on it (2026-12-27).
 
 **Undo:** every title or description change stores the old value, and `doctor.revert(path)` puts it back. A fix whose page lost
 more than 5 positions after 28 days is reverted automatically.
