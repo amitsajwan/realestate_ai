@@ -145,23 +145,29 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     """The page's land block (MahaReraLand in frontend/lib/site/register.ts), or None without a sheet. `regs` are the records the
     page stands for (pages.members). The whole project's figures only when every registration has a sheet (rule 11): land, homes
     and built-up area add up, and a layout's open space counts once, since phases of one layout file the same layout figures
-    (same layout_sqm and open_space_sqm). Otherwise one registration's, named."""
+    (same layout_sqm and open_space_sqm), and never hold more land than it. Otherwise one registration's, named."""
     picked = _scope(regs, sheets, main_regno)
     if picked is None:
         return None
     kind, read = picked
-    land = sum(s["land_sqm"] for _, s in read)
     layouts: Dict[tuple, dict] = {}
+    filed: Dict[tuple, float] = {}
     for r, s in read:
         k = (s.get("layout_sqm"), s.get("open_space_sqm")) if s.get("layout_sqm") else ("own", _regno(r))
         layouts.setdefault(k, s)
+        filed[k] = filed.get(k, 0) + s["land_sqm"]
+    # parts of one layout cannot hold more land than the layout: phases that each file the whole layout as their own land
+    # are counted as the layout, with its open space, once
+    over = {k for k, s in layouts.items() if s.get("layout_sqm") and filed[k] > s["layout_sqm"] * 1.01}
+    land = sum(layouts[k]["layout_sqm"] if k in over else v for k, v in filed.items())
     opens, seen_layouts = [], set()
     for r, s in read:
         layout, phase_land = s.get("layout_sqm"), s.get("land_sqm")
-        shared_layout = bool(layout and phase_land and layout <= phase_land)
-        key = (layout, s.get("open_space_sqm")) if shared_layout else ("registration", _regno(r))
+        whole_key = (layout, s.get("open_space_sqm"))
+        shared_layout = whole_key in over or bool(layout and phase_land and layout <= phase_land)
+        key = whole_key if shared_layout else ("registration", _regno(r))
         if key not in seen_layouts:
-            opens.append(_open_space(s))
+            opens.append(s.get("open_space_sqm") if whole_key in over else _open_space(s))
             seen_layouts.add(key)
     open_space = sum(opens) if opens and all(o is not None for o in opens) else None
     # a filed 0 is a field the builder left at 0, not a project measured to have none (12 of Kharadi's 31 sheets file 0, and it
