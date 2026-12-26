@@ -78,6 +78,23 @@ def test_phases_of_one_layout_get_their_share_of_open_space():
     assert land["open_space_sqm"] == 2500.0 and land["layout_sqm"] == 50000.0 and land["land_sqm"] == 25000.0
 
 
+def test_phases_that_each_file_the_whole_layout_as_their_land_are_counted_once():
+    # My Home Sanctuary (2026-12-26): both phases filed the layout's 40,000 m² as their own land, and the page said 80,000
+    both = {"A": sheet(land=40000.0, open_space=3640.0, layout=40000.0, homes=724),
+            "B": sheet(land=40000.0, open_space=3640.0, layout=40000.0, homes=467)}
+    land = landview.project_land([reg("A", 724), reg("B", 467)], both, "A")
+    assert land["land_sqm"] == 40000.0 and land["land_acres"] == 9.88
+    assert land["open_space_sqm"] == 3640.0 and land["open_space_pct"] == 9.1
+    assert land["homes"] == 1191 and land["homes_per_acre"] == 120
+
+
+def test_parts_of_a_layout_never_hold_more_than_the_layout():
+    parts = {"A": sheet(land=40000.0, open_space=4000.0, layout=40000.0), "B": sheet(land=10000.0, open_space=4000.0, layout=40000.0)}
+    parts["B"]["open_space_phase_sqm"] = 1000.0
+    land = landview.project_land([reg("A"), reg("B")], parts, "A")
+    assert land["land_sqm"] == 40000.0 and land["open_space_sqm"] == 4000.0
+
+
 def test_no_sheet_no_land():
     assert landview.project_land([reg("A")], {}, "A") is None and landview.roads([reg("A")], {}, "A") is None
 
