@@ -51,7 +51,7 @@ import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, headingName,
   bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, pagePrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
-  complaintsOf, compareStarsOf, landOf, pointsOf, NEARBY_SHOWN, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
+  complaintsOf, compareStarsOf, landOf, pointsOf, NEARBY_SHOWN, roadsOf, roadsText, sheetFactsOf, starPill, starSentence } from '@/lib/site/register'
 import type { AgentVideo, CompareStar, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { COMPARE_PATH } from '@/lib/site/compareRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -1164,6 +1164,22 @@ function authorityName(a: string): { short: string; long: string | null } {
   return hit ? { short: hit[1], long: a } : { short: a, long: null }
 }
 
+/** The facts read off the MahaRERA sheets ("Court cases" first), each said as the backend words it, with when it was read and
+ *  the MahaRERA page to check it on. */
+function SheetFacts({ p }: { p: RegisterProject }) {
+  return (
+    <>
+      {sheetFactsOf(p).map((f) => (
+        <div key={f.key} role="group" aria-labelledby={`fact-${f.key}`} data-testid={`fact-${f.key}`}>
+          <SectionHead id={`fact-${f.key}`} title={f.title} kind="rera" tag={f.read_on ? `From MahaRERA, read ${longDay(f.read_on)}` : 'From MahaRERA'} level={3} />
+          <p className="mt-2 text-slate-800">{f.text}</p>
+          {f.url && <p className="mt-1"><a href={f.url} target="_blank" rel="noopener noreferrer" className={LINK}>Check it on MahaRERA<span className="sr-only"> (opens in a new tab)</span></a></p>}
+        </div>
+      ))}
+    </>
+  )
+}
+
 /** "Land and open space": the land sheet the builder filed on MahaRERA. For a project in several registrations it is the whole
  *  project's only when every registration has a sheet; else it names the one registration it is for. */
 function LandOpenSpace({ p }: { p: RegisterProject }) {
@@ -1285,6 +1301,7 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
             <p className="mt-2"><a href={p.maharera_url} target="_blank" rel="noopener noreferrer" className={LINK}>Open the MahaRERA record<span className="sr-only"> (opens in a new tab)</span></a></p>
           )}
         </div>
+        <SheetFacts p={p} />
         <LandOpenSpace p={p} />
         <TowerByTower p={p} />
         {rest.length > 0 && (

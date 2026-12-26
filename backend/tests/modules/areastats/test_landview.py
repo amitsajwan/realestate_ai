@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.modules.areastats import landsheet, landview
+from app.modules.areastats import landsheet, landview, sheetchecks
 from tests.modules.fakes import FakeDb
 
 NOW = datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc)
@@ -116,8 +116,9 @@ def test_a_phase_that_filed_its_own_share_of_open_space_is_not_prorated_again():
 
 
 def test_phases_that_all_filed_their_own_share_are_added_as_filed():
-    towers = {"A": sheet(land=1340.85, open_space=134.09, layout=3400.0), "B": sheet(land=1139.86, open_space=113.99, layout=3400.0),
-              "C": sheet(land=919.29, open_space=91.93, layout=3400.0)}
+    towers = {"A": sheet(land=1340.85, open_space=134.09, layout=3400.0, built=432.42),   # Calistara's own built-up figures are small
+              "B": sheet(land=1139.86, open_space=113.99, layout=3400.0, built=2500.0),
+              "C": sheet(land=919.29, open_space=91.93, layout=3400.0, built=2400.0)}
     land = landview.project_land([reg("A"), reg("B"), reg("C")], towers, "A")
     assert round(land["open_space_sqm"]) == 340 and land["open_space_pct"] == 10.0
 
@@ -183,3 +184,85 @@ def test_a_filed_zero_open_space_is_not_a_figure():
     assert land["open_space_filed_zero"] is True and land["homes_per_acre"] == 40
     assert land["open_space_sqm"] is None and land["open_space_pct"] is None and land["open_space_per_home_sqm"] is None
     assert landview.project_land([reg("A")], {"A": sheet()}, "A")["open_space_filed_zero"] is False
+
+
+# -- figures that cannot be true are held back, never replaced ------------------------------------------------------------------
+
+def test_a_towers_footprint_under_its_built_up_area_holds_the_projects_land():
+    # Silver Altair (2026-12-26): Tower C filed its 1,044 m2 footprint under 16,859 m2 of building, beside the phase's 12,700 m2 plot
+    both = {"A": sheet(land=12700.0, open_space=1324.47, layout=12700.0, homes=266, built=33785.59),
+            "C": sheet(land=1044.49, open_space=None, layout=1044.49, homes=None, built=16859.0)}
+    both["C"]["buildings"] = None
+    land = landview.project_land([reg("A", 266), reg("C", 88)], both, "A")
+    assert land["land_held"] is True
+    for key in ("land_sqm", "land_acres", "layout_sqm", "open_space_sqm", "open_space_per_home_sqm", "homes_per_acre",
+                "built_over_land"):
+        assert land[key] is None, key
+    assert land["built_up_sqm"] == 50644.59 and land["towers"] == 2 and land["authority"] == "PMC"
+    assert "more than a plot can carry" in sheetchecks.impossible(both["C"])["land"]
+    assert sheetchecks.impossible(both["A"]) == {}
+
+
+def test_a_sheet_flagged_as_a_footprint_shows_no_land_and_no_open_space_a_home():
+    s = {**sheet(land=2116.38, open_space=210.83, homes=475, built=17915.95), "flags": ["footprint_land"]}
+    land = landview.project_land([reg("A", 475)], {"A": s}, "A")
+    assert land["land_held"] and land["land_sqm"] is None and land["open_space_per_home_sqm"] is None and land["homes"] == 475
+
+
+def test_open_space_over_half_the_plot_is_held_and_the_land_stays():
+    land = landview.project_land([reg("A")], {"A": sheet(land=10000.0, open_space=6000.0)}, "A")
+    assert land["open_space_sqm"] is None and land["open_space_pct"] is None and land["open_space_per_home_sqm"] is None
+    assert land["land_sqm"] == 10000.0 and land["land_held"] is False
+
+
+def test_a_real_dense_scheme_is_not_held():
+    assert landview.project_land([reg(REGNO, 2792)], {REGNO: IVARA}, REGNO)["land_held"] is False
+    assert sheetchecks.impossible(IVARA) == {}
+
+
+# -- the listed facts: court cases --------------------------------------------------------------------------------------------
+
+def litigated(*cases, answer=True):
+    value = {"answer": answer, "cases": [{"court": c, "number": n, "year": y, "status": s} for c, n, y, s in cases] or
+             (None if answer else [])}
+    return {**sheet(), "facts": {"court_cases": value}, "url": "https://maharera.example/view/1"}
+
+
+def cases_said(regs, sheets):
+    got = [f for f in landview.page_facts(regs, sheets) if f["key"] == "court_cases"]
+    return got[0]["text"] if got else None
+
+
+def test_court_cases_are_counted_once_across_registrations_and_say_who_was_read():
+    sheets = {"A": litigated(("Civil Court Pune", "15", 2014, "closed"), ("Bombay High Court", "220", 2024, "ongoing")),
+              "B": litigated(("Civil Court Pune", "15", 2014, "ongoing"), ("Civil Court Pune", "7", 2020, None))}
+    assert cases_said([reg("A"), reg("B"), reg("C")], sheets) == (
+        "MahaRERA lists 3 court cases for 2 of the project's 3 registrations: 2 ongoing, 1 with no status given. "
+        "We have read 2 of its 3 registrations for this.")
+    got = landview.page_facts([reg("A"), reg("B")], sheets)[0]
+    assert (got["title"], got["read_on"], got["url"]) == ("Court cases", "2026-12-16", "https://maharera.example/view/1")
+
+
+def test_a_yes_without_the_cases_says_no_number():
+    sheets = {"A": litigated(("Civil Court Pune", "15", 2014, "closed")), "B": litigated()}
+    assert cases_said([reg("A"), reg("B")], sheets) == "MahaRERA lists litigation against 2 of the project's 2 registrations."
+    assert cases_said([reg("B")], sheets) == "MahaRERA lists litigation against this project."
+
+
+def test_no_litigation_is_said_only_when_every_registration_was_read_and_says_no():
+    no = litigated(answer=False)
+    assert cases_said([reg("A"), reg("B")], {"A": no, "B": no}) == "On MahaRERA the builder declares no litigation against this project."
+    assert cases_said([reg("A"), reg("B")], {"A": no}) is None
+    assert cases_said([reg("A")], {"A": sheet()}) is None and cases_said([reg("A")], {}) is None
+
+
+def test_the_facts_are_read_off_the_kept_page_of_a_sheet_saved_before_they_were_listed():
+    db = FakeDb()
+    text = ("Is there any litigation against this proposed project : Yes (341/2016 ongoing, 732/2020 closed)\n"
+            "Do you have Financial Encumberance : Yes\nBuilding Details\n")
+    asyncio.run(db.get_collection(landview.SHEETS).insert_one({"_id": "A", "land_sqm": 1.0, "text": text}))
+    landview.forget()
+    sheets = asyncio.run(landview.all_sheets(db))
+    assert sheets["A"]["facts"]["encumbrance"] == {"answer": True}
+    assert cases_said([reg("A")], sheets) == "MahaRERA lists 2 court cases for this project: 1 ongoing, 1 closed."
+    assert [f["key"] for f in landview.page_facts([reg("A")], sheets)] == ["court_cases"]   # encumbrance is kept, not shown

@@ -97,6 +97,23 @@ Both are open without the captcha:
 contacts, complaint text or orders: those are not read from the open endpoint. Counts are scoped to the registration unless every
 registration in the project was read. The litigation endpoint still requires sign-in and is not read by this service.
 
+**Facts from the kept page (owner, 2026-12-26: "Let's do stuff we can build", with what is stored, no second reading).**
+`areastats/sheetfacts.FACTS` is the list: one entry per fact, with where it is in the page's text and how it is checked
+(`read`) and how a page says it (`show`). A new fact is an entry there and its tests: it is read off the text of the sheets
+already saved, and the site draws it with its date and MahaRERA link (`sheet_facts`, `SheetFacts`). A fact with no `show` is
+kept and not shown.
+
+- **Court cases** (owner: "let's have court cases also"): the count and whether MahaRERA says ongoing or closed; no names,
+  court or case numbers, no judgement. A count only where every case is there (the page's table, or a note that is nothing
+  but the list); otherwise only that MahaRERA lists litigation. "Declares no litigation" only when every registration of the
+  page was read and says No; a registration never read says nothing. One case filed under several registrations counts once.
+- **Financial encumbrance**: kept, not shown.
+
+**Figures that cannot be true (2026-12-26)** are held back from the page, never replaced (`sheetchecks.impossible`,
+`landview.project_land`): built-up area over 10 times the land, or over 400 homes an acre (the land is a footprint: no land,
+open space or density is shown, for the whole project when any one part is so), and open space over half the land. They are
+listed on Studio's Health ("MahaRERA figures") and in `maharera_sheet_get` (`held`).
+
 ## 5. Order
 
 Step 1 BUILT 2026-12-16: `areastats/landsheet.py` (tests: `tests/modules/areastats/test_landsheet.py` on Godrej Ivara's page,

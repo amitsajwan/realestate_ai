@@ -17,7 +17,7 @@ from typing import Dict, Iterable, List, Optional
 
 from app.core import definitions
 
-from . import sheetchecks
+from . import sheetchecks, sheetfacts
 from .service import _day
 
 log = logging.getLogger(__name__)
@@ -77,7 +77,11 @@ def _open_space(sheet: dict) -> Optional[float]:
 def shown(sheet: Optional[dict]) -> Optional[dict]:
     """The fields of a sheet a page shows; None for no sheet. landsheet.save compares the old and new to decide whether the
     page changed (a re-capture with the same figures leaves its date alone)."""
-    return {k: (sheet.get(k) or []) if k == "flags" else sheet.get(k) for k in SHOWN} if sheet else None
+    if not sheet:
+        return None
+    facts = sheet["facts"] if "facts" in sheet else sheetfacts.read_all(sheet.get("text"))
+    return {**{k: (sheet.get(k) or []) if k == "flags" else sheet.get(k) for k in SHOWN},
+            **{k: facts.get(k) for k in sheetfacts.shown_keys()}}
 
 
 async def all_sheets(db) -> Dict[str, dict]:
@@ -86,7 +90,9 @@ async def all_sheets(db) -> Dict[str, dict]:
     hit = _CACHE.get(key)
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
-    sheets = {d["_id"]: {**{k: d[k] for k in _KEEP if k in d}, "survey": survey_numbers(d.get("text"))}
+    # the listed facts are read off the kept page here, so a sheet saved before a fact was listed shows it without a second reading
+    sheets = {d["_id"]: {**{k: d[k] for k in _KEEP if k in d}, "survey": survey_numbers(d.get("text")),
+                         "facts": sheetfacts.read_all(d.get("text"))}
               async for d in db.get_collection(SHEETS).find({})}
     if hit and hit[2] is db and hit[1] == sheets:   # nothing new: what pages worked out over them still holds (version)
         sheets = hit[1]
@@ -174,7 +180,10 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     page stands for (pages.members). The whole project's figures only when every registration has a sheet (rule 11): land, homes
     and built-up area add up, and a layout's open space counts once, since phases of one layout file the same layout figures
     (same layout_sqm and open_space_sqm), and never hold more land than it; registrations on the same survey numbers never hold
-    more than their largest layout. Otherwise one registration's, named."""
+    more than their largest layout. Otherwise one registration's, named.
+
+    A figure that cannot be true is None, never replaced (sheetchecks.impossible, and the same limits on the sum). A sum with one
+    wrong land in it is no plot, so then the land, its layout and everything worked from them are held (`land_held`)."""
     picked = _scope(regs, sheets, main_regno)
     if picked is None:
         return None
@@ -246,10 +255,16 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
                  "sanctioned_sqm": built_up, "flags": sorted(flags)}, total_homes)
     if flags & sheetchecks.NOT_COMPARABLE:   # abeyance, commercial, a copied sheet: kept off "How it compares" (the row says no figure)
         f["open_space_per_home_sqm"] = f["open_space_per_home_sqft"] = f["homes_per_acre"] = None
+    bad = [sheetchecks.impossible(s) for _, s in read]
+    land_held = any("land" in b for b in bad) or bool(
+        (built_up and built_up / land > sheetchecks.MAX_BUILT_OVER_LAND)
+        or (total_homes and total_homes / (land / SQM_PER_ACRE) > sheetchecks.DENSE_HOMES_PER_ACRE))
+    open_held = land_held or any("open_space" in b for b in bad) or bool(
+        open_space and open_space > sheetchecks.MAX_OPEN_SHARE * land)
     main = read[0]
     authority = next((s.get("authority") for r, s in read if _regno(r) == main_regno and s.get("authority")), None) \
         or next((s.get("authority") for _, s in read if s.get("authority")), None)
-    return {"scope": kind, "regno": None if kind == "project" else _regno(main[0]), "registrations": len(regs),
+    block = {"scope": kind, "regno": None if kind == "project" else _regno(main[0]), "registrations": len(regs),
             "with_sheet": sum(1 for r in regs if (sheets.get(_regno(r)) or {}).get("land_sqm")),
             "land_sqm": round(land, 2), "land_acres": f["land_acres"], "layout_sqm": round(layout, 2) if layout else None,
             "open_space_sqm": round(open_space, 2) if open_space is not None else None, "open_space_pct": f["open_space_pct"],
@@ -261,7 +276,32 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             "read_on": _read_on(s for _, s in read),
             "maharera_url": (main[1].get("url") or main[0].get("source_url")) if kind == "registration"
             else next((r.get("source_url") for r, _ in read if _regno(r) == main_regno), None) or main[0].get("source_url"),
-            "area": None}
+            "land_held": land_held, "area": None}
+    if open_held:
+        block.update(dict.fromkeys(("open_space_sqm", "open_space_pct", "open_space_per_home_sqm", "open_space_per_home_sqft")))
+    if land_held:
+        block.update(dict.fromkeys(("land_sqm", "land_acres", "layout_sqm", "homes_per_acre", "built_over_land")))
+    return block
+
+
+def page_facts(regs: List[dict], sheets: Dict[str, dict]) -> List[dict]:
+    """The listed facts (sheetfacts.FACTS) as the page says them, over the page's registrations: [{key, title, text, read_on,
+    url}], the date of the reading and the MahaRERA page it was read from. Empty when no sheet says anything."""
+    out = []
+    for fact in sheetfacts.FACTS:
+        if not fact.show:
+            continue
+        said = [(r, sheets[_regno(r)]) for r in regs if fact.key in ((sheets.get(_regno(r)) or {}).get("facts") or {})]
+        if not said:
+            continue
+        text = fact.show([(_regno(r), s["facts"][fact.key]) for r, s in said], len(regs))
+        if not text:
+            continue
+        # the registration to open: the first that says Yes, else the first read
+        r, s = next((x for x in said if x[1]["facts"][fact.key].get("answer")), said[0])
+        out.append({"key": fact.key, "title": fact.title, "text": text, "read_on": _read_on(s for _, s in said),
+                    "url": s.get("url") or r.get("source_url")})
+    return out
 
 
 def whole(land: Optional[dict]) -> bool:

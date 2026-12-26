@@ -163,6 +163,8 @@ export interface RegisterProject {
   /** the project beside the other projects in its place on five MahaRERA measures (backend areastats/stars.py); read through
    *  compareStarsOf. Null for offices, finished projects and pages with no area. */
   compare_stars?: CompareStars | null
+  /** facts read off the MahaRERA sheets, each with its own words (backend areastats/sheetfacts) */
+  sheet_facts?: SheetFact[] | null
   /** buyers' complaints on MahaRERA, counts only and never names; the key is absent while COMPLAINTS_SHOWN is off */
   complaints?: ProjectComplaints | null
 }
@@ -171,7 +173,9 @@ export interface RegisterProject {
  *  project has a sheet and these are the whole project's; 'registration': only `regno`'s, one of `registrations`. */
 export interface MahaReraLand {
   scope: 'project' | 'registration'; regno: string | null; registrations: number; with_sheet: number
+  /** land_sqm and land_acres are null when the filed land cannot be true (`land_held`): landOf then says there is no block */
   land_sqm: number; land_acres: number; layout_sqm: number | null
+  land_held?: boolean
   open_space_sqm: number | null; open_space_pct: number | null
   /** the filed sheet has 0 in its open-space field: said as that, never as a figure (backend landview) */
   open_space_filed_zero?: boolean
@@ -183,6 +187,15 @@ export interface MahaReraLand {
   maharera_url: string | null
   /** the middle of the place's projects with a land sheet, once there are COMPARE_MIN of them */
   area: { place: string; projects: number; with_open_space?: number; open_space_per_home_sqm: number | null; homes_per_acre: number | null } | null
+}
+
+/** One fact from the backend's list (areastats/sheetfacts.FACTS): its words already say which registrations they are about, so
+ *  a new fact needs nothing here. */
+export interface SheetFact {
+  key: string; title: string; text: string
+  read_on: string | null
+  /** the MahaRERA page it was read from */
+  url: string | null
 }
 
 /** The roads at the plot's boundaries as filed with MahaRERA, widest first. */
@@ -458,6 +471,10 @@ const sqft = (sqm: number) => num(Math.round(sqm * SQFT_PER_SQM))
 export function landOf(p: Pick<RegisterProject, 'maharera_land'>): MahaReraLand | null {
   const l = p.maharera_land
   return l && l.land_sqm > 0 ? l : null
+}
+
+export function sheetFactsOf(p: Pick<RegisterProject, 'sheet_facts'>): SheetFact[] {
+  return (p.sheet_facts ?? []).filter((f) => f && f.key && f.title && f.text)
 }
 
 /** The roads at the plot with a width, widest first; null with none. */

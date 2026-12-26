@@ -6,7 +6,7 @@ from typing import Dict, List, Optional
 
 from app.platform.components import BAD, OK, WARN, Component, Round, loop_row, row
 
-from . import enrich, fromabove, owner, reads, websearch
+from . import enrich, fromabove, landview, owner, reads, sheetchecks, websearch
 from .pictures import AreaPictures
 from .picturesloop import enabled as pictures_on
 
@@ -19,6 +19,7 @@ COMPONENTS = (
     Component("from_above", "Site from above", "facts", needs=("gemini",), tells=True),
     Component("area_pictures", "Pictures from above", "facts", needs=("gemini",), loops=("area_pictures",)),
     Component("maharera_desk", "MahaRERA desk", "facts"),
+    Component("maharera_figures", "MahaRERA figures", "facts"),
     Component("google_search", "Google search (Serper)", "services", tells=True),
     Component("google_impressions", "Google impressions", "search", tells=True),
 )
@@ -139,6 +140,23 @@ def desk_row(d: Optional[Dict]) -> Optional[Dict]:
     return row("maharera_desk", label, OK, tail)
 
 
+HELD_SHOWN = 8
+
+
+def figures_row(sheets: Dict[str, dict]) -> Optional[Dict]:
+    """The registrations with a figure held back from their page as impossible (sheetchecks.impossible). It never turns amber:
+    the filing is MahaRERA's to correct, and nothing here is broken. None before any sheet."""
+    if not sheets:
+        return None
+    held = {r: why for r, why in ((r, sheetchecks.impossible(s)) for r, s in sorted(sheets.items())) if why}
+    if not held:
+        return row("maharera_figures", "MahaRERA figures", OK, f"No impossible figure in {len(sheets)} sheets")
+    shown = "; ".join(f"{r} ({' and '.join(k.replace('_', ' ') for k in why)})" for r, why in list(held.items())[:HELD_SHOWN])
+    more = f"; and {len(held) - HELD_SHOWN} more" if len(held) > HELD_SHOWN else ""
+    return row("maharera_figures", "MahaRERA figures", OK,
+               f"Figures held back from the pages of {len(held)} registration{'s' if len(held) > 1 else ''}: {shown}{more}")
+
+
 SEARCH_LOW = 500                      # searches left: about a batch of 150 projects
 
 
@@ -187,5 +205,6 @@ async def rows(r: Round) -> List[Dict]:
            search_row(websearch.provider() is not None, await websearch.credits()),
            reading_row(on, await owner.reading(r.db, r.now)),
            from_above_row(fromabove.enabled(), await r.db.get_collection("newsroom_status").find_one({"_id": fromabove.MARK}), r.now),
-           desk_row(await reads.summary(r.db, r.now))]
+           desk_row(await reads.summary(r.db, r.now)),
+           figures_row(await landview.all_sheets(r.db))]
     return [x for x in out if x]

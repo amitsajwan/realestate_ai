@@ -23,7 +23,7 @@ from app.core import definitions
 from app.modules.newsroom import register
 from app.modules.newsroom.store import Store
 
-from . import landview, sheetchanges, sheetchecks
+from . import landview, sheetchanges, sheetchecks, sheetfacts
 from .enrich import AI_FROM
 from .landview import SHEETS, SQFT_PER_SQM, SQM_PER_ACRE, figures  # noqa: F401  (moved to landview; kept here for callers)
 from .pages import area_of, project_page as page_view
@@ -171,6 +171,7 @@ def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
     flags, more = sheetchecks.flags_for(fields, regno, (b or {}).get("homes") or units_total)
     fields["flags"] = ([point_flag] if point_flag else []) + flags
     fields["problems"] = problems + more
+    fields["facts"] = sheetfacts.read_all(text)
     return fields
 
 
@@ -254,7 +255,8 @@ async def _check_duplicate(db, doc: dict, regno: str, fields: dict) -> None:
     _flag_duplicate(fields, regno, await _siblings(db, doc))
 
 
-REPARSE_KEYS = ("village", "authority", "status", "project_type", "lat", "lon", "flags", "problems", "same_land_as") + landview.SHOWN
+REPARSE_KEYS = ("village", "authority", "status", "project_type", "lat", "lon", "flags", "problems", "same_land_as",
+                "facts") + landview.SHOWN
 
 
 async def reparse(db, apply: bool = False, now: Optional[datetime] = None) -> List[dict]:
@@ -357,15 +359,17 @@ async def preview(db, regno: str) -> dict:
     if doc is None:
         raise KeyError(regno)
     sheet = await db.get_collection(SHEETS).find_one({"_id": regno})
-    out: dict = {"regno": regno, "name": doc.get("name"), "sheet": None, "page": None}
+    out: dict = {"regno": regno, "name": doc.get("name"), "sheet": None, "page": None, "held": []}
     if sheet:
         out["sheet"] = {**{k: v for k, v in sheet.items() if k not in {"_id", "text"}}, "figures": figures(sheet)}
+        out["held"] = list(sheetchecks.impossible(sheet).values())
     primary = await db.get_collection(PROJECTS).find_one({"_id": doc["cluster_primary"]}, {"page_slug": 1}) \
         if doc.get("cluster_primary") else doc
     slug = (primary or {}).get("page_slug")
     view = await page_view(db, slug) if slug else None
     if view:
         out["page"] = {"path": view.get("path"), "maharera_land": view.get("maharera_land"), "roads": view.get("roads"),
+                       "sheet_facts": view.get("sheet_facts"),
                        "compare_stars": view.get("compare_stars")}
     return out
 
@@ -373,7 +377,8 @@ async def preview(db, regno: str) -> dict:
 TARGET = definitions.COMPARE_MIN + 1   # projects read in an area before every one of them has COMPARE_MIN others to compare with
 HOW = ("Open each url in the browser. The owner types the captcha, or you complete it only after the owner allows that check "
        "on your captcha card; never by code. Then send the page's text with "
-       "maharera_sheet_save {regno, text}, and say what came back.")
+       "maharera_sheet_save {regno, text}, whole and not summarised (court cases are read off the page's own table), and say "
+       "what came back.")
 
 
 def _place(d: dict) -> tuple:
