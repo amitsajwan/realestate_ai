@@ -17,7 +17,7 @@ from typing import Dict, Iterable, List, Optional
 
 from app.core import definitions
 
-from . import sheetchecks
+from . import sheetchecks, sheetfacts
 from .service import _day
 
 log = logging.getLogger(__name__)
@@ -27,8 +27,7 @@ SQM_PER_ACRE = 4046.8564224
 SQFT_PER_SQM = 10.7639
 SHARED_SECONDS = 60
 # what a page shows of a sheet: a change to any of them is a change a reader sees (landsheet.save stamps the record)
-SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings", "flags",
-         "litigation", "cases")
+SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings", "flags")
 _KEEP = SHOWN + ("captured_at", "url")
 _SIDES = ("East", "West", "South", "North")
 _SURVEY_LINE = re.compile(r"Survey\s+Number[ \t]*:?[ \t]*\n[ \t]*([^\n]+)", re.I)
@@ -80,9 +79,9 @@ def shown(sheet: Optional[dict]) -> Optional[dict]:
     page changed (a re-capture with the same figures leaves its date alone)."""
     if not sheet:
         return None
-    out = {k: (sheet.get(k) or []) if k in ("flags", "cases") else sheet.get(k) for k in SHOWN}
-    out["litigation"] = bool(out["litigation"])   # a filed No shows the same as a sheet never read for it: nothing
-    return out
+    facts = sheet["facts"] if "facts" in sheet else sheetfacts.read_all(sheet.get("text"))
+    return {**{k: (sheet.get(k) or []) if k == "flags" else sheet.get(k) for k in SHOWN},
+            **{k: facts.get(k) for k in sheetfacts.shown_keys()}}
 
 
 async def all_sheets(db) -> Dict[str, dict]:
@@ -91,9 +90,9 @@ async def all_sheets(db) -> Dict[str, dict]:
     hit = _CACHE.get(key)
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
-    # litigation is read off the kept page here, so a sheet saved before we kept it shows it without a second reading
+    # the listed facts are read off the kept page here, so a sheet saved before a fact was listed shows it without a second reading
     sheets = {d["_id"]: {**{k: d[k] for k in _KEEP if k in d}, "survey": survey_numbers(d.get("text")),
-                         **(sheetchecks.read_litigation(d["text"]) if d.get("text") else {})}
+                         "facts": sheetfacts.read_all(d.get("text"))}
               async for d in db.get_collection(SHEETS).find({})}
     if hit and hit[2] is db and hit[1] == sheets:   # nothing new: what pages worked out over them still holds (version)
         sheets = hit[1]
@@ -285,38 +284,24 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     return block
 
 
-def _merged_cases(yes: list) -> Optional[List[dict]]:
-    """The cases over these registrations, one filed under several counted once (same number and year, and the same court where
-    both name it); still going if any of them says so. None when any registration's cases were not read whole."""
-    merged: List[dict] = []
-    for _, sheet in yes:
-        if not sheet.get("cases"):
-            return None
-        own = len(merged)   # rows of one registration are never merged with each other
-        for case in sheet["cases"]:
-            same = next((m for m in merged[:own] if (m["number"], m["year"]) == (case["number"], case["year"])
-                         and (not m["court"] or not case["court"] or m["court"].lower() == case["court"].lower())), None)
-            if same is None:
-                merged.append(dict(case))
-            elif case["status"] == "ongoing":
-                same["status"] = "ongoing"
-    return merged
-
-
-def court_cases(regs: List[dict], sheets: Dict[str, dict]) -> Optional[dict]:
-    """What MahaRERA lists under litigation for the page's registrations (CourtCases in frontend/lib/site/register.ts), or None:
-    said only where a registration read answers Yes. A registration never read for it says nothing, and "no cases" is never
-    said. Counts only when every Yes has its table read whole, so a number is never a part of the list."""
-    read = [(r, sheets[_regno(r)]) for r in regs if (sheets.get(_regno(r)) or {}).get("litigation") is not None]
-    yes = [(r, s) for r, s in read if s["litigation"]]
-    if not yes:
-        return None
-    cases = _merged_cases(yes)
-    count = None if cases is None else {w: sum(1 for c in cases if c["status"] == k)
-                                        for w, k in (("ongoing", "ongoing"), ("closed", "closed"), ("not_stated", None))}
-    return {"registrations": len(regs), "read": len(read), "regnos": [_regno(r) for r, _ in yes],
-            "total": None if cases is None else len(cases), **(count or dict.fromkeys(("ongoing", "closed", "not_stated"))),
-            "read_on": _read_on(s for _, s in yes)}
+def page_facts(regs: List[dict], sheets: Dict[str, dict]) -> List[dict]:
+    """The listed facts (sheetfacts.FACTS) as the page says them, over the page's registrations: [{key, title, text, read_on,
+    url}], the date of the reading and the MahaRERA page it was read from. Empty when no sheet says anything."""
+    out = []
+    for fact in sheetfacts.FACTS:
+        if not fact.show:
+            continue
+        said = [(r, sheets[_regno(r)]) for r in regs if fact.key in ((sheets.get(_regno(r)) or {}).get("facts") or {})]
+        if not said:
+            continue
+        text = fact.show([(_regno(r), s["facts"][fact.key]) for r, s in said], len(regs))
+        if not text:
+            continue
+        # the registration to open: the first that says Yes, else the first read
+        r, s = next((x for x in said if x[1]["facts"][fact.key].get("answer")), said[0])
+        out.append({"key": fact.key, "title": fact.title, "text": text, "read_on": _read_on(s for _, s in said),
+                    "url": s.get("url") or r.get("source_url")})
+    return out
 
 
 def whole(land: Optional[dict]) -> bool:

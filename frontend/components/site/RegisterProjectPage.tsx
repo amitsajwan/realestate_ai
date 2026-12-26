@@ -51,7 +51,7 @@ import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, headingName,
   bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, pagePrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
   STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
-  complaintsOf, compareStarsOf, courtCasesOf, courtCasesText, landOf, pointsOf, NEARBY_SHOWN, roadsOf, roadsText, starPill, starSentence } from '@/lib/site/register'
+  complaintsOf, compareStarsOf, landOf, pointsOf, NEARBY_SHOWN, roadsOf, roadsText, sheetFactsOf, starPill, starSentence } from '@/lib/site/register'
 import type { AgentVideo, CompareStar, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { COMPARE_PATH } from '@/lib/site/compareRules'
 import { areaGuidePath } from '@/lib/site/areaGuide'
@@ -1164,15 +1164,19 @@ function authorityName(a: string): { short: string; long: string | null } {
   return hit ? { short: hit[1], long: a } : { short: a, long: null }
 }
 
-/** "Court cases": what MahaRERA lists under litigation, as a count and status, with the date it was read. */
-function CourtCasesBlock({ p }: { p: RegisterProject }) {
-  const c = courtCasesOf(p)
-  if (!c) return null
+/** The facts read off the MahaRERA sheets ("Court cases" first), each said as the backend words it, with when it was read and
+ *  the MahaRERA page to check it on. */
+function SheetFacts({ p }: { p: RegisterProject }) {
   return (
-    <div role="group" aria-labelledby="cases-title" data-testid="court-cases">
-      <SectionHead id="cases-title" title="Court cases" kind="rera" tag={`From MahaRERA, read ${longDay(c.read_on)}`} level={3} />
-      <p className="mt-2 text-slate-800">{courtCasesText(c)}</p>
-    </div>
+    <>
+      {sheetFactsOf(p).map((f) => (
+        <div key={f.key} role="group" aria-labelledby={`fact-${f.key}`} data-testid={`fact-${f.key}`}>
+          <SectionHead id={`fact-${f.key}`} title={f.title} kind="rera" tag={f.read_on ? `From MahaRERA, read ${longDay(f.read_on)}` : 'From MahaRERA'} level={3} />
+          <p className="mt-2 text-slate-800">{f.text}</p>
+          {f.url && <p className="mt-1"><a href={f.url} target="_blank" rel="noopener noreferrer" className={LINK}>Check it on MahaRERA<span className="sr-only"> (opens in a new tab)</span></a></p>}
+        </div>
+      ))}
+    </>
   )
 }
 
@@ -1297,7 +1301,7 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
             <p className="mt-2"><a href={p.maharera_url} target="_blank" rel="noopener noreferrer" className={LINK}>Open the MahaRERA record<span className="sr-only"> (opens in a new tab)</span></a></p>
           )}
         </div>
-        <CourtCasesBlock p={p} />
+        <SheetFacts p={p} />
         <LandOpenSpace p={p} />
         <TowerByTower p={p} />
         {rest.length > 0 && (

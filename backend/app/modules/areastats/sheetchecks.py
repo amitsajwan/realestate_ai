@@ -13,8 +13,7 @@ Flags:
   map_point_zero   MahaRERA's map point is 0,0 (never filled in) and is dropped
   map_point_far    the map point is outside Pune district and is dropped
 
-`impossible` says which of a sheet's figures cannot be true; landview holds those back from the page. The other two readers here
-take the page's litigation and encumbrance sections (read_litigation, read_encumbrance).
+`impossible` says which of a sheet's figures cannot be true; landview holds those back from the page.
 """
 import re
 from typing import Dict, List, Optional, Tuple
@@ -103,73 +102,6 @@ def impossible(sheet: dict) -> Dict[str, str]:
     if open_space and open_space > MAX_OPEN_SHARE * land:
         out["open_space"] = f"open space {open_space:g} m2 is more than half of the land {land:g} m2: held back"
     return out
-
-
-# -- litigation and encumbrance -------------------------------------------------------------------------------------------------
-
-LITIGATION = re.compile(r"Is\s+there\s+any\s+litigation\s+against\s+this\s+proposed\s+project\s*[:?]*\s*(Yes|No)\b", re.I)
-ENCUMBRANCE = re.compile(r"Do\s+you\s+have\s+Financial\s+Encumber[ae]nce\s*[:?]*\s*(Yes|No)\b", re.I)
-LITIGATION_END = re.compile(r"Building\s+Details|Financial\s+Encumber|Summary\s+of\s+Apartments|Complaint\s+Details|"
-                            r"Proforma\s+Allotment|Other\s+Legal\s+Documents", re.I)
-_YEAR = re.compile(r"(?:19|20)\d\d")
-_ROW_START = re.compile(r"^\s*(\d{1,3})[\t ]")
-# a row of the page's table copied with spaces for tabs: it ends in the page's own "Download Document" or "View"
-_SPACED_ROW = re.compile(r"^\s*\d{1,3}\s+(.*?)\s+(\S+)\s+((?:19|20)\d\d)(?:\s+(Ongoing|Pending|Closed|Disposed(?:\s+Off)?))?\s+"
-                         r"(?:Download(?:\s+Document)?|View)\s*$", re.I)
-
-
-def _case_status(text: str) -> Optional[str]:
-    word = (text or "").strip().lower()
-    if word.startswith(("ongoing", "pending")):
-        return "ongoing"
-    if word.startswith(("closed", "disposed")):
-        return "closed"
-    return None
-
-
-def _case_row(line: str) -> Optional[dict]:
-    """One row of the litigation table: court, case number, year and status. None when the line is not a whole row."""
-    if "\t" in line:
-        cells = [c.strip() for c in line.split("\t")]
-        for i in range(len(cells) - 1, 1, -1):
-            if _YEAR.fullmatch(cells[i]):
-                return {"court": cells[1], "number": cells[i - 1], "year": int(cells[i]),
-                        "status": _case_status(cells[i + 1] if i + 1 < len(cells) else "")}
-        return None
-    m = _SPACED_ROW.match(line)
-    return {"court": " ".join(m.group(1).split()), "number": m.group(2), "year": int(m.group(3)),
-            "status": _case_status(m.group(4))} if m else None
-
-
-def read_litigation(text: str) -> dict:
-    """{"litigation": True/False/None, "cases": [...] or None}. None for litigation: the text does not hold the page's answer,
-    so nothing may be said either way. `cases` is read only off the page's own table, copied whole: every numbered row, in order.
-    A reader's summary of the cases ("Yes (341/2016 ongoing)") gives litigation True and cases None, so no count is said from
-    it. The table has no parties' names, and none is kept."""
-    text = text or ""
-    m = LITIGATION.search(text)
-    if not m:
-        return {"litigation": None, "cases": None}
-    if m.group(1).lower() == "no":
-        return {"litigation": False, "cases": []}
-    rest = text[m.end():m.end() + 20_000]
-    end = LITIGATION_END.search(rest)
-    cases: List[dict] = []
-    for line in rest[:end.start() if end else None].splitlines():
-        start = _ROW_START.match(line)
-        if not start:
-            continue
-        row = _case_row(line.rstrip())
-        if row is None or int(start.group(1)) != len(cases) + 1:   # a row not read, or one missing: the count is not known
-            return {"litigation": True, "cases": None}
-        cases.append(row)
-    return {"litigation": True, "cases": cases or None}
-
-
-def read_encumbrance(text: str) -> Optional[bool]:
-    """MahaRERA's "Do you have Financial Encumberance" answer; None when the text does not hold it."""
-    m = ENCUMBRANCE.search(text or "")
-    return m.group(1).lower() == "yes" if m else None
 
 
 def duplicate_of(regno: str, fields: dict, siblings: Dict[str, dict]) -> Optional[str]:

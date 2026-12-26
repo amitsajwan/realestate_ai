@@ -23,7 +23,7 @@ from app.core import definitions
 from app.modules.newsroom import register
 from app.modules.newsroom.store import Store
 
-from . import landview, sheetchanges, sheetchecks
+from . import landview, sheetchanges, sheetchecks, sheetfacts
 from .enrich import AI_FROM
 from .landview import SHEETS, SQFT_PER_SQM, SQM_PER_ACRE, figures  # noqa: F401  (moved to landview; kept here for callers)
 from .pages import area_of, project_page as page_view
@@ -171,8 +171,7 @@ def parse(text: str, regno: str, units_total: Optional[int] = None) -> dict:
     flags, more = sheetchecks.flags_for(fields, regno, (b or {}).get("homes") or units_total)
     fields["flags"] = ([point_flag] if point_flag else []) + flags
     fields["problems"] = problems + more
-    fields.update(sheetchecks.read_litigation(text))
-    fields["encumbrance"] = sheetchecks.read_encumbrance(text)
+    fields["facts"] = sheetfacts.read_all(text)
     return fields
 
 
@@ -257,7 +256,7 @@ async def _check_duplicate(db, doc: dict, regno: str, fields: dict) -> None:
 
 
 REPARSE_KEYS = ("village", "authority", "status", "project_type", "lat", "lon", "flags", "problems", "same_land_as",
-                "encumbrance") + landview.SHOWN
+                "facts") + landview.SHOWN
 
 
 async def reparse(db, apply: bool = False, now: Optional[datetime] = None) -> List[dict]:
@@ -285,10 +284,7 @@ async def reparse(db, apply: bool = False, now: Optional[datetime] = None) -> Li
         _flag_duplicate(fields, regno, {r: parsed.get(r) or sheets[r] for r in mates if r != regno and r in sheets})
     for regno, fields in parsed.items():
         old = sheets[regno]
-        # "No" and "not on the page" differ for these two (a filed No is kept as False), so they are compared as they are
-        changes = {k: [old.get(k), fields.get(k)] for k in REPARSE_KEYS
-                   if (old.get(k) != fields.get(k) if k in ("litigation", "encumbrance")
-                       else (old.get(k) or None) != (fields.get(k) or None))}
+        changes = {k: [old.get(k), fields.get(k)] for k in REPARSE_KEYS if (old.get(k) or None) != (fields.get(k) or None)}
         if not changes:
             continue
         out.append({"regno": regno, "changes": changes})
@@ -373,7 +369,7 @@ async def preview(db, regno: str) -> dict:
     view = await page_view(db, slug) if slug else None
     if view:
         out["page"] = {"path": view.get("path"), "maharera_land": view.get("maharera_land"), "roads": view.get("roads"),
-                       "court_cases": view.get("court_cases"),
+                       "sheet_facts": view.get("sheet_facts"),
                        "compare_stars": view.get("compare_stars")}
     return out
 

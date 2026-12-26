@@ -220,37 +220,49 @@ def test_a_real_dense_scheme_is_not_held():
     assert sheetchecks.impossible(IVARA) == {}
 
 
-# -- court cases -------------------------------------------------------------------------------------------------------------
+# -- the listed facts: court cases --------------------------------------------------------------------------------------------
 
-def litigated(*cases):
-    return {**sheet(), "litigation": True,
-            "cases": [{"court": c, "number": n, "year": y, "status": s} for c, n, y, s in cases] or None}
+def litigated(*cases, answer=True):
+    value = {"answer": answer, "cases": [{"court": c, "number": n, "year": y, "status": s} for c, n, y, s in cases] or
+             (None if answer else [])}
+    return {**sheet(), "facts": {"court_cases": value}, "url": "https://maharera.example/view/1"}
+
+
+def cases_said(regs, sheets):
+    got = [f for f in landview.page_facts(regs, sheets) if f["key"] == "court_cases"]
+    return got[0]["text"] if got else None
 
 
 def test_court_cases_are_counted_once_across_registrations_and_say_who_was_read():
     sheets = {"A": litigated(("Civil Court Pune", "15", 2014, "closed"), ("Bombay High Court", "220", 2024, "ongoing")),
               "B": litigated(("Civil Court Pune", "15", 2014, "ongoing"), ("Civil Court Pune", "7", 2020, None))}
-    got = landview.court_cases([reg("A"), reg("B"), reg("C")], sheets)
-    assert (got["total"], got["ongoing"], got["closed"], got["not_stated"]) == (3, 2, 0, 1)
-    assert (got["registrations"], got["read"], got["regnos"], got["read_on"]) == (3, 2, ["A", "B"], "2026-12-16")
+    assert cases_said([reg("A"), reg("B"), reg("C")], sheets) == (
+        "MahaRERA lists 3 court cases for 2 of the project's 3 registrations: 2 ongoing, 1 with no status given. "
+        "We have read 2 of its 3 registrations for this.")
+    got = landview.page_facts([reg("A"), reg("B")], sheets)[0]
+    assert (got["title"], got["read_on"], got["url"]) == ("Court cases", "2026-12-16", "https://maharera.example/view/1")
 
 
-def test_a_yes_without_its_table_says_no_number():
+def test_a_yes_without_the_cases_says_no_number():
     sheets = {"A": litigated(("Civil Court Pune", "15", 2014, "closed")), "B": litigated()}
-    got = landview.court_cases([reg("A"), reg("B")], sheets)
-    assert got["total"] is None and got["ongoing"] is None and got["regnos"] == ["A", "B"]
+    assert cases_said([reg("A"), reg("B")], sheets) == "MahaRERA lists litigation against 2 of the project's 2 registrations."
+    assert cases_said([reg("B")], sheets) == "MahaRERA lists litigation against this project."
 
 
-def test_no_court_case_block_for_a_no_or_for_a_sheet_never_read_for_it():
-    assert landview.court_cases([reg("A")], {"A": {**sheet(), "litigation": False, "cases": []}}) is None
-    assert landview.court_cases([reg("A")], {"A": sheet()}) is None
-    assert landview.court_cases([reg("A")], {}) is None
+def test_no_litigation_is_said_only_when_every_registration_was_read_and_says_no():
+    no = litigated(answer=False)
+    assert cases_said([reg("A"), reg("B")], {"A": no, "B": no}) == "On MahaRERA the builder declares no litigation against this project."
+    assert cases_said([reg("A"), reg("B")], {"A": no}) is None
+    assert cases_said([reg("A")], {"A": sheet()}) is None and cases_said([reg("A")], {}) is None
 
 
-def test_court_cases_are_read_off_the_kept_page_of_a_sheet_saved_before():
+def test_the_facts_are_read_off_the_kept_page_of_a_sheet_saved_before_they_were_listed():
     db = FakeDb()
-    text = "Is there any litigation against this proposed project : Yes (341/2016 ongoing)\nBuilding Details\n"
+    text = ("Is there any litigation against this proposed project : Yes (341/2016 ongoing, 732/2020 closed)\n"
+            "Do you have Financial Encumberance : Yes\nBuilding Details\n")
     asyncio.run(db.get_collection(landview.SHEETS).insert_one({"_id": "A", "land_sqm": 1.0, "text": text}))
     landview.forget()
-    got = asyncio.run(landview.all_sheets(db))["A"]
-    assert got["litigation"] is True and got["cases"] is None
+    sheets = asyncio.run(landview.all_sheets(db))
+    assert sheets["A"]["facts"]["encumbrance"] == {"answer": True}
+    assert cases_said([reg("A")], sheets) == "MahaRERA lists 2 court cases for this project: 1 ongoing, 1 closed."
+    assert [f["key"] for f in landview.page_facts([reg("A")], sheets)] == ["court_cases"]   # encumbrance is kept, not shown

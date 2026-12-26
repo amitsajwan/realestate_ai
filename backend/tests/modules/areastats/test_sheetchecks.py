@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.modules.areastats import landsheet, landview, sheetchecks
+from app.modules.areastats import landsheet, landview, sheetchecks, sheetfacts
 from app.modules.areastats.health import figures_row
 from tests.modules.fakes import FakeDb
 
@@ -243,7 +243,7 @@ def test_built_up_far_over_the_land_is_a_footprint_even_with_no_homes_filed():
     assert "footprint_land" in fields["flags"] and fields["flags"].count("footprint_land") == 1
 
 
-# -- litigation and encumbrance -------------------------------------------------------------------------------------------------
+# -- the listed facts read off a page (sheetfacts) ------------------------------------------------------------------------------
 
 QUESTION = "Litigation Details\nIs there any litigation against this proposed project :  "
 TABLE = ("Yes\n#\tCourt Name\tDivision & Bench\tCity\tCase Number\tCase Year\tCase Status\tView\n"
@@ -253,37 +253,39 @@ TABLE = ("Yes\n#\tCourt Name\tDivision & Bench\tCity\tCase Number\tCase Year\tCa
          "Building Details\n1\tTower A\tNA\t43\t38\t298\t43\n")
 
 
+def cases(said):
+    return [(c["number"], c["year"], c["status"]) for c in sheetfacts.read_litigation(QUESTION + said)["cases"]]
+
+
 def test_the_litigation_table_gives_each_case_and_its_status_and_no_building_row():
-    got = sheetchecks.read_litigation(QUESTION + TABLE)
-    assert got["litigation"] is True
-    assert [(c["number"], c["year"], c["status"]) for c in got["cases"]] == \
-        [("2396", 2023, "ongoing"), ("64", 2018, "closed"), ("15", 2014, None)]
+    assert cases(TABLE) == [("2396", 2023, "ongoing"), ("64", 2018, "closed"), ("15", 2014, None)]
 
 
-def test_a_table_copied_with_spaces_is_read_too():
-    text = QUESTION + ("Yes\n1 Civil Judge Senior Division, Pune Civil Judge Senior Division, Pune Pune 2396 2023 Ongoing "
-                       "Download Document\nBuilding Details\n")
-    assert [(c["number"], c["status"]) for c in sheetchecks.read_litigation(text)["cases"]] == [("2396", "ongoing")]
+def test_rows_copied_with_spaces_or_noted_by_the_reader_are_read_too():
+    assert cases("Yes\n1 Civil Judge Senior Division, Pune Civil Judge Senior Division, Pune Pune 2396 2023 Ongoing "
+                 "Download Document\nBuilding Details\n") == [("2396", 2023, "ongoing")]
+    assert cases("Yes\n1 Civil Judge Senior Division, Pune; Pune; Case 2396; 2023; Ongoing\n"
+                 "2 Bombay High Court; Mumbai; Case 220, 226 and 8933; 2024; Ongoing\nBuilding Details\n") == \
+        [("2396", 2023, "ongoing"), ("220, 226 and 8933", 2024, "ongoing")]
+    assert cases("Yes (341/2016 ongoing, 732/2020 closed)\n") == [("341", 2016, "ongoing"), ("732", 2020, "closed")]
+    assert cases("Yes (civil case 2326/2025, ongoing)\n") == [("2326", 2025, "ongoing")]
 
 
-def test_a_readers_summary_or_a_missing_row_gives_no_cases_to_count():
-    for said in ("Yes (341/2016 ongoing, 37/2026 ongoing)\n",
-                 "Yes\n1 Civil Judge Senior Division, Pune; Pune; Case 2396; 2023; Ongoing\n",
+def test_a_note_that_is_not_the_whole_list_or_a_missing_row_gives_no_count():
+    for said in ("Yes (14 entries, 2001 to 2022: civil court and RTS appeal; only 285/2017 shows a status, Ongoing)\n",
+                 "Yes (15/2014, 20/2021, status blank)\n",
                  TABLE.replace("2\tDivisional Joint Registrar\tPune\tPune\t64\t2018\tClosed\tDownload Document\n", "")):
-        assert sheetchecks.read_litigation(QUESTION + said) == {"litigation": True, "cases": None}, said
+        assert sheetfacts.read_litigation(QUESTION + said) == {"answer": True, "cases": None}, said
 
 
 def test_no_and_not_on_the_page_are_not_the_same():
-    assert sheetchecks.read_litigation(QUESTION + "No\n") == {"litigation": False, "cases": []}
-    assert sheetchecks.read_litigation("Building Details\n") == {"litigation": None, "cases": None}
-    assert sheetchecks.read_encumbrance("Do you have Financial Encumberance : Yes\n") is True
-    assert sheetchecks.read_encumbrance("Do you have Financial Encumberance : No\n") is False
-    assert sheetchecks.read_encumbrance("nothing here") is None
+    assert sheetfacts.read_litigation(QUESTION + "No\n") == {"answer": False, "cases": []}
+    assert sheetfacts.read_all("Building Details\n") == {}
+    assert sheetfacts.read_encumbrance("Do you have Financial Encumberance : No\n") == {"answer": False}
 
 
-def test_a_saved_sheet_keeps_litigation_and_encumbrance():
-    fields = landsheet.parse(IVARA, REGNO)
-    assert fields["litigation"] is False and fields["cases"] == []
+def test_a_saved_sheet_keeps_the_listed_facts():
+    assert landsheet.parse(IVARA, REGNO)["facts"]["court_cases"] == {"answer": False, "cases": []}
 
 
 def test_health_lists_the_registrations_whose_figures_are_held_and_stays_green():

@@ -2041,7 +2041,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     if land is not None and land.get("land_held"):
         _without_land_words(out)
     out["roads"] = landview.roads(regs, sheets, out["regno"])
-    out["court_cases"] = landview.court_cases(regs, sheets)
+    out["sheet_facts"] = landview.page_facts(regs, sheets)
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
     # a home count in the writer's words that no registration of the page has is older than the record, or a slip: left out
     totals = [(scope or {}).get("units_total"), (scope or {}).get("booked_of"), (land or {}).get("homes"),
