@@ -504,7 +504,8 @@ the approved build spec; the unit types table (phase 2) and brochures and videos
   (`frontend/lib/site/floorPlans.ts`).
 - **What a floor plan says:** `unit_type` ("2 BHK with study"), `bhk` (read by the server), `tower`, `size_sqft` (as the plan
   prints it, never called carpet), `plan_type` (`unit` or `typical_floor`), `regno_part` (the registration, when the page stands
-  for several) and `rights`. What the owner leaves out is read from the caption. `unit_type_key` waits for phase 2.
+  for several) and `rights`. What the owner leaves out is read from the caption. A typical floor
+  that holds several home types is under none of them (Other plans). The line under a plan says each fact once. `unit_type_key` waits for phase 2.
 - **"Floor plan:" captions.** An upload whose caption opens "Floor plan:" is shown as a floor plan whatever kind it was sent with:
   the night photo run of 2026-12-25 uploaded plans that way before the kind existed. This does not apply to the builder-site
   reader's own pictures, which it named wrongly before.
