@@ -108,6 +108,37 @@ def test_one_layout_filed_three_ways_is_said_and_counted_once():
     assert land["open_space_sqm"] == 1879.88
 
 
+def test_a_phase_that_filed_its_own_share_of_open_space_is_not_prorated_again():
+    towers = {"A": sheet(land=4641.88, open_space=1964.22, layout=19600.0), "B": sheet(land=4657.54, open_space=465.75, layout=19600.0),
+              "C": sheet(land=4657.54, open_space=1964.22, layout=19600.0)}
+    land = landview.project_land([reg("A"), reg("B"), reg("C")], towers, "A")
+    assert round(land["open_space_sqm"]) == 1398 and land["open_space_pct"] == 10.0
+
+
+def test_one_plot_is_no_bigger_than_its_largest_layout():
+    plot = ("93/5", "93/6")
+    wings = {"C": {**sheet(land=16600.0, open_space=1637.0, layout=16600.0), "survey": plot},
+             "D": {**sheet(land=16600.0, open_space=1700.0, layout=16600.0), "survey": plot},
+             "A": {**sheet(land=6002.29, open_space=3081.46, layout=18585.0), "survey": plot}}
+    land = landview.project_land([reg("C"), reg("D"), reg("A")], wings, "C")
+    assert land["land_sqm"] == 18585.0 and land["layout_sqm"] == 18585.0
+
+
+def test_two_plots_with_their_own_survey_numbers_still_add_up():
+    plots = {"A": {**sheet(land=10000.0, layout=10000.0), "survey": ("1/1",)},
+             "B": {**sheet(land=11000.0, layout=11000.0), "survey": ("2/1",)}}
+    assert landview.project_land([reg("A"), reg("B")], plots, "A")["land_sqm"] == 21000.0
+
+
+def test_survey_numbers_are_read_off_the_kept_page():
+    text = "Final Plot bearing No/CTS Number/Survey Number\nSR N0 93/5 (P) AND 93/6(P)\nTotal Land Area"
+    assert landview.survey_numbers(text) == ("93/5", "93/6")
+    db = FakeDb()
+    asyncio.run(db.get_collection(landview.SHEETS).insert_one({"_id": "A", "land_sqm": 1.0, "text": text}))
+    landview.forget()
+    assert asyncio.run(landview.all_sheets(db))["A"]["survey"] == ("93/5", "93/6")
+
+
 def test_no_sheet_no_land():
     assert landview.project_land([reg("A")], {}, "A") is None and landview.roads([reg("A")], {}, "A") is None
 
