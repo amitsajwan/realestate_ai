@@ -115,6 +115,13 @@ def test_a_phase_that_filed_its_own_share_of_open_space_is_not_prorated_again():
     assert round(land["open_space_sqm"]) == 1398 and land["open_space_pct"] == 10.0
 
 
+def test_phases_that_all_filed_their_own_share_are_added_as_filed():
+    towers = {"A": sheet(land=1340.85, open_space=134.09, layout=3400.0), "B": sheet(land=1139.86, open_space=113.99, layout=3400.0),
+              "C": sheet(land=919.29, open_space=91.93, layout=3400.0)}
+    land = landview.project_land([reg("A"), reg("B"), reg("C")], towers, "A")
+    assert round(land["open_space_sqm"]) == 340 and land["open_space_pct"] == 10.0
+
+
 def test_one_plot_is_no_bigger_than_its_largest_layout():
     plot = ("93/5", "93/6")
     wings = {"C": {**sheet(land=16600.0, open_space=1637.0, layout=16600.0), "survey": plot},
