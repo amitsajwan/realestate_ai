@@ -582,3 +582,13 @@ async def test_a_plotted_layouts_page_opens_with_and_without_web_facts():
         assert page["plotted"] is True and page["homes"] is False and page["prices"] is None
         keys = [f["key"] for f in (page["web_facts"] or {}).get("facts", [])]
         assert "land_acres" not in keys
+
+def test_held_land_takes_the_words_written_from_it_off_the_page():
+    out = {"points": [{"label": "Density", "text": "217 homes per acre.", "facts": ["homes_per_acre"]},
+                      {"label": "Land", "text": "It sits on 3.4 acres.", "facts": []},
+                      {"label": "Bookings", "text": "489 of 2,792 homes are booked.", "facts": ["booked"]}],
+           "sections": [{"heading": "The plot", "text": "Open space is kept."}], "read": {"text": "A 3.4 acre plot.", "on": "2026-12-26"},
+           "search_description": "2 & 3 BHK in Ravet"}
+    pages._without_land_words(out)
+    assert [x["label"] for x in out["points"]] == ["Bookings"] and out["sections"] == [] and out["read"] is None
+    assert out["search_description"] == "2 & 3 BHK in Ravet"

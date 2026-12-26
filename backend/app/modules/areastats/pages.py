@@ -1640,6 +1640,24 @@ def load_index(docs: List[dict]) -> LoadIndex:
     return per_load(docs, ("index",), lambda: _build_index(docs))
 
 
+_LAND_FACTS = {"homes_per_acre", "land_acres", "open_space_pct"}
+_LAND_WORDS = re.compile(r"\bacres?\b|\bopen space\b", re.I)
+
+
+def _without_land_words(out: dict) -> None:
+    """The plot's figures are held back as impossible (landview.project_land), so words written from them go too."""
+    def says(*texts) -> bool:
+        return any(_LAND_WORDS.search(str(t)) for t in texts if t)
+
+    out["points"] = [x for x in out.get("points") or []
+                     if not (_LAND_FACTS & set(x.get("facts") or []) or says(x.get("label"), x.get("text")))]
+    out["sections"] = [x for x in out.get("sections") or [] if not says(x.get("heading"), x.get("text"))]
+    if says((out.get("read") or {}).get("text")):
+        out["read"] = None
+    if says(out.get("search_description")):
+        out["search_description"] = None
+
+
 def _area_of(doc: dict) -> tuple:
     """(field, display name) of the area a page's rate is for: its Pune place when it has one, else its locality."""
     if doc.get("pune_place"):
@@ -2020,7 +2038,10 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         # the page's own web facts, read here: `web` was first set below, so every plotted page answered 500 (2026-12-18)
         web = out["web_facts"]
         out["web_facts"] = None if not web else {**web, "facts": [f for f in web.get("facts") or [] if f.get("key") != "land_acres"]}
+    if land is not None and land.get("land_held"):
+        _without_land_words(out)
     out["roads"] = landview.roads(regs, sheets, out["regno"])
+    out["court_cases"] = landview.court_cases(regs, sheets)
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
     # a home count in the writer's words that no registration of the page has is older than the record, or a slip: left out
     totals = [(scope or {}).get("units_total"), (scope or {}).get("booked_of"), (land or {}).get("homes"),

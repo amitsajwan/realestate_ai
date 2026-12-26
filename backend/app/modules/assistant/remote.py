@@ -75,7 +75,7 @@ MahaRERA land sheets, in batches: when the owner names an area ("kharadi"), call
 open ALL its pages at once, one tab each. Each tab's captcha: the owner types it, or you complete it in your browser only after
 the owner allows that one check on your client's captcha card (owner, 2026-12-19: "we are avasetu"); never by code, and never
 call MahaRERA's sign-in. Then go tab by tab: read the page's whole text and send it
-with maharera_sheet_save {regno, text}; a tab whose land details do not show yet is skipped and listed at the end. Report saved,
+with maharera_sheet_save {regno, text}, whole and not summarised (court cases are read off the page's own table); a tab whose land details do not show yet is skipped and listed at the end. Report saved,
 refused (with why) and skipped. The next "kharadi" gives the next projects; a sheet read 3 months ago comes back by itself.
 maharera_sheet_get shows what a page says now.
 

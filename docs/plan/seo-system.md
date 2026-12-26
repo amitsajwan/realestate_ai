@@ -202,6 +202,9 @@ their fetchers, and leading each page with the answer. What we run:
   area medians move with other projects, so they stay out of `shown_key` and never move a page's date. JSON-LD carries the filed
   land figures as `additionalProperty` on the ApartmentComplex; never AggregateRating, Review, Rating or starRating (a test fails
   on them). Aggregate complaint counts and statuses are shown (`refresh.details`, `definitions.COMPLAINTS_SHOWN`); names and complaint text remain private, and changed counts update the page date.
+- **Court cases and held figures** (BUILT 2026-12-26, [maharera-sheets.md](maharera-sheets.md)): a project page whose MahaRERA
+  sheet shows litigation says how many cases and their status, with the date read; a land figure that cannot be true is held
+  back, with the words written from it.
 - **Links**: every page within 3 clicks of home (measured 2026-10-18): home → areas → place page → every project; each project
   → 6 neighbours, its builder, its place, its area lists, nearest neighbourhood guide; "Most active projects" on area pages.
 - **Canonical** on every page; agent copies point to the shared page.

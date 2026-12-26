@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.modules.areastats import landsheet, landview, sheetchecks
+from app.modules.areastats.health import figures_row
 from tests.modules.fakes import FakeDb
 
 NOW = datetime(2026, 12, 19, 9, 0, tzinfo=timezone.utc)
@@ -234,3 +235,59 @@ def test_a_saved_page_that_no_longer_parses_is_listed_and_left_alone():
 def test_map_point_function_keeps_a_point_inside_pune():
     assert sheetchecks.map_point(18.55, 73.97) == (18.55, 73.97, None)
     assert sheetchecks.map_point(None, 73.97) == (None, None, None)
+
+
+def test_built_up_far_over_the_land_is_a_footprint_even_with_no_homes_filed():
+    text = swapped(IVARA, "52104.74\nPermissible", "20000\nPermissible")   # 322,510 m2 built on 20,000 is 16 times
+    fields = landsheet.parse(text, REGNO, None)
+    assert "footprint_land" in fields["flags"] and fields["flags"].count("footprint_land") == 1
+
+
+# -- litigation and encumbrance -------------------------------------------------------------------------------------------------
+
+QUESTION = "Litigation Details\nIs there any litigation against this proposed project :  "
+TABLE = ("Yes\n#\tCourt Name\tDivision & Bench\tCity\tCase Number\tCase Year\tCase Status\tView\n"
+         "1\tCivil Judge Senior Division, Pune\tCivil Judge Senior Division, Pune\tPune\t2396\t2023\tOngoing\tDownload Document\n"
+         "2\tDivisional Joint Registrar\tPune\tPune\t64\t2018\tClosed\tDownload Document\n"
+         "3\tCivil Judge, Pimpri\tPimpri\tPimpri\t15\t2014\t\tDownload Document\n"
+         "Building Details\n1\tTower A\tNA\t43\t38\t298\t43\n")
+
+
+def test_the_litigation_table_gives_each_case_and_its_status_and_no_building_row():
+    got = sheetchecks.read_litigation(QUESTION + TABLE)
+    assert got["litigation"] is True
+    assert [(c["number"], c["year"], c["status"]) for c in got["cases"]] == \
+        [("2396", 2023, "ongoing"), ("64", 2018, "closed"), ("15", 2014, None)]
+
+
+def test_a_table_copied_with_spaces_is_read_too():
+    text = QUESTION + ("Yes\n1 Civil Judge Senior Division, Pune Civil Judge Senior Division, Pune Pune 2396 2023 Ongoing "
+                       "Download Document\nBuilding Details\n")
+    assert [(c["number"], c["status"]) for c in sheetchecks.read_litigation(text)["cases"]] == [("2396", "ongoing")]
+
+
+def test_a_readers_summary_or_a_missing_row_gives_no_cases_to_count():
+    for said in ("Yes (341/2016 ongoing, 37/2026 ongoing)\n",
+                 "Yes\n1 Civil Judge Senior Division, Pune; Pune; Case 2396; 2023; Ongoing\n",
+                 TABLE.replace("2\tDivisional Joint Registrar\tPune\tPune\t64\t2018\tClosed\tDownload Document\n", "")):
+        assert sheetchecks.read_litigation(QUESTION + said) == {"litigation": True, "cases": None}, said
+
+
+def test_no_and_not_on_the_page_are_not_the_same():
+    assert sheetchecks.read_litigation(QUESTION + "No\n") == {"litigation": False, "cases": []}
+    assert sheetchecks.read_litigation("Building Details\n") == {"litigation": None, "cases": None}
+    assert sheetchecks.read_encumbrance("Do you have Financial Encumberance : Yes\n") is True
+    assert sheetchecks.read_encumbrance("Do you have Financial Encumberance : No\n") is False
+    assert sheetchecks.read_encumbrance("nothing here") is None
+
+
+def test_a_saved_sheet_keeps_litigation_and_encumbrance():
+    fields = landsheet.parse(IVARA, REGNO)
+    assert fields["litigation"] is False and fields["cases"] == []
+
+
+def test_health_lists_the_registrations_whose_figures_are_held_and_stays_green():
+    sheets = {"A": sheet_doc("A"), "C": sheet_doc("C", land_sqm=1044.49, sanctioned_sqm=16859.0, open_space_phase_sqm=None)}
+    got = figures_row(sheets)
+    assert got["status"] == "ok" and got["text"] == "Figures held back from the pages of 1 registration: C (land)"
+    assert figures_row({"A": sheet_doc("A")})["text"] == "No impossible figure in 1 sheets" and figures_row({}) is None

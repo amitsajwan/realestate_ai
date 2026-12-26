@@ -97,6 +97,19 @@ Both are open without the captcha:
 contacts, complaint text or orders: those are not read from the open endpoint. Counts are scoped to the registration unless every
 registration in the project was read. The litigation endpoint still requires sign-in and is not read by this service.
 
+**Court cases (owner, 2026-12-26: "let's have court cases also").** Litigation is read off the captured page's text, like the
+land figures (`sheetchecks.read_litigation`), and shown on the project page (`landview.court_cases`, "Court cases" in the
+MahaRERA record): the count and whether MahaRERA says ongoing or closed, with the date read; no names, court or case numbers,
+and no judgement. Rules: a registration never read for it says nothing, and "no court cases" is never said; a count is given
+only when the page's own table was copied whole (a summarised save says only that MahaRERA lists litigation, until it is read
+again); one case filed under several registrations counts once. Encumbrance is kept on the sheet and not shown. It is read
+from the kept page text, so sheets saved before this show it without a second reading.
+
+**Figures that cannot be true (2026-12-26)** are held back from the page, never replaced (`sheetchecks.impossible`,
+`landview.project_land`): built-up area over 10 times the land, or over 400 homes an acre (the land is a footprint: no land,
+open space or density is shown, for the whole project when any one part is so), and open space over half the land. They are
+listed on Studio's Health ("MahaRERA figures") and in `maharera_sheet_get` (`held`).
+
 ## 5. Order
 
 Step 1 BUILT 2026-12-16: `areastats/landsheet.py` (tests: `tests/modules/areastats/test_landsheet.py` on Godrej Ivara's page,

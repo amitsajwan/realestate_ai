@@ -27,7 +27,8 @@ SQM_PER_ACRE = 4046.8564224
 SQFT_PER_SQM = 10.7639
 SHARED_SECONDS = 60
 # what a page shows of a sheet: a change to any of them is a change a reader sees (landsheet.save stamps the record)
-SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings", "flags")
+SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings", "flags",
+         "litigation", "cases")
 _KEEP = SHOWN + ("captured_at", "url")
 _SIDES = ("East", "West", "South", "North")
 _SURVEY_LINE = re.compile(r"Survey\s+Number[ \t]*:?[ \t]*\n[ \t]*([^\n]+)", re.I)
@@ -77,7 +78,11 @@ def _open_space(sheet: dict) -> Optional[float]:
 def shown(sheet: Optional[dict]) -> Optional[dict]:
     """The fields of a sheet a page shows; None for no sheet. landsheet.save compares the old and new to decide whether the
     page changed (a re-capture with the same figures leaves its date alone)."""
-    return {k: (sheet.get(k) or []) if k == "flags" else sheet.get(k) for k in SHOWN} if sheet else None
+    if not sheet:
+        return None
+    out = {k: (sheet.get(k) or []) if k in ("flags", "cases") else sheet.get(k) for k in SHOWN}
+    out["litigation"] = bool(out["litigation"])   # a filed No shows the same as a sheet never read for it: nothing
+    return out
 
 
 async def all_sheets(db) -> Dict[str, dict]:
@@ -86,7 +91,9 @@ async def all_sheets(db) -> Dict[str, dict]:
     hit = _CACHE.get(key)
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
-    sheets = {d["_id"]: {**{k: d[k] for k in _KEEP if k in d}, "survey": survey_numbers(d.get("text"))}
+    # litigation is read off the kept page here, so a sheet saved before we kept it shows it without a second reading
+    sheets = {d["_id"]: {**{k: d[k] for k in _KEEP if k in d}, "survey": survey_numbers(d.get("text")),
+                         **(sheetchecks.read_litigation(d["text"]) if d.get("text") else {})}
               async for d in db.get_collection(SHEETS).find({})}
     if hit and hit[2] is db and hit[1] == sheets:   # nothing new: what pages worked out over them still holds (version)
         sheets = hit[1]
@@ -174,7 +181,10 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     page stands for (pages.members). The whole project's figures only when every registration has a sheet (rule 11): land, homes
     and built-up area add up, and a layout's open space counts once, since phases of one layout file the same layout figures
     (same layout_sqm and open_space_sqm), and never hold more land than it; registrations on the same survey numbers never hold
-    more than their largest layout. Otherwise one registration's, named."""
+    more than their largest layout. Otherwise one registration's, named.
+
+    A figure that cannot be true is None, never replaced (sheetchecks.impossible, and the same limits on the sum). A sum with one
+    wrong land in it is no plot, so then the land, its layout and everything worked from them are held (`land_held`)."""
     picked = _scope(regs, sheets, main_regno)
     if picked is None:
         return None
@@ -246,10 +256,16 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
                  "sanctioned_sqm": built_up, "flags": sorted(flags)}, total_homes)
     if flags & sheetchecks.NOT_COMPARABLE:   # abeyance, commercial, a copied sheet: kept off "How it compares" (the row says no figure)
         f["open_space_per_home_sqm"] = f["open_space_per_home_sqft"] = f["homes_per_acre"] = None
+    bad = [sheetchecks.impossible(s) for _, s in read]
+    land_held = any("land" in b for b in bad) or bool(
+        (built_up and built_up / land > sheetchecks.MAX_BUILT_OVER_LAND)
+        or (total_homes and total_homes / (land / SQM_PER_ACRE) > sheetchecks.DENSE_HOMES_PER_ACRE))
+    open_held = land_held or any("open_space" in b for b in bad) or bool(
+        open_space and open_space > sheetchecks.MAX_OPEN_SHARE * land)
     main = read[0]
     authority = next((s.get("authority") for r, s in read if _regno(r) == main_regno and s.get("authority")), None) \
         or next((s.get("authority") for _, s in read if s.get("authority")), None)
-    return {"scope": kind, "regno": None if kind == "project" else _regno(main[0]), "registrations": len(regs),
+    block = {"scope": kind, "regno": None if kind == "project" else _regno(main[0]), "registrations": len(regs),
             "with_sheet": sum(1 for r in regs if (sheets.get(_regno(r)) or {}).get("land_sqm")),
             "land_sqm": round(land, 2), "land_acres": f["land_acres"], "layout_sqm": round(layout, 2) if layout else None,
             "open_space_sqm": round(open_space, 2) if open_space is not None else None, "open_space_pct": f["open_space_pct"],
@@ -261,7 +277,46 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             "read_on": _read_on(s for _, s in read),
             "maharera_url": (main[1].get("url") or main[0].get("source_url")) if kind == "registration"
             else next((r.get("source_url") for r, _ in read if _regno(r) == main_regno), None) or main[0].get("source_url"),
-            "area": None}
+            "land_held": land_held, "area": None}
+    if open_held:
+        block.update(dict.fromkeys(("open_space_sqm", "open_space_pct", "open_space_per_home_sqm", "open_space_per_home_sqft")))
+    if land_held:
+        block.update(dict.fromkeys(("land_sqm", "land_acres", "layout_sqm", "homes_per_acre", "built_over_land")))
+    return block
+
+
+def _merged_cases(yes: list) -> Optional[List[dict]]:
+    """The cases over these registrations, one filed under several counted once (same number and year, and the same court where
+    both name it); still going if any of them says so. None when any registration's cases were not read whole."""
+    merged: List[dict] = []
+    for _, sheet in yes:
+        if not sheet.get("cases"):
+            return None
+        own = len(merged)   # rows of one registration are never merged with each other
+        for case in sheet["cases"]:
+            same = next((m for m in merged[:own] if (m["number"], m["year"]) == (case["number"], case["year"])
+                         and (not m["court"] or not case["court"] or m["court"].lower() == case["court"].lower())), None)
+            if same is None:
+                merged.append(dict(case))
+            elif case["status"] == "ongoing":
+                same["status"] = "ongoing"
+    return merged
+
+
+def court_cases(regs: List[dict], sheets: Dict[str, dict]) -> Optional[dict]:
+    """What MahaRERA lists under litigation for the page's registrations (CourtCases in frontend/lib/site/register.ts), or None:
+    said only where a registration read answers Yes. A registration never read for it says nothing, and "no cases" is never
+    said. Counts only when every Yes has its table read whole, so a number is never a part of the list."""
+    read = [(r, sheets[_regno(r)]) for r in regs if (sheets.get(_regno(r)) or {}).get("litigation") is not None]
+    yes = [(r, s) for r, s in read if s["litigation"]]
+    if not yes:
+        return None
+    cases = _merged_cases(yes)
+    count = None if cases is None else {w: sum(1 for c in cases if c["status"] == k)
+                                        for w, k in (("ongoing", "ongoing"), ("closed", "closed"), ("not_stated", None))}
+    return {"registrations": len(regs), "read": len(read), "regnos": [_regno(r) for r, _ in yes],
+            "total": None if cases is None else len(cases), **(count or dict.fromkeys(("ongoing", "closed", "not_stated"))),
+            "read_on": _read_on(s for _, s in yes)}
 
 
 def whole(land: Optional[dict]) -> bool:

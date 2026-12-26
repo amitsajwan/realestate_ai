@@ -163,6 +163,8 @@ export interface RegisterProject {
   /** the project beside the other projects in its place on five MahaRERA measures (backend areastats/stars.py); read through
    *  compareStarsOf. Null for offices, finished projects and pages with no area. */
   compare_stars?: CompareStars | null
+  /** what MahaRERA lists under litigation; null or absent when no registration read answers Yes */
+  court_cases?: CourtCases | null
   /** buyers' complaints on MahaRERA, counts only and never names; the key is absent while COMPLAINTS_SHOWN is off */
   complaints?: ProjectComplaints | null
 }
@@ -171,7 +173,9 @@ export interface RegisterProject {
  *  project has a sheet and these are the whole project's; 'registration': only `regno`'s, one of `registrations`. */
 export interface MahaReraLand {
   scope: 'project' | 'registration'; regno: string | null; registrations: number; with_sheet: number
+  /** land_sqm and land_acres are null when the filed land cannot be true (`land_held`): landOf then says there is no block */
   land_sqm: number; land_acres: number; layout_sqm: number | null
+  land_held?: boolean
   open_space_sqm: number | null; open_space_pct: number | null
   /** the filed sheet has 0 in its open-space field: said as that, never as a figure (backend landview) */
   open_space_filed_zero?: boolean
@@ -183,6 +187,14 @@ export interface MahaReraLand {
   maharera_url: string | null
   /** the middle of the place's projects with a land sheet, once there are COMPARE_MIN of them */
   area: { place: string; projects: number; with_open_space?: number; open_space_per_home_sqm: number | null; homes_per_acre: number | null } | null
+}
+
+/** MahaRERA's litigation section over the page's registrations (backend landview.court_cases). `read` of `registrations` were
+ *  read for it, `regnos` of those answer Yes. The counts are null when the list was not read whole: then only the Yes is said. */
+export interface CourtCases {
+  registrations: number; read: number; regnos: string[]
+  total: number | null; ongoing: number | null; closed: number | null; not_stated: number | null
+  read_on: string
 }
 
 /** The roads at the plot's boundaries as filed with MahaRERA, widest first. */
@@ -458,6 +470,25 @@ const sqft = (sqm: number) => num(Math.round(sqm * SQFT_PER_SQM))
 export function landOf(p: Pick<RegisterProject, 'maharera_land'>): MahaReraLand | null {
   const l = p.maharera_land
   return l && l.land_sqm > 0 ? l : null
+}
+
+export function courtCasesOf(p: Pick<RegisterProject, 'court_cases'>): CourtCases | null {
+  const c = p.court_cases
+  return c && c.regnos?.length ? c : null
+}
+
+/** The court cases as MahaRERA lists them: how many and whether ongoing or closed, and for which registrations. No judgement,
+ *  and never that there are none. */
+export function courtCasesText(c: CourtCases): string {
+  const several = c.registrations > 1
+  const of = !several ? 'this project'
+    : c.regnos.length === 1 ? `registration ${c.regnos[0]}, one of the project's ${c.registrations}`
+    : `${c.regnos.length} of the project's ${c.registrations} registrations`
+  const unread = several && c.read < c.registrations ? ` We have read ${c.read} of its ${c.registrations} registrations for this.` : ''
+  if (c.total == null || c.total < 1) return `MahaRERA lists litigation against ${of}.${unread}`
+  const parts = [c.ongoing ? `${num(c.ongoing)} ongoing` : null, c.closed ? `${num(c.closed)} closed` : null,
+    c.not_stated ? `${num(c.not_stated)} with no status given` : null].filter(Boolean).join(', ')
+  return `MahaRERA lists ${num(c.total)} court ${c.total === 1 ? 'case' : 'cases'} for ${of}: ${parts}.${unread}`
 }
 
 /** The roads at the plot with a width, widest first; null with none. */
