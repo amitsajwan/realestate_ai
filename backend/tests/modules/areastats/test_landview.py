@@ -95,6 +95,19 @@ def test_parts_of_a_layout_never_hold_more_than_the_layout():
     assert land["land_sqm"] == 40000.0 and land["open_space_sqm"] == 4000.0
 
 
+def test_one_layout_filed_three_ways_is_said_and_counted_once():
+    # Saniket The Rising (2026-12-26): phase 1 filed its own plot as the layout, phase 2 filed 0 open space, and the page said
+    # "part of an approved layout of 49,817 m²" with the open space counted twice
+    regs = [reg("A", 348), reg("B", 260), reg("C", 156)]
+    sheets = {"A": sheet(land=8943.0, open_space=1879.88, layout=8943.0, homes=348),
+              "B": sheet(land=6693.92, open_space=0.0, layout=20436.92, homes=260),
+              "C": sheet(land=4035.42, open_space=1879.88, layout=20436.92, homes=156)}
+    sheets["C"]["open_space_phase_sqm"] = 371.2
+    land = landview.project_land(regs, sheets, "A")
+    assert land["layout_sqm"] == 20436.92 and land["land_sqm"] == 19672.34
+    assert land["open_space_sqm"] == 1879.88
+
+
 def test_no_sheet_no_land():
     assert landview.project_land([reg("A")], {}, "A") is None and landview.roads([reg("A")], {}, "A") is None
 

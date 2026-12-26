@@ -63,7 +63,8 @@ neither (owner told 2026-12-16). The figures rarely change after registration, s
 6. **Project scope (rule 11).** A page for several registrations adds land and homes over the registrations that have a sheet,
    and counts an open-space figure once per layout (phases of one layout often repeat the same layout figure: same
    `layout_sqm` and `open_space_sqm` = one layout). The parts of one layout never add up to more than the layout:
-   phases that each file the whole layout as their own land are counted as the layout once (2026-12-26). Figures are shown for the whole project only when every registration has a
+   phases that each file the whole layout as their own land are counted as the layout once (2026-12-26). A layout that covers all the
+   registrations' land is the one the page names, and an open-space figure already counted in full is not added again. Figures are shown for the whole project only when every registration has a
    sheet; otherwise for the named registration.
 7. **Re-capture.** `refresh.details` keeps `latestCertificateGenerationDate` as `maharera_certificate_at`. A certificate newer
    than the sheet's `certificate_at` (a correction or extension) puts the registration back on the worklist.
