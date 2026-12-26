@@ -160,15 +160,23 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     # are counted as the layout, with its open space, once
     over = {k for k, s in layouts.items() if s.get("layout_sqm") and filed[k] > s["layout_sqm"] * 1.01}
     land = sum(layouts[k]["layout_sqm"] if k in over else v for k, v in filed.items())
-    opens, seen_layouts = [], set()
-    for r, s in read:
+    opens, seen_layouts, counted_whole = [], set(), set()
+    # whole figures first, so a later phase's share of an open space already counted in full is not added again
+    def shared(s: dict) -> bool:
         layout, phase_land = s.get("layout_sqm"), s.get("land_sqm")
-        whole_key = (layout, s.get("open_space_sqm"))
-        shared_layout = whole_key in over or bool(layout and phase_land and layout <= phase_land)
-        key = whole_key if shared_layout else ("registration", _regno(r))
-        if key not in seen_layouts:
-            opens.append(s.get("open_space_sqm") if whole_key in over else _open_space(s))
-            seen_layouts.add(key)
+        return (layout, s.get("open_space_sqm")) in over or bool(layout and phase_land and layout <= phase_land)
+
+    for r, s in sorted(read, key=lambda x: not shared(x[1])):
+        whole_key = (s.get("layout_sqm"), s.get("open_space_sqm"))
+        key = whole_key if shared(s) else ("registration", _regno(r))
+        if key in seen_layouts:
+            continue
+        seen_layouts.add(key)
+        if shared(s):
+            counted_whole.add(s.get("open_space_sqm"))
+        elif s.get("open_space_sqm") and s.get("open_space_sqm") in counted_whole:
+            continue
+        opens.append(s.get("open_space_sqm") if whole_key in over else _open_space(s))
     open_space = sum(opens) if opens and all(o is not None for o in opens) else None
     # a filed 0 is a field the builder left at 0, not a project measured to have none (12 of Kharadi's 31 sheets file 0, and it
     # made "0 m² a home" the area's yardstick, 2026-12-22): the page says the sheet shows 0 and nothing is worked out from it
@@ -176,7 +184,11 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     if filed_zero:
         open_space = None
     lays = [s.get("layout_sqm") for s in layouts.values()]
-    layout = sum(lays) if lays and all(lays) else None
+    if lays and all(lays):
+        # one layout that covers all the land is the layout: a smaller figure beside it is an earlier or partial filing of it
+        layout = max(lays) if max(lays) * 1.01 >= land else sum(set(lays))
+    else:
+        layout = None
     homes = [_homes(s, r) for r, s in read]
     total_homes = sum(homes) if all(homes) else None
     built = [s.get("sanctioned_sqm") for _, s in read]
