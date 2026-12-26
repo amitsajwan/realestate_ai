@@ -66,6 +66,8 @@ neither (owner told 2026-12-16). The figures rarely change after registration, s
    sheet; otherwise for the named registration.
 7. **Re-capture.** `refresh.details` keeps `latestCertificateGenerationDate` as `maharera_certificate_at`. A certificate newer
    than the sheet's `certificate_at` (a correction or extension) puts the registration back on the worklist.
+   A sheet saved before the register knew any date (`certificate_at` empty) is compared with the day it was read instead, so a
+   date learnt later but issued on or before that day does not ask for another read (2026-12-26: it listed read pages again).
 
 ## 3. On the page (after the first sheets)
 
