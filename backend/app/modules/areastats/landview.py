@@ -152,13 +152,21 @@ def _scope(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str])
 
 
 def _filed_own_share(sheet: dict, read: list) -> bool:
-    """Another registration of this layout filed a bigger open space, and this one's figure is its land's share of that: it is
-    already the phase's part and must not be pro-rated again (Harico Divaam's second tower showed 111 m2 for its 466)."""
+    """This registration's open space is already its phase's part and must not be pro-rated again. Told by another registration of
+    the same layout with a different figure: a bigger one that this is the land's share of (Harico Divaam's second tower showed
+    111 m2 for its 466), or one in the same proportion to its own land (Calistara's three towers each file a tenth of theirs)."""
     raw, layout, land = sheet.get("open_space_sqm"), sheet.get("layout_sqm"), sheet.get("land_sqm")
     if not raw or not layout or not land:
         return False
-    return any(o.get("layout_sqm") == layout and (o.get("open_space_sqm") or 0) > raw
-               and abs(o["open_space_sqm"] * land / layout - raw) <= 0.02 * raw for _, o in read)
+    for _, o in read:
+        other, other_land = o.get("open_space_sqm"), o.get("land_sqm")
+        if o.get("layout_sqm") != layout or not other or not other_land or abs(other - raw) <= 0.02 * raw:
+            continue
+        if other > raw and abs(other * land / layout - raw) <= 0.02 * raw:
+            return True
+        if abs(other / other_land - raw / land) <= 0.02 * raw / land:
+            return True
+    return False
 
 
 def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str]) -> Optional[dict]:
