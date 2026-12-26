@@ -9,6 +9,7 @@ The sheets are read whole and kept SHARED_SECONDS, as Store.shared_projects keep
 switch to an $in over the page's registrations.
 """
 import logging
+import re
 import time
 from datetime import datetime
 from statistics import median
@@ -29,9 +30,17 @@ SHARED_SECONDS = 60
 SHOWN = ("land_sqm", "layout_sqm", "sanctioned_sqm", "open_space_sqm", "open_space_phase_sqm", "authority", "roads", "buildings", "flags")
 _KEEP = SHOWN + ("captured_at", "url")
 _SIDES = ("East", "West", "South", "North")
+_SURVEY_LINE = re.compile(r"Survey\s+Number[ \t]*:?[ \t]*\n[ \t]*([^\n]+)", re.I)
+_SURVEY_NO = re.compile(r"\d+(?:/\d+[A-Za-z]?)+")
 
 _CACHE: Dict[int, tuple] = {}   # id(db) -> (expires, sheets, db)
 _VERSION = [0]
+
+
+def survey_numbers(text: str) -> tuple:
+    """The plot's survey numbers as the page files them ("93/5", "93/6"): () when it prints none in that form."""
+    m = _SURVEY_LINE.search((text or "").replace("\r\n", "\n"))
+    return tuple(sorted(set(_SURVEY_NO.findall(m.group(1))))) if m else ()
 
 
 def figures(sheet: dict, homes: Optional[int] = None) -> dict:
@@ -77,7 +86,8 @@ async def all_sheets(db) -> Dict[str, dict]:
     hit = _CACHE.get(key)
     if hit and hit[2] is db and hit[0] > time.monotonic():
         return hit[1]
-    sheets = {d["_id"]: {k: d[k] for k in _KEEP if k in d} async for d in db.get_collection(SHEETS).find({})}
+    sheets = {d["_id"]: {**{k: d[k] for k in _KEEP if k in d}, "survey": survey_numbers(d.get("text"))}
+              async for d in db.get_collection(SHEETS).find({})}
     if hit and hit[2] is db and hit[1] == sheets:   # nothing new: what pages worked out over them still holds (version)
         sheets = hit[1]
     else:
@@ -141,11 +151,22 @@ def _scope(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str])
     return "registration", read[:1]
 
 
+def _filed_own_share(sheet: dict, read: list) -> bool:
+    """Another registration of this layout filed a bigger open space, and this one's figure is its land's share of that: it is
+    already the phase's part and must not be pro-rated again (Harico Divaam's second tower showed 111 m2 for its 466)."""
+    raw, layout, land = sheet.get("open_space_sqm"), sheet.get("layout_sqm"), sheet.get("land_sqm")
+    if not raw or not layout or not land:
+        return False
+    return any(o.get("layout_sqm") == layout and (o.get("open_space_sqm") or 0) > raw
+               and abs(o["open_space_sqm"] * land / layout - raw) <= 0.02 * raw for _, o in read)
+
+
 def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str]) -> Optional[dict]:
     """The page's land block (MahaReraLand in frontend/lib/site/register.ts), or None without a sheet. `regs` are the records the
     page stands for (pages.members). The whole project's figures only when every registration has a sheet (rule 11): land, homes
     and built-up area add up, and a layout's open space counts once, since phases of one layout file the same layout figures
-    (same layout_sqm and open_space_sqm), and never hold more land than it. Otherwise one registration's, named."""
+    (same layout_sqm and open_space_sqm), and never hold more land than it; registrations on the same survey numbers never hold
+    more than their largest layout. Otherwise one registration's, named."""
     picked = _scope(regs, sheets, main_regno)
     if picked is None:
         return None
@@ -160,6 +181,13 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     # are counted as the layout, with its open space, once
     over = {k for k, s in layouts.items() if s.get("layout_sqm") and filed[k] > s["layout_sqm"] * 1.01}
     land = sum(layouts[k]["layout_sqm"] if k in over else v for k, v in filed.items())
+    # One plot (every registration on the same survey numbers) is no bigger than its largest sanctioned layout. A layout revised
+    # between phases is filed as two figures, and adding both showed V Uptown's 4.6 acres as 9.7 (2026-12-26).
+    plots = {tuple(s.get("survey") or ()) for _, s in read}
+    plot_layouts = [s.get("layout_sqm") for _, s in read]
+    if len(plots) == 1 and plots != {()} and all(plot_layouts):
+        if land > max(plot_layouts) * 1.01:
+            land = max(plot_layouts)
     opens, seen_layouts, counted_whole = [], set(), set()
     # whole figures first, so a later phase's share of an open space already counted in full is not added again
     def shared(s: dict) -> bool:
@@ -176,7 +204,8 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             counted_whole.add(s.get("open_space_sqm"))
         elif s.get("open_space_sqm") and s.get("open_space_sqm") in counted_whole:
             continue
-        opens.append(s.get("open_space_sqm") if whole_key in over else _open_space(s))
+        opens.append(s.get("open_space_sqm") if whole_key in over or (not shared(s) and _filed_own_share(s, read))
+                     else _open_space(s))
     open_space = sum(opens) if opens and all(o is not None for o in opens) else None
     # a filed 0 is a field the builder left at 0, not a project measured to have none (12 of Kharadi's 31 sheets file 0, and it
     # made "0 m² a home" the area's yardstick, 2026-12-22): the page says the sheet shows 0 and nothing is worked out from it
