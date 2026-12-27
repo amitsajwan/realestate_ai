@@ -9,6 +9,7 @@ import {
   buildQualificationFields, hasQualification, toggleChoice, type Choice, type QualificationFields, type QualificationState,
 } from '@/lib/site/qualification'
 import { QUALIFY_STRINGS as S, contactName, contactNameStart } from '@/lib/site/strings'
+import { numberPromise } from '@/lib/site/promise'
 
 export function ChipGroup<T extends string | number>({ label, options, value, onPick }: {
   label: string; options: Choice<T>[]; value: T | null; onPick: (v: T) => void
@@ -55,7 +56,7 @@ interface Props {
   id?: string
   /** The heading. Project pages name their one action here ("Get the price sheet and floor plans for ..."). */
   title?: string
-  /** A line under the heading: who gets back to the buyer, and that the number is not shared. */
+  /** A line under the heading. The number's promise is the form's own, under the number. */
   note?: string
   /** The send button's words. Project pages repeat their one action. */
   submitLabel?: string
@@ -138,7 +139,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
     return (
       <section id={id} aria-live="polite" className="scroll-mt-20 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
         <h2 className="text-xl font-bold text-emerald-900">Thank you, {name.split(' ')[0]}!</h2>
-        <p className="mt-1 text-emerald-900">{contactNameStart(agentName)} will call or WhatsApp you soon.</p>
+        <p className="mt-1 text-emerald-900">{contactNameStart(agentName)} will WhatsApp you soon.</p>
         {hasQualification(saved) && (
           <p className="mt-2 text-sm text-emerald-900">
             {saved.budget_min_inr != null && saved.timeline ? S.savedNoteBudgetTimeline : S.savedNote}
@@ -176,7 +177,8 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
           <label htmlFor={id + '-phone'} className="font-medium">Mobile number</label>
           <input id={id + '-phone'} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number"
             value={phone} onChange={(e) => setPhone(e.target.value)}
-            aria-invalid={!!errors.phone} aria-describedby={errors.phone ? id + '-phone-err' : undefined} className={field} />
+            aria-invalid={!!errors.phone} aria-describedby={id + '-phone-promise' + (errors.phone ? ' ' + id + '-phone-err' : '')} className={field} />
+          <p id={id + '-phone-promise'} className="mt-1 text-sm text-slate-600">{numberPromise(contactNameStart(agentName))}</p>
           {errors.phone && <p id={id + '-phone-err'} role="alert" className="mt-1 text-sm text-red-700">{errors.phone}</p>}
         </div>
         {askBhk && <ChipGroup label={S.bhk} options={BHK_CHOICES} value={q.bhk} onPick={pick('bhk')} />}

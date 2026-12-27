@@ -59,6 +59,14 @@ describe('Avasetu project page from the MahaRERA register', () => {
     expect(screen.getByTestId('price-gap')).toHaveTextContent('Starts ₹25 L lower than Rohan Abhilasha 4')
   })
 
+  it('says by the prices when they were last checked and how to get today\'s', () => {
+    const prices = { read_at: '2026-11-07', rows: [{ bhk: '2 BHK', from_inr: 12000000, to_inr: null, official: true, sources: [] }] }
+    render(<RegisterProjectPage p={{ ...P, prices } as RegisterProject} siteUrl="https://avasetu.in" facts={null} />)
+    const line = screen.getByTestId('price-checked')
+    expect(line).toHaveTextContent(`Prices change. Last checked ${longDay('2026-11-07')}.`)
+    expect(within(line).getByRole('link', { name: "Get today's price" })).toHaveAttribute('href', '#enquire')
+  })
+
   it('the hero says no EMI without a price, and no Verify link without the record', () => {
     render(<RegisterProjectPage p={{ ...P, maharera_url: null }} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.queryByTestId('verify-rera')).toBeNull()
@@ -134,8 +142,8 @@ describe('asking about a project without scrolling to the end', () => {
     expect(screen.queryByTestId('ask-prompt')).toBeNull()
     const bar = screen.getByTestId('sticky-join')
     expect(within(bar).getByRole('link', { name: 'Get price & plans', hidden: true })).toHaveAttribute('href', '#enquire')
-    // who calls back is said once, on the form, not in the ask cards
-    expect(screen.getAllByText(/never share your number without your OK/)).toHaveLength(1)
+    // the number's promise is the form's own (under its number, components.test), not repeated in the ask cards
+    expect(screen.queryByText(/never share your number without your OK/)).toBeNull()
   })
 
   it('keeps the ask in the desktop side column and gives phones a bottom bar to the form', () => {
@@ -155,8 +163,6 @@ describe('asking about a project without scrolling to the end', () => {
     expect(within(form).getByRole('button', { name: "Get today's price sheet & floor plans" })).toBeInTheDocument()
     expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Book a site visit' })).toHaveAttribute('href', '#visit')
     expect(screen.queryByTestId('hero-form')).toBeNull()
-    // the promise above the form and in the form name the same people
-    expect(within(form).getByText(/The Avasetu team calls or WhatsApps you back/)).toBeInTheDocument()
     expect(form).toHaveAttribute('data-agent', 'Avasetu')  // which the form words as "the Avasetu team" (components.test)
     expect(screen.queryByText(/local agent calls/)).toBeNull()
   })

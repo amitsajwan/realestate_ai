@@ -5,6 +5,7 @@ import EnquiryForm from '@/components/site/EnquiryForm'
 import { BRAND_NAME } from '@/lib/brand'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
+import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 
 /** The buyer's enquiry page: one job, the form, on the first screen of a phone. It is the page ad tools are given as "where
  *  customers fill out your form" (they refuse the bare domain), and where every "Tell us what you need" link lands, so the
@@ -15,15 +16,14 @@ const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata(getMarketingConfig(), {
     title: 'Tell us the home you are looking for in Pune',
-    description: 'Looking for a flat in Pune? Tell the Avasetu team your budget and area, and we call or WhatsApp you with projects checked against MahaRERA.',
+    description: 'Looking for a flat in Pune? Tell the Avasetu team your budget and area, and we WhatsApp you projects checked against MahaRERA.',
     path: '/enquire',
   })
 }
 
 const POINTS: [string, string][] = [
   ['Checked on MahaRERA', 'every project we suggest has its registration, possession date and homes booked read from MahaRERA'],
-  ['One call or WhatsApp', 'the Avasetu team gets back to you, at the time you prefer'],
-  ['Your number stays with us', 'we do not pass it to anyone without your OK'],
+  ['Your number stays with us', 'we do not pass it to anyone without your OK, and no sales calls unless you ask'],
 ]
 
 export default function EnquirePage() {
@@ -34,13 +34,14 @@ export default function EnquirePage() {
       <div className="bg-[#0f2340] px-4 pb-10 pt-6 text-white sm:pb-14 sm:pt-10">
         <div className="mx-auto max-w-xl">
           <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-4xl">Tell us the home you are looking for</h1>
-          <p className="mt-2 text-slate-200">New projects and homes across Pune. We call or WhatsApp you back.</p>
+          <p className="mt-2 text-slate-200">New projects and homes across Pune.</p>
         </div>
       </div>
-      <div className="mx-auto -mt-7 max-w-xl px-4 pb-12">
+      {/* the form takes its button's colour from these: without them Send had no background */}
+      <div className="mx-auto -mt-7 max-w-xl px-4 pb-12" style={AVASETU_SITE_VARS}>
         <EnquiryForm agentSlug={HOUSE_AGENT} agentName={BRAND_NAME} agentPhone={cfg.whatsappDigits} topic="a home in Pune (from the enquiry page)"
           waMessage="Hi, I am looking for a home in Pune." title="Your details"
-          note="Name and number are enough. Budget and timeline help us call with the right projects." submitLabel="Send" />
+          note="Name and number are enough. Budget and timeline help us send the right projects." submitLabel="Send" />
         {cfg.whatsappUrl && (
           <p className="mt-4 text-center text-slate-700">
             Prefer WhatsApp?{' '}

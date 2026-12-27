@@ -70,6 +70,7 @@ import ProjectPoints, { HomeSizes, confirmedSize } from '@/components/site/Proje
 import { backing, priceHelp, sizeHelp, type Backing, type PriceHelpText } from '@/lib/site/sellerHelp'
 import StickySubNav from '@/components/site/StickySubNav'
 import { projectPath } from '@/lib/site/paths'
+import { numberPromise } from '@/lib/site/promise'
 
 /** The agent's offer on the fact sheet, when it says anything (a price or a size): what campaign posts quote. */
 function liveOffer(facts: PropertyFactsView | null): Offer | null {
@@ -213,7 +214,7 @@ function MoneyFold({ folded, what, children }: { folded: boolean; what: string; 
 
 const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
 // enquiries here go to the house account (HOUSE_AGENT), so the team is who gets back to the buyer
-export const ASK_NOTE = 'The Avasetu team calls or WhatsApps you back; we never share your number without your OK.'
+export const ASK_NOTE = numberPromise('The Avasetu team')
 
 function Row({ label, value, note }: { label: string; value: React.ReactNode; note?: React.ReactNode }) {
   return (
@@ -578,10 +579,18 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, c
       <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}, with GST, stamp duty and registration in.</span>
     </p>
   )
+  // said where the doubt arises, with the date: a price we read weeks ago is not today's (owner 2026-12-27)
+  const checked = offer ? offer.read_at : rows ? p.prices?.read_at : idea?.rows.length ? idea.read_at : null
   return (
     <section aria-labelledby="prices-title" data-testid="prices-section">
       <SectionHead id="prices-title" title={cards ? 'Homes and prices' : own ? 'Homes and price' : 'Price'} />
       <div className="mt-3 space-y-4">
+        {(offer || rows || !!idea?.rows.length) && (
+          <p className="text-sm text-slate-700" data-testid="price-checked">
+            Prices change.{checked ? ` Last checked ${longDay(checked)}.` : ''}{' '}
+            <a href="#enquire" data-enquiry-note="Please send today's price." className="inline-block py-1 font-semibold text-[#0f2340] underline underline-offset-2">Get today&apos;s price</a>
+          </p>
+        )}
         {offer && <OfferBox o={offer} numbers={numbers} stage={stage} cards={cards} />}
         {!priced && <PriceBox prices={p.prices} stage={stage} />}
         {besides && (
@@ -1378,7 +1387,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const waAsk = pageWhatsApp(whatsappUrl, displayName(p), p.slug, url)
   const leadSlug = seller?.slug ?? HOUSE_AGENT
   const leadName = seller?.name ?? 'Avasetu'
-  const askNote = seller ? `${seller.name} calls or WhatsApps you back; your number is never shared without your OK.` : ASK_NOTE
+  const askNote = seller ? numberPromise(seller.name) : ASK_NOTE
   const shown = displayName(p)
   // GST is added only while MahaRERA's completion date is ahead; past it (or not yet read) the OC decides, so the page asks
   const filed = possessionOf(p)
@@ -1639,7 +1648,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           {!notActive && <div className="max-w-2xl scroll-mt-32" data-testid="prefer-a-call">
             <h2 className={H2}>Get the price sheet or book a visit</h2>
             {!seller && <div className="mt-3"><CallbackButton agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} /></div>}
-            <EnquiryForm agentSlug={leadSlug} agentName={leadName} note={askNote} topic={enquiryTopic} listingId={seller?.listingId}
+            <EnquiryForm agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} listingId={seller?.listingId}
               waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
               choices={[
                 { anchor: 'enquire', label: PROJECT_CTA.pricesChoice, title: PROJECT_CTA.formTitle(shown), topic: enquiryTopic,

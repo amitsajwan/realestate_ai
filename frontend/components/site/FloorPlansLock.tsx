@@ -8,6 +8,7 @@ import type { ProfilePicture } from '@/lib/site/profile'
 import { Credit, Picture } from '@/components/site/ProfilePictures'
 import { contactName, contactNameStart } from '@/lib/site/strings'
 import { DrawingCard, type Drawing } from '@/components/site/Plans3D'
+import { numberPromise } from '@/lib/site/promise'
 
 /** Who a floor-plan request goes to: the same agent as the page's enquiry form. */
 export interface PlansLead {
@@ -175,6 +176,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure
               <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number" value={phone}
                 onChange={(e) => setPhone(e.target.value)} className={field} />
             </label>
+            <p className="text-sm text-slate-600">{numberPromise(contactNameStart(lead.agentName))}</p>
             <label className="flex min-h-[44px] items-start gap-3">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 h-6 w-6 flex-none" />
               <span className="text-sm">I agree to be contacted by {contactName(lead.agentName)} about this project.</span>

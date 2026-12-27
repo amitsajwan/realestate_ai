@@ -52,7 +52,7 @@ export default function ContactPage() {
             </>}
           </dl>
           <p className={p}>
-            Or <a href="/enquire?src=contact" className={a}>tell us what you need</a> and we call or WhatsApp you back. We never share your
+            Or <a href="/enquire?src=contact" className={a}>tell us what you need</a> and we WhatsApp you back; we call only if you ask. We never share your
             number without your OK.
           </p>
         </section>

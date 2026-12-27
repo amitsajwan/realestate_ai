@@ -168,3 +168,46 @@ async def test_a_page_with_plans_sends_no_sheet():
     svc, db, _, _ = await setup(project())
     await say(svc, ASK)
     assert not [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("type") == "document"]
+
+
+# ---- which size (owner 2026-12-27: the page's button says "(all sizes)", so the reply asks) ----------------------------------------
+
+BAR = "Hi Avasetu, please send the price sheet and floor plans for Gera Island (all sizes). (page gera-island-kharadi)"
+
+
+def two_sizes():
+    doc = project()
+    doc["prices"]["rows"].append({"bhk": "3 BHK", "from_inr": 9_100_000, "sources": [{"site": "a.test", "quote": "3 BHK from 9100000"}]})
+    return doc
+
+
+async def test_the_page_buttons_all_sizes_ask_is_answered_with_which_size_and_a_tap_lands_on_the_lead():
+    svc, db, _, _ = await setup(two_sizes())
+    r = await say(svc, BAR)
+    assert "2 BHK from" in r["reply"] and "Which size are you looking for? We reply here, and call only if you ask." in r["reply"]
+    out = [m for m in db.get_collection("whatsapp_messages").docs if m.get("direction") == "out" and m.get("buttons")]
+    assert out[-1]["buttons"] == ["2 BHK", "3 BHK", "Site visit"]
+    r = await say(svc, "3 BHK")
+    assert "3 BHK at Gera Island" in r["reply"]
+    assert (await conv_of(db))["data"]["bhk"] == 3
+    assert db.get_collection("contacts").docs[0]["requirement"]["bhk"] == 3
+
+
+async def test_a_project_of_one_size_is_not_asked_which_size():
+    svc, db, _, _ = await setup(project())
+    r = await say(svc, BAR)
+    assert "Which size" not in r["reply"] and "We reply here, and call only if you ask." in r["reply"]
+
+
+async def test_the_size_cards_ask_names_its_size_so_it_is_kept_and_not_asked_again():
+    svc, db, _, _ = await setup(two_sizes())
+    r = await say(svc, "Hi Avasetu, please send today's price and cost sheet for the 3 BHK, 989 sq ft carpet at Gera Island. (page gera-island-kharadi)")
+    assert "Which size" not in r["reply"]
+    assert db.get_collection("contacts").docs[0]["requirement"]["bhk"] == 3
+
+
+async def test_site_visit_tapped_under_the_size_question_starts_the_booking():
+    svc, db, _, _ = await setup(two_sizes())
+    await say(svc, BAR)
+    r = await say(svc, "Site visit")
+    assert "day" in r["reply"].lower()

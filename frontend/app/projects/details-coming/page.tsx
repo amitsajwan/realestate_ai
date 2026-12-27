@@ -101,7 +101,7 @@ export default async function DetailsComingPage() {
         )}
         <section id="enquire" aria-labelledby="enq-title" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
           <h2 id="enq-title" className="text-xl font-semibold text-slate-900">Ask about one of these projects</h2>
-          <p className="mt-1 text-sm text-slate-600">Tell us which project; the Avasetu team sends you the prices and pictures as we get them. We never share your number without your OK.</p>
+          <p className="mt-1 text-sm text-slate-600">Tell us which project; the Avasetu team sends you the prices and pictures as we get them.</p>
           <div className="mt-4">
             <EnquiryForm agentSlug={HOUSE_AGENT} agentName="Avasetu" topic="A new project we are still collecting details on"
               waMessage={`Hi, I want details of a new project from this list: ${url}`} />

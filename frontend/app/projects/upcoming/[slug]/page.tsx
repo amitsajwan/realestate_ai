@@ -160,7 +160,7 @@ export default async function UpcomingProjectPage({ params }: Props) {
 
         <section id="enquire" aria-labelledby="enq-title" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
           <h2 id="enq-title" className="text-xl font-semibold text-slate-900">Tell me when it registers</h2>
-          <p className="mt-1 text-sm text-slate-600">We message you once {u.name} has a MahaRERA number, with the checked facts. We never share your number without your OK.</p>
+          <p className="mt-1 text-sm text-slate-600">We message you once {u.name} has a MahaRERA number, with the checked facts.</p>
           <div className="mt-4">
             <EnquiryForm agentSlug={HOUSE_AGENT} agentName="Avasetu" topic={`${u.name} (upcoming, not yet MahaRERA registered): tell me when it registers`}
               waMessage={`Hi, please tell me when ${u.name} (${u.area_name}) is registered with MahaRERA: ${url}`} />

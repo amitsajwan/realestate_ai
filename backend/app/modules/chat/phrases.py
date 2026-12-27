@@ -200,11 +200,11 @@ P: Dict[str, Dict[str, str]] = {
         "mr_latn": "Mi he {team} team kade pathavle aahe. Te lavkarach tumchyashi samparka kartil.",
     },
     "handoff_web": {   # the website, no number yet: the team cannot answer in this chat, so the number is the way back
-        "en": "I have passed this to the {team} team. Share your mobile number and they will call or WhatsApp you.",
-        "hinglish": "Maine yeh {team} team ko bhej diya hai. Apna mobile number share karein, woh aapko call ya WhatsApp karenge.",
-        "hi": "मैंने यह {team} टीम को भेज दिया है। अपना मोबाइल नंबर दें, वे आपको कॉल या WhatsApp करेंगे।",
-        "mr": "मी हे {team} टीमकडे पाठवले आहे. तुमचा मोबाइल नंबर द्या, ते तुम्हाला कॉल किंवा WhatsApp करतील.",
-        "mr_latn": "Mi he {team} team kade pathavle aahe. Tumcha mobile number dya, te tumhala call kinva WhatsApp kartil.",
+        "en": "I have passed this to the {team} team. Share your mobile number and they will WhatsApp you; they call only if you ask.",
+        "hinglish": "Maine yeh {team} team ko bhej diya hai. Apna mobile number share karein, woh aapko WhatsApp karenge; call tabhi jab aap kahein.",
+        "hi": "मैंने यह {team} टीम को भेज दिया है। अपना मोबाइल नंबर दें, वे आपको WhatsApp करेंगे; कॉल तभी जब आप कहें।",
+        "mr": "मी हे {team} टीमकडे पाठवले आहे. तुमचा मोबाइल नंबर द्या, ते तुम्हाला WhatsApp करतील; तुम्ही सांगाल तरच कॉल करतील.",
+        "mr_latn": "Mi he {team} team kade pathavle aahe. Tumcha mobile number dya, te tumhala WhatsApp kartil; tumhi sangal tarach call kartil.",
     },
     "handoff_web_callback": {
         "en": "Share your mobile number and a good time, and our team will call you.",
@@ -366,11 +366,11 @@ P: Dict[str, Dict[str, str]] = {
         "mr_latn": "Aamchya team ne tumchyashi bolave ka? Fakt tumcha mobile number dya.",
     },
     "consent": {
-        "en": f"By sharing your number you agree that {brand.NAME} may contact you about this enquiry.",
-        "hinglish": f"Number share karke aap maante hain ki {brand.NAME} is enquiry ke baare mein aapse contact kar sakta hai.",
-        "hi": f"नंबर देकर आप सहमति देते हैं कि {brand.NAME_DEVANAGARI} इस पूछताछ के बारे में आपसे संपर्क कर सकता है।",
-        "mr": f"नंबर देऊन तुम्ही मान्य करता की {brand.NAME_DEVANAGARI} या चौकशीबद्दल तुमच्याशी संपर्क साधू शकते.",
-        "mr_latn": f"Number deun tumhi manya karta ki {brand.NAME} ya chaukashibaddal tumchyashi samparka sadhu shakte.",
+        "en": f"By sharing your number you agree that {brand.NAME} may contact you about this enquiry. We call only if you ask.",
+        "hinglish": f"Number share karke aap maante hain ki {brand.NAME} is enquiry ke baare mein aapse contact kar sakta hai. Call tabhi jab aap kahein.",
+        "hi": f"नंबर देकर आप सहमति देते हैं कि {brand.NAME_DEVANAGARI} इस पूछताछ के बारे में आपसे संपर्क कर सकता है। कॉल तभी जब आप कहें।",
+        "mr": f"नंबर देऊन तुम्ही मान्य करता की {brand.NAME_DEVANAGARI} या चौकशीबद्दल तुमच्याशी संपर्क साधू शकते. तुम्ही सांगाल तरच कॉल करू.",
+        "mr_latn": f"Number deun tumhi manya karta ki {brand.NAME} ya chaukashibaddal tumchyashi samparka sadhu shakte. Tumhi sangal tarach call karu.",
     },
     "confirm_phone": {
         "en": "Can our team contact you on the number ending {last4}? Reply YES to confirm.",

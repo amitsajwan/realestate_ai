@@ -84,6 +84,7 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="h-5 w-5 flex-none" />
         <span className="text-xs text-slate-700">I agree to be called by {who} about this.</span>
       </label>
+      <p className="text-xs text-slate-600">We call because you asked here. We never share your number without your OK.</p>
       {error && <p id={id + '-err'} role="alert" className="text-sm text-red-700">{error}</p>}
     </form>
   )
