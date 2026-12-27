@@ -895,6 +895,11 @@ class TrackingService:
             due = contact.get("follow_up_due_at")
             if u.call == "answered" and u.follow_up_at is None and "follow_up_due_at" not in changes and due and due <= now:
                 changes["follow_up_due_at"] = ahead or now + timedelta(days=FOLLOW_UP_DAYS)
+        elif (not u.stage and u.column is None and contact["stage"] == "new"
+              and contactmod.worked_note({"by": by, "text": u.note})):
+            # a note of a contact ("Not received call", "Talk done") is one: notes left 19 leads the team had worked in New (27 Dec 2026)
+            due = contact.get("follow_up_due_at")
+            changes.update(stage="contacted", contacted_at=now, follow_up_due_at=ahead or (due if due and due > now else now + timedelta(days=FOLLOW_UP_DAYS)))
         if u.follow_up_at is not None:
             # with a no answer it is our own next try (inbox/desk.outcome), not a date someone picked
             changes["follow_up_due_at"] = ahead if ahead and u.call == "no_answer" else u.follow_up_at
@@ -934,7 +939,7 @@ class TrackingService:
             push["calls"] = {"outcome": u.call, "ts": now, "by": by, "note": note or None}
         if changes.get("stage") and changes["stage"] != contact["stage"]:
             push["stage_changes"] = {"from": contact["stage"], "to": changes["stage"], "at": now, "by": by,
-                                     "why": "call logged" if u.call and not u.stage else None, "note": note or None}
+                                     "why": None if u.stage else "call logged" if u.call else "noted a contact", "note": note or None}
         if push:
             upd["$push"] = push
         if unset:

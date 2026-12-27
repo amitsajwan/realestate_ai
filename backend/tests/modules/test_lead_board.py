@@ -366,9 +366,10 @@ async def test_mark_done_takes_a_lead_off_act_now_until_they_ask_again():
     db, board, _ = await setup(callback("cb"))
     await board.done(OWNER, ref_of("cb"), "Called, sent the floor plans")
     kept = await db.get_collection("contacts").find_one({"_id": "cb"})
-    assert kept["notes"][-1]["text"] == "Done: Called, sent the floor plans"    # on the lead too, so its card knows a person tried
+    assert kept["notes"][-1]["text"] == "Done: Called, sent the floor plans" and kept["stage"] == "contacted"    # a human contacted them
     rows, totals = await owner_rows(board)
-    assert "Marked done by you: \"Called, sent the floor plans\"" in [h["what"] for h in rows["cb"]["history"]]
+    said = [h["what"] for h in rows["cb"]["history"]]
+    assert "Marked done by you: \"Called, sent the floor plans\"" in said and not any(x.startswith("Note") for x in said)    # said once
     assert rows["cb"]["request"] is None and totals["waiting"]["count"] == 0
     await db.get_collection("contacts").update_one({"_id": "cb"}, {"$set": {"checkin_answer": "not_reached", "checkin_answered_at": NOW + timedelta(minutes=1)}})
     board.now = lambda: NOW + timedelta(minutes=5)
