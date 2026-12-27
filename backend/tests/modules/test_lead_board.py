@@ -476,11 +476,13 @@ async def test_the_history_shows_the_note_with_each_call_and_status_change_and_n
                                        stage_changes=[{"from": "new", "to": "contacted", "at": NOW - timedelta(hours=3), "by": OWNER,
                                                        "why": "call logged", "note": "Switched off"}],
                                        notes=[{"text": "Switched off", "ts": NOW - timedelta(hours=3), "by": OWNER},
-                                              {"text": "Buyer wants Sunday visit", "ts": NOW - timedelta(hours=1), "by": HD}]))
+                                              {"text": "Buyer wants Sunday visit", "ts": NOW - timedelta(hours=1), "by": HD},
+                                              {"text": "Waiting for a person", "ts": NOW - timedelta(hours=2), "by": "system"}]))
     said = [h["what"] for h in (await owner_rows(board))[0]["cb"]["history"]]
     assert 'Called them, no answer (logged by you): "Switched off"' in said
     assert 'Status new → contacted by you (call logged): "Switched off"' in said
     assert 'Note by House Deal: "Buyer wants Sunday visit"' in said
+    assert 'Automatic note: "Waiting for a person"' in said    # it used to read "by an agent"
     assert sum("Switched off" in x for x in said) == 2   # the note written with the call is not repeated on its own
 
 

@@ -18,6 +18,8 @@ Everything here is pure: board.py reads the leads, chats, waits and marks, and c
 from datetime import datetime, timedelta
 from typing import Dict, Iterable, List, Optional
 
+from app.modules.tracking.contact import NOT_A_PERSON
+
 from . import handover
 
 IST = timedelta(hours=5, minutes=30)
@@ -242,6 +244,9 @@ def history(lead: dict, convs: List[dict], act: dict, first_view: Optional[datet
             continue
         if isinstance(n.get("ts"), datetime) and n["ts"] not in with_rows and (n.get("text") or "").strip():
             by = n.get("by")
+            if by in NOT_A_PERSON and by:    # "Note by an agent" stood on what the bot had written
+                rows.append({"at": n["ts"], "who": "bot", "what": f"Automatic note{_said(n['text'])}"})
+                continue
             who = "you" if by in set(owners) else (names or {}).get(by) or ("an agent" if by else "")
             rows.append({"at": n["ts"], "who": "team", "what": f"Note{' by ' + who if who else ''}{_said(n['text'])}"})
     for ch in lead.get("stage_changes") or []:

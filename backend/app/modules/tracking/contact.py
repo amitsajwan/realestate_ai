@@ -124,7 +124,11 @@ def by_person(contact: dict, convs: List[dict]) -> bool:
 
 
 def state_of(contact: dict, convs: List[dict]) -> dict:
-    return {**_state(contact, convs), "person": by_person(contact, convs)}
+    """`noted_at`: when a human noted a contact ("Talk done") after the last message or call on record: then that is the last thing that
+    happened, not the bot's message before it (27 Dec 2026: a buyer House Deal had spoken to read "Bot wrote")."""
+    out = {**_state(contact, convs), "person": by_person(contact, convs)}
+    noted = max((n["ts"] for n in contact.get("notes") or [] if worked_note(n) and isinstance(n.get("ts"), datetime)), default=None)
+    return {**out, "noted_at": noted} if noted and (not out["at"] or noted > out["at"]) else out
 
 
 def _state(contact: dict, convs: List[dict]) -> dict:

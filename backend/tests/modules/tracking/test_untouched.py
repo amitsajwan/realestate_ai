@@ -176,6 +176,14 @@ async def test_a_note_leaves_a_picked_follow_up_and_a_later_stage_alone():
     assert now["x"]["stage"] == "contacted" and now["x"]["follow_up_due_at"] == picked and now["y"]["stage"] == "negotiating"
 
 
+def test_a_noted_contact_after_the_last_message_is_the_last_thing_that_happened():
+    """27 Dec 2026: House Deal had spoken to the buyer at 3:36 pm, and the card said the bot wrote at 11:08 am."""
+    talk = {"text": "Staying in Hadapsar, looking 2bhk. He said let me know the final price", "ts": NOW, "by": "HD"}
+    assert contact.state_of(new(notes=[talk]), chat(AUTO, THEIRS, BOT))["noted_at"] == NOW
+    assert "noted_at" not in contact.state_of(new(notes=[{**talk, "ts": SENT - timedelta(hours=1)}]), chat(AUTO))    # they were written to since
+    assert "noted_at" not in contact.state_of(new(notes=[{**talk, "by": "system"}]), chat(AUTO))
+
+
 def test_the_contact_status_says_whether_a_person_ever_tried():
     new = lead(stage="new", stage_changes=[])
     st = contact.state_of(new, chat(AUTO))
