@@ -52,7 +52,9 @@ from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import leadcount, live, scoring
 from app.modules.tracking.service import lead_project_slug
+from app.modules.tracking.due import add_note
 from app.modules.tracking.stages import is_closed
+from app.modules.tracking.untouched import mark_note
 from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
@@ -512,6 +514,8 @@ class LeadBoard:
         lead = await self._find(ref)
         now = self.now()
         await mark_done(self.db, lead["_id"], owner_id, note, now)
+        # on the lead too, as Act now's does: "Ringing" kept only here left the lead reading "nobody has called" (27 Dec 2026)
+        await add_note(self.db, lead["_id"], mark_note(lead, note), owner_id, now)
         return {"ok": True, "at": now}
 
     async def remove_call(self, owner_id: str, ref: str, at: datetime, note: str) -> dict:
