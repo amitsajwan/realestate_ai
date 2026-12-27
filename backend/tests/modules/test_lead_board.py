@@ -366,9 +366,10 @@ async def test_mark_done_takes_a_lead_off_act_now_until_they_ask_again():
     db, board, _ = await setup(callback("cb"))
     await board.done(OWNER, ref_of("cb"), "Called, sent the floor plans")
     kept = await db.get_collection("contacts").find_one({"_id": "cb"})
-    assert kept["notes"][-1]["text"] == "Done: Called, sent the floor plans"    # on the lead too, so its card knows a person tried
+    assert kept["notes"][-1]["text"] == "Done: Called, sent the floor plans" and kept["stage"] == "contacted"    # a human contacted them
     rows, totals = await owner_rows(board)
-    assert "Marked done by you: \"Called, sent the floor plans\"" in [h["what"] for h in rows["cb"]["history"]]
+    said = [h["what"] for h in rows["cb"]["history"]]
+    assert "Marked done by you: \"Called, sent the floor plans\"" in said and not any(x.startswith("Note") for x in said)    # said once
     assert rows["cb"]["request"] is None and totals["waiting"]["count"] == 0
     await db.get_collection("contacts").update_one({"_id": "cb"}, {"$set": {"checkin_answer": "not_reached", "checkin_answered_at": NOW + timedelta(minutes=1)}})
     board.now = lambda: NOW + timedelta(minutes=5)
@@ -475,11 +476,13 @@ async def test_the_history_shows_the_note_with_each_call_and_status_change_and_n
                                        stage_changes=[{"from": "new", "to": "contacted", "at": NOW - timedelta(hours=3), "by": OWNER,
                                                        "why": "call logged", "note": "Switched off"}],
                                        notes=[{"text": "Switched off", "ts": NOW - timedelta(hours=3), "by": OWNER},
-                                              {"text": "Buyer wants Sunday visit", "ts": NOW - timedelta(hours=1), "by": HD}]))
+                                              {"text": "Buyer wants Sunday visit", "ts": NOW - timedelta(hours=1), "by": HD},
+                                              {"text": "Waiting for a person", "ts": NOW - timedelta(hours=2), "by": "system"}]))
     said = [h["what"] for h in (await owner_rows(board))[0]["cb"]["history"]]
     assert 'Called them, no answer (logged by you): "Switched off"' in said
     assert 'Status new → contacted by you (call logged): "Switched off"' in said
     assert 'Note by House Deal: "Buyer wants Sunday visit"' in said
+    assert 'Automatic note: "Waiting for a person"' in said    # it used to read "by an agent"
     assert sum("Switched off" in x for x in said) == 2   # the note written with the call is not repeated on its own
 
 

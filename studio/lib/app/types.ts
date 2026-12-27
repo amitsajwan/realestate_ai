@@ -439,6 +439,8 @@ export interface ContactStatus {
   channel: string | null
   /** Whether one of us ever called or wrote. False: only the bot and automatic messages did. Missing from an older server. */
   person?: boolean
+  /** When one of us noted a contact ("Talk done"), if that is later than every message and call on record. */
+  noted_at?: string | null
   /** not_delivered only: Meta's reason, e.g. "131026 Message undeliverable" */
   error?: string | null
 }

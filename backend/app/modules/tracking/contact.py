@@ -36,7 +36,14 @@ WA_FIELDS = {"messages": 1, "lead_id": 1, "wa_id": 1, "data.visit_feedback": 1}
 
 
 NOT_A_PERSON = (None, "auto", "system", "whatsapp_bot", "website_chat")    # `by` of the notes the system writes
-HANDED_OVER = ("Assigned to ", "Taken back from ", "Not assigned: ", "Moved from ", "Merged with ")
+HANDED_OVER = ("Assigned to ", "Taken back from ", "Not assigned: ", "Moved from ", "Merged with ", "Removed a wrong call entry")
+MARKED = "Marked done on the lead board"          # what a lead given to somebody shows of the owner's Mark done, whose words are the owner's
+NO_CONTACT = f"{MARKED}, nobody contacted"        # the same when those words tell of no contact ("Repeated lead")
+# a note about the record, and one that only says what to do: neither is a human contacting the buyer (owner, 27 Dec 2026: "Contacted is
+# when human contacts")
+_RECORD = re.compile(r"\b(repeat(ed)?|duplicate|same|test|wrong) (lead|enquiry|entry)\b|\bduplicate\b", re.I)
+_REACHED = re.compile(r"\b(call(ed|ing)?|rang|ring\w*|rign\w*|spoke|talk\w*|said|says|msg|messaged?|sent|received|connected|respond\w*)\b", re.I)
+_TO_DO = re.compile(r"(please|pls|need to|have to|to (call|send|share)|share|send|assign|check|follow ?up|call (him|her|them|back|the|this))\b", re.I)
 
 
 def wa_digits(phone) -> Optional[str]:
@@ -86,7 +93,25 @@ def moved_by_itself(contact: dict, convs: List[dict]) -> bool:
 def worked_note(note: dict) -> bool:
     """A note in which somebody says what they did with the buyer ("Talk done", "Ringing"). Not one the system wrote, nor the line kept
     when a lead changes hands. 27 Dec 2026: six buyers the desk had rung, noted only like this, read "nobody has called"."""
-    return note.get("by") not in NOT_A_PERSON and not (note.get("text") or "").startswith(HANDED_OVER)
+    by, text = note.get("by"), (note.get("text") or "").strip()
+    if not text or by in NOT_A_PERSON or str(by).startswith("assistant:") or text.startswith((*HANDED_OVER, NO_CONTACT)):
+        return False
+    return tells_of_contact(text)
+
+
+def tells_of_contact(text: str) -> bool:
+    """Whether the words of a note or a Mark done can stand for a human having contacted the buyer: any do, but for the two kinds above."""
+    done = text.startswith("Done: ")
+    text = text.removeprefix("Done: ").strip()
+    if not done and _TO_DO.match(text):
+        return False
+    return not _RECORD.search(text) or bool(_REACHED.search(text))
+
+
+def tried_at(contact: dict, convs: List[dict]) -> List[datetime]:
+    """When a human on our side called, wrote to, or noted a contact with this buyer, oldest first."""
+    times = [t["at"] for t in _touches(convs, contact.get("calls") or []) if t["who"] in ("you", "call")]
+    return sorted(times + [n["ts"] for n in contact.get("notes") or [] if worked_note(n) and isinstance(n.get("ts"), datetime)])
 
 
 def by_person(contact: dict, convs: List[dict]) -> bool:
@@ -99,7 +124,11 @@ def by_person(contact: dict, convs: List[dict]) -> bool:
 
 
 def state_of(contact: dict, convs: List[dict]) -> dict:
-    return {**_state(contact, convs), "person": by_person(contact, convs)}
+    """`noted_at`: when a human noted a contact ("Talk done") after the last message or call on record: then that is the last thing that
+    happened, not the bot's message before it (27 Dec 2026: a buyer House Deal had spoken to read "Bot wrote")."""
+    out = {**_state(contact, convs), "person": by_person(contact, convs)}
+    noted = max((n["ts"] for n in contact.get("notes") or [] if worked_note(n) and isinstance(n.get("ts"), datetime)), default=None)
+    return {**out, "noted_at": noted} if noted and (not out["at"] or noted > out["at"]) else out
 
 
 def _state(contact: dict, convs: List[dict]) -> dict:

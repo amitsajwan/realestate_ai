@@ -188,6 +188,9 @@ export const CONTACT_TONE = { bad: 'bg-red-50 text-red-700', action: 'bg-[#f0b44
 /** Our side has answered, but only the bot or an automatic message: nobody has called or written (owner, 27 Dec 2026). */
 export const onlyBot = (c: ContactStatus | null | undefined): boolean => c?.person === false && (c.state === 'no_reply' || c.state === 'in_touch')
 
+/** One of us noted a contact after the last message or call: that is the news, not the bot's message before it (27 Dec 2026). */
+const noted = (c: ContactStatus): string | null => (c.noted_at && ['no_reply', 'in_touch', 'no_answer', 'contacted'].includes(c.state) ? c.noted_at : null)
+
 /**
  * One line for "who is waiting for whom", and how loud to show it: bad = someone is waiting on us (a new lead nobody reached in
  * 2 hours, or their message unanswered), action = waiting on us but fresh, wait = we are waiting on them, ok = talking.
@@ -201,6 +204,7 @@ export function contactLine(c: ContactStatus | null | undefined, now: Date = new
   const late = !!c.at && now.getTime() - Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(c.at) ? c.at : c.at + 'Z') > HOURS_BEFORE_LATE * 3600 * 1000
   const via = c.channel ? VIA[c.channel] ?? c.channel : ''
   if (onlyBot(c)) return { text: `${c.state === 'in_touch' ? 'Bot replied' : 'Automatic message sent'} on ${via} ${at} · nobody has called`, tone: late ? 'bad' : 'action' }
+  if (noted(c)) return { text: `Contacted ${clockTime(noted(c)!, now)} · see the note`, tone: 'ok' }
   switch (c.state) {
     case 'not_contacted':
       return { text: `Not contacted yet · came in ${at}`, tone: late ? 'bad' : 'action' }
@@ -244,6 +248,7 @@ export function shortContact(c: ContactStatus | null | undefined, now: Date = ne
   const at = c.at ? clockTime(c.at, now) : ''
   const via = c.channel ? VIA[c.channel] ?? c.channel : ''
   if (onlyBot(c)) return `${c.state === 'in_touch' ? 'Bot replied' : 'Automatic message'} ${at} · nobody has called`
+  if (noted(c)) return `Contacted ${clockTime(noted(c)!, now)} · see the note`
   const we = c.by === 'bot' ? 'Bot wrote' : 'We wrote'
   switch (c.state) {
     case 'not_contacted': return `Not contacted · came ${at}`.trim()

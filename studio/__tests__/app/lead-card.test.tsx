@@ -117,6 +117,9 @@ describe('a buyer only the bot has answered', () => {
 
   it('says the last word was the bot’s once a person has spoken to them', () => {
     expect(shortContact({ ...bot, person: true }, NOW)).toBe('Bot wrote 2 Dec, 4:22 PM')
+    // somebody spoke to them after the bot did, and said so in a note
+    expect(shortContact({ ...bot, person: true, noted_at: at }, NOW)).toBe('Contacted 2 Dec, 4:22 PM · see the note')
+    expect(shortContact({ ...bot, state: 'waiting_you', by: 'them', person: true, noted_at: at }, NOW)).toContain('They wrote')
   })
 
   it('every open card says its state in words', () => {

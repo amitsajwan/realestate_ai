@@ -118,7 +118,9 @@ a visit or price talk, which stay Lost.
 on our side has called or written, even if the bot answered. *Contacted*: one of us called, picked up or not, or wrote. The automatic
 WhatsApp follow-up used to move a lead to Contacted, so of 34 read as Contacted 23 had only had automatic messages; it now leaves them
 New. `tracking/contact.py` sends `person` with the contact status, and while it is false the card says "Bot replied ... nobody has called"
-(a note of what somebody did, as Mark done keeps, counts as a person).
+(a note of what somebody did, as Mark done keeps, counts as a person). Such a note, and Mark done, move a New lead to Contacted as a
+logged call does (owner, 27 Dec 2026: "Contacted is when human contacts"). A note about the record ("Repeated lead") or of something to
+do ("Share the projects list") does not: `contact.worked_note`. New leads a human had contacted before are moved at the API's start.
 Every open card says its state, each column says what it means, and Home's New lead is exactly the New column. The Dashboard's Contacted
 step does not count automatic moves. The leads from before go back to New once at the API's start (`tracking/untouched.py`, which also puts the lead board's Mark done words on the lead), except those
 an agent or a sales person has or had (they may have called from their own phone) and those a person called, wrote to or noted something on.

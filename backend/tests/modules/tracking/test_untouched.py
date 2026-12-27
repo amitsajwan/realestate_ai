@@ -6,6 +6,8 @@ import pytest
 
 from app.modules.inbox.service import InboxService
 from app.modules.tracking import contact, reach, untouched
+from app.modules.tracking.schemas import StageUpdate
+from app.modules.tracking.service import TrackingService
 
 from ..fakes import FakeDb
 from ..test_lead_followups import FakeWhatsApp
@@ -93,7 +95,8 @@ async def test_a_mark_done_on_the_lead_board_counts_and_a_lead_moved_in_spite_of
         await untouched.set_right(db, NOW + timedelta(hours=1))
     now = {c["_id"]: c for c in await contacts.find({}).to_list(None)}
     assert {k: c["stage"] for k, c in now.items()} == {"rung": "contacted", "marked": "contacted", "nobody": "new"}
-    assert now["rung"]["contacted_at"] == SENT and now["rung"]["follow_up_due_at"] == SENT + timedelta(days=2)
+    assert now["rung"]["contacted_at"] == NOW - timedelta(days=8)    # when they were rung
+    assert now["rung"]["follow_up_due_at"] == NOW + timedelta(hours=1, days=2)
     assert [n["text"] for n in now["rung"]["notes"]] == ["Done: Ringing"]
     assert contact.state_of(now["rung"], [])["person"] is True
 
@@ -105,6 +108,80 @@ async def test_the_owners_words_stay_off_a_lead_an_agent_reads():
     await untouched.set_right(db, NOW)
     now = await db.get_collection("contacts").find_one({"_id": "x"})
     assert [n["text"] for n in now["notes"]] == ["Marked done on the lead board"] and now["stage"] == "contacted"
+
+
+async def moved_on(doc, *messages, mark=None):
+    db = FakeDb()
+    await db.get_collection("contacts").insert_one(doc)
+    if messages:
+        await db.get_collection("whatsapp_conversations").insert_one({"_id": "P:1", "lead_id": doc["_id"], "messages": list(messages)})
+    if mark:
+        await db.get_collection("lead_board_done").insert_one({"_id": doc["_id"], "at": SENT, "by": "OWNER", "note": mark})
+    for _ in range(2):
+        await untouched.set_right(db, NOW)
+    now = await db.get_collection("contacts").find_one({"_id": doc["_id"]})
+    assert len([m for m in now["stage_changes"] if m["by"] == "system"]) <= 1    # every start of the API runs it
+    return now
+
+
+def new(**kw):
+    return lead(**{"stage": "new", "stage_changes": [], "contacted_at": None, "follow_up_due_at": None, **kw})
+
+
+@pytest.mark.parametrize("doc, messages, mark", [
+    ({"notes": [{"text": "Not received Call", "ts": SENT, "by": "HD"}]}, [], None),
+    ({"calls": [{"outcome": "no_answer", "ts": SENT}]}, [], None),
+    ({}, [AUTO, PERSON], None),
+    ({"passed_by": "OWNER", "agent_id": "HD"}, [AUTO], "Call Forwarding"),
+    ({"agent_id": "HD", "passed_by": "OWNER", "notes": [{"text": "Call Forwarding", "ts": NOW, "by": "HD"}]}, [], "Repeated lead"),
+])
+async def test_a_new_lead_a_human_had_contacted_is_contacted(doc, messages, mark):
+    """27 Dec 2026: 19 of the 41 New leads read on the board were such."""
+    now = await moved_on(new(**doc), *messages, mark=mark)
+    assert now["stage"] == "contacted" and now["contacted_at"] <= NOW and now["follow_up_due_at"] == NOW + timedelta(days=2)
+    assert contact.state_of(now, chat(*messages))["person"] is True
+
+
+@pytest.mark.parametrize("doc, messages, mark", [
+    ({}, [AUTO, THEIRS, BOT], None), ({}, [], "Repeated lead"), ({"passed_by": "OWNER"}, [], "Repeated lead"),
+    ({"passed_by": "OWNER", "notes": [{"text": "Marked done on the lead board", "ts": SENT, "by": "OWNER"}]}, [], "Repeated lead"),
+    ({"notes": [{"text": "Share the projects list", "ts": SENT, "by": "HD"}]}, [], None),
+    ({"notes": [{"text": "Buyer likes Baner", "ts": SENT, "by": "assistant:pc"}]}, [], None),
+    # put back to New by hand after the call
+    ({"calls": [{"outcome": "no_answer", "ts": SENT}], "stage_changes": [{"from": "contacted", "to": "new", "at": NOW, "by": "OWNER"}]}, [], None),
+])
+async def test_a_new_lead_no_human_contacted_stays_new(doc, messages, mark):
+    assert (await moved_on(new(**doc), *messages, mark=mark))["stage"] == "new"
+
+
+@pytest.mark.parametrize("note, stage", [("Not received call", "contacted"), ("Ringing", "contacted"), ("Repeated lead", "new"),
+                                         ("Repeated lead, talk done", "contacted"), ("Call him tomorrow", "new"), ("Share the projects list", "new")])
+async def test_a_note_of_a_contact_moves_a_new_lead_to_contacted(note, stage):
+    db = FakeDb()
+    await db.get_collection("contacts").insert_one(new())
+    await TrackingService(db, now=lambda: NOW).update_stage("OWNER", "x", StageUpdate(note=note), by="me")
+    now = await db.get_collection("contacts").find_one({"_id": "x"})
+    assert now["stage"] == stage and now["notes"][-1]["stage"] == stage
+    assert [m["by"] for m in now["stage_changes"]] == (["me"] if stage == "contacted" else [])
+
+
+async def test_a_note_leaves_a_picked_follow_up_and_a_later_stage_alone():
+    db = FakeDb()
+    picked = NOW + timedelta(days=5)
+    await db.get_collection("contacts").insert_one(new(follow_up_due_at=picked))
+    await db.get_collection("contacts").insert_one(lead("y", n=2, stage="negotiating"))
+    for _id in ("x", "y"):
+        await TrackingService(db, now=lambda: NOW).update_stage("OWNER", _id, StageUpdate(note="Talk done"), by="me")
+    now = {c["_id"]: c for c in await db.get_collection("contacts").find({}).to_list(None)}
+    assert now["x"]["stage"] == "contacted" and now["x"]["follow_up_due_at"] == picked and now["y"]["stage"] == "negotiating"
+
+
+def test_a_noted_contact_after_the_last_message_is_the_last_thing_that_happened():
+    """27 Dec 2026: House Deal had spoken to the buyer at 3:36 pm, and the card said the bot wrote at 11:08 am."""
+    talk = {"text": "Staying in Hadapsar, looking 2bhk. He said let me know the final price", "ts": NOW, "by": "HD"}
+    assert contact.state_of(new(notes=[talk]), chat(AUTO, THEIRS, BOT))["noted_at"] == NOW
+    assert "noted_at" not in contact.state_of(new(notes=[{**talk, "ts": SENT - timedelta(hours=1)}]), chat(AUTO))    # they were written to since
+    assert "noted_at" not in contact.state_of(new(notes=[{**talk, "by": "system"}]), chat(AUTO))
 
 
 def test_the_contact_status_says_whether_a_person_ever_tried():

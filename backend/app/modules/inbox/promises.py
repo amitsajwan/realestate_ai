@@ -18,6 +18,8 @@ Everything here is pure: board.py reads the leads, chats, waits and marks, and c
 from datetime import datetime, timedelta
 from typing import Dict, Iterable, List, Optional
 
+from app.modules.tracking.contact import NOT_A_PERSON
+
 from . import handover
 
 IST = timedelta(hours=5, minutes=30)
@@ -235,14 +237,21 @@ def history(lead: dict, convs: List[dict], act: dict, first_view: Optional[datet
     # a note written on its own (not with a call or a status change, which show it on their own line)
     with_rows = {x["ts"] for x in lead.get("calls") or [] if isinstance(x.get("ts"), datetime)} | {
         x["at"] for x in lead.get("stage_changes") or [] if isinstance(x.get("at"), datetime)}
+    # nor a Mark done's, which has its own line below, in the words it was made with
+    marked = done["at"] if isinstance(done, dict) and isinstance(done.get("at"), datetime) else None
     for n in lead.get("notes") or []:
+        if marked and n.get("by") == done.get("by") and isinstance(n.get("ts"), datetime) and abs(n["ts"] - marked) <= timedelta(seconds=2):
+            continue
         if isinstance(n.get("ts"), datetime) and n["ts"] not in with_rows and (n.get("text") or "").strip():
             by = n.get("by")
+            if by in NOT_A_PERSON and by:    # "Note by an agent" stood on what the bot had written
+                rows.append({"at": n["ts"], "who": "bot", "what": f"Automatic note{_said(n['text'])}"})
+                continue
             who = "you" if by in set(owners) else (names or {}).get(by) or ("an agent" if by else "")
             rows.append({"at": n["ts"], "who": "team", "what": f"Note{' by ' + who if who else ''}{_said(n['text'])}"})
     for ch in lead.get("stage_changes") or []:
         if isinstance(ch.get("at"), datetime):
-            word = {"auto": "automatically"}.get(ch.get("by") or "", None) or (
+            word = {"auto": "automatically", "system": "automatically"}.get(ch.get("by") or "", None) or (
                 "by you" if ch.get("by") in set(owners) else f"by {(names or {}).get(ch.get('by')) or 'an agent'}" if ch.get("by") else "")
             rows.append({"at": ch["at"], "who": "team" if ch.get("by") != "auto" else "auto",
                          "what": " ".join(x for x in (f"Status {ch.get('from')} → {ch.get('to')}", word,
