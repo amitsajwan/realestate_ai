@@ -144,6 +144,14 @@ describe('Pipeline board', () => {
     expect(updateLead).not.toHaveBeenCalled()
   })
 
+  it('each column says what its state means, and every card in it says the state', async () => {
+    render(<LeadsWorkspace />)
+    const fresh = await column('New')
+    expect(fresh.getByTestId('column-meaning')).toHaveTextContent('nobody has called or written yet')
+    expect((await column('Contacted')).getByTestId('column-meaning')).toHaveTextContent('one of us called or wrote')
+    for (const card of fresh.getAllByRole('article')) expect(within(card).getByTestId('lead-state')).toHaveTextContent('New')
+  })
+
   it('a value can be typed on a card and taken off again', async () => {
     render(<LeadsWorkspace />)
     const card = within((await column('Contacted')).getByRole('article', { name: 'Sneha Kulkarni' }))

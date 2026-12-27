@@ -12,17 +12,19 @@ import { ALL_STAGES, isClosed, type Stage } from './stages'
 import type { Lead, Temperature } from './types'
 
 // ---- what a lead needs from us -----------------------------------------------------------------------------------------------------
-/** Home's four groups. A lead is in one at most: the first thing its card says (leadCard.nextStep) decides. */
+/** Home's four groups. A lead is in one at most. New lead is the New column, whatever else is true of it, so the two always count the same
+ *  (owner, 27 Dec 2026); for the rest the first thing the card says (leadCard.nextStep) decides. */
 export type NeedGroup = 'new' | 'attention' | 'overdue' | 'today'
 export const NEED_GROUPS: Array<{ key: NeedGroup; label: string; about: string }> = [
-  { key: 'new', label: 'New lead', about: 'Nobody has contacted them yet' },
+  { key: 'new', label: 'New lead', about: 'Nobody has called or written yet' },
   { key: 'attention', label: 'Need attention', about: 'They wrote last, or wait for something' },
   { key: 'overdue', label: 'Overdue', about: 'The follow-up date has passed' },
   { key: 'today', label: 'Scheduled today', about: 'Calls and visits for today' },
 ]
-const GROUP_OF: Partial<Record<StepKind, NeedGroup>> = { new: 'new', wrote: 'attention', not_delivered: 'attention', visited: 'attention', overdue: 'overdue', today: 'today' }
+const GROUP_OF: Partial<Record<StepKind, NeedGroup>> = { wrote: 'attention', not_delivered: 'attention', visited: 'attention', overdue: 'overdue', today: 'today' }
 
 export function needGroup(l: Lead, now: Date): NeedGroup | null {
+  if (l.stage === 'new') return 'new'
   const kind = nextStep(l, now)?.kind
   return (kind && GROUP_OF[kind]) || null
 }

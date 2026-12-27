@@ -102,3 +102,29 @@ it('says what our own button asked for in a few words, and keeps anything the bu
   expect(buyerText(ours).text).toBe("Hi, please send today's price sheet and floor plans for VJ IndiLife Kharadi")
   expect(buyerText('see the brochure (page 3)').text).toBe('see the brochure (page 3)')
 })
+
+// 27 Dec 2026: 34 of 38 New leads had only automatic messages, and 26 of the 38 cards said "We wrote" in quiet blue or green
+describe('a buyer only the bot has answered', () => {
+  const at = '2026-12-02T10:52:00Z'
+  const bot = { state: 'in_touch' as const, at, by: 'bot' as const, channel: 'whatsapp', person: false }
+
+  it('says nobody has called, and calling is the thing to do', () => {
+    expect(shortContact(bot, NOW)).toBe('Bot replied 2 Dec, 4:22 PM · nobody has called')
+    expect(shortContact({ ...bot, state: 'no_reply' }, NOW)).toBe('Automatic message 2 Dec, 4:22 PM · nobody has called')
+    expect(nextStep(lead({ stage: 'new', contact: bot }), NOW)).toMatchObject({ kind: 'new', tone: 'bad' })
+    expect(cardActions(lead({ stage: 'new', contact: bot }), { now: NOW })).toMatchObject({ filled: true, actions: [{ do: 'call' }, { do: 'whatsapp' }] })
+  })
+
+  it('says the last word was the bot’s once a person has spoken to them', () => {
+    expect(shortContact({ ...bot, person: true }, NOW)).toBe('Bot wrote 2 Dec, 4:22 PM')
+  })
+
+  it('every open card says its state in words', () => {
+    const { rerender } = render(<LeadCard now={NOW} lead={lead({ stage: 'new', contact: bot })} />)
+    expect(screen.getByTestId('lead-state')).toHaveTextContent('New')
+    expect(screen.getByTestId('lead-state')).toHaveAttribute('title', 'nobody has called or written yet')
+    rerender(<LeadCard now={NOW} lead={lead({ contact: { ...bot, state: 'no_answer', by: 'you', channel: 'call', person: true } })} />)
+    expect(screen.getByTestId('lead-state')).toHaveTextContent('Contacted')
+    expect(screen.getByTestId('lead-step')).toHaveTextContent('Called 2 Dec, 4:22 PM · no answer')
+  })
+})

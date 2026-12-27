@@ -28,10 +28,12 @@ const row = async (name: string) => within((await screen.findByText(name)).close
 it('a row says the stage, who has it, the next follow-up and the last note', async () => {
   render(<LeadsWorkspace />)
   const sneha = await row('Sneha Kulkarni')
-  expect(sneha.getByTestId('row-facts')).toHaveTextContent(/^Contacted · Sonal Kale · 1d ago/)
+  expect(sneha.getByTestId('row-facts')).toHaveTextContent(/^Sonal Kale · 1d ago/)
+  expect(sneha.getByTestId('lead-state')).toHaveTextContent('Contacted')
   expect(sneha.getByTestId('lead-step')).toHaveTextContent(/^Overdue: /)
   expect(sneha.getByTestId('last-note')).toHaveTextContent('Note: Spoke for 5 min.')
-  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent('New · Not assigned')
+  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent('Not assigned')
+  expect((await row('Rohit Deshmukh')).getByTestId('lead-state')).toHaveTextContent('New')
 })
 
 it('an agent with a team can see only the leads nobody has', async () => {
@@ -50,7 +52,8 @@ it('without a team there is no filter and no mark, and rows from an older server
   chair = { ...AGENT, runs_team: false }
   leads = leads.map(({ assigned: _a, follow_up: _f, reminder_at: _r, last_note: _n, ...l }) => l as Lead)
   render(<LeadsWorkspace />)
-  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent(/^New · \d+[hd] ago$/)
+  expect((await row('Rohit Deshmukh')).getByTestId('row-facts')).toHaveTextContent(/^\d+[hd] ago$/)
+  expect((await row('Rohit Deshmukh')).getByTestId('lead-state')).toHaveTextContent('New')
   fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
   expect(screen.queryByRole('button', { name: 'Agent' })).toBeNull()
   expect(screen.queryByText('Not assigned')).toBeNull()

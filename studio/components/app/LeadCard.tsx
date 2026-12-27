@@ -10,7 +10,7 @@ import { cardActions, leadHref, nextStep, type CardAction, type LeadDo, type Nex
 import { CONTACT_TONE, shortBuyer } from '@/lib/app/leads'
 import { reasonLabel } from '@/lib/app/outcomes'
 import { aboutOf, cardValue, wantsLine } from '@/lib/app/pipeline'
-import { isClosed, stageLabel } from '@/lib/app/stages'
+import { isClosed, stageLabel, stageMeaning, type Stage } from '@/lib/app/stages'
 import type { Lead } from '@/lib/app/types'
 
 /** The buttons a screen can answer itself with components/app/MoveLead; on any other screen they open the lead on that thing. */
@@ -24,6 +24,14 @@ export function StepLine({ step, className = '' }: { step: NextStep | null; clas
     <p data-testid="lead-step" className={`line-clamp-2 rounded-lg px-2 py-1 text-xs font-semibold ${CONTACT_TONE[step.tone]} ${className}`}>
       {step.text}{step.alsoLate && ` · ${step.also}`}
     </p>
+  )
+}
+
+/** The state in words. New stands out: nobody has called or written to them. */
+export function StatePill({ stage }: { stage: Stage }) {
+  return (
+    <span data-testid="lead-state" title={stageMeaning(stage)}
+      className={`flex-none whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${stage === 'new' ? 'bg-[#0f2340] text-white' : 'bg-[#e7ebf2] text-[#0f2340]'}`}>{stageLabel(stage)}</span>
   )
 }
 
@@ -45,12 +53,10 @@ export function aboutAndWants(lead: Lead, title?: string): { about: string; want
  * screen than on another. Kept short so more fit on a screen (owner's team, 24 Dec 2026): who, what to do now, what they want, their
  * last word, who has them, and one main button. The phone number, page link and source are inside the lead, which the whole card opens.
  */
-export function LeadCard({ lead, title, stage = false, who = true, canAssign = false, desk = false, now = new Date(), onAct, onMore }: {
+export function LeadCard({ lead, title, who = true, canAssign = false, desk = false, now = new Date(), onAct, onMore }: {
   lead: Lead
   /** The listing they enquired on. */
   title?: string
-  /** Say the state: a list has no column to say it. */
-  stage?: boolean
   /** Name who has it; off where every lead is the person's own (Home, a sales person). */
   who?: boolean
   canAssign?: boolean
@@ -80,7 +86,13 @@ export function LeadCard({ lead, title, stage = false, who = true, canAssign = f
           {closed ? <OutcomeBadge outcome={lead.outcome} /> : <TempChip temperature={lead.temperature} score={lead.score} />}
         </span>
       </div>
-      <StepLine step={step} />
+      {/* the state is always said, also under its column (owner, 27 Dec 2026: "leads status not clear") */}
+      {!closed && (
+        <div className="flex-wrap items-center gap-1.5 [display:flex]">
+          <StatePill stage={lead.stage} />
+          <StepLine step={step} />
+        </div>
+      )}
       {buyer?.live && (
         <p data-testid="buyer-line" className="min-w-0 items-center gap-1.5 text-xs font-semibold text-green-700 [display:flex]">
           <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />{buyer.text}
@@ -96,7 +108,6 @@ export function LeadCard({ lead, title, stage = false, who = true, canAssign = f
         : theirs && <p data-testid="buyer-words" className="truncate text-sm text-gray-700">{theirs}</p>}
       <p data-testid="row-facts" className="truncate text-xs text-gray-600">
         {[
-          stage && !closed && <span key="s" className="font-semibold text-[#0f2340]">{stageLabel(lead.stage)}</span>,
           closed && lead.outcome?.lost_reason && reasonLabel(lead.outcome.lost_reason),
           who && (lead.holder || lead.assigned || canAssign) && <WhoText key="w" lead={lead} canAssign={canAssign} />,
           lead.created_at && timeAgo(lead.created_at, now),

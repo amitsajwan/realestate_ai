@@ -42,7 +42,7 @@ export function LeadsList(p: Props) {
       {p.leads.map((l) => (
         <li key={l.id} className="items-start gap-2 rounded-2xl bg-white p-3 shadow-sm [display:flex]">
           <Tick lead={l} picked={p.picked} onPick={p.onPick} />
-          <div className="min-w-0 flex-1"><LeadCard lead={l} title={l.first_listing_id ? p.titles[l.first_listing_id] : undefined} stage who={p.showWho} desk={p.desk} canAssign={p.canAssign(l)} now={p.now} onAct={p.onAct(l)} onMore={() => p.onMore(l)} /></div>
+          <div className="min-w-0 flex-1"><LeadCard lead={l} title={l.first_listing_id ? p.titles[l.first_listing_id] : undefined} who={p.showWho} desk={p.desk} canAssign={p.canAssign(l)} now={p.now} onAct={p.onAct(l)} onMore={() => p.onMore(l)} /></div>
         </li>
       ))}
     </ul>

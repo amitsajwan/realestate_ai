@@ -755,8 +755,8 @@ class InboxService:
             # Godrej Upper Kharadi, from a post the same number had tapped weeks before)
             changes["context"] = project_context(project)
         await self.c("whatsapp_conversations").update_one({"_id": cid}, {"$set": changes})
-        if lead.get("stage", "new") == "new":
-            # who moved it (5 Dec 2026): "auto" for the automatic follow-up, so "Contacted" is never read as a person having called
+        if by != "auto" and lead.get("stage", "new") == "new":
+            # Contacted says a person called or wrote (owner, 27 Dec 2026): after the automatic follow-up the lead is still New
             await self.c("contacts").update_one({"_id": lead_id, "agent_id": lead["agent_id"], "stage": "new"}, {"$set": {
                 "stage": "contacted", "contacted_at": now, "follow_up_due_at": now + timedelta(days=2), "last_activity_at": now},
                 "$push": {"stage_changes": {"from": "new", "to": "contacted", "at": now, "by": by, "why": "WhatsApp follow-up sent"}}})

@@ -5,7 +5,7 @@ Every INTERVAL_S:
      website chat lead (owner, 2026-11-18: a buyer left their number in the chat on Sai Hemant's page, was told the team would
      WhatsApp the price sheet, and nothing came), of the owner's own agent (WHATSAPP_OWNER_AGENT_ID) that is still New, has consent and an Indian mobile, came in AUTO_DELAY to
      AUTO_WINDOW ago and nobody has contacted, gets the approved follow-up template, the same path as the Studio button
-     (InboxService.start: once per 24 h, STOP respected, lead moves to Contacted, the bot answers their reply). Tried once per lead:
+     (InboxService.start: once per 24 h, STOP respected, the bot answers their reply; the lead stays New until a person contacts them). Tried once per lead:
      `auto_followup_at` (+ `auto_followup_error`) is set before anything else, so a crash or a refusal never sends twice.
   2. Waiting alert (always on). A lead whose contact status (tracking/contact.py) is not_contacted or waiting_you for more than
      ALERT_AFTER gets one in-app notification (kind 'lead_waiting') to its agent; `waiting_alert_for` keeps the moment it was

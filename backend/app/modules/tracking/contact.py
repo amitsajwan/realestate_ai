@@ -16,16 +16,22 @@ States, from the latest thing that happened:
   not_delivered  the last thing is our WhatsApp message that Meta could not deliver (status failed, `error` says why): call them
   contacted      moved past New by hand, with nothing here to show how
   closed         won, lost or not interested
+
+`person` beside the state: whether a person on our side ever tried them, by a call (picked up or not), a message they wrote, or by
+moving the lead on by hand. False while only the bot and automatic messages have answered: such a lead is still New (owner, 27 Dec
+2026), and the card says nobody has called.
 """
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from .stages import CLOSED
 
 THEM = {"user", "in"}
 MAX = 1000
+SAME_SEND = timedelta(seconds=2)    # one clock reading, stored twice; Mongo keeps milliseconds
 PERSON = {"agent", "human", "person"}
+AUTOMATIC = ("auto", "materials", "alert")    # `sent_by` of what the system sends by itself, whatever role it is stored under
 WA_FIELDS = {"messages": 1, "lead_id": 1, "wa_id": 1, "data.visit_feedback": 1}
 
 
@@ -41,6 +47,8 @@ def _who(m: dict) -> str:
     role = m.get("role") or ""
     if role in THEM:
         return "them"
+    if m.get("sent_by") in AUTOMATIC:   # stored with the role "agent": 26 of 38 New leads read "We wrote" (27 Dec 2026)
+        return "bot"
     return "you" if role in PERSON or m.get("sent_by") in ("owner", "agent", "person") else "bot"
 
 
@@ -58,7 +66,31 @@ def _touches(convs: List[dict], calls: List[dict]) -> List[dict]:
     return sorted(out, key=lambda t: t["at"])
 
 
+def moved_by_itself(contact: dict, convs: List[dict]) -> bool:
+    """Contacted only because an automatic message went out, as happened until 27 Dec 2026."""
+    if contact.get("stage") != "contacted":
+        return False
+    move = next((m for m in reversed(contact.get("stage_changes") or []) if m.get("to") == "contacted"), None)
+    if move and move.get("by"):
+        return move["by"] == "auto"
+    at = contact.get("contacted_at")    # from before a move kept who made it: the message and the move share one clock reading
+    return isinstance(at, datetime) and any(
+        m.get("sent_by") in AUTOMATIC and isinstance(m.get("ts"), datetime) and abs(m["ts"] - at) <= SAME_SEND
+        for c in convs for m in c["doc"].get("messages") or [])
+
+
+def by_person(contact: dict, convs: List[dict]) -> bool:
+    """Whether a person on our side ever tried this buyer."""
+    if any(t["who"] in ("you", "call") for t in _touches(convs, contact.get("calls") or [])):
+        return True
+    return (contact.get("stage") or "new") != "new" and not moved_by_itself(contact, convs)
+
+
 def state_of(contact: dict, convs: List[dict]) -> dict:
+    return {**_state(contact, convs), "person": by_person(contact, convs)}
+
+
+def _state(contact: dict, convs: List[dict]) -> dict:
     stage = contact.get("stage") or "new"
     if stage in CLOSED:
         return {"state": "closed", "at": None, "by": None, "channel": None}
