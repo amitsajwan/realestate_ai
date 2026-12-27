@@ -98,7 +98,7 @@ async def lifespan(app: FastAPI):
 
             from app.modules.tracking import stages, untouched
             await stages.split_lost(get_database())   # last: nothing else waits on these
-            await untouched.back_to_new(get_database(), datetime.utcnow())
+            await untouched.set_right(get_database(), datetime.utcnow())
         except Exception as e:
             logger.error(f"❌ Startup step failed after the database connected: {e}")
 

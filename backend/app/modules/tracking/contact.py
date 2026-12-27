@@ -17,8 +17,8 @@ States, from the latest thing that happened:
   contacted      moved past New by hand, with nothing here to show how
   closed         won, lost or not interested
 
-`person` beside the state: whether a person on our side ever tried them, by a call (picked up or not), a message they wrote, or by
-moving the lead on by hand. False while only the bot and automatic messages have answered: such a lead is still New (owner, 27 Dec
+`person` beside the state: whether a person on our side ever tried them, by a call (picked up or not), a message they wrote, a
+note of what they did (Act now's Mark done keeps one), or by moving the lead on by hand. False while only the bot and automatic messages have answered: such a lead is still New (owner, 27 Dec
 2026), and the card says nobody has called.
 """
 import re
@@ -33,6 +33,10 @@ SAME_SEND = timedelta(seconds=2)    # one clock reading, stored twice; Mongo kee
 PERSON = {"agent", "human", "person"}
 AUTOMATIC = ("auto", "materials", "alert")    # `sent_by` of what the system sends by itself, whatever role it is stored under
 WA_FIELDS = {"messages": 1, "lead_id": 1, "wa_id": 1, "data.visit_feedback": 1}
+
+
+NOT_A_PERSON = (None, "auto", "system", "whatsapp_bot", "website_chat")    # `by` of the notes the system writes
+HANDED_OVER = ("Assigned to ", "Taken back from ", "Not assigned: ", "Moved from ", "Merged with ")
 
 
 def wa_digits(phone) -> Optional[str]:
@@ -79,9 +83,17 @@ def moved_by_itself(contact: dict, convs: List[dict]) -> bool:
         for c in convs for m in c["doc"].get("messages") or [])
 
 
+def worked_note(note: dict) -> bool:
+    """A note in which somebody says what they did with the buyer ("Talk done", "Ringing"). Not one the system wrote, nor the line kept
+    when a lead changes hands. 27 Dec 2026: six buyers the desk had rung, noted only like this, read "nobody has called"."""
+    return note.get("by") not in NOT_A_PERSON and not (note.get("text") or "").startswith(HANDED_OVER)
+
+
 def by_person(contact: dict, convs: List[dict]) -> bool:
     """Whether a person on our side ever tried this buyer."""
     if any(t["who"] in ("you", "call") for t in _touches(convs, contact.get("calls") or [])):
+        return True
+    if any(worked_note(n) for n in contact.get("notes") or []):
         return True
     return (contact.get("stage") or "new") != "new" and not moved_by_itself(contact, convs)
 

@@ -79,6 +79,34 @@ async def test_a_persons_message_counts_also_once_the_chat_has_dropped_it():
     assert (await after(lead(), AUTO, stored=[{"sent_by": "person", "status": "failed"}]))[0] == 1    # it never arrived
 
 
+async def test_a_mark_done_on_the_lead_board_counts_and_a_lead_moved_in_spite_of_it_is_given_back():
+    """27 Dec 2026: "Ringing" and "Call forwarding" stood only in lead_board_done, and both leads had gone back to New."""
+    db = FakeDb()
+    contacts, marks = db.get_collection("contacts"), db.get_collection("lead_board_done")
+    for i, _id in enumerate(("rung", "marked", "nobody"), 1):
+        await contacts.insert_one(lead(_id, n=i))
+    await untouched.back_to_new(db, NOW)    # that day's first run: before the marks were read
+    await contacts.update_one({"_id": "marked"}, {"$set": {"stage": "contacted", "contacted_at": SENT}})
+    for _id in ("rung", "marked"):
+        await marks.insert_one({"_id": _id, "at": NOW - timedelta(days=8), "by": "OWNER", "note": "Ringing"})
+    for _ in range(2):    # every start of the API
+        await untouched.set_right(db, NOW + timedelta(hours=1))
+    now = {c["_id"]: c for c in await contacts.find({}).to_list(None)}
+    assert {k: c["stage"] for k, c in now.items()} == {"rung": "contacted", "marked": "contacted", "nobody": "new"}
+    assert now["rung"]["contacted_at"] == SENT and now["rung"]["follow_up_due_at"] == SENT + timedelta(days=2)
+    assert [n["text"] for n in now["rung"]["notes"]] == ["Done: Ringing"]
+    assert contact.state_of(now["rung"], [])["person"] is True
+
+
+async def test_the_owners_words_stay_off_a_lead_an_agent_reads():
+    db = FakeDb()
+    await db.get_collection("contacts").insert_one(lead(passed_by="OWNER", agent_id="HD"))
+    await db.get_collection("lead_board_done").insert_one({"_id": "x", "at": SENT, "by": "OWNER", "note": "Difficult buyer"})
+    await untouched.set_right(db, NOW)
+    now = await db.get_collection("contacts").find_one({"_id": "x"})
+    assert [n["text"] for n in now["notes"]] == ["Marked done on the lead board"] and now["stage"] == "contacted"
+
+
 def test_the_contact_status_says_whether_a_person_ever_tried():
     new = lead(stage="new", stage_changes=[])
     st = contact.state_of(new, chat(AUTO))
@@ -88,6 +116,15 @@ def test_the_contact_status_says_whether_a_person_ever_tried():
     assert contact.state_of(new, chat(AUTO, PERSON)) | {"at": None} == {"state": "no_reply", "at": None, "by": "you", "channel": "whatsapp", "person": True}
     assert contact.state_of({**new, "calls": [{"outcome": "no_answer", "ts": NOW}]}, [])["person"] is True
     assert contact.state_of(lead(by="me"), [])["person"] is True    # moved on by hand
+
+
+@pytest.mark.parametrize("text, by, person", [
+    ("Rigning -", "me", True), ("Talk done", "me", True), ("Assigned to Rahul", "me", False), ("Moved from A to B", "me", False),
+    ("WhatsApp bot: could not answer, a person should reply", "whatsapp_bot", False), ("Waiting for a person on WhatsApp", "system", False)])
+def test_a_call_kept_only_as_a_note_is_a_person_trying(text, by, person):
+    noted = lead(notes=[{"text": text, "ts": NOW, "by": by}])
+    assert contact.state_of(noted, chat(AUTO))["person"] is person
+    assert contact.state_of({**noted, "stage": "new"}, chat(AUTO))["person"] is person
 
 
 @pytest.mark.parametrize("by, stage", [("auto", "new"), ("person", "contacted"), ("assistant:pc", "contacted")])
