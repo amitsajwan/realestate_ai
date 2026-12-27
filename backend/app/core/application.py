@@ -96,8 +96,9 @@ async def lifespan(app: FastAPI):
             else:
                 logger.info("Background loops are left to the worker process (RUN_BACKGROUND_LOOPS=false)")
 
-            from app.modules.tracking import stages
-            await stages.split_lost(get_database())   # last: nothing else waits on it
+            from app.modules.tracking import stages, untouched
+            await stages.split_lost(get_database())   # last: nothing else waits on these
+            await untouched.back_to_new(get_database(), datetime.utcnow())
         except Exception as e:
             logger.error(f"❌ Startup step failed after the database connected: {e}")
 

@@ -580,7 +580,7 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
           const due = follow_up?.due_at ?? null
           const last = notes[notes.length - 1]
           // like the server: nobody has reached a lead that is still New
-          const contact = lead.contact ?? (l.stage === 'new' ? { state: 'not_contacted' as const, at: l.created_at, by: null, channel: null } : null)
+          const contact = lead.contact ?? (l.stage === 'new' ? { state: 'not_contacted' as const, at: l.created_at, by: null, channel: null, person: false } : null)
           return withTeam({ ...lead, contact, requirement_line: requirementLine(requirement), area: requirement?.localities?.[0] ?? lead.project?.area ?? null, holder: lead.holder ?? null, budget_inr: requirement?.budget_max_inr ?? requirement?.budget_min_inr ?? null,
             follow_up: { due_at: due, overdue: !!due && Date.parse(due) < Date.now() && isOpen(l) }, last_note: last ? { text: last.text, ts: last.ts, by_name: last.by_name ?? null } : null })
         })

@@ -52,7 +52,8 @@ async def test_auto_followup_goes_once_to_fresh_uncontacted_form_and_chat_leads_
     assert sorted(wa.sent) == ["919000000003", "919730369091"]
     wa.sent.clear()
     rahul = await db.get_collection("contacts").find_one({"_id": "rahul"})
-    assert rahul["stage"] == "contacted" and rahul["auto_followup_at"] == NOW
+    # an automatic message is not a person contacting them (owner, 27 Dec 2026)
+    assert rahul["stage"] == "new" and "contacted_at" not in rahul and rahul["auto_followup_at"] == NOW
     # 5 minutes on: the 30-second-old lead is due now; Rahul is never messaged twice
     assert await followups.auto_followups(db, inbox, "A", NOW + timedelta(minutes=5)) == 1
     assert wa.sent == ["919000000002"]

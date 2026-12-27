@@ -22,7 +22,12 @@ NO_VISIT_AFTER = timedelta(hours=48)
 
 def furthest(lead: dict) -> int:
     """The index in STEPS of the furthest this lead ever got. A closed lead was at least contacted: someone heard the no."""
-    been = [lead.get("stage")] + [m.get(k) for m in lead.get("stage_changes") or [] for k in ("from", "to")]
+    been = {lead.get("stage")}
+    for m in lead.get("stage_changes") or []:
+        if m.get("to") == "new":    # taken back: nobody had contacted them after all
+            been.discard("contacted")
+        elif m.get("to") != "contacted" or m.get("by") != "auto":    # an automatic message is not a person contacting them
+            been |= {m.get("from"), m.get("to")}
     return max([STEPS.index(s) for s in been if s in STEPS] + [1 if is_closed(lead) or lead.get("contacted_at") else 0])
 
 

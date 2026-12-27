@@ -16,7 +16,7 @@ const ids = (leads: Lead[], v: Partial<LeadsView> = {}) => leadsIn(leads, { ...A
 
 describe('the four groups of Home', () => {
   it('puts a lead in the one its card says first, and in none when nothing is due', () => {
-    expect(needGroup(lead('a', { contact: fresh }), NOW)).toBe('new')
+    expect(needGroup(lead('a', { stage: 'new', contact: fresh }), NOW)).toBe('new')
     expect(needGroup(lead('a', { contact: wrote, follow_up: { due_at: ago(5), overdue: true } }), NOW)).toBe('attention')
     expect(needGroup(lead('a', { stage: 'site_visit', visit_at: ago(4) }), NOW)).toBe('attention')   // nobody said how the visit went
     expect(needGroup(lead('a', { follow_up: { due_at: ago(5), overdue: true } }), NOW)).toBe('overdue')
@@ -25,6 +25,16 @@ describe('the four groups of Home', () => {
     expect(needGroup(lead('a', { ...closed('lost', 1), contact: wrote }), NOW)).toBeNull()
     expect(NEED_GROUPS.map((g) => g.label)).toEqual(['New lead', 'Need attention', 'Overdue', 'Scheduled today'])
   })
+})
+
+// 27 Dec 2026: the bot answers almost everyone, so the group held none of the 38 leads in the New column
+it('New lead on Home is the New column: every lead no person has contacted, also when the bot answered or they wrote', () => {
+  const bot = { state: 'in_touch' as const, at: ago(3), by: 'bot' as const, channel: 'whatsapp', person: false }
+  const all = [lead('bot', { stage: 'new', contact: bot }), lead('nothing', { stage: 'new', contact: fresh }), lead('wrote', { stage: 'new', contact: wrote }),
+    lead('late', { stage: 'new', contact: bot, follow_up: { due_at: ago(5), overdue: true } }), lead('agents', { contact: bot }), lead('spoken', { contact: { ...bot, by: 'you', person: true } })]
+  expect(ids(all, { need: 'new' }).sort()).toEqual(ids(all, { stage: ['new'] }).sort())
+  expect(ids(all, { need: 'new' })).toHaveLength(4)
+  expect(ids(all, { need: 'attention' })).toEqual([])
 })
 
 describe('filters', () => {

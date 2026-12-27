@@ -7,7 +7,7 @@ import { formatPrice } from '@/lib/app/format'
 import { leadsHref } from '@/lib/app/leadsView'
 import { reasonLabel } from '@/lib/app/outcomes'
 import { columnsOf, totalLine } from '@/lib/app/pipeline'
-import { isClosed } from '@/lib/app/stages'
+import { isClosed, stageMeaning } from '@/lib/app/stages'
 import type { Lead, PipelineColumn } from '@/lib/app/types'
 
 /**
@@ -30,6 +30,7 @@ export function LeadsBoard({ data, leads, filtered, desk, showWho, canAssign, no
   const cards = columnsOf(leads, columns, now)
   const rows = Object.fromEntries(totals.stages.map((r) => [r.stage, r]))
   const alone = (c: PipelineColumn) => columns.filter((x) => x.stage === c.stage).length === 1
+  const firstOf = (c: PipelineColumn) => columns.find((x) => x.stage === c.stage)?.id === c.id
   const hidden = columns.filter((c) => c.hidden && cards[c.id].length > 0)
 
   const drop = (c: PipelineColumn): React.HTMLAttributes<HTMLElement> => ({
@@ -79,6 +80,8 @@ export function LeadsBoard({ data, leads, filtered, desk, showWho, canAssign, no
                   {isClosed(c.stage) ? <button type="button" aria-expanded onClick={() => toggle(c.id)}>{c.name} <span aria-hidden className="text-gray-500">‹</span></button> : <span>{c.name}</span>}
                   <span className="text-sm font-normal tabular-nums text-gray-600">{total}</span>
                 </h2>
+                {/* a column the admin added has its own meaning; the state's stands under the first */}
+                {firstOf(c) && <p data-testid="column-meaning" className="text-xs text-gray-600 first-letter:uppercase">{stageMeaning(c.stage)}</p>}
                 {!filtered && alone(c) && !!rows[c.stage]?.valued && <p className="text-xs text-gray-600">{totalLine(rows[c.stage])}</p>}
               </header>
               {mine.map((l) => (

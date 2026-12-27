@@ -35,7 +35,8 @@ LIVE today: Leads = form/chat leads with stage, temperature, notes, site-visit t
 
 LIVE 3af3d9ce (2026-10-23): items 5, 6 (messages shown on the lead, reply stays in the Inbox thread), 7 (Answered / No answer;
 "call back at" = the existing follow-up date) and the lead-page half of 9. Contact status = tracking/contact.py. The follow-up
-template no longer starts the 12-hour bot hold (only a person's typed reply does), and moves a New lead to Contacted.
+template no longer starts the 12-hour bot hold (only a person's typed reply does), and moves a New lead to Contacted
+(until 27 Dec 2026: now only a person's message or call does, studio-crm.md).
 
 LIVE 52588f4d (2026-10-23): items 1 (auto follow-up, LEAD_AUTO_FOLLOWUP=true on the VM, owner's form leads, 2 min after they
 come in, leads of the last 24 h only), 3 (one Studio alert per 2 h+ wait, kind lead_waiting; Home "Call today" lists waiting
@@ -60,7 +61,7 @@ place of "your enquiry on our website" when there is no budget. The lead record 
 TARGET, in this order:
 5. **Contact status on every lead**, worked out by code, shown on the list row and the lead page:
    "Not contacted · 14 h" (red after 2 h) / "Follow-up sent 7:45, no reply" / "Replied 9:08 · waiting for you" / "Bot is talking".
-   Leads list gets a "Not contacted" tab first. Stage moves New -> Contacted by itself when we message or log a call.
+   Leads list gets a "Not contacted" tab first. Stage moves New -> Contacted by itself when a person messages or logs a call.
    LIVE 2026-12-18: a WhatsApp message Meta reports undelivered (status webhook "failed", e.g. 131026 not on WhatsApp) is marked
    failed in the chat, reads "WhatsApp did not reach them (131026 ...) · call instead" (state `not_delivered`, red, in "needs you"),
    puts back to New a lead that message had moved to Contacted (tracking/delivery.py), and alerts the owner at once to call.

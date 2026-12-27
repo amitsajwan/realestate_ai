@@ -437,6 +437,8 @@ export interface ContactStatus {
   at: string | null
   by: 'them' | 'bot' | 'you' | null
   channel: string | null
+  /** Whether one of us ever called or wrote. False: only the bot and automatic messages did. Missing from an older server. */
+  person?: boolean
   /** not_delivered only: Meta's reason, e.g. "131026 Message undeliverable" */
   error?: string | null
 }

@@ -1,6 +1,8 @@
 """The stages a lead goes through: the one list of them, and the rules about which are open and which are closed.
 
-  open     new, contacted, site_visit, negotiating
+  open     new             no person has called or written to them, even if the bot answered (owner, 27 Dec 2026)
+           contacted       a person called, picked up or not, or wrote
+           site_visit, negotiating
   closed   won             the deal happened
            lost            we worked on it (a site visit, price talk) and it fell through: says how our sales work goes
            not_interested  we reached them and they said no before any of that: says how good the leads and their sources are

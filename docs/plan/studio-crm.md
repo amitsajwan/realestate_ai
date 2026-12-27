@@ -114,6 +114,14 @@ The list and its rules are in `backend/app/modules/tracking/stages.py` and `stud
 saved before as lost with the reason "not interested" move over once at the API's start (`stages.split_lost`), except the ones that had
 a visit or price talk, which stay Lost.
 
+**New and Contacted say what a person did** (owner, 27 Dec 2026: "leads status not clear, what is new, what is contacted"). *New*: nobody
+on our side has called or written, even if the bot answered. *Contacted*: one of us called, picked up or not, or wrote. The automatic
+WhatsApp follow-up used to move a lead to Contacted, so of 34 read as Contacted 23 had only had automatic messages; it now leaves them
+New. `tracking/contact.py` sends `person` with the contact status, and while it is false the card says "Bot replied ... nobody has called".
+Every open card says its state, each column says what it means, and Home's New lead is exactly the New column. The Dashboard's Contacted
+step does not count automatic moves. The leads from before go back to New once at the API's start (`tracking/untouched.py`), except those
+an agent or a sales person has or had (they may have called from their own phone) and those a person called, wrote to or noted something on.
+
 **What Leads shows is one function.** `leadsIn(leads, view)` in `studio/lib/app/leadsView.ts` holds the filters, the sort and the tabs. The
 Pipeline, the List, the arrows on an open lead, Home's groups and every number that can be tapped on the Dashboard ask it, so a number is
 always the number of leads it opens (`__tests__/app/pipeline-desk.test.tsx` taps them all). A new filter or sort is added there once.
@@ -123,7 +131,7 @@ always the number of leads it opens (`__tests__/app/pipeline-desk.test.tsx` taps
 | `/studio/pipeline`, `/studio/leads`, `/studio/leads/<id>` | `leads/LeadsWorkspace` (the layout of all three) | Pipeline or List under the same bar; a lead opens over the right side. ← → follow the order on the screen, ✕ or Escape returns to the same place. The filters stay while the person moves around (this browser tab); named ones become tabs (this device). |
 | `/studio/dashboard` | `dashboard/DashboardScreen` | The numbers now, `OverallTable` (by agent or by area), and how far the leads that came in got, by source and by visit (`GET /inbox/reach`, `tracking/reach.py`) |
 | `/studio/pipeline/columns` | `leads/ColumnsScreen` | Admin only: rename, order, hide and add columns, for everyone. A column counts as one of the seven states, so no report changes (`tracking/columns.py`, collection `pipeline_columns`) |
-| Home | `home/LeadGroups` | New lead, Need attention, Overdue, Scheduled today. A lead is in one at most: the first thing its card says (`leadCard.nextStep`) decides |
+| Home | `home/LeadGroups` | New lead, Need attention, Overdue, Scheduled today. A lead is in one at most: a New one is always in New lead, for the rest the first thing its card says (`leadCard.nextStep`) decides |
 
 **Needs us first** is the order everything opens in: waiting on us (longest first), late follow-ups, today's, then the latest activity.
 
