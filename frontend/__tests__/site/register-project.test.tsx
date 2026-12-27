@@ -59,6 +59,14 @@ describe('Avasetu project page from the MahaRERA register', () => {
     expect(screen.getByTestId('price-gap')).toHaveTextContent('Starts ₹25 L lower than Rohan Abhilasha 4')
   })
 
+  it('says by the prices when they were last checked and how to get today\'s', () => {
+    const prices = { read_at: '2026-11-07', rows: [{ bhk: '2 BHK', from_inr: 12000000, to_inr: null, official: true, sources: [] }] }
+    render(<RegisterProjectPage p={{ ...P, prices } as RegisterProject} siteUrl="https://avasetu.in" facts={null} />)
+    const line = screen.getByTestId('price-checked')
+    expect(line).toHaveTextContent(`Prices change. Last checked ${longDay('2026-11-07')}.`)
+    expect(within(line).getByRole('link', { name: "Get today's price" })).toHaveAttribute('href', '#enquire')
+  })
+
   it('the hero says no EMI without a price, and no Verify link without the record', () => {
     render(<RegisterProjectPage p={{ ...P, maharera_url: null }} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.queryByTestId('verify-rera')).toBeNull()

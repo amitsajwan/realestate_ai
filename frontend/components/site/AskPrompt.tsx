@@ -24,6 +24,7 @@ export default function AskPrompt({ name, note, whatsappUrl, compact = false, la
       {siteVisitHref ? <div className="mt-3 flex flex-col gap-2">
         {whatsappUrl && <TrackedLink href={whatsappUrl} target="_blank" rel="noopener noreferrer" event="whatsapp_price_sheet" agentSlug={agentSlug} listingId={projectId}
           className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#25d366] px-4 text-center text-sm font-bold text-[#053b1a] no-underline">Price sheet + plans on WhatsApp</TrackedLink>}
+        {whatsappUrl && <p className="text-center text-xs text-slate-600">Opens WhatsApp. We reply there, and call only if you ask.</p>}
         <TrackedLink href={siteVisitHref} event="site_visit" agentSlug={agentSlug} listingId={projectId}
           className="inline-flex min-h-[44px] items-center justify-center font-semibold text-[#13213f] underline underline-offset-2">Book a site visit</TrackedLink>
       </div> : <div className={'mt-3 flex gap-2 ' + (compact ? 'flex-col' : 'flex-wrap')}>

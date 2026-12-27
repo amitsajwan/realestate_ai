@@ -579,10 +579,18 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, c
       <span className="block text-xs text-slate-600">The middle asking price per sq ft of other projects in {rate.place}, with GST, stamp duty and registration in.</span>
     </p>
   )
+  // said where the doubt arises, with the date: a price we read weeks ago is not today's (owner 2026-12-27)
+  const checked = offer ? offer.read_at : rows ? p.prices?.read_at : idea?.rows.length ? idea.read_at : null
   return (
     <section aria-labelledby="prices-title" data-testid="prices-section">
       <SectionHead id="prices-title" title={cards ? 'Homes and prices' : own ? 'Homes and price' : 'Price'} />
       <div className="mt-3 space-y-4">
+        {(offer || rows || !!idea?.rows.length) && (
+          <p className="text-sm text-slate-700" data-testid="price-checked">
+            Prices change.{checked ? ` Last checked ${longDay(checked)}.` : ''}{' '}
+            <a href="#enquire" data-enquiry-note="Please send today's price." className="inline-block py-1 font-semibold text-[#0f2340] underline underline-offset-2">Get today&apos;s price</a>
+          </p>
+        )}
         {offer && <OfferBox o={offer} numbers={numbers} stage={stage} cards={cards} />}
         {!priced && <PriceBox prices={p.prices} stage={stage} />}
         {besides && (
