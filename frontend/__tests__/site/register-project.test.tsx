@@ -134,8 +134,8 @@ describe('asking about a project without scrolling to the end', () => {
     expect(screen.queryByTestId('ask-prompt')).toBeNull()
     const bar = screen.getByTestId('sticky-join')
     expect(within(bar).getByRole('link', { name: 'Get price & plans', hidden: true })).toHaveAttribute('href', '#enquire')
-    // who calls back is said once, on the form, not in the ask cards
-    expect(screen.getAllByText(/never share your number without your OK/)).toHaveLength(1)
+    // the number's promise is the form's own (under its number, components.test), not repeated in the ask cards
+    expect(screen.queryByText(/never share your number without your OK/)).toBeNull()
   })
 
   it('keeps the ask in the desktop side column and gives phones a bottom bar to the form', () => {
@@ -155,8 +155,6 @@ describe('asking about a project without scrolling to the end', () => {
     expect(within(form).getByRole('button', { name: "Get today's price sheet & floor plans" })).toBeInTheDocument()
     expect(within(screen.getByTestId('ask-prompt-side')).getByRole('link', { name: 'Book a site visit' })).toHaveAttribute('href', '#visit')
     expect(screen.queryByTestId('hero-form')).toBeNull()
-    // the promise above the form and in the form name the same people
-    expect(within(form).getByText(/The Avasetu team calls or WhatsApps you back/)).toBeInTheDocument()
     expect(form).toHaveAttribute('data-agent', 'Avasetu')  // which the form words as "the Avasetu team" (components.test)
     expect(screen.queryByText(/local agent calls/)).toBeNull()
   })

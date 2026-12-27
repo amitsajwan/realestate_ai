@@ -60,9 +60,11 @@ describe('EnquiryForm', () => {
   it('says the Avasetu team, not a bare brand, for the house account', async () => {
     render(<EnquiryForm {...props} agentName="Avasetu" />)
     expect(screen.getByText('I agree to be contacted by the Avasetu team about this enquiry.')).toBeInTheDocument()
+    // said under the number itself, before anything is typed (owner 2026-12-27)
+    expect(screen.getByText('The Avasetu team replies on WhatsApp and calls only if you ask for a call or a site visit. We never share your number without your OK.')).toBeInTheDocument()
     fill()
     fireEvent.click(screen.getByRole('button', { name: /send enquiry/i }))
-    expect(await screen.findByText('The Avasetu team will call or WhatsApp you soon.')).toBeInTheDocument()
+    expect(await screen.findByText('The Avasetu team will WhatsApp you soon.')).toBeInTheDocument()
   })
 
   it('renders the optional block; BHK asked only off listing pages', () => {

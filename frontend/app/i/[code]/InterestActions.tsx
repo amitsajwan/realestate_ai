@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { anonId, apiPath } from '@/lib/interest/api'
 import { BHK_CHOICES, BUDGET_CHOICES, type BudgetKey } from '@/lib/site/qualification'
+import { numberPromise } from '@/lib/site/promise'
 
 export type Step = 'start' | 'tapped' | 'saved'
 /** After the one-tap: what the visitor is looking for, one question per screen, then the optional details form. */
@@ -162,6 +163,7 @@ export default function InterestActions({ code, agentName, sample, consentWordin
           <label className="mt-3 block text-sm font-semibold" htmlFor="i-phone">Mobile number
             <input id="i-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} className={field} />
           </label>
+          <p className="mt-1 text-sm text-slate-600">{numberPromise(agentName)}</p>
           <label className="mt-3 block text-sm font-semibold" htmlFor="i-note">A question? <span className="font-normal text-slate-500">(optional)</span>
             <textarea id="i-note" name="note" rows={2} maxLength={500} className={field + ' py-2'} />
           </label>

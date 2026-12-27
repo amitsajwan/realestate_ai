@@ -2,7 +2,7 @@
 import type { MarketingConfig } from './config'
 import { BRAND_NAME, TAGLINE } from '@/lib/brand'
 
-export const LEGAL_LAST_UPDATED_ISO = '2026-11-27'
+export const LEGAL_LAST_UPDATED_ISO = '2026-12-27'
 export const LEGAL_NOTICE =
   'This page is written in plain language to explain how the service works. It is not legal advice.'
 
@@ -299,7 +299,7 @@ export function privacyDoc(cfg: MarketingConfig): LegalDoc {
       {
         id: 'consent', heading: 'Consent',
         paragraphs: [
-          'Buyers are asked to agree to be contacted on the enquiry form before anything is sent. People who ask us to call them tick a box to agree we may contact them about joining Avasetu. An agent who sends TRIAL to us on WhatsApp asks us to reply there with his sign-up code. You can withdraw your consent at any time (see "Your rights").',
+          'Buyers are asked to agree to be contacted on the enquiry form before anything is sent. People who ask us to call them tick a box to agree we may contact them about joining Avasetu. An agent who sends TRIAL to us on WhatsApp asks us to reply there with his sign-up code. A buyer who enquires with the Avasetu team gets a reply on WhatsApp; we call only if they ask for a call or a site visit. You can withdraw your consent at any time (see "Your rights").',
         ],
       },
       {

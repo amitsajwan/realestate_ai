@@ -5,6 +5,7 @@ import { HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { planInquiry, type PlanAnswers } from '@/lib/site/homeplan'
 import { normalizeIndianMobile } from '@/lib/site/phone'
 import { submitInquiry } from '@/lib/site/tracking'
+import { numberPromise } from '@/lib/site/promise'
 
 type Errors = { name?: string; phone?: string; consent?: string; form?: string }
 
@@ -69,7 +70,8 @@ export default function PlanLeadForm({ answers, path, east = true }: { answers: 
           <label htmlFor="plan-phone" className="font-medium">Mobile number</label>
           <input id="plan-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number"
             value={phone} onChange={(e) => setPhone(e.target.value)}
-            aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'plan-phone-err' : undefined} className={field} />
+            aria-invalid={!!errors.phone} aria-describedby={'plan-phone-promise' + (errors.phone ? ' plan-phone-err' : '')} className={field} />
+          <p id="plan-phone-promise" className="mt-1 text-sm text-slate-600">{numberPromise('The Avasetu team')}</p>
           {errors.phone && <p id="plan-phone-err" role="alert" className="mt-1 text-sm text-red-700">{errors.phone}</p>}
         </div>
         <div>

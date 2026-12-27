@@ -126,7 +126,7 @@ describe('shared project pages', () => {
     expect(screen.getByRole('heading', { name: 'Agents for this project' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: "goyal my home kharadi on Zeta Homes's page" })).toHaveAttribute('href', '/agent/zeta/projects/my-home-upper-kharadi')
     // the ask box after the facts says it too (9052d168); the agents section is where it says who gets back to the buyer
-    expect(within(screen.getByRole('region', { name: 'Agents for this project' })).getByText(/The Avasetu team calls or WhatsApps you back/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Agents for this project' })).getByText(/The Avasetu team replies on WhatsApp/)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /Buyer guide to Upper Kharadi/ })[0]).toHaveAttribute('href', '/pune/upper-kharadi')
   })
 
@@ -140,7 +140,7 @@ describe('shared project pages', () => {
     const ask = screen.getByTestId('ask-prompt')
     expect(ask.compareDocumentPosition(screen.getByRole('heading', { name: /Questions buyers ask/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(ask).getByRole('link', { name: 'Get price sheet & floor plans' })).toHaveAttribute('href', '#enquire')
-    expect(within(ask).getByText(/The Avasetu team calls or WhatsApps you back/)).toBeInTheDocument()
+    expect(within(ask).getByText(/The Avasetu team replies on WhatsApp/)).toBeInTheDocument()
     // the partner agent's number stays off the page, even with direct contact on (owner 2026-10-31)
     expect(within(ask).queryByText('WhatsApp')).toBeNull()
     expect(within(screen.getByTestId('sticky-join')).getByText('Get price & plans')).toHaveAttribute('href', '#enquire')
