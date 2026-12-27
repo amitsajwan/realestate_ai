@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import EnquiryForm from '@/components/site/EnquiryForm'
 import FinderCard from './FinderCard'
+import { CARD_SPOT } from '../cardParts'
 import CopyLink from './CopyLink'
 import TrackedLink from '@/components/site/TrackedLink'
 import { withParam } from '@/lib/site/links'
@@ -249,7 +250,7 @@ export default function HomeFinder({ items, q, basePath, title = 'Find your home
       ) : (
         <>
           <ul className="mt-6 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
-            {shown.map((i) => <li key={i.id}><FinderCard item={i} q={q} basePath={basePath} anchor={anchor} /></li>)}
+            {shown.map((i) => <li key={i.id} className={CARD_SPOT}><FinderCard item={i} q={q} basePath={basePath} anchor={anchor} /></li>)}
           </ul>
           {found.length > shown.length && (
             <p className="mt-4 text-center">

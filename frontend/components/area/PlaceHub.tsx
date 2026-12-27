@@ -4,6 +4,7 @@ import Link from 'next/link'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import AreaMap, { showsMap } from '@/components/site/AreaMap'
 import RegisterCard from '@/components/site/RegisterCard'
+import { CARD_SPOT } from '@/components/site/cardParts'
 import FacetChips from '@/components/site/FacetChips'
 import PlacePriceTable from '@/components/site/PlacePriceTable'
 import PlaceRate, { perSqft, rateSentence } from '@/components/site/PlaceRate'
@@ -165,7 +166,7 @@ function ProjectCards({ rows, wa, place }: { rows: RegisterListItem[]; wa: strin
   return (
     <ul className="mt-4 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6" data-testid="hub-projects"
       aria-label="Every project on sale, with its starting price, filed possession date, homes booked and MahaRERA number">
-      {rows.map((r) => <li key={r.slug} className="flex"><RegisterCard r={r} wa={wa} place={place} /></li>)}
+      {rows.map((r) => <li key={r.slug} className={`flex ${CARD_SPOT}`}><RegisterCard r={r} wa={wa} place={place} /></li>)}
     </ul>
   )
 }

@@ -19,6 +19,10 @@ export function builderShort(promoter: string | null | undefined): string | null
   return parts.length > 1 ? `${first} and partners` : first
 }
 
+/** A card's place in a grid of cards, on its <li>. A card with a picture takes two rows and a short card one, so on a laptop two
+ *  short cards stand beside a picture card; one alone was stretched to the picture card's height, mostly empty (2026-12-27). */
+export const CARD_SPOT = 'sm:row-span-2 sm:has-[[data-short]]:row-span-1'
+
 /** The card's frame: one radius, border and shadow everywhere. */
 export const CARD_SHELL = 'relative flex h-full flex-col overflow-hidden rounded-[18px] border border-[#ece7db] bg-white ' +
   'shadow-[0_1px_2px_rgba(15,35,64,0.06),0_8px_24px_rgba(15,35,64,0.06)] transition-shadow ' +
@@ -158,7 +162,7 @@ export function ShortCard({ testId, href, name, sub, price, starting = false, ho
   const s = possession ? dateStatus(date) : null
   const b = bookedFact(booked)
   return (
-    <article className={`${CARD_SHELL} p-4`} data-testid={testId} data-short="true">
+    <article className={`${CARD_SHELL} w-full p-4`} data-testid={testId} data-short="true">
       <div className="flex items-start justify-between gap-3">
         <h3 className="m-0 min-w-0 text-[17px] font-semibold leading-snug text-[#0f2340]">
           <Link href={href} className="text-inherit no-underline after:absolute after:inset-0 after:content-[''] hover:underline">{name}</Link>
