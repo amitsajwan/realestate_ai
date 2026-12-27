@@ -69,8 +69,9 @@ describe('filters', () => {
 describe('sorting', () => {
   const all = [lead('b', { score: 5, created_at: ago(3), deal_value_inr: 100 }), lead('c', { score: 90, created_at: ago(9) }), lead('a', { score: 50, created_at: ago(1), deal_value_inr: 900, contact: wrote })]
   it('each order, and backwards on a second tap', () => {
-    expect(ids(all)[0]).toBe('a')   // waiting on us
-    expect(ids(all, { sort: 'newest' })).toEqual(['a', 'b', 'c'])
+    expect(ids(all)).toEqual(['a', 'b', 'c'])   // the newest on top, unless another order is picked
+    expect(ids(all, { sort: 'oldest' })).toEqual(['c', 'b', 'a'])
+    expect(ids(all, { sort: 'needs' })[0]).toBe('a')   // waiting on us
     expect(ids(all, { sort: 'newest', back: true })).toEqual(['c', 'b', 'a'])
     expect(ids(all, { sort: 'hottest' })).toEqual(['c', 'a', 'b'])
     expect(ids(all, { sort: 'name' })).toEqual(['a', 'b', 'c'])
@@ -83,7 +84,7 @@ describe('sorting', () => {
 
 describe('addresses', () => {
   it('a link opens exactly the view it was made from, commas in an area name and all', () => {
-    const v: Partial<LeadsView> = { who: ['AG2', 'unassigned'], area: ['near DMart, Baner'], stage: ['won'], need: 'waiting', sort: 'newest' }
+    const v: Partial<LeadsView> = { who: ['AG2', 'unassigned'], area: ['near DMart, Baner'], stage: ['won'], need: 'waiting', sort: 'needs' }
     const href = leadsHref('leads', v, 'dashboard')
     expect(viewFrom(href.split('?')[1])).toEqual({ ...ALL_OPEN, ...v })
     expect(new URLSearchParams(href.split('?')[1]).get('back')).toBe('dashboard')

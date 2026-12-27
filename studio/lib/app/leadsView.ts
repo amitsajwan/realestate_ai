@@ -49,7 +49,7 @@ export const NEED_LABEL: Record<Need, string> = {
 
 // ---- the view ----------------------------------------------------------------------------------------------------------------------
 export const SORTS = {
-  needs: 'Needs us first', newest: 'Newest lead', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
+  newest: 'Newest first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
   value: 'Highest deal value', activity: 'Last activity', name: 'Buyer name', stage: 'State', agent: 'Agent',
 } as const
 export type Sort = keyof typeof SORTS
@@ -81,7 +81,8 @@ export interface LeadsView {
   /** The same order backwards: a second tap on a column's heading. */
   back: boolean
 }
-export const ALL_OPEN: LeadsView = { who: [], area: [], stage: [], from: [], heat: [], bhk: [], budget: [], project: [], need: '', q: '', sort: 'needs', back: false }
+/** Everything open, the newest lead on top (owner, 27 Dec 2026; it was Needs us first). */
+export const ALL_OPEN: LeadsView = { who: [], area: [], stage: [], from: [], heat: [], bhk: [], budget: [], project: [], need: '', q: '', sort: 'newest', back: false }
 const LISTS = ['who', 'area', 'stage', 'from', 'heat', 'bhk', 'budget', 'project'] as const
 export type ListFilter = (typeof LISTS)[number]
 
@@ -130,6 +131,7 @@ const text = (read: (l: Lead) => string): Order => (_now, flip) => (a, b) =>
 const ORDER: Record<Sort, Order> = {
   needs: (now, flip) => (a, b) => flip * byUrgency(now)(a, b),
   newest: num((l) => utcMs(l.created_at), -1),
+  oldest: num((l) => utcMs(l.created_at), 1),
   waiting: num((l) => (waitingOnUs(l) ? utcMs(l.contact?.at) : null), 1),
   followup: num((l, now) => utcMs(nextFollowUp(l, now)?.iso), 1),
   hottest: num((l) => l.score, -1),
@@ -167,7 +169,7 @@ export function leadsHref(path: 'leads' | 'pipeline', v: Partial<LeadsView>, bac
   const q = new URLSearchParams()
   for (const k of LISTS) for (const x of v[k] ?? []) q.append(k, x)
   if (v.need) q.set('need', v.need)
-  if (v.sort && v.sort !== 'needs') q.set('sort', v.sort)
+  if (v.sort && v.sort !== ALL_OPEN.sort) q.set('sort', v.sort)
   if (back) q.set('back', back)
   // an address that names nothing would open on the last view; `all` says "everything open"
   if (![...q.keys()].some((k) => k !== 'back')) q.set('need', 'all')

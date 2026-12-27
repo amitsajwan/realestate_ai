@@ -27,8 +27,9 @@ export function LeadGroups({ leads, listings, desk, allLeads, onChanged, now = n
   const wide = useMinWidth(1024)
   const groups = NEED_GROUPS.map((g) => ({
     ...g,
+    // the newest of the New ones first; the other groups by who has waited longest or is most overdue
     // the ones nobody has yet come first: a buyer given out is somebody else's to answer
-    leads: leadsIn(leads, { ...ALL_OPEN, need: g.key }, {}, now).sort((a, b) => Number(!!a.holder) - Number(!!b.holder)),
+    leads: leadsIn(leads, { ...ALL_OPEN, need: g.key, sort: g.key === 'new' ? 'newest' : 'needs' }, {}, now).sort((a, b) => Number(!!a.holder) - Number(!!b.holder)),
   }))
   const [picked, setPicked] = useState<NeedGroup | null>(null)
   const [all, setAll] = useState<NeedGroup[]>([])
