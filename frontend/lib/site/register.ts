@@ -557,6 +557,11 @@ const LAND_WORDS = /\bhomes (?:per|an|a) acre\b|\bopen space\b|\bacres? of land\
  *  space. */
 export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'> & Partial<RegisterProject>): { label: string; text: string; land?: boolean }[] {
   const land = landPoint(p)
+  // "Check before you book" works out the homes per acre from today's land size; a stored point keeps the day it was written's
+  // (Siddhivinayak Residency Chakan: 214 on 0.99 acres here, 216 on 0.98 there, 2026-12-27), so the caution alone says it
+  const dense = (p.cautions ?? []).some((c) => c.key === 'dense')
+  const perAcre = (x: { label: string; text: string; facts?: string[] }) => (x.facts ?? []).includes('homes_per_acre')
+    || /\bhomes (?:per|an|a) acre\b/i.test(`${x.label} ${x.text}`)
   // a stored point that says how many homes are booked is the writer's, from a fact sheet that may be older than the page's counts
   // (Pristine O2 World: "548 of 778" in the box, 1,136 of 2,072 in the tile); it is said again from the whole project's counts
   // the tile reads (CLAUDE.md rule 11), or left out when the page holds no count to say it from
@@ -565,6 +570,7 @@ export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'> & 
     || /\b\d[\d,]*\s+of\s+(?:the\s+)?\d[\d,]*\b[^.]{0,40}\bbooked\b/i.test(x.text)
   let said = false
   const model = (p.points ?? []).filter((x) => x.label && x.text)
+    .filter((x) => !dense || !perAcre(x))
     .filter((x) => !land || !((x.facts ?? []).some((f) => LAND_FACTS.has(f)) || LAND_WORDS.test(`${x.label} ${x.text}`)))
     .flatMap((x) => {
       if (!homes || !bookedPoint(x)) return [{ label: x.label, text: x.text }]

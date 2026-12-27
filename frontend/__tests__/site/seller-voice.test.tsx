@@ -26,7 +26,7 @@ describe('what a project page may promise', () => {
   })
 
   it("names the team on Avasetu's pages and the agent on theirs", () => {
-    expect(priceHelp('covered', 'Avasetu')?.body).toMatch(/^The Avasetu team gets you/)
+    expect(priceHelp('covered', 'Avasetu')).toBeNull()   // the form under the prices asks the same (owner 2026-12-27)
     expect(priceHelp('sheet', 'House Deal')?.body).toContain('House Deal confirms')
   })
 
@@ -44,13 +44,15 @@ describe('a project page in the seller voice', () => {
     for (const block of [section, sizes]) {
       expect(block.textContent).not.toMatch(/confirm .*with the builder|as the sites|99acres|Housing/i)
     }
-    expect(within(section).getAllByTestId('price-row')[0]).toHaveTextContent('Last checked 20 Oct 2026')
+    expect(within(section).getByTestId('price-checked')).toHaveTextContent('Last checked 20 Oct 2026')
   })
 
-  it('ends the prices on what the team does, and links the size note to the form', () => {
+  it('asks once under the prices, in the form, and links the size note to it', () => {
     page()
-    expect(screen.getByTestId('price-help')).toHaveTextContent('Get the exact price for your home')
-    expect(screen.getByTestId('price-help')).toHaveTextContent('The Avasetu team gets you the current price sheet')
+    expect(screen.queryByTestId('price-help')).toBeNull()
+    const block = screen.getByTestId('prefer-a-call')
+    expect(block).toHaveTextContent('Get the price sheet or book a visit')
+    expect(within(block).queryByRole('button', { name: /call me back/i })).toBeNull()
     expect(within(screen.getByTestId('sizes-note')).getByRole('link')).toHaveAttribute('href', '#enquire')
   })
 
@@ -77,12 +79,11 @@ describe('a project page in the seller voice', () => {
     expect(within(screen.getByTestId('sizes-note')).queryByRole('link')).toBeNull()
   })
 
-  it('promises the current price sheet anywhere in Pune, not only East Pune', () => {
+  it('offers the price sheet form anywhere in Pune, not only East Pune', () => {
     for (const area of [{ key: 'baner', slug: 'baner', name: 'Baner' }, null]) {
       const { unmount } = page({ ...P, area } as RegisterProject)
-      expect(screen.getByTestId('price-help')).toHaveTextContent('Get the exact price for your home')
-      expect(screen.getByTestId('price-help')).toHaveTextContent('gets you the current price sheet')
-      expect(screen.getByTestId('price-help')).not.toHaveTextContent(/outside our|finds out what it can/i)
+      expect(screen.getByTestId('prefer-a-call')).toHaveTextContent('Get the price sheet or book a visit')
+      expect(document.body).not.toHaveTextContent(/outside our main|finds out what it can/i)
       unmount()
     }
   })

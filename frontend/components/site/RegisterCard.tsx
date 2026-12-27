@@ -1,10 +1,11 @@
 import React from 'react'
 import Link from 'next/link'
 import CheckBadge from '@/components/site/CheckBadge'
+import { formatPrice } from '@/lib/site/format'
 import { pageWhatsApp } from '@/lib/site/links'
 import { projectPath } from '@/lib/site/paths'
 import { cardPossession, displayName, type RegisterListItem } from '@/lib/site/register'
-import { AskButton, bookedFact, builderShort, CARD_SHELL, CardFacts, CardPlaceholder, OpenChip, PriceBlock, RegLine, SizeTags, sizeTags, VIEW_BUTTON } from '@/components/site/cardParts'
+import { AskButton, bookedFact, builderShort, CARD_SHELL, CardFacts, HOLDS, OpenChip, PriceBlock, RegLine, ShortCard, SizeTags, sizeTags, VIEW_BUTTON } from '@/components/site/cardParts'
 
 // The project card (owner's card redesign, 2026-12-16: "Avasetu project cards redesign" canvas). A picture first, one price
 // line, then the same three facts in the same place on every card: possession and whether the builder moved it, homes booked
@@ -24,13 +25,21 @@ export default function RegisterCard({ r, wa, place }: { r: RegisterListItem; wa
   const allIn = cheapest ? !!cheapest.all_in : null
   const booked = { units_total: r.units_total, units_booked: r.units_booked, stage: r.stage }
   const where = [builderShort(r.promoter), place ?? r.place_name].filter(Boolean).join(' · ')
+  // the card's counts and dates are the whole project's when it stands for several registrations (CLAUDE.md rule 11)
+  const date = { now: r.completion_now, latest: r.possession_to, monthsLater: r.months_later ?? null }
+  if (!r.photo) {
+    return (
+      <ShortCard testId="register-card" href={href} name={name} price={from ? formatPrice(from) : null} starting holds={from ? HOLDS(allIn) : null}
+        sub={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">{where && <span>{where}</span>}<CheckBadge checked={r.checked} total={r.checks_total} compact /></span>}
+        possession={cardPossession(r)} date={date} booked={booked} action={ask && <AskButton href={ask} name={name} />}
+        extra={<RegLine regno={r.regno} registrations={r.registrations} />} />
+    )
+  }
   return (
     <article className={CARD_SHELL} data-testid="register-card">
       <div className="relative">
-        {r.photo
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={r.photo} alt="" loading="lazy" className="aspect-[16/10] w-full bg-slate-200 object-cover" />
-          : <CardPlaceholder />}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={r.photo} alt="" loading="lazy" className="aspect-[16/10] w-full bg-slate-200 object-cover" />
         <OpenChip pct={bookedFact(booked).pct} />
       </div>
       <div className="flex flex-1 flex-col p-4 sm:p-[18px]">
@@ -44,8 +53,7 @@ export default function RegisterCard({ r, wa, place }: { r: RegisterListItem; wa
         </p>
         <PriceBlock from={from} allIn={from ? allIn : null} />
         <SizeTags sizes={sizeTags(homes.map((h) => ({ bhk: h.bhk, price: h.from_inr })))} />
-        {/* the card's counts and dates are the whole project's when it stands for several registrations (CLAUDE.md rule 11) */}
-        <CardFacts possession={cardPossession(r)} date={{ now: r.completion_now, latest: r.possession_to, monthsLater: r.months_later ?? null }} booked={booked} />
+        <CardFacts possession={cardPossession(r)} date={date} booked={booked} />
         <RegLine regno={r.regno} registrations={r.registrations} />
         <div className="mt-auto flex gap-2.5 pt-3.5">
           <span className={VIEW_BUTTON} aria-hidden="true">View project</span>

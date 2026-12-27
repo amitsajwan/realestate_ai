@@ -1,5 +1,6 @@
 import React from 'react'
 import Link from 'next/link'
+import { LinkFold } from './FoldBar'
 import { bandList, type FacetLink } from '@/lib/site/facets'
 import { formatPrice } from '@/lib/site/format'
 import { formatDay } from '@/lib/site/projects'
@@ -38,12 +39,14 @@ export function UsualBands({ place, rows, testId = 'usual-bands', lists = [], ot
           )
         })}
       </ul>
-      <p className="mt-2 text-xs text-slate-600">
+      <LinkFold title="How this guide is worked out">
+      <p className="text-sm text-slate-700">
         Our own guide: the middle half of the starting prices we have read for projects being sold in {place}, rounded, with GST,
         stamp duty and registration in (added where a site quoted a price before taxes). A quarter of the projects start below
         each band and a quarter above it, so a price outside it is not wrong by itself. Use it to judge an offer, not as a price.
         The counts include prices only one site gives, which we do not list, so a list of projects can be shorter.
       </p>
+      </LinkFold>
     </div>
   )
 }

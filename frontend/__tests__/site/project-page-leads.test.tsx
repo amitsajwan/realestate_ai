@@ -55,6 +55,19 @@ describe('a nearly sold-out project page', () => {
     expect(screen.getByTestId('similar-whatsapp')).toBeInTheDocument()
   })
 
+  it('puts the similar projects above the prices only when every home is booked (owner 2026-12-27)', () => {
+    const above = (p: RegisterProject) => {
+      const { container, unmount } = render(<RegisterProjectPage p={{ ...p, alternatives: ALT }} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
+      expect(screen.getAllByTestId('similar-options')).toHaveLength(1)
+      const first = !!(screen.getByTestId('similar-options').compareDocumentPosition(container.querySelector('#project-prices')!) & Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(screen.getByTestId('hero-whatsapp')).toBeInTheDocument()   // its own ask stays
+      unmount()
+      return first
+    }
+    expect(above(P)).toBe(false)
+    expect(above({ ...P, sold_out: true })).toBe(true)
+  })
+
   it('shows no block on a page with homes to sell', () => {
     render(<RegisterProjectPage p={{ ...P, units_booked: 45, alternatives: null }} siteUrl="https://avasetu.in" facts={null} whatsappUrl={WA} />)
     expect(screen.queryByTestId('similar-options')).toBeNull()

@@ -34,6 +34,7 @@ import { homeLine, sizeText } from '@/lib/site/homeLine'
 import LocationMapSwitch from '@/components/site/LocationMapSwitch'
 import AroundProject from '@/components/site/research/AroundProject'
 import Fold from '@/components/site/Fold'
+import FoldBar from '@/components/site/FoldBar'
 import { compareSummary, recordSummary } from '@/lib/site/foldSummaries'
 import { CommuteTable } from '@/components/site/research/ResearchBlocks'
 import { researchPath } from '@/lib/site/research'
@@ -592,14 +593,13 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, c
           </p>
         )}
         {offer && <OfferBox o={offer} numbers={numbers} stage={stage} cards={cards} />}
-        {!priced && <PriceBox prices={p.prices} stage={stage} />}
+        {!priced && <PriceBox prices={p.prices} stage={stage}>{!offer && rows && <PublishedEmi p={p} stage={stage} />}</PriceBox>}
         {besides && (
           <div data-testid="prices-beside-offer">
             <h3 className="mb-2 text-base font-semibold text-slate-900">Other home sizes in {shown}</h3>
             <PriceBox prices={besides} stage={stage} />
           </div>
         )}
-        {!offer && rows && <PublishedEmi p={p} stage={stage} />}
         {own && (
           <div className="rounded-2xl border border-slate-200 bg-white p-4" data-testid="own-homes">
             <p className="text-lg font-bold text-slate-900">{[own.types, sizeText(own, true)].filter(Boolean).join(' · ')}</p>
@@ -695,7 +695,7 @@ function LocationSection({ p, shown, nearby, sources, esriPast = null, around = 
       )}
       {/* a page with no timeline from space still gets the sharp past pictures at its checked pin (areastats.esripast) */}
       {m && esriPast && (
-        <Fold level={3} testId="esri-fold" className="mt-4" title="Satellite pictures, year by year" summary={`Taken in ${datesSaid(esriPast.shots)}, up close at the map pin`}>
+        <Fold level={3} testId="esri-fold" className="mt-4" title="Satellite pictures, year by year" action="See the pictures" summary={`Taken in ${datesSaid(esriPast.shots)}, up close at the map pin`}>
           <EsriPastPictures past={esriPast} lat={m.lat} lon={m.lon} name={shown} centredOn="the project's map pin" ringM={100} className="" />
         </Fold>
       )}
@@ -928,14 +928,15 @@ function TowerByTower({ p }: { p: RegisterProject }) {
   const buildings = (p.buildings ?? []).length > 0
   if (!towers && !buildings) return null
   return (
-    <details className="group rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" data-testid="tower-by-tower">
-      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 text-lg font-semibold text-slate-900">
+    <details className="overflow-hidden rounded-2xl border border-slate-200 bg-white" data-testid="tower-by-tower">
+      <summary className="block cursor-pointer list-none px-4 py-3 text-slate-900 sm:px-5 [&::-webkit-details-marker]:hidden">
         <h3 className="m-0 text-lg font-semibold">{lowRise(p) ? 'Building by building' : 'Tower by tower'}</h3>
-        <span className="text-sm font-normal text-slate-600">
+        <span className="block text-sm text-slate-600">
           {[towers ? `${p.towers!.length} registrations` : null, buildings ? `${p.buildings!.length} building${p.buildings!.length === 1 ? '' : 's'}` : null].filter(Boolean).join(', ')}
         </span>
+        <FoldBar action={towers ? 'See every registration' : 'See every building'} />
       </summary>
-      <div className="mt-4 space-y-8">
+      <div className="space-y-8 border-t border-slate-200 p-4 sm:p-5">
         <TowersTable p={p} />
         <BuildingsTable p={p} />
       </div>
@@ -1149,7 +1150,7 @@ function CompareStarsBlock({ p }: { p: RegisterProject }) {
   // a row with no figure to show (no sheet, not every registration read) is left out
   const rows = c.rows.filter((r) => r.value_text)
   return (
-    <Fold testId="compare-stars" headingId="how-it-compares" title={`How it compares with other ${c.place} projects`} summary={compareSummary({ ...c, rows })}
+    <Fold testId="compare-stars" headingId="how-it-compares" title={`How it compares with other ${c.place} projects`} action="See the comparison" summary={compareSummary({ ...c, rows })}
       className="scroll-mt-32">
       <p><SourceTag kind="checked">Worked out by Avasetu</SourceTag></p>
       {c.scope === 'registration' && c.regno && <p className="mt-1 text-sm text-slate-600">For registration {c.regno}.</p>}
@@ -1263,11 +1264,9 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
   const registeredOn = d?.registered_on ?? facts?.maharera?.registered_on
   return (
     <div className="space-y-4">
-      {/* never folded: what a buyer is told to check before booking stays open, as the status warnings at the top do */}
-      <Cautions p={p} />
       {/* "How it compares" leads the record when a row has stars, in place of the area comparison it covers; a fold of its own */}
       {stars && <CompareStarsBlock p={p} />}
-      <Fold testId="record" headingId="facts-title" title="MahaRERA record" summary={recordSummary(p, facts)}>
+      <Fold testId="record" headingId="facts-title" title="MahaRERA record" action="See the full record" summary={recordSummary(p, facts)}>
       <p><SourceTag kind="rera">{p.details_read_at ? `From MahaRERA, read ${longDay(p.details_read_at)}` : 'From MahaRERA'}</SourceTag></p>
       <div className="mt-3 space-y-8">
         <Possession p={p} shown={shown} />
@@ -1465,6 +1464,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const points = pointsOf(p)
   // "How it compares" shows (a row with stars): the nav and the land point link to it
   const compares = !!compareStarsOf(p)
+  const soldOut = soldOutOf(p)
   const enquiryTopic = `${p.name} (MahaRERA ${p.regno})`
   // a finished project on Avasetu's own page takes no enquiries (owner 2026-11-01: "for completed projects ... no enquiry"): no
   // form, ask box or phone bar, and the projects still being built nearby come straight after the answer; an agent's listing of
@@ -1614,6 +1614,10 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
         </div>
       )}
 
+      {/* right under the opening (owner 2026-12-27; it sat in the record, ten screens down) and never folded: what a buyer is told to
+          check before booking stays open, as the status warnings at the top do */}
+      {(p.cautions ?? []).length > 0 && <div className="mt-6 max-w-4xl"><Cautions p={p} /></div>}
+
       {/* a page not in search yet says what it lacks instead of passing for a finished page (owner 2026-11-19): our team is
           reading it, this is what we have now */}
       {gaps.length > 0 && (
@@ -1638,6 +1642,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
+          {/* nothing left to buy here: what can still be bought comes before this project's prices (owner 2026-12-27) */}
+          {alt && soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
           {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
           {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} cards={cards} /></div>}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
@@ -1646,8 +1652,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               prices and sizes (the contact redesign, owner approved 2026-12-18): at the end of the page it sat 20 to 30 screens down
               on a phone, and Site visit jumped all that way. */}
           {!notActive && <div className="max-w-2xl scroll-mt-32" data-testid="prefer-a-call">
-            <h2 className={H2}>Get the price sheet or book a visit</h2>
-            {!seller && <div className="mt-3"><CallbackButton agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} /></div>}
+            <h2 className={`${H2} mb-3`}>Get the price sheet or book a visit</h2>
             <EnquiryForm agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} listingId={seller?.listingId}
               waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
               choices={[
@@ -1661,7 +1666,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               price sheet button already offers the plans */}
           {!closed && (planPart.plans || planPart.brochure) && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile ? { ...p.profile, plans: plansLeft } : p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
-          {alt && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
+          {alt && !soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
           {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
           {/* pictures after the prices and plans (spec Part 3, 2026-12-18): first they came before them, and a buyer scrolled past
               a big photo, the Maps photos and the videos to reach a price; the hero still opens on the main photo */}

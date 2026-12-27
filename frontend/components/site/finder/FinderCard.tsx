@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { BRAND_NAME } from '@/lib/brand'
 import { formatArea, formatPrice } from '@/lib/site/format'
 import { monthYear } from '@/lib/site/register'
-import { builderShort, CARD_SHELL, CardFacts, CardPlaceholder, OpenChip, PriceBlock, SizeTags, sizeTags, VIEW_BUTTON } from '../cardParts'
+import { builderShort, CARD_SHELL, CardFacts, HOLDS, OpenChip, PriceBlock, ShortCard, SizeTags, sizeTags, VIEW_BUTTON } from '../cardParts'
 import { bhkRange, bookedShare, matchingHomes, MAX_COMPARE, toSearch, type FinderItem, type FinderQuery } from '@/lib/site/finder'
 
 const bhkText = (b: number | null) => (b == null ? 'Plot' : `${b} BHK`)
@@ -23,18 +23,39 @@ export default function FinderCard({ item, q, basePath, anchor = '' }: { item: F
   const full = (q.compare?.length ?? 0) >= MAX_COMPARE
   const compareHref = basePath + toSearch(q, { compare: comparing ? q.compare!.filter((x) => x !== item.id) : [...(q.compare ?? []), item.id] }) + anchor
   const booked = { units_total: item.total, units_booked: item.booked }
+  const compare = (comparing || !full) && (
+    <Link href={compareHref} scroll={false} rel="nofollow" aria-pressed={comparing}
+      className={'relative z-10 flex h-11 flex-none items-center rounded-xl border-[1.5px] px-3 text-sm font-semibold no-underline ' +
+        (comparing ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-slate-300 text-slate-700 hover:border-[#0f2340]')}>
+      {comparing ? '✓ Comparing' : '+ Compare'}
+    </Link>
+  )
+  // our own account's listings are just Avasetu's page, so only a partner agent is named (owner 2026-10-30)
+  const listedBy = item.listedBy && item.listedBy !== BRAND_NAME ? item.listedBy : null
+  if (!item.image) {
+    const from = fit.length ? fit[0].price : cheapest?.price
+    return (
+      <ShortCard testId="finder-card" href={item.href} name={item.name} sub={[builderShort(item.builder), item.area].filter(Boolean).join(' · ') || bhkRange(item)}
+        price={from ? formatPrice(from) : null} starting={!fit.length} holds={fit.length ? null : HOLDS(cheapest?.allIn)}
+        possession={item.possession ? monthYear(item.possession) : null} date={{ now: item.possession, monthsLater: item.monthsLater }} booked={booked} action={compare}
+        extra={<>
+          {fit.length > 0 && <p className="mt-1 text-sm font-semibold text-[#0f2340]" data-testid="fit">
+            {bhkText(fit[0].bhk)}{fit[0].sqft ? ` · ${formatArea(fit[0].sqft)}` : ''}
+            {fit.length > 1 && <span className="font-normal text-slate-600"> · {fit.length - 1} more {fit.length === 2 ? 'size' : 'sizes'}</span>}
+          </p>}
+          {(listedBy || item.video) && <p className="mt-1 text-xs font-semibold text-slate-700">{[listedBy ? `Listed by ${listedBy}` : null, item.video ? '▶ Video' : null].filter(Boolean).join(' · ')}</p>}
+        </>} />
+    )
+  }
   return (
     // the card's look is the one every project card shares (components/site/cardParts.tsx, owner's redesign 2026-12-16)
     <article className={CARD_SHELL} data-testid="finder-card">
       <div className="relative">
-        {item.image
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={item.image} alt={item.name} loading="lazy" className="aspect-[16/10] w-full bg-slate-200 object-cover" />
-          : <CardPlaceholder />}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={item.image} alt={item.name} loading="lazy" className="aspect-[16/10] w-full bg-slate-200 object-cover" />
         <OpenChip pct={share != null && item.booked != null ? Math.round(share * 100) : null} />
         {item.video && <span className="absolute right-3 top-3 z-[1] rounded-full bg-black/70 px-2.5 py-1 text-xs font-semibold text-white">▶ Video</span>}
-        {/* our own account's listings are just Avasetu's page, so only a partner agent gets the badge (owner 2026-10-30) */}
-        {item.listedBy && item.listedBy !== BRAND_NAME && <span className="absolute bottom-3 left-3 z-[1] rounded-full bg-[var(--site-accent,#f0b440)] px-2.5 py-1 text-xs font-bold text-[var(--site-on-accent,#0f2340)]">Listed by {item.listedBy}</span>}
+        {listedBy && <span className="absolute bottom-3 left-3 z-[1] rounded-full bg-[var(--site-accent,#f0b440)] px-2.5 py-1 text-xs font-bold text-[var(--site-on-accent,#0f2340)]">Listed by {listedBy}</span>}
       </div>
       <div className="flex flex-1 flex-col p-4 sm:p-[18px]">
         <h3 className="m-0 text-[19px] font-semibold leading-snug text-[#0f2340]">
@@ -56,13 +77,7 @@ export default function FinderCard({ item, q, basePath, anchor = '' }: { item: F
         <CardFacts possession={item.possession ? monthYear(item.possession) : null} date={{ now: item.possession, monthsLater: item.monthsLater }} booked={booked} />
         <div className="mt-auto flex gap-2.5 pt-3.5">
           <span className={VIEW_BUTTON} aria-hidden="true">View project</span>
-          {(comparing || !full) && (
-            <Link href={compareHref} scroll={false} rel="nofollow" aria-pressed={comparing}
-              className={'relative z-10 flex h-11 flex-none items-center rounded-xl border-[1.5px] px-3 text-sm font-semibold no-underline ' +
-                (comparing ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-slate-300 text-slate-700 hover:border-[#0f2340]')}>
-              {comparing ? '✓ Comparing' : '+ Compare'}
-            </Link>
-          )}
+          {compare}
         </div>
       </div>
     </article>

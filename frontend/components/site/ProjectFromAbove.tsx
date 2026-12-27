@@ -115,7 +115,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
             googleSrc={key ? satelliteSrc(key, view.pin.lat, view.pin.lon, 17) : null} />
           {/* the picture box and the latest reading stay open; the film and the season lines fold behind a one-line summary (step 3
               follow-up of docs/plan/phone-project-page.md: this block was the page's longest), their text still in the HTML */}
-          <Fold level={3} className="mt-3" testId="from-above-fold" title="How the site changed, season by season" summary={foldSummary}>
+          <Fold level={3} className="mt-3" testId="from-above-fold" title="How the site changed, season by season" action="See the seasons" summary={foldSummary}>
             <div className={openVideo ? 'grid gap-x-6 lg:grid-cols-[320px_1fr] lg:items-start' : ''}>
               {openVideo && film}
               <div>
@@ -142,7 +142,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
           {esriPast ? <EsriPastPictures past={esriPast} lat={view.pin.lat} lon={view.pin.lon} name={shown} centredOn="the project's map pin" ringM={100} />
             : <EsriWaybackOnTap lat={view.pin.lat} lon={view.pin.lon} label={shown} />}
           {latestCard}
-          <Fold level={3} className="mt-3" testId="from-above-fold" title="How the site changed, season by season" summary={foldSummary}>
+          <Fold level={3} className="mt-3" testId="from-above-fold" title="How the site changed, season by season" action="See the seasons" summary={foldSummary}>
             {openVideo && film}
             <p className="mt-3 text-sm text-slate-700">{view.story}</p>
             {before}

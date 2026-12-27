@@ -660,6 +660,15 @@ def _safe(s: str) -> str:   # as propertyfacts.brochure names a listing's folder
     return re.sub(r"[^A-Za-z0-9_-]", "", str(s))[:64] or "x"
 
 
+TEXT_PAGE_WHITE = 0.5   # of a brochure page near white: Sukhwani Skylines' pages of words measured 0.71 to 0.75, its page of renders 0.29
+
+
+def _mostly_paper(pic: Image.Image) -> bool:
+    """True for a brochure page that is words on white paper with a small drawing, not a picture filling the page."""
+    counts = pic.convert("L").resize((90, 90)).histogram()
+    return sum(counts[240:]) >= TEXT_PAGE_WHITE * sum(counts)
+
+
 async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_DIR, uploads: Path = UPLOADS) -> tuple:
     """(photos, plans, why) from the latest read brochure whose MahaRERA number is this project's (MahaRERA returned it), or one
     of its group's registrations. Floor and master plans become plans, renders photos (labelled
@@ -677,6 +686,7 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
         src = uploads / "brochures" / _safe(kit["listing_id"]) / str(kit.get("sha256") or "")
         out = media_dir / (re.sub(r"[^A-Za-z0-9]", "", regno).lower() + "-brochure")
         photos, plans = [], []
+        paper: set = set()
         for im in kit.get("images") or []:
             kind = im.get("kind")
             f = src / f"{_safe(im.get('id'))}.jpg"
@@ -705,6 +715,11 @@ async def brochure_pictures(db, regno: str, name: str, media_dir: Path = MEDIA_D
             room.append({"path": f"{rel}/{file}", "width": pic.size[0], "height": pic.size[1],
                          "alt": f"{alt} (page {im.get('page')} of the builder's brochure)", "site": None, "page_url": None,
                          "source": "brochure"})
+            if room is photos and _mostly_paper(pic):
+                paper.add(room[-1]["path"])
+        # the first photo is the project's card and the page's hero: "Welcome to Skylines", a page of words, led Sukhwani Skylines
+        # (2026-12-27), so such pages stay in the gallery but come after the ones that are pictures
+        photos.sort(key=lambda p: p["path"] in paper)
         got_photos = got_photos or photos
         got_plans = got_plans or plans
         if got_photos and got_plans:

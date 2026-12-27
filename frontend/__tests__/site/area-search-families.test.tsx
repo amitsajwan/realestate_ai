@@ -54,7 +54,7 @@ describe('place page answers flats, property and price searches', () => {
     expect(screen.getByRole('link', { name: '4 with 2 BHK flats' })).toHaveAttribute('href', '/projects/area/lohegaon/2-bhk')
     const ld = [...container.querySelectorAll('script[type="application/ld+json"]')].map((s) => JSON.parse(s.textContent || '{}'))
     expect(screen.getByTestId('place-answer')).toHaveTextContent(
-      /MahaRERA lists 2 housing projects in Lohegaon, Pune being built or recently finished\. 60 of their 300 homes are booked\. The next filed completion date is Sky One \(Jun 2028\)\. 2 BHK flats start from ₹69/)
+      /MahaRERA lists 2 housing projects in Lohegaon, Pune being built or recently finished\. 60 of their 300 homes are booked \(20%\)\. The next filed completion date is Sky One \(Jun 2028\)\. 2 BHK flats start from ₹69/)
     expect(screen.getByText('Updated 20 Oct 2026')).toBeInTheDocument()
     expect(screen.getByText('Which builders have the most projects in Lohegaon?')).toBeInTheDocument()
     const faq = ld.find((x) => x['@type'] === 'FAQPage')
@@ -66,6 +66,20 @@ describe('place page answers flats, property and price searches', () => {
     const list = ld.find((x) => x['@type'] === 'ItemList')
     expect(list.itemListElement).toHaveLength(2)
     expect(list.about.alternateName).toEqual(['Lohgaon, Pune', 'Lohogaon, Pune'])
+  })
+
+  // the owner's final list, 2026-12-27
+  it('opens with the answer and not four big numbers, keeps the search words under the FAQ, and names what each closed list opens', async () => {
+    render(await PlaceProjectsPage({ params }))
+    expect(screen.queryByTestId('place-stats')).toBeNull()
+    const words = screen.getByText(/Every residential project MahaRERA lists in Lohegaon/)
+    const faq = screen.getByRole('heading', { name: /Questions buyers ask about Lohegaon/ })
+    expect(faq.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const all = screen.getByTestId('all-building')
+    expect(all.tagName).toBe('DETAILS')
+    expect(all.querySelector('summary')).toHaveTextContent('Every project being built in Lohegaon, by stage')
+    expect(all.querySelector('summary [data-testid="fold-bar"]')).toHaveTextContent(/See all \d+/)
+    expect(screen.getByTestId('place-prices-how')).toHaveTextContent('read in the last 45 days')
   })
 
   it('has one directory with filters, and every project still one link away in the page itself', async () => {

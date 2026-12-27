@@ -29,24 +29,24 @@ export default function AroundProject({ research, name, placeName, pages = null 
       {/* each measure is a fold with its count in one line; the lists, dates and sources are inside it, in the server's HTML */}
       <div className="mt-4 space-y-3">
         {changes.length > 0 && (
-          <Fold level={3} title="What's changing nearby" summary={changesSummary(changes)}><ChangesList changes={changes} bare /></Fold>
+          <Fold level={3} title="What's changing nearby" action="See what is changing" summary={changesSummary(changes)}><ChangesList changes={changes} bare /></Fold>
         )}
         {!!b.being_built?.projects && (
-          <Fold level={3} title="Being built around it" summary={beingBuiltSummary(b.being_built)}><BeingBuilt b={b.being_built} bare /></Fold>
+          <Fold level={3} title="Being built around it" action="See what is being built" summary={beingBuiltSummary(b.being_built)}><BeingBuilt b={b.being_built} bare /></Fold>
         )}
         {!!b.schools?.schools?.length && (
-          <Fold level={3} title="Schools" summary={schoolsSummary(b.schools)}>
+          <Fold level={3} title="Schools" action="See the schools" summary={schoolsSummary(b.schools)}>
             <SchoolsList b={b.schools} from={from} more={more('schools', `All schools in ${placeName}`)} bare />
           </Fold>
         )}
         {!!b.rent?.rows?.length && (
-          <Fold level={3} title="Asked rent" summary={rentSummary(b.rent)}>
+          <Fold level={3} title="Asked rent" action="See the rents" summary={rentSummary(b.rent)}>
             <RentTable b={b.rent} more={more('rent', `Rent in ${placeName}`)} bare />
           </Fold>
         )}
         {!roads && <WorkNearby b={b.jobs} />}
         {!!(b.air?.station && b.air.pm25) && (
-          <Fold level={3} title={`Air in ${monthLabel(b.air.month)}`} summary={airSummary(b.air)}><AirNearby b={b.air} bare /></Fold>
+          <Fold level={3} title={`Air in ${monthLabel(b.air.month)}`} action="See the air readings" summary={airSummary(b.air)}><AirNearby b={b.air} bare /></Fold>
         )}
       </div>
     </section>

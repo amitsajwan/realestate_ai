@@ -46,23 +46,30 @@ function Head({ id, title, more, quiet = false }: { id: string; title: string; m
 
 type More = { href: string; label: string } | null
 
+/** "59-105 min", the range never broken at its hyphen in a narrow column. */
+function Drive({ t }: { t: [number, number] }) {
+  const [range, unit] = minutes(t).split(' ')
+  return <><span className="whitespace-nowrap">{range}</span> {unit}</>
+}
+
 export function CommuteTable({ b, from, more = null, heading = 'Commute', level = 3 }: { b?: CommuteBlock; from: string; more?: More; heading?: string; level?: 2 | 3 }) {
   if (!b?.rows?.length) return null
   return (
     <section aria-labelledby={level === 3 ? 'commute-title' : undefined} data-testid="research-commute">
       {level === 3 ? <Head id="commute-title" title={heading} more={more} /> : null}
-      <div className="mt-2 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[420px] text-left text-sm">
-          <thead><tr className="text-xs text-slate-500"><th className={TH}>To</th><th className={TH}>By road</th><th className={TH}>9 am</th><th className={TH}>6 pm, back</th></tr></thead>
+      {/* no least width: the 6 pm column, the one a buyer dreads, sat off a phone's screen (2026-12-27); cells wrap instead */}
+      <div className="mt-2 rounded-xl border border-slate-200 bg-white">
+        <table className="w-full text-left text-sm">
+          <thead><tr className="text-xs text-slate-500">{['To', 'By road', '9 am', '6 pm, back'].map((h) => <th key={h} className="px-2 py-2 font-semibold sm:px-3">{h}</th>)}</tr></thead>
           <tbody>
             {b.rows.map((r) => (
               <tr key={r.hub} className="border-t border-slate-200">
-                <th scope="row" className="px-3 py-2 font-semibold text-slate-900">
+                <th scope="row" className="break-words px-2 py-2 font-semibold text-slate-900 sm:px-3">
                   {r.hub_slug ? <Link href={hubPath(r.hub_slug)} className="text-[#0f2340] underline underline-offset-2">{r.hub}</Link> : r.hub}
                 </th>
-                <td className="px-3 py-2 text-slate-800">{kmText(r.km)}</td>
-                <td className="px-3 py-2 text-slate-800">{minutes(r.am)}</td>
-                <td className="px-3 py-2 text-slate-800">{minutes(r.pm)}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-slate-800 sm:px-3">{kmText(r.km)}</td>
+                <td className="px-2 py-2 text-slate-800 sm:px-3"><Drive t={r.am} /></td>
+                <td className="px-2 py-2 text-slate-800 sm:px-3"><Drive t={r.pm} /></td>
               </tr>
             ))}
           </tbody>

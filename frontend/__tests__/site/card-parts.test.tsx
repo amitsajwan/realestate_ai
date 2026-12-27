@@ -46,8 +46,8 @@ const item = (x: Partial<FinderItem> = {}): FinderItem => ({
 })
 
 test('a finder card is the shared card: picture, price, sizes, the two facts, and Compare above the card-wide link', () => {
-  const { container } = render(<FinderCard item={item()} q={{}} basePath="/projects" />)
-  expect(container).toHaveTextContent('Photos coming soon')
+  const { container } = render(<FinderCard item={item({ image: '/uploads/x.webp' })} q={{}} basePath="/projects" />)
+  expect(container.querySelector('img')).toHaveAttribute('src', '/uploads/x.webp')
   expect(screen.getByTestId('card-price')).toHaveTextContent('From₹1.2 Crall in')
   expect(screen.getByTestId('card-sizes')).toHaveTextContent('2 BHK ₹1.2 Cr3 BHK ₹1.8 Cr')
   expect(container).toHaveTextContent('Godrej · Upper Kharadi')
@@ -59,9 +59,25 @@ test('a finder card is the shared card: picture, price, sizes, the two facts, an
 })
 
 test("a finder card names the home that fits the buyer's ask instead of the starting price", () => {
-  render(<FinderCard item={item()} q={{ bhk: '3' }} basePath="/projects" />)
+  render(<FinderCard item={item({ image: '/uploads/x.webp' })} q={{ bhk: '3' }} basePath="/projects" />)
   expect(screen.getByTestId('fit')).toHaveTextContent('3 BHK · ₹1.8 Cr')
   expect(screen.queryByTestId('card-price')).toBeNull()
+})
+
+test('a finder card with no picture is short: price, possession and whether it moved, booked, Compare (owner 2026-12-27)', () => {
+  const { container, rerender } = render(<FinderCard item={item({ listedBy: 'House Deal' })} q={{}} basePath="/projects" />)
+  expect(container.querySelector('img')).toBeNull()
+  expect(container).not.toHaveTextContent('Photos coming soon')
+  expect(screen.getByTestId('card-price')).toHaveTextContent('From ₹1.2 Crall in')
+  expect(container).toHaveTextContent('Possession Dec 2032 · Date not moved')
+  expect(container).toHaveTextContent('18% booked, 230 of 280 open')
+  expect(container).toHaveTextContent('Listed by House Deal')
+  expect(screen.getByRole('link', { name: 'Godrej Ivara' })).toHaveAttribute('href', '/pune/upper-kharadi/godrej-ivara')
+  expect(screen.getByRole('link', { name: '+ Compare' }).className).toContain('z-10')
+  // asked for a size, it says that home and its own price, not the starting one
+  rerender(<FinderCard item={item()} q={{ bhk: '3' }} basePath="/projects" />)
+  expect(screen.getByTestId('fit')).toHaveTextContent('3 BHK')
+  expect(screen.getByTestId('card-price')).toHaveTextContent(/^₹1.8 Cr$/)
 })
 
 const row = (x: Partial<FacetRow> = {}): FacetRow => ({

@@ -86,3 +86,17 @@ async def test_ticking_a_carpet_area_asks_the_project_page_to_read_it_again(tmp_
     assert asked == []
     await kits.set_fact("a1", "L1", "f1", "confirmed")
     assert asked == [REGNO]
+
+
+async def test_a_brochure_page_of_words_never_leads_the_photos(tmp_path):
+    # "Welcome to Skylines", a page of words, was Sukhwani Skylines' card on the Wakad page (2026-12-27)
+    doc = kit(image_state="confirmed")
+    doc["images"] = [{"id": i, "page": n, "kind": "render", "configs": [], "state": "confirmed"} for n, i in ((3, "i3"), (9, "i9"))]
+    db = await stored(tmp_path, doc)
+    folder = tmp_path / "uploads" / "brochures" / "L1" / SHA
+    words = Image.new("RGB", (90, 160), "white")
+    words.paste((60, 90, 60), (0, 120, 90, 160))        # a small drawing at the foot of the page
+    words.save(folder / "i3.jpg")
+    Image.new("RGB", (90, 160), (90, 120, 160)).save(folder / "i9.jpg")
+    photos, _, _ = await profile.brochure_pictures(db, REGNO, "Skylines", tmp_path / "media", tmp_path / "uploads")
+    assert [p["path"].rsplit("/", 1)[-1] for p in photos] == ["i9.webp", "i3.webp"]

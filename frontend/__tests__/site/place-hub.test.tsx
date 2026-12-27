@@ -116,6 +116,8 @@ describe('the Upper Kharadi hub', () => {
     expect(facts).toHaveTextContent('Starting prices₹85 L to ₹1.5 Cr')
     expect(facts).toHaveTextContent('Past their filed completion date')
     const table = screen.getByTestId('hub-projects')
+    // a picture card is two rows tall and a short one one, so a short card is never stretched beside a picture (2026-12-27)
+    for (const li of Array.from(table.children)) expect(li).toHaveClass('sm:row-span-2', 'sm:has-[[data-short]]:row-span-1')
     const rows = within(table).getAllByRole('article')
     expect(rows).toHaveLength(3)   // the sold-out project is folded away below
     expect(rows[0]).toHaveTextContent('NEW ONE')
