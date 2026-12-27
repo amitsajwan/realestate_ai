@@ -12,7 +12,7 @@ import { getNotifications, markNotificationRead } from '@/lib/app/whatsapp'
 // Insights → Rankings (docs/plan/rank-loop.md R9): the rank loop's numbers, fixes and results, read-only except "Undo".
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://avasetu.in'
 const FIX_LABEL: Record<string, string> = { title: 'Title from search', faq: 'Buyer questions', links: 'Link slot', refresh: 'Refresh facts',
-  description: 'Search description', rival: 'Facts MagicBricks shows' }
+  description: 'Search description', rival: 'Facts MagicBricks shows', none: 'Left alone, to compare' }
 // each number with what it counts, so the owner reads it the way the code counts it (owner 2026-11-06: "still not clear, what and why")
 const WEEK_ROWS: [keyof WeekNumbers, string, string][] = [
   ['clicks', 'Clicks (28 days)', 'People who clicked one of our project pages in Google.'],
@@ -404,7 +404,7 @@ const aiLine = (a: AiVisits) => {
   return a.agents.length ? `7 days: ${n} reads to answer a question, ${v} visits from AI answers` : 'Nothing yet.'
 }
 const doctorLine = (rs: FixResult[]) => {
-  const best = rs.filter((r) => r.median_gain != null && r.measured >= 5).sort((a, b) => (b.median_gain ?? 0) - (a.median_gain ?? 0))[0]
+  const best = rs.filter((r) => r.fix !== 'none' && r.median_gain != null && r.measured >= 5).sort((a, b) => (b.median_gain ?? 0) - (a.median_gain ?? 0))[0]
   return best ? `Best so far: ${FIX_LABEL[best.fix] ?? best.fix}, median ${best.median_gain! > 0 ? '+' : ''}${best.median_gain} places` : `${rs.reduce((t, r) => t + r.measured, 0)} fixes measured so far`
 }
 const targetsLine = (ts: RankTarget[]) => {
@@ -475,7 +475,8 @@ export default function RankingsTab() {
 
       <Fold title="What works (page doctor)" line={doctorLine(d.doctor.results)}>
         <p className="text-xs text-gray-600">
-          Positions gained 14 or 28 days after each fix. A fix with fewer than 5 results is tried first.
+          Positions gained 14 or 28 days after each fix. A fix with few results is tried first. Every fifth page is left alone to compare,
+          and a fix that does worse than that is mostly rested.
           {d.doctor.at ? ` Last round ${timeAgo(d.doctor.at)}.` : ''}
         </p>
         {d.doctor.results.length === 0 ? <p className="mt-1 text-sm text-gray-600">No fixes yet.</p> : (

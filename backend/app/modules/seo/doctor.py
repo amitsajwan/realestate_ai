@@ -20,9 +20,17 @@ The menu (one fix per page per visit, so each result can be put down to one chan
 (The "title" fix is applied by seo.targets and logged in the same place: seo/actions.py holds the log, the fix window and
 what an undone value means, so the two steps cannot work against each other.)
 
-Order of the menu: a fix type with fewer than EXPLORE measured results is tried first (so every type keeps being measured),
-then the types with the best median position gain. A title or description change that left its page more than WORSE_BY
-positions lower after 28 days is undone automatically (`old` is kept on every action). `results()` is the owner's table.
+Order of the menu: a fix type with fewer than EXPLORE measured results is tried first (so every type keeps being measured;
+not one with ENOUGH still waiting for their reading), then the types with the best median position gain. A title or
+description change that left its page more than WORSE_BY positions lower after 28 days is undone automatically (`old` is kept
+on every action). `results()` is the owner's table.
+
+What does not work stops being repeated (2026-12-26: links, 67 measured, median -0.5, 37% improved):
+  - every CONTROL_EVERY-th page that could be fixed is left alone and measured like a fix ("none"): what a fix has to beat;
+  - a type with ENOUGH measured results that did worse than those pages (worse than no movement until ENOUGH of them are read)
+    and improved under half RESTS: PROBE of it a day, so it keeps being read and can come back;
+  - a page does not get a link slot or a refresh again once that fix was read on it and did not move it up (a refresh for a
+    price MagicBricks shows is still made: that is for the buyer).
 """
 import logging
 import statistics
@@ -49,6 +57,11 @@ LINK_DAYS = 14
 STALE_DAYS = 30
 EXPLORE = 5                    # measured results a fix type needs before its median decides its place
 WORSE_BY = 5.0                 # positions lost after 28 days that undo a title or description change
+ENOUGH = 20                    # measured results before a fix type can be rested: fewer is chance
+PROBE = 1                      # a resting type is still applied this often a day
+CONTROL = "none"               # a page left alone on purpose, logged and measured like a fix
+CONTROL_EVERY = 5
+ONCE = ("links", "refresh")    # not repeated on a page where they did nothing (the others write a value: actions.blocked)
 FIXES = ("faq", "links", "refresh", "description", "rival")
 DEMAND = "search_demand"
 RIVAL = "MagicBricks just above"   # pick reason: these pages try the rival fix, then refresh (for a price), first
@@ -126,13 +139,37 @@ async def results(store: Store) -> List[dict]:
     return out
 
 
-def order(table: List[dict]) -> List[str]:
-    """The menu in the order to try: under-measured types first (explore), then by median gain."""
+def resting(table: List[dict]) -> set:
+    """The fix types measured often enough to say they do worse than leaving a page alone (no movement, until enough pages
+    left alone have been read) and that improved under half their pages."""
     by = {r["fix"]: r for r in table}
+    base = by.get(CONTROL)
+    bar = base["median_gain"] if base and base["measured"] >= ENOUGH else 0
+    return {fix for fix in FIXES if (r := by.get(fix)) and r["measured"] >= ENOUGH and r["median_gain"] < bar
+            and r["improved_pct"] < 50}
+
+
+def order(table: List[dict]) -> List[str]:
+    """The menu in the order to try: under-measured types first (explore), then by median gain, resting types last."""
+    by, rest = {r["fix"]: r for r in table}, resting(table)
+
     def key(fix: str):
-        r = by.get(fix) or {"measured": 0, "median_gain": None}
-        return (r["measured"] >= EXPLORE, -(r["median_gain"] or 0))
+        r = by.get(fix) or {"tried": 0, "measured": 0, "median_gain": None}
+        waiting = r.get("tried", 0) - r["measured"] - r.get("reverted", 0)
+        explore = r["measured"] < EXPLORE and waiting < ENOUGH
+        return (not explore, fix in rest, -(r["median_gain"] or 0))
     return sorted(FIXES, key=key)
+
+
+async def did_not_move(store: Store) -> Dict[str, set]:
+    """{registration: the ONCE fixes read on its page that did not move it up}. A fix not read yet, or with no position to
+    read it by, says nothing."""
+    out: Dict[str, set] = {}
+    for a in await store.db.get_collection(ACTIONS).find({"fix": {"$in": list(ONCE)}}).to_list(20000):
+        g = gain(a)
+        if g is not None and g <= 0:
+            out.setdefault(a.get("regno") or "", set()).add(a["fix"])
+    return out
 
 
 # ---- pick ---------------------------------------------------------------------------------------------------------------
@@ -210,7 +247,7 @@ async def applicable(store: Store, doc: dict, docs: List[dict], now: datetime, s
     stale = enriched is None or now - enriched > timedelta(days=STALE_DAYS) or not (doc.get("web_facts") or {}).get("facts")
     no_price = bool(rivalry and "price" in rivalry["wants"] and not prices.public(doc.get("prices"), now))
     if no_price:   # MagicBricks shows a price for this search and our page has none: read the builder's and portals' pages again
-        out["refresh"] = {"note": "MagicBricks shows a price, our page has none"}
+        out["refresh"] = {"note": "MagicBricks shows a price, our page has none", "for_buyer": True}
     elif stale or (index_state and index_state != "PASS"):
         out["refresh"] = {"note": "not indexed: " + index_state if index_state and index_state != "PASS" else "facts older than "
                           f"{STALE_DAYS} days or no web facts"}
@@ -286,7 +323,10 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
         return {"treated": 0, "held": True, **measured}
     docs = await store.all_projects()
     await log_templates(store, docs, now)
-    menu = order(await results(store))
+    table = await results(store)
+    menu, rest = order(table), resting(table)
+    failed = await did_not_move(store)
+    could = int((await store.get_mark(MARK)).get("could") or 0)   # pages that could have had a fix, ever: every 5th is left
     states = await _index_states(store)
     rivals = await rival.targets(store)
     treated, by_fix, slotted_areas = [], {}, {}
@@ -297,14 +337,22 @@ async def run_once(store: Store, now: datetime, force: bool = False) -> Optional
         fixes = await applicable(store, doc, docs, now, slotted_areas.get(area, set()), states.get(_path(doc)),
                                  rivals.get(doc.get("regno") or doc["_id"]))
         here = menu if reason != RIVAL else ["rival", "refresh"] + [f for f in menu if f not in ("rival", "refresh")]
-        fix = next((f for f in here if f in fixes), None)
+        regno = doc.get("regno") or doc["_id"]
+        fixes = {f: info for f, info in fixes.items() if f not in failed.get(regno, set()) or info.get("for_buyer")}
+        fix = next((f for f in here if f in fixes and (f not in rest or by_fix.get(f, 0) < PROBE or fixes[f].get("for_buyer"))),
+                   None)
         if fix is None:
+            await stamp(store, doc["_id"], now)
+            continue
+        could += 1
+        if could % CONTROL_EVERY == 0 and not fixes[fix].get("for_buyer"):
+            await log_fix(store, doc, CONTROL, now, note=f"{reason}; left alone to compare")
             await stamp(store, doc["_id"], now)
             continue
         await treat(store, doc, fix, fixes[fix], now, reason, options=[f for f in here if f in fixes], menu=here)
         treated.append({"path": _path(doc), "fix": fix, "reason": reason})
         by_fix[fix] = by_fix.get(fix, 0) + 1
-    await store.set_mark(MARK, at=now, treated=treated, menu=menu)
+    await store.set_mark(MARK, at=now, treated=treated, menu=menu, resting=sorted(rest), could=could)
     return {"treated": len(treated), **{f"fix_{k}": v for k, v in by_fix.items()}, **measured}
 
 
