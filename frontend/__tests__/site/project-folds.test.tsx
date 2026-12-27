@@ -56,7 +56,7 @@ describe('folds on the project page', () => {
     expect(record.tagName).toBe('DETAILS')
     expect(record.hasAttribute('open')).toBe(false)
     expect(record.querySelector('summary h2')?.textContent).toBe('MahaRERA record')
-    expect(record.querySelector('summary [data-testid="fold-summary"]')?.textContent).toBe('1 registration, first filed 21 Feb 2024, date not moved')
+    expect(record.querySelector('summary [data-testid="fold-summary"]')?.textContent).toBe('Completion date not moved by the builder. 1 registration, first filed 21 Feb 2024')
     // what Google must still read: the possession text and the land figures, inside the fold
     const body = record.textContent ?? ''
     expect(body).toContain('Completion date filed with MahaRERA')
@@ -113,8 +113,32 @@ describe('folds on the project page', () => {
     const whole = { ...P, project: { registrations: 4, regnos: ['a', 'b', 'c', 'd'], units_total: 1, units_counted: 4, units_booked: 1, booked_of: 1,
       booked_counted: 4, completion_first: '2030-01-01', completion_last: '2032-08-16', completion_passed: false }, towers: [
       { regno: 'a', name: 'A', completion_now: null, completion_at_registration: null, units_total: null, units_booked: null, registered_on: '2023-11-03', maharera_url: null }] } as unknown as RegisterProject
-    expect(recordSummary(whole)).toBe("4 registrations, first filed 3 Nov 2023, main registration's date not moved")
-    expect(recordSummary({ ...P, completion_now: '2033-02-16' } as RegisterProject)).toBe('1 registration, first filed 21 Feb 2024, date moved later')
+    expect(recordSummary(whole)).toBe("Main registration's completion date not moved by the builder. 4 registrations, first filed 3 Nov 2023")
+    expect(recordSummary({ ...P, completion_now: '2033-02-16' } as RegisterProject)).toBe('Completion date moved later. 1 registration, first filed 21 Feb 2024')
+  })
+
+  it('says the comparison as an answer: faster, slower or as fast as the middle project, from the row\'s own words', () => {
+    const pace = (mine: number, middle: number) => compareSummary({ ...STARS, place: 'Chakan', rows: [row({ key: 'selling_pace', label: 'Selling pace',
+      rule: 'booked_share_per_year', value_text: `${mine}% of its homes booked a year (80 of 212 so far)`, area_median_text: `The middle Chakan project: ${middle}% a year` })] })
+    expect(pace(12, 12)).toBe('Selling as fast as the middle Chakan project: 12% of homes booked a year')
+    expect(pace(24, 12)).toBe('Selling faster than the middle Chakan project: 24% of homes booked a year, against 12%')
+    expect(pace(5, 12)).toBe('Selling slower than the middle Chakan project: 5% of homes booked a year, against 12%')
+  })
+
+  it('gives every fold a bar that names what opens, and "Hide" for when it is open', () => {
+    const doc = serverPage()
+    const bar = (id: string) => doc.querySelector(`[data-testid="${id}"] > summary [data-testid="fold-bar"]`)?.textContent
+    expect(bar('record')).toBe('See the full record ⌄Hide ⌃')
+    expect(bar('compare-stars')).toContain('See the comparison')
+    for (const x of doc.querySelectorAll('[data-testid="fold-summary"]')) expect(x.closest('summary')!.querySelector('[data-testid="fold-bar"]')).not.toBeNull()
+  })
+
+  it('puts "Check before you book" right under "In short", before the prices and the record', () => {
+    const doc = serverPage()
+    const after = (a: string, b: string) => !!(doc.querySelector(a)!.compareDocumentPosition(doc.querySelector(b)!) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(after('[data-testid="project-points"]', '[data-testid="cautions"]')).toBe(true)
+    expect(after('[data-testid="cautions"]', '[data-testid="prefer-a-call"]')).toBe(true)
+    expect(after('[data-testid="cautions"]', '#project-record')).toBe(true)
   })
 
   it('writes no summary for a comparison with no figure', () => {

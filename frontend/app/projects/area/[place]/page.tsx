@@ -10,6 +10,7 @@ import CheckBadge from '@/components/site/CheckBadge'
 import { comingSoonFor } from '@/components/site/ComingSoonBand'
 import ComingSoonDock from '@/components/site/ComingSoonDock'
 import { COMING_SOON_DOCK_SHOWN } from '@/lib/site/shown'
+import Fold from '@/components/site/Fold'
 import FacetChips from '@/components/site/FacetChips'
 import ProjectRail from '@/components/site/ProjectRail'
 import HomeFinder from '@/components/site/finder/HomeFinder'
@@ -25,7 +26,7 @@ import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getCatalog, KEEP_S } from '@/lib/site/api'
 import { getFacetQuiet, getFacets, getPlacePrices, placeChips } from '@/lib/site/facets'
 import type { PlacePrices } from '@/lib/site/facets'
-import { finderCount, placeAnswer, placeFaq, placeGoodToKnow, placeStats, placeUpdated } from '@/lib/site/placeFacts'
+import { finderCount, placeAnswer, placeFaq, placeGoodToKnow, placeUpdated } from '@/lib/site/placeFacts'
 import { livePages } from '@/lib/site/filters'
 import { fitDescription, fitTitle, formatPrice } from '@/lib/site/format'
 import { getActive, getAreaMap, getListed } from '@/lib/site/hubs'
@@ -121,6 +122,8 @@ function GoodToKnow({ place, good, check }: { place: RegisterPlace; good: string
   )
 }
 
+const countOf = (n: number) => `${n} project${n === 1 ? '' : 's'}`
+
 function Row({ r }: { r: RegisterListItem }) {
   return (
     <li className="break-inside-avoid py-1.5">
@@ -163,7 +166,6 @@ export default async function PlaceProjectsPage({ params }: Props) {
   const asOf = new Date().toISOString().slice(0, 10)
   const answer = placeAnswer(place, building, soldOut, asOf, prices)
   const faq = placeFaq(place, building, soldOut, asOf, prices)
-  const stats = placeStats(building, soldOut, prices)
   const know = placeGoodToKnow(place, building, soldOut, asOf, prices)
   const updated = placeUpdated(projects)
   return (
@@ -194,26 +196,7 @@ export default async function PlaceProjectsPage({ params }: Props) {
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">New projects and flats in {place.name}, Pune</h1>
         {spellings.length > 0 && <p className="mt-1 text-sm text-slate-600">Also spelt {spellings.join(', ')}</p>}
         {updated && <p className="mt-1 text-sm text-slate-600">Updated {longDay(updated)}</p>}
-        {stats.length > 1 && (
-          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-slate-200 py-4 sm:grid-cols-4" data-testid="place-stats">
-            {stats.map((x) => (
-              <div key={x.label} className="flex flex-col-reverse">
-                <dt className="mt-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">{x.label}</dt>
-                <dd className="m-0 text-4xl font-light leading-none text-[#0f2340] sm:text-5xl">{x.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
         {projects.length > 0 && <p className="mt-4 max-w-3xl text-lg font-medium leading-relaxed text-slate-900" data-testid="place-answer">{answer}</p>}
-        {/* kept for the words people search ("flats and apartments", "buy a property in <place>"); smaller now the strip leads */}
-        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-600">
-          Every residential project MahaRERA lists in {place.name}, the flats and apartments on sale here and the ones already
-          handed over: {building.length + soldOut.length} being built or recently finished
-          {finished.length > 0 ? `, and ${finished.length} older ones` : ''}, from {place.projects} MahaRERA registrations (a project filed
-          in several phases or towers is one page). Before you buy a property in {place.name}, each page shows the completion date the builder filed with
-          MahaRERA, whether it has moved, and how many homes are booked, with the date we read the record.
-        </p>
-
         <FacetChips chips={chips} current={placePath(place.slug)} label={`Lists for ${place.name}`} />
 
         {place.zone === 'East Pune' && <div className="mt-8"><HomePlanBox area={place.name} /></div>}
@@ -256,10 +239,8 @@ export default async function PlaceProjectsPage({ params }: Props) {
         <PlaceNews name={place.name} data={placeNews} />
 
         {building.length > 0 && (
-          <details className="mt-10 rounded-xl border border-slate-200 bg-white p-4" data-testid="all-building">
-            <summary className="flex min-h-[44px] cursor-pointer items-center text-lg font-semibold text-slate-900">
-              <span id="building-title">Every project being built in {place.name}, by stage ({building.length} on sale{soldOut.length ? `, ${soldOut.length} sold out below` : ''})</span>
-            </summary>
+          <Fold level={0} testId="all-building" className="mt-10" headingId="building-title" title={`Every project being built in ${place.name}, by stage`}
+            summary={`${building.length} on sale${soldOut.length ? `, ${soldOut.length} sold out below` : ''}`} action={`See all ${building.length}`}>
             {groups.length > 1 && (
               <nav aria-label="Stages" className="mt-3 flex flex-wrap gap-2">
                 {groups.map((g) => (
@@ -280,27 +261,21 @@ export default async function PlaceProjectsPage({ params }: Props) {
               ))}
             </div>
             <p className="mt-4 text-xs text-slate-600">{STAGE_NOTE}</p>
-          </details>
+          </Fold>
         )}
         {soldOut.length > 0 && (
-          <details className="mt-8 rounded-xl border border-slate-200 bg-white p-4" data-testid="sold-out">
-            <summary className="flex min-h-[44px] cursor-pointer items-center text-lg font-semibold text-slate-900">
-              Sold out on MahaRERA ({soldOut.length})
-            </summary>
-            <ul className="mt-3 list-none columns-1 p-0 sm:columns-2">
+          <Fold level={0} testId="sold-out" className="mt-4" title="Sold out on MahaRERA" summary={countOf(soldOut.length)} action={`See all ${soldOut.length}`}>
+            <ul className="list-none columns-1 p-0 sm:columns-2">
               {soldOut.map((r) => <Row key={r.slug} r={r} />)}
             </ul>
-          </details>
+          </Fold>
         )}
         {finished.length > 0 && (
-          <details className="mt-8 rounded-xl border border-slate-200 bg-white p-4">
-            <summary className="flex min-h-[44px] cursor-pointer items-center text-lg font-semibold text-slate-900">
-              Finished more than a year ago ({finished.length})
-            </summary>
-            <ul className="mt-3 list-none columns-1 p-0 sm:columns-2">
+          <Fold level={0} testId="finished" className="mt-4" title="Finished more than a year ago" summary={countOf(finished.length)} action={`See all ${finished.length}`}>
+            <ul className="list-none columns-1 p-0 sm:columns-2">
               {finished.map((r) => <Row key={r.slug} r={r} />)}
             </ul>
-          </details>
+          </Fold>
         )}
         {projects.length === 0 && <p className="mt-8 rounded-xl bg-slate-50 p-4 text-slate-700">No projects are in our register here yet.</p>}
 
@@ -318,7 +293,16 @@ export default async function PlaceProjectsPage({ params }: Props) {
           </section>
         )}
 
-        <p className="mt-10 text-sm text-slate-600">
+        {/* kept for the words people search ("flats and apartments", "buy a property in <place>"); under the FAQ since 2026-12-27, so the projects start sooner */}
+        <p className="mt-10 max-w-3xl text-sm leading-relaxed text-slate-600">
+          Every residential project MahaRERA lists in {place.name}, the flats and apartments on sale here and the ones already
+          handed over: {building.length + soldOut.length} being built or recently finished
+          {finished.length > 0 ? `, and ${finished.length} older ones` : ''}, from {place.projects} MahaRERA registrations (a project filed
+          in several phases or towers is one page). Before you buy a property in {place.name}, each page shows the completion date the builder filed with
+          MahaRERA, whether it has moved, and how many homes are booked, with the date we read the record.
+        </p>
+
+        <p className="mt-6 text-sm text-slate-600">
           From MahaRERA&apos;s public records, read on the date shown on each project&apos;s page. A project is listed under the area of the
           pincode it is filed under. This is general information, not investment or legal advice.
         </p>

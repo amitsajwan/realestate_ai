@@ -60,10 +60,10 @@ describe('a project MahaRERA has flagged (deregistered or in abeyance)', () => {
     }
   })
 
-  it('keeps the green badge and the price help on an Active project', () => {
+  it('keeps the green badge and the enquiry form on an Active project', () => {
     const priced = { ...P, prices: { rows: [{ bhk: '2 BHK', from_inr: 7310000, to_inr: null, official: false, sqft: 789, all_in: false, sources: [{ site: 'housing.com', url: null }] }], read_at: '2026-12-01' } } as unknown as RegisterProject
     render(<RegisterProjectPage p={priced} siteUrl="https://avasetu.in" facts={null} />)
     expect(screen.getByTestId('regno')).toHaveTextContent('MahaRERA registered')
-    expect(screen.getByTestId('price-help')).toBeInTheDocument()
+    expect(screen.getByTestId('prefer-a-call')).toBeInTheDocument()
   })
 })

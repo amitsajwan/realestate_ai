@@ -31,6 +31,7 @@ import { getFacetQuiet, getFacets, getPlacePrices, statedRate, type FacetLink, t
 import { fitDescription, fitTitle, formatPrice, readableName, shortCompanyName } from '@/lib/site/format'
 import { getAreaMap, getBuilders, getListed, type BuilderCard } from '@/lib/site/hubs'
 import { chatWhatsAppUrl } from '@/lib/site/links'
+import Fold from '@/components/site/Fold'
 import { placeFaq, placeStats, placeUpdated } from '@/lib/site/placeFacts'
 import { FOLDED_INSIGHTS, FOLDED_SECTIONS } from '@/lib/site/placeHub'
 import { projectPath, projectPathFor } from '@/lib/site/paths'
@@ -323,10 +324,10 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
             ? <ProjectCards rows={building} wa={wa} place={place.name} />
             : <p className="mt-3 rounded-xl bg-white p-4 text-slate-700">No project is on sale in our register here just now.</p>}
           {soldOut.length > 0 && (
-            <details className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
-              <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-slate-900">Sold out on MahaRERA ({soldOut.length})</summary>
+            <Fold level={0} testId="hub-sold-out" className="mt-4" title="Sold out on MahaRERA" action={`See all ${soldOut.length}`}
+              summary={`${soldOut.length} project${soldOut.length === 1 ? '' : 's'}`}>
               <ProjectLinks rows={soldOut} />
-            </details>
+            </Fold>
           )}
         </section>
 

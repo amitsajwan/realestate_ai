@@ -40,16 +40,19 @@ export function placeAnswer(place: RegisterPlace, building: RegisterListItem[], 
   const active = building.length + soldOut.length
   const parts = [`As of ${longDay(asOf)}, MahaRERA lists ${plural(active, 'housing project')} in ${place.name}, Pune being built or recently finished${soldOut.length ? ` (${soldOut.length} sold out)` : ''}.`]
   const h = homes([...building, ...soldOut])
-  if (h && h.total > 0) parts.push(`${h.booked.toLocaleString('en-IN')} of their ${h.total.toLocaleString('en-IN')} homes are booked.`)
+  if (h && h.total > 0) parts.push(`${h.booked.toLocaleString('en-IN')} of their ${h.total.toLocaleString('en-IN')} homes are booked (${Math.round((100 * h.booked) / h.total)}%).`)
   const first = soonest(building, asOf, 1)[0]
   if (first) parts.push(`The next filed completion date is ${displayName(first)} (${monthYear(first.completion_now)}).`)
+  // said here since the strip of four big numbers above the answer went (owner 2026-12-27): it was the one figure only the strip had
+  const passed = building.filter((r) => r.stage === 'passed').length
+  if (passed) parts.push(`${plural(passed, 'project')} ${passed === 1 ? 'is' : 'are'} past the completion date filed.`)
   const size = prices?.sizes.find((s) => s.bhk === 2) ?? prices?.sizes[0]
   if (size) parts.push(`${size.bhk} BHK flats start from ${formatPrice(size.low)} (${size.cheapest.name}).`)
   return parts.join(' ')
 }
 
-/** The answer's numbers as a strip of four at the top (the review's "big light number, small bold label"), each one also in
- *  the answer sentence under it, which stays for the search engines and AI answers that quote it. A number we lack is left out. */
+/** The answer's numbers one by one, for the place hub's facts strip (components/area/PlaceHub); the other place pages say them in
+ *  the answer sentence only (owner 2026-12-27). A number we lack is left out. */
 export function placeStats(building: RegisterListItem[], soldOut: RegisterListItem[], prices: PlacePrices | null): { value: string; label: string }[] {
   const out: { value: string; label: string }[] = []
   const active = building.length + soldOut.length

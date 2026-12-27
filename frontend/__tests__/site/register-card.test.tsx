@@ -37,10 +37,15 @@ test('the whole card opens the project, and one quiet WhatsApp button asks about
   expect(screen.getAllByRole('link', { name: /on WhatsApp/ })).toHaveLength(1)   // no number, no button
 })
 
-test('a project with no photo gets the navy panel, not an empty box', () => {
+test('a project with no photo gets a short card with the same facts, not a picture box (owner 2026-12-27)', () => {
   const { container } = render(<RegisterCard r={card({ photo: null })} wa={null} />)
   expect(container.querySelector('img')).toBeNull()
-  expect(container).toHaveTextContent('Photos coming soon')
+  expect(container).not.toHaveTextContent('Photos coming soon')
+  expect(screen.getByTestId('register-card')).toHaveAttribute('data-short', 'true')
+  expect(screen.getByTestId('card-price')).toHaveTextContent('From ₹1.37 Crall in')
+  expect(container).toHaveTextContent('Date not moved by builder')
+  expect(container).toHaveTextContent('23% booked, 754 of 973 open')
+  expect(container).toHaveTextContent('MahaRERA PR1261012500289 and 1 more')
 })
 
 test('missing facts are said as facts', () => {

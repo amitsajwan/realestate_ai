@@ -1,4 +1,5 @@
 import React from 'react'
+import Link from 'next/link'
 import { formatPrice, readableName, shortCompanyName } from '@/lib/site/format'
 import { booked as bookedOf, type BookedInput } from '@/lib/site/booked'
 import { dateStatus, type DateStatusInput } from '@/lib/site/dateStatus'
@@ -26,19 +27,6 @@ export const CARD_SHELL = 'relative flex h-full flex-col overflow-hidden rounded
 /** Under this share booked (in %), the card says most homes are still open. */
 export const MOSTLY_OPEN_PCT = 30
 
-/** A project with no picture yet: the navy panel with the skyline drawing, never a blank box. */
-export function CardPlaceholder({ className = 'aspect-[16/10]' }: { className?: string }) {
-  return (
-    <div className={`relative flex flex-col justify-end overflow-hidden bg-[#0f2340] p-4 ${className}`} aria-hidden="true">
-      <svg viewBox="0 0 390 160" className="absolute right-[-20px] top-3 h-[55%] w-[80%] opacity-35" fill="none">
-        <path d="M20 160 V70 H70 V160 M90 160 V30 H150 V160 M170 160 V55 H220 V160 M240 160 V90 H300 V160 M320 160 V45 H370 V160" stroke="#f0b440" strokeWidth="2" />
-        <path d="M100 50 H140 M100 70 H140 M100 90 H140 M180 75 H210 M180 95 H210 M330 65 H360 M330 85 H360" stroke="#f0b440" strokeWidth="1.5" />
-      </svg>
-      <span className="relative text-xs font-semibold uppercase tracking-wider text-[#f0b440]">Photos coming soon</span>
-    </div>
-  )
-}
-
 /** The gold chip on the picture: most homes are still open. */
 export function OpenChip({ pct }: { pct: number | null | undefined }) {
   if (pct == null || pct >= MOSTLY_OPEN_PCT) return null
@@ -46,7 +34,7 @@ export function OpenChip({ pct }: { pct: number | null | undefined }) {
 }
 
 /** What the price includes, as the price was published: true all in, false before taxes, null not known (then it says nothing). */
-const HOLDS = (allIn: boolean | null | undefined) => (allIn == null ? null : allIn ? 'all in' : '+ taxes')
+export const HOLDS = (allIn: boolean | null | undefined) => (allIn == null ? null : allIn ? 'all in' : '+ taxes')
 
 /** "From ₹1.37 Cr all in", or "Price on request" when there is no price we trust. */
 export function PriceBlock({ from, allIn }: { from: number | null | undefined; allIn?: boolean | null }) {
@@ -155,5 +143,44 @@ export function AskButton({ href, name }: { href: string; name: string }) {
       className="relative z-10 flex h-11 w-24 flex-none items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-[#1fa855] text-sm font-semibold text-[#12803f] no-underline hover:bg-emerald-50">
       <WhatsAppIcon className="h-4 w-4" />Ask
     </a>
+  )
+}
+
+/** A project with no picture yet: a short card with the same facts and no picture box (owner 2026-12-27: "Photos coming soon" panels
+ *  filled Chakan's page, two screens for every three projects). Price on the right, possession with its one status, homes booked,
+ *  then the card's own button (`action`: Compare or Ask). `extra` is a line only some cards have (sizes that fit, who lists it). */
+export function ShortCard({ testId, href, name, sub, price, starting = false, holds, possession, date, booked, extra, action }: {
+  testId: string; href: string; name: string; sub?: React.ReactNode; price: string | null
+  /** the price is the lowest of several homes ("From"), not the one home the buyer asked for */
+  starting?: boolean; holds?: string | null
+  possession: string | null | undefined; date: DateStatusInput; booked: BookedInput; extra?: React.ReactNode; action?: React.ReactNode
+}) {
+  const s = possession ? dateStatus(date) : null
+  const b = bookedFact(booked)
+  return (
+    <article className={`${CARD_SHELL} p-4`} data-testid={testId} data-short="true">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="m-0 min-w-0 text-[17px] font-semibold leading-snug text-[#0f2340]">
+          <Link href={href} className="text-inherit no-underline after:absolute after:inset-0 after:content-[''] hover:underline">{name}</Link>
+        </h3>
+        <p className="m-0 flex-none text-right text-[17px] font-bold leading-snug text-[#0f2340]" data-testid="card-price">
+          {price && starting && <span className="text-xs font-normal text-slate-600">From </span>}
+          {price ?? <span className="text-sm font-semibold">Price on request</span>}
+          {price && holds && <span className="block text-xs font-normal text-slate-600">{holds}</span>}
+        </p>
+      </div>
+      {sub && <div className="mt-0.5 text-[13px] text-slate-600">{sub}</div>}
+      {extra}
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="min-w-0 text-sm text-slate-700" data-testid="card-facts-grid">
+          <p className="m-0">
+            {possession ? <>Possession <span className="font-semibold text-[#0f2340]">{possession}</span></> : 'No possession date filed yet'}
+            {s && <> · <span className={(TONE[s.state] ?? TONE.no_date).text} data-testid="date-status" data-state={s.state}>{s.label}</span></>}
+          </p>
+          <p className="m-0 mt-0.5">{b.pct == null ? `Homes booked: ${b.note.charAt(0).toLowerCase()}${b.note.slice(1)}` : <><span className="font-semibold text-[#0f2340]">{b.value} booked</span>, {b.note}</>}</p>
+        </div>
+        {action}
+      </div>
+    </article>
   )
 }

@@ -10,6 +10,19 @@ const PRICES = { read_at: '2026-12-01', rows: [{ bhk: '2 BHK', from_inr: 7_310_0
 test("a price row says the lowest price's own size, not a smallest home", () => {
   render(<PriceBox prices={PRICES} stage="building" />)
   const row = screen.getByTestId('price-row')
-  expect(row).toHaveTextContent('₹73.1 L for 789 sq ft carpet')
+  expect(row).toHaveTextContent('789 sq ft carpet')
+  expect(screen.getByTestId('prices')).toHaveTextContent('Each size is the home the lowest price is for.')
   expect(row).not.toHaveTextContent('from 789')
+})
+
+// One small table and one fold (owner 2026-12-27): a card a size, each with its own notes, was two screens on a phone.
+test('the prices are one table, and what they hold is in a closed fold that is still in the page', () => {
+  render(<PriceBox prices={PRICES} stage="building"><p>EMI example</p></PriceBox>)
+  expect(screen.getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['Home', 'Size', 'Price'])
+  const notes = screen.getByTestId('price-notes')
+  expect(notes.tagName).toBe('DETAILS')
+  expect(notes).not.toHaveAttribute('open')
+  expect(notes).toHaveTextContent('What the price includes and leaves out')
+  expect(notes).toHaveTextContent('All-in cost of the 2 BHK at ₹73.1 L')
+  expect(notes).toHaveTextContent('EMI example')
 })

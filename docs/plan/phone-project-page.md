@@ -41,7 +41,7 @@ Disclosure or Accordion library, no script.
 | Sample flat videos and the short project video | one "Video" section |
 | FAQ | unchanged, now the last block of the main column |
 
-Never folded: the status warnings at the top, and "Check before you book" (now open beside the record fold, not inside it).
+Never folded: the status warnings at the top, and "Check before you book" (open, and since 2026-12-27 right under "In short").
 Open: hero, summary, prices and sizes, floor plans, the form, photos, Location with the road distances.
 
 A saved-copy check without the live site: the same fixture rendered on the step 1 code and on this code and compared word by word
@@ -91,3 +91,15 @@ Fixed in `frontend/` only (no backend change):
   year buttons and the latest reading stay open. All of it is in the HTML.
 
 Page JavaScript for `projects/[slug]` is unchanged by these: 190,653 bytes (66,055 gzipped).
+
+## Folds that look like they open, one enquiry block (2026-12-27)
+
+The owner read the folds as "heading and nothing to open": the only sign was a grey arrow at the far right.
+
+- **Fold bar:** `components/site/FoldBar.tsx`, last inside every `<summary>`: "See the full record", then "Hide". `Fold` requires the words
+  (`action`). No script: CSS reads the fold's own open state. The area page's closed lists use the same `Fold` with `level={0}` (no heading added).
+- **Finding first:** `foldSummaries` says faster than, slower than or as fast as the area's middle project, and whether the date moved.
+- **Order:** "Check before you book" under "In short". Similar projects before Price only when every home is booked (`soldOutOf`).
+- **Prices:** `PriceBox` is one table (home, size, price) and one fold with each size's breakdown, what a site quoted, the EMI example.
+- **One enquiry block:** no "Get the exact price" panel and no "Call me back" above the form. An agent's price sheet keeps its own line.
+- **Drive times:** no least width, so the 6 pm column is on the screen at 412 px.

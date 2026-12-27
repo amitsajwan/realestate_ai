@@ -18,11 +18,11 @@ const opening = (who: string) => who.charAt(0).toUpperCase() + who.slice(1)
 
 export interface PriceHelpText { title: string; body: string; action: string }
 
-/** The panel under a project's prices: what the buyer gets by asking. Nothing on a closed page. */
+/** The panel under an agent's price sheet: what the buyer gets by asking. A page with no sheet has none: "Get the exact price for your
+ *  home" stood right above the form that asks the same (owner 2026-12-27). Nothing on a closed page. */
 export function priceHelp(b: Backing, agentName: string): PriceHelpText | null {
   const who = contactName(agentName)
   if (b === 'sheet') return { title: "Want this at today's price?", body: `Prices change. ${opening(who)} confirms today's price, what is still available and the full cost.`, action: PROJECT_CTA.offer }
-  if (b === 'covered') return { title: 'Get the exact price for your home', body: `${opening(who)} gets you the current price sheet for the size you want, with parking and all other charges.`, action: PROJECT_CTA.offer }
   return null
 }
 
