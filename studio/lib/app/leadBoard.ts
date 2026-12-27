@@ -353,13 +353,13 @@ export function projectOf(c: Pick<BoardCard, 'project_url' | 'project_name' | 'p
 export type SortKey = 'wait' | 'newest' | 'oldest' | 'hot'
 
 export const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'wait', label: 'Longest waiting' }, { key: 'newest', label: 'Newest first' }, { key: 'oldest', label: 'Oldest first' },
+  { key: 'newest', label: 'Newest first' }, { key: 'oldest', label: 'Oldest first' }, { key: 'wait', label: 'Longest waiting' },
   { key: 'hot', label: 'Hottest first' },
 ]
 
 const HEAT = { hot: 0, warm: 1, cold: 2 } as const
 
-/** The list in the order picked: who waited longest (the default), when it came in, or how hot, then longest waiting. */
+/** The list in the order picked: when it came in (newest first is the default), who waited longest, or how hot, then longest waiting. */
 export function sortCards<T extends Pick<BoardCard, 'request' | 'created_at' | 'temperature'>>(items: T[], key: SortKey): T[] {
   if (key === 'wait') return byWaiting(items)
   if (key === 'hot') return [...byWaiting(items)].sort((a, b) => HEAT[a.temperature] - HEAT[b.temperature])

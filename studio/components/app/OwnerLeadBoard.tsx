@@ -16,8 +16,8 @@ import {
 
 /**
  * The owner's lead board (owner's design, 5 Dec 2026): it answers "who is waiting on us, and what did we promise?", where the old
- * board answered "who came in?". Four numbers on top, tabs by stage (it opens on Act now), the list sorted by who has waited
- * longest, each row with what the buyer needs, what they asked of us, how long they have waited (red past 12 hours), where they
+ * board answered "who came in?". Four numbers on top, tabs by stage (it opens on Act now), the newest lead on top (owner, 27 Dec
+ * 2026) or sorted by who has waited longest, each row with what the buyer needs, what they asked of us, how long they have waited (red past 12 hours), where they
  * came from, who has the lead, its status and whether a person has reached them. Tapping a row opens what we owe them and what
  * happened, with the buttons to act. Agents keep the card board (lead-board/page.tsx).
  */
@@ -32,7 +32,7 @@ export function OwnerLeadBoard({ items, totals, onChange, onViewAsAgent }: { ite
     if (new URLSearchParams(window.location.search).get('tab') === 'asks') setTab('asks')
   }, [])
   const [range, setRange] = useState<Range>(7)
-  const [sort, setSort] = useState<SortKey>('wait')
+  const [sort, setSort] = useState<SortKey>('newest')
   const [area, setArea] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<string | null>(null)
@@ -251,7 +251,7 @@ function SortMenu({ value, onChange }: { value: SortKey; onChange: (k: SortKey) 
         <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       {open && (
-        <ul role="listbox" aria-label="Sort" className="absolute right-0 z-30 mt-1 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+        <ul role="listbox" aria-label="Sort" className="absolute left-0 z-30 lg:left-auto lg:right-0 mt-1 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
           {SORTS.map((o) => (
             <li key={o.key} role="option" aria-selected={o.key === value}>
               <button type="button" onClick={() => { onChange(o.key); setOpen(false) }}

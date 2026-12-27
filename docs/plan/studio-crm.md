@@ -70,7 +70,7 @@ order in which it grows into the one place an agent or the house keeps **every**
    `studio/lib/app/leadCard.ts`: one strip says what matters now (they wrote, late, not contacted, due today, waiting on them), the
    buttons follow it (Reply, Call, WhatsApp, Assign, or Message and Ask number while the number is hidden) and open the lead on that
    thing (`?do=call`), so a call is asked about and a message is read before it goes. More holds the move and the deal value. An open
-   column lists who waits on us longest first, then late follow-ups, then today's, then the latest activity.
+   column lists the newest lead first, unless another sort is picked.
 5. **One task list per person.** DONE 2026-12-15. Act now (`/studio/act`, `inbox/desk.py` `queue`) was already each person's
    first calls and today's follow-ups; it is now everything they owe, each lead in one place only:
    - **Waiting on us**: what a buyer asked for that nobody has done (`promises.open_request`, the rules the owner's lead board
@@ -134,7 +134,9 @@ always the number of leads it opens (`__tests__/app/pipeline-desk.test.tsx` taps
 | `/studio/pipeline/columns` | `leads/ColumnsScreen` | Admin only: rename, order, hide and add columns, for everyone. A column counts as one of the seven states, so no report changes (`tracking/columns.py`, collection `pipeline_columns`) |
 | Home | `home/LeadGroups` | New lead, Need attention, Overdue, Scheduled today. A lead is in one at most: a New one is always in New lead, for the rest the first thing its card says (`leadCard.nextStep`) decides |
 
-**Needs us first** is the order everything opens in: waiting on us (longest first), late follow-ups, today's, then the latest activity.
+**Newest first** is the order Pipeline, List and the Lead board open in (owner, 27 Dec 2026), and Home's New lead. The sort is in sight on a phone too.
+**Needs us first** is one of the other orders, and the one inside Home's other three groups: waiting on us (longest first), late follow-ups,
+today's, then the latest activity.
 
 **Moving a lead** is `MoveLead` everywhere. An open state asks for a note, then "When next?" unless a visit time was given; Won, Lost and Not
 interested ask their own question. After a site visit's time has passed the card asks "How did it go?" for 14 days (`VisitSheet`: what

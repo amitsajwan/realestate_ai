@@ -18,7 +18,7 @@ import type { Lead, Temperature } from '@/lib/app/types'
 const MORE: ListFilter[] = ['stage', 'from', 'heat', 'bhk', 'budget', 'project']
 const HEAT: Array<{ key: Temperature; label: string }> = [{ key: 'hot', label: 'Hot' }, { key: 'warm', label: 'Warm' }, { key: 'cold', label: 'Cold' }]
 /** The sorts that are not a heading of the List. */
-const MENU: Sort[] = ['needs', 'newest', 'waiting', 'followup', 'hottest', 'value', 'activity']
+const MENU: Sort[] = ['newest', 'oldest', 'needs', 'waiting', 'followup', 'hottest', 'value', 'activity']
 
 /** Every value these leads have, the most common first. */
 function found(leads: Lead[], read: (l: Lead) => string | null | undefined): string[] {
@@ -47,7 +47,7 @@ export function LeadsBar({ data, byPerson, view, saved, canSave, now, passed, on
     </button>
   )
   const wide = useMinWidth(1024)
-  // on a phone these three move into the Filters sheet, so the buyers start near the top
+  // on a phone these two move into the Filters sheet, so the buyers start near the top; the sort stays in sight under the search
   const agent = byPerson && (
     <MultiPick label="Agent" all="Everyone" value={view.who} onChange={(who) => onChange({ who })}
       groups={[{ options: [{ key: NOT_GIVEN, name: 'Not given yet', count: leads.filter(isUnassigned).length }, ...workersOf(leads).map((w) => ({ key: w.id, name: w.name, count: w.count }))] }]} />
@@ -57,8 +57,8 @@ export function LeadsBar({ data, byPerson, view, saved, canSave, now, passed, on
       groups={zonesOf(leads, setup).map((z) => ({ name: z.zone, count: z.count, options: z.areas }))} />
   )
   const sort = (
-    <label className="block text-xs font-semibold text-gray-600">Sort
-      <select value={view.sort} onChange={(e) => onChange({ sort: e.target.value as Sort, back: false })} className={`${inputCls} mt-1 !min-h-[44px] !text-sm`}>
+    <label className={wide ? 'block text-xs font-semibold text-gray-600' : 'items-center gap-2 text-sm font-semibold text-gray-600 [display:flex]'}>Sort
+      <select value={view.sort} onChange={(e) => onChange({ sort: e.target.value as Sort, back: false })} className={`${inputCls} !min-h-[44px] !text-sm ${wide ? 'mt-1' : '!w-auto'}`}>
         {/* one picked on a heading of the List shows here too */}
         {[...MENU, ...(MENU.includes(view.sort) ? [] : [view.sort])].map((s) => <option key={s} value={s}>{SORTS[s]}</option>)}
       </select>
@@ -78,6 +78,7 @@ export function LeadsBar({ data, byPerson, view, saved, canSave, now, passed, on
         </label>
         {wide && sort}
       </div>
+      {!wide && sort}
       <div role="group" aria-label="Show" className="-mx-4 gap-2 overflow-x-auto px-4 [display:flex] [scrollbar-width:none]">
         {TABS.map((t) => tab(t.need || 'open', t.label, count({ ...view, need: t.need }), !passed && !mine && view.need === t.need, () => { onPassed(false); onChange({ need: t.need }) }))}
         {!mine && custom && tab('custom', NEED_LABEL[custom], count(view), !passed, () => undefined)}
@@ -91,7 +92,7 @@ export function LeadsBar({ data, byPerson, view, saved, canSave, now, passed, on
           <button type="button" onClick={() => onView({ ...ALL_OPEN, sort: view.sort, back: view.back })} className="min-h-[40px] flex-none whitespace-nowrap px-2 text-sm font-semibold text-[#0f2340] underline">Clear</button>
         )}
       </div>
-      {sheet === 'more' && <MoreFilters top={!wide && <>{sort}{agent}{area}</>} leads={leads} view={view} found={count(view)} onChange={onChange} onDismiss={() => setSheet(null)} />}
+      {sheet === 'more' && <MoreFilters top={!wide && <>{agent}{area}</>} leads={leads} view={view} found={count(view)} onChange={onChange} onDismiss={() => setSheet(null)} />}
       {sheet === 'save' && <SaveFilter taken={saved.map((s) => s.name)} onSave={(name) => { onSave(name); setSheet(null) }} onDismiss={() => setSheet(null)} />}
     </div>
   )

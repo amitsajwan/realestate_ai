@@ -23,17 +23,18 @@ const card = (ref: string, waitH: number | null, createdH: number, temperature: 
 const items = [card('a', 3, 3, 'hot', ['Wagholi']), card('b', 50, 60, 'cold', ['Baner']), card('c', 20, 1, 'warm', ['Wagholi'])]
 const rows = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
 
-test('the sort opens four choices and re-sorts the table', () => {
+test('the newest lead is on top, and the sort opens four choices and re-sorts the table', () => {
   render(<OwnerLeadBoard items={items} onChange={() => undefined} />)
   const sort = screen.getByRole('button', { name: /Sort/ })
   fireEvent.click(sort)
   const opts = within(screen.getByRole('listbox', { name: 'Sort' })).getAllByRole('button')
-  expect(opts.map((o) => o.textContent?.replace('✓', ''))).toEqual(['Longest waiting', 'Newest first', 'Oldest first', 'Hottest first'])
-  expect(rows()[0]).toContain('Baner')            // waited 50 h
-  fireEvent.click(within(screen.getByRole('listbox')).getByRole('button', { name: 'Newest first' }))
-  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(opts.map((o) => o.textContent?.replace('✓', ''))).toEqual(['Newest first', 'Oldest first', 'Longest waiting', 'Hottest first'])
   expect(rows()[0]).toContain('Wagholi')
   expect(screen.getByText(/sorted by newest first/)).toBeInTheDocument()
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('button', { name: 'Longest waiting' }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(rows()[0]).toContain('Baner')            // waited 50 h
+  expect(screen.getByText(/sorted by longest waiting/)).toBeInTheDocument()
 })
 
 test('area buttons keep the leads of one area', () => {
@@ -58,7 +59,7 @@ test('Act now and Waiting on us keep to the date range; All time shows the older
   expect(rows().some((r) => r?.includes('Mundhwa'))).toBe(false)
   expect(screen.getByText(/Waiting on us · 7 days/).nextSibling).toHaveTextContent('3')
   fireEvent.click(screen.getByRole('button', { name: 'All time' }))
-  expect(rows()[0]).toContain('Mundhwa')
+  expect(rows().pop()).toContain('Mundhwa')    // the oldest, so last
   expect(screen.getByText(/Waiting on us · all time/).nextSibling).toHaveTextContent('4')
 })
 
