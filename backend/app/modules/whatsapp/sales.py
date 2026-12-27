@@ -266,6 +266,46 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
     return "\n".join(out)
 
 
+# ---- which size, after the page's price sheet -----------------------------------------------------------------------------------
+WHICH_SIZE = {
+    "en": "Which size are you looking for?",
+    "hi": "आप कौन सा साइज़ देख रहे हैं?",
+    "hinglish": "Aap kaunsa size dekh rahe hain?",
+    "mr": "तुम्ही कोणता साइज बघत आहात?",
+    "mr_latn": "Tumhi konta size baghat aahat?",
+}
+CALL_ONLY_IF_ASKED = {
+    "en": "We reply here, and call only if you ask.",
+    "hi": "हम यहीं जवाब देते हैं; कॉल तभी जब आप कहें।",
+    "hinglish": "Hum yahin reply karte hain; call tabhi jab aap kahein.",
+    "mr": "आम्ही इथेच उत्तर देतो; तुम्ही सांगाल तरच कॉल करू.",
+    "mr_latn": "Aamhi ithech uttar deto; tumhi sangal tarach call karu.",
+}
+VISIT_BUTTON = "Site visit"
+
+
+async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
+    """The page's price-sheet reply, then which size they want (owner 2026-12-27: the page's button says "(all sizes)", so we did not
+    know), with the project's sizes as buttons. `turn` reads the answer. Not asked when they have said, or the project has one size."""
+    now = svc.now()
+    ctx = conv.get("context") or {}
+    try:
+        m = await adapters.page_materials(svc.db, ctx.get("slug") or "", now)
+    except Exception:
+        log.exception("whatsapp: sizes not read for %s", ctx.get("slug"))
+        m = None
+    sizes = sizes_of((m or {}).get("prices"))
+    labels = list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))
+    called = L.pick(CALL_ONLY_IF_ASKED, lang)
+    if conv["data"].get("bhk") or len(labels) == 1:
+        return f"{reply}\n{called}"
+    conv["sales"] = {"slug": ctx.get("slug"), "name": (m or {}).get("name") or ctx.get("title") or "this project",
+                     "area": ctx.get("locality") or "", "sizes": sizes, "pin": (m or {}).get("pin"), "stage": "need", "asks": 0, "at": now}
+    if labels:
+        conv["_buttons"] = (labels[:MAX_SIZE_BUTTONS - 1] + [VISIT_BUTTON]) if len(labels) < MAX_SIZE_BUTTONS else labels[:MAX_SIZE_BUTTONS]
+    return f"{reply}\n\n{L.pick(WHICH_SIZE, lang)} {called}"
+
+
 # ---- what they need, and the fit -----------------------------------------------------------------------------------------------
 def _budget(top: int, lang: str) -> str:
     return L.pick(BUDGET_WORD, lang, b=money(top))

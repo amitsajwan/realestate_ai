@@ -9,6 +9,7 @@ from typing import Optional
 from app.core import keywords
 from app.modules.engage.brain import PRICE_DOUBT
 from app.modules.engage.config import quiet_topic
+from app.modules.tracking import requirement as rq
 
 from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, project_asks, sales, visit_flow
 from .finder_link import finder_line
@@ -199,6 +200,9 @@ def page_ask(conv: dict, text: str, lang: str, site: str) -> Optional[str]:
     if slug not in asked:
         asked.append(slug)
     data = conv["data"]
+    said_size = rq.parse_bhk((text or "")[:m.start()])   # a size card's button names its home ("the 3 BHK, 989 sq ft carpet")
+    if said_size:
+        data["bhk"], data["bhk_src"] = said_size, "stated"
     if material_request:
         data["needs_human"] = True   # legacy links explicitly asked for materials (WhatsApp service: whatsapp_needs_you)
         data.setdefault("questions", []).append(f"Send today's price sheet and floor plans of {name}"[:200])
@@ -303,7 +307,8 @@ class ChatBrain:
                 if card:
                     conv.pop("awaiting_project_need", None)
                     return card
-            return await materials.page_ask_reply(self, conv, lang, asked, was_needed)
+            body = await materials.page_ask_reply(self, conv, lang, asked, was_needed)
+            return await sales.ask_size(self, conv, body, lang) if self.channel == "whatsapp" else body
         if conv.pop("awaiting_project_need", False):
             requested = materials.requested_materials(text)
             if requested:
