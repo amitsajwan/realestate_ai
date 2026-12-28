@@ -4,16 +4,17 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import ActiveProjects from '@/components/site/ActiveProjects'
-import EnquiryForm from '@/components/site/EnquiryForm'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { getActive, getUpcoming, type UpcomingProject } from '@/lib/site/hubs'
 import { placePath } from '@/lib/site/paths'
+import { UPCOMING_PATH, upcomingPath } from '@/lib/site/upcoming'
 
 // An upcoming project MahaRERA has not registered yet (backend areastats/upcoming.py). The RERA Act does not let anyone advertise
-// or sell an unregistered project, so this page shows no prices and takes no booking: the only ask is "tell me when it registers".
-// It stays out of search (noindex, not in any sitemap) until the project registers and gets its own register page.
+// or sell an unregistered project, or collect interest in it, so this page is information only: no price, form, chat, call or
+// WhatsApp button (lib/site/upcoming). It stays out of search (noindex, not in any sitemap) until the project registers and gets
+// its own register page.
 
 export const revalidate = 86400   // a day, a backstop: the rebuild loop remakes it on a change (lib/site/api KEEP_S)
 export const dynamicParams = true
@@ -23,15 +24,13 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 
 type Props = { params: Promise<{ slug: string }> }
 
-const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const u = await getUpcoming((await params).slug).catch(() => null)
   if (!u) return { title: 'Project not found', robots: { index: false } }
   const meta = pageMetadata(getMarketingConfig(), {
     title: `${u.name}: upcoming, not yet MahaRERA registered`,
     description: `${u.name} by ${u.builder}, ${u.area_name}, Pune. Announced by the builder, not yet registered with MahaRERA. What is known so far, with sources.`,
-    path: `/projects/upcoming/${u.slug}`,
+    path: upcomingPath(u.slug),
   })
   return { ...meta, robots: { index: false, follow: true } }
 }
@@ -70,12 +69,11 @@ export default async function UpcomingProjectPage({ params }: Props) {
   if (!u) notFound()
   const fromBuilder = new Set(u.builder_projects.map((p) => p.slug))
   const registered = (await getActive({ place: u.area }, 6)).filter((p) => !fromBuilder.has(p.slug))
-  const url = `${getMarketingConfig().siteUrl}/projects/upcoming/${u.slug}`
   return (
-    <MarketingShell hot={{ area: u.area_slug, exclude: `upcoming/${u.slug}` }}>
+    <MarketingShell infoOnly>
       <div className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:py-10" style={AVASETU_SITE_VARS}>
         <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
-          <Link href="/" className="underline underline-offset-2">Home</Link> / <Link href="/projects" className="underline underline-offset-2">Projects</Link>
+          <Link href="/" className="underline underline-offset-2">Home</Link> / <Link href={UPCOMING_PATH} className="underline underline-offset-2">Upcoming</Link>
           {' / '}<Link href={placePath(u.area_slug)} className="underline underline-offset-2">{u.area_name}</Link>
         </nav>
 
@@ -94,7 +92,7 @@ export default async function UpcomingProjectPage({ params }: Props) {
           <h2 className="font-semibold text-amber-950">Before you pay anything</h2>
           <p className="mt-1 text-sm text-amber-950">
             This project has no MahaRERA registration yet, so no one may sell or take a booking for it. Prices are not published.
-            Do not pay a token or booking amount until it has a MahaRERA number; we will tell you the day it registers.
+            We take no enquiries for it. Do not pay a token or booking amount until it has a MahaRERA number.
           </p>
         </section>
 
@@ -158,16 +156,7 @@ export default async function UpcomingProjectPage({ params }: Props) {
           </section>
         )}
 
-        <section id="enquire" aria-labelledby="enq-title" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
-          <h2 id="enq-title" className="text-xl font-semibold text-slate-900">Tell me when it registers</h2>
-          <p className="mt-1 text-sm text-slate-600">We message you once {u.name} has a MahaRERA number, with the checked facts.</p>
-          <div className="mt-4">
-            <EnquiryForm agentSlug={HOUSE_AGENT} agentName="Avasetu" topic={`${u.name} (upcoming, not yet MahaRERA registered): tell me when it registers`}
-              waMessage={`Hi, please tell me when ${u.name} (${u.area_name}) is registered with MahaRERA: ${url}`} />
-          </div>
-        </section>
-
-        {/* someone waiting for this project trusts this builder or wants this place: these have a MahaRERA number and can be sold today */}
+        {/* someone looking here trusts this builder or wants this place: these have a MahaRERA number and can be sold today */}
         <ActiveProjects id="builder-projects-title" title={`${u.builder}'s registered projects`} items={u.builder_projects} className="" />
         <ActiveProjects title={`Registered projects in ${u.area_name}`} items={registered} className="" />
 

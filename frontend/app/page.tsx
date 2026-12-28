@@ -321,7 +321,7 @@ export default async function BuyerHome() {
                 </div>
               ))}
               <p className="text-sm">
-                <Link href="/projects/upcoming" className="font-medium text-[#0f2340] underline underline-offset-4">Coming soon: projects announced but not yet registered</Link>
+                <Link href="/upcoming" className="font-medium text-[#0f2340] underline underline-offset-4">Coming soon: projects announced but not yet registered</Link>
               </p>
             </div>
           </div>

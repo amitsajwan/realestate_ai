@@ -95,25 +95,16 @@ async def test_the_public_endpoint_serves_the_strip_with_a_cache_header():
     assert r.status_code == 200 and r.json()[0]["slug"] == "busy-wagholi" and "max-age" in r.headers["cache-control"]
 
 
-async def test_a_picked_upcoming_project_shows_as_not_registered_and_auto_never_adds_one():
+async def test_a_project_maharera_has_not_registered_is_never_on_the_banner():
     db = await world()
     await upcoming.put(db, UPCOMING, NOW)
-    await upcoming.put(db, {**UPCOMING, "slug": "other-upcoming"}, NOW)
-    await spotlight.set_config(db, {"auto": True, "items": [{"slug": "/projects/upcoming/esbee-upper-kharadi/"}]}, "owner", NOW)
-    got = await spotlight.public(db, now=NOW)
-    assert [e["slug"] for e in got] == ["upcoming/esbee-upper-kharadi", "camelot-kharadi", "busy-wagholi"]
-    assert got[0]["fact"] == "coming soon, not yet registered with MahaRERA" and got[0]["note"] == "2 & 3 BHK · coming soon"
-    assert got[0]["area"] == "Upper Kharadi" and got[0]["regnos"] == [] and got[0]["picked"] is True
-
-
-async def test_a_hidden_or_unknown_upcoming_project_cannot_be_picked_and_drops_off_the_strip():
-    db = await world()
-    with pytest.raises(spotlight.SpotlightError, match="No upcoming project"):
+    with pytest.raises(spotlight.SpotlightError, match="not registered"):
         await spotlight.set_config(db, {"items": [{"slug": "upcoming/esbee-upper-kharadi"}]}, "owner", NOW)
-    await upcoming.put(db, UPCOMING, NOW)
-    await spotlight.set_config(db, {"items": [{"slug": "upcoming/esbee-upper-kharadi"}]}, "owner", NOW)
-    await upcoming.put(db, {**UPCOMING, "status": "hidden"}, NOW)
-    assert "upcoming/esbee-upper-kharadi" not in [e["slug"] for e in await spotlight.public(db, now=NOW)]
+    # a pick saved before this rule is left out of the settings and of the strip
+    await db.get_collection(spotlight.COLLECTION).insert_one(
+        {"_id": spotlight.DOC_ID, "auto": True, "items": [{"slug": "upcoming/esbee-upper-kharadi"}]})
+    assert (await spotlight.get_config(db))["items"] == []
+    assert [e["slug"] for e in await spotlight.public(db, now=NOW)] == ["camelot-kharadi", "busy-wagholi"]
 
 
 async def test_each_strip_entry_links_its_projects_final_address_not_an_old_one():

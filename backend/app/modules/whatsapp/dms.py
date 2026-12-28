@@ -268,7 +268,11 @@ class DmService(ChatBrain):
             return await self._finish(conv, m["mid"], None, "ignored", now, text)
         human = conv.get("human_until") and conv["human_until"] > now
         reply = None
-        if not human:
+        # a project MahaRERA has not registered: they are told so, and nothing about it is read or kept as a lead
+        unregistered = await adapters.unregistered_answer(self.db, text) if text else None
+        if unregistered:
+            reply = None if human else unregistered
+        elif not human:
             shared = (m.get("refs") or {}).get("shared_title") or ""
             if (m["media"] or not text) and conv.get("context") and conv["context"].get("kind"):
                 # they shared our post without a word: what it is about, then what they would like to know
@@ -284,9 +288,9 @@ class DmService(ChatBrain):
                 label = adapters.DM_LABEL[conv["platform"]]
                 await adapters.notify(self.db, agent_id, "dm_agent", f"An agent wrote on {label}: \"{(text or '')[:140]}\"",
                                       {"conversation_id": conv["_id"]}, now)
-        elif agent_id:
+        elif agent_id and not unregistered:
             await self._lead(conv, agent_id, text or "[attachment]", now)
-        else:
+        elif not agent_id:
             log.warning("dm: no agent for this chat (set MESSENGER_OWNER_AGENT_ID); replying without saving a lead")
         if reply and agent_id and not conv.get("notice_sent_at") and conv.get("role") != "agent":
             reply = f"{reply}\n\n{L.pick(NOTICE, lang, agent=await adapters.agent_name(self.db, agent_id) or L.pick(L.TEAM, lang))}"

@@ -132,7 +132,7 @@ test('the pages remade on a change are kept a day, and so is every fetch they ma
   const DAY = ['2-bhk/[area]', '3-bhk/[area]', 'price/[band]/[area]', 'localities/[slug]', 'localities/[slug]/[community]',
     'localities/[slug]/from-space', 'localities/compare/[pair]', 'projects/area/[place]', 'projects/area/[place]/[...facet]',
     'projects/area/[place]/commute', 'projects/area/[place]/rent', 'projects/area/[place]/schools', 'projects/details-coming',
-    'projects/upcoming', 'projects/upcoming/[slug]', 'projects/from-space', 'projects/[slug]', 'projects/[slug]/from-space',
+    'upcoming', 'upcoming/[slug]', 'projects/from-space', 'projects/[slug]', 'projects/[slug]/from-space',
     'projects/[slug]/video', 'projects/[slug]/video/[key]', 'builders/[slug]', 'guides/[slug]', 'work-hubs/[slug]', 'stamp-duty-pune']
   const short = DAY.filter((d) => {
     const m = /export const revalidate = (\d+)/.exec(fs.readFileSync(path.join(APP, d, 'page.tsx'), 'utf8'))

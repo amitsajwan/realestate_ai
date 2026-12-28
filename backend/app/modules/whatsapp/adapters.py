@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Optional
 
 from app.core import brand
-from app.modules.areastats import materials as _materials, pages as _pages
+from app.modules.areastats import materials as _materials, pages as _pages, upcoming
 from app.modules.chat import carry, engine, phrases
 from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
 from app.modules.knowledge import review
@@ -97,6 +97,17 @@ async def brief_facts(db, lead_id: Optional[str]) -> list:
     except Exception:
         log.exception("buyer mind facts not read for lead %s", lead_id)
         return []
+
+
+async def unregistered_answer(db, text: str) -> Optional[str]:
+    """What to say when the message is about a project MahaRERA has not registered (areastats.upcoming), else None: RERA bars
+    taking interest in it. None on any failure, so a reply never waits on it."""
+    try:
+        found = await upcoming.named_in(db, text)
+    except Exception:
+        log.exception("unregistered project check failed")
+        return None
+    return upcoming.no_interest(found, brand.site()) if found else None
 
 
 async def chat_turn(data: dict, text: str, llm, grounding, finder=None, history=None):

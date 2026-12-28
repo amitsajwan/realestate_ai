@@ -33,8 +33,11 @@ const nextConfig = {
       { source: '/agent/demo', destination: '/agent/house-deal', permanent: true },
       { source: '/agent/demo/:path*', destination: '/agent/house-deal', permanent: true },
       { source: '/agent/sharad/:path*', destination: '/agent/house-deal/:path*', permanent: true },
-      // the owner places Esbee's upcoming project in Wagholi (2026-11-02); shared links to the old address keep working
-      { source: '/projects/upcoming/esbee-upper-kharadi', destination: '/projects/upcoming/esbee-wagholi', permanent: true },
+      // projects MahaRERA has not registered have one section of their own (2026-12-28); shared links to the old addresses keep
+      // working. The owner places Esbee's project in Wagholi (2026-11-02), so its first address goes straight there.
+      { source: '/projects/upcoming/esbee-upper-kharadi', destination: '/upcoming/esbee-wagholi', permanent: true },
+      { source: '/projects/upcoming', destination: '/upcoming', permanent: true },
+      { source: '/projects/upcoming/:slug', destination: '/upcoming/:slug', permanent: true },
       // the team's own Camelot listing was taken down for House Deal's (2026-11-05); published Facebook posts link to it.
       // Each goes straight to the project's page at its final address (2026-12-18, Avasetu's area list of 17 Dec), never through
       // its catalog or an older register address, which would answer 308 again (__tests__/site/static-redirects.test.ts)

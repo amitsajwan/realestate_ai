@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.modules.areastats import upcoming
 from app.modules.chat import engine
 from app.modules.knowledge import site
 from app.modules.chat.service import ChatError, ChatService
@@ -370,3 +371,16 @@ def test_a_mobile_typed_with_the_leading_zero_is_taken():
         assert engine._phone_in(typed) == "+919767971656", typed
     assert engine._phone_in("0019767971656") is None     # an 00 international prefix is not an Indian trunk 0
     assert engine.PHONE_RX.sub("[number]", "call 09767971656 today") == "call [number] today"
+
+
+async def test_the_chat_takes_nothing_about_a_project_maharera_has_not_registered():
+    tr = FakeTracking()
+    s, db = svc(tr)
+    await upcoming.put(db, {"slug": "esbee-wagholi", "name": "Esbee new project", "builder": "Esbee Realty", "area": "wagholi",
+                            "summary": "An upcoming project the builder has announced and MahaRERA has not registered yet.",
+                            "sources": [{"name": "Builder's blog", "read_on": "2026-10-23"}]}, datetime(2026, 9, 30))
+    r = await s.message(SID, "rahul", "I want Esbee new project, my number is 9822012345")
+    assert "not registered with MahaRERA" in r["reply"] and "/upcoming/esbee-wagholi" in r["reply"]
+    assert not r["lead_created"] and not r["cards"] and not r["quick_replies"] and not tr.inquiries
+    session = db.get_collection("chat_sessions").docs[0]
+    assert not session["data"].get("phone")   # the number in that message is not read

@@ -1,9 +1,11 @@
 """Upcoming projects that MahaRERA has not registered yet (docs/plan/hot-projects.md, "Upcoming, not yet registered").
 
 The owner asks for a project the builder has announced but not registered ("Esbee, Upper Kharadi", 2026-10-23). It has no
-register record, so it gets its own small page (/projects/upcoming/<slug>) and may be picked for the hot banner. The RERA Act
-does not let anyone advertise or sell an unregistered project, so the page is built to stay on the right side of that:
-- no prices, ever (the schema has no price field), and no booking: the only ask is "tell me when it registers";
+register record, so it gets its own small page (/upcoming/<slug>) in the one section for unregistered projects (/upcoming, by
+area). The RERA Act does not let anyone advertise or sell an unregistered project, or collect interest in it, so the pages are
+information only (2026-12-28):
+- no prices, ever (the schema has no price field), no booking and no ask: no form, chat or call button, never on the hot banner,
+  and the chat and the enquiry API refuse an enquiry that names one (`named_in`);
 - every fact says where it comes from, and one that only a single listing says is shown "to be confirmed";
 - pictures that are not the builder's own design are labelled illustrations;
 - the page is kept out of search (noindex, no sitemap) until the project registers; then it gets a register page and this
@@ -11,7 +13,8 @@ does not let anyone advertise or sell an unregistered project, so the page is bu
 
 Records are written by the owner through `put` (a script); `status` "live" shows the page, "hidden" takes it down.
 - put(db, body, now) / get(db, slug) / live(db)
-- briefs(db): the few words the East Pune band and /projects/upcoming show
+- briefs(db): the few words /upcoming shows
+- named_in(db, text): the unregistered project a buyer's message is about, so no one takes interest in it
 - builder_projects(db, u, now): the same builder's registered projects, which unlike this one can be sold today
 - refresh(store, now): once a day, tells the owner when a new register record looks like one of these. A person decides: a
   promoter's name misleads (below), and the page stays until `put` hides it. Nothing goes to buyers from here.
@@ -32,7 +35,13 @@ from .placement import EAST_PINCODES
 from .text import words
 
 COLLECTION = "upcoming_projects"
-PREFIX = "upcoming/"   # an upcoming project's banner slug: /projects/upcoming/<slug>
+PREFIX = "upcoming/"   # how a banner pick of an upcoming project was stored until 2026-12-28; the banner leaves these out
+SECTION = "/upcoming"
+# announced projects told on a page of their own, with no record here (frontend lib/site/launch.ts)
+ALSO_ANNOUNCED = ({"name": "Godrej's coming project in Upper Kharadi", "builder": "Godrej", "area_name": "Upper Kharadi",
+                   "path": "/godrej-upper-kharadi", "also": ("godrej uk2", "godrej uk 2")},)
+# words that show the message means the builder's next project, not one of its registered ones
+NEXT_ONE = re.compile(r"\b(upcoming|coming soon|new launch\w*|new project|pre ?launch\w*)\b")
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){0,8}$")
 MARK = "upcoming_registered"
 EVERY = timedelta(hours=24)
@@ -145,9 +154,33 @@ async def live(db) -> List[Dict]:
 
 
 async def briefs(db) -> List[Dict]:
-    """What the coming-soon band shows of each live project: never more than the builder, the place and the home types."""
+    """What /upcoming shows of each live project: never more than the builder, the place and the home types."""
     keep = ("slug", "name", "builder", "logo", "area", "area_name", "area_slug", "note")
     return sorted(({k: u.get(k) or "" for k in keep} for u in await live(db)), key=lambda u: u["name"])
+
+
+async def named_in(db, text: Optional[str]) -> Optional[Dict]:
+    """The unregistered project this message is about, {name, path, area_name}, or None: its full name, its page's address, or its
+    builder and area together with words for the builder's next project. A builder's name alone is never enough, since the same
+    builder sells registered ones (Esbee Azura)."""
+    raw, said = (text or "").lower(), f" {' '.join(words(text))} "
+    if not said.strip():
+        return None
+    known = [{"name": u["name"], "builder": u["builder"], "area_name": u["area_name"], "path": f"{SECTION}/{u['slug']}",
+              "also": (u["name"],)} for u in await live(db)]
+    for u in [*known, *ALSO_ANNOUNCED]:
+        phrases = [" ".join(words(p)) for p in u["also"]]
+        builder = _own(u["builder"])
+        next_one = bool(builder) and builder <= set(said.split()) and f" {' '.join(words(u['area_name']))} " in said and NEXT_ONE.search(said)
+        if next_one or u["path"] in raw or any(f" {p} " in said for p in phrases):
+            return {k: u[k] for k in ("name", "path", "area_name")}
+    return None
+
+
+def no_interest(u: Dict, site: str) -> str:
+    """What a buyer is told when they ask about one: why we take nothing, where to read, and what we can do instead."""
+    return (f"{u['name']} is not registered with MahaRERA yet, so we can't take an enquiry for it or share prices. "
+            f"What is known: {site}{u['path']}\nFor a registered project in {u['area_name']}, tell me its name.")
 
 
 async def builder_projects(db, u: Dict, now: Optional[datetime] = None) -> List[Dict]:

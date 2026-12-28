@@ -113,7 +113,7 @@ export async function scanFiles(dir: string): Promise<Kept[]> {
   return out
 }
 
-/** The build's own pages ("projects/upcoming" for /projects/upcoming, "index" for /), which are never removed. */
+/** The build's own pages ("upcoming" for /upcoming, "index" for /), which are never removed. */
 export function builtPages(manifest: { routes?: Record<string, unknown> } | null): Set<string> {
   return new Set(Object.keys(manifest?.routes ?? {}).map((r) => (r === '/' ? 'index' : r.replace(/^\//, ''))))
 }

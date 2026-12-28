@@ -34,6 +34,9 @@ _on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None
 # (db, who, kind, text, ref, now) -> an alert to one person, for what an agent does with a lead inside their team (given to a sales
 # person, its number shown to them); set by app/wiring.py (notifications sit above tracking)
 _tell: Optional[Callable[..., Awaitable[object]]] = None
+# (db, an enquiry's message) -> {name, ...} when it names a project MahaRERA has not registered, so no interest is taken in it
+# (areastats.upcoming.named_in); set by app/wiring.py (project pages sit above tracking)
+_unregistered: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None
 # "Floor plans of Estrella (MahaRERA PR1260002601100)": the plans form's message (frontend FloorPlansLock)
 MATERIALS_ASK = re.compile(r"\b(?:floor\s*plans?|brochure)\b", re.I)
 REGNO_IN = re.compile(r"MahaRERA ([A-Z]{1,2}\d{10,14})")
@@ -44,8 +47,10 @@ def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[
               project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None,
               on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None,
               on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None,
-              tell: Optional[Callable[..., Awaitable[object]]] = None) -> None:
-    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged, _tell
+              tell: Optional[Callable[..., Awaitable[object]]] = None,
+              unregistered: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None) -> None:
+    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged, _tell, _unregistered
+    _unregistered = unregistered
     _tell = tell
     _on_merged = on_merged
     _project_area = project_area
@@ -200,6 +205,10 @@ class TrackingService:
             return {"received": True, "new_lead": False}
         if not i.consent:
             raise TrackingError("Consent is required to contact you about this enquiry")
+        unregistered = await _unregistered(self.db, i.message) if _unregistered is not None and i.channel == "form" else None
+        if unregistered:   # RERA bars taking interest in a project MahaRERA has not registered (areastats.upcoming)
+            raise TrackingError(f"{unregistered['name']} is not registered with MahaRERA yet, so we can't take an enquiry for it. "
+                                "Leave its name out to ask about registered homes.", 422)
         agent_id = await self._agent_id(i.agent_slug)
         now = self.now()
         app = origin.app_of(user_agent)
