@@ -32,10 +32,11 @@ afterEach(() => {
 })
 
 describe('when a launch is served', () => {
-  it('is not live until both a registered project and a domain are named', () => {
+  it('is not live until a registered project is named, whatever the domains', () => {
+    expect(godrejUk2({}).hosts).toEqual(['godrejuk2.in', 'godrejuk2kharadi.in'])
     expect(isLive(godrejUk2({}))).toBe(false)
     expect(isLive(godrejUk2({ LAUNCH_UK2_HOSTS: 'uk2.example' }))).toBe(false)
-    expect(isLive(godrejUk2({ LAUNCH_UK2_PROJECT: 'x' }))).toBe(false)
+    expect(isLive({ ...godrejUk2({ LAUNCH_UK2_PROJECT: 'x' }), hosts: [] })).toBe(false)
     expect(isLive(LIVE)).toBe(true)
   })
 
