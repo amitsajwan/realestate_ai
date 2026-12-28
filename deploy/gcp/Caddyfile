@@ -65,3 +65,9 @@
 {$REDIRECT_HOSTS} {
 	redir https://{$SITE_HOST}{uri} permanent
 }
+
+# avasetu.com is our other name (owner, 2026-12-28): every address on it moves to the same page on SITE_HOST. The
+# registrar's own forwarding sent only the home address and answered "Not Found" to anything after it.
+avasetu.com, www.avasetu.com {
+	redir https://{$SITE_HOST}{uri} permanent
+}

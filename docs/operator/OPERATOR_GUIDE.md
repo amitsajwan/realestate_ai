@@ -747,6 +747,11 @@ The site address is one setting, but several places cache or copy it.
    the new `PUBLIC_SITE_URL` and is the one to send.
 7. Old posts keep their old links. Keep the old name pointing at the server (Caddy can serve both) until those posts age out.
 
+**Other names we own.** `avasetu.com` (and `www`) point an A record at the same VM, and the Caddyfile moves every address on
+them to the same page on `SITE_HOST`. Don't use the registrar's forwarding for them: GoDaddy's sent only the home address.
+Don't list them in `REDIRECT_HOSTS` too, because Caddy refuses a name given twice (the release checks this and keeps the old
+Caddyfile).
+
 ---
 
 ## 8. Security notes
