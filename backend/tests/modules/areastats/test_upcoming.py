@@ -133,3 +133,33 @@ async def test_the_alert_says_how_many_buyers_are_waiting_and_sends_buyers_nothi
     sent = await db.get_collection("notifications").find({}).to_list(None)
     assert [n["agent_id"] for n in sent] == ["OWNER"] and sent[0]["kind"] == "upcoming_registered"
     assert "1 waiting" in sent[0]["summary"] and "P1" in sent[0]["summary"]
+
+
+ESBEE = {**BODY, "slug": "esbee-wagholi", "name": "Esbee new project", "builder": "Esbee Realty", "area": "wagholi"}
+
+
+@pytest.mark.parametrize("said, path", [
+    ("About Esbee new project (upcoming, not yet MahaRERA registered): tell me when it registers", "/upcoming/esbee-wagholi"),
+    ("price of https://avasetu.in/upcoming/esbee-wagholi please", "/upcoming/esbee-wagholi"),
+    ("https://avasetu.in/projects/upcoming/esbee-wagholi", "/upcoming/esbee-wagholi"),
+    ("Is Esbee's new launch in Wagholi open for booking?", "/upcoming/esbee-wagholi"),
+    ("I want to book Godrej UK2", "/godrej-upper-kharadi"),
+])
+async def test_a_message_about_an_unregistered_project_is_recognised(said, path):
+    db = FakeDb()
+    await upcoming.put(db, ESBEE, NOW)
+    assert (await upcoming.named_in(db, said))["path"] == path
+
+
+@pytest.mark.parametrize("said", ["2 BHK in Wagholi", "Is Esbee Azura still available?", "3 BHK Godrej Upper Kharadi price",
+                                  "new project in Wagholi", "", None])
+async def test_a_message_about_registered_homes_is_not_held_back(said):
+    db = FakeDb()
+    await upcoming.put(db, ESBEE, NOW)
+    assert await upcoming.named_in(db, said) is None
+
+
+async def test_a_hidden_record_holds_nothing_back():
+    db = FakeDb()
+    await upcoming.put(db, {**ESBEE, "status": "hidden"}, NOW)
+    assert await upcoming.named_in(db, "Esbee new project") is None

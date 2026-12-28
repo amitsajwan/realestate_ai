@@ -52,23 +52,23 @@ and a last day), then, with "Fill up with hot projects" on, the hottest ones (ho
   agents' trial page. robots.txt and the sitemaps are unchanged (`__tests__/marketing/robots-guard.test.ts` keeps every public
   page family open).
 
-### Upcoming, not yet registered (areastats/upcoming.py, 2026-10-23) LIVE
-Owner asked for Esbee's announced Upper Kharadi project on the banner before MahaRERA has it, under Avasetu (not an agent).
-The RERA Act bars advertising or selling an unregistered project, so the owner chose a "coming soon" page without prices:
+### Upcoming, not yet registered (areastats/upcoming.py, 2026-10-23; information only from 2026-12-28)
+Owner asked for Esbee's announced Upper Kharadi project before MahaRERA has it, under Avasetu (not an agent). The RERA Act bars
+advertising or selling an unregistered project, and collecting interest in it, so every unregistered project is in one section
+that asks for nothing (owner 2026-12-28: "find such pages, move them out and put in dedicated link", "group by areas"):
 - `upcoming_projects` (areastats owns it), written by `upcoming.put` from a script; `status` hidden takes the page down.
-- `/projects/upcoming/<slug>` (`GET /api/v1/public/register/upcoming/<slug>`): badge "Coming soon · Not yet registered with
-  MahaRERA", a "before you pay anything" box, homes by BHK and carpet with no price (the schema has no price field), facts with
-  their source and a "to be confirmed" tag when only one listing says it or sources differ, pictures badged "Illustration, not
-  this project's design" unless they are the builder's own, and one ask: "Tell me when it registers" (Avasetu's enquiry form).
-- noindex and in no sitemap. The owner picks it on the banner as `upcoming/<slug>`; `auto` never adds one.
-- When the project registers: hide the record, the register page takes over (and the banner pick moves to its slug).
-- East Pune band (2026-11-02, LIVE): a small corner card (`components/site/ComingSoonDock`) on every East Pune area and project
-  page shows one project at a time; it takes no page space, × folds it to a tab for a day, and it leaves while someone types.
-  `/projects/upcoming` lists the same projects in full (noindex). Builder logo, place, home types and "not yet registered";
-  no price, no offer, no booking, because the Act covers advertising too and showing less limits the exposure without removing it.
-  "Tell me first" goes to the project's own form. `/projects/upcoming` and each project's page also list that builder's registered
-  projects (`builder_projects`, chosen by hand because a promoter's name does not tell), which can be sold today; a project's page
-  adds the area's. Esbee's Adira is left out: the register has it under Topaz Homes as Gagan Adira.
+- `/upcoming`: every live record, grouped by the site's area names with a count, plus the information page
+  `/godrej-upper-kharadi` (launch-pages.md) under Upper Kharadi (`frontend/lib/site/upcoming.ts`).
+- `/upcoming/<slug>` (`GET /api/v1/public/register/upcoming/<slug>`): badge "Coming soon · Not yet registered with MahaRERA", a
+  "before you pay anything" box, homes by BHK and carpet with no price (the schema has no price field), facts with their source
+  and a "to be confirmed" tag when only one listing says it or sources differ, pictures badged "Illustration, not this project's
+  design" unless they are the builder's own, and the builder's and the area's registered projects.
+- No form, chat bubble, header button, header search, call or WhatsApp button (`MarketingShell infoOnly`). Old addresses
+  `/projects/upcoming...` answer 308 (next.config.js). noindex and in no sitemap.
+- Never on the hot banner (`spotlight`), and the East Pune corner card and band are removed. The website chat, the WhatsApp and
+  Instagram/Messenger bots and the enquiry API answer "not registered" to a message that names one (`upcoming.named_in`: its
+  full name, its page's address, or builder and area with "new launch" and the like) and keep no lead from it.
+- When the project registers: hide the record, the register page takes over.
   Records: `backend/scripts/upcoming_east_pune.py` (Esbee moved to Wagholi, Ceratec Central Park, Vilas Javdekar Upper Kharadi: the
   owner confirmed it is new, not Yashwin Enchante Phase 2, P52100077455, already registered).
   LIVE 2026-11-04: `upcoming.refresh` (daily, inside the enrichment loop) tells the owner in Studio, and on the phone, when a project

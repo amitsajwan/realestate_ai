@@ -3,7 +3,7 @@ import path from 'node:path'
 import { revalidatePath } from 'next/cache'
 import { internalCaller } from '@/lib/site/internalGate'
 
-/** `next build` makes the pages with no [segment] (/, /news, /posts, /projects/upcoming, ...) without their data, since the
+/** `next build` makes the pages with no [segment] (/, /news, /posts, /upcoming, ...) without their data, since the
  *  build has no API, and each is kept as made until it is remade. So deploy/gcp/rolling.sh asks here, before the new container
  *  takes visitors, for those pages to be remade on their next visit, then visits the main ones (2026-12-04: until then those pages
  *  were rendered on every visit instead, and sent `no-store`). Only the build's own pages: until 2026-12-23 this named every page,

@@ -9,6 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.modules.areastats import upcoming
 from app.modules.whatsapp import dm_config, dm_router
 from app.modules.whatsapp.dm_config import DmConfig
 from app.modules.whatsapp.dm_graph import BOT_TAG, DmGraph
@@ -322,3 +323,13 @@ async def test_no_homes_are_listed_without_a_site_url(monkeypatch):
     await db.get_collection("agent_public_profiles").insert_one({"_id": "p1", "agent_id": "OWNER", "slug": "rahul", "is_public": True})
     r = await say(svc, "I want to buy a 2 BHK in Kharadi under 80 lakh")
     assert "•" not in r["reply"] and "/listings/" not in r["reply"]
+
+
+async def test_a_dm_about_an_unregistered_project_is_answered_and_kept_as_no_lead():
+    svc, db, _, _ = make()
+    await upcoming.put(db, {"slug": "esbee-wagholi", "name": "Esbee new project", "builder": "Esbee Realty", "area": "wagholi",
+                            "summary": "An upcoming project the builder has announced and MahaRERA has not registered yet.",
+                            "sources": [{"name": "Builder's blog", "read_on": "2026-10-23"}]}, NOW)
+    r = await say(svc, "price of Esbee new project?")
+    assert "not registered with MahaRERA" in r["reply"]
+    assert not db.get_collection("contacts").docs

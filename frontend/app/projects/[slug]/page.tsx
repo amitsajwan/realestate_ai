@@ -3,10 +3,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
-import { comingSoonFor } from '@/components/site/ComingSoonBand'
-import ComingSoonDock from '@/components/site/ComingSoonDock'
 import HotStrip from '@/components/site/HotStrip'
-import { COMING_SOON_DOCK_SHOWN, HOT_STRIP_SHOWN } from '@/lib/site/shown'
+import { HOT_STRIP_SHOWN } from '@/lib/site/shown'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import AskPrompt from '@/components/site/AskPrompt'
 import BuilderLogoMark from '@/components/site/BuilderLogoMark'
@@ -119,7 +117,6 @@ async function RegisterView({ r }: { r: RegisterProject }) {
       <RegisterProjectPage p={r} siteUrl={getMarketingConfig().siteUrl} facts={facts} whatsappUrl={chatWhatsAppUrl()}
         lists={r.pune_place ? (await getFacets()).filter((f) => f.place === r.pune_place?.key && f.indexable && !f.builder) : []} around={around}
         afterHero={HOT_STRIP_SHOWN ? <Suspense fallback={null}><HotStrip area={r.area?.slug} exclude={r.slug} /></Suspense> : null} />
-      {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={await comingSoonFor(r.pune_place?.key)} bottomBar />}
     </MarketingShell>
   )
 }
@@ -157,7 +154,7 @@ export default async function SharedProjectPage({ params }: Props) {
   const area = localityByName(p.locality)
   const others = (await getCatalog()).filter((x) => x.slug !== p.slug)
   const similar = [...others.filter((x) => x.locality === p.locality), ...others.filter((x) => x.locality !== p.locality)].slice(0, 3)
-  const [web, profile, comingSoon, register] = await Promise.all([getWebFacts(p.rera_no), getProfile(p.rera_no), comingSoonFor(area?.slug),
+  const [web, profile, register] = await Promise.all([getWebFacts(p.rera_no), getProfile(p.rera_no),
     Promise.resolve().then(() => getRegisterProjectByRegno(p.rera_no)).catch(() => null)])
   // the builder's logo is read once per builder for the register (backend areastats/logos.py)
   const logo = register?.builder?.logo ?? null
@@ -259,7 +256,6 @@ export default async function SharedProjectPage({ params }: Props) {
         <EnquiryForm agentSlug={lead.slug} agentName={BRAND_NAME} agentPhone={lead.phone ?? undefined} topic={`${p.name} (${p.rera_no})`} waMessage={msg} id="enquire"
           title={PROJECT_CTA.formTitle(p.name)} submitLabel={PROJECT_CTA.full} />
       </div>
-      {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={comingSoon} bottomBar />}
       <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={wa} whatsappLabel="WhatsApp"
         agentSlug={lead.slug} projectId={p.slug} />
     </MarketingShell>

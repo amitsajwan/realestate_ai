@@ -369,7 +369,11 @@ class WhatsAppService(ChatBrain):
         if agent:
             return await self._agent_chat(conv, mid, agent, text, lang, now, mtype)
         agent_id = conv.get("agent_id")
-        if mtype == "location":
+        # a project MahaRERA has not registered: they are told so, and nothing about it is read or kept as a lead
+        unregistered = await adapters.unregistered_answer(self.db, text) if text else None
+        if unregistered:
+            reply = unregistered
+        elif mtype == "location":
             reply = L.pick(L.LOCATION, lang)
         elif mtype in MEDIA_TYPES or not text:
             reply = L.pick(L.MEDIA, lang)
@@ -393,7 +397,7 @@ class WhatsAppService(ChatBrain):
                 await adapters.notify(self.db, self.cfg.owner_agent_id, "agent_whatsapp",
                                       f"{conv.get('name') or 'An agent'} (agent, not signed up) wrote on WhatsApp: \"{(text or '')[:120]}\"",
                                       {"conversation_id": cid, "screen": "/studio/inbox"}, now)
-        else:
+        elif not unregistered:
             await self._lead(conv, agent_id, wa_id, pid, text or f"[{mtype}]", now)
             await self._tasks(conv, agent_id, now)
         conv.pop("tasks", None)

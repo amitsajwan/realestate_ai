@@ -2,7 +2,9 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from app.modules.areastats import upcoming
 from app.modules.tracking import scoring
+from app.modules.tracking import service as tracking_service
 from app.modules.tracking.schemas import EventIn, InquiryIn, StageUpdate
 from app.modules.tracking.service import TrackingError, TrackingService, is_bot
 
@@ -241,3 +243,18 @@ async def test_another_agents_buyer_with_the_same_number_stays_theirs():
     out = await svc.add_by_hand("A1", "U7", hand())
     assert out["created"] is True
     assert await db.get_collection("contacts").count_documents({}) == 2
+
+
+UNREGISTERED = {"slug": "esbee-wagholi", "name": "Esbee new project", "builder": "Esbee Realty", "area": "wagholi",
+                "summary": "An upcoming project the builder has announced and MahaRERA has not registered yet.",
+                "sources": [{"name": "Builder's blog", "read_on": "2026-10-23"}]}
+
+
+async def test_no_enquiry_is_taken_for_a_project_maharera_has_not_registered(monkeypatch):
+    monkeypatch.setattr(tracking_service, "_unregistered", upcoming.named_in)   # as app/wiring.py gives it
+    svc, db, clock = await make()
+    await upcoming.put(db, UNREGISTERED, clock())
+    with pytest.raises(TrackingError, match="not registered with MahaRERA"):
+        await svc.capture_inquiry(inquiry(message="About Esbee new project (upcoming, not yet MahaRERA registered): tell me when it registers"))
+    assert not db.get_collection("contacts").docs
+    assert (await svc.capture_inquiry(inquiry(message="About Esbee Azura")))["new_lead"] is True

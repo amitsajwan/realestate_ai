@@ -47,7 +47,7 @@ describe('robots.txt never shuts a public page', () => {
     expect(shut('/projects?bhk=2')).toBe(true)
     expect(shut('/projects?area=ravet&budget=80')).toBe(true)
     for (const open of ['/agent/house-deal', '/agent/house-deal/listings/abc123', '/agent/house-deal/projects/godrej-ivara',
-      '/projects', '/projects/upcoming', '/projects/from-space', '/pune/kharadi', '/pune/kharadi/godrej-ivara-pune']) {
+      '/projects', '/upcoming', '/upcoming/esbee-wagholi', '/projects/from-space', '/pune/kharadi', '/pune/kharadi/godrej-ivara-pune']) {
       expect([open, shut(open)]).toEqual([open, false])
     }
   })

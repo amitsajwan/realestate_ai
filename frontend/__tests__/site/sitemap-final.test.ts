@@ -9,10 +9,10 @@ test('drops old place addresses, addresses the site moves, and a page listed twi
     g('https://avasetu.in/projects/area/kharadi/2-bhk'),
     g('https://avasetu.in/projects/lodha-camelot'),
     g('https://avasetu.in/pune/kharadi/lodha-camelot-upper-kharadi'),
-    g('https://avasetu.in/projects/upcoming/esbee-wagholi'),
+    g('https://avasetu.in/upcoming/esbee-wagholi'),
   ], new Set(['/projects/lodha-camelot']))
   expect(out.map((x: { entry: { url: string } }) => x.entry.url)).toEqual([
     'https://avasetu.in/pune/kharadi/lodha-camelot-upper-kharadi',
-    'https://avasetu.in/projects/upcoming/esbee-wagholi',
+    'https://avasetu.in/upcoming/esbee-wagholi',
   ])
 })
