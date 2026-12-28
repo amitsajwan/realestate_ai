@@ -14,7 +14,7 @@ export function generateMetadata(): Metadata {
   const launch = godrejUk2()
   return {
     title: launch.info.title,
-    description: 'What is known about Godrej’s new land in Kharadi-Wagholi, with registered projects, schools and drive times nearby.',
+    description: 'What Godrej has announced about land in Upper Kharadi, with registered projects, schools and drive times nearby.',
     alternates: { canonical: getMarketingConfig().siteUrl + launch.info.path },
     // out of search until the project registers, as the site's other unregistered-project pages are
     robots: { index: false, follow: true },
@@ -27,7 +27,7 @@ export default async function GodrejUpperKharadiInfo() {
   const [lists, research] = await Promise.all([getLaunchLists(launch), getPlaceResearch(launch.info.place, true)])
   const blocks = research.ok && research.data ? research.data.blocks : {}
   return (
-    <LaunchInfoPage launch={launch} projects={lists.builder.filter((p) => launch.near.includes(p.place || p.area || ''))}
+    <LaunchInfoPage launch={launch} projects={lists.builder.filter((p) => launch.near.includes(p.place || p.area || ''))} logo={lists.logo}
       schools={blocks.schools ?? null} commute={blocks.commute ?? null} />
   )
 }

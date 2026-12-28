@@ -1,8 +1,9 @@
 import React, { Fragment } from 'react'
+import BuilderLogoMark from '@/components/site/BuilderLogoMark'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { readableName } from '@/lib/site/format'
-import { cardPossession, longDay, type RegisterListItem } from '@/lib/site/register'
+import { cardPossession, longDay, type BuilderLogo, type RegisterListItem } from '@/lib/site/register'
 import type { CommuteBlock, SchoolsBlock } from '@/lib/site/research'
 import type { Launch } from '@/lib/site/launch'
 
@@ -13,8 +14,8 @@ const minutes = ([low, high]: [number, number]) => (low === high ? `${low}` : `$
  * collecting interest in it, so this page asks for nothing: no form, chat, call or WhatsApp button, price, size or logo, and
  * it links to no page that takes an enquiry. Project names here are therefore plain text.
  */
-export default function LaunchInfoPage({ launch, projects, schools, commute }: {
-  launch: Launch; projects: RegisterListItem[]; schools: SchoolsBlock | null; commute: CommuteBlock | null
+export default function LaunchInfoPage({ launch, projects, logo, schools, commute }: {
+  launch: Launch; projects: RegisterListItem[]; logo?: BuilderLogo | null; schools: SchoolsBlock | null; commute: CommuteBlock | null
 }) {
   const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm'
   return (
@@ -55,7 +56,10 @@ export default function LaunchInfoPage({ launch, projects, schools, commute }: {
 
         {projects.length > 0 && (
           <section aria-labelledby="registered-title" className={card}>
-            <h2 id="registered-title" className="text-xl font-bold">{launch.builderName} projects already registered nearby</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              {logo && <BuilderLogoMark logo={logo} name={launch.builderName} size="sm" />}
+              <h2 id="registered-title" className="text-xl font-bold">{launch.builderName} projects already registered nearby</h2>
+            </div>
             <ul className="mt-3 list-none divide-y divide-slate-100 p-0">
               {projects.map((row) => (
                 <li key={row.slug} className="py-3">

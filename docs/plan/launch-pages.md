@@ -9,7 +9,8 @@ advertising an unregistered project or collecting interest in it, agents include
 ## Before registration: a plain information page
 
 `/godrej-upper-kharadi` on the main site (owner, 2026-12-28: "ok, and show me the page"): the announced land purchases with their
-source, "not yet registered on MahaRERA", the builder's registered projects nearby with their numbers, schools and drive times.
+source, "not yet registered on MahaRERA", the builder's registered projects nearby with their numbers, under the builder's logo as its builder page has it (owner,
+2026-12-28: "godrej builder logo"; never in the header), schools and drive times.
 It asks for nothing and links to no page that takes an enquiry, is kept out of search, and says it is not the builder's site.
 Pointing `godrejuk2.in` and `godrejuk2kharadi.in` at it is a redirect block in `deploy/gcp/Caddyfile` and their DNS, added once
 the owner has seen the page. When `UK2_PROJECT` is filled, the address redirects to the launch domain.

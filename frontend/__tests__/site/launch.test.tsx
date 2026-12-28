@@ -128,6 +128,16 @@ describe('the information page before registration', () => {
     expect(container.textContent).not.toMatch(/₹|price|floor plan|carpet|notify/i)
   })
 
+  // owner, 2026-12-28: "godrej builder logo". Small, on the list of its registered projects, as project pages show it
+  it('shows the builder logo beside its list of projects only, and no other picture', () => {
+    const logo = { url: '/uploads/builder_logos/godrej-properties.png', width: 480, height: 99, tone: 'dark' as const, site: 'godrejproperties.com' }
+    const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} logo={logo} schools={schools} commute={commute} />)
+    const pictures = [...container.querySelectorAll('img')]
+    expect(pictures.map((i) => i.getAttribute('alt'))).toEqual(['Godrej logo'])
+    expect(pictures[0].closest('section')?.getAttribute('aria-labelledby')).toBe('registered-title')
+    expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
+  })
+
   it('says it is not registered and not the builder\'s site, and gives each project its MahaRERA number', () => {
     render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
     expect(screen.getByText('Not yet registered on MahaRERA (searched 28 Dec 2026)')).toBeTruthy()

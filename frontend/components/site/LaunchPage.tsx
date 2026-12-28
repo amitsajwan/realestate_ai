@@ -1,10 +1,11 @@
 import React from 'react'
+import BuilderLogoMark from '@/components/site/BuilderLogoMark'
 import EnquiryForm, { type EnquiryChoice } from '@/components/site/EnquiryForm'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { readableName } from '@/lib/site/format'
 import { projectPath } from '@/lib/site/paths'
-import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject } from '@/lib/site/register'
+import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject, type BuilderLogo } from '@/lib/site/register'
 import type { Launch } from '@/lib/site/launch'
 import type { LaunchLists } from '@/lib/site/launchLists'
 
@@ -101,7 +102,7 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, sit
         </div>
       </div>
 
-      <ProjectCards id="builder" title={`${launch.builderName} projects in Pune`} items={lists.builder} siteUrl={siteUrl}
+      <ProjectCards id="builder" title={`${launch.builderName} projects in Pune`} logo={lists.logo} name={launch.builderName} items={lists.builder} siteUrl={siteUrl}
         more={{ href: `${siteUrl}/builders/${launch.builder}`, label: `All ${launch.builderName} projects on Avasetu` }} />
       <ProjectCards id="nearby" title="Also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
         more={{ href: `${siteUrl}/pune/${launch.areaKey.replace(/_/g, '-')}`, label: 'All registered projects in Upper Kharadi' }} />
@@ -128,13 +129,16 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, sit
 
 /** Other registered projects, each with its MahaRERA number (a page of several registrations says the first and how many
  *  more). Nothing when there is none to show. */
-function ProjectCards({ id, title, items, siteUrl, more }: {
-  id: string; title: string; items: RegisterListItem[]; siteUrl: string; more: { href: string; label: string }
+function ProjectCards({ id, title, logo, name, items, siteUrl, more }: {
+  id: string; title: string; logo?: BuilderLogo | null; name?: string; items: RegisterListItem[]; siteUrl: string; more: { href: string; label: string }
 }) {
   if (!items.length) return null
   return (
     <section aria-labelledby={id + '-title'} className="mx-auto max-w-5xl px-4 pb-10">
-      <h2 id={id + '-title'} className="text-xl font-bold">{title}</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        {logo && name && <BuilderLogoMark logo={logo} name={name} size="sm" />}
+        <h2 id={id + '-title'} className="text-xl font-bold">{title}</h2>
+      </div>
       <ul className="mt-3 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((card) => {   // a list row already says the whole project (backend card_counts)
           const due = cardPossession(card)

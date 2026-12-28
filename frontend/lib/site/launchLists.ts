@@ -4,12 +4,12 @@
  * property site. A project under a MahaRERA warning, finished or sold out is not advertised.
  */
 import { getBuilder } from './hubs'
-import { getRegisterProject, getRegisterProjects, type RegisterListItem } from './register'
+import { getRegisterProject, getRegisterProjects, type BuilderLogo, type RegisterListItem } from './register'
 import type { Launch } from './launch'
 
 export const LAUNCH_CARDS = 6
 
-export interface LaunchLists { builder: RegisterListItem[]; nearby: RegisterListItem[] }
+export interface LaunchLists { builder: RegisterListItem[]; nearby: RegisterListItem[]; logo?: BuilderLogo | null }
 
 const onSale = (p: RegisterListItem): boolean =>
   p.active !== false && !p.sold_out && !(p.units_total && p.units_booked != null && p.units_booked >= p.units_total)
@@ -19,7 +19,7 @@ const sellsFlats = (p: RegisterListItem): boolean => !!p.homes?.some((h) => h.bh
 
 /** `mine` are the slugs on the builder's page. The builder's projects near the launch come first (`near`, in that order of
  *  places), then the latest to finish; nearby ones are the area's biggest with priced flats, the builder's left to its own list. */
-export function pickLaunchLists(all: RegisterListItem[], mine: Set<string>, launch: Pick<Launch, 'projectSlug' | 'areaKey' | 'near'>): LaunchLists {
+export function pickLaunchLists(all: RegisterListItem[], mine: Set<string>, launch: Pick<Launch, 'projectSlug' | 'areaKey' | 'near'>): Pick<LaunchLists, 'builder' | 'nearby'> {
   const open = all.filter((p) => p.slug !== launch.projectSlug && onSale(p))
   const rank = (p: RegisterListItem) => { const i = launch.near.indexOf(p.place || p.area || ''); return i < 0 ? launch.near.length : i }
   const builder = open.filter((p) => mine.has(p.slug))
@@ -43,5 +43,6 @@ export async function getLaunchLists(launch: Launch): Promise<LaunchLists> {
   const mine = new Set(builder && 'projects' in builder ? builder.projects.map((p) => p.slug) : [])
   const picked = pickLaunchLists(all, mine, launch)
   const [own, nearby] = await Promise.all([unwarned(picked.builder, LAUNCH_CARDS), unwarned(picked.nearby, LAUNCH_CARDS)])
-  return { builder: own, nearby }
+  // the builder's logo as its builder page has it, shown small beside its list
+  return { builder: own, nearby, logo: builder && 'projects' in builder ? builder.logo ?? null : null }
 }
