@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import LaunchPage from '@/components/site/LaunchPage'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { godrejUk2, isLive, type Launch } from '@/lib/site/launch'
+import { getLaunchLists } from '@/lib/site/launchLists'
 import { getRegisterProject, type RegisterProject } from '@/lib/site/register'
 
 // read on each visit: whether it may be shown depends on the register and on settings the build does not have
@@ -37,5 +38,6 @@ export default async function GodrejUpperKharadiLaunch() {
   const page = await shown(launch)
   if (!page) notFound()
   const cfg = getMarketingConfig()
-  return <LaunchPage launch={launch} project={page.project} whatsappDigits={cfg.whatsappDigits} siteUrl={cfg.siteUrl} />
+  const lists = await getLaunchLists(launch)
+  return <LaunchPage launch={launch} project={page.project} lists={lists} whatsappDigits={cfg.whatsappDigits} siteUrl={cfg.siteUrl} />
 }

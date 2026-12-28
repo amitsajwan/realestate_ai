@@ -2,13 +2,16 @@ import React from 'react'
 import EnquiryForm, { type EnquiryChoice } from '@/components/site/EnquiryForm'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
-import { homesOf, longDay, possessionOf, type RegisterProject } from '@/lib/site/register'
+import { readableName } from '@/lib/site/format'
+import { projectPath } from '@/lib/site/paths'
+import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject } from '@/lib/site/register'
 import type { Launch } from '@/lib/site/launch'
+import type { LaunchLists } from '@/lib/site/launchLists'
 
 /** A launch domain's one page. Everything it says about the project comes from the registration (`project`); without one
  *  (a local preview) each such line says it is waiting for MahaRERA, never a guess. */
-export default function LaunchPage({ launch, project, whatsappDigits, siteUrl }: {
-  launch: Launch; project: RegisterProject | null; whatsappDigits: string | null; siteUrl: string
+export default function LaunchPage({ launch, project, lists, whatsappDigits, siteUrl }: {
+  launch: Launch; project: RegisterProject | null; lists: LaunchLists; whatsappDigits: string | null; siteUrl: string
 }) {
   const name = project ? project.marketed_name || project.name : launch.name
   const facts = registrationFacts(project)
@@ -98,6 +101,11 @@ export default function LaunchPage({ launch, project, whatsappDigits, siteUrl }:
         </div>
       </div>
 
+      <ProjectCards id="builder" title={`${launch.builderName} projects in Pune`} items={lists.builder} siteUrl={siteUrl}
+        more={{ href: `${siteUrl}/builders/${launch.builder}`, label: `All ${launch.builderName} projects on Avasetu` }} />
+      <ProjectCards id="nearby" title="Also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
+        more={{ href: `${siteUrl}/pune/${launch.areaKey.replace(/_/g, '-')}`, label: 'All registered projects in Upper Kharadi' }} />
+
       <footer className="border-t border-slate-200 bg-white px-4 py-8 text-sm text-slate-600">
         <div className="mx-auto max-w-5xl space-y-2">
           <p>
@@ -111,11 +119,44 @@ export default function LaunchPage({ launch, project, whatsappDigits, siteUrl }:
           <p className="flex flex-wrap gap-4">
             <a href="/privacy" className="underline">Privacy</a>
             <a href="/terms" className="underline">Terms</a>
-            <a href={`${siteUrl}/pune/upper-kharadi`} className="underline">Other registered projects in Upper Kharadi</a>
           </p>
         </div>
       </footer>
     </div>
+  )
+}
+
+/** Other registered projects, each with its MahaRERA number (a page of several registrations says the first and how many
+ *  more). Nothing when there is none to show. */
+function ProjectCards({ id, title, items, siteUrl, more }: {
+  id: string; title: string; items: RegisterListItem[]; siteUrl: string; more: { href: string; label: string }
+}) {
+  if (!items.length) return null
+  return (
+    <section aria-labelledby={id + '-title'} className="mx-auto max-w-5xl px-4 pb-10">
+      <h2 id={id + '-title'} className="text-xl font-bold">{title}</h2>
+      <ul className="mt-3 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((card) => {   // a list row already says the whole project (backend card_counts)
+          const due = cardPossession(card)
+          return (
+            <li key={card.slug} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <a href={siteUrl + projectPath(card)} className="font-bold text-[#0f2340] underline underline-offset-2">
+                {readableName(card.marketed_name || card.name)}
+              </a>
+              {card.place_name && <p className="text-sm text-slate-600">{card.place_name}</p>}
+              <p className="mt-2 text-sm">
+                {[due && `Possession filed: ${due}`, card.units_total ? `${card.units_total.toLocaleString('en-IN')} homes` : '']
+                  .filter(Boolean).join(' · ')}
+              </p>
+              <p className="mt-1 break-all font-mono text-xs text-slate-500">
+                MahaRERA {card.regno}{card.registrations && card.registrations > 1 ? ` + ${card.registrations - 1} more` : ''}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
+      <a href={more.href} className="mt-3 inline-block font-semibold text-[#0f2340] underline">{more.label}</a>
+    </section>
   )
 }
 

@@ -12,6 +12,17 @@ export interface Launch {
   name: string
   /** what the developer has announced about this project's land, in our words; '' when there is nothing to say */
   land: string
+  /** where `land` comes from */
+  landSource: { name: string; url: string }
+  /** the plain information page shown before MahaRERA registers it: its address on the main site, the research place its
+   *  schools and drive times are of, and the day the register was last searched for it */
+  info: { path: string; title: string; place: string; checked: string }
+  /** the builder's page slug on the site, and its name as buyers say it: its other projects are listed */
+  builder: string
+  builderName: string
+  /** the area whose projects count as nearby, and the places to list the builder's projects from, nearest first */
+  areaKey: string
+  near: string[]
   /** our register slug of the registered project; '' until MahaRERA lists it */
   projectSlug: string
   /** the domains it is served on, the first one canonical; also add them to deploy/gcp/Caddyfile */
@@ -35,6 +46,12 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
     name: 'Godrej Upper Kharadi, new launch',
     // Godrej Properties' announcement of 2 June 2025, as Business Standard reported it
     land: 'In June 2025 Godrej Properties said it had bought about 14 acres in Kharadi-Wagholi, with room to develop about 3.7 million sq ft.',
+    landSource: { name: 'Business Standard, 2 June 2025', url: 'https://www.business-standard.com/amp/markets/capital-market-news/godrej-properties-acquires-land-in-pune-for-premium-housing-project-125060200105_1.html' },
+    info: { path: '/godrej-upper-kharadi', title: 'Godrej Upper Kharadi: what is known so far', place: 'upper-kharadi', checked: '2026-12-28' },
+    builder: 'godrej-properties',
+    builderName: 'Godrej',
+    areaKey: 'upper_kharadi',
+    near: ['upper_kharadi', 'kharadi', 'wagholi', 'mundhwa', 'keshav_nagar', 'manjari'],
     projectSlug: env.LAUNCH_UK2_PROJECT || UK2_PROJECT,
     hosts: listOfHosts(env.LAUNCH_UK2_HOSTS || UK2_HOSTS),
     // House Deal's number as the Avasetu team checked it on MahaRERA's register, 2026-11-27

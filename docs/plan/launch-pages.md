@@ -6,6 +6,21 @@ any other. Owner, 2026-12-28: a site for Godrej's new launch in Upper Kharadi ("
 **State, 2026-12-28: built, not published.** MahaRERA listed no registration for the project that day, and RERA bars
 advertising an unregistered project or collecting interest in it, agents included. The page answers 404 and no domain serves it.
 
+## Before registration: a plain information page
+
+`/godrej-upper-kharadi` on the main site (owner, 2026-12-28: "ok, and show me the page"): the announced land purchase with its
+source, "not yet registered on MahaRERA", the builder's registered projects nearby with their numbers, schools and drive times.
+It asks for nothing and links to no page that takes an enquiry, is kept out of search, and says it is not the builder's site.
+Pointing `godrejuk2.in` and `godrejuk2kharadi.in` at it is a redirect block in `deploy/gcp/Caddyfile` and their DNS, added once
+the owner has seen the page. When `UK2_PROJECT` is filled, the address redirects to the launch domain.
+
+## What it lists besides the launch
+
+The builder's other Pune projects (from its builder page) and the projects being built in the launch's area, six of each, from
+our register only (`frontend/lib/site/launchLists.ts`), each with its MahaRERA number. No builder logo, nothing copied from
+another property site, and the line saying it is not the builder's website stays: without them the page would pass as the
+builder's own.
+
 ## Publishing, once MahaRERA registers the project
 
 1. Read the registration into the register, and note the project's slug.
