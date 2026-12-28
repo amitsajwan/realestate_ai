@@ -111,3 +111,15 @@ async def test_each_strip_entry_links_its_projects_final_address_not_an_old_one(
     db = await world()
     got = await spotlight.public(db, now=NOW)
     assert [e["path"] for e in got] == ["/pune/kharadi/camelot-kharadi", "/pune/wagholi/busy-wagholi"]
+
+
+async def test_a_renamed_project_is_on_the_strip_once():
+    db = await seeded(("P1", "velmore-baner", "baner", {"hot_score": 80, "old_slugs": ["velmore-sus", "velmore-balewadi"]}))
+    assert [e["slug"] for e in await spotlight.public(db, now=NOW)] == ["velmore-baner"]
+
+
+async def test_picks_saved_under_a_projects_old_and_new_address_show_it_once():
+    db = await seeded(("P1", "velmore-baner", "baner", {"old_slugs": ["velmore-sus"]}))
+    await db.get_collection(spotlight.COLLECTION).insert_one(
+        {"_id": spotlight.DOC_ID, "auto": False, "items": [{"slug": "velmore-baner"}, {"slug": "velmore-sus"}]})
+    assert [e["slug"] for e in await spotlight.public(db, now=NOW)] == ["velmore-baner"]

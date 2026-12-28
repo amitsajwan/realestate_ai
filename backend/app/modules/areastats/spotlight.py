@@ -124,9 +124,11 @@ async def public(db, area: Optional[str] = None, now: Optional[datetime] = None,
     key = area_key(area)
     cfg = await get_config(db)
     every = await Store(db).shared_projects()
-    docs = {d["page_slug"]: d for d in _primaries(every) if d.get("page_slug") and indexable(d) and not is_old(d)}
-    # a pick saved under an address the page has since left (a rename keeps it in old_slugs) still finds its project
-    for d in list(docs.values()):
+    shown = {d["page_slug"]: d for d in _primaries(every) if d.get("page_slug") and indexable(d) and not is_old(d)}
+    # a pick saved under an address the page has since left (a rename keeps it in old_slugs) still finds its project;
+    # `shown` keeps one entry a project, so a renamed one is not listed once per address
+    docs = dict(shown)
+    for d in shown.values():
         for old in d.get("old_slugs") or []:
             docs.setdefault(old, d)
     regnos: Dict[str, List[str]] = {}
@@ -139,12 +141,12 @@ async def public(db, area: Optional[str] = None, now: Optional[datetime] = None,
     picks = [it for it in live if key and it.get("area") == key] + [it for it in live if not it.get("area")]
     out, seen = [], set()
     for it in picks:
-        if it["slug"] not in seen:
-            d = docs[it["slug"]]
+        d = docs[it["slug"]]
+        if d["page_slug"] not in seen:
             out.append(_entry(d, now, own(d), it.get("note") or "", picked=True))
-            seen.update({it["slug"], d.get("page_slug")} - {None})
+            seen.add(d["page_slug"])
     if cfg["auto"] and len(out) < limit:
-        hot_docs = sorted((d for d in docs.values() if (d.get("hot_score") or 0) >= hot.HOT_MIN and d["page_slug"] not in seen),
+        hot_docs = sorted((d for d in shown.values() if (d.get("hot_score") or 0) >= hot.HOT_MIN and d["page_slug"] not in seen),
                           key=lambda d: (not (key and d.get("locality") == key), -(d.get("hot_score") or 0), d.get("name", "")))
         out += [_entry(d, now, own(d)) for d in hot_docs[:limit - len(out)]]
     out = out[:limit]
