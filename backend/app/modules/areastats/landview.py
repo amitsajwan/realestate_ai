@@ -304,6 +304,24 @@ def page_facts(regs: List[dict], sheets: Dict[str, dict]) -> List[dict]:
     return out
 
 
+def list_facts(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional[str]) -> dict:
+    """What a list card says from the land sheets, in the project page's own figures: {land: {acres, open_space_pct,
+    homes_per_acre, regno} or None, court: {text, listed} or None}. `regs` are the records the card's page stands for
+    (pages.members). `regno` is set only when the land figures are one registration's of several (rule 11). `listed` is True when
+    MahaRERA lists litigation against any registration read, False only when every one was read and says none."""
+    land = project_land(regs, sheets, main_regno)
+    block = None
+    if land and not land["plotted"] and land["land_acres"] is not None:
+        block = {"acres": land["land_acres"], "open_space_pct": land["open_space_pct"],
+                 "homes_per_acre": land["homes_per_acre"], "regno": None if whole(land) else land["regno"]}
+    court = None
+    said = next((f for f in page_facts(regs, sheets) if f["key"] == "court_cases"), None)
+    if said:
+        answers = [(sheets.get(_regno(r)) or {}).get("facts", {}).get("court_cases") for r in regs]
+        court = {"text": said["text"], "listed": any(a and a["answer"] for a in answers)}
+    return {"land": block, "court": court}
+
+
 def whole(land: Optional[dict]) -> bool:
     """The block's figures are the whole page's: the whole project, or the page is one registration. Only then may they be set
     beside another project's or the area's, or against the page's homes (cautions)."""

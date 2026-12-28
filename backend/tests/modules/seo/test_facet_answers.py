@@ -38,10 +38,18 @@ def test_new_launches_name_the_earliest_completion_still_ahead():
 
 def test_a_list_answer_counts_the_whole_list_as_its_title_does_not_the_rows_shown():
     docs = [_doc(i) for i in range(1, facets.MAX_ROWS + 6)]
-    v = facets.facet_view(Facet("wagholi", "all", bhk=2), docs, NOW)
+    v = facets.facet_view(Facet("wagholi", "all", possession=2028), docs, NOW)
     n = facets.MAX_ROWS + 5
     assert len(v["rows"]) == facets.MAX_ROWS and v["count"] == n
-    assert f"{n} Projects" in v["title"] and f"{n} projects" in v["answer"]
+    assert f"{n} on MahaRERA" in v["title"] and f"{n} projects" in v["answer"]
+
+
+def test_a_size_list_sends_every_project_it_counts():
+    # Bavdhan's 3 BHK page said 49 projects and showed 30; some of the rest came back under "no checked price" (2026-12-28)
+    docs = [_doc(i) for i in range(1, facets.MAX_ROWS + 20)]
+    v = facets.facet_view(Facet("wagholi", "all", bhk=2), docs, NOW)
+    assert len(v["rows"]) == v["count"] == facets.MAX_ROWS + 19
+    assert "₹56 lakh to ₹56 lakh" in v["answer"] or "to ₹" in v["answer"]
 
 
 def test_the_place_price_table_counts_what_its_size_link_opens():

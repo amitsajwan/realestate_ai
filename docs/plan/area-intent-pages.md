@@ -295,3 +295,13 @@ Differences:
   used on these pages yet.
 - **Month in title** = the month of the newest dated change among the listed projects (registration, completion move,
   bookings), so it never changes on a timer.
+
+## 13. More on the lists (2026-12-28)
+
+- A size or budget list sends every project it counts (`seo/facets.SIZE_ROWS`, 150); other lists keep 30.
+- List cards say what MahaRERA's land sheet holds (`areastats/landview.list_facts`): acres, open space, homes an acre and the
+  court cases, in the project page's own figures and words. Nothing is said for a project whose sheet is not read.
+- List cards also say the selling pace and the builder's record on filed dates, from the figures "How it compares" uses
+  (`seo/facets.beside_area`); no stars on a list.
+- Size and budget lists open with the list in figures (`seo/facets.glance`): carpet areas, the area's middle selling pace, filed completion years, court cases.
+

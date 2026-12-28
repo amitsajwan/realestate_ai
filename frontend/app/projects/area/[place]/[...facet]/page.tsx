@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import FacetChips from '@/components/site/FacetChips'
+import { CardRegisterFacts, ListGlance, otherSizes } from '@/components/site/ListFacts'
 import ListFilter from '@/components/site/ListFilter'
 import CallbackButton from '@/components/site/CallbackButton'
 import { cardTopic, ListPicture, RailCard, RankedCard, rowDates } from '@/components/site/ListCard'
@@ -105,6 +106,7 @@ function Row({ r, priceList, ranked, bhk = null }: { r: FacetRow; priceList: boo
         {bhk != null && r.price_from != null && (
           <p className="mt-1 font-semibold text-slate-900" data-testid="size-line">{bhk} BHK · {area} · from {formatPrice(r.price_from)}{r.price_all_in ? '' : ' + taxes'}</p>
         )}
+        {bhk != null && otherSizes(r, bhk) && <p className="text-sm text-slate-700" data-testid="other-sizes">{otherSizes(r, bhk)}</p>}
         {/* on a size list the reason is the price, which the Price cell already shows */}
         {!priceList && <p className="mt-1 text-sm font-medium text-slate-800">{r.reason}</p>}
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-4">
@@ -115,6 +117,7 @@ function Row({ r, priceList, ranked, bhk = null }: { r: FacetRow; priceList: boo
         {/* the one date status and the one bookings line every card says (audit 2026-12-11) */}
         <DateStatusPill d={rowDates(r)} className="mt-2" />
         <BookedLine r={r} className="mt-2 max-w-md" />
+        <CardRegisterFacts r={r} />
         <p className="mt-1 text-xs text-slate-500">MahaRERA {r.regno}{r.legal_name && r.legal_name.toLowerCase() !== r.name.toLowerCase() ? ` · registered as ${readableName(r.legal_name)}` : ''}{builder.filedBy ? ` · filed by ${builder.filedBy}` : ''}</p>
         <div className="mt-2"><CallbackButton topic={cardTopic(r)} /></div>
       </div>
@@ -236,6 +239,7 @@ export default async function FacetPageView({ params }: Props) {
           </p>
         )}
         <FacetChips chips={chips} current={p.path} label={`Lists for ${p.place.name}`} />
+        {p.glance && <ListGlance g={p.glance} bhk={p.bhk ?? null} asOf={p.as_of} />}
 
         {cards.length > 0 && (
           <section aria-labelledby="top-title" className="mt-8">

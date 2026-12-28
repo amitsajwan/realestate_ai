@@ -24,12 +24,13 @@ from typing import Dict, List, Optional, Tuple
 from app.core import pune_places
 from app.core.areas import AREAS
 from app.modules.areastats import brands, hot, pagefacts, priceidea, prices
-from app.modules.areastats import cardphotos
+from app.modules.areastats import cardphotos, landview
 from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
-from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps,
+from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps, compare_stars,
                                          cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
                                          keep_first, load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes)
+from app.modules.areastats.pages import members as page_records
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
@@ -45,6 +46,9 @@ MIN_LISTED = 5                       # projects a list needs to be asked into se
                                      # indexed" while lists of 3 and 4 projects took the crawler's reads)
 MIN_PRICED = 2                       # projects with a price before a place page shows that size's price range
 MAX_ROWS = 30
+# A size or budget list sends every project it counts: at 30, Bavdhan's 3 BHK page said "49 projects" and showed 30, and some of
+# the other 19 came back under "no checked 3 BHK price" (owner, 2026-12-28). The cap only guards the page's weight.
+SIZE_ROWS = 150
 SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
 CHANGES_DAYS = 31
 CHANGES_SHOWN = 8
@@ -793,17 +797,55 @@ def in_search(listed: List[Tuple[dict, str]]) -> bool:
     return len(listed) >= MIN_LISTED and sum(1 for d, _ in listed if searchable(d)) >= MIN_PROJECTS
 
 
-def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict] = None) -> dict:
-    """Everything the page shows for a facet, from records already loaded (`docs`: every register record)."""
+def beside_area(d: dict, docs: List[dict], ix, sheets: dict, today) -> dict:
+    """A card's selling pace and its builder's record on filed dates, in the words the project page's "How it compares" uses;
+    no stars on a list. {selling_pace, builder_record, pace_median}, each None where the page would have no figure."""
+    scope = project_scope(d, docs, ix) if d.get("cluster_id") else None
+    got = compare_stars(d, scope, docs, ix, sheets, today)
+    rows = {r["key"]: r for r in (got or {}).get("rows") or []}
+    pace, record = rows.get("selling_pace") or {}, rows.get("builder_record") or {}
+    return {"selling_pace": pace.get("value_text") if pace.get("value") is not None else None,
+            "builder_record": record.get("value_text"), "pace_median": pace.get("area_median_text")}
+
+
+def rows_limit(f: Facet) -> int:
+    return SIZE_ROWS if f.bhk or f.budget else MAX_ROWS
+
+
+def glance(rows: List[dict]) -> dict:
+    """A size or budget list in figures, over its rows: how the carpet areas run, the middle project's selling pace in the area,
+    the years its projects are filed to complete (a project of several registrations by its latest) and what the land sheets
+    read say of court cases. A part with nothing known is None or empty."""
+    areas = [a for r in rows if (a := r.get("size_area")) and "carpet" in (a.get("kind") or "")]
+    carpet = {"low": min(a["low"] for a in areas), "high": max(a["high"] for a in areas), "projects": len(areas)} if areas else None
+    ends = [day for r in rows if (day := r.get("possession_to") or r.get("completion_now"))]
+    years: Dict[int, int] = {}
+    for day in ends:
+        years[_year(day)] = years.get(_year(day), 0) + 1
+    courts = [r["court"] for r in rows if r.get("court")]
+    pace = next((r["pace_median"] for r in rows if r.get("pace_median")), None)
+    return {"projects": len(rows), "carpet": carpet, "pace_median": pace,
+            "possession": [{"year": y, "projects": years[y]} for y in sorted(years)],
+            "court": {"read": len(courts), "listed": sum(1 for c in courts if c["listed"])} if courts else None}
+
+
+def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict] = None, sheets: Optional[dict] = None) -> dict:
+    """Everything the page shows for a facet, from records already loaded (`docs`: every register record; `sheets`: MahaRERA's
+    land sheets by registration, landview.all_sheets)."""
     prim = _primaries(docs)
     listed = members(f, prim, now, docs)
-    rows_docs = [d for d, _ in listed[:MAX_ROWS]]
-    rows = [_row(d, why, i + 1, now, docs) for i, (d, why) in enumerate(listed[:MAX_ROWS])]
+    limit = rows_limit(f)
+    rows_docs = [d for d, _ in listed[:limit]]
+    rows = [_row(d, why, i + 1, now, docs) for i, (d, why) in enumerate(listed[:limit])]
     gone = sold_out(f, prim, now) if f.intent == "top" and not f.bhk else []
     if f.bhk:
         rows = [_price_row(r, d, f.bhk, now) for r, d in zip(rows, rows_docs)]
     if f.budget:
         rows = [_budget_row(r, d, f.budget, now) for r, d in zip(rows, rows_docs)]
+    ix = load_index(docs)
+    rows = [{**r, **beside_area(d, docs, ix, sheets or {}, now.date())} for r, d in zip(rows, rows_docs)]
+    if sheets:
+        rows = [{**r, **landview.list_facts(page_records(d, docs, ix), sheets, r["regno"])} for r, d in zip(rows, rows_docs)]
     place = place_name(f.place, docs)
     as_of = _long(now.date().isoformat())
     changed = changes(rows_docs, now)
@@ -821,6 +863,7 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
         "title": title(f, place, len(listed), _month(last_change), builder_name), "h1": h1(f, place, builder_name),
         "answer": answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat()), "rows": rows, "count": len(listed), "changes": changed,
         "possession_range": possession_range(listed, docs) if f.bhk or f.budget else None,
+        "glance": glance(rows) if (f.bhk or f.budget) and rows else None,
         "sold_out": [_row(d, why, 0, now, docs) for d, why in gone[:MAX_ROWS]], "sold_out_count": len(gone),
         "picks": picks(listed, prim, now) if f.intent == "top" and not f.bhk else [],
         "month": _month(last_change), "page_updated": max(updated) if updated else None,
@@ -839,7 +882,7 @@ async def view(db, place: str, segments: List[str], now: Optional[datetime] = No
     docs = await Store(db).shared_projects()
     if not any(d.get("pune_place") == f.place for d in docs):
         return None
-    out = facet_view(f, docs, now)
+    out = facet_view(f, docs, now, sheets=await landview.all_sheets(db))
     # each card leads with its project page's picture: the owner's chosen photo, else the selling agent's (cardphotos)
     await cardphotos.lead_cards(db, out["rows"] + out["sold_out"])
     return out
