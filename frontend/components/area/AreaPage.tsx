@@ -1,6 +1,7 @@
 import React from 'react'
 import Link from 'next/link'
 import AgentStrip from '@/components/marketing/AgentStrip'
+import { bookedPct } from '@/lib/site/booked'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import HomePlanBox from '@/components/site/homeplan/HomePlanBox'
 import CorridorMap, { CorridorStatus } from '@/components/site/CorridorMap'
@@ -70,7 +71,7 @@ const link = 'font-semibold text-[#0f2340] underline underline-offset-2'
 export function KeyFigures({ stats, allHref }: { stats: AreaStats | null; allHref: string | null }) {
   if (!stats || stats.projects <= 0) return null
   const total = stats.units_total, booked = stats.units_booked
-  const share = total && booked != null && booked <= total ? Math.round((booked / total) * 100) : null
+  const share = total && booked != null && booked <= total ? bookedPct(booked, total) : null
   const tiles = [
     { value: stats.projects.toLocaleString('en-IN'), label: stats.projects === 1 ? 'project on MahaRERA' : 'projects on MahaRERA', href: allHref },
     ...(total ? [{ value: total.toLocaleString('en-IN'), label: 'homes registered', href: null }] : []),

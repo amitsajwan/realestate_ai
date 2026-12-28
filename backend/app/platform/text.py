@@ -182,3 +182,9 @@ def greeting_name(name: Optional[str]) -> Optional[str]:
         return None
     letters = re.findall(r"[A-Za-zऀ-ॿ]", first)
     return first if len(letters) >= 2 else None
+
+
+def share_pct(part: float, whole: float) -> int:
+    """A share as a whole number, 100 only when it is all of it: 545 of 546 homes rounds to 100, and a card said "100% booked"
+    with a home still open (Pristine Allure, 2026-12-27). The site's own rule is frontend lib/site/booked.bookedPct."""
+    return 100 if part >= whole else min(99, round(100 * part / whole))

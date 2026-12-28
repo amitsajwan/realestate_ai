@@ -22,6 +22,7 @@ from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 from app.modules.projectphotos.plans import is_photo
 from app.core import paths
+from app.platform.media import gone
 
 from .cardphotos import CARD_PHOTOS
 from .hubs import _primaries, _slot, link_name
@@ -111,11 +112,11 @@ def _google(d: dict) -> Optional[Tuple[float, float]]:
 
 def _photos(docs: List[dict], limit: int = CARD_PHOTOS) -> List[dict]:
     """The pictures a card may show, in the profile's order (the map's and the area lists', seo.facets): none copied from
-    another site."""
+    another site, none whose file is gone (Pavilion 2's card stepped through three empty frames, 2026-12-27)."""
     out: List[dict] = []
     for d in docs:
         for p in shown_pictures((d.get("profile") or {}).get("photos")):
-            if p.get("path") and len(out) < limit:
+            if p.get("path") and len(out) < limit and not gone("/uploads/" + p["path"]):
                 out.append({"url": "/uploads/" + p["path"], "alt": p.get("alt") or "", "source": p.get("source") or "builder"})
     return out
 

@@ -7,7 +7,7 @@ export default function WebFactsBox({ web, name }: { web: WebFacts | null | unde
   if (!web || !web.facts.length) return null
   return (
     <section aria-labelledby="web-facts-title">
-      <h2 id="web-facts-title" className="text-xl font-bold">What the builder and property sites say about {name}</h2>
+      <h2 id="web-facts-title" className="text-xl font-bold">More about {name}</h2>
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         {web.facts.map((f) => (
           <div key={f.key} className="rounded-2xl border border-slate-200 bg-white p-4">

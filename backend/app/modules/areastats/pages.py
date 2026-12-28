@@ -28,6 +28,8 @@ from app.modules.newsroom.store import Store
 from app.modules.projectphotos.service import hidden_urls
 
 from app.core import definitions
+from app.platform.media import gone
+from app.platform.text import share_pct
 from . import alternatives, brands, cardphotos, clusters, esripast_view, fromabove_view, landview, pagefacts, plans3d, priceidea, readcheck, sitevisits, stars
 from .service import _count, _day
 from .text import ascii_text, builder_slug, listing_portal, promoter_key, readable_alt, words
@@ -1142,7 +1144,7 @@ def details(doc: dict) -> dict:
             "units_total": total or t.get("units_total"), "units_residential": t.get("units_residential"),
             "units_other": t.get("units_other"), "units_booked": sold,
             "units_booked_dated": pagefacts.booked_dated(doc),
-            "booked_pct": round(100 * sold / total) if total and sold is not None and sold <= total else None,
+            "booked_pct": share_pct(sold, total) if total and sold is not None and sold <= total else None,
             "registered_on": _day(doc.get("registered_on")), "completion_moved_months": months_later(doc),
             "extension_months": extension_months(doc)}
 
@@ -2105,7 +2107,7 @@ def _alt_card(d: dict, docs: List[dict], ix: "LoadIndex", price_of: Callable[[di
             **pagefacts.card_price(shown), "completion_now": counts.get("completion_now") or _day(d.get("completion_now")),
             "units_total": counts["units_total"], "units_booked": counts["units_booked"],
             "sold_out": counts["sold_out"] if "sold_out" in counts else sold_out(d),
-            "booked_pct": round(share * 100) if share is not None else None, "near": near,
+            "booked_pct": share_pct(share, 1) if share is not None else None, "near": near,
             "area": d.get("pune_place_name") or (BY_KEY[d["locality"]].name if d.get("locality") in BY_KEY else None)}
 
 
@@ -2140,7 +2142,7 @@ async def _alternatives(db, doc: dict, scope: Optional[dict], out: dict, peers: 
     by_slug = {d["page_slug"]: d for d in docs if d.get("page_slug")}
     await agent_prices(db, picked, [by_slug[c["slug"]] for c in picked], ix)
     _, place = _area_of(doc)
-    return {"booked_pct": round(share * 100) if share is not None else 100, "area": place, "cards": picked}
+    return {"booked_pct": share_pct(share, 1) if share is not None else 100, "area": place, "cards": picked}
 
 
 def _regnos(d: dict, ix: Optional["LoadIndex"]) -> List[str]:
@@ -2251,7 +2253,7 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
         rows = (homes_only(shown_prices(d.get("prices"), now), floor_for(d, floors)) or {}).get("rows") or []
         geo = d.get("geo") or {}
         placed = own_position(d)
-        photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos")) if p.get("path")), None)
+        photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos")) if p.get("path") and not gone("/uploads/" + p["path"])), None)
         # all_in: the home finder's budget and price sort compare every price on the all-inclusive footing (2026-11-30)
         return {"homes": [{"bhk": r["bhk"], "from_inr": r["from_inr"], "all_in": bool(r.get("all_in"))} for r in rows],
                 "months_later": months_later(d),

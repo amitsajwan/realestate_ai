@@ -2,6 +2,7 @@
 import React, { useState } from 'react'
 import Link from 'next/link'
 import type { AreaMapData, AreaMapItem } from '@/lib/site/hubs'
+import { bookedPct } from '@/lib/site/booked'
 import { formatPrice } from '@/lib/site/format'
 import { formatDay } from '@/lib/site/projects'
 import { MapTypeSwitch, boxCentre, mapsEmbedKey, satelliteSrc, sendFeature, zoomToFit, type MapMode } from './mapsEmbed'
@@ -52,7 +53,7 @@ function pinColours(p: Shown, on: boolean): string {
 }
 
 export const pct = (p: Pick<AreaMapItem, 'booked' | 'total'>): number | null =>
-  p.booked != null && p.total ? Math.round((100 * p.booked) / p.total) : null
+  p.booked != null && p.total ? bookedPct(p.booked, p.total) : null
 
 export default function AreaMapView({ data, items }: { data: AreaMapData; items: Shown[] }) {
   const [picked, setPicked] = useState(items[0]?.n ?? 0)

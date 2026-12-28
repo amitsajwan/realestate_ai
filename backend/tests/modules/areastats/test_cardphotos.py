@@ -181,3 +181,20 @@ async def test_a_listing_photo_the_owner_hid_or_moved_in_the_photo_tool_follows_
     rows = [card(KOHINOOR)]
     await cardphotos.lead_cards(db, rows)
     assert [p["url"] for p in rows[0]["photos"]] == [hd.format(2), hd.format(3)]
+
+
+def test_a_card_never_steps_to_a_picture_whose_file_is_gone(monkeypatch):
+    # Pavilion 2, Kharadi: three of its card's pictures were 404s while its page left them out (2026-12-27)
+    from app.modules.areastats import areamap
+    monkeypatch.setattr(areamap, "gone", lambda url: url.endswith("/gone.webp"))
+    doc = {"profile": {"photos": [{"path": "project_media/x/gone.webp", "source": "builder"}, {"path": "project_media/x/here.webp", "source": "builder"}]}}
+    assert [p["url"] for p in areamap._photos([doc])] == ["/uploads/project_media/x/here.webp"]
+
+
+async def test_the_owners_photos_whose_file_is_gone_are_left_off_cards(monkeypatch):
+    from app.modules.projectphotos import service
+    monkeypatch.setattr(service, "gone", lambda url: url.endswith("/gone.webp"))
+    rows = [{"_id": n, "id": n, "regno": ZEN, "status": "live", "kind": "render", "main": n == "gone", "order": i, "url": f"/uploads/{n}.webp"}
+            for i, n in enumerate(("gone", "here"))]
+    got = await service.main_photos(db_with(curated=[ZEN], photos=rows), [ZEN])
+    assert [p["url"] for p in got[ZEN]] == ["/uploads/here.webp"]

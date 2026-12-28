@@ -8,7 +8,6 @@ import { soonerNearby } from '@/lib/site/projectCompare'
 import { comparePath } from '@/lib/site/picks'
 import EnquiryForm from '@/components/site/EnquiryForm'
 import ListingCard from '@/components/site/ListingCard'
-import SourceKind from '@/components/site/SourceKind'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
 import { pageWhatsApp, projectCallUrl, similarWhatsApp } from '@/lib/site/links'
@@ -61,7 +60,6 @@ import type { ProfilePicture } from '@/lib/site/profile'
 import HomeCards, { type HomeAsk } from '@/components/site/HomeCards'
 import { homeTypes, oddRates, type HomeType } from '@/lib/site/homeCards'
 import type { PropertyFactsView, PublicListing } from '@/lib/site/types'
-import type { WebFact } from '@/lib/site/webfacts'
 import { formatPrice, groupIndian, readableName } from '@/lib/site/format'
 import { agentPath } from '@/lib/site/slug'
 import { emiFor, OWN_CASH_ALL_IN_NOTE, OWN_CASH_NOTE, ownCash, ownCashAllIn } from '@/lib/site/upfront'
@@ -603,10 +601,7 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, c
         {own && (
           <div className="rounded-2xl border border-slate-200 bg-white p-4" data-testid="own-homes">
             <p className="text-lg font-bold text-slate-900">{[own.types, sizeText(own, true)].filter(Boolean).join(' · ')}</p>
-            <p className="mt-1 text-sm text-slate-600">
-              The homes in {shown}, {own.official ? "from the builder's site" : 'as two property sites say'}.
-              {own.low != null && !own.carpet && ' It does not say whether the size is carpet area: ask before you compare.'}
-            </p>
+            <p className="mt-1 text-sm text-slate-600">The homes in {shown}.</p>
           </div>
         )}
         {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
@@ -756,6 +751,7 @@ function readSources(p: RegisterProject, offer: Offer | null): { label: string; 
   if (!offer && p.price_idea?.rows.length) rows.push({ label: 'Rough price guide', kind: 'checked', note: `An asking price seen on one site, rounded and checked against the area${when(p.price_idea.read_at)}` })
   if (!sheetSizes(offer) && p.home_sizes?.some(confirmedSize)) rows.push({ label: 'Home sizes', kind: 'checked', note: "The builder's site, or two property sites that agree" })
   if (p.profile?.highlights.length) rows.push({ label: 'Project facts and amenities', kind: 'checked', note: `The builder's site and property sites, which can be wrong: where they differ from MahaRERA, MahaRERA counts${when(p.profile.read_at)}` })
+  if (p.web_facts?.facts.length) rows.push({ label: 'More about the project', kind: 'checked', note: `The builder's site, or two property sites that agree${when(p.web_facts.read_at)}` })
   return rows
 }
 
@@ -1055,9 +1051,9 @@ function Videos({ videos, kept, paths, name, agent }: {
 }
 
 
-/** "whole project (builder's site)": a count the sites give for the whole marketed project, said beside MahaRERA's count for this
- *  registration so five towers and two buildings do not read as a contradiction. */
-const wholeProject = (f: WebFact) => (f.official ? "whole project (builder's site)" : 'whole project')
+/** Said beside a count the sites give for the whole marketed project, next to MahaRERA's count for this registration, so five
+ *  towers and two buildings do not read as a contradiction. */
+const WHOLE_PROJECT = 'whole project'
 
 /** "<name> possession date": the completion date filed with MahaRERA and how it changed since registration. MahaRERA's 2026
  *  blanket extension is the regulator's, so when it is the only change the date is never said to have moved. */
@@ -1247,9 +1243,9 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
   const webTowers = web.find((f) => f.key === 'towers')
   const webHomes = web.find((f) => f.key === 'homes_total')
   // a whole-project count sits beside MahaRERA's; a count about this registration is MahaRERA's to give, so it is not said twice
-  const towersNote = d?.towers && webTowers?.scope === 'project' ? `${webTowers.text} in the ${wholeProject(webTowers)}` : null
+  const towersNote = d?.towers && webTowers?.scope === 'project' ? `${webTowers.text} in the ${WHOLE_PROJECT}` : null
   const units = d?.units_total ?? main.units_total
-  const homesNote = units && webHomes?.scope === 'project' ? `${webHomes.text} in the ${wholeProject(webHomes)}` : null
+  const homesNote = units && webHomes?.scope === 'project' ? `${webHomes.text} in the ${WHOLE_PROJECT}` : null
   // the "Units" row is there only for the split, or when bookings are not; the whole project's homes go beside whichever shows
   const unitsRow = !!(d?.units_total && (d.units_other || !main.units_total))
   const merged = new Set<string>([...(d?.towers && webTowers ? ['towers'] : []), ...(units && webHomes ? ['homes_total'] : [])])
@@ -1314,13 +1310,12 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
         <TowerByTower p={p} />
         {rest.length > 0 && (
           <div role="group" aria-labelledby="web-facts-title" data-testid="web-facts">
-            <SectionHead id="web-facts-title" title="What the builder's and property sites say" kind="checked" level={3} />
+            <SectionHead id="web-facts-title" title="More about the project" kind="checked" level={3} />
             <dl className="mt-3 grid gap-3 sm:grid-cols-2">
               {rest.map((f) => (
                 <div key={f.key} className="rounded-2xl border border-slate-200 bg-white p-4">
-                  <dt className="text-sm text-slate-600">{f.label}{f.scope === 'project' ? `, ${wholeProject(f)}` : ''}</dt>
+                  <dt className="text-sm text-slate-600">{f.label}{f.scope === 'project' ? `, ${WHOLE_PROJECT}` : ''}</dt>
                   <dd className="mt-1 text-lg font-bold text-slate-900">{f.text}</dd>
-                  {f.official && <dd className="mt-1 text-xs text-slate-600">From <SourceKind sources={f.sources.slice(0, 1)} official /></dd>}
                 </div>
               ))}
             </dl>

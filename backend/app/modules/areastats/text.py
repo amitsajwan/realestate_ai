@@ -186,7 +186,7 @@ def readable_alt(alt: Optional[str]) -> str:
     Live pages showed "DCYc3jWm", "slide_6.jpg", "DesktopSlider2" and "scanner" as pictures' descriptions (2026-12-12): a code,
     a file name and the site's own widget names. A word in capitals and lower case without a space (a project's name, "Kanchanpuram")
     is kept; a token that mixes cases or digits inside it, or a picture word with a number, is not."""
-    a = " ".join((alt or "").split())
+    a = re.sub(r"(?i),? from the builder's website$", "", " ".join((alt or "").split()))   # our own old caption; the credit names the site
     if len(a) < 4 or _ALT_FILE.search(a) or _ALT_JUNK.match(a):
         return ""
     if " " not in a and not re.fullmatch(r"[A-Z]?[a-z]+", a) and not re.fullmatch(r"[A-Z]+", a):

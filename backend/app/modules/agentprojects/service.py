@@ -7,6 +7,8 @@ import uuid
 from datetime import datetime
 from typing import Callable, List, Optional
 
+from app.platform.text import share_pct
+
 from . import maharera
 from .schemas import CatalogProject, OwnerProject, ProjectAgent, ProjectIn, PublicProject, Rera
 
@@ -60,7 +62,7 @@ def public_view(doc: dict) -> dict:
     rera = doc.get("rera") or None
     booked = None
     if rera and rera.get("units_total"):
-        booked = int(round(100 * (rera.get("units_booked") or 0) / rera["units_total"]))
+        booked = share_pct(rera.get("units_booked") or 0, rera["units_total"])
     moved = _months(rera.get("completion_at_registration"), rera.get("completion_now")) if rera else None
     updated = doc.get("updated_at")
     return {

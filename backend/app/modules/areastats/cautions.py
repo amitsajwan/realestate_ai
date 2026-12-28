@@ -103,11 +103,10 @@ def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict]
         elif homes >= TOWNSHIP_HOMES and (d.get("towers") or 0) >= 6:
             out.append(_township(homes, d))
     elif homes and acres > 0 and homes / acres >= DENSE_PER_ACRE:
-        # said by the kind of source, never a portal's name: the page states the fact in its own voice and the Sources panel says
-        # where it was read ("as housiey.com states" read as a rival's word carrying the page, outside review 2026-11-20)
-        said = "the builder's website" if site.get("official") else "two property sites that agree"
+        # the page states the fact in its own voice; where it was read is the caution's own label and the Sources panel ("as
+        # housiey.com states" read as a rival's word, outside review 2026-11-20; "from the builder's website" as a copy, owner 2026-12-27)
         out.append({"key": "dense", "source": "web",
-                    "text": f"About {_n(homes / acres)} homes per acre ({_n(homes)} homes on {acres:g} acres, from {said}). "
+                    "text": f"About {_n(homes / acres)} homes per acre ({_n(homes)} homes on {acres:g} acres). "
                             f"Towers stand close: ask how far your tower is from the next and which flats face another tower."})
     elif homes >= TOWNSHIP_HOMES and (d.get("towers") or 0) >= 6:
         out.append(_township(homes, d))

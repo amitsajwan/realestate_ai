@@ -445,7 +445,7 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(rows[0]).toHaveTextContent('₹1.99 Cr – ₹2.3 Cr')
     expect(rows[0]).toHaveTextContent('1,150 sq ft₹17,304/sq ft')
     // the kind of source, never a site's name (owner 2026-10-30: no portals or builder domains printed on our pages)
-    expect(screen.getByTestId('price-notes')).toHaveTextContent("As listed on the builder's site, 20 Oct 2026")
+    expect(screen.getByTestId('price-notes')).not.toHaveTextContent("builder's site")   // said once, in Sources
     expect(screen.getByTestId('prices')).not.toHaveTextContent('parkeden.example')
     expect(screen.getByTestId('area-rate')).toHaveTextContent('Kharadi middle rate ₹12,400/sq ft, all inclusive, across 14 projects')
     // one ask in the prices, a link to the form right under them: the "Get the exact price" panel is gone (owner 2026-12-27)
@@ -514,7 +514,8 @@ describe('project page v2: each fact once, in the order a buyer asks', () => {
     expect(record).not.toContainElement(screen.getByTestId('cautions'))
     expect(screen.getByTestId('cautions').closest('details')).toBeNull()
     expect(within(record).getByText('2 in this registration')).toBeInTheDocument()
-    expect(record).toHaveTextContent("5 in the whole project (builder's site)")
+    expect(record).toHaveTextContent('5 in the whole project')
+    expect(record).not.toHaveTextContent("builder's site")
     expect(within(screen.getByTestId('web-facts')).queryByText('Towers')).toBeNull()   // said once, beside MahaRERA's count
     expect(screen.getByTestId('web-facts')).toHaveTextContent('7 acres')
     expect(record).toHaveTextContent('Eden Developers: track record')

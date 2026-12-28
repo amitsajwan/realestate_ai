@@ -52,10 +52,10 @@ function description(p: FacetPage): string {
     return shown ? `: ${shown}` : ''
   }
   if (p.budget_label && lows.length) {
-    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Each with the price the builder's site gives, its" : 'Each with its'} MahaRERA possession date and homes booked.`)
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. Each with its MahaRERA possession date and homes booked.`)
   }
   if (p.bhk && lows.length) {
-    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. ${has(1) ? "Each with the price the builder's site gives, its" : 'Each with its'} MahaRERA possession date and homes booked.`)
+    return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. Each with its MahaRERA possession date and homes booked.`)
   }
   if (p.intent === 'top' && p.rows.length) {
     // the Top list's snippet answers "which projects sell best here" in its first words, with the leader named (it read
@@ -162,7 +162,7 @@ function Picks({ p }: { p: FacetPage }) {
   return (
     <section aria-labelledby="picks-title" className="mt-10" data-testid="facet-picks">
       <h2 id="picks-title" className="text-xl font-semibold text-slate-900">Pick by what you need in {p.place.name}</h2>
-      <p className="mt-1 text-sm text-slate-600">From the list above: MahaRERA&apos;s records, and prices the builder&apos;s site states or two property sites agree on.</p>
+      <p className="mt-1 text-sm text-slate-600">From the list above: MahaRERA&apos;s records, and prices we have checked.</p>
       <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[520px] text-left text-sm">
           <thead><tr className="text-xs text-slate-500"><th className="px-3 py-2 font-semibold">If you want</th><th className="px-3 py-2 font-semibold">Project</th><th className="px-3 py-2 font-semibold">Why</th></tr></thead>
@@ -261,7 +261,7 @@ export default async function FacetPageView({ params }: Props) {
           <>
             <ProjectRail id="launches" title="Just launched" sub="Registered with MahaRERA in the last 12 months" href={launches?.path ?? ''} count={launches?.count ?? 0} rows={launches?.rows ?? []} />
             <ProjectRail id="ready" title={READY_TITLE} sub={READY_SUB} href={ready?.path ?? ''} count={ready?.count ?? 0} rows={ready?.rows ?? []} />
-            <ProjectRail id="two-bhk" title="2 BHK, cheapest first" sub="Prices from the builder's site or two property sites that agree" href={twoBhk?.path ?? ''} count={twoBhk?.count ?? 0} rows={twoBhk?.rows ?? []} />
+            <ProjectRail id="two-bhk" title="2 BHK, cheapest first" sub="Starting prices we have checked" href={twoBhk?.path ?? ''} count={twoBhk?.count ?? 0} rows={twoBhk?.rows ?? []} />
           </>
         )}
 
@@ -355,8 +355,8 @@ export default async function FacetPageView({ params }: Props) {
         <section aria-labelledby="how-title" className="mt-10">
           <h2 id="how-title" className="text-xl font-semibold text-slate-900">How this list is made</h2>
           <p className="mt-2 text-slate-800">
-            {p.bhk ? `Only projects with a ${p.bhk} BHK price (${p.bhk}.5 BHK counts) that the builder's own site states, or that two property sites agree on, read in the last 45 days. ` : ''}
-            {p.budget_label ? `Only projects with a size whose starting price is ${p.budget_label}, as the builder's own site states it or two property sites agree, read in the last 45 days. ` : ''}
+            {p.bhk ? `Only projects with a ${p.bhk} BHK price (${p.bhk}.5 BHK counts) we have checked in the last 45 days. ` : ''}
+            {p.budget_label ? `Only projects with a size whose starting price is ${p.budget_label}, checked in the last 45 days. ` : ''}
             {(p.bhk || p.budget) && p.intent === 'all' ? 'Projects still being sold, cheapest first.' : HOW[p.intent]}{p.possession ? ` Only projects whose filed completion date is in ${p.possession}.` : ''}{p.builder_name ? ` Only projects by ${p.builder_name}.` : ''}{' '}
             Towers and phases of one project count once. From {p.source}, worked out on {longDay(p.as_of)}; each project&apos;s page shows the
             date we read its record. No builder pays to be on this list. This is general information, not investment or legal advice.

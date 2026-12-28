@@ -5,7 +5,11 @@
  *
  * Read only from facts the page already shows: the home sizes the builder's site or two sites agree on (confirmedSize), then the
  * asked price rows, then the "homes" highlight held to the same rule. MahaRERA publishes neither home types nor sizes, so nothing
- * here is said to come from it, and "carpet" is said only when the source says carpet.
+ * here is said to come from it.
+ *
+ * A size is said only when its source calls it carpet area. Pavilion 2, Kharadi led its page, its title and its price section with
+ * "206-288 sq ft" and then "It does not say whether the size is carpet area: ask before you compare" (owner 2026-12-27: "why we
+ * need to show [what] we are not sure"); its builder's page lists three kinds of home from 206 to 433. The home types stay.
  */
 import { confirmedHighlight, confirmedSize } from './confirmed'
 import type { RegisterProject } from './register'
@@ -17,12 +21,10 @@ export interface HomeLine {
   high: number | null
   /** the sizes are carpet area, as the source says */
   carpet: boolean
-  /** every source is the builder's own site */
-  official: boolean
 }
 
 type Facts = Pick<RegisterProject, 'home_sizes' | 'prices' | 'profile'>
-const NONE: HomeLine = { types: '', low: null, high: null, carpet: false, official: false }
+const NONE: HomeLine = { types: '', low: null, high: null, carpet: false }
 
 /** The home types a text names, as words: "Studio", "1 RK", then the BHK numbers together ("2 & 3 BHK"). */
 export function typesIn(texts: string[]): string {
@@ -48,6 +50,9 @@ function sizesIn(text: string): number[] {
   return out.filter((n) => n >= 150 && n <= 10_000)
 }
 
+/** A sentence that gives a home's size without saying it is carpet area: no page repeats it. */
+export const unclearSize = (text: string) => sizesIn(text).length > 0 && !/carpet/i.test(text)
+
 export function homeLine(p: Facts): HomeLine | null {
   const sizes = (p.home_sizes ?? []).filter(confirmedSize)
   const rows = p.prices?.rows ?? []
@@ -56,14 +61,16 @@ export function homeLine(p: Facts): HomeLine | null {
   if (sizes.length) {
     // sizes of two kinds (carpet and saleable) are not one range: they differ by 30-40%
     const kinds = new Set(sizes.map((x) => x.kind))
-    const one = kinds.size === 1 ? sizes : []
+    const one = kinds.size === 1 && /carpet/i.test(sizes[0].kind) ? sizes : []
+    if (!types && !one.length) return null
     return { types, low: one.length ? Math.min(...one.map((x) => x.low)) : null, high: one.length ? Math.max(...one.map((x) => x.high)) : null,
-      carpet: one.length > 0 && /carpet/i.test(one[0].kind), official: sizes.every((x) => !!x.official) }
+      carpet: one.length > 0 }
   }
-  const areas = said.flatMap((h) => sizesIn(h.text))
+  const sized = said.filter((h) => sizesIn(h.text).length)
+  const areas = sized.some((h) => unclearSize(h.text)) ? [] : sized.flatMap((h) => sizesIn(h.text))
   if (!types && !areas.length) return null
   return { ...NONE, types, low: areas.length ? Math.min(...areas) : null, high: areas.length ? Math.max(...areas) : null,
-    carpet: areas.length > 0 && said.every((h) => !sizesIn(h.text).length || /carpet/i.test(h.text)), official: said.length > 0 && said.every((h) => h.official) }
+    carpet: areas.length > 0 }
 }
 
 const n = (x: number) => x.toLocaleString('en-IN')

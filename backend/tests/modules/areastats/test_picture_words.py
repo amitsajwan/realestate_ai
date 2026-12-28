@@ -22,7 +22,9 @@ def test_pages_show_no_alt_that_says_nothing_and_keep_the_rest():
 
 def test_a_caption_names_the_project_when_the_sites_alt_says_nothing():
     assert profile._caption({"url": "https://b.in/x/DesktopSlider2.jpg", "alt": "DesktopSlider2"}, "photo", "Nivaan Meadows") \
-        == "Nivaan Meadows, from the builder's website"
+        == "Nivaan Meadows"
+    # captions stored before that lose the tail when shown
+    assert pages.shown_pictures([{"path": "a.webp", "alt": "Nivaan Meadows, from the builder's website", "source": "builder"}])[0]["alt"] == "Nivaan Meadows"
 
 
 def test_a_caption_never_copies_an_alt_that_names_the_builders_other_project():

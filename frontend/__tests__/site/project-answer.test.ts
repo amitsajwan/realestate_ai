@@ -85,9 +85,9 @@ describe('an "All homes" price row', () => {
     expect(asked.bhks).toBe('')
     expect(asked.rows[0].text).toBe('Homes from ₹1.99 Cr')
     const a = registerAnswer({ ...P, prices: allHomes })
-    expect(a).toContain("Homes from ₹1.99 Cr, as listed on the builder's site on 20 Oct 2026.")
+    expect(a).toContain("Homes from ₹1.99 Cr, checked on 20 Oct 2026.")
     expect(a).not.toMatch(/BHK/)
-    expect(projectFaq({ ...P, prices: allHomes })[0].a).toMatch(/^Homes from ₹1.99 Cr, as listed/)
+    expect(projectFaq({ ...P, prices: allHomes })[0].a).toMatch(/^Homes from ₹1.99 Cr, checked/)
   })
 
   it('names only the BHK rows when sizes sit beside it', () => {
