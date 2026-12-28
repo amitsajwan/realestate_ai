@@ -135,4 +135,13 @@ describe('the information page before registration', () => {
     expect(screen.getByText('MahaRERA P-godrej-other + 2 more')).toBeTruthy()
     expect(screen.getByText('4 km · 11 to 18 min at 9 am · 13 min back at 6 pm')).toBeTruthy()
   })
+
+  // Godrej announced two parcels in June 2025 and named a project for neither
+  it('places it in Upper Kharadi and gives both announced land purchases with their sources', () => {
+    render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
+    expect(screen.getByText('Upper Kharadi, Pune')).toBeTruthy()
+    expect(screen.getByText(/about 14 acres .* about 16 acres .* Neither announcement names a project\./)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Business Standard, 2 June 2025' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Business Standard, 17 June 2025' })).toBeTruthy()
+  })
 })

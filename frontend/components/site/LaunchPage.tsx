@@ -38,7 +38,7 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, sit
 
       <header className="bg-[#0f2340] px-4 pb-16 pt-10 text-white sm:pb-20 sm:pt-16">
         <div className="mx-auto max-w-5xl">
-          <p className="text-sm font-semibold uppercase tracking-widest text-[#f0b440]">Kharadi-Wagholi, Pune</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-[#f0b440]">Upper Kharadi, Pune</p>
           <h1 className="mt-2 max-w-2xl text-3xl font-bold leading-tight tracking-tight sm:text-5xl">{name}</h1>
           <p className="mt-3 max-w-xl text-lg text-slate-200">
             Ask for the price sheet or a site visit, and check the registration yourself before you pay anything.
@@ -78,7 +78,7 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, sit
 
           {launch.land && (
             <section aria-labelledby="land-title" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 id="land-title" className="text-xl font-bold">The land</h2>
+              <h2 id="land-title" className="text-xl font-bold">What {launch.builderName} has announced</h2>
               <p className="mt-2 text-slate-700">{launch.land}</p>
             </section>
           )}

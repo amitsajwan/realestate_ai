@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: `${name}, Kharadi: price sheet and site visit`,
     description: page.project
-      ? `${name} in Kharadi-Wagholi, MahaRERA ${page.project.regno}. Ask ${launch.agent.name}, a registered agent, for the price sheet or a site visit.`
+      ? `${name} in Upper Kharadi, MahaRERA ${page.project.regno}. Ask ${launch.agent.name}, a registered agent, for the price sheet or a site visit.`
       : undefined,
     ...(page.project && launch.hosts[0] ? { alternates: { canonical: `https://${launch.hosts[0]}/` } } : { robots: { index: false, follow: false } }),
   }

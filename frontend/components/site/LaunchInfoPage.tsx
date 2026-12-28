@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Fragment } from 'react'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { readableName } from '@/lib/site/format'
@@ -26,7 +26,7 @@ export default function LaunchInfoPage({ launch, projects, schools, commute }: {
       </p>
       <header className="bg-[#0f2340] px-4 py-10 text-white sm:py-16">
         <div className="mx-auto max-w-3xl">
-          <p className="text-sm font-semibold uppercase tracking-widest text-[#f0b440]">Kharadi-Wagholi, Pune</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-[#f0b440]">Upper Kharadi, Pune</p>
           <h1 className="mt-2 text-3xl font-bold leading-tight tracking-tight sm:text-5xl">{launch.info.title}</h1>
           <p className="mt-4 inline-block rounded-lg bg-[#f0b440] px-3 py-1 font-semibold text-[#0f2340]">
             Not yet registered on MahaRERA (searched {longDay(launch.info.checked)})
@@ -43,7 +43,13 @@ export default function LaunchInfoPage({ launch, projects, schools, commute }: {
           <h2 id="land-title" className="text-xl font-bold">What Godrej has announced</h2>
           <p className="mt-2 text-slate-700">{launch.land}</p>
           <p className="mt-2 text-sm text-slate-600">
-            Source: <a href={launch.landSource.url} rel="noopener noreferrer" className="underline">{launch.landSource.name}</a>
+            Sources:{' '}
+            {launch.landSources.map((s, i) => (
+              <Fragment key={s.url}>
+                {i > 0 && '; '}
+                <a href={s.url} rel="noopener noreferrer" className="underline">{s.name}</a>
+              </Fragment>
+            ))}
           </p>
         </section>
 
