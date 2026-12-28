@@ -21,7 +21,8 @@ export default function LaunchPage({ launch, project, whatsappDigits, siteUrl }:
   ]
   const { agent } = launch
   return (
-    <div className="bg-[#f7f4ee] text-slate-900" style={AVASETU_SITE_VARS}>
+    // data-surface="v2": as the other public pages, so the old phone styles do not repaint headings and buttons
+    <div data-surface="v2" className="bg-[#f7f4ee] text-slate-900" style={AVASETU_SITE_VARS}>
       <TrackingBeacon agentSlug={agent.slug} />
       {!project && (
         <p role="status" className="bg-[#f0b440] px-4 py-2 text-center text-sm font-semibold text-[#0f2340]">

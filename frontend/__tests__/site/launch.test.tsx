@@ -73,6 +73,11 @@ describe('what the page says', () => {
     expect(document.body.textContent).not.toMatch(/₹/)
   })
 
+  it('opts out of the old phone styles, which paint headings dark and unpicked buttons white', () => {
+    const { container } = render(<LaunchPage launch={LIVE} project={PROJECT} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect((container.firstElementChild as HTMLElement).dataset.surface).toBe('v2')
+  })
+
   it('in a preview says it is unpublished and guesses no figure', () => {
     render(<LaunchPage launch={godrejUk2({ LAUNCH_UK2_PREVIEW: '1' })} project={null} whatsappDigits={null} siteUrl="https://avasetu.in" />)
     expect(screen.getByRole('status').textContent).toMatch(/not published/)
