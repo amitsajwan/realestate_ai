@@ -72,6 +72,7 @@ from app.modules.newsroom import register
 from app.modules.newsroom.policy import AREA_PINCODES, SHARED_PINCODES, UPPER_KHARADI_PINCODES
 from app.modules.newsroom.store import Store
 from app.platform import trace
+from app.platform.text import share_pct
 from app.core import paths
 
 from . import brands, budget, entry, hot, identity, launches, landview, pagefacts, pages, prices, pricing, profile, readings, searchconsole, webfacts, websearch
@@ -802,7 +803,7 @@ def whole_project_homes(doc: dict, docs: List[dict]) -> Optional[str]:
         return None
     n, counted, total, sold = scope["registrations"], scope["booked_counted"], scope["booked_of"], scope["units_booked"]
     part = f"all {n} MahaRERA registrations" if counted == n else f"{counted} of the {n} MahaRERA registrations"
-    return f"Homes across {part} of the project: {total}, {sold} of {total} booked ({round(100 * sold / total)}%)"
+    return f"Homes across {part} of the project: {total}, {sold} of {total} booked ({share_pct(sold, total)}%)"
 
 
 def fact_sheet(doc: dict, gathered: Optional[dict], web: Optional[dict], prof: Optional[dict], pinned: bool,
@@ -840,7 +841,7 @@ def fact_sheet(doc: dict, gathered: Optional[dict], web: Optional[dict], prof: O
     if total and sold is not None and sold <= total:
         # scoped like the line above: the model read a part's bare "booked: 0 of 168" as the whole project's (Venkatesh Vanaya,
         # 7 registrations and 745 homes, opened "Zero of 168 homes booked", 2026-11-12)
-        add("booked", f"{unit} booked{' in this registration' if whole else ''}: {sold} of {total} ({round(100 * sold / total)}%)")
+        add("booked", f"{unit} booked{' in this registration' if whole else ''}: {sold} of {total} ({share_pct(sold, total)}%)")
     several = bool(docs) and pages.project_scope(doc, docs) is not None
     project = whole_project_homes(doc, docs) if several else None
     if project:

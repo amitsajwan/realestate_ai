@@ -18,12 +18,12 @@ describe('the project facts and amenities', () => {
   })
 
   // one site's word stays on the record, not the page (2026-11-20; it was shown marked "(not yet confirmed)")
-  it("says the source only for the builder, and leaves out what one property site alone says", () => {
+  it("never names a source beside a point, and leaves out what one property site alone says", () => {
     render(<ProjectProfile profile={profile as never} name="Rose Court" part="highlights" />)
     expect(screen.queryByText(/2 property sites/)).toBeNull()
     expect(screen.queryByText(/not yet confirmed/)).toBeNull()
     expect(screen.queryByText(/CCTV at the gate/)).toBeNull()
     expect(screen.getByText(/Covered parking/)).toBeTruthy()
-    expect(screen.getByText(/the builder.s site\s*\)?/i, { selector: 'a' })).toBeTruthy()
+    expect(screen.queryByText(/the builder.s site/i)).toBeNull()   // once, in Sources (owner 2026-12-27)
   })
 })

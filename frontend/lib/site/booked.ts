@@ -22,6 +22,11 @@ export interface Booked {
 
 const n = (x: number) => x.toLocaleString('en-IN')
 
+/** The share booked as a whole number, 100 only when every home is: 545 of 546 rounds to 100, and Pristine Allure's card said
+ *  "100% booked" beside "1 of 546 open" (2026-12-27). */
+export const bookedPct = (booked: number, of: number): number =>
+  booked >= of ? 100 : Math.min(99, Math.round((100 * booked) / of))
+
 export function booked(r: BookedInput): Booked | null {
   const total = r.units_total
   if (!total) return null
@@ -30,7 +35,7 @@ export function booked(r: BookedInput): Booked | null {
     const text = `${n(total)} homes · booking just opened`
     return { pct: null, text, short: text }
   }
-  const pct = Math.round((100 * r.units_booked) / total)
+  const pct = bookedPct(r.units_booked, total)
   const open = r.units_open ?? Math.max(0, total - r.units_booked)
   return {
     pct,

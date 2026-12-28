@@ -15,12 +15,12 @@ def land(official: bool, sites=("housiey.com", "squareyards.com")) -> dict:
                        "sources": [{"site": s, "url": None} for s in (sites[:1] if official else sites)]}]}
 
 
-def test_the_density_caution_says_where_the_land_figure_is_from_by_kind_and_never_names_a_portal():
+def test_the_density_caution_is_in_our_own_voice_and_never_names_a_site():
     from_sites = next(c for c in cautions(DENSE, web=land(False), today=TODAY) if c["key"] == "dense")
-    assert "2,792 homes on 12.8 acres, from two property sites that agree" in from_sites["text"]
+    assert "2,792 homes on 12.8 acres). Towers" in from_sites["text"]
     assert ".com" not in from_sites["text"]
     from_builder = next(c for c in cautions(DENSE, web=land(True, ("godrejproperties.com",)), today=TODAY) if c["key"] == "dense")
-    assert "from the builder's website" in from_builder["text"]
+    assert "builder's website" not in from_builder["text"]   # where it was read is said once, in Sources (owner 2026-12-27)
     assert ".com" not in from_builder["text"]
 
 

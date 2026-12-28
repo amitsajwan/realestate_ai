@@ -35,6 +35,7 @@ from app.modules.areastats.text import builder_slug
 from app.modules.newsroom.store import Store
 from app.core import paths
 from app.core import definitions
+from app.platform.text import share_pct
 
 INTENTS = ("new-launches", "top", "ready-to-move", "all")
 LAUNCH_DAYS = hot.LAUNCH_DAYS        # 365: "new launch" = registered with MahaRERA in the last year
@@ -338,7 +339,7 @@ def _project_lead(d: dict, scope: dict, parts: List[dict], now: datetime) -> Opt
     windows = [w for m in parts if (w := hot.booking_window(m, now))]
     if windows:
         sold = sum(w[0] for w in windows)
-        share = f" ({round(100 * sold / homes_of)}% of its {homes_of} homes)" if homes_of else ""
+        share = f" ({share_pct(sold, homes_of)}% of its {homes_of} homes)" if homes_of else ""
         start, end = min(w[1] for w in windows), max(w[2] for w in windows)
         return ((0, -float(sold)), f"{sold} homes booked{share} across its {n} MahaRERA registrations between "
                 f"{start.date().isoformat()} and {end.date().isoformat()}", left)

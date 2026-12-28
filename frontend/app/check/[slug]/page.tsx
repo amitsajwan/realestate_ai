@@ -7,6 +7,7 @@ import CheckNext from '@/components/site/CheckNext'
 import InstallApp from '@/components/site/InstallApp'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
+import { bookedPct } from '@/lib/site/booked'
 import { CHECK_STYLE, checkPill, checkState, checkVerdict, extensionMonths, monthsLater } from '@/lib/site/check'
 import type { CheckState } from '@/lib/site/check'
 import { displayName, getRegisterProject, longDay, mainRegistration, monthYear } from '@/lib/site/register'
@@ -128,7 +129,7 @@ export default async function CheckCardPage(props: Props) {
 
         <dl className="grid grid-cols-2 gap-2">
           {t.total ? (
-            <Fact label="Homes booked" value={t.booked != null && t.booked <= t.total ? `${Math.round((100 * t.booked) / t.total)}%` : 'Not reported'}
+            <Fact label="Homes booked" value={t.booked != null && t.booked <= t.total ? `${bookedPct(t.booked, t.total)}%` : 'Not reported'}
               sub={t.booked != null && t.booked <= t.total ? `${n(t.booked)} of ${n(t.total)}` : `${n(t.total)} homes`} />
           ) : null}
           {t.registered && <Fact label="Registered" value={monthYear(t.registered)} sub={longDay(t.registered)} />}

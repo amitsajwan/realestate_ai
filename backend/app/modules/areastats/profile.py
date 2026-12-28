@@ -354,7 +354,7 @@ def _caption(c: dict, kind: str, name: str) -> str:
     if (len(alt) >= 4 and not re.fullmatch(r"(?i)(image|img|photo|banner|slide)?[\s_-]*\d*", alt) and alt.lower() != name.lower()
             and not names_another(alt, name)):
         return alt
-    return f"{name} floor plan" if kind == "plan" else f"{name}, from the builder's website"
+    return f"{name} floor plan" if kind == "plan" else name
 
 
 def names_another(alt: str, name: str) -> bool:

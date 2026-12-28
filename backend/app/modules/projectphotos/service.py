@@ -645,7 +645,7 @@ async def main_photos(db, regnos: list[str]) -> dict[str, list[dict]]:
         .to_list(len(curated) * MAX_ROWS)
     out: dict[str, list[dict]] = {}
     for d in sorted(rows, key=lambda d: (not d.get("main"), d.get("order", 0))):
-        if d.get("url") and is_photo(d):
+        if d.get("url") and is_photo(d) and not gone(d["url"]):   # an empty frame on a card, as on the page
             out.setdefault(d["regno"], []).append({"url": d["url"], "alt": d.get("caption") or "", "source": "manual"})
     return out
 

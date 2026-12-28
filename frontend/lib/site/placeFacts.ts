@@ -3,6 +3,7 @@
  * featured snippets quote a short paragraph that leads with numbers and a date, and questions answered on the page. Nothing here
  * says a number the page's own lists do not show.
  */
+import { bookedPct } from './booked'
 import { MIN_TO_SAY_MOVED, MOVED_MIN_MONTHS, PRICE_BASIS_NOTE, SOON_DAYS } from '@shared/site/definitions'
 import { formatPrice, readableName } from './format'
 import type { PlacePrices } from './facets'
@@ -40,7 +41,7 @@ export function placeAnswer(place: RegisterPlace, building: RegisterListItem[], 
   const active = building.length + soldOut.length
   const parts = [`As of ${longDay(asOf)}, MahaRERA lists ${plural(active, 'housing project')} in ${place.name}, Pune being built or recently finished${soldOut.length ? ` (${soldOut.length} sold out)` : ''}.`]
   const h = homes([...building, ...soldOut])
-  if (h && h.total > 0) parts.push(`${h.booked.toLocaleString('en-IN')} of their ${h.total.toLocaleString('en-IN')} homes are booked (${Math.round((100 * h.booked) / h.total)}%).`)
+  if (h && h.total > 0) parts.push(`${h.booked.toLocaleString('en-IN')} of their ${h.total.toLocaleString('en-IN')} homes are booked (${bookedPct(h.booked, h.total)}%).`)
   const first = soonest(building, asOf, 1)[0]
   if (first) parts.push(`The next filed completion date is ${displayName(first)} (${monthYear(first.completion_now)}).`)
   // said here since the strip of four big numbers above the answer went (owner 2026-12-27): it was the one figure only the strip had
@@ -58,7 +59,7 @@ export function placeStats(building: RegisterListItem[], soldOut: RegisterListIt
   const active = building.length + soldOut.length
   if (active) out.push({ value: active.toLocaleString('en-IN'), label: active === 1 ? 'Project being built' : 'Projects being built' })
   const h = homes([...building, ...soldOut])
-  if (h && h.total > 0) out.push({ value: `${Math.round((100 * h.booked) / h.total)}%`, label: 'Homes booked' })
+  if (h && h.total > 0) out.push({ value: `${bookedPct(h.booked, h.total)}%`, label: 'Homes booked' })
   const size = prices?.sizes.find((s) => s.bhk === 2) ?? prices?.sizes[0]
   if (size) out.push({ value: formatPrice(size.low), label: `${size.bhk} BHK from` })
   const passed = building.filter((r) => r.stage === 'passed').length
@@ -100,7 +101,7 @@ export function placeGoodToKnow(place: RegisterPlace, building: RegisterListItem
   }
   const h = homes(active)
   if (h && h.total > 0) {
-    const pct = Math.round((100 * h.booked) / h.total)
+    const pct = bookedPct(h.booked, h.total)
     good.push(pct >= 50 ? `Buyers are booking here: ${pct}% of the homes in projects being built are already booked.`
       : `Room to choose: ${(h.total - h.booked).toLocaleString('en-IN')} of ${h.total.toLocaleString('en-IN')} homes in projects being built are still open.`)
   }
@@ -132,7 +133,7 @@ export function placeFaq(place: RegisterPlace, building: RegisterListItem[], sol
       + `MahaRERA holds ${plural(place.projects, 'registration')} there in all, finished ones included; a project filed in several phases or towers is one page here.` })
   for (const s of prices?.sizes ?? []) {
     out.push({ q: `What is the price of a ${s.bhk} BHK flat in ${place.name}?`,
-      a: `Among ${plural(s.projects, 'project')} with a published ${s.bhk} BHK price, starting prices run from ${formatPrice(s.low)}${s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}; the lowest is ${s.cheapest.name}. Prices are from the builder's own site or two property sites that agree. ${PRICE_BASIS_NOTE}` })
+      a: `Among ${plural(s.projects, 'project')} with a published ${s.bhk} BHK price, starting prices run from ${formatPrice(s.low)}${s.high > s.low ? ` to ${formatPrice(s.high)}` : ''}; the lowest is ${s.cheapest.name}. ${PRICE_BASIS_NOTE}` })
   }
   const soon = soonest(building, asOf)
   if (soon.length) {

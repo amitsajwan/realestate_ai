@@ -30,6 +30,7 @@ from app.core.areas import BY_KEY
 from app.modules.newsroom.store import Store
 from app.core import paths
 from app.core import definitions
+from app.platform.text import share_pct
 
 log = logging.getLogger(__name__)
 
@@ -110,7 +111,7 @@ def bookings(d: dict, now: datetime) -> Optional[dict]:
         return None
     sold, start, end = got
     total = d.get("units_total")
-    share = f" ({round(100 * sold / total)}% of its {total} homes)" if isinstance(total, int) and total > 0 else ""
+    share = f" ({share_pct(sold, total)}% of its {total} homes)" if isinstance(total, int) and total > 0 else ""
     return {"value": float(sold), "evidence": f"{sold} homes booked{share} between {start.date().isoformat()} and "
             f"{end.date().isoformat()}", "source": "MahaRERA"}
 

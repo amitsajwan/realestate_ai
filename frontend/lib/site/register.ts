@@ -2,6 +2,7 @@
  * Our own page for every MahaRERA project (docs/plan/project-pages.md): GET /api/v1/public/register/projects/{slug} and the list.
  * The facts are Avasetu's (the register); an agent's listing in the project lives on the agent's page and uses them.
  */
+import { bookedPct } from './booked'
 import { PAGE_DATA_MS, getCatalog, getCatalogProject, serverApiBase, KEEP_S } from './api'
 import type { CatalogProject } from './types'
 import { badStatus, failed, withRetry, type Got } from './retry'
@@ -576,7 +577,7 @@ export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'> & 
       if (!homes || !bookedPoint(x)) return [{ label: x.label, text: x.text }]
       if (said || homes.booked == null || !homes.of) return []
       said = true
-      return [{ label: `${Math.round((100 * homes.booked) / homes.of)}% of homes booked`,
+      return [{ label: `${bookedPct(homes.booked, homes.of)}% of homes booked`,
         text: `MahaRERA shows ${homes.booked.toLocaleString('en-IN')} of ${homes.of.toLocaleString('en-IN')} homes booked${homes.across ? ` ${homes.across}` : ''}.` }]
     })
   return land ? [...model, { ...land, land: true }] : model
@@ -1095,12 +1096,10 @@ export function pricesBesideOffer(prices: ProjectPrices | null | undefined, o: O
   return rows.length ? { ...prices, rows } : null
 }
 
-/** Where an asked price stands, in the words the page's answer and FAQ quote: the builder's site by name, otherwise only the date.
- *  Portals are not named in the answer AI search quotes (owner 2026-10-30: other sites are never named); the Sources panel has
- *  the kind of source, so the date is what stays beside the figure. */
-export function askedSource(a: { official: boolean; on: string | null }): string {
-  const on = a.on ? ` on ${longDay(a.on)}` : ''
-  return a.official ? `, as listed on the builder's site${on}` : on ? `, checked${on}` : ''
+/** Where an asked price stands, in the words the page's answer and FAQ quote: the day we checked it. The kind of source is in the
+ *  Sources panel, once (owner 2026-10-30: other sites are never named; 2026-12-27: "builder's site" too often reads as a copy). */
+export function askedSource(a: { on: string | null }): string {
+  return a.on ? `, checked on ${longDay(a.on)}` : ''
 }
 
 /** The asked prices we publish (backend areastats/prices.py) in words: per home size, the lowest price, whether the builder's site gives it. Null when none.

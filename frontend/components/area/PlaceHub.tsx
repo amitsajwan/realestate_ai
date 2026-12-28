@@ -319,7 +319,7 @@ export default async function PlaceHub({ place, projects }: { place: RegisterPla
           <h2 id="projects-title" className={h2}>Projects in {place.name}</h2>
           <p className="mt-1 text-sm text-slate-700">
             All {building.length} projects on sale, with the possession date the builder filed with MahaRERA and how many homes are
-            booked. Starting prices are all inclusive, from the builder&apos;s own site or two property sites that agree.
+            booked. Starting prices are all inclusive.
           </p>
           {building.length > 0
             ? <ProjectCards rows={building} wa={wa} place={place.name} />

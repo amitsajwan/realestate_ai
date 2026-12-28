@@ -1,6 +1,6 @@
 import React from 'react'
 import { confirmedHighlight } from '@/lib/site/confirmed'
-import SourceKind from './SourceKind'
+import { unclearSize } from '@/lib/site/homeLine'
 import { formatDay } from '@/lib/site/projects'
 import type { ProfilePicture, ProjectProfile as Profile } from '@/lib/site/profile'
 import { Credit, Picture, distinctPhotos, sourceOf } from '@/components/site/ProfilePictures'
@@ -18,18 +18,15 @@ const FACT_TOPICS = ['open_space', 'homes', 'towers', 'design']
 
 export { confirmedHighlight }
 
-/** One list of highlights. Where a point was read is said only when it matters, the builder's own site; the sources stay on the
- *  record (owner 2026-11-04: "(2 property sites)", do we need to give this detail?). */
+/** One list of highlights, in our own voice. Where they were read is said once, in the page's Sources panel, not after each point:
+ *  "(the builder's site)" down a list made the page read as a copy of that site (owner 2026-12-27). */
 function Points({ items }: { items: Profile['highlights'] }) {
   return (
     <ul className="mt-3 space-y-2">
       {items.map((h) => (
         <li key={h.topic} className="flex gap-2 text-slate-800">
           <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--site-primary,#0f2340)]" />
-          <span>
-            {h.text}.{' '}
-            {h.official && <span className="text-xs text-slate-500">(<SourceKind sources={h.sources.slice(0, 1)} official />)</span>}
-          </span>
+          <span>{h.text}.</span>
         </li>
       ))}
     </ul>
@@ -98,7 +95,7 @@ export default function ProjectProfile({ profile, name, part, skip, omit = [], p
     </section>
   )
   if (!profile) return plansSection || null
-  const highlights = !part || part === 'highlights' ? profile.highlights.filter((h) => confirmedHighlight(h) && !omit.includes(h.topic)) : []
+  const highlights = !part || part === 'highlights' ? profile.highlights.filter((h) => confirmedHighlight(h) && !unclearSize(h.text) && !omit.includes(h.topic)) : []
   // land, towers and the like are facts about the project, not amenities; land first, it is what buyers ask (owner 2026-11-04)
   const projectFacts = FACT_TOPICS.flatMap((t) => highlights.filter((h) => h.topic === t))
   const amenities = highlights.filter((h) => !FACT_TOPICS.includes(h.topic))

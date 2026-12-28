@@ -1,3 +1,4 @@
+import { bookedPct } from './booked'
 import { allInCost } from './allin'
 import { formatPrice, groupIndian, readableName } from './format'
 import {
@@ -15,7 +16,6 @@ import { projectPath } from '@/lib/site/paths'
 export interface Cell { text: string; sub?: string; href?: string }
 export interface CompareRow { key: string; label: string; cells: (Cell | null)[] }
 
-const pct = (a: number, b: number) => Math.round((100 * a) / b)
 
 function price(p: RegisterProject): Cell | null {
   const a = askedPrices(p)
@@ -65,7 +65,7 @@ function moved(p: RegisterProject): Cell | null {
 function booked(p: RegisterProject): Cell | null {
   const h = homesOf(p)
   if (h.booked == null || !h.of) return null
-  return { text: `${pct(h.booked, h.of)}% booked`, sub: `${groupIndian(h.booked)} of ${groupIndian(h.of)} homes${h.across ? `, ${h.across}` : ''}` }
+  return { text: `${bookedPct(h.booked, h.of)}% booked`, sub: `${groupIndian(h.booked)} of ${groupIndian(h.of)} homes${h.across ? `, ${h.across}` : ''}` }
 }
 
 function open(p: RegisterProject): Cell | null {
@@ -133,7 +133,7 @@ export function briefLine(p: RegisterProject): string {
   return [
     price ? `from ${price.from}${price.bhks ? ` (${price.bhks})` : ''}` : null,
     possessionLabel(p) ? `possession filed ${possessionLabel(p)}` : null,
-    h.booked != null && h.of ? `${Math.round((100 * h.booked) / h.of)}% booked` : null,
+    h.booked != null && h.of ? `${bookedPct(h.booked, h.of)}% booked` : null,
   ].filter(Boolean).join(' · ')
 }
 
