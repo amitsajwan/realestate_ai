@@ -5,6 +5,7 @@ from datetime import timedelta
 import httpx
 import pytest
 
+from app.modules.areastats import upcoming
 from app.modules.notifications.service import NotificationError, NotificationService
 from app.modules.whatsapp import adapters, lang as L
 from app.modules.whatsapp.config import load
@@ -366,3 +367,16 @@ async def test_an_agents_tap_on_a_templates_button_gets_the_answer_of_the_module
         adapters.configure_buttons(answer=None)
     assert seen == [("wamid.ask", "Boost", BUYER)]
     assert r["status"] == "button_answer" and r["reply"] == "Thank you. We have your request to boost."
+
+
+UNREGISTERED = {"slug": "esbee-wagholi", "name": "Esbee new project", "builder": "Esbee Realty", "area": "wagholi",
+                "summary": "An upcoming project the builder has announced and MahaRERA has not registered yet.",
+                "sources": [{"name": "Builder's blog", "read_on": "2026-10-23"}]}
+
+
+async def test_a_question_about_an_unregistered_project_is_answered_and_kept_as_no_lead():
+    svc, db, _, _ = make()
+    await upcoming.put(db, UNREGISTERED, NOW)
+    r = await say(svc, "Hi, please tell me when Esbee new project (Wagholi) is registered with MahaRERA")
+    assert "not registered with MahaRERA" in r["reply"] and "/upcoming/esbee-wagholi" in r["reply"]
+    assert not db.get_collection("contacts").docs

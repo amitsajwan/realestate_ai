@@ -33,7 +33,7 @@ function Column({ title, links }: { title: string; links: SiteLink[] }) {
 }
 
 /** Cream footer: name and tagline, the contact block and the team behind the site (lib/site/team), then Explore / For agents / Our reporting / Legal link columns. */
-export default function SiteFooter({ cfg }: { cfg: MarketingConfig }) {
+export default function SiteFooter({ cfg, infoOnly = false }: { cfg: MarketingConfig; infoOnly?: boolean }) {
   const s = siteLinks()
   return (
     // the extra bottom padding on phones keeps the last line clear of the round chat button in the corner
@@ -42,7 +42,8 @@ export default function SiteFooter({ cfg }: { cfg: MarketingConfig }) {
         <div>
           <p className="text-base font-bold text-slate-900">{cfg.businessName}</p>
           <p className="mt-1 text-slate-700">{FOOTER.tagline}</p>
-          <div className="mt-5"><ContactBlock tone="light" /></div>
+          {/* not on a page that must ask for nothing: it invites asking about "any home on this website" (MarketingShell infoOnly) */}
+          {!infoOnly && <div className="mt-5"><ContactBlock tone="light" /></div>}
           <TeamBlock />
         </div>
         <nav aria-label={NAV.footerLabel} className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3">

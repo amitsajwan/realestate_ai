@@ -19,7 +19,7 @@ test('past the budget the oldest pages go until what is left fits the low-water 
 })
 
 test("the build's own pages are named as the files are", () => {
-  expect(builtPages({ routes: { '/': {}, '/projects/upcoming': {} } })).toEqual(new Set(['index', 'projects/upcoming']))
+  expect(builtPages({ routes: { '/': {}, '/upcoming': {} } })).toEqual(new Set(['index', 'upcoming']))
   expect(builtPages(null)).toEqual(new Set())
 })
 

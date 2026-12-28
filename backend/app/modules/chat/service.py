@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Callable, List, Optional
 
 from app.core import brand
-from app.modules.areastats import hubs as project_hubs, pages as project_pages, prices as project_prices
+from app.modules.areastats import hubs as project_hubs, pages as project_pages, prices as project_prices, upcoming
 from app.modules.knowledge.grounding import Grounding, Ref, facts_for
 from app.modules.listings.freshness import is_hidden
 from app.platform.text import money
@@ -370,6 +370,14 @@ class ChatService:
                            {"conversation_id": s["_id"][-8:], "channel": "chat", **({"lead_id": lead_id} if lead_id else {})}, now)
         return {"reply": reply, "quick_replies": [], "lead_created": False, "cards": [], "follow_up": None, "whatsapp_url": None}
 
+    async def _unregistered(self, s: dict, text: str, reply: str, now: datetime) -> dict:
+        """A question about a project MahaRERA has not registered (areastats.upcoming): RERA bars taking interest in it, so
+        the chat says so and reads nothing from the message into the buyer's requirement."""
+        s["messages"] = (s.get("messages", []) + [{"role": "user", "text": text, "ts": now}, {"role": "bot", "text": reply, "ts": now}])[-MAX_MESSAGES_KEPT:]
+        s["updated_at"] = now
+        await self._save(s)
+        return {"reply": reply, "quick_replies": [], "lead_created": False, "cards": [], "follow_up": None, "whatsapp_url": None}
+
     async def message(self, session_id: str, agent_slug: str, text: str, source: Optional[str] = None, context: Optional[dict] = None,
                       visit: Optional[dict] = None) -> dict:
         """`visit`: {anon_id, path, landing, referrer} from the site's tracking, so a chat lead knows where the visitor came from."""
@@ -401,6 +409,9 @@ class ChatService:
             s["said"] = s.get("said", 0) + 1   # what the visitor typed, not the widget's own "hi" (real_chat)
         if team.holding(s, now):
             return await self._held(s, profile.get("agent_id"), text, now)
+        unregistered = await upcoming.named_in(self.db, text)
+        if unregistered:   # nothing is taken about it: no requirement read, no number asked, no lead
+            return await self._unregistered(s, text, upcoming.no_interest(unregistered, brand.site()), now)
 
         grounding = await self.grounding_for(context)
         data = s["data"]

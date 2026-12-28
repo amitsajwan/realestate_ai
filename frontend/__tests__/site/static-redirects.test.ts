@@ -8,7 +8,7 @@ type Redirect = { source: string; destination: string }
 
 test('no fixed redirect in next.config sends a project to a /projects/ address, which would answer 308 again', async () => {
   const redirects: Redirect[] = await nextConfig.redirects()
-  const projects = redirects.filter((r) => r.destination.startsWith('/projects/') && !r.destination.startsWith('/projects/upcoming/'))
+  const projects = redirects.filter((r) => r.destination.startsWith('/projects/'))
   expect(projects).toEqual([])
 })
 

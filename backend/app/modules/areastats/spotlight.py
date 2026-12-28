@@ -14,8 +14,8 @@ link to a 404 or a noindex page. Each entry carries the owner's note, else one s
   the registrations the page stands for (its towers too), so the site can link an agent-listed project's own page directly
   instead of through its 301.
 
-The owner may also pick an upcoming project MahaRERA has not registered yet (upcoming.py), as slug "upcoming/<slug>": its page is
-/projects/upcoming/<slug>, noindex, and its fact says it is not registered. Never filled in by `auto`.
+A project MahaRERA has not registered (upcoming.py) is never on the banner (2026-12-28): a banner advertises, which RERA bars for
+such a project. A pick saved before that, "upcoming/<slug>", is left out of the settings and the strip.
 """
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
@@ -50,16 +50,17 @@ def area_key(area: Optional[str]) -> Optional[str]:
 
 async def get_config(db) -> Dict:
     doc = await db.get_collection(COLLECTION).find_one({"_id": DOC_ID}) or {}
-    return {"auto": bool(doc.get("auto", True)), "items": doc.get("items") or [],
+    items = [it for it in doc.get("items") or [] if not str(it.get("slug") or "").startswith(upcoming.PREFIX)]
+    return {"auto": bool(doc.get("auto", True)), "items": items,
             "updated_at": doc.get("updated_at"), "updated_by": doc.get("updated_by")}
 
 
 async def picked_slugs(db, now: Optional[datetime] = None) -> set:
-    """Page slugs of the owner's banner picks still running (upcoming pages aside): the enrichment takes them first
+    """Page slugs of the owner's banner picks still running: the enrichment takes them first
     (areastats.enrich.featured, given through app/wiring.py)."""
     today = (now or datetime.now(timezone.utc)).date().isoformat()
     return {it["slug"] for it in (await get_config(db))["items"]
-            if it.get("slug") and not it["slug"].startswith(upcoming.PREFIX) and not (it.get("until") and it["until"] < today)}
+            if it.get("slug") and not (it.get("until") and it["until"] < today)}
 
 
 def _until(v) -> Optional[str]:
@@ -86,8 +87,7 @@ async def set_config(db, body: Dict, by: str, now: datetime) -> Dict:
         if not slug or slug in seen:
             continue
         if slug.startswith(upcoming.PREFIX):
-            if not await upcoming.get(db, slug.removeprefix(upcoming.PREFIX)):
-                raise SpotlightError(f"No upcoming project page /projects/{slug}")
+            raise SpotlightError("A project MahaRERA has not registered cannot be on the banner")
         elif slug not in pages:
             raise SpotlightError(f"No project page /projects/{slug}")
         elif not indexable(pages[slug]):
@@ -117,12 +117,6 @@ def _entry(d: dict, now: datetime, regnos: List[str], note: str = "", picked: bo
             **card_pictures(d)}
 
 
-def _upcoming_entry(slug: str, u: dict, note: str) -> dict:
-    return {"slug": slug, "path": f"{paths.OLD_PROJECT_ROOT}/{slug}", "name": u["name"], "area": u["area_name"], "area_slug": u["area_slug"], "regnos": [],
-            "note": note or u.get("note") or None, "fact": "coming soon, not yet registered with MahaRERA", "source": "builder",
-            "picked": True, "photos": [], "location_picture": None, "logo": None}
-
-
 async def public(db, area: Optional[str] = None, now: Optional[datetime] = None, limit: int = MAX) -> List[dict]:
     """The strip for a page: on an area's pages that area's picks first, then picks for everywhere, then (auto) hot projects of
     the area, then hot projects anywhere. Expired, unknown, old and noindex projects are left out."""
@@ -139,8 +133,6 @@ async def public(db, area: Optional[str] = None, now: Optional[datetime] = None,
     for d in every:
         if d.get("cluster_primary"):
             regnos.setdefault(d["cluster_primary"], []).append(d.get("regno") or d["_id"])
-    for u in await upcoming.live(db):
-        docs[upcoming.PREFIX + u["slug"]] = {"upcoming": u}
     own = lambda d: [d.get("regno") or d["_id"], *regnos.get(d["_id"], [])]  # noqa: E731
     today = now.date().isoformat()
     live = [it for it in cfg["items"] if it["slug"] in docs and not (it.get("until") and it["until"] < today)]
@@ -149,11 +141,10 @@ async def public(db, area: Optional[str] = None, now: Optional[datetime] = None,
     for it in picks:
         if it["slug"] not in seen:
             d = docs[it["slug"]]
-            out.append(_upcoming_entry(it["slug"], d["upcoming"], it.get("note") or "") if "upcoming" in d
-                       else _entry(d, now, own(d), it.get("note") or "", picked=True))
+            out.append(_entry(d, now, own(d), it.get("note") or "", picked=True))
             seen.update({it["slug"], d.get("page_slug")} - {None})
     if cfg["auto"] and len(out) < limit:
-        hot_docs = sorted((d for d in docs.values() if "upcoming" not in d and (d.get("hot_score") or 0) >= hot.HOT_MIN and d["page_slug"] not in seen),
+        hot_docs = sorted((d for d in docs.values() if (d.get("hot_score") or 0) >= hot.HOT_MIN and d["page_slug"] not in seen),
                           key=lambda d: (not (key and d.get("locality") == key), -(d.get("hot_score") or 0), d.get("name", "")))
         out += [_entry(d, now, own(d)) for d in hot_docs[:limit - len(out)]]
     out = out[:limit]

@@ -241,7 +241,8 @@ def wire() -> None:
     # ...and a sales person hears of a lead their agent gave them (tracking/assigning.py)
     from app.modules.notifications.service import notify as notify_person
     tracking_service.configure(project_area=_project_area, on_new_lead=_new_lead_alert, project_links=page_links,
-                               on_materials_asked=materials_wanted, on_merged=_relink_merged_lead, tell=notify_person)
+                               on_materials_asked=materials_wanted, on_merged=_relink_merged_lead, tell=notify_person,
+                               unregistered=upcoming.named_in)
     # a visit from Google in Studio's live panel shows the searches that bring clicks to its first page (areastats' phrases)
     from app.modules.areastats.demand import searches_by_page
     from app.modules.tracking import live as tracking_live

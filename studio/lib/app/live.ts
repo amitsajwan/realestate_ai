@@ -150,7 +150,8 @@ export function pageLabel(path: string): string {
   if (parts[0] === 'projects' && parts[1] === 'area' && parts[2]) {
     return `Projects in ${words(parts[2])}` + (parts.length > 3 ? ` (${parts.slice(3).map(words).join(', ').toLowerCase()})` : '')
   }
-  if (parts[0] === 'projects' && parts[1] === 'upcoming' && parts[2]) return `Coming soon: ${words(parts[2])}`
+  if (parts[0] === 'upcoming') return parts[1] ? `Coming soon: ${words(parts[1])}` : 'Upcoming projects'
+  if (parts[0] === 'projects' && parts[1] === 'upcoming' && parts[2]) return `Coming soon: ${words(parts[2])}`   // visits before 2026-12-28
   if (parts[0] === 'news' && parts[1] === 'track' && parts[2]) return `Tracker: ${words(parts[2])}`
   if (parts[0] === 'news' && parts[1]) return 'News story'
   if (parts[0] === 'agent' && parts[1]) {

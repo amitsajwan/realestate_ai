@@ -7,9 +7,6 @@ import HomePlanBox from '@/components/site/homeplan/HomePlanBox'
 import ActiveProjects from '@/components/site/ActiveProjects'
 import AreaMap, { showsMap } from '@/components/site/AreaMap'
 import CheckBadge from '@/components/site/CheckBadge'
-import { comingSoonFor } from '@/components/site/ComingSoonBand'
-import ComingSoonDock from '@/components/site/ComingSoonDock'
-import { COMING_SOON_DOCK_SHOWN } from '@/lib/site/shown'
 import Fold from '@/components/site/Fold'
 import FacetChips from '@/components/site/FacetChips'
 import ProjectRail from '@/components/site/ProjectRail'
@@ -142,7 +139,6 @@ export default async function PlaceProjectsPage({ params }: Props) {
   // a place hub (lib/site/placeHub.ts) is its own layout: the list first, then the sections of the pages folded into it
   if (isPlaceHub(place.slug)) return PlaceHub({ place, projects })
   const cfg = getMarketingConfig()
-  const comingSoon = await comingSoonFor(place.slug)
   const [active, facets, catalog, prices, map, listed, research, pairs, placeNews] = await Promise.all([getActive({ place: place.key }), getFacets(), getCatalog().catch(() => []),
     getPlacePrices(place.slug), getAreaMap(place.key), getListed(), getPlaceResearch(place.slug, true).catch(() => null), getAreaPairs().catch(() => []),
     getPlaceNews(place)])
@@ -200,8 +196,6 @@ export default async function PlaceProjectsPage({ params }: Props) {
         <FacetChips chips={chips} current={placePath(place.slug)} label={`Lists for ${place.name}`} />
 
         {place.zone === 'East Pune' && <div className="mt-8"><HomePlanBox area={place.name} /></div>}
-
-        {COMING_SOON_DOCK_SHOWN && <ComingSoonDock items={comingSoon} />}
 
         {/* one compact Top 5, then one directory with filters (audit 2026-12-11: the same projects came round in three rows of
             cards and two lists). Just launched and ready to move are their own list pages, linked by the chips above. */}
