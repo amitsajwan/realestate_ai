@@ -165,8 +165,20 @@ sleep 8
 sudo docker compose up -d --no-build
 # Caddy reads its Caddyfile through a single-file mount, which keeps the old file after the bundle replaces it: when the routes
 # changed (2026-11-03: /studio and /join go to the studio container), recreate Caddy so it reads the new one (a second or two).
-sudo docker compose exec -T caddy cat /etc/caddy/Caddyfile 2>/dev/null | cmp -s - Caddyfile \
-  || { echo 'Caddyfile changed: recreating caddy'; sudo docker compose up -d --no-build --force-recreate --no-deps caddy; }
+# A file Caddy cannot load (a name listed both there and in .env's REDIRECT_HOSTS, say) would take the whole site down, so
+# it is checked first; a bad one is swapped back for the one Caddy is running, and the deploy says so.
+running="$(mktemp)"
+if ! sudo docker compose exec -T caddy cat /etc/caddy/Caddyfile >"$running" 2>/dev/null || ! cmp -s "$running" Caddyfile; then
+  if sudo docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; then
+    echo 'Caddyfile changed: recreating caddy'
+    sudo docker compose up -d --no-build --force-recreate --no-deps caddy
+  else
+    [ ! -s "$running" ] || cat "$running" >Caddyfile
+    echo 'ERROR: the new Caddyfile does not load: Caddy keeps the old one' >&2
+    FAILED="$FAILED caddy"
+  fi
+fi
+rm -f "$running"
 sudo docker compose ps
 sudo docker image prune -a -f --filter until=72h >/dev/null || true
 rm -f ~/pune-property.tgz
