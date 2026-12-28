@@ -327,7 +327,7 @@ async def live_pages(db, now: Optional[datetime] = None) -> List[dict]:
         if not members:
             continue   # an empty list answers 404 (seo/router.public_facet): never linked, never in the sitemap
         listed = [d for d, _ in members]
-        stamp = [u for u in (cluster_updated(d, docs, stamps) for d in listed[:facets.MAX_ROWS]) if u]
+        stamp = [u for u in (cluster_updated(d, docs, stamps) for d in listed[:facets.rows_limit(f)]) if u]
         live_at = _aware(p.get("live_at"))
         if live_at:
             stamp.append(live_at.isoformat())   # a new page is news to search engines even when its projects are not

@@ -77,6 +77,24 @@ export interface FacetRow {
   photos?: { url: string; alt: string; source: string }[]
   location_picture?: { url: string; width: number; height: number } | null
   logo?: BuilderLogo | null
+  /** MahaRERA's land filing for the card (backend areastats/landview.list_facts); `regno` set when the figures are one
+   *  registration's of several */
+  land?: { acres: number; open_space_pct: number | null; homes_per_acre: number | null; regno: string | null } | null
+  /** what MahaRERA lists on court cases, in the project page's own words; `listed` false only when every registration was read */
+  court?: { text: string; listed: boolean } | null
+  /** how fast it books and its builder's record on filed dates, in the project page's words; `pace_median` is the area's middle */
+  selling_pace?: string | null
+  builder_record?: string | null
+  pace_median?: string | null
+}
+
+/** A size or budget list in figures (backend seo/facets.glance). */
+export interface FacetGlance {
+  projects: number
+  carpet: { low: number; high: number; projects: number } | null
+  possession: { year: number; projects: number }[]
+  court: { read: number; listed: number } | null
+  pace_median?: string | null
 }
 
 export interface FacetChange { at: string; text: string; slug: string; path?: string | null; source: string }
@@ -103,6 +121,7 @@ export interface FacetPage {
   count: number
   /** a size or budget list: the earliest and latest completion dates filed by its projects */
   possession_range?: { from: string; to: string } | null
+  glance?: FacetGlance | null
   /** "top" only: projects with fewer than 10 homes open, most booked first, listed apart and never ranked. */
   sold_out?: FacetRow[]
   sold_out_count?: number
@@ -203,10 +222,12 @@ export async function getFacetQuiet(place: string, segments: string[]): Promise<
 }
 
 /** A size page's "more projects being sold": the place's Top list less what the page already lists, and less projects whose
- *  cheapest published size is above this one (a 4 BHK only project is no answer to "2 BHK flats"). */
+ *  cheapest published size is above this one (a 4 BHK only project is no answer to "2 BHK flats") or that have a published price
+ *  for this size: the section says we have none for its projects. */
 export function otherProjects(top: FacetPage | null, p: FacetPage): FacetRow[] {
   const listed = new Set(p.rows.map((r) => r.slug))
-  return (top?.rows ?? []).filter((r) => !listed.has(r.slug) && !(p.bhk && r.price && r.price.bhk > p.bhk))
+  return (top?.rows ?? []).filter((r) => !listed.has(r.slug) && !(p.bhk && r.price && r.price.bhk > p.bhk)
+    && !(p.bhk && r.sizes?.some((s) => s.bhk === p.bhk)))
 }
 
 /** The other lists of the same place, for chips: the intents first, then possession years, then builders. */

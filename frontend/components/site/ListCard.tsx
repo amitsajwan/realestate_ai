@@ -9,6 +9,7 @@ import { BookedLine, DateStatusPill } from './CardStatus'
 import { dateStatus, type DateStatusInput } from '@/lib/site/dateStatus'
 import OpenChatButton from './OpenChatButton'
 import CardPicture from './CardPicture'
+import { CardRegisterFacts } from './ListFacts'
 import { builderShort, CARD_SHELL, CardFacts, PriceBlock, RegLine, SizeTags, sizeTags, VIEW_BUTTON } from './cardParts'
 import PickButtons from './PickButtons'
 import { projectPath } from '@/lib/site/paths'
@@ -91,6 +92,7 @@ export function RankedCard({ r }: { r: FacetRow }) {
         </dl>
         <DateStatusPill d={dates} />
         <BookedLine r={r} />
+        <CardRegisterFacts r={r} />
         {/* why it is ranked here, on its own line (audit 2026-12-11); then the date and builder record */}
         {why.measure && <p className="text-sm text-slate-900" data-testid="card-measure"><span className="font-semibold">Why #{r.rank}:</span> {why.measure}</p>}
         {why.rest && <p className="text-sm text-slate-700" data-testid="card-facts">{why.rest}</p>}
