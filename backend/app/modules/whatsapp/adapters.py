@@ -607,7 +607,7 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
     elif task.get("kind") == "send":   # something we promised to send and do not keep (whatsapp/materials.py): due when promised
         note = f"WhatsApp bot: promised to send it here. {(task.get('text') or '')[:160]}"
     elif task.get("kind") == "callback":
-        note = f"WhatsApp bot: buyer asked for a call at {(task.get('when') or 'a time not given')[:100]}"
+        note = f"WhatsApp bot: buyer asked for a call at {task['when'][:100]}" if task.get("when") else "WhatsApp bot: buyer asked for a call back"
     else:
         note = f"WhatsApp bot: could not answer \"{(task.get('text') or '')[:160]}\", a person should reply"
     changes = {"last_activity_at": now}
@@ -619,8 +619,9 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
                                     "start": task.get("start"), "end": task.get("end")}
     if task.get("kind") == "callback":
         changes["callback"] = True
-        changes["callback_time"] = (task.get("when") or "")[:100] or None
-        changes["callback_at"], changes["callback_end"] = task.get("start"), task.get("end")
+        if task.get("when") or task.get("start"):   # an ask with no time keeps a time they booked before
+            changes["callback_time"] = (task.get("when") or "")[:100] or None
+            changes["callback_at"], changes["callback_end"] = task.get("start"), task.get("end")
     await contacts.update_one({"_id": contact_id}, {"$set": changes,
                                                     "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": "whatsapp_bot"}}})
 

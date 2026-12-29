@@ -16,7 +16,7 @@ from app.modules.notifications.service import notify
 from app.modules.tracking import matching, numbers, origin, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
-from app.modules.tracking.due import book_time
+from app.modules.tracking.due import book_time, callback_wanted
 from app.modules.tracking.service import TrackingError
 
 from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, team, visit as visit_pages
@@ -514,10 +514,23 @@ class ChatService:
                     st["day_saved"] = True
             except Exception:
                 log.exception("chat visit day not kept on the lead")
-        if st.get("stage") != "booked" or st.get("saved") or not data.get("phone") or not agent_id:
+        promised = st.get("kind") == "call" and st.get("stage") == "promised"
+        if (st.get("stage") != "booked" and not promised) or st.get("saved") or not data.get("phone") or not agent_id:
             return
         lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
         if not lead_id:
+            return
+        who = data.get("name") or "A website visitor"
+        if promised:   # no time was asked, so the lead itself must say a call is owed
+            try:
+                marked = await callback_wanted(self.db, lead_id, now)
+            except Exception:
+                log.exception("chat call back not kept on the lead")
+                return
+            st["saved"] = True
+            if marked:   # a lead made with the call back already on it has had its own alert
+                await self._notify(agent_id, "chat_callback", f"{who} asked for a call back in the website chat.",
+                                   {**ref, "lead_id": lead_id}, now)
             return
         try:
             await book_time(self.db, lead_id, st["kind"], st["start"], st["end"], st["said"], booking.project_of(data), now)
@@ -525,7 +538,6 @@ class ChatService:
             log.exception("chat booking not kept on the lead")
             return
         st["saved"] = True
-        who = data.get("name") or "A website visitor"
         what = f"a site visit{' of ' + booking.project_of(data) if booking.project_of(data) else ''}" if st["kind"] == "visit" else "a call back"
         await self._notify(agent_id, "chat_visit" if st["kind"] == "visit" else "chat_callback",
                            f"{who} booked {what} in the website chat: {st['said']}.", {**ref, "lead_id": lead_id}, now)

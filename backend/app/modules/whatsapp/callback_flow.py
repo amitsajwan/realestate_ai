@@ -1,19 +1,20 @@
 """A call back booked at a real time in a 1:1 chat (docs/plan/buyer-asks.md, 14 Dec 2026 review).
 
 "Contact after 4 p.m" was read as a question nobody could answer, and "call me tomorrow" was kept as those words, so nothing happened
-at that time. Now a message asking us to call:
+at that time. We arrange no call time (owner, 29 Dec 2026). Now, on a message asking us to call:
 
   1. with a day or time in it ("after 4 p.m", "tomorrow morning", "now"): booked at once as a window in India time inside the
      hours we call (platform.when), and the buyer is told the window in words, moved if they named a time we do not work;
-  2. without one: we offer the next two windows as buttons, with "Another time"; a tap or a typed time books it.
+  2. without one: "our consultant team will call you back", preferences if they have any, and the call-back task is due now.
 
-A booking leaves the team a call-back task due at the window's start (on WhatsApp the lead's follow-up and an alert, service._tasks).
-State: `conv["callback"]` {stage: "when" | "booked" | "waiting", start, end, said}. Our own number ("contact number?") is not a call
-back: intents.asks_our_number answers it before this runs.
+Either way the team gets a call-back task (on WhatsApp the lead's follow-up and an alert, service._tasks).
+State: `conv["callback"]` {stage: "promised" | "when" | "booked" | "waiting", start, end, said}; "when" is only where an approved
+template asked for a time (appointments.missed_call). Our own number ("contact number?") is not a call back: intents.asks_our_number
+answers it before this runs.
 
 15 Dec 2026: "I want to talk with broker" was handed on as a question ("I'll get a person from our team to answer this here") and the
 buyer's "Yes please" and "Alright" after it were handed on twice more. Asking to talk to a broker, an agent or a person is asking for a
-call, so it gets the call times; a bare yes to them shows the times once more, and a second one gets no reply (the buttons stand)."""
+call, so it gets the call back promise; a bare yes to that gets no reply."""
 import re
 from datetime import datetime
 from typing import Optional
@@ -33,12 +34,12 @@ NOT_A_CALL = re.compile(r"\b(?:don'?t|do\s+not|no\s+need\s+to|never|mat|nako)\s+
 ANOTHER = re.compile(r"\b(?:another|other|different|some\s+other)\s+(?:time|day)\b|\bdusr[ae]\s+(?:time|din)\b|\bdusri\s+vel\b", re.I)
 OFFERED = 2
 
-ASK = {
-    "en": "Happy to call you. When suits you? Pick a time, or write one (for example: today after 5 pm).",
-    "hi": "हम आपको कॉल करेंगे। आपके लिए कौन सा समय ठीक है? नीचे से चुनें, या लिखें (जैसे: आज शाम 5 बजे के बाद)।",
-    "hinglish": "Hum aapko call karenge. Aapke liye kaunsa time theek hai? Neeche se chunein, ya likhein (jaise: aaj shaam 5 baje ke baad).",
-    "mr": "आम्ही तुम्हाला कॉल करू. तुमच्यासाठी कोणती वेळ सोयीची आहे? खालून निवडा, किंवा लिहा (उदा. आज संध्याकाळी 5 नंतर).",
-    "mr_latn": "Aamhi tumhala call karu. Tumchyasathi konti vel soyichi aahe? Khalun nivda, kiva liha (udaharanarth: aaj sandhyakali 5 nantar).",
+PROMISE = {
+    "en": "Our consultant team will call you back on this number. If you have any preferences, just write them here.",
+    "hi": "हमारी कंसल्टेंट टीम आपको इसी नंबर पर कॉल बैक करेगी। आपकी कोई पसंद या ज़रूरत हो तो यहीं बताइए।",
+    "hinglish": "Hamari consultant team aapko isi number par call back karegi. Aapki koi preference ho to yahan bataiye.",
+    "mr": "आमची कन्सल्टंट टीम तुम्हाला याच नंबरवर कॉल बॅक करेल. तुमची काही पसंती किंवा गरज असेल तर इथेच सांगा.",
+    "mr_latn": "Aamchi consultant team tumhala yach number var call back karel. Tumchi kahi pasanti aslyas ithech sanga.",
 }
 WRITE = {
     "en": "Please write the day and time that suits you, for example: tomorrow 11 am.",
@@ -48,25 +49,18 @@ WRITE = {
     "mr_latn": "Krupaya tumcha divas ani vel liha, udaharanarth: udya sakali 11 vajta.",
 }
 BOOKED = {
-    "en": "Done. We'll call you {when} on this number.",
-    "hi": "ठीक है। हम आपको {when} इसी नंबर पर कॉल करेंगे।",
-    "hinglish": "Theek hai. Hum aapko {when} isi number par call karenge.",
-    "mr": "ठीक आहे. आम्ही तुम्हाला {when} याच नंबरवर कॉल करू.",
-    "mr_latn": "Theek aahe. Aamhi tumhala {when} yach number var call karu.",
+    "en": "Noted: {when}. Our consultant team will call you back on this number.",
+    "hi": "नोट कर लिया: {when}। हमारी कंसल्टेंट टीम आपको इसी नंबर पर कॉल बैक करेगी।",
+    "hinglish": "Note kar liya: {when}. Hamari consultant team aapko isi number par call back karegi.",
+    "mr": "नोंद केली: {when}. आमची कन्सल्टंट टीम तुम्हाला याच नंबरवर कॉल बॅक करेल.",
+    "mr_latn": "Nond keli: {when}. Aamchi consultant team tumhala yach number var call back karel.",
 }
 MOVED = {
-    "en": "We call between 10 am and 7:30 pm, so we'll call you {when} on this number.",
-    "hi": "हम सुबह 10 से शाम 7:30 के बीच कॉल करते हैं, इसलिए हम आपको {when} इसी नंबर पर कॉल करेंगे।",
-    "hinglish": "Hum subah 10 se shaam 7:30 ke beech call karte hain, isliye aapko {when} isi number par call karenge.",
-    "mr": "आम्ही सकाळी 10 ते संध्याकाळी 7:30 दरम्यान कॉल करतो, म्हणून तुम्हाला {when} याच नंबरवर कॉल करू.",
-    "mr_latn": "Aamhi sakali 10 te sandhyakali 7:30 madhe call karto, mhanun tumhala {when} yach number var call karu.",
-}
-PICK = {
-    "en": "Please pick a time below, or write one that suits you (for example: today after 5 pm).",
-    "hi": "कृपया नीचे से समय चुनें, या अपना समय लिखें (जैसे: आज शाम 5 बजे के बाद)।",
-    "hinglish": "Neeche se time chunein, ya apna time likhein (jaise: aaj shaam 5 baje ke baad).",
-    "mr": "कृपया खालून वेळ निवडा, किंवा तुमची वेळ लिहा (उदा. आज संध्याकाळी 5 नंतर).",
-    "mr_latn": "Krupaya khalun vel nivda, kiva tumchi vel liha (udaharanarth: aaj sandhyakali 5 nantar).",
+    "en": "We call between 10 am and 7:30 pm, so our consultant team will call you back {when} on this number.",
+    "hi": "हम सुबह 10 से शाम 7:30 के बीच कॉल करते हैं, इसलिए हमारी कंसल्टेंट टीम आपको {when} इसी नंबर पर कॉल बैक करेगी।",
+    "hinglish": "Hum subah 10 se shaam 7:30 ke beech call karte hain, isliye hamari consultant team aapko {when} isi number par call back karegi.",
+    "mr": "आम्ही सकाळी 10 ते संध्याकाळी 7:30 दरम्यान कॉल करतो, म्हणून आमची कन्सल्टंट टीम तुम्हाला {when} याच नंबरवर कॉल बॅक करेल.",
+    "mr_latn": "Aamhi sakali 10 te sandhyakali 7:30 madhe call karto, mhanun aamchi consultant team tumhala {when} yach number var call back karel.",
 }
 ANOTHER_TIME = {"en": "Another time", "hi": "दूसरा समय", "hinglish": "Doosra time", "mr": "दुसरी वेळ", "mr_latn": "Dusri vel"}
 
@@ -87,40 +81,46 @@ def _book(conv: dict, w: W.Window, lang: str, now: datetime) -> str:
     return L.pick(MOVED if w.moved else BOOKED, lang, when=said)
 
 
-def _offer(conv: dict, lang: str, now: datetime) -> str:
-    slots = W.offers("call", now, OFFERED)
-    conv["callback"] = {"stage": "when", "offered": True, "asked_at": now}
-    conv["_buttons"] = [W.button(w, now) for w in slots] + [L.pick(ANOTHER_TIME, lang)]
-    return L.pick(ASK, lang)
+def _promise(conv: dict, lang: str, now: datetime) -> str:
+    """No question about the time: the team is told a call is owed now."""
+    conv["callback"] = {"stage": "promised", "asked_at": now}
+    data = conv["data"]
+    data.update(callback_requested=True, callback_task_saved=True)   # chat/agent.py must not save it a second time
+    data.pop("awaiting_callback_time", None)
+    conv.setdefault("tasks", []).append({"kind": "callback", "when": None, "due_at": now, "text": "Call back"})
+    return L.pick(PROMISE, lang)
 
 
 def start(conv: dict, text: str, lang: str, now: datetime) -> str:
-    """A call the turn planner read in words CALL_ASK does not know: booked when it names a time, else the times are offered."""
+    """A call the turn planner read in words CALL_ASK does not know: booked when it names a time, else promised."""
     w = W.read(text, now, "call")
-    return _book(conv, w, lang, now) if w else _offer(conv, lang, now)
+    return _book(conv, w, lang, now) if w else _promise(conv, lang, now)
 
 
 def turn(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
-    """The reply when this message asks for a call or answers our 'when suits you?'; None when it is about something else."""
+    """The reply when this message asks for a call or answers a template's 'when should we call?'; None when it is about
+    something else."""
     st = conv.get("callback") or {}
     t = (text or "").strip()
     if st.get("stage") == "when":
         w = W.read(t, now, "call")
         if w:
             return _book(conv, w, lang, now)
-        if intents.acknowledges(t):   # "Yes please" to the times: they are shown once more, then the buttons stand without a reply
-            if st.get("nudged"):
-                return ""
-            st["nudged"] = True
-            conv["_buttons"] = [W.button(x, now) for x in W.offers("call", now, OFFERED)] + [L.pick(ANOTHER_TIME, lang)]
-            return L.pick(PICK, lang)
         if ANOTHER.search(t) or t.lower() == L.pick(ANOTHER_TIME, lang).lower():
-            st["offered"] = False
+            st["stage"] = "waiting"
             return L.pick(WRITE, lang)
+        if intents.acknowledges(t):
+            return _promise(conv, lang, now)
         if not asks_call(t):
             st["stage"] = "waiting"   # they moved on: answered as anything else, and the next call ask starts again
             return None
+    if st.get("stage") == "promised" and not asks_call(t):
+        w = W.read(t, now, "call") if len(t.split()) <= 6 and "?" not in t else None   # "after 6 pm": their own time
+        st["stage"] = "waiting"
+        if w:
+            return _book(conv, w, lang, now)
+        return "" if intents.acknowledges(t) else None   # "ok", "yes please": heard, nothing to add
     if not asks_call(t):
         return None
     w = W.read(t, now, "call")
-    return _book(conv, w, lang, now) if w else _offer(conv, lang, now)
+    return _book(conv, w, lang, now) if w else _promise(conv, lang, now)

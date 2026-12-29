@@ -28,19 +28,19 @@ from . import lang as L
 
 log = logging.getLogger(__name__)
 
-MISSED = {
-    "en": "Sorry, we didn't call you {when} as promised. When should we call you? Pick a time, or write one.",
-    "hi": "माफ़ कीजिए, हम आपको वादे के अनुसार {when} कॉल नहीं कर पाए। अब कब कॉल करें? नीचे से समय चुनें, या लिखें।",
-    "hinglish": "Maaf kijiye, humne aapko {when} call nahi kiya jaisa bola tha. Ab kab call karein? Neeche se time chunein, ya likhein.",
-    "mr": "माफ करा, ठरल्याप्रमाणे आम्ही तुम्हाला {when} कॉल करू शकलो नाही. आता कधी कॉल करू? खालून वेळ निवडा, किंवा लिहा.",
-    "mr_latn": "Maaf kara, tharlyapramane aamhi tumhala {when} call karu shaklo nahi. Aata kadhi call karu? Khalun vel nivda, kiva liha.",
+MISSED = {   # never a question about the next time (owner, 29 Dec 2026)
+    "en": "Sorry, we couldn't call you {when}. Our consultant team will call you back.",
+    "hi": "माफ़ कीजिए, हम आपको {when} कॉल नहीं कर पाए। हमारी कंसल्टेंट टीम आपको कॉल बैक करेगी।",
+    "hinglish": "Maaf kijiye, hum aapko {when} call nahi kar paaye. Hamari consultant team aapko call back karegi.",
+    "mr": "माफ करा, आम्ही तुम्हाला {when} कॉल करू शकलो नाही. आमची कन्सल्टंट टीम तुम्हाला कॉल बॅक करेल.",
+    "mr_latn": "Maaf kara, aamhi tumhala {when} call karu shaklo nahi. Aamchi consultant team tumhala call back karel.",
 }
 TRIED = {
-    "en": "We tried calling you {when} but couldn't get through. When should we call again? Pick a time, or write one.",
-    "hi": "हमने आपको {when} कॉल किया, पर बात नहीं हो पाई। फिर कब कॉल करें? नीचे से समय चुनें, या लिखें।",
-    "hinglish": "Humne aapko {when} call kiya, par baat nahi ho payi. Phir kab call karein? Neeche se time chunein, ya likhein.",
-    "mr": "आम्ही तुम्हाला {when} कॉल केला, पण संपर्क झाला नाही. पुन्हा कधी कॉल करू? खालून वेळ निवडा, किंवा लिहा.",
-    "mr_latn": "Aamhi tumhala {when} call kela, pan sampark zala nahi. Punha kadhi call karu? Khalun vel nivda, kiva liha.",
+    "en": "We tried calling you {when} but couldn't get through. Our consultant team will call you back.",
+    "hi": "हमने आपको {when} कॉल किया, पर बात नहीं हो पाई। हमारी कंसल्टेंट टीम आपको कॉल बैक करेगी।",
+    "hinglish": "Humne aapko {when} call kiya, par baat nahi ho payi. Hamari consultant team aapko call back karegi.",
+    "mr": "आम्ही तुम्हाला {when} कॉल केला, पण संपर्क झाला नाही. आमची कन्सल्टंट टीम तुम्हाला कॉल बॅक करेल.",
+    "mr_latn": "Aamhi tumhala {when} call kela, pan sampark zala nahi. Aamchi consultant team tumhala call back karel.",
 }
 REMIND = {
     "en": "Reminder: your visit{about} is {when}.{pin} Need to change the time? Just tell us here.",
@@ -178,13 +178,13 @@ async def _say(svc, conv: dict, text: str, buttons: list, now: datetime, what: s
 
 
 async def missed_call(svc, conv: dict, start: datetime, end: Optional[datetime], tried: bool, now: datetime) -> str:
-    """The booked call did not happen: say so, and offer the next times (a tap books one). -> status ('refused' outside 24 hours)."""
+    """The booked call did not happen: say so, and that our team calls back. Outside 24 hours only the approved template may go,
+    and Meta holds it to its old words, which ask for a time (a reply books it). -> status ('refused' outside 24 hours)."""
     lang = conv.get("language") or "en"
     when = said(start, end, now)
-    slots = W.offers("call", now, callback_flow.OFFERED)
-    conv["callback"] = {"stage": "when", "offered": True, "asked_at": now, "missed": {"start": start, "tried": tried}}
-    buttons = [W.button(w, now) for w in slots] + [L.pick(callback_flow.ANOTHER_TIME, lang)]
-    return await _say(svc, conv, L.pick(TRIED if tried else MISSED, lang, when=when), buttons, now, "missed_call",
+    stage = "promised" if svc.in_window(conv, now) else "when"
+    conv["callback"] = {"stage": stage, "asked_at": now, "missed": {"start": start, "tried": tried}}
+    return await _say(svc, conv, L.pick(TRIED if tried else MISSED, lang, when=when), [], now, "missed_call",
                       (TPL_MISSED, (first_name(conv), when, subject(conv))))
 
 

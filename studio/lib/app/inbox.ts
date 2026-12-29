@@ -89,7 +89,7 @@ export interface ReplySteer { draft?: string; steer?: SteerKey; note?: string }
 export type SteerKey = 'shorter' | 'formal' | 'price' | 'visit' | 'call_time'
 export const STEERS: { key: SteerKey; label: string }[] = [
   { key: 'shorter', label: 'Shorter' }, { key: 'formal', label: 'More formal' }, { key: 'price', label: 'Add the price' },
-  { key: 'visit', label: 'Offer a site visit' }, { key: 'call_time', label: 'Ask a call time' },
+  { key: 'visit', label: 'Offer a site visit' }, { key: 'call_time', label: 'Say we will call' },
 ]
 
 export interface InboxThreadFull extends InboxThread {

@@ -379,7 +379,7 @@ def summary(d: dict) -> str:
     if d.get("call_time"):
         bits.append(f"preferred call time: {d['call_time'][:100]}")
     if d.get("callback_requested") and not d.get("call_time"):
-        bits.append("asked for a call back; preferred time not given")
+        bits.append("asked for a call back")
     text = ", ".join(bits) + "."
     if d.get("visit_wanted"):
         text += " Wants a site visit."

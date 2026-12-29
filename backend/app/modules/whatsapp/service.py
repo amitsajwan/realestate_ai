@@ -491,7 +491,8 @@ class WhatsAppService(ChatBrain):
                                       ref, now)
             elif t["kind"] == "callback":
                 await adapters.notify(self.db, agent_id, "whatsapp_callback",
-                                      f"{who} asked for a call on WhatsApp at: {(t.get('when') or '')[:100]}.", ref, now)
+                                      f"{who} asked for a call on WhatsApp at: {t['when'][:100]}." if t.get("when")
+                                      else f"{who} asked for a call back on WhatsApp.", ref, now)
 
     # ---- sending ----------------------------------------------------------------------------------------------------
     async def _mark_read(self, pid: str, mid: str, typing: bool = False) -> None:

@@ -9,11 +9,11 @@ Where they come from, in this order:
      link, hype, prediction or brush-off; every number and name must be in the facts or in what the buyer or our team wrote), and one
      more: every money figure must be in the project's facts. The bot's earlier words are not a source, so a wrong price it once said is
      never repeated (owner, 2026-12-18: "why we got wrong price").
-  3. Fixed lines that fit the chat (ask for a good time to call, offer a visit, ask for a number on a website chat with none), so the
+  3. Fixed lines that fit the chat (say we will call back, offer a visit, ask for a number on a website chat with none), so the
      box is never empty when the model is down or every draft failed a check.
 
 The person can also steer a draft (owner, 2026-12-18: "studio user want to update it, or say some short cut, ai can help drafting"):
-a one-tap change to what is in the box (STEERS: shorter, more formal, add the price, offer a site visit, ask a call time), or a rough
+a one-tap change to what is in the box (STEERS: shorter, more formal, add the price, offer a site visit, say we will call back), or a rough
 note in their own words that the model turns into a full reply. Those drafts pass the same checks; the note's and the box's words count
 as ours for names and times, but a price still has to be on the project page. A price the person knows from elsewhere they type in.
 """
@@ -55,7 +55,7 @@ STEERS = {
     "price": "Add the price from the FACTS (say it is from the builder's list and today's price can differ). If the FACTS have no price, "
              "say we will share the latest price on a call.",
     "visit": "Offer a site visit and ask which day and time suits them.",
-    "call_time": "Ask what time suits them for a short call.",
+    "call_time": "Say our consultant team will call them back and ask if they have any preferences. Arrange no time.",
 }
 MAX_NOTE = 300
 
@@ -102,7 +102,7 @@ def fallbacks(channel: str, name: Optional[str], about: Optional[str], has_phone
     out = []
     if channel == "website" and not has_phone:
         out.append(f"{hi}thank you for your message. Could you share your 10-digit mobile number so we can call you{on}?")
-    out += [f"{hi}thank you for writing to us. When is a good time to call you{on}?",
+    out += [f"{hi}thank you for writing to us. Our consultant team will call you back{on}. Any preferences we should know?",
             f"Would you like to see the project{' ' + about if about else ''} in person? Tell me a day and time that suits you.",
             "Is there anything else you would like to know before we speak?"]
     return out
@@ -132,7 +132,7 @@ async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[s
     last = next((m for m in reversed(msgs) if m.get("from") == "them" and (m.get("text") or "").strip()), None)
     lang = language or detect_language(note or draft or (last["text"] if last else "")) if (note or draft or last) else "en"
     out: List[dict] = []
-    why = {"shorter": "Shorter", "formal": "More formal", "price": "With the price", "visit": "Offers a visit", "call_time": "Asks a call time"}
+    why = {"shorter": "Shorter", "formal": "More formal", "price": "With the price", "visit": "Offers a visit", "call_time": "Says we will call back"}
     label = (why.get(steer or "") or "From your note") + (", checked against the project's facts" if g else "")
 
     def add(text: str) -> None:
@@ -159,7 +159,7 @@ async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[s
             add(_shorter(draft) or "")
         elif steer in ("visit", "call_time"):
             line = (f"Would you like to visit the project{' ' + g.subject if g else ''}? Tell me a day and time that suits you."
-                    if steer == "visit" else "What time suits you for a short call?")
+                    if steer == "visit" else "Our consultant team will call you back. Any preferences we should know?")
             add(f"{draft} {line}".strip() if draft else line)
     return {"replies": out, "about": g.subject if g else None, "language": lang}
 

@@ -67,7 +67,7 @@ export const afterEnquiry = (agentName: string): string => isTeam(agentName)
   : `${contactNameStart(agentName)} will WhatsApp you soon.`
 
 export const afterCallback = (agentName: string): string => isTeam(agentName)
-  ? 'A property consultant will call you. We call between 10 am and 7:30 pm.'
+  ? 'Our consultant team will call you back. We call between 10 am and 7:30 pm.'
   : `${contactNameStart(agentName)} will call you soon.`
 
 /** Only what is true of us: the site takes no money from a buyer. It says nothing of what an agent charges (/about: an agent is

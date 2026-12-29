@@ -31,3 +31,12 @@ async def test_after_a_price_complaint_the_model_s_price_is_not_said_again():
                                             "question": "", "needs_team": False})
     t = await chat_agent.turn(d, "so is 1 bhk ₹17.15 Lakh to ₹19.95 Lakh or not?", llm)
     assert "₹" not in t.reply and "Lakh" not in t.reply
+
+
+@pytest.mark.parametrize("phone, told", [("+919876543210", "Our consultant team will call you back."),
+                                         (None, "Please share your mobile number and our consultant team will call you back.")])
+async def test_a_direct_message_asking_for_a_call_is_never_asked_for_a_time(phone, told):
+    d = engine.new_data()
+    d["phone"] = phone
+    t = await chat_agent.turn(d, "can someone call me", Scripted({"intent": "human"}), channel="instagram")
+    assert t.reply.startswith(told) and "time" not in t.reply.lower()

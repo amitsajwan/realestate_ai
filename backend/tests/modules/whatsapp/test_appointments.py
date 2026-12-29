@@ -69,25 +69,19 @@ async def test_a_booked_call_reminds_the_person_ten_minutes_before_and_the_lead_
     assert len(told.rows) == 1   # once
 
 
-async def test_a_call_nobody_made_gets_the_buyer_an_apology_with_new_times_and_their_tap_books_one():
+async def test_a_call_nobody_made_gets_the_buyer_an_apology_and_no_new_time_is_asked():
     svc, db, inbox, clock = await setup()
     await book_call(svc)
     told = Told()
     late = datetime(2026, 10, 1, 13, 1)    # 6:31 pm IST: the window ended at 6
     r = await appointments.run(db, inbox, OWNER, late, notify=told)
     assert r["missed"] == 1
-    assert (OWNER, "callback_missed") in told.kinds() and "the buyer was asked for a new time" in told.rows[-1][2]
+    assert (OWNER, "callback_missed") in told.kinds() and "the buyer got a WhatsApp about it" in told.rows[-1][2]
     sorry = bot_texts(db)[-1]
-    assert sorry["text"].startswith("Sorry, we didn't call you today between 4 and 6 pm as promised.")
-    assert sorry["type"] == "interactive" and sorry["buttons"][-1] == "Another time"
+    assert sorry["text"] == "Sorry, we couldn't call you today between 4 and 6 pm. Our consultant team will call you back."
+    assert not sorry.get("buttons")
     lead, conv = await lead_of(db)
-    assert conv["callback"]["stage"] == "when" and lead["follow_up_due_at"] <= late
-    clock["now"] = late + timedelta(minutes=5)
-    first = sorry["buttons"][0]
-    r = await say(svc, first, mtype="interactive", extra={"interactive": {"type": "button_reply", "button_reply": {"id": "b0", "title": first}}})
-    assert r["reply"].startswith("We call between 10 am and 7:30 pm") or r["reply"].startswith("Done. We'll call you")
-    lead, _ = await lead_of(db)
-    assert lead["callback_at"] > late
+    assert conv["callback"]["stage"] == "promised" and lead["follow_up_due_at"] <= late
     assert await appointments.run(db, inbox, OWNER, late + timedelta(minutes=10), notify=told) == {
         "reminded": 0, "missed": 0, "visits": 0, "feedback": 0, "promised": 0, "late": 0, "delivered": 0}
 
@@ -120,14 +114,14 @@ async def test_a_missed_call_outside_the_24_hours_goes_as_the_template_and_its_b
     await db.get_collection("contacts").update_one({"_id": lead["_id"]}, {"$set": {"callback_at": datetime(2026, 10, 2, 8, 30),
                                                                                   "callback_end": datetime(2026, 10, 2, 9, 30)}})
     await appointments.run(db, inbox, OWNER, when, notify=told)
-    assert "the buyer was asked for a new time on WhatsApp" in told.rows[-1][2]
+    assert "the buyer got a WhatsApp about it" in told.rows[-1][2]
     out = bot_texts(db)[-1]
     assert out["type"] == "template" and out["template"] == "callback_missed_v1"
     assert out["text"].startswith("Hi Priya, this is Avasetu. We could not reach you at the time you asked us to call "
                                   "(today at 2 pm) about Euphoric Blossom, Wagholi.")
     clock["now"] = when + timedelta(minutes=10)
     r = await say(svc, "Call me tomorrow", mtype="button", extra={"button": {"text": "Call me tomorrow", "payload": "Call me tomorrow"}})
-    assert r["reply"].startswith("Done. We'll call you tomorrow")
+    assert r["reply"].startswith("Noted: tomorrow")
     lead, _ = await lead_of(db)
     assert lead["callback_at"] > when
 
