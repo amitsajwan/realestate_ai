@@ -246,7 +246,9 @@ def infer_from_message(text: Optional[str]) -> dict:
     b = parse_budget(text)
     if b:
         out["budget_min_inr"], out["budget_max_inr"] = b
-    for key, val in (("unit_kind", parse_unit_kind(text)), ("bhk", parse_bhk(text)), ("timeline", parse_timeline(text)), ("financing", parse_financing(text))):
+    kind = parse_unit_kind(text)   # only a shop or office is worth recording: a home is what every other enquiry is
+    for key, val in (("unit_kind", kind if kind in NOT_HOMES else None), ("bhk", parse_bhk(text)), ("timeline", parse_timeline(text)),
+                     ("financing", parse_financing(text))):
         if val is not None:
             out[key] = val
     return out
@@ -267,7 +269,14 @@ def merge(old: Optional[dict], new_fields: dict, new_sources: Dict[str, str]) ->
     older stated one; a newer inferred value only replaces an older inferred one (or fills a gap)."""
     old = dict(old or {})
     srcs: Dict[str, str] = dict(old.get("field_sources") or {})
-    res = {k: old.get(k) for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
+    res = {k: old.get(k) for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
+    if old.get("unit_kind"):
+        res["unit_kind"] = old["unit_kind"]
+    # a number of bedrooms said after "shop" or "office", at least as firmly, means they are now after a home
+    if new_fields.get("bhk") and not new_fields.get("unit_kind") and res.get("unit_kind") in NOT_HOMES \
+            and RANK.get(new_sources.get("bhk", "inferred"), 0) >= RANK.get(srcs.get("unit_kind"), 0):
+        res.pop("unit_kind")
+        srcs.pop("unit_kind", None)
     res["localities"] = list(old.get("localities") or [])
     for name in FIELDS:
         if not _has(new_fields, name):
@@ -300,7 +309,9 @@ def public(stored: Optional[dict]) -> Optional[dict]:
     """Stored (with field_sources) -> contract Requirement dict; None when nothing is known."""
     if not stored:
         return None
-    body = {k: stored.get(k) for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
+    body = {k: stored.get(k) for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
+    if stored.get("unit_kind"):
+        body["unit_kind"] = stored["unit_kind"]
     body["localities"] = list(stored.get("localities") or [])
     body["source"] = source_of(stored.get("field_sources") or {}, stored)
     return None if Requirement(**body).is_empty() else body

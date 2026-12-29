@@ -15,7 +15,7 @@ BOTH = {"building_totals": {"units_residential": 108, "units_other": 34}}
     (SHOPS_ONLY, pages.COMMERCIAL), ({"project_type": "Commercial"}, pages.COMMERCIAL), ({"regno": "PC1260002602605"}, pages.COMMERCIAL),
     (BOTH, pages.MIXED), ({"project_type": "Mixed Use"}, pages.MIXED), ({"project_type": "Residential"}, pages.HOMES),
     ({"building_totals": {"units_residential": 80, "units_other": 0}}, pages.HOMES), ({"home_sizes": [{"bhk": "2 BHK"}]}, pages.HOMES),
-    ({"project_type": "Others"}, pages.UNKNOWN), ({"project_type": "Plotted Development"}, pages.PLOTS),
+    ({"project_type": "Others"}, pages.UNKNOWN), ({}, pages.HOMES), ({"project_type": "Plotted Development"}, pages.PLOTS),
 ])
 def test_the_filing_says_what_is_sold(doc, use):
     assert pages.use(doc) == use

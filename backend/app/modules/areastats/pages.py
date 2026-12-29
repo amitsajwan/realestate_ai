@@ -327,7 +327,9 @@ def use(doc: dict) -> str:
     3. its buildings list shops or offices and no home, its number is a PC number, or its type is "Commercial": COMMERCIAL;
     4. its buildings list homes, or its type is "Residential": HOMES; a "Mixed" type: MIXED;
     5. no such filing, but a BHK size or price is published for it: HOMES;
-    6. else UNKNOWN, and nothing is assumed: the page claims neither, and the forms and chat ask."""
+    6. a filed type that names neither (such as "Others"): UNKNOWN, and nothing is assumed: the page claims neither, and the
+       forms and chat ask;
+    7. else, with no type read yet: HOMES, as almost every registration is."""
     kind = str(doc.get("project_type") or "").lower()
     if "plotted" in kind:
         return PLOTS
@@ -344,7 +346,9 @@ def use(doc: dict) -> str:
     if "residential" in kind:
         return HOMES
     rows = list(doc.get("home_sizes") or []) + list((doc.get("prices") or {}).get("rows") or [])
-    return HOMES if any("bhk" in str(r.get("bhk") or "").lower() for r in rows) else UNKNOWN
+    if any("bhk" in str(r.get("bhk") or "").lower() for r in rows):
+        return HOMES
+    return UNKNOWN if kind else HOMES
 
 
 def project_use(docs: List[dict]) -> str:

@@ -163,8 +163,9 @@ their fetchers, and leading each page with the answer. What we run:
   The primary is a homes registration before a shops/offices one (PC numbers), so a housing project is never described as
   commercial (2026-10-22, Venkatesh Vanaya).
 - **Shops and offices are never called homes** (2026-12-29): one rule, `areastats.pages.use(doc)`, sent to the pages as `use`:
-  `homes`, `commercial` (shops and offices only), `mixed`, `unknown` (the filing does not say) or `plots`, read in this order from
-  plotted type, MahaRERA's building counts, the filed type or a PC number, then a home size on the record. On a `commercial` page
+  `homes`, `commercial` (shops and offices only), `mixed`, `unknown` (a filed type such as "Others" with nothing else to go by)
+  or `plots`, read in this order from plotted type, MahaRERA's building counts, the filed type or a PC number, then a home size
+  on the record. A registration with no type read yet stays `homes`. On a `commercial` page
   the description, facts, cautions and FAQ say shops and offices or units; there is no BHK, home loan, asked rent, schools or
   area home price lists; the form asks shop or office. `mixed` keeps everything a home page has and also asks home, shop or office.
   "Similar" cards keep shops with shops and homes with homes. A stored search description that calls shops homes is not used.

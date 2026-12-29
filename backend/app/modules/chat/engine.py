@@ -180,8 +180,10 @@ def note_page(d: dict) -> None:
 
 def _take_kind(d: dict, kind: str, stating: bool) -> None:
     now = d.get("unit_kind")
-    if kind in ("shop", "office") or (kind == "commercial" and now not in ("shop", "office")) or \
-            (kind == "home" and (not now or stating or d.get("unit_kind_src") in SOFT)):
+    # "home" is recorded only where it answers something: a project that asks which, or a buyer who had said shop or office
+    back_to_home = kind == "home" and ((not now and d.get("ask_unit")) or
+                                       (now in rq.NOT_HOMES and (stating or d.get("unit_kind_src") in SOFT)))
+    if kind in ("shop", "office") or (kind == "commercial" and now not in ("shop", "office")) or back_to_home:
         d["unit_kind"], d["unit_kind_src"] = kind, "buyer"
     if d.get("unit_kind") in rq.NOT_HOMES:
         d["bhk"] = None
@@ -317,8 +319,10 @@ def extract(d: dict, text: str) -> List[str]:
         d["tx"] = d["tx"] or "buy"
     if budget and (not filled(d, "budget") or stating):
         d["budget_min"], d["budget_max"] = budget
-    if found.get("unit_kind"):
-        _take_kind(d, found["unit_kind"], stating)
+    kind = rq.parse_unit_kind(t)
+    if kind:
+        found["unit_kind"] = kind
+        _take_kind(d, kind, stating)
     if found.get("bhk") and d["bhk"] and found["bhk"] != d["bhk"] and (stating or d.get("bhk_src") in SOFT):
         d["bhk"], d["bhk_src"] = None, "buyer"
     for src, dst in (("bhk", "bhk"), ("timeline", "timeline"), ("financing", "financing")):
@@ -566,7 +570,8 @@ def _sig(d: dict) -> list:
 
 def requirement(d: dict) -> dict:
     """The finder's input, in tracking.matching's shape."""
-    return {"unit_kind": d.get("unit_kind"), "bhk": d["bhk"], "budget_min_inr": d["budget_min"], "budget_max_inr": d["budget_max"],
+    kind = {"unit_kind": d["unit_kind"]} if d.get("unit_kind") else {}
+    return {**kind, "bhk": d["bhk"], "budget_min_inr": d["budget_min"], "budget_max_inr": d["budget_max"],
             "localities": [d["locality"]] if d["locality"] and d["locality"] != "Other" else [],
             "transaction": "rent" if d["tx"] == "rent" else "sale"}
 

@@ -685,21 +685,12 @@ describe('a page for offices or shops', () => {
     expect(projectFaq(P).map((f) => f.q)).toContain('How many homes in Rohan Abhilasha 4 are booked?')
   })
 
-  // Tech Tower, Kharadi: "Homes in Kharadi" in the search description, and a form asking BHK and a home loan (2026-12-29)
-  it('asks shop or office, never BHK or a home loan, and never calls them homes', () => {
+  // Tech Tower, Kharadi: "Homes in Kharadi" in the search description of a page with no home (2026-12-29); its form is in
+  // components.test.tsx, since this file replaces the form
+  it('never calls them homes in the search description or the FAQ', () => {
     const shops: RegisterProject = { ...office, use: 'commercial', completion_now: null, completion_at_registration: null, units_booked: null }
-    render(<RegisterProjectPage p={shops} siteUrl="https://avasetu.in" facts={null} />)
-    expect(screen.getAllByRole('group', { name: 'Looking for' })[0]).toHaveTextContent('Shop')
-    expect(screen.queryByRole('group', { name: 'BHK' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Home loan' })).toBeNull()
     expect(registerDescription(shops)).not.toMatch(/\bHomes\b|BHK/)
     expect(projectFaq(shops).map((f) => f.q)).toContain('How many shops and offices are there in Aastha Business Bay?')
-  })
-
-  it('a project with homes and shops keeps BHK and also asks which', () => {
-    render(<RegisterProjectPage p={{ ...P, use: 'mixed' }} siteUrl="https://avasetu.in" facts={null} />)
-    expect(screen.getAllByRole('group', { name: 'Looking for' })[0]).toHaveTextContent('HomeShopOffice')
-    expect(screen.getAllByRole('group', { name: 'BHK' }).length).toBeGreaterThan(0)
   })
 })
 

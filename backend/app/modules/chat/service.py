@@ -95,7 +95,7 @@ async def page_grounding(db, p: dict, now: datetime, who: str = "The visitor is 
     facts = [f"{who} the page of {p['name']}{where}, MahaRERA {p['regno']}.", p["paragraph"]]
     use = p.get("use") or ""
     if use == "commercial":
-        facts.append("This project is shops and offices only: it has no homes, flats or BHK sizes.")
+        facts.append("This project is shops and offices only.")
     elif use == "mixed":
         facts.append("This project has homes and also shops or offices.")
     prices = await project_prices.for_chat(db, p["slug"], now)
