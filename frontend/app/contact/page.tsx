@@ -6,9 +6,9 @@ import { getMarketingConfig } from '@/lib/marketing/config'
 import { breadcrumbJsonLd, jsonLdString, organizationJsonLd, pageMetadata } from '@/lib/marketing/seo'
 import { brandProfiles } from '@/lib/marketing/social'
 import { BRAND_NAME, BRAND_NAME_DEVANAGARI } from '@/lib/brand'
-import { siteTeam, teamForOrganization } from '@/lib/site/team'
+import { PARTNER, siteTeam, teamForOrganization } from '@/lib/site/team'
 
-// Who answers for the site and how to reach them: the Avasetu team (lib/site/team; owner 2026-11-27: no partner agent). /contact
+// Who answers for the site and how to reach them: the Avasetu team (lib/site/team), and our partner (owner 2026-12-29). /contact
 // answered 404 before 2026-11-13, and a site about a money decision with no way to reach anyone is what Google's raters are told
 // to distrust (rater guidelines 2.5.3).
 
@@ -54,6 +54,14 @@ export default function ContactPage() {
           <p className={p}>
             Or <a href="/enquire?src=contact" className={a}>tell us what you need</a> and we WhatsApp you back; we call only if you ask. We never share your
             number without your OK.
+          </p>
+        </section>
+
+        <section aria-labelledby="partner-title" className="mt-10" data-testid="contact-partner">
+          <h2 id="partner-title" className={h2}>Our partner</h2>
+          <p className={p}>
+            <a href={PARTNER.path} className={a}>{PARTNER.name}</a> is a property agent at {PARTNER.office}, MahaRERA agent registration{' '}
+            {PARTNER.rera}. It {PARTNER.what}. <a href={PARTNER.teamPath} className={a}>Meet its team</a>.
           </p>
         </section>
 

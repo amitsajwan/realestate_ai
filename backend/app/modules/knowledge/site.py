@@ -56,7 +56,7 @@ ENTRIES: List[Entry] = [
     Entry("site_visit", ("site visit", "visit the flat", "see the flat", "see the property", "appointment"),
           "Our team can arrange a site visit at a time that suits you. Share your area, budget and a mobile number and someone will get back to you to fix a time."),
     Entry("fees", ("brokerage", "commission", "is it free", "any fee", "service charge"),
-          "Browsing and asking questions here is free. Any brokerage is agreed between you and the agent, so please ask about it and get it in writing before you agree."),
+          "Browsing and asking questions here is free, and you pay Avasetu no brokerage. Any brokerage is agreed between you and the agent, so please ask about it and get it in writing before you agree."),
     Entry("sample", ("sample", "not available", "is it available", "still available", "availability"),
           "Listings marked SAMPLE are illustrations of how a listing looks. For real availability, tell us what you are looking for and our team will confirm current options."),
     Entry("negotiation", ("negotiable", "negotiate", "discount", "reduce price", "best price", "final price"),

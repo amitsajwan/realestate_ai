@@ -70,6 +70,7 @@ import { backing, priceHelp, sizeHelp, type Backing, type PriceHelpText } from '
 import StickySubNav from '@/components/site/StickySubNav'
 import { projectPath } from '@/lib/site/paths'
 import { numberPromise } from '@/lib/site/promise'
+import { PARTNER } from '@/lib/site/team'
 
 /** The agent's offer on the fact sheet, when it says anything (a price or a size): what campaign posts quote. */
 function liveOffer(facts: PropertyFactsView | null): Offer | null {
@@ -1589,6 +1590,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
         <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2" data-testid="listed-by">
           {/* the one link from a page in search to the agent's own site: without it Google had found /agent/house-deal and never read it */}
           <span className="text-slate-900">Listed by <Link href={agentPath(offer.agent.slug)} className="font-bold underline underline-offset-2">{offer.agent.name}</Link></span>
+          {/* our partner is said as one, with the number MahaRERA gave it and the way to its people (owner 2026-12-29) */}
+          {offer.agent.slug === PARTNER.slug && <>
+            <span className="text-slate-800">Our partner &middot; MahaRERA agent {PARTNER.rera}</span>
+            <a href={PARTNER.teamPath} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Meet their team</a>
+          </>}
           <Link href={agentPath(offer.agent.slug, 'listings/' + offer.agent.listing_id)}
             className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">
             See it on {offer.agent.name}&apos;s page &rarr;

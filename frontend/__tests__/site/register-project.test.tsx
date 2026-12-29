@@ -610,6 +610,9 @@ describe('the listing agent at the top', () => {
     expect(line).toHaveTextContent('Listed by House Deal')
     expect(within(line).getByRole('link', { name: /See it on House Deal's page/ })).toHaveAttribute('href', '/agent/house-deal/listings/l1')
     expect(within(line).getByRole('link', { name: 'House Deal' })).toHaveAttribute('href', '/agent/house-deal')   // Google's way to the agent's site
+    // our partner, with its MahaRERA agent number and the way to its people (owner 2026-12-29)
+    expect(line).toHaveTextContent('Our partner · MahaRERA agent A031262502865')
+    expect(within(line).getByRole('link', { name: 'Meet their team' })).toHaveAttribute('href', '/agent/house-deal#team')
     unmount()
     const own = { offer: { ...OFFER, agent: { slug: 'avasetu', name: 'Avasetu', listing_id: 'l2' } } } as never
     render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={own} />)

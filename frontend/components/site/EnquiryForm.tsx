@@ -8,7 +8,7 @@ import {
   BHK_CHOICES, BUDGET_CHOICES, EMPTY_QUALIFICATION, FINANCING_CHOICES, TIMELINE_CHOICES,
   buildQualificationFields, hasQualification, toggleChoice, type Choice, type QualificationFields, type QualificationState,
 } from '@/lib/site/qualification'
-import { QUALIFY_STRINGS as S, contactName, contactNameStart } from '@/lib/site/strings'
+import { NO_BROKERAGE, QUALIFY_STRINGS as S, afterEnquiry, contactName, contactNameStart, isTeam } from '@/lib/site/strings'
 import { numberPromise } from '@/lib/site/promise'
 
 export function ChipGroup<T extends string | number>({ label, options, value, onPick }: {
@@ -139,7 +139,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
     return (
       <section id={id} aria-live="polite" className="scroll-mt-20 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
         <h2 className="text-xl font-bold text-emerald-900">Thank you, {name.split(' ')[0]}!</h2>
-        <p className="mt-1 text-emerald-900">{contactNameStart(agentName)} will WhatsApp you soon.</p>
+        <p className="mt-1 text-emerald-900">{afterEnquiry(agentName)}</p>
         {hasQualification(saved) && (
           <p className="mt-2 text-sm text-emerald-900">
             {saved.budget_min_inr != null && saved.timeline ? S.savedNoteBudgetTimeline : S.savedNote}
@@ -163,6 +163,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
       {choices?.filter((c) => c.anchor !== id).map((c) => <span key={c.anchor} id={c.anchor} className="block scroll-mt-20" />)}
       <h2 id={id + '-title'} className="text-xl font-bold">{title ?? 'Enquire with ' + agentName}</h2>
       {note && <p className="mt-1 text-sm text-slate-600">{note}</p>}
+      {isTeam(agentName) && <p className="mt-1 text-sm font-semibold text-slate-800">{NO_BROKERAGE}</p>}
       <form onSubmit={onSubmit} noValidate className="mt-3 space-y-4">
         {choices && choices.length > 1 && (
           <ChipGroup label={S.want} options={choices.map((c) => ({ value: c.anchor, label: c.label }))} value={picked ?? null} onPick={setPicked} />

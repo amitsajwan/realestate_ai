@@ -27,7 +27,7 @@ describe('CallbackButton', () => {
     fireEvent.change(screen.getByLabelText('Your mobile number'), { target: { value: '+91 98765 11111' } })
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: 'Call me' }))
-    await waitFor(() => expect(screen.getByTestId('callback-done')).toHaveTextContent('The Avasetu team will call you soon'))
+    await waitFor(() => expect(screen.getByTestId('callback-done')).toHaveTextContent('A property consultant will call you. We call between 10 am and 7:30 pm.'))
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0]
     expect(url).toMatch(/\/api\/v1\/t\/inquiry$/)
     const body = JSON.parse(init.body)

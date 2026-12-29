@@ -3,7 +3,7 @@
 import React, { useId, useState } from 'react'
 import { BRAND_NAME } from '@/lib/brand'
 import { normalizeIndianMobile } from '@/lib/site/phone'
-import { contactName, contactNameStart } from '@/lib/site/strings'
+import { afterCallback, contactName } from '@/lib/site/strings'
 import { submitInquiry, trackEvent } from '@/lib/site/tracking'
 
 const HOUSE_AGENT = process.env.NEXT_PUBLIC_DEFAULT_AGENT_SLUG || 'avasetu'
@@ -56,7 +56,7 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
   if (done) {
     return (
       <p role="status" className={`rounded-xl px-4 py-3 text-sm font-semibold ${dark ? 'bg-white/10 text-white' : 'bg-emerald-50 text-emerald-900'}`} data-testid="callback-done">
-        Thank you. {contactNameStart(agentName)} will call you soon.
+        Thank you. {afterCallback(agentName)}
       </p>
     )
   }

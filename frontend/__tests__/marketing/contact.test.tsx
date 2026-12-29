@@ -7,6 +7,7 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }), us
 // /contact answered 404 and the site named no one behind it (2026-11-13). Google's raters look for who is responsible for a
 // site about a money decision and a way to reach them. From 2026-11-13 that was House Deal, an agent; the owner ended it on
 // 2026-11-27 ("we don't need a partner yet"): the Avasetu team, reached on the site's own WhatsApp and email (lib/site/team).
+// 2026-12-29 the owner made House Deal our partner: said in its own section, never as the team.
 const env = { ...process.env }
 beforeEach(() => { process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = '919834256406'; process.env.NEXT_PUBLIC_CONTACT_EMAIL = 'hello@avasetu.in' })
 afterEach(() => { process.env = { ...env } })
@@ -21,7 +22,7 @@ describe('Contact page', () => {
     expect(metadata.robots).toBeUndefined()
   })
 
-  it("names the Avasetu team and the site's own WhatsApp and email, and no agent as the team", () => {
+  it("names the Avasetu team and the site's own WhatsApp and email, and House Deal as partner, not as the team", () => {
     const { container } = render(<ContactPage />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Contact Avasetu')
     expect(container).toHaveTextContent('Avasetu is run by the Avasetu team in Pune')
@@ -29,7 +30,11 @@ describe('Contact page', () => {
     expect(within(reach).getByRole('link', { name: '+91 98342 56406' })).toHaveAttribute('href', 'https://wa.me/919834256406')
     expect(within(reach).getByRole('link', { name: 'hello@avasetu.in' })).toHaveAttribute('href', 'mailto:hello@avasetu.in')
     expect(within(reach).getByRole('link', { name: 'tell us what you need' })).toHaveAttribute('href', '/enquire?src=contact')
-    expect(container.textContent).not.toMatch(/House Deal|A031262502865|74472|RTC Silver|partner/i)
+    expect(reach.textContent).not.toMatch(/House Deal|A031262502865|74472|RTC Silver|partner/i)
+    const partner = screen.getByTestId('contact-partner')
+    expect(partner).toHaveTextContent('MahaRERA agent registration A031262502865')
+    expect(within(partner).getByRole('link', { name: 'Meet its team' })).toHaveAttribute('href', '/agent/house-deal#team')
+    expect(container.textContent).not.toMatch(/74472/)
   })
 
   it('leaves out a way to reach us that is not set', () => {
