@@ -13,7 +13,9 @@ For one project (a tower group is read once, on its primary record):
    holds the bullet, and a bullet that contradicts MahaRERA's buildings is not shown (the reading stays on the record).
 3. pictures: only from the builder's own site, and only from the project's own page there (its address names the project: a home
    page shows other projects). Each picture is downloaded once, checked (size, shape, not a logo or icon, not a near-duplicate),
-   sorted into photo or floor plan by its address and alt text, and kept as WebP under uploads/project_media/<regno>/. Portal
+   sorted into photo or floor plan by its address and alt text, and kept as WebP under uploads/project_media/<regno>/. A plan
+   needs plan words ("floor plan", "plan-2bhk") or the look of a drawing: a bare "2 bhk" is a search phrase builders put on
+   adverts too, so such a picture waits for a look (picturejudge) and is not shown without one (`vouched_plans`). Portal
    pictures are never taken (watermarked, theirs). Pages say where each picture came from and that renders are artist's
    impressions. When the builder's site has none: the brochure's. AI illustrations (source "ai") were drawn until 2026-11-05
    (`ILLUSTRATE`, off) and are never shown since 2026-12-01. Pictures from other sites' pages (source "web", 2026-10-22) are no longer read (2026-10-29): pages never
@@ -30,9 +32,10 @@ import re
 import shutil
 from collections import Counter
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
 from PIL import Image
@@ -83,8 +86,9 @@ EMPTY_LINE = re.compile(r"natural light|ventilation|daily comfort|mid to high|mu
                         r"well[- ]planned|spacious", re.I)
 NOT_SAID = re.compile(r"₹|\brs\.?\s*\d|\blakh|\bcrore|\bprice|\bpossession|\bminutes?\b|\bmins?\b|\bkm\b|\bkms\b|\bdrive\b|\baway\b", re.I)
 NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
-PLAN = re.compile(r"floor[-_ ]?plan|unit[-_ ]?plan|typical[-_ ]?floor|\b[1-5](?:\.5)?[-_ ]?bhk\b|master[-_ ]?plan|site[-_ ]?plan|"
-                  r"layout|cluster[-_ ]?plan|carpet", re.I)
+PLAN = re.compile(r"floor[-_ ]?plan|unit[-_ ]?plan|typical[-_ ]?floor|master[-_ ]?plan|site[-_ ]?plan|layout|cluster[-_ ]?plan|carpet|"
+                  r"(?<![a-z])plans?(?![a-z])[^/]{0,30}bhk|bhk[^/]{0,30}(?<![a-z])plans?(?![a-z])", re.I)
+BHK = re.compile(r"(?<![a-z\d])[1-5](?:\.5)?[-_ ]?bhk(?![a-z])", re.I)
 FLAT_SHARE = 0.75                     # of a picture in its two commonest colours: more is a graphic, not a photo
 JUNK = re.compile(r"project[-_]?map|compare[-_]?modal|recommendation|"   # a portal's own page furniture (squareyards /assets/images)
                   r"logo|icon|favicon|sprite|avatar|placeholder|loader|whatsapp|qr[-_]?code|award|certificate|team|director|"
@@ -270,8 +274,12 @@ def subpages(raw: str, base: str) -> List[str]:
 
 
 def kind_of(c: dict) -> str:
-    where = urlparse(c["url"]).path + " " + c.get("alt", "")
-    return "plan" if PLAN.search(where) and not (ROOM.search(where) and not re.search(r"plan|layout", where, re.I)) else "photo"
+    """"plan" (its own words say so), "maybe" (only a home size, "2 bhk": a plan, or an advert with the builder's search words
+    on it, so a look or its drawing must say) or "photo"."""
+    where = unquote(urlparse(c["url"]).path) + " " + c.get("alt", "")
+    if ROOM.search(where) and not re.search(r"plan|layout", where, re.I):
+        return "photo"
+    return "plan" if PLAN.search(where) else "maybe" if BHK.search(where) else "photo"
 
 
 async def fetch_bytes(url: str, transport: Optional[httpx.AsyncBaseTransport] = None) -> Optional[bytes]:
@@ -345,7 +353,7 @@ def picture(body: bytes, kind: str) -> Optional[tuple]:
 def _caption(c: dict, kind: str, name: str) -> str:
     alt = readable_alt(c.get("alt"))   # "DesktopSlider2" or "slide_6.jpg" says nothing: the caption names the project
     if kind == "plan":   # the file's name says which plan more often than the alt text does
-        f = urlparse(c["url"]).path.rsplit("/", 1)[-1]
+        f = unquote(urlparse(c["url"]).path).rsplit("/", 1)[-1]
         if re.search(r"master[-_ ]?pa?la?n", f, re.I):
             return f"{name} master plan"
         m = re.search(r"(\d(?:\.5)?)[-_ ]?bhk([-_ ]?with[-_ ]?study)?", f, re.I)
@@ -556,28 +564,30 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
     tmp = folder.with_name(folder.name + ".new")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, exist_ok=True)
-    photos, plans, hashes, tried = [], [], [], 0
+    photos, plans, unsure, hashes, tried = [], [], [], [], 0
+    rooms = {"photo": (photos, MAX_PHOTOS), "plan": (plans, MAX_PLANS), "maybe": (unsure, MAX_PLANS)}
     for src in pages_:
         for c in candidates(raw_of[src["url"]], src["url"]):
             kind = kind_of(c)
-            room = (plans if kind == "plan" else photos)
+            room, limit = rooms[kind]
             if tried >= MAX_CANDIDATES or len(photos) >= MAX_PHOTOS and len(plans) >= MAX_PLANS:
                 break
-            if (len(room) >= (MAX_PLANS if kind == "plan" else MAX_PHOTOS) or foreign_picture(c["url"], src["site"])
-                    or c["url"] in rejected):
+            if len(room) >= limit or foreign_picture(c["url"], src["site"]) or c["url"] in rejected:
                 continue
             tried += 1
             body = await fetch(c["url"])
-            if body and kind == "photo" and drawn_plan(body):   # named like a photo (a hashed file name), drawn like a floor plan
+            if body and kind != "plan" and drawn_plan(body):   # named like a photo (a hashed file name), drawn like a floor plan
+                if kind == "maybe":
+                    c = {**c, "alt": ""}   # search words, not a caption
                 kind, room = "plan", plans
                 if len(plans) >= MAX_PLANS:
                     continue
-            got = picture(body, kind) if body else None
+            got = picture(body, "photo" if kind == "photo" else "plan") if body else None
             if got is None:
                 continue
             im, h = got
             at = len(room)
-            twin = None if kind == "plan" else next((p for p in photos if same_photo(h, _hash_of(p))), None)
+            twin = None if kind != "photo" else next((p for p in photos if same_photo(h, _hash_of(p))), None)
             if any(bin(h ^ x).count("1") < NEAR for x in hashes if twin is None or x != _hash_of(twin)):
                 continue
             if twin is not None:   # the same render again: the larger copy stays, in the first one's place
@@ -591,11 +601,13 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
             file = f"{h:016x}.webp"
             im.save(tmp / file, "WEBP", quality=82, method=4)
             room.insert(at, {"file": file, "width": im.size[0], "height": im.size[1],
-                             "alt": _caption(c, kind, name), "image_url": c["url"], "page_url": src["url"], "site": src["site"],
-                             "source": "builder"})
+                             "alt": _caption(c, "plan" if kind == "plan" else "photo", name), "image_url": c["url"],
+                             "page_url": src["url"], "site": src["site"], "source": "builder",
+                             **({"vouched": True} if kind == "plan" else {}),
+                             **({"plan_alt": _caption({**c, "alt": ""}, "plan", name)} if kind == "maybe" else {})})   # its alt is search words
     turned_down = ""
-    if photos or plans:
-        photos, plans, turned_down = await judged(photos, plans, tmp, look, rejected, checked)
+    if photos or plans or unsure:
+        photos, plans, turned_down = await judged(photos, plans, tmp, look, rejected, checked, unsure)
     if not photos and not plans:
         shutil.rmtree(tmp, ignore_errors=True)
         return [], [], f"no usable pictures ({tried} tried){turned_down}"
@@ -610,45 +622,85 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
 
 
 async def judged(photos: List[dict], plans: List[dict], folder: Path, look: Optional[picturejudge.Look],
-                 rejected: Dict[str, str], checked: Dict[str, str]) -> tuple:
+                 rejected: Dict[str, str], checked: Dict[str, str], unsure: Optional[List[dict]] = None) -> tuple:
     """(photos, plans, note) after the model has looked: what it turns down is deleted and remembered, a plan among the photos
     moves to the plans, and the other way round. No verdict leaves a picture where it was, unless the project has pictures a
-    look has passed before (`checked`, which also gets this round's): then only those stay."""
-    items = [(x, picturejudge.PHOTO) for x in photos] + [(x, picturejudge.PLAN) for x in plans]
+    look has passed before (`checked`, which also gets this round's): then only those stay. `unsure` ones (a home size and
+    nothing else, kind_of) go nowhere without a verdict: the next round asks again."""
+    items = [(x, picturejudge.PHOTO) for x in photos] + [(x, picturejudge.PLAN) for x in plans] + [(x, "") for x in unsure or []]
     images = []
     for x, _ in items:
         with Image.open(folder / x["file"]) as im:
             images.append(im.convert("RGB"))
     found = await look(images) if look is not None else None
-    if not found:
-        if not checked:
-            return photos, plans, ""
-        passed: Dict[str, List[dict]] = {picturejudge.PHOTO: [], picturejudge.PLAN: []}
-        waiting = 0
-        for x, _ in items:
-            as_was = checked.get(x["image_url"])
-            if as_was in passed:
-                passed[as_was].append(x)
-            else:
-                waiting += 1
-                (folder / x["file"]).unlink(missing_ok=True)
-        note = f"; {waiting} new pictures wait to be looked at" if waiting else ""
-        return passed[picturejudge.PHOTO], passed[picturejudge.PLAN], note
+    found = found or {}
+    strict = not found and bool(checked)
     keep: Dict[str, List[dict]] = {picturejudge.PHOTO: [], picturejudge.PLAN: []}
     dropped: Counter = Counter()
+    waiting = 0
     for i, (x, was) in enumerate(items):
-        kind = found.get(i)
+        kind, plan_alt = found.get(i), x.pop("plan_alt", None)
         if kind in picturejudge.DROPPED:
             dropped[picturejudge.DROPPED[kind]] += 1
             rejected[x["image_url"]] = kind
             checked.pop(x["image_url"], None)
             (folder / x["file"]).unlink(missing_ok=True)
             continue
+        to = picturejudge.KEPT[kind] if kind else checked.get(x["image_url"]) if strict else was
+        if not was and to == picturejudge.PHOTO and not _landscape(x):   # a tall or square picture is no photo of ours
+            (folder / x["file"]).unlink(missing_ok=True)
+            continue
+        if to not in keep:
+            waiting += 1
+            (folder / x["file"]).unlink(missing_ok=True)
+            continue
         if kind:
-            checked[x["image_url"]] = picturejudge.KEPT[kind]
-        keep[picturejudge.KEPT[kind] if kind else was].append(x)
+            checked[x["image_url"]] = to
+        if to == picturejudge.PLAN and plan_alt:
+            x["alt"] = plan_alt
+        keep[to].append(x)
     note = "; turned down " + ", ".join(f"{n} {what}" for what, n in sorted(dropped.items())) if dropped else ""
+    if waiting:
+        note += f"; {waiting} new pictures wait to be looked at"
     return keep[picturejudge.PHOTO][:MAX_PHOTOS], keep[picturejudge.PLAN][:MAX_PLANS], note
+
+
+def _landscape(x: dict) -> bool:
+    return x["width"] >= MIN_PHOTO_W and x["height"] >= MIN_PHOTO_H and 1.0 <= x["width"] / x["height"] <= 2.6
+
+
+# ---- which stored plans may be shown ---------------------------------------------------------------------------------------
+@lru_cache(maxsize=4096)
+def _drawn_file(path: str) -> bool:
+    """A saved picture (named by its own hash, so it never changes) is drawn like a floor plan."""
+    try:
+        body = (UPLOADS / path).read_bytes()
+    except OSError:
+        return False
+    return drawn_plan(body)
+
+
+def vouched_plans(profile: Optional[dict]) -> List[dict]:
+    """The stored plans something says are plans (Sun Emerald, 2026-12-29: six adverts, an icon and a yoga picture stood under
+    "Floor plans" because the builder's alt text said "2 bhk flats in kharadi"). A builder page's picture needs one of: a look
+    that passed it as a plan, plan words or a drawing when it was read, or, for one saved before this rule, plan words in its
+    address or in the builder's own words for it, or the drawing itself. Brochure and other plans are theirs to check."""
+    profile = profile or {}
+    checked = {r["url"]: r.get("kind", "") for r in profile.get("checked_pictures") or [] if r.get("url")}
+    name = str(profile.get("name") or "").lower()
+
+    def says(p: dict) -> bool:
+        url = p.get("image_url")
+        if p.get("source") != "builder" or not url:
+            return True
+        if p.get("vouched") or checked.get(url) == picturejudge.PLAN:
+            return True
+        alt = str(p.get("alt") or "")
+        if name and alt.lower().startswith(name):   # our own caption (_caption), which says "floor plan" whatever the picture is
+            alt = ""
+        return bool(PLAN.search(f"{unquote(urlparse(url).path)} {alt}")) or bool(p.get("path")) and _drawn_file(p["path"])
+
+    return [p for p in profile.get("plans") or [] if says(p)]
 
 
 # ---- the builder's brochure, uploaded by an agent (propertyfacts.brochure) -------------------------------------------------
@@ -1016,7 +1068,7 @@ async def gather(store, doc: dict, llm, now: datetime, fetch: Optional[webfacts.
                # but never one that came from a site now known to be another project's
                "highlights": highlights or webfacts.without_sites(old.get("highlights"), webfacts.other_project_sites(read)),
                "photos": distinct_photos(photos or [x for x in kept(old.get("photos")) if x.get("image_url") not in rejected]),
-               "plans": plans or [x for x in kept(old.get("plans")) if x.get("image_url") not in rejected],
+               "plans": plans or [x for x in kept(vouched_plans(old)) if x.get("image_url") not in rejected],
                "rejected": [{"url": u, "why": w} for u, w in list(rejected.items())[-MAX_REJECTED:]],
                "checked_pictures": [{"url": u, "kind": k} for u, k in list(checked.items())[-MAX_REJECTED:]],
                "brochure_links": links or old.get("brochure_links") or [],
@@ -1206,7 +1258,7 @@ def public(profile: Optional[dict], doc: Optional[dict] = None) -> Optional[dict
         def ours(pics: List[dict]) -> List[dict]:   # the last check, for pictures saved before the reader knew better
             return [p for p in pics if not (p.get("source") == "builder" and p.get("image_url") and p.get("site") and foreign_picture(p["image_url"], p["site"]))]
         profile = {**profile, "photos": ours(pages.shown_pictures(profile.get("photos"))),
-                   "plans": ours(pages.shown_pictures(profile.get("plans")))}
+                   "plans": ours(pages.shown_pictures(vouched_plans(profile)))}
     facts = (profile or {}).get("brochure_facts") or {}
     said = {"carpet": facts.get("carpet") or [], "amenities": facts.get("amenities"), "specs": facts.get("specs")}
     if not (said["carpet"] or said["amenities"] or said["specs"]):

@@ -54,7 +54,7 @@ async def collect(store, doc: dict, now: datetime, fetch: Optional[webfacts.Fetc
             continue
         found = 0
         for c in profile.candidates(raw, src["url"]):
-            if profile.kind_of(c) != "plan" or tried >= MAX_TRIED or len(plans) >= MAX_PLANS:
+            if profile.kind_of(c) == "photo" or tried >= MAX_TRIED or len(plans) >= MAX_PLANS:
                 continue
             tried += 1
             body = await image(c["url"])

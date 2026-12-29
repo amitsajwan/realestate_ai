@@ -37,6 +37,8 @@ from PIL import Image
 from app.platform import gemini
 from app.core import definitions
 
+from .profile import vouched_plans
+
 log = logging.getLogger(__name__)
 
 AREAS = ("kharadi", "upper_kharadi", "wagholi")
@@ -154,7 +156,7 @@ def webp(data: bytes) -> Tuple[bytes, int, int]:
 def unit_plans(doc: dict) -> List[dict]:
     """The stored plans worth reading: the profile's (builder, brochure, other sites' kept before 2026-10-29) and the ones
     areastats.planfind collected, not a master or site plan by their caption, each file once."""
-    pool = ((doc.get("profile") or {}).get("plans") or []) + ((doc.get("plan_sources") or {}).get("plans") or [])
+    pool = vouched_plans(doc.get("profile")) + ((doc.get("plan_sources") or {}).get("plans") or [])
     out, seen = [], set()
     for p in pool:
         if p.get("path") and p["path"] not in seen and not re.search(r"master|site|layout|location|typical", str(p.get("alt") or ""), re.I):
