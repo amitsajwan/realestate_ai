@@ -14,7 +14,7 @@ For one project (a tower group is read once, on its primary record):
 3. pictures: only from the builder's own site, and only from the project's own page there (its address names the project: a home
    page shows other projects). Each picture is downloaded once, checked (size, shape, not a logo or icon, not a near-duplicate),
    sorted into photo or floor plan by its address and alt text, and kept as WebP under uploads/project_media/<regno>/. A plan
-   needs plan words ("floor plan", "plan-2bhk") or the look of a drawing: a bare "2 bhk" is a search phrase builders put on
+   needs plan words ("floor plan", "plan-2bhk") or the look of a drawing. A bare "2 bhk" is a search phrase builders put on
    adverts too, so such a picture waits for a look (picturejudge) and is not shown without one (`vouched_plans`). Portal
    pictures are never taken (watermarked, theirs). Pages say where each picture came from and that renders are artist's
    impressions. When the builder's site has none: the brochure's. AI illustrations (source "ai") were drawn until 2026-11-05
@@ -275,7 +275,7 @@ def subpages(raw: str, base: str) -> List[str]:
 
 def kind_of(c: dict) -> str:
     """"plan" (its own words say so), "maybe" (only a home size, "2 bhk": a plan, or an advert with the builder's search words
-    on it, so a look or its drawing must say) or "photo"."""
+    on it, so a look must say: never its drawing) or "photo"."""
     where = unquote(urlparse(c["url"]).path) + " " + c.get("alt", "")
     if ROOM.search(where) and not re.search(r"plan|layout", where, re.I):
         return "photo"
@@ -327,9 +327,17 @@ def drawn_plan(body: bytes) -> bool:
     try:
         with Image.open(io.BytesIO(body)) as im:
             im.load()
-            return picture_checks.plan_like(im)
+            return picture_checks.plan_like(im) and not _one_colour_lines(im)
     except Exception:
         return False
+
+
+def _one_colour_lines(im: Image.Image) -> bool:
+    """Nearly all its ink is coloured: a line icon (Sun Emerald's orange jumping child passed the plan test, 2026-12-29). A
+    plan's walls are black or grey."""
+    px = list(im.convert("RGB").resize((160, 160), Image.BILINEAR).getdata())
+    ink = [p for p in px if min(p) < 200]
+    return bool(ink) and sum(max(p) - min(p) > 48 for p in ink) > 0.8 * len(ink)
 
 
 def picture(body: bytes, kind: str) -> Optional[tuple]:
@@ -576,9 +584,7 @@ async def pictures(sources: List[dict], raw_of: Dict[str, str], name: str, regno
                 continue
             tried += 1
             body = await fetch(c["url"])
-            if body and kind != "plan" and drawn_plan(body):   # named like a photo (a hashed file name), drawn like a floor plan
-                if kind == "maybe":
-                    c = {**c, "alt": ""}   # search words, not a caption
+            if body and kind == "photo" and drawn_plan(body):   # named like a photo (a hashed file name), drawn like a floor plan
                 kind, room = "plan", plans
                 if len(plans) >= MAX_PLANS:
                     continue
@@ -684,7 +690,8 @@ def vouched_plans(profile: Optional[dict]) -> List[dict]:
     """The stored plans something says are plans (Sun Emerald, 2026-12-29: six adverts, an icon and a yoga picture stood under
     "Floor plans" because the builder's alt text said "2 bhk flats in kharadi"). A builder page's picture needs one of: a look
     that passed it as a plan, plan words or a drawing when it was read, or, for one saved before this rule, plan words in its
-    address or in the builder's own words for it, or the drawing itself. Brochure and other plans are theirs to check."""
+    address or in the builder's own words for it, or the drawing itself where those words give no bare home size. Brochure and
+    other plans are theirs to check."""
     profile = profile or {}
     checked = {r["url"]: r.get("kind", "") for r in profile.get("checked_pictures") or [] if r.get("url")}
     name = str(profile.get("name") or "").lower()
@@ -698,7 +705,10 @@ def vouched_plans(profile: Optional[dict]) -> List[dict]:
         alt = str(p.get("alt") or "")
         if name and alt.lower().startswith(name):   # our own caption (_caption), which says "floor plan" whatever the picture is
             alt = ""
-        return bool(PLAN.search(f"{unquote(urlparse(url).path)} {alt}")) or bool(p.get("path")) and _drawn_file(p["path"])
+        words = f"{unquote(urlparse(url).path)} {alt}"
+        if PLAN.search(words):
+            return True
+        return not BHK.search(words) and bool(p.get("path")) and _drawn_file(p["path"])
 
     return [p for p in profile.get("plans") or [] if says(p)]
 

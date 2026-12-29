@@ -4,7 +4,7 @@ import io
 import random
 from datetime import date, timedelta
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.modules.areastats import enrich, profile
 
@@ -102,13 +102,44 @@ def test_stored_plans_show_only_when_something_says_they_are_plans():
     assert [p["url"] for p in profile.public(stored)["plans"]].count("/uploads/project_media/p1/0000000000000000.webp") == 4
 
 
-def test_a_stored_line_drawing_with_a_bare_name_still_shows(tmp_path, monkeypatch):
+def _lines(colour: tuple) -> bytes:
+    """Long straight strokes on white: a plan's walls, or in one bright colour a line icon."""
+    im = Image.new("RGB", (900, 900), "white")
+    d = ImageDraw.Draw(im)
+    for box in [(40, 40, 440, 330), (440, 40, 860, 330), (40, 330, 300, 860), (300, 330, 860, 860), (150, 100, 300, 200)]:
+        d.rectangle(box, outline=colour, width=6)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+def test_orange_line_art_is_no_floor_plan_but_black_walls_are():
+    assert profile.drawn_plan(_lines((20, 20, 20)))
+    assert not profile.drawn_plan(_lines((242, 101, 34)))   # Sun Emerald's jumping-child icon, 2026-12-29
+
+
+async def test_a_home_size_picture_that_looks_drawn_still_waits_for_a_look(tmp_path, monkeypatch):
+    monkeypatch.setattr(profile, "drawn_plan", lambda body: True)
+    page = {BASE + "asset/images/amenities/Sun Emerald Web Page-05.png": ("2 bhk flats in kharadi", _jpeg("icon", (833, 833)))}
+    photos, plans, why = await _read(tmp_path, page)
+    assert not photos and not plans and "1 new pictures wait" in why
+
+    async def look(images):
+        return {0: "unit_plan"}
+    _, plans, _ = await _read(tmp_path, page, look)
+    assert [p["alt"] for p in plans] == ["Sun Emerald floor plan"]
+
+
+def test_a_stored_plan_shows_by_its_drawing_only_without_a_bare_home_size(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(profile, "drawn_plan", lambda body: body == b"drawing")
+    monkeypatch.setattr(profile, "drawn_plan", lambda body: True)
     (tmp_path / "uploads" / "project_media" / "p9").mkdir(parents=True)
-    (tmp_path / "uploads" / "project_media" / "p9" / "d.webp").write_bytes(b"drawing")
-    drawing = _stored(BASE + "img/x9.webp", "Sun Emerald floor plan", "project_media/p9/d.webp")
-    assert profile.vouched_plans({"name": "Sun Emerald", "plans": [drawing]}) == [drawing]
+    for name in ("icon.webp", "drawing.webp"):
+        (tmp_path / "uploads" / "project_media" / "p9" / name).write_bytes(b"x")
+    icon = _stored(BASE + "asset/images/amenities/Sun Emerald Web Page-05.png", "flats in kharadi, 2 bhk flats in kharadi",
+                   "project_media/p9/icon.webp")
+    drawing = _stored(BASE + "img/x9.webp", "Sun Emerald floor plan", "project_media/p9/drawing.webp")
+    assert profile.vouched_plans({"name": "Sun Emerald", "plans": [icon, drawing]}) == [drawing]
 
 
 def test_a_project_holding_an_unvouched_plan_is_read_again_once():
