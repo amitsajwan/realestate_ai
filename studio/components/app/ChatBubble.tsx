@@ -130,19 +130,19 @@ export function Bubble({ m, threadId }: { m: InboxMessage; threadId?: string }) 
   )
 }
 
-/** A chat's messages, a chip where the day changes, on WhatsApp's own background when it is a WhatsApp chat. */
+/** A chat's messages, a chip where the day changes that stays on top while that day is read (as WhatsApp's does), on WhatsApp's own background when it is a WhatsApp chat. */
 export const ChatLog = React.forwardRef<HTMLOListElement, { messages: InboxMessage[]; threadId?: string; whatsapp?: boolean; label: string; className?: string }>(
   function ChatLog({ messages, threadId, whatsapp = false, label, className = '' }, ref) {
     let day = ''
     return (
-      <ol ref={ref} aria-label={label} tabIndex={0} className={`space-y-2 rounded-xl p-2 ${whatsapp ? 'bg-[#efeae2]' : 'bg-gray-100'} ${className}`}>
+      <ol ref={ref} aria-label={label} tabIndex={0} className={`relative space-y-2 rounded-xl p-2 ${whatsapp ? 'bg-[#efeae2]' : 'bg-gray-100'} ${className}`}>
         {messages.map((m, i) => {
           const d = m.at ? dayOf(m.at) : day
           const chip = d && d !== day
           day = d
           return (
             <React.Fragment key={i}>
-              {chip && <li className="flex justify-center"><span className="rounded-lg bg-white px-3 py-1 text-xs text-gray-700 shadow-sm">{d}</span></li>}
+              {chip && <li className="pointer-events-none sticky top-0 z-10 flex justify-center"><span className="rounded-lg bg-white px-3 py-1 text-xs font-semibold text-gray-800 shadow">{d}</span></li>}
               <Bubble m={m} threadId={threadId} />
             </React.Fragment>
           )

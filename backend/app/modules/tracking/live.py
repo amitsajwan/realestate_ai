@@ -238,6 +238,7 @@ def _story(who: dict, visit: List[dict], actions: List[dict], now: datetime, wor
         "minutes": max(0, int((end - start).total_seconds() // 60)),
         "here_now": now - end <= NOW_WINDOW,
         "came_from": _came_from(visit[0]),
+        "at": start,   # the day too: a lead's visits run over weeks, and "20:35" alone did not say which (owner, 2026-12-29)
         "outside": outside_site(visit[0].get("referrer")),
         "searched": (words or {}).get(page_of(visit[0]), [])[:MAX_SEARCHED] if _from_google_search(visit[0]) else [],
         "landing": page_of(visit[0]),

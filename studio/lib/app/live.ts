@@ -65,6 +65,8 @@ export interface LiveToday {
 /** One visit as the owner reads it: when, from where, on what, the pages in order and what they did */
 export interface LiveStory extends LiveAbout {
   who: LiveWho
+  /** When it began, with its day; absent on older backends. */
+  at?: string
   /** India time, "00:38" */
   start: string
   end: string
