@@ -23,9 +23,10 @@ def _utcnow() -> datetime:
 
 
 SHARED_SECONDS = 60
-# A load is kept at least this many times as long as it took to read, up to SHARED_BUSY_MAX. On 2026-12-29 the register was being
+# A load that was slow to read (SHARED_SLOW_READ seconds) is kept this many times as long as it took, up to SHARED_BUSY_MAX. On 2026-12-29 the register was being
 # written to while a new release started: the records and everything worked out over them were let go every minute, which was less
 # than the queue of pages needed to use them once, and the API answered nobody for 25 minutes. A quick read (2 s) still holds 60 s.
+SHARED_SLOW_READ = 4
 SHARED_TIMES_READ = 15
 SHARED_BUSY_MAX = 5 * 60
 SHARED_MAX_SECONDS = 15 * 60   # an unchanged load is still read again after this: some answers over it depend on the day
@@ -284,7 +285,8 @@ class Store:
                 release()
             docs = await self.all_projects()
             read_at = time.monotonic()
-            hold = max(SHARED_SECONDS, min(SHARED_BUSY_MAX, SHARED_TIMES_READ * (read_at - now)))
+            took = read_at - now
+            hold = SHARED_SECONDS if took < SHARED_SLOW_READ else min(SHARED_BUSY_MAX, SHARED_TIMES_READ * took)
             _SHARED[key] = (read_at + hold, docs, self.db, writes, read_at)
             return docs
 
