@@ -213,6 +213,9 @@ def robots_row(status: Optional[int], text: str, watchdog: Optional[Dict] = None
 SITE_SLOW_S = 8.0   # the weekly SEO audit's own limit for a page's first answer
 
 
+API_PATH = "/api/v1/health"
+
+
 def site_row(pages: List[Dict]) -> Dict:
     """The public site and Studio as a visitor gets them: red when the home page does not answer, amber when another page does not
     or one is slow. `pages`: {path, status, seconds}."""
@@ -220,6 +223,10 @@ def site_row(pages: List[Dict]) -> Dict:
     home = next((p for p in pages if p["path"] == "/"), None)
     if home is None or home["status"] != 200:
         return row("site", "Website", BAD, f"The home page did not answer (status {(home or {}).get('status') or 'none'})", fix)
+    api = next((p for p in pages if p["path"] == API_PATH), None)
+    if api and api["status"] != 200:
+        return row("site", "Website", BAD, "Studio does not open, and the chat and enquiry forms are not working: the backend does not answer",
+                   "On the VM: sudo docker ps, then sudo docker restart the gcp-backend container that says unhealthy")
     broken = [f"{p['path']} ({p['status'] or 'no answer'})" for p in pages if p["status"] != 200]
     slow = [f"{p['path']} took {p['seconds']:.0f} s" for p in pages if p["status"] == 200 and p["seconds"] > SITE_SLOW_S]
     if broken or slow:

@@ -147,11 +147,13 @@ async def _robots_row(db, now: datetime) -> dict:
     return health.robots_row(got.get("status"), got.get("text") or "")
 
 
-SITE_PAGES = ("/", "/projects", "/studio")
+SITE_PAGES = ("/", "/projects", "/studio", health.API_PATH)
+SITE_EVERY = timedelta(minutes=4)
 
 
 async def _site_row(db, now: datetime) -> dict:
-    """Our own pages, asked for as a visitor would. The home page gets a second try: a deploy restarts the site for some seconds."""
+    """Our own pages, asked for as a visitor would. The home page and the API get a second try: a deploy restarts
+    them for some seconds. The API is asked by itself: Studio's page opens without it and then waits forever (2026-12-29)."""
     async def ask(c: httpx.AsyncClient, path: str) -> dict:
         start = time.monotonic()
         try:
@@ -163,11 +165,13 @@ async def _site_row(db, now: datetime) -> dict:
     async def fetch():
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
             got = list(await asyncio.gather(*(ask(c, p) for p in SITE_PAGES)))
-            if got[0]["status"] != 200:
+            again = [i for i, p in enumerate(got) if p["path"] in ("/", health.API_PATH) and p["status"] != 200]
+            if again:
                 await asyncio.sleep(SITE_RETRY_S)
-                got[0] = await ask(c, "/")
+                for i in again:
+                    got[i] = await ask(c, got[i]["path"])
         return got
-    return health.site_row(await _cached(db, "_site", ROBOTS_EVERY, now, fetch) or [])
+    return health.site_row(await _cached(db, "_site", SITE_EVERY, now, fetch) or [])
 
 
 def _swap_used(path: str = "/proc/meminfo") -> Optional[int]:

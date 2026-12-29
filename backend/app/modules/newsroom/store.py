@@ -23,6 +23,11 @@ def _utcnow() -> datetime:
 
 
 SHARED_SECONDS = 60
+# A load is kept at least this many times as long as it took to read, up to SHARED_BUSY_MAX. On 2026-12-29 the register was being
+# written to while a new release started: the records and everything worked out over them were let go every minute, which was less
+# than the queue of pages needed to use them once, and the API answered nobody for 25 minutes. A quick read (2 s) still holds 60 s.
+SHARED_TIMES_READ = 15
+SHARED_BUSY_MAX = 5 * 60
 SHARED_MAX_SECONDS = 15 * 60   # an unchanged load is still read again after this: some answers over it depend on the day
 # id(db) -> (good until, records, db, the collection's write count before the read, read at)
 _SHARED: Dict[int, tuple] = {}
@@ -279,7 +284,8 @@ class Store:
                 release()
             docs = await self.all_projects()
             read_at = time.monotonic()
-            _SHARED[key] = (read_at + SHARED_SECONDS, docs, self.db, writes, read_at)
+            hold = max(SHARED_SECONDS, min(SHARED_BUSY_MAX, SHARED_TIMES_READ * (read_at - now)))
+            _SHARED[key] = (read_at + hold, docs, self.db, writes, read_at)
             return docs
 
     async def _register_writes(self) -> Optional[int]:
