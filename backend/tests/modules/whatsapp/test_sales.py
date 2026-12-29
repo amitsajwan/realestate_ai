@@ -280,3 +280,47 @@ async def test_after_another_day_an_answer_with_no_day_books_the_visit_and_is_no
     assert "Please write the day and time" in r["reply"]
     r = await say(svc, "In next month")
     assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]
+
+
+# ---- the GT Pride chat of 29 Dec 2026: a page with one price for all its homes -------------------------------------------------
+def one_price():
+    src = [{"site": "a.test", "quote": "price"}]
+    return project(prices={"at": NOW, "rows": [{"bhk": "All homes", "from_inr": 5_966_000, "to_inr": 8_766_000, "sources": src}]})
+
+
+async def test_replay_an_unpriced_size_is_said_once_the_start_is_held_against_the_budget_and_next_month_is_taken():
+    svc, db, _, _ = await setup(one_price())
+    await say(svc, OPENER)
+    r = await say(svc, "I want 2bhk")
+    assert "does not have the 2 BHK price" in r["reply"]
+    r = await say(svc, "Maximum 60 lakhs")
+    assert "does not have the 2 BHK price" not in r["reply"]   # not the same line again
+    assert "start at ₹59.66 Lakh, within your budget of ₹60 Lakh." in r["reply"]
+    assert "We don't have the 2 BHK price yet" in r["reply"]
+    assert "in person" not in r["reply"] and not r.get("buttons")   # no visit pushed before the price
+    r = await say(svc, "I want to visit")
+    assert "Which day and time suit you?" in r["reply"]
+    r = await say(svc, "Another day")
+    r = await say(svc, "In next month")
+    assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]
+    conv = await conv_of(db)
+    assert 'they said "In next month"' in conv["data"]["questions"][-1]
+
+
+async def test_a_size_and_budget_in_one_message_on_an_unpriced_size_says_the_start_without_a_second_promise_line():
+    svc, db, _, _ = await setup(one_price())
+    await say(svc, OPENER)
+    r = await say(svc, "2 BHK, 50 L")
+    assert "does not have the 2 BHK price" in r["reply"] and "start at ₹59.66 Lakh, above your budget of ₹50 Lakh." in r["reply"]
+    assert "We don't have the 2 BHK price yet" not in r["reply"] and "in person" not in r["reply"]
+
+
+@pytest.mark.parametrize("answer", ["next month", "after 2 months", "after 15 days", "agle mahine"])
+async def test_a_vague_answer_to_the_visit_offer_is_noted_for_a_person_not_booked_at_a_made_up_hour(answer):
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 80 L")   # the price is known: the visit is offered
+    r = await say(svc, answer)
+    assert "to fix a day and time" in r["reply"]
+    lead = db.get_collection("contacts").docs[0]
+    assert not lead["visit_request"].get("start")

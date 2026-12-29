@@ -95,8 +95,20 @@ DROPPED = {
     "mr": "काही हरकत नाही. कधीही VISIT लिहा, आम्ही भेट ठरवू.",
     "mr_latn": "Kahi harkat nahi. Kadhihi VISIT liha, aamhi visit tharavu.",
 }
+# "In next month", "after 15 days": an answer, though no day we can book. The visit is noted with their words for a person to fix;
+# platform.when reads "after 2 months" as after 2 o'clock, so this is looked at first
+VAGUE_WHEN = re.compile(r"\b(?:next|coming)\s+(?:month|year)\b|\b(?:after|in)\s+(?:a|one|two|three|few|a\s+few|some|\d{1,2})\s+(?:days?|weeks?|months?)\b|"
+                        r"\b(?:agl[ei]|pudh(?:chya|il))\s+(?:mahine|mahina|mahinyat)\b|अगले\s+महीने|पुढच्या\s+महिन्यात", re.I)
+# a day or a clock time beside it, or a word that says it is about something else: not this
+NOT_VAGUE = re.compile(r"\d\s*(?:a\.?m|p\.?m)\b|\d:\d\d|\b(?:baje|vajta|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|sat|sun)\b|"
+                       r"\b(?:not|no|cannot|can't|won't|buy|buying|shift|move|moving|possession|loan|pay)\b|\?", re.I)
+VAGUE_WORDS = 8
 ABOUT = {"en": " to {p}", "hi": " ({p})", "hinglish": " ({p})", "mr": " ({p})", "mr_latn": " ({p})"}
 PROJECT_KINDS = ("register", "project", "listing")
+
+
+def vague_when(text: str) -> bool:
+    return bool(VAGUE_WHEN.search(text) and not NOT_VAGUE.search(text) and len(text.split()) <= VAGUE_WORDS)
 
 
 def asks_visit(text: str) -> bool:
@@ -115,16 +127,17 @@ def _about(project: Optional[str], lang: str) -> str:
     return L.pick(ABOUT, lang, p=project) if project else ""
 
 
-def _book(conv: dict, w: Optional[W.Window], lang: str, now: datetime, channel: str) -> str:
+def _book(conv: dict, w: Optional[W.Window], lang: str, now: datetime, channel: str, said: str = "") -> str:
     st = conv["visit"]
     when = (W.label(w, now) if w.exact else W.day_label(w, now)) if w else None
     st.update(stage="booked", when=when, booked_at=now, start=w.start if w else None, end=w.end if w else None)
     data = conv["data"]
     data["visit_wanted"] = True
     data["needs_human"] = True    # a person fixes the slot
-    data.setdefault("questions", []).append(f"Site visit{' of ' + st['project'] if st.get('project') else ''}: {when or 'day and time to fix'}"[:200])
+    said = f'day and time to fix, they said "{said[:80]}"' if said else ""
+    data.setdefault("questions", []).append(f"Site visit{' of ' + st['project'] if st.get('project') else ''}: {when or said or 'day and time to fix'}"[:200])
     if channel == "whatsapp":
-        conv.setdefault("tasks", []).append({"kind": "visit", "when": when, "project": st.get("project"), "text": when or "",
+        conv.setdefault("tasks", []).append({"kind": "visit", "when": when or said or None, "project": st.get("project"), "text": when or said,
                                              **({"start": w.start, "end": w.end} if w else {})})
         conv["_send_pin"] = True   # brain.py sends the project's map pin with the confirmation, when we have one
     about = _about(st.get("project"), lang)
@@ -168,6 +181,8 @@ def start(conv: dict, text: str, lang: str, now: datetime, channel: str = "whats
     """A visit the turn planner read in words our VISIT_WORD does not know ("can I come and see it on Sunday?"): booked, or asked for its
     day and time."""
     conv["visit"] = st = {"stage": "when", "project": project_of(conv), "asks": 0}
+    if vague_when(text):
+        return _book(conv, None, lang, now, channel, said=text)
     w = W.read(text, now, "visit")
     if w:
         return _day_or_hour(conv, w, lang, now, channel)
@@ -190,6 +205,8 @@ def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsa
         if NOT_NOW.match(t):
             st["stage"] = "dropped"
             return L.pick(DROPPED, lang)
+        if vague_when(t):
+            return _book(conv, None, lang, now, channel, said=t)
         w = W.read(t, now, "visit")
         if w:
             return _day_or_hour(conv, w, lang, now, channel)

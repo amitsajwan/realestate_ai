@@ -53,6 +53,9 @@ The three questions go only to a buyer who named no area, asked for nothing and 
 `project_enquiry_v2` about what they told us ("homes in Ravet ... You asked for a call back"), and a refused send no longer falls back
 to the questions. On WhatsApp the project card and the size question read the website lead first, a shortlist sent from an area list
 keeps that area, and "In next month" after "Another day" books the visit for a person instead of repeating the question.
+Same day, from a GT Pride chat that ended in STOP: a vague time ("next month", "after 2 months") is noted for a person, never
+read as an hour or asked again; when the page has no price for their size, the reply says where its homes start against their
+budget and offers no visit before the price.
 
 LIVE 2026-11-06: **the follow-ups offer Marathi as well as Hindi.** `enquiry_followup_v2` and `project_enquiry_v2` say "Hindi ya Marathi
 mein baat karna ho to bataiye"; until Meta approves them the send fails and the v1 templates go ([chat-reach.md](chat-reach.md)).

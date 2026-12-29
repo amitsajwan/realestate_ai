@@ -177,6 +177,25 @@ NO_UNIT_PRICE = {
     "mr_latn": "Aamchya page var {name} chya dukan kiwa office chya kimati nahit. Aamchi team ithech {by} pathvel.",
 }
 UNIT_BUTTONS = ["Shop", "Office"]
+# no price for their size: what the page does say about their budget, and no visit pushed before the price (owner, 29 Dec 2026)
+HOMES_FROM = {
+    "en": "Homes at {name} start at {lo}, within your {budget}.",
+    "hi": "{name} में घर {lo} से शुरू होते हैं, आपके {budget} के अंदर।",
+    "hinglish": "{name} mein ghar {lo} se shuru hote hain, aapke {budget} ke andar.",
+    "mr": "{name} मध्ये घरे {lo} पासून सुरू होतात, तुमच्या {budget} मध्ये.",
+    "mr_latn": "{name} madhe ghare {lo} pasun suru hotat, tumchya {budget} madhe.",
+}
+SIZE_NOT_YET = {
+    "en": "We don't have the {size} price yet; our consultant will send it here.",
+    "hi": "अभी {size} की कीमत हमारे पास नहीं है; हमारे कंसल्टेंट यहीं भेजेंगे।",
+    "hinglish": "Abhi {size} ki price hamare paas nahi hai; hamare consultant yahin bhejenge.",
+    "mr": "अजून {size} ची किंमत आमच्याकडे नाही; आमचे कन्सल्टंट इथेच पाठवतील.",
+    "mr_latn": "Ajun {size} chi kimat aamchyakade nahi; aamche consultant ithech pathavtil.",
+}
+BUDGET_NOTED = {
+    "en": "Your {budget} is noted.", "hi": "आपका {budget} नोट कर लिया है।", "hinglish": "Aapka {budget} note kar liya hai.",
+    "mr": "तुमचे {budget} नोंदवले आहे.", "mr_latn": "Tumcha {budget} nondavla aahe.",
+}
 BUDGET_WORD = {"en": "budget of {b}", "hi": "{b} बजट", "hinglish": "{b} budget", "mr": "{b} बजेट", "mr_latn": "{b} budget"}
 
 
@@ -307,6 +326,10 @@ async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
         out.append(L.pick(ASK_MIXED_KIND if top else ASK_MIXED, lang))
         conv["_buttons"] = [*list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))[:1], *UNIT_BUTTONS]
         return "\n".join(out)
+    if bhk and top and sizes and price_owed(conv["sales"], bhk):
+        materials._promise(conv, [f"{rq.bhk_text(bhk) or f'{bhk:g} BHK'} price"], name, now)
+        conv["sales"]["stage"] = "done"
+        return "\n".join([*out, *owed_size_lines(conv["sales"], bhk, top, lang, said=False)])
     if bhk:   # their size is known: its price, then the budget only if we do not have it
         line, fits = fit_line(conv["sales"], bhk, top, lang)
         if line:
@@ -391,6 +414,26 @@ def _budget(top: int, lang: str) -> str:
     return L.pick(BUDGET_WORD, lang, b=money(top))
 
 
+def price_owed(sales: dict, bhk: Optional[float]) -> bool:
+    """The page names no price for the size they want."""
+    return bool(bhk) and not any(s.get("bhk") == bhk for s in sales.get("sizes") or [])
+
+
+def owed_size_lines(sales: dict, bhk: float, top: int, lang: str, said: bool) -> List[str]:
+    """For a buyer whose size the page does not price: where its homes start against their budget (only when the page gives no size
+    for any price, so the start may be theirs), and that the price is still to come, unless the message already says so (`said`)."""
+    sizes = sales.get("sizes") or []
+    budget = _budget(top, lang)
+    start = min((s["lo"] for s in sizes), default=None) if sizes and not any(s.get("bhk") for s in sizes) else None
+    if start is None:
+        out = [L.pick(BUDGET_NOTED, lang, budget=budget)]
+    else:
+        out = [L.pick(HOMES_FROM if start <= top else NONE_FIT, lang, name=sales["name"], lo=money(start), budget=budget)]
+    if not said:
+        out.append(L.pick(SIZE_NOT_YET, lang, size=rq.bhk_text(bhk) or f"{bhk:g} BHK"))
+    return out
+
+
 def fit_line(sales: dict, bhk: Optional[float], top: Optional[int], lang: str) -> Tuple[str, bool]:
     """What the page's figures say about this buyer: (the sentence, whether anything here fits). '' when there is nothing to say."""
     name, sizes = sales["name"], sales.get("sizes") or []
@@ -436,6 +479,7 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     if sales.get("stage") not in ("need", "fit"):
         return None
     data = conv["data"]
+    told = sales["stage"] == "fit"   # their size was answered on an earlier message: its line is not said again
     bhk, top = need_of(text, asked_budget=sales["stage"] == "fit")
     kind = rq.parse_unit_kind(text)
     if kind and not (kind == "commercial" and data.get("unit_kind") in ("shop", "office")):
@@ -475,6 +519,10 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
         out.append(L.pick(ASK_BUDGET, lang))
         return "\n".join(out)
     sales["stage"] = "done"
+    if top is not None and price_owed(sales, bhk):
+        said = bool(line) and not told
+        nearby = out[1:] if line else out   # `line` is first when there is one; the nearby projects stay
+        return "\n".join([*([line] if said else []), *owed_size_lines(sales, bhk, top, lang, said), *nearby]).strip()
     out.append("")
     out.append(visit_flow.offer(conv, sales["name"], lang, now))
     return "\n".join(out)
