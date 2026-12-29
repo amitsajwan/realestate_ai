@@ -104,12 +104,15 @@ describe('site footer', () => {
     }
     const hrefs = within(footer).getAllByRole('link').map((a) => a.getAttribute('href'))
     expect(hrefs).toEqual(expect.arrayContaining([socialLinks().instagram, socialLinks().facebook]))
-    // the team behind the site (lib/site/team): the Avasetu team and its email, no agent as the team or partner (owner 2026-11-27)
+    // the team behind the site (lib/site/team): the Avasetu team and its email, no agent as the team (owner 2026-11-27)
     const team = within(footer).getByTestId('team-block')
     expect(team).toHaveTextContent('Avasetu team, Pune')
     expect(within(team).getByRole('link', { name: 'hello@avasetu.in' })).toHaveAttribute('href', 'mailto:hello@avasetu.in')
     expect(within(team).getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
-    expect(footer.textContent).not.toMatch(/House Deal|A031262502865|RTC Silver/)
+    // and, under it, our partner with its MahaRERA number (owner 2026-12-29); no phone number
+    expect(team).toHaveTextContent('Our partner')
+    expect(team).toHaveTextContent('MahaRERA agent A031262502865')
+    expect(within(team).getByRole('link', { name: 'House Deal' })).toHaveAttribute('href', '/agent/house-deal')
     expect(footer.querySelector('a[href^="tel:"]')).toBeNull()
     expect(hrefOf(footer, /^contact$/i)).toBe('/contact')
     const outside = footer.cloneNode(true) as HTMLElement

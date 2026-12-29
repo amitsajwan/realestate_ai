@@ -58,6 +58,22 @@ export function contactNameStart(agentName: string): string {
   return n.charAt(0).toUpperCase() + n.slice(1)
 }
 
+/** The team's own enquiries are taken up by a property consultant, and the lines say so; an agent's own name stays as it is (owner
+ *  2026-12-29: "Put it live"). The hours are when we work, not a reply time: follow-ups were running late the day this was written. */
+export const isTeam = (agentName: string): boolean => agentName === BRAND_NAME
+
+export const afterEnquiry = (agentName: string): string => isTeam(agentName)
+  ? 'A property consultant will WhatsApp you. We work 10 am to 7:30 pm.'
+  : `${contactNameStart(agentName)} will WhatsApp you soon.`
+
+export const afterCallback = (agentName: string): string => isTeam(agentName)
+  ? 'A property consultant will call you. We call between 10 am and 7:30 pm.'
+  : `${contactNameStart(agentName)} will call you soon.`
+
+/** Only what is true of us: the site takes no money from a buyer. It says nothing of what an agent charges (/about: an agent is
+ *  usually paid by the builder), so it never shows on an agent's own pages. */
+export const NO_BROKERAGE = `Price sheets are free. You pay ${BRAND_NAME} no brokerage.`
+
 export function firstName(full: string): string {
   return (full || '').trim().split(/\s+/)[0] || 'the agent'
 }

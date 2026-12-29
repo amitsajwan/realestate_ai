@@ -8,13 +8,13 @@ import { brandProfiles } from '@/lib/marketing/social'
 import { BRAND_NAME, BRAND_NAME_DEVANAGARI } from '@/lib/brand'
 import { HOW } from '@/lib/site/listRules'
 import { COMPARE_HOW, COMPARE_MEASURES } from '@/lib/site/compareRules'
-import { siteTeam, teamForOrganization } from '@/lib/site/team'
+import { PARTNER, siteTeam, teamForOrganization } from '@/lib/site/team'
 import { POLICY_LINKS } from '@/lib/news/policies'
 
 // Who is behind the site and how its facts are made (owner 2026-11-04, the SEO review's first item): home buying is a money
 // decision, so Google and the AI assistants look for this page before trusting a site's lists, and /about answered 404.
 // Every sentence here is something the code does (backend seo/facets.py, areastats/pages.py). Who answers for it is the Avasetu
-// team (lib/site/team; owner 2026-11-27: no partner agent); no person is named.
+// team, with House Deal as partner (lib/site/team; owner 2026-12-29); no person is named.
 
 const PATH = '/about'
 const TITLE = `About ${BRAND_NAME}: how we check Pune's new projects`
@@ -126,15 +126,15 @@ export default function AboutPage() {
         </section>
 
         {/* what happens to an enquiry and who sells what, said where a buyer looks (audit 2026-12-11); the same as the privacy
-            policy's "Who sees your data". House Deal is an agent that lists projects here, never the team (owner 2026-11-27). */}
+            policy's "Who sees your data". House Deal is our partner and lists projects here, never the team (owner 2026-12-29). */}
         <section aria-labelledby="enquiry-title" className="mt-10" data-testid="about-enquiries">
           <h2 id="enquiry-title" className={h2}>Your enquiry, and who sells what</h2>
           <ul className={ul}>
             <li>An enquiry, a call-back request or a chat on a project page comes to the {BRAND_NAME} team first, and we answer it.</li>
             <li>When you ask for a site visit, a price sheet or an offer on a project an agent sells, we may pass your enquiry to that
               agent: they see your name, your number and what you asked for. We do not sell your personal data.</li>
-            <li>An agent&apos;s listing on a project&apos;s page says whose it is, for example &ldquo;Listed by House Deal&rdquo;. House Deal
-              is an agent in Pune that lists projects here; it is not part of the {BRAND_NAME} team, and no agent is.</li>
+            <li>An agent&apos;s listing on a project&apos;s page says whose it is, for example &ldquo;Listed by House Deal&rdquo;.{' '}
+              {PARTNER.name} is our partner, an agent in Pune that lists projects here; it is not part of the {BRAND_NAME} team.</li>
             <li>An agent who lists a project sells it, and is usually paid a brokerage by the builder when you book. Ask the agent how
               they are paid. A listing never moves a project up our lists.</li>
           </ul>
@@ -147,6 +147,10 @@ export default function AboutPage() {
             {BRAND_NAME} is run by the {team.name} in Pune, which {team.what}. It is not an agent&apos;s or a builder&apos;s site. Agents
             list homes here: each listing says whose it is, and that never moves a project up our lists.{' '}
             <a href="/contact" className={a}>Contact us</a>.
+          </p>
+          <p className={p}>
+            Our partner is <a href={PARTNER.path} className={a}>{PARTNER.name}</a>, a property agent at {PARTNER.office}, MahaRERA
+            agent registration {PARTNER.rera}. It {PARTNER.what}. <a href={PARTNER.teamPath} className={a}>Meet its team</a>.
           </p>
         </section>
 

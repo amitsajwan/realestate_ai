@@ -61,10 +61,18 @@ describe('EnquiryForm', () => {
     render(<EnquiryForm {...props} agentName="Avasetu" />)
     expect(screen.getByText('I agree to be contacted by the Avasetu team about this enquiry.')).toBeInTheDocument()
     // said under the number itself, before anything is typed (owner 2026-12-27)
-    expect(screen.getByText('The Avasetu team replies on WhatsApp and calls only if you ask for a call or a site visit. We never share your number without your OK.')).toBeInTheDocument()
+    expect(screen.getByText('A property consultant from the Avasetu team replies on WhatsApp, and calls only if you ask for a call or a site visit. We never share your number without your OK.')).toBeInTheDocument()
     fill()
     fireEvent.click(screen.getByRole('button', { name: /send enquiry/i }))
-    expect(await screen.findByText('The Avasetu team will WhatsApp you soon.')).toBeInTheDocument()
+    expect(await screen.findByText('A property consultant will WhatsApp you. We work 10 am to 7:30 pm.')).toBeInTheDocument()
+  })
+
+  it("says buyers pay Avasetu no brokerage on our own form, and nothing about an agent's fee on theirs", () => {
+    const { unmount } = render(<EnquiryForm {...props} agentName="Avasetu" />)
+    expect(screen.getByText('Price sheets are free. You pay Avasetu no brokerage.')).toBeInTheDocument()
+    unmount()
+    render(<EnquiryForm {...props} agentName="Priya Sharma" />)
+    expect(screen.queryByText(/brokerage/i)).toBeNull()
   })
 
   it('renders the optional block; BHK asked only off listing pages', () => {

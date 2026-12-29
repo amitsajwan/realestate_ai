@@ -381,11 +381,11 @@ P: Dict[str, Dict[str, str]] = {
     },
     "not_now_ok": {"en": "No problem.", "hinglish": "Koi baat nahi.", "hi": "कोई बात नहीं।", "mr": "काही हरकत नाही.", "mr_latn": "Kahi harkat nahi."},
     "thanks_lead": {
-        "en": "Thank you{name}! Our team will contact you soon. You can keep asking me questions in the meantime.",
-        "hinglish": "Shukriya{name}! Hamari team jald hi aapse contact karegi. Tab tak aap mujhse sawaal poochh sakte hain.",
-        "hi": "धन्यवाद{name}! हमारी टीम जल्द ही आपसे संपर्क करेगी। तब तक आप मुझसे सवाल पूछ सकते हैं।",
-        "mr": "धन्यवाद{name}! आमची टीम लवकरच तुमच्याशी संपर्क करेल. तोपर्यंत तुम्ही मला प्रश्न विचारू शकता.",
-        "mr_latn": "Dhanyavad{name}! Aamchi team lavkarach tumchyashi samparka karel. Toparyant tumhi mala prashna vicharu shakta.",
+        "en": "Thank you{name}! A property consultant will contact you. You can keep asking me questions in the meantime.",
+        "hinglish": "Shukriya{name}! Hamare property consultant aapse contact karenge. Tab tak aap mujhse sawaal poochh sakte hain.",
+        "hi": "धन्यवाद{name}! हमारे प्रॉपर्टी कंसल्टेंट आपसे संपर्क करेंगे। तब तक आप मुझसे सवाल पूछ सकते हैं।",
+        "mr": "धन्यवाद{name}! आमचे प्रॉपर्टी कन्सल्टंट तुमच्याशी संपर्क करतील. तोपर्यंत तुम्ही मला प्रश्न विचारू शकता.",
+        "mr_latn": "Dhanyavad{name}! Aamche property consultant tumchyashi samparka kartil. Toparyant tumhi mala prashna vicharu shakta.",
     },
     "thanks_name": {"en": "Thanks, {name}.", "hinglish": "Shukriya, {name}.", "hi": "धन्यवाद, {name}।", "mr": "धन्यवाद, {name}.", "mr_latn": "Dhanyavad, {name}."},
     # ---- homes ----------------------------------------------------------------------------------------------------

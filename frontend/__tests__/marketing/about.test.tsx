@@ -29,7 +29,8 @@ describe('About page', () => {
     expect(within(rank).getByRole('link', { name: 'Top projects' })).toHaveAttribute('href', '/pune/kharadi/top')
     expect(screen.getByRole('region', { name: 'What we never do' })).toHaveTextContent(/No builder pays to be on these lists/)
     // the phone and email are on the contact page and in the footer, not repeated in the article
-    expect(container.querySelector('article')!.textContent!).not.toMatch(/(?:\+?\d[\s\-().]*){10,}|[a-z]@[a-z]+\./i)
+    // our partner's MahaRERA number is a registration, not a phone number
+    expect(container.querySelector('article')!.textContent!.replace('A031262502865', '')).not.toMatch(/(?:\+?\d[\s\-().]*){10,}|[a-z]@[a-z]+\./i)
   })
 
   it('says what happens to an enquiry, and that an agent who lists here is not the team', () => {
@@ -37,7 +38,7 @@ describe('About page', () => {
     const box = screen.getByTestId('about-enquiries')
     expect(box).toHaveTextContent('we may pass your enquiry to that agent')
     expect(box).toHaveTextContent('We do not sell your personal data.')
-    expect(box).toHaveTextContent('House Deal is an agent in Pune that lists projects here; it is not part of the Avasetu team')
+    expect(box).toHaveTextContent('House Deal is our partner, an agent in Pune that lists projects here; it is not part of the Avasetu team.')
     expect(box).toHaveTextContent('A listing never moves a project up our lists.')
   })
 
@@ -61,7 +62,7 @@ describe('About page', () => {
     expect(org.masthead).toBeUndefined()
   })
 
-  it('says the Avasetu team runs the site, no agent or builder, and that a listing never moves a project up a list', () => {
+  it('says the Avasetu team runs the site, House Deal is its partner, and that a listing never moves a project up a list', () => {
     render(<AboutPage />)
     const team = screen.getByTestId('about-team')
     expect(within(team).getByRole('heading', { name: 'Who runs Avasetu' })).toBeInTheDocument()
@@ -69,7 +70,10 @@ describe('About page', () => {
     expect(team).toHaveTextContent("It is not an agent's or a builder's site")
     expect(team).toHaveTextContent('never moves a project up our lists')
     expect(within(team).getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact')
-    expect(team.textContent).not.toMatch(/House Deal|A031262502865|partner/i)
+    // House Deal is said as our partner, with its number (owner 2026-12-29), after who runs the site
+    expect(team).toHaveTextContent('Our partner is House Deal')
+    expect(team).toHaveTextContent('MahaRERA agent registration A031262502865')
+    expect(within(team).getByRole('link', { name: 'Meet its team' })).toHaveAttribute('href', '/agent/house-deal#team')
   })
 
   it('is linked from the footer of every page', () => {
