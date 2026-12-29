@@ -38,7 +38,7 @@ function Tile({ href, label, today, week, testId }: { href: string; label: strin
   )
 }
 
-const FLAGS: ControlFlag[] = ['posting_paused', 'comments_paused', 'news_paused']
+const FLAGS: ControlFlag[] = ['posting_paused', 'comments_paused', 'news_paused', 'whatsapp_ai_on']
 
 function Controls({ controls, onChange }: { controls: AdminControls; onChange: (c: AdminControls) => void }) {
   const [asking, setAsking] = useState<ControlFlag | null>(null)
@@ -68,10 +68,12 @@ function Controls({ controls, onChange }: { controls: AdminControls; onChange: (
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="font-semibold text-gray-900">{text.label}</p>
-                  <p className={`text-sm ${on ? 'font-semibold text-amber-700' : 'text-gray-600'}`}>{on ? 'Paused' : 'Running'}</p>
+                  <p className={`text-sm ${on && !text.words ? 'font-semibold text-amber-700' : 'text-gray-600'}`}>
+                    {text.words ? (on ? text.words.on : text.words.off) : on ? 'Paused' : 'Running'}
+                  </p>
                 </div>
                 <button type="button" role="switch" aria-checked={on} aria-label={text.label} onClick={() => setAsking(flag)} disabled={busy}
-                  className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${on ? 'bg-amber-500' : 'bg-gray-300'}`}>
+                  className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${on ? (text.words ? 'bg-green-600' : 'bg-amber-500') : 'bg-gray-300'}`}>
                   <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? 'left-7' : 'left-1'}`} />
                 </button>
               </div>
@@ -80,7 +82,9 @@ function Controls({ controls, onChange }: { controls: AdminControls; onChange: (
                   <p className="text-sm text-amber-900">{on ? text.resume : text.pause}</p>
                   <div className="flex gap-2">
                     <NavyBtn onClick={() => apply(flag)} disabled={busy}>
-                      {busy ? 'Saving...' : on ? `Yes, resume ${text.label.replace('Pause ', '')}` : `Yes, ${text.label.toLowerCase()}`}
+                      {busy ? 'Saving...'
+                        : text.words ? (on ? text.words.turnOff : text.words.turnOn)
+                        : on ? `Yes, resume ${text.label.replace('Pause ', '')}` : `Yes, ${text.label.toLowerCase()}`}
                     </NavyBtn>
                     <Btn variant="ghost" onClick={() => setAsking(null)} disabled={busy}>Cancel</Btn>
                   </div>

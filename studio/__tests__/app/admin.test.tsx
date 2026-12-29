@@ -151,6 +151,16 @@ describe('Admin home', () => {
     expect(screen.getByRole('button', { name: 'Yes, resume news' })).toBeInTheDocument()
   })
 
+  it('the AI replies switch is off until turned on', async () => {
+    mockAdmin.setControls.mockResolvedValue({ ...fixtureOverview().controls, whatsapp_ai_on: true })
+    render(<AdminPage />)
+    const sw = await screen.findByRole('switch', { name: 'AI writes WhatsApp replies' })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(sw)
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, turn it on' }))
+    await waitFor(() => expect(mockAdmin.setControls).toHaveBeenCalledWith({ whatsapp_ai_on: true }))
+  })
+
   it('Add agent opens the existing sheet', async () => {
     render(<AdminPage />)
     fireEvent.click(await screen.findByTestId('admin-add-agent'))

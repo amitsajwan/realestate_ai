@@ -56,6 +56,7 @@ class ControlsIn(BaseModel):
     posting_paused: Optional[bool] = None
     comments_paused: Optional[bool] = None
     news_paused: Optional[bool] = None
+    whatsapp_ai_on: Optional[bool] = None
 
 
 def _agent_view(a: dict) -> dict:

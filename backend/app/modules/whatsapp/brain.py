@@ -11,7 +11,7 @@ from app.modules.engage.brain import PRICE_DOUBT
 from app.modules.engage.config import quiet_topic
 from app.modules.tracking import requirement as rq
 
-from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, project_asks, sales, visit_flow
+from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, project_asks, sales, visit_flow, writer
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -261,7 +261,7 @@ class ChatBrain:
         lines that ask the place or the possession date are answered each, after the rest."""
         lines = [x.strip() for x in text.split("\n") if x.strip()]
         apart = [x for x in lines if len(x.split()) <= 8 and (project_asks.asks_possession(x) or sales.WHERE.search(x)) and not visit_flow.asks_visit(x)]
-        if not project_asks.slug_of(conv) or not apart or len(lines) < 2:
+        if not project_asks.slug_of(conv) or not apart or len(lines) < 2 or await writer.takes(self, conv, text):
             return await self._answer_one(conv, text, lang)
         rest = "\n".join(x for x in lines if x not in apart)
         said, buttons = [], None
@@ -288,7 +288,7 @@ class ChatBrain:
                 conv["language"] = lang = before
         chosen = adapters.asked_language(text)   # 'Marathi', as our follow-up invites: every reply from here on is in it
         if chosen:
-            conv["language"] = chosen
+            conv["language"] = conv["language_asked"] = chosen
             return adapters.language_ok(chosen)
         if PRICE_DOUBT.search(text):   # our price is wrong, they say: a person checks it, the price is not said again
             data["needs_human"] = True
@@ -309,6 +309,9 @@ class ChatBrain:
                     return card
             body = await materials.page_ask_reply(self, conv, lang, asked, was_needed)
             return await sales.ask_size(self, conv, body, lang) if self.channel == "whatsapp" else body
+        written = await self._written(conv, text, lang)
+        if written is not None:
+            return written
         if conv.pop("awaiting_project_need", False):
             requested = materials.requested_materials(text)
             if requested:
@@ -431,6 +434,21 @@ class ChatBrain:
                 # A document request with no matching source still needs a team follow-up; normal questions continue through the answer planner.
                 return self._not_answered(conv, groundings[0] if groundings else None, text)
         return await self._buyer_answer(conv, text, lang)
+
+    async def _written(self, conv: dict, text: str, lang: str) -> Optional[str]:
+        """The AI's reply when the owner's switch is on (writer.py); None and the rules below answer."""
+        if not await writer.takes(self, conv, text):
+            return None
+        ctx = conv.get("context") or {}
+        if quiet_topic(text, ctx.get("slug"), ctx.get("came_from"), None):
+            return None
+        booked = appointments.turn(conv, text, lang, self.now())   # our visit reminder or "how was it?": its own answers
+        if booked is not None:
+            return await self._with_pin(conv, booked, lang)
+        written = await writer.turn(self, conv, text, lang)
+        if written is not None:
+            conv.pop("awaiting_project_need", None)
+        return written
 
     async def _from_page(self, conv: dict) -> None:
         """The project page they wrote from stands for what they want until they say otherwise (2026-12-05: a buyer from a Kamshet
