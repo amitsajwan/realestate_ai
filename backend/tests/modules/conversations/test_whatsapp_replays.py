@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 
+from app.modules.tracking.due import call_by
 from app.modules.whatsapp.brain import NOT_IN_POST, PERSON_WILL_ANSWER
 
 from .replay import GUIDE_PLANS, PAGE_MSG, conv_of, make, say, with_project
@@ -22,7 +23,7 @@ async def test_a_question_a_loosely_matched_guide_cannot_answer_gets_a_person_an
     conv = await conv_of(db)
     assert conv["needs_human"] is True and "tasks" not in conv
     lead = db.get_collection("contacts").docs[0]
-    assert lead["follow_up_due_at"] == svc.now() and "Maitri Meadows floor plan" in lead["notes"][-1]["text"]
+    assert lead["follow_up_due_at"] == call_by(svc.now()) and "Maitri Meadows floor plan" in lead["notes"][-1]["text"]
 
 
 async def test_every_later_question_we_cannot_answer_is_a_new_follow_up_on_the_lead():
@@ -51,7 +52,7 @@ async def test_visit_after_a_project_page_asks_the_day_and_time_then_books_it_fo
     lead = db.get_collection("contacts").docs[0]
     assert lead["visit_request"]["when"] == "Sun 4 Oct at 11 am" and lead["visit_request"]["project"] == "Forisaqua"
     assert lead["visit_request"]["start"] == datetime(2026, 10, 4, 5, 30)   # 11 am in Pune, as the clock holds it (UTC)
-    assert lead["follow_up_due_at"] == svc.now()
+    assert lead["follow_up_due_at"] == call_by(svc.now())
     alerts = [n for n in db.get_collection("notifications").docs if n["kind"] == "whatsapp_visit"]
     assert len(alerts) == 1 and "Forisaqua" in alerts[0]["summary"] and "Sun 4 Oct at 11 am" in alerts[0]["summary"]
     conv = await conv_of(db)
@@ -130,8 +131,8 @@ async def test_project_page_whatsapp_opener_gets_the_project_at_once_then_one_qu
     assert r["reply"].startswith("Forisaqua, Kamshet")
     assert "What would you like to know" not in r["reply"] and "Reply with prices" not in r["reply"]
     assert "Possession date filed with MahaRERA: Dec 2028." in r["reply"]
-    # no prices on the page: owed with a time, never "shortly"
-    assert "Our team will send today's price sheet here by 5:30 pm today." in r["reply"] and "shortly" not in r["reply"]
+    # no prices on the page: owed by the team, and the buyer is given no deadline
+    assert "Our consultant will send today's price sheet here shortly." in r["reply"] and " pm " not in r["reply"]
     assert "Which size are you looking at, and roughly what budget?" in r["reply"]
     assert r["buttons"] == ["1 BHK", "2 BHK", "3 BHK"]
     conv = await conv_of(db)
@@ -144,7 +145,7 @@ async def test_asking_again_for_what_the_card_already_owes_is_one_follow_up_not_
     await with_project(db)
     await say(svc, "Hi, I am looking at Forisaqua (page forisaqua-kamshet)")
     r = await say(svc, "Price sheet please")
-    assert "price sheet here by 5:30 pm today" in r["reply"]
+    assert "price sheet here shortly" in r["reply"]
     lead = db.get_collection("contacts").docs[0]
     assert len(lead["notes"]) == 1 and "price sheet" in lead["notes"][0]["text"]
 
@@ -166,7 +167,7 @@ async def test_contact_number_asks_for_ours_and_gets_it_with_a_call_from_the_tea
     r = await say(svc, "Contact number?")
     assert "+91 98342 56406" in r["reply"] and "got your number" not in r["reply"].lower()
     lead = db.get_collection("contacts").docs[0]
-    assert lead["follow_up_due_at"] == svc.now() and "contact number" in lead["notes"][-1]["text"]
+    assert lead["follow_up_due_at"] == call_by(svc.now()) and "contact number" in lead["notes"][-1]["text"]
 
 
 async def test_without_a_public_number_the_chat_itself_is_our_number(monkeypatch):

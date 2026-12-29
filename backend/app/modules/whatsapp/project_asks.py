@@ -27,12 +27,12 @@ DETAILS = re.compile(r"\b(?:all|full|complete|entire|more|total|poori|puri|sampu
                      r"पूरी जानकारी|सारी जानकारी|संपूर्ण माहिती|सगळी माहिती|सर्व माहिती", re.I)
 WHEN = re.compile(r"^\W*(?:when|by\s+when|till\s+when|how\s+(?:much|many|long)(?:\s+time)?|what\s+time|kab(?:\s+tak)?|ka?dhi(?:\s+paryant)?|"
                   r"kitna\s+(?:time|samay)|kiti\s+vel|कब(?:\s+तक)?|कधी(?:पर्यंत)?|किती\s+वेळ|कितना\s+(?:टाइम|समय))\W*$", re.I)
-WHEN_TEXT = {
-    "en": "Our team will reply here {by}.",
-    "hi": "हमारी टीम यहीं {by} जवाब देगी।",
-    "hinglish": "Hamari team yahin {by} reply karegi.",
-    "mr": "आमची टीम इथेच {by} उत्तर देईल.",
-    "mr_latn": "Aamchi team ithech {by} uttar deil.",
+WHEN_TEXT = {   # "when?": no time is named (owner, 30 Dec 2026)
+    "en": "Our consultant will reach you here shortly.",
+    "hi": "हमारे कंसल्टेंट जल्द ही आपसे यहीं संपर्क करेंगे।",
+    "hinglish": "Hamare consultant jald hi aapse yahin contact karenge.",
+    "mr": "आमचे कन्सल्टंट लवकरच तुमच्याशी इथेच संपर्क करतील.",
+    "mr_latn": "Aamche consultant lavkarach tumchyashi ithech samparka kartil.",
 }
 MAX_WORDS = 14
 
@@ -102,4 +102,4 @@ async def named(svc, conv: dict, text: str, lang: str) -> Optional[str]:
 
 def when_answered(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
     """"When?" while a person is to answer (the caller has checked that): the time the team works to."""
-    return L.pick(WHEN_TEXT, lang, by=materials.by_when(now, lang)[1]) if WHEN.match(text or "") else None
+    return L.pick(WHEN_TEXT, lang) if WHEN.match(text or "") else None

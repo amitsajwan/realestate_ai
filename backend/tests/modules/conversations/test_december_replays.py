@@ -93,11 +93,11 @@ async def test_a_name_two_projects_share_or_no_project_has_opens_neither():
         assert await project_asks.named(svc, conv, text, "en") is None, text
 
 
-async def test_when_after_a_person_will_answer_gets_a_time_not_the_same_line():
+async def test_when_after_a_person_will_answer_gets_a_new_line_with_no_deadline():
     svc, db, _, _ = await opened()
     await say(svc, "is there a temple inside the society?")
     r = await say(svc, "When")
-    assert r["reply"] == "Our team will reply here by 5:30 pm today."
+    assert r["reply"] == "Our consultant will reach you here shortly."
     assert (await say(svc, "ok"))["reply"] in (None, "")
 
 

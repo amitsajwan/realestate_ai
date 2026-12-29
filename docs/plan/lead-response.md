@@ -123,6 +123,10 @@ longer shows it. The section below is the earlier rule.
   hour, no lead saved) is no longer in Needs you, because nobody can reach them. The chat stays under All, marked "Left, no
   number", and the Needs you tab says how many there were this week. A reply written there still waits in case they come back.
   Website chats get their own quick replies (ask for the number, price sheet, visit) instead of ones that promise a call.
+- Follow-up "Overdue" (30 Dec 2026): when the system puts a lead on the call list (a call asked for, a chat waiting 30 minutes,
+  a question the bot could not answer) it is due 2 working hours later (`tracking.due.call_by`, 9 am to 9 pm), so a lead from
+  9:54 pm reads due at 11 the next morning. A booked call that was missed, a promise past its time and "nobody called" are still
+  due at once. Alerts and the Act now countdown are not changed by this.
 - Act now and lead cards (18 Dec 2026): a countdown past a day says days ("Overdue 6 days", "Overdue 1 day 19 h"), not
   "163 h 15 min". The owner's tick boxes for moving overdue leads show only after "Move several". A buyer's message shows without
   the "(page x, src chatgpt, v 3)" tag a project page adds, and a sticker, voice note or "[unsupported]" is said in words, on

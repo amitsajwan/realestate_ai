@@ -19,7 +19,7 @@ from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import detect_language as _detect
 from app.modules.tracking import numbers
 from app.modules.tracking import requirement as rq
-from app.modules.tracking.due import phone_hidden
+from app.modules.tracking.due import call_by, phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
 from app.platform.text import greeting_name, model_text
 
@@ -612,6 +612,8 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         note = f"WhatsApp bot: could not answer \"{(task.get('text') or '')[:160]}\", a person should reply"
     changes = {"last_activity_at": now}
     due, when = doc.get("follow_up_due_at"), task.get("due_at") or now
+    if when <= now:   # owed from this moment: the team gets its working hours before it reads Overdue (tracking.due.call_by)
+        when = call_by(now)
     if not due or due > when:
         changes["follow_up_due_at"] = when
     if task.get("kind") == "visit":   # start/end: the window the buyer picked (platform.when), for the team's day plan

@@ -52,6 +52,12 @@ MAX_REPLY = 600
 ASKS_CALL_TIME = re.compile(r"\b(?:(?:good|best|convenient|preferred|suitable)\s+time\b[^.?!]*\bcall|what\s+time\b[^.?!]*\bcall|"
                             r"when\b[^.?!]*\b(?:should|can|may|shall)\s+(?:we|i|our\s+team|they)\s+call|"
                             r"time\s+(?:to|for)\s+(?:a\s+|the\s+|us\s+to\s+|our\s+team\s+to\s+)?(?:call|phone)\b)", re.I)
+# nor says when we will call, reply or send (owner, 30 Dec 2026: no deadline for a buyer). English; the prompt says it for the rest
+PROMISES_TIME = re.compile(r"(?:\bwill|['’]ll)\s+(?:be\s+)?(?:call|phone|ring|reply|reach|contact|send|share|message|whatsapp|confirm|"
+                           r"get\s+(?:back|in\s+touch))\w*\b[^.?!;]*?(?:\bwithin\s+(?:a\b|an\b|one\b|\d)|"
+                           r"\bin\s+(?:a\s+few|a\s+couple\s+of|an?|\d+)\s+(?:minutes?|mins?|hours?|days?)\b|"
+                           r"\bby\s+(?:\d{1,2}(?::\d\d)?\s*[ap]\.?m\b|noon\b|today\b|tonight\b|tomorrow\b|(?:the\s+)?end\s+of\b)|"
+                           r"\btoday\b(?!['’]s)|\btonight\b|\btomorrow\b)", re.I)
 HISTORY_TURNS = 12
 INTENTS = ("answer", "question", "suggest", "skip", "homes", "visit", "human", "agent", "chat")
 TIMELINES = ("now", "1_3_months", "3_6_months", "exploring")
@@ -167,7 +173,7 @@ How to reply:
 4. Put the next step in "question": exactly the one thing NEXT asks for, in your own natural words, or "" when NEXT is none. "reply"
    itself contains no question. Never ask anything else, never ask again for something in BUYER or something they skipped.
 5. Never arrange a call or ask what day or time to call: say our consultant team will call them back. You may ask if they
-   have any preferences.
+   have any preferences. Never say when we will call, reply or send something (no time, day or number of hours): say shortly.
 6. Write in {{lang}}. 1 to 3 short sentences in "reply" (under 300 characters), "question" one short sentence. No links, phone numbers,
    emojis, or words like best, perfect, dream, guaranteed, luxurious; no predictions.
 
@@ -752,6 +758,8 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     def problem(reply: str) -> str:
         if ASKS_CALL_TIME.search(f"{reply} {_plain(draft.get('question'))}"):
             return "it asks what time to call: never ask that, our consultant team calls back"
+        if PROMISES_TIME.search(reply):
+            return "it says when we will call, reply or send: give no time or day, say shortly"
         for part, limit in ((reply, MAX_REPLY), (_plain(draft.get("question")), 300)):
             if part and not valid_text(part, source, "chat", limit):
                 made_up = sorted(_nums(part) - _nums(source))

@@ -125,7 +125,7 @@ async def test_call_me_is_promised_with_no_times_to_pick_and_the_team_is_told_no
 async def test_a_call_asked_for_at_night_is_moved_to_our_next_morning_and_says_so():
     svc, db, _, _ = await setup()
     r = await say(svc, "call me at 10 pm")
-    assert "We call between 10 am and 7:30 pm, so our consultant team will call you back tomorrow between 10 am and 12 pm" in r["reply"]
+    assert "We call between 10 am and 7:30 pm. Our consultant team will call you back on this number." in r["reply"]
 
 
 async def test_address_gets_the_map_pin_not_only_the_area():
@@ -143,7 +143,7 @@ async def test_with_no_checked_position_the_location_is_owed_with_a_time():
     svc, db, _, _ = await setup(doc)
     await say(svc, OPENER)
     r = await say(svc, "location?")
-    assert "our team will share the location here by 5:30 pm today" in r["reply"] and not out(db, "location")
+    assert "our consultant will share the location here shortly" in r["reply"] and not out(db, "location")
 
 
 async def test_the_card_and_its_buttons_go_to_whatsapp_as_reply_buttons_and_a_map_pin():

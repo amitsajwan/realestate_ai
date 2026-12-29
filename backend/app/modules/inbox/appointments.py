@@ -284,12 +284,12 @@ async def _promises(db, inbox, owner: str, now: datetime, notify: Notify, out: D
             who = conv.get("name") or "A buyer"
             ref = {"conversation_id": conv["_id"], **({"lead_id": conv["lead_id"]} if conv.get("lead_id") else {})}
             if not st.get("reminded_at") and now >= p["due_at"] - PROMISE_REMIND:
-                text = f"{p['what']} to {who} on WhatsApp by {_ist(p['due_at'])} IST: we told them that time."
+                text = f"{p['what']} to {who} on WhatsApp by {_ist(p['due_at'])} IST: we told them it is coming."
                 status = await _alert(db, inbox, notify, [to], PROMISE_DUE, text, f"SEND BY {_ist(p['due_at'])}: {p['what']}", lead, ref, now)
                 await col.update_one({"_id": st["_id"]}, {"$set": {"reminded_at": now, "remind_whatsapp": status}})
                 out["promised"] += 1
             if now >= p["due_at"] + PROMISE_LATE:
-                text = f"Late: we promised {who} \"{p['what']}\" by {_ist(p['due_at'])} IST and nobody has sent it yet."
+                text = f"Late: we promised {who} \"{p['what']}\", due by {_ist(p['due_at'])} IST, and nobody has sent it yet."
                 status = await _alert(db, inbox, notify, [owner, to], PROMISE_LATE_KIND, text, f"LATE: {p['what']}", lead, ref, now)
                 if conv.get("lead_id"):
                     await followup_due(db, conv["lead_id"], now, f"Promised and not sent: {p['what']}")

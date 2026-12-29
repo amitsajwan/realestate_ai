@@ -441,6 +441,22 @@ def test_the_call_back_promise_and_other_questions_pass(said):
     assert not ASKS_CALL_TIME.search(said)
 
 
+@pytest.mark.parametrize("said", ["Our consultant will call you by 12 PM tomorrow.", "We will share the price sheet within 2 hours.",
+                                  "Our team will reach out today.", "Someone will call you in a few minutes."])
+def test_a_model_reply_that_promises_a_time_is_refused(said):
+    from app.modules.chat.agent import PROMISES_TIME
+
+    assert PROMISES_TIME.search(said)
+
+
+@pytest.mark.parametrize("said", ["Our consultant will reach you shortly.", "Our team will confirm today's price.",
+                                  "Our team can tell you today's prices.", "The builder will hand over by December 2028."])
+def test_a_reply_with_no_deadline_passes(said):
+    from app.modules.chat.agent import PROMISES_TIME
+
+    assert not PROMISES_TIME.search(said)
+
+
 def test_no_call_back_line_asks_for_a_time():
     for key in ("ask_callback_details", "handoff_web_callback", "callback_promise", "ask_phone"):
         text = phrases.say(key, "en", consent="")

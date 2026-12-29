@@ -161,9 +161,11 @@ async def test_a_visit_tomorrow_reminds_the_buyer_that_morning_with_the_pin_and_
     assert ask["text"].startswith("How was your visit to Euphoric Blossom?") and ask["buttons"] == ["Liked it", "Not for me", "Couldn't go"]
     clock["now"] = after + timedelta(minutes=5)
     r = await say(svc, "Liked it")
-    assert r["reply"].startswith("Glad you liked it. We'll call you today between 2:30 and 4 pm about the price")
+    assert r["reply"].startswith("Glad you liked it. Our consultant will reach you shortly about the price")
     lead, conv = await lead_of(db)
-    assert conv["data"]["visit_feedback"] == "liked" and lead["callback_at"] == datetime(2026, 10, 2, 9, 0)
+    # a call is owed, with no slot: the buyer is told no time, so no "we couldn't call you at ..." can follow
+    assert conv["data"]["visit_feedback"] == "liked" and lead["callback"] and not lead.get("callback_at")
+    assert conv["callback"]["stage"] == "promised"
 
 
 async def test_change_time_on_the_reminder_and_couldnt_go_after_it_offer_new_days():
@@ -182,7 +184,7 @@ async def test_change_time_on_the_reminder_and_couldnt_go_after_it_offer_new_day
 async def test_a_promised_price_sheet_reminds_the_person_before_its_time_and_tells_the_owner_when_late():
     svc, db, inbox, _ = await setup(project(prices=None))
     r = await say(svc, OPENER)
-    assert "by 5:30 pm today" in r["reply"]
+    assert "price sheet here shortly" in r["reply"]
     told = Told()
     r = await appointments.run(db, inbox, OWNER, datetime(2026, 10, 1, 11, 31), notify=told)    # 5:01 pm IST
     assert r["promised"] == 1 and told.kinds() == [(OWNER, "promise_due")] and "price sheet" in told.rows[0][2].lower()

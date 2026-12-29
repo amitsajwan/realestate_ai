@@ -47,9 +47,10 @@ Nothing says "shortly". A buyer who asks for a call or a visit picks a time from
    `callback_missed`. Outside the 24-hour window the buyer gets the template `callback_missed_v1` instead.
 6. **A visit**: the map pin with the booking; on the day (2 hours before, not before 8:30 am) the buyer gets the time, the pin and
    Confirmed / Change time, and the person gets `visit_today`; 2 hours after the visit (in the evening: the next morning) "How was
-   your visit?" with Liked it / Not for me / Couldn't go. Liked it books the call about price and booking; Couldn't go and Change
+   your visit?" with Liked it / Not for me / Couldn't go. Liked it owes a call about price and booking, with no slot or time told; Couldn't go and Change
    time offer new days; Not for me asks what did not fit (whatsapp/appointments.py).
-7. **Owed things** get a due time said in the reply ("by 5:30 pm today", "by noon tomorrow" after hours). Each pass, a promised
+7. **Owed things** have a due time the team is held to (2 working hours, else noon the next working day); the buyer is told only
+   "shortly" (owner, 30 Dec 2026: no deadline in any buyer message, website line or comment reply). Each pass, a promised
    price sheet, plan or brochure the project's page has since got is sent to the buyer by itself (`deliver_owed`); else the person
    is reminded 30 minutes before the due time (`promise_due`) and the owner told 30 minutes after it (`promise_late`).
 8. **The website chat** (`chat/booking.py`): once a visitor who asked for a visit or a call has left their number, the next two

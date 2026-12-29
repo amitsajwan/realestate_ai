@@ -4,8 +4,9 @@
 The project page's WhatsApp opener names the project and page, then asks what the buyer needs (brain.page_ask). `page_ask_reply` reads
 what the server keeps for that page (areastats.materials: its floor plans, an agent's brochure PDF, and its prices) and:
   - sends each floor plan as an image and the brochure as a document, in this chat, then the prices and the page in the reply;
-  - for anything we do not have, says when a person will send it ("by 5:30 pm today", owed_by: 2 hours inside working hours, else
-    noon on the next working day; 14 Dec 2026: "shortly" went out and nothing followed) and leaves a follow-up due then:
+  - for anything we do not have, says our consultant will send it shortly, with no time named (owner, 30 Dec 2026: never give a
+    buyer a deadline), and leaves a follow-up with the team's own due time (owed_by: 2 hours inside working hours, else noon on
+    the next working day; 14 Dec 2026: "shortly" went out and nothing followed, so the team is held to a time):
     on the chat (`promise`: what, when asked, due_at) and on the lead's call list (a "send" task, service._tasks). The chat stays
     "needs a person" (data.needs_human), and inbox/waiting.py alerts the owner or agent and escalates after 2 hours;
   - when everything was sent, no person is needed for this ask, so the flag page_ask set is taken back.
@@ -16,7 +17,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional, Tuple
+from typing import Optional
 
 from app.platform import when as W
 
@@ -65,15 +66,13 @@ PAGE = {
     "mr": "संपूर्ण माहिती आणि फोटो: {page}",
     "mr_latn": "Sampurna mahiti ani photos: {page}",
 }
-STILL = {   # what we do not have: a person sends it, by a time the chat says (owed_by)
-    "en": "Our team will send {what} here {by}.",
-    "hi": "{what} हमारी टीम यहीं {by} भेजेगी।",
-    "hinglish": "{what} hamari team yahin {by} bhejegi.",
-    "mr": "{what} आमची टीम इथेच {by} पाठवेल.",
-    "mr_latn": "{what} aamchi team ithech {by} pathvel.",
+STILL = {   # what we do not have: a person sends it. No time is named: the team's own due time (owed_by) is not the buyer's
+    "en": "Our consultant will send {what} here shortly.",
+    "hi": "{what} हमारे कंसल्टेंट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "{what} hamare consultant jald hi yahin bhejenge.",
+    "mr": "{what} आमचे कन्सल्टंट लवकरच इथेच पाठवतील.",
+    "mr_latn": "{what} aamche consultant lavkarach ithech pathavtil.",
 }
-BY = {"today": {"en": "by {t} today", "hi": "आज {t} तक", "hinglish": "aaj {t} tak", "mr": "आज {t} पर्यंत", "mr_latn": "aaj {t} paryant"},
-      "tomorrow": {"en": "by {t} tomorrow", "hi": "कल {t} तक", "hinglish": "kal {t} tak", "mr": "उद्या {t} पर्यंत", "mr_latn": "udya {t} paryant"}}
 
 WHAT = {
     "floor plans": {"en": "the floor plans", "hi": "फ्लोर प्लान", "hinglish": "floor plans", "mr": "फ्लोअर प्लॅन", "mr_latn": "floor plans"},
@@ -152,10 +151,9 @@ async def _send_out(svc, conv: dict, now: datetime, rec: dict, send) -> str:
     return rec["status"]
 
 
-def _promise(conv: dict, what: list, name: str, now: datetime, due: Optional[datetime] = None) -> None:
-    """A follow-up a person owes this buyer, due at `due` (the time the reply said), else at owed_by's; the chat stays flagged for a
-    person."""
-    due = due or owed_by(now)[0]
+def _promise(conv: dict, what: list, name: str, now: datetime) -> None:
+    """A follow-up a person owes this buyer, due at owed_by's time; the chat stays flagged for a person."""
+    due = owed_by(now)
     data = conv["data"]
     data["needs_human"] = True
     task = f"Send the {' and '.join(what)} of {name}"[:200]
@@ -170,26 +168,17 @@ def _promise(conv: dict, what: list, name: str, now: datetime, due: Optional[dat
     conv.setdefault("tasks", []).append({"kind": "send", "text": task, "due_at": due})   # on the lead (service._tasks)
 
 
-def owed_by(now: datetime) -> Tuple[datetime, str]:
-    """When we can honestly have something a person sends to the buyer: two hours from now inside working hours, else noon on the
-    next day we work. -> (due, "today" | "tomorrow"). 14 Dec 2026: "Our team will send it here shortly" went out in about 8 chats
-    and nothing followed; a buyer is told a time, and the follow-up is due at it."""
+def owed_by(now: datetime) -> datetime:
+    """When a person should have sent what we owe: two hours from now inside working hours, else noon on the next day we work.
+    The team's own due time, on the chat and the lead; the buyer is told only "shortly"."""
     lo, hi = W.HOURS["call"]
     local = now + W.IST
     due = now + PROMISE_DUE
     due_local = due + W.IST
     if lo <= local.time() and due_local.time() <= hi and due_local.date() == local.date():
-        return due, "today"
+        return due
     day = local.date() if local.time() < lo else local.date() + timedelta(days=1)
-    return datetime.combine(day, datetime.min.time()) + timedelta(hours=12) - W.IST, "tomorrow" if day != local.date() else "today"
-
-
-def by_when(now: datetime, lang: str) -> Tuple[datetime, str]:
-    """(due, 'by 5:30 pm today' in their language)."""
-    due, which = owed_by(now)
-    t = (due + W.IST)
-    clock = f"{t.hour % 12 or 12}{':%02d' % t.minute if t.minute else ''} {'am' if t.hour < 12 else 'pm'}"
-    return due, L.pick(BY[which], lang, t=clock)
+    return datetime.combine(day, datetime.min.time()) + timedelta(hours=12) - W.IST
 
 
 def missing_now(m: Optional[dict], wanted: list) -> list:
@@ -222,12 +211,11 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         except Exception:
             log.exception("whatsapp: materials want for %s not passed on", ctx.get("slug"))
     if not m:
-        due, by = by_when(now, lang)
-        _promise(conv, wanted, name, now, due=due)
+        _promise(conv, wanted, name, now)
         if fallback:
             return fallback
         what = AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in wanted)
-        return L.pick(STILL, lang, what=what, by=by)
+        return L.pick(STILL, lang, what=what)
     name = m["name"] or name
     if "price sheet" not in wanted:
         m["prices"] = []
@@ -261,9 +249,8 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
     if "price sheet" in wanted and not m["prices"]:
         owed.append("price sheet")
     if owed:
-        due, by = by_when(now, lang)
-        out.append(L.pick(STILL, lang, what=AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owed), by=by))
-        _promise(conv, owed, name, now, due=due)
+        out.append(L.pick(STILL, lang, what=AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owed)))
+        _promise(conv, owed, name, now)
     else:
         # all of it went: this ask needs nobody (a flag from an earlier question stays)
         conv["data"]["needs_human"] = was_needed

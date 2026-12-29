@@ -53,11 +53,11 @@ POSSESSION_PARTS = {
     "mr": "{first} ते {last} ({n} नोंदण्या)", "mr_latn": "{first} te {last} ({n} nondnya)",
 }
 NO_PRICES = {
-    "en": "Our page does not have {name}'s prices yet. Our team will send today's price sheet here {by}.",
-    "hi": "हमारे पेज पर अभी {name} की कीमतें नहीं हैं। हमारी टीम आज की प्राइस शीट यहीं {by} भेजेगी।",
-    "hinglish": "Hamare page par abhi {name} ki prices nahi hain. Hamari team aaj ki price sheet yahin {by} bhejegi.",
-    "mr": "आमच्या पेजवर अजून {name} च्या किंमती नाहीत. आमची टीम आजची प्राइस शीट इथेच {by} पाठवेल.",
-    "mr_latn": "Aamchya page var ajun {name} chya kimati nahit. Aamchi team aajchi price sheet ithech {by} pathvel.",
+    "en": "Our page does not have {name}'s prices yet. Our consultant will send today's price sheet here shortly.",
+    "hi": "हमारे पेज पर अभी {name} की कीमतें नहीं हैं। हमारे कंसल्टेंट आज की प्राइस शीट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "Hamare page par abhi {name} ki prices nahi hain. Hamare consultant aaj ki price sheet jald hi yahin bhejenge.",
+    "mr": "आमच्या पेजवर अजून {name} च्या किंमती नाहीत. आमचे कन्सल्टंट आजची प्राइस शीट लवकरच इथेच पाठवतील.",
+    "mr_latn": "Aamchya page var ajun {name} chya kimati nahit. Aamche consultant aajchi price sheet lavkarach ithech pathavtil.",
 }
 DOC_ABOVE = {
     "brochure": {"en": "The builder's brochure is above.", "hi": "बिल्डर का ब्रोशर ऊपर है।", "hinglish": "Builder ka brochure upar hai.",
@@ -139,11 +139,11 @@ NEARBY = {
     "mr": "{area} मध्ये, तुमच्या बजेटमध्ये:", "mr_latn": "{area} madhe, tumchya budget madhe:",
 }
 NO_SIZE_PRICE = {
-    "en": "Our page does not have the {size} price of {name}. Our team will send it here {by}.",
-    "hi": "हमारे पेज पर {name} के {size} की कीमत नहीं है। हमारी टीम यहीं {by} भेजेगी।",
-    "hinglish": "Hamare page par {name} ke {size} ki price nahi hai. Hamari team yahin {by} bhejegi.",
-    "mr": "आमच्या पेजवर {name} च्या {size} ची किंमत नाही. आमची टीम इथेच {by} पाठवेल.",
-    "mr_latn": "Aamchya page var {name} chya {size} chi kimat nahi. Aamchi team ithech {by} pathvel.",
+    "en": "Our page does not have the {size} price of {name}. Our consultant will send it here shortly.",
+    "hi": "हमारे पेज पर {name} के {size} की कीमत नहीं है। हमारे कंसल्टेंट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "Hamare page par {name} ke {size} ki price nahi hai. Hamare consultant jald hi yahin bhejenge.",
+    "mr": "आमच्या पेजवर {name} च्या {size} ची किंमत नाही. आमचे कन्सल्टंट लवकरच इथेच पाठवतील.",
+    "mr_latn": "Aamchya page var {name} chya {size} chi kimat nahi. Aamche consultant lavkarach ithech pathavtil.",
 }
 # shops and offices (the page's `use`, or what they said): never "which size (BHK)", never a home's price
 ASK_UNIT = {
@@ -165,11 +165,11 @@ WHICH_UNIT = {
     "mr": "तुम्हाला दुकान हवे की ऑफिस?", "mr_latn": "Tumhala dukan have ki office?",
 }
 NO_UNIT_PRICE = {
-    "en": "Our page does not have shop or office prices for {name}. Our team will send them here {by}.",
-    "hi": "हमारे पेज पर {name} की दुकान या ऑफिस की कीमतें नहीं हैं। हमारी टीम यहीं {by} भेजेगी।",
-    "hinglish": "Hamare page par {name} ki shop ya office ki prices nahi hain. Hamari team yahin {by} bhejegi.",
-    "mr": "आमच्या पेजवर {name} च्या दुकान किंवा ऑफिसच्या किंमती नाहीत. आमची टीम इथेच {by} पाठवेल.",
-    "mr_latn": "Aamchya page var {name} chya dukan kiwa office chya kimati nahit. Aamchi team ithech {by} pathvel.",
+    "en": "Our page does not have shop or office prices for {name}. Our consultant will send them here shortly.",
+    "hi": "हमारे पेज पर {name} की दुकान या ऑफिस की कीमतें नहीं हैं। हमारे कंसल्टेंट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "Hamare page par {name} ki shop ya office ki prices nahi hain. Hamare consultant jald hi yahin bhejenge.",
+    "mr": "आमच्या पेजवर {name} च्या दुकान किंवा ऑफिसच्या किंमती नाहीत. आमचे कन्सल्टंट लवकरच इथेच पाठवतील.",
+    "mr_latn": "Aamchya page var {name} chya dukan kiwa office chya kimati nahit. Aamche consultant lavkarach ithech pathavtil.",
 }
 UNIT_BUTTONS = ["Shop", "Office"]
 BUDGET_WORD = {"en": "budget of {b}", "hi": "{b} बजट", "hinglish": "{b} budget", "mr": "{b} बजेट", "mr_latn": "{b} budget"}
@@ -274,9 +274,8 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
         if m.get("prices_said"):
             out.append(L.pick(PRICES_SAID, lang, said=m["prices_said"]))
     else:
-        due, by = materials.by_when(now, lang)
-        out.append(L.pick(NO_PRICES, lang, name=name, by=by))
-        materials._promise(conv, ["price sheet"], name, now, due=due)
+        out.append(L.pick(NO_PRICES, lang, name=name))
+        materials._promise(conv, ["price sheet"], name, now)
     out += [x for x in (possession_line(m.get("possession"), lang), doc_line, pin_line) if x]
     if m.get("page"):
         out.append(L.pick(PAGE, lang, page=m["page"]))
@@ -443,10 +442,9 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     line, fits = fit_line(sales, bhk, top, lang)
     size_known = any(s.get("bhk") == bhk for s in sales.get("sizes") or []) if bhk else False
     if bhk and not size_known and sales.get("sizes") is not None:
-        due, by = materials.by_when(now, lang)
         label = rq.bhk_text(bhk) or f"{bhk:g} BHK"
-        line = L.pick(NO_SIZE_PRICE, lang, size=label, name=sales["name"], by=by)
-        materials._promise(conv, [f"{label} price"], sales["name"], now, due=due)
+        line = L.pick(NO_SIZE_PRICE, lang, size=label, name=sales["name"])
+        materials._promise(conv, [f"{label} price"], sales["name"], now)
     if line:
         out.append(line)
     if top is not None and not fits:
@@ -465,13 +463,12 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
 
 
 def _unit_turn(conv: dict, sales: dict, top: Optional[int], lang: str, now: datetime) -> str:
-    """A shop or office buyer's answer: the page's published figures are homes' prices, so theirs are owed with a time; then the
+    """A shop or office buyer's answer: the page's published figures are homes' prices, so theirs are owed by a person; then the
     budget, asked once, and the visit."""
     out = []
     if not sales.get("unit_owed"):
-        due, by = materials.by_when(now, lang)
-        out.append(L.pick(NO_UNIT_PRICE, lang, name=sales["name"], by=by))
-        materials._promise(conv, ["shop or office price"], sales["name"], now, due=due)
+        out.append(L.pick(NO_UNIT_PRICE, lang, name=sales["name"]))
+        materials._promise(conv, ["shop or office price"], sales["name"], now)
         sales["unit_owed"] = True
     if top is None and sales.get("asks", 0) < 1:
         sales["asks"], sales["stage"] = 1, "fit"
@@ -491,11 +488,11 @@ IS_IN = {
     "mr": "{name} {area}, पुणे येथे आहे.", "mr_latn": "{name} {area}, Pune yethe aahe.",
 }
 NO_PIN = {
-    "en": "We do not have its exact pin checked yet; our team will share the location here {by}.",
-    "hi": "इसकी सही लोकेशन अभी जाँची नहीं गई है; हमारी टीम यहीं {by} लोकेशन भेजेगी।",
-    "hinglish": "Iski exact location abhi check nahi hui hai; hamari team yahin {by} location bhejegi.",
-    "mr": "याचे नेमके लोकेशन अजून तपासलेले नाही; आमची टीम इथेच {by} लोकेशन पाठवेल.",
-    "mr_latn": "Yache nemke location ajun tapaslele nahi; aamchi team ithech {by} location pathvel.",
+    "en": "We do not have its exact pin checked yet; our consultant will share the location here shortly.",
+    "hi": "इसकी सही लोकेशन अभी जाँची नहीं गई है; हमारे कंसल्टेंट जल्द ही यहीं लोकेशन भेजेंगे।",
+    "hinglish": "Iski exact location abhi check nahi hui hai; hamare consultant jald hi yahin location bhejenge.",
+    "mr": "याचे नेमके लोकेशन अजून तपासलेले नाही; आमचे कन्सल्टंट लवकरच इथेच लोकेशन पाठवतील.",
+    "mr_latn": "Yache nemke location ajun tapaslele nahi; aamche consultant lavkarach ithech location pathavtil.",
 }
 
 
@@ -535,6 +532,5 @@ async def where(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     head = L.pick(IS_IN, lang, name=name, area=area) if area else name
     if pin and await materials.send_pin(svc, conv, pin, now) in materials.SENT:
         return f"{head}\n{L.pick(PIN_ABOVE, lang)}"
-    due, by = materials.by_when(now, lang)
-    materials._promise(conv, ["location"], name, now, due=due)
-    return f"{head} {L.pick(NO_PIN, lang, by=by)}"
+    materials._promise(conv, ["location"], name, now)
+    return f"{head} {L.pick(NO_PIN, lang)}"
