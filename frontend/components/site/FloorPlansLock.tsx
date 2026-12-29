@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { normalizeIndianMobile } from '@/lib/site/phone'
+import { PHONE_ERROR, PHONE_HINT, normalizeBuyerPhone } from '@/lib/site/phone'
 import { whatsappLink } from '@/lib/site/links'
 import { submitInquiry } from '@/lib/site/tracking'
 import type { ProfilePicture } from '@/lib/site/profile'
@@ -94,9 +94,9 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const n = normalizeIndianMobile(phone)
+    const n = normalizeBuyerPhone(phone)
     if (who.trim().length < 2) return setError('Please enter your name')
-    if (!n) return setError('Enter a valid 10-digit Indian mobile number (starts with 6-9)')
+    if (!n) return setError(PHONE_ERROR)
     if (!consent) return setError('Please tick the box so ' + contactName(lead.agentName) + ' can send you the plans')
     setBusy(true)
     const ok = await submitInquiry(lead.agentSlug, undefined, {
@@ -173,7 +173,7 @@ export default function FloorPlansLock({ plans, drawn = [], name, lead, brochure
               <input name="name" autoComplete="name" value={who} onChange={(e) => setWho(e.target.value)} className={field} />
             </label>
             <label className="block text-sm font-medium">Mobile number
-              <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number" value={phone}
+              <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder={PHONE_HINT} value={phone}
                 onChange={(e) => setPhone(e.target.value)} className={field} />
             </label>
             <p className="text-sm text-slate-600">{numberPromise(contactNameStart(lead.agentName))}</p>

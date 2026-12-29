@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.platform.text import normalize_indian_mobile
+from app.platform.text import normalize_phone
 
 from . import outcomes, stages, visitresult
 from .origin import clip
@@ -89,7 +89,7 @@ class InquiryIn(TrackedTouch):
     @field_validator("phone")
     @classmethod
     def _phone(cls, v: str) -> str:
-        return normalize_indian_mobile(v)
+        return normalize_phone(v)
 
     @model_validator(mode="after")
     def _name_unless_callback(self):
@@ -197,7 +197,7 @@ class HandLeadIn(BaseModel):
     @field_validator("phone")
     @classmethod
     def _phone(cls, v: str) -> str:
-        return normalize_indian_mobile(v)
+        return normalize_phone(v)
 
     @model_validator(mode="after")
     def _checks(self):
@@ -229,12 +229,12 @@ class LeadEdit(BaseModel):
     @field_validator("phone")
     @classmethod
     def _phone(cls, v):
-        return normalize_indian_mobile(v) if v is not None else v
+        return normalize_phone(v) if v is not None else v
 
     @field_validator("other_phones")
     @classmethod
     def _phones(cls, v):
-        return list(dict.fromkeys(normalize_indian_mobile(p) for p in v if (p or "").strip())) if v is not None else v
+        return list(dict.fromkeys(normalize_phone(p) for p in v if (p or "").strip())) if v is not None else v
 
     @model_validator(mode="after")
     def _checks(self):

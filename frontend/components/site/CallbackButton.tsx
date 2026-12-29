@@ -2,7 +2,7 @@
 
 import React, { useId, useState } from 'react'
 import { BRAND_NAME } from '@/lib/brand'
-import { normalizeIndianMobile } from '@/lib/site/phone'
+import { PHONE_ERROR, PHONE_HINT, normalizeBuyerPhone } from '@/lib/site/phone'
 import { afterCallback, contactName } from '@/lib/site/strings'
 import { submitInquiry, trackEvent } from '@/lib/site/tracking'
 
@@ -42,8 +42,8 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault()
-    const n = normalizeIndianMobile(phone)
-    if (!n) return setError('Enter a valid 10-digit Indian mobile number (starts with 6-9)')
+    const n = normalizeBuyerPhone(phone)
+    if (!n) return setError(PHONE_ERROR)
     if (!consent) return setError(`Please tick the box so ${who} can call you`)
     setError(null)
     setBusy(true)
@@ -73,7 +73,7 @@ export default function CallbackButton({ topic, agentSlug = HOUSE_AGENT, agentNa
     <form onSubmit={send} noValidate className={`w-full max-w-sm rounded-xl p-3 ${dark ? 'bg-white text-slate-900' : 'border border-slate-200 bg-slate-50'}`} data-testid="callback-form">
       <label htmlFor={id + '-phone'} className="text-sm font-semibold text-slate-900">Your mobile number</label>
       <div className="mt-1 flex gap-2">
-        <input id={id + '-phone'} type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number" autoFocus value={phone}
+        <input id={id + '-phone'} type="tel" inputMode="tel" autoComplete="tel" placeholder={PHONE_HINT} autoFocus value={phone}
           onChange={(e) => setPhone(e.target.value)} aria-invalid={!!error} aria-describedby={error ? id + '-err' : undefined}
           className="block min-h-[44px] w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400" />
         <button type="submit" disabled={busy} className="min-h-[44px] shrink-0 rounded-lg bg-amber-400 px-4 font-bold text-slate-900 disabled:opacity-60">

@@ -18,7 +18,7 @@ import { StepsTrack } from '@/components/app/lead/StepsTrack'
 import { Btn, ErrorBox, Spinner } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { whenText } from '@/lib/app/followUp'
-import { normalizePhone } from '@/lib/app/format'
+import { normalizeBuyerPhone } from '@/lib/app/format'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
 import { deskApi } from '@/lib/app/leadDesk'
 import type { BriefView } from '@/lib/app/buyerMind'
@@ -141,7 +141,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   // given to this person and not approved for them: everything but the number, and they message the buyer from Studio
   // (owner, 18 Dec 2026; backend tracking/numbers.py). The server sends "" for the number; the page only follows it.
   const hidden = !!lead.phone_locked
-  const canBrand = hidden ? !!lead.can_whatsapp : !!normalizePhone(lead.phone)
+  const canBrand = hidden ? !!lead.can_whatsapp : !!normalizeBuyerPhone(lead.phone)
   const waChat = threads.find((x) => x.channel === 'whatsapp' && canWrite(x)) ?? threads.find((x) => x.channel === 'whatsapp') ?? null
 
   // ---- keeping the page true ----------------------------------------------------------------------------------------------------

@@ -29,7 +29,7 @@ from app.core import brand
 from app.modules.engage.brain import INSULT, OBJECTION, TRUST_ASK
 from app.modules.knowledge import site
 from app.modules.knowledge.reply import answer as grounded_answer, detect_language, has_topic, topics_in
-from app.platform.text import made_up_mobile, normalize_indian_mobile
+from app.platform.text import ABROAD_PHONE, made_up_mobile, normalize_phone
 from app.modules.tracking import requirement as rq
 
 from . import phrases, places
@@ -51,7 +51,8 @@ NO = re.compile(r"^\W*(no|nope|not now|later|skip|nahi|nako|no thanks|na|maybe l
 HUMAN = re.compile(r"\b(talk|speak|connect|call)\b.*\b(human|person|agent|someone|team|me)\b|\bcall me\b|\breal person\b", re.I)
 # a mobile as buyers type it: with +91 or 91, or with the 0 dialled before a mobile ("09767971656", 2026-11-18: refused as
 # "not a number" on Sai Hemant's page)
-PHONE_RX = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
+# or from abroad, with + or 00 and the country code
+PHONE_RX = re.compile(ABROAD_PHONE.pattern + r"|(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 QUESTION = re.compile(r"\?|^\s*(what|how|why|when|where|which|who|is|are|can|could|do|does|will|should|kya|kaise|kitna|kitni|kab|kaun|kahan)\b", re.I)
 RENT_WORDS = re.compile(r"\b(rent|rental|renting|kiraya|kiraye|kirae|lease|per month|a month|monthly|deposit|bhade|bhadyane|bhada)\b|/\s*month|\bpm\b|किराए|किराया|भाड्याने", re.I)
 BUY_WORDS = re.compile(r"\b(buy|buying|purchase|kharid\w*|ghar lena|invest\w*|vikat|own a)\b|खरीद|विकत", re.I)
@@ -158,7 +159,7 @@ def _phone_in(text: str) -> Optional[str]:
     if not m:
         return None
     try:
-        phone = normalize_indian_mobile(m.group(0))
+        phone = normalize_phone(m.group(0))
     except Exception:
         return None
     return None if made_up_mobile(phone) else phone   # 9999999999 is no lead: asked again like any number we could not read

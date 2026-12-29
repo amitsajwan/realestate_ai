@@ -8,6 +8,15 @@ export function normalizeIndianMobile(input: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null
 }
 
+/** A buyer's number: an Indian mobile as above, or one from abroad as '+' and its digits, typed with + or 00 and the country code
+ * (the server's rule, platform/text.normalize_phone). */
+export function normalizeBuyerPhone(input: string): string | null {
+  const d = (input || '').replace(/[\s\-().]/g, '').replace(/^00/, '+')
+  return /^\+(?!91)[1-9]\d{7,14}$/.test(d) ? d : normalizeIndianMobile(d)
+}
+export const PHONE_ERROR = 'Enter a valid 10-digit Indian mobile number, or start with + and your country code'
+export const PHONE_HINT = '10-digit number, or +971... from abroad'
+
 export const isValidIndianMobile = (input: string): boolean => normalizeIndianMobile(input) !== null
 
 /** Digits for wa.me / tel: links with country code: "919876543210". Null if not a valid Indian mobile. */
