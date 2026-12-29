@@ -324,3 +324,31 @@ One fact is now made per home type from the plan headings, not one per plan, so 
 
 Not fixed: an area table that prints no unit gives nothing (Rajmudra's 409 to 582 sq ft), and the model can still misread a
 digit (662 as 862). Kits already read keep what they hold; only a new reading, or a trial read, uses version 4.
+
+## The check a person makes, made by the reader (2026-12-29, BUILT)
+
+Owner, 2026-12-29: "How can we automate it, like the human approval touch you did", then "Build it". The hand check that day
+went through 205 waiting items against their whole brochure pages: 116 ticked, 89 kept off. What kept them off was nearly always
+the same few things, so the reader now does that check on every new verified kit, right after `adopt`
+(`propertyfacts/brochure_autocheck.py`, called from `BrochureReads._check_items`):
+
+1. **Rules first, from what the reader already holds.** A picture is kept off when its page's label says stock, lifestyle,
+   people or the developer's other projects, or its note says stock or representational. A carpet area is kept off with no unit
+   (Godrej Woodsville's "62.77"), when not printed as carpet, with a balcony, terrace or total in it (Palladio's sizes), with no
+   home type (Aros), or when no home of that type is that size. A list is kept off when a line is cut mid-sentence (Altura,
+   Dosti), a heading or caption was read as an item (Livience Unione), a specification is paired with a room name (Magnus's
+   "Windows: BALCONY"), or 40% of an amenities list is building services (Ketan Heights, Aparnali). A home type the brochure's
+   own configuration line does not sell is left for a person (JAI: "1 & 2 BHK" on the cover, 3 BHK on page 22).
+2. **A look at the whole page.** Gemini sees the full page, never the cut-out, and says whether it shows only this project's
+   own picture or plan, or a stock photo, a page mixing stock with a render (Supreme Towers, Unity Towers), a marked
+   representational picture, another project, or a sample fit-out (VJ IndiWorks). For a fact it says whether every line is
+   printed as read, for this project. A carpet area must also match the brochure's own checked carpet table when it has one.
+3. **Three outcomes.** Ticked only when the rules pass and the look says yes; kept off when a rule fails or the look sees
+   stock; left for a person otherwise (no answer, an unsure one, no budget). The looks are on the day's Gemini budget and the
+   stored answers (`brochure_answers`), so a reread costs nothing.
+
+Every decision is written through `Brochures.check` as `auto`, with the page and the reason, so it is in
+`brochure_check_changes` and `undo_check` puts it back. Only pending items are touched: what a person decided stays theirs.
+Health's Brochure checks row says what the check ticked and kept off in the last day, and the assistant's
+`brochure_checks_auto` lists those decisions for a spot check. `BROCHURE_AUTOCHECK=false` leaves every item for a person, as
+before. Kits already adopted are not checked again by this; their waiting items stay in the hand list.

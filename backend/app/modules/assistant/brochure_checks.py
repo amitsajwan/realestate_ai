@@ -48,6 +48,16 @@ async def brochure_checks(limit: int = Query(100, ge=1, le=300), user=Depends(ow
     return {"items": items, "count": len(items)}
 
 
+@router.get("/auto")
+async def brochure_checks_auto(hours: int = Query(24, ge=1, le=24 * 14), limit: int = Query(100, ge=1, le=300),
+                               user=Depends(owner_only), kits: Brochures = Depends(get_brochures)) -> dict:
+    """What the automatic check (propertyfacts.brochure_autocheck) ticked and kept off in the last `hours`, newest first, each
+    with its page, reason and change_id: the spot check of 2026-12-29 ("a few ticks a day come to you"). Undo any with
+    brochure_check_undo."""
+    items = await kits.recent_checks(hours=hours, limit=limit)
+    return {"items": items, "count": len(items)}
+
+
 @router.get("/{kit_id}/images/{image_id}.jpg")
 async def brochure_check_image(kit_id: str, image_id: str, user=Depends(owner_only),
                                kits: Brochures = Depends(get_brochures)) -> FileResponse:

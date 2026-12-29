@@ -121,7 +121,9 @@ async def test_nothing_of_a_brochure_with_another_number_or_never_shown_can_be_t
 
 def test_the_assistant_may_list_tick_and_undo_and_nothing_else_new():
     acts = {r.action: (r.method, r.tier) for r in allowlist.RULES if r.action.startswith("brochure_check")}
-    assert acts == {"brochure_checks": ("GET", "read"), "brochure_check": ("POST", "act"), "brochure_check_undo": ("POST", "act")}
+    # brochure_checks_auto: the automatic check's decisions, read for a spot check (owner, 2026-12-29)
+    assert acts == {"brochure_checks": ("GET", "read"), "brochure_check": ("POST", "act"), "brochure_check_undo": ("POST", "act"),
+                    "brochure_checks_auto": ("GET", "read")}
     assert allowlist.find("POST", "/assistant/brochure-checks/undo/c1").action == "brochure_check_undo"
     assert allowlist.find("POST", "/assistant/brochure-checks/k1").action == "brochure_check"
     names = {t["name"] for t in remote.tools()}

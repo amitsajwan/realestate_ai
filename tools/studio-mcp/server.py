@@ -684,6 +684,10 @@ TOOLS: List[Dict[str, Any]] = [
     {"name": "brochure_checks", "description": "Every item a verified brochure would put on a project page that still waits "
      "for a tick: plans, renders, carpet areas, amenities, specifications, with kit_id, id, page and a builder-site PDF's address.",
      "schema": S({"limit": INT}), "run": lambda a: get("/assistant/brochure-checks", limit=a.get("limit") or 100)},
+    {"name": "brochure_checks_auto", "description": "What the automatic brochure check ticked and kept off lately, with page, "
+     "reason and change_id: open a few against the PDF as a spot check, and undo a wrong one with brochure_check_undo.",
+     "schema": S({"hours": INT, "limit": INT}),
+     "run": lambda a: get("/assistant/brochure-checks/auto", hours=a.get("hours") or 24, limit=a.get("limit") or 100)},
     {"name": "brochure_check", "description": "Tick (confirmed), drop or reopen (pending) one brochure item for the project page. "
      "Look at that page of the PDF first; tick only what it prints for this project, with what it prints in note. Returns change_id.",
      "schema": S({"kit_id": STR, "item": {"type": "string", "enum": ["image", "fact"]}, "id": STR,

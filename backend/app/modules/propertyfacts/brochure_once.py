@@ -35,6 +35,7 @@ from app.modules.areastats import budget, webfacts
 from app.platform import gemini, llm
 
 from . import brochure as br
+from . import brochure_autocheck as autocheck
 from . import brochure_parse as bp
 from . import brochure_triage as triage
 from . import files
@@ -788,8 +789,12 @@ async def download_pdf(url: str, transport: Optional[httpx.AsyncBaseTransport] =
 class BrochureReads:
     def __init__(self, db, uploads_dir: Any, kits: Any, now: Callable[[], datetime] = datetime.utcnow,
                  read: Callable[..., Awaitable[Dict[str, Any]]] = read_file,
-                 download: Callable[[str], Awaitable[Optional[bytes]]] = download_pdf):
+                 download: Callable[[str], Awaitable[Optional[bytes]]] = download_pdf,
+                 check: Optional[Callable[..., Awaitable[Dict[str, int]]]] = None):
+        """`check`: brochure_autocheck.run, which ticks or keeps off the new kit's items as a person would (BROCHURE_AUTOCHECK);
+        None leaves every item for a person."""
         self.db, self.uploads_dir, self.kits, self.now, self.read, self.download = db, Path(uploads_dir), kits, now, read, download
+        self.check = check
         self.reads, self.jobs = db.get_collection(READS), db.get_collection(JOBS)
         self.listings = db.get_collection("listings")
 
@@ -886,6 +891,32 @@ class BrochureReads:
         await self.reads.update_one({"_id": sha}, {"$set": doc}, upsert=True)
         return doc
 
+    async def _check_items(self, kit: Optional[dict], reading: dict, data: bytes, project: str) -> None:
+        """The new kit's items checked against their pages (brochure_autocheck), on the same day's Gemini budget and the same
+        stored answers as the read. With the budget spent, or the brochure's cap reached on the way, the rules still keep
+        items off and everything they leave waits for a person. Never raises: the kit stands either way."""
+        if not self.check or not kit:
+            return
+        cost = Cost()
+        inner = asker(cost, self.db.get_collection(ANSWERS))
+        day = await budget.today(self.db, self.now())
+        spent = day["gemini_inr"] >= day["gemini_inr_cap"]
+
+        async def ask(images: List[bytes], prompt: str) -> Any:
+            if spent:
+                raise autocheck.Stop()
+            try:
+                return await inner(images, prompt)
+            except (NoCredit, OverCap) as e:
+                raise autocheck.Stop() from e
+        try:
+            await self.check(self.kits, kit, reading, data, ask, page_jpeg, project)
+        except Exception:
+            log.warning("brochure check of %s failed; its items wait for a person", kit.get("_id"), exc_info=True)
+        finally:
+            if cost.calls:
+                await budget.spend(self.db, self.now(), cost.inr, cost.calls, cost.tokens_in, cost.tokens_out, "brochure_check")
+
     async def run_once(self) -> bool:
         job = await self._claim()
         if not job:
@@ -914,7 +945,8 @@ class BrochureReads:
             if job.get("trial"):   # a test read: stored for trial_results, never a kit, so nothing reaches a page
                 await self._close(job, "done", "Trial read: kept off every page.")
                 return True
-            await self.kits.adopt(listing, sha, job["file"], stored["reading"], data)
+            kit = await self.kits.adopt(listing, sha, job["file"], stored["reading"], data)
+            await self._check_items(kit, stored["reading"], data, str(listing.get("project_name") or ""))
             await self._close(job, "done")
         except NoCredit as e:
             await self._wait(job, str(e))
@@ -932,7 +964,8 @@ class BrochureReads:
 def default_reads() -> BrochureReads:
     from app.core.config import settings
     from app.core.database import get_database
-    return BrochureReads(get_database(), Path(settings.upload_directory), br.default_brochures())
+    return BrochureReads(get_database(), Path(settings.upload_directory), br.default_brochures(),
+                         check=autocheck.run if settings.brochure_autocheck else None)
 
 
 async def sweep(db: Any) -> int:
