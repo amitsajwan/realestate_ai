@@ -190,9 +190,7 @@ def heat_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> str:
     want = handover.ask_of(lead.get("message"))["want"]
     if want in WANT_HOT or (lead.get("visit_request") or {}).get("asked_at"):
         return "hot"
-    last = lead.get("last_activity_at") or lead.get("created_at") or now
-    temp = scoring.temperature(scoring.score(lead.get("score_base", 0), last, now, (lead.get("requirement") or {}).get("timeline")))
-    if temp == "hot":
+    if scoring.temperature(scoring.of(lead, now)) == "hot":
         return "hot"
     if (want == "Floor plans" or kind_of(lead.get("last_message") or lead.get("message")) in COLD_KINDS) and not open_promise(convs):
         return "cold"

@@ -249,7 +249,7 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
     said = [chat_places.area_in_reply(str(a)) for a in req.get("localities") or []]
     areas = list(dict.fromkeys(([project["area"]] if project and project.get("area") else [])
                                + [a for a in said if a and a != chat_places.OTHER]))
-    value = scoring.score(lead.get("score_base", 0), lead["last_activity_at"], now, req.get("timeline"))
+    value = scoring.of(lead, now)
     act = activity(events, names)
     sig = signals(lead, convs, act)
     # nobody on our side has reached them, or their last message is unanswered: since when (a callback that waited 3 days read
@@ -273,7 +273,7 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
         "came_from": handover.source_text(lead),
         "age": _age(lead["created_at"], now),
         "created_at": lead["created_at"],
-        "last_active_at": lead["last_activity_at"],
+        "last_active_at": scoring.buyer_at(lead),   # "active 3h ago" is the buyer, not our note on them
         "temperature": scoring.heat(lead, now),
         "abroad": abroad.of(lead.get("phone"), events),
         # called = a call to them was answered (a person spoke with them); replied = they wrote back to our message (2026-10-31: five

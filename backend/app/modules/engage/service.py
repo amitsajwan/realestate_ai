@@ -343,7 +343,7 @@ class EngageService:
                     message = f"{channel.title()} message: “{text}”"
                     await contacts.update_one({"_id": lead["_id"]}, {"$set": {
                         "phone": phone, "last_message": message, "message": f"{lead.get('message', '')}\n\n{message}".strip(),
-                        "last_activity_at": now, "score_base": max(int(lead.get("score_base") or 0), 25),
+                        "last_activity_at": now, "buyer_at": now, "score_base": max(int(lead.get("score_base") or 0), 25),
                         "consent": {"given_at": now, "purpose": "enquiry follow-up", "how": f"shared their number in a {channel} message"}}})
                     updated += 1
         return updated
@@ -371,7 +371,7 @@ class EngageService:
         if existing is None and phone:
             existing = await contacts.find_one({"agent_id": agent, "phone": phone})
         if existing:
-            changes = {"last_activity_at": now, "last_message": message, **({"dm": dm} if dm else {}),
+            changes = {"last_activity_at": now, "buyer_at": now, "last_message": message, **({"dm": dm} if dm else {}),
                        "score_base": max(int(existing.get("score_base") or 0), score)}
             if phone and not existing.get("phone"):
                 changes.update(phone=phone, consent=existing.get("consent") or consent)

@@ -53,3 +53,10 @@ Before it can run:
 Robots, our own browsers and networks that hide the place (company proxies, VPNs, data centres) are left out. It shows on the lead
 cards, the lead page and the lead board, and never changes how hot a lead is. On the day it was built it marked 5 of 157 leads, all by
 their number. A buyer abroad with an Indian number and little reading shows nothing: only asking them tells.
+
+## Points fade from the buyer's own last act (LIVE from 29 Dec 2026)
+
+- `tracking/scoring.buyer_at`: came in, wrote, visited the site, asked for a visit, or picked up our call. Our notes, edits and unanswered
+  calls no longer refresh a lead (`last_activity_at` still moves with them, for lists sorted by last activity).
+- Two calls in a row nobody picked up (logged, or noted as "Not received call", "Ringing", ...) halve the points until the buyer does something.
+- On the day: 118 open leads went from 17 hot, 48 warm, 53 cold to 5 hot, 31 warm, 82 cold.

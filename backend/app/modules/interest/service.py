@@ -198,7 +198,7 @@ class InterestService:
             return {"saved": False}
         sources = {("budget" if k.startswith("budget") else k): "stated" for k in fields}
         merged = reqmod.merge(lead.get("requirement"), fields, sources)
-        await self.tracking.contacts.update_one({"_id": lead["_id"]}, {"$set": {"requirement": merged, "last_activity_at": now}})
+        await self.tracking.contacts.update_one({"_id": lead["_id"]}, {"$set": {"requirement": merged, "last_activity_at": now, "buyer_at": now}})
         return {"saved": True}
 
     @staticmethod
@@ -217,7 +217,7 @@ class InterestService:
         existing = await contacts.find_one({"agent_id": agent_id, "anon_ids": anon, "phone": ""})
         message = (f"{note}\n\n" if note else "") + context
         if existing:
-            changes = {"last_activity_at": now, "last_message": message}
+            changes = {"last_activity_at": now, "buyer_at": now, "last_message": message}
             if name:
                 changes["name"] = name
             await contacts.update_one({"_id": existing["_id"]}, {"$set": changes})

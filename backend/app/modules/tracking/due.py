@@ -123,7 +123,7 @@ async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime,
     else:
         changes = {"callback": True, "callback_time": said[:100], "callback_at": start, "callback_end": end}
         note = f"Website chat: booked a call back {said}"
-    changes["last_activity_at"] = now
+    changes["last_activity_at"] = changes["buyer_at"] = now
     if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > start:
         changes["follow_up_due_at"] = start
     await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": by}}})
@@ -137,7 +137,7 @@ async def callback_wanted(db, lead_id: str, now: datetime, by: str = "website_ch
     doc = await contacts.find_one({"_id": lead_id})
     if not doc or is_closed(doc) or doc.get("callback"):
         return False
-    changes = {"callback": True, "last_activity_at": now}
+    changes = {"callback": True, "last_activity_at": now, "buyer_at": now}
     if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > now:
         changes["follow_up_due_at"] = now
     note = {"text": "Website chat: asked for a call back", "ts": now, "stage": doc.get("stage"), "by": by}

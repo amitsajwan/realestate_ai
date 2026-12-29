@@ -9,7 +9,7 @@ or an alert that still names it opens the kept one (TrackingService.lead_detail)
 from datetime import datetime
 from typing import Optional
 
-from . import requirement as reqmod
+from . import requirement as reqmod, scoring
 from .stages import OPEN
 
 LISTS = ("notes", "calls", "stage_changes")        # a person's record on the lead, kept in time order
@@ -79,6 +79,9 @@ def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
         out["created_at"] = came
     out["stage"] = stage_of(keep, other)
     out["last_activity_at"] = now
+    own = [t for t in (scoring.buyer_at(keep), scoring.buyer_at(other)) if t]
+    if own:
+        out["buyer_at"] = max(own)   # merging is our act, not the buyer's
     who = other.get("name") or "another lead"
     out.setdefault("notes", list(keep.get("notes") or []))
     out["notes"] = out["notes"] + [{"text": f"Merged with {who} ({other.get('phone') or 'no number'}): same buyer.", "ts": now,

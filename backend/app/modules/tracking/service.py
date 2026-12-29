@@ -173,7 +173,9 @@ class TrackingService:
         if contact:
             await self.contacts.update_one(
                 {"_id": contact["_id"]},
-                {"$inc": {"score_base": points}, "$set": {"last_activity_at": self.now()}})
+                {"$inc": {"score_base": points},
+                 # our own people and machines opening a page are not the buyer coming back
+                 "$set": {"last_activity_at": self.now(), **({} if who.get("staff") or who.get("robot") else {"buyer_at": self.now()})}})
         return True
 
     async def _looking_again(self, agent_id: str, contact: Optional[dict], e: EventIn) -> None:
@@ -264,7 +266,7 @@ class TrackingService:
             await self.contacts.update_one({"_id": contact_id}, {"$set": {"pages_read": read, "pages_read_at": now}})
         points = await self._record(agent_id, i, "inquiry", contact_id, app, visitor.fields(user_agent, ip, False, self.geo))
         await self.contacts.update_one(
-            {"_id": contact_id}, {"$inc": {"score_base": points}, "$set": {"last_activity_at": now, "last_message": i.message}})
+            {"_id": contact_id}, {"$inc": {"score_base": points}, "$set": {"last_activity_at": now, "buyer_at": now, "last_message": i.message}})
         if i.callback_time:
             await self.contacts.update_one({"_id": contact_id}, {"$set": {"callback_time": i.callback_time}})
         # a new lead from the website form: the agent hears now, not when the 2-hour waiting alert comes (inbox/followups.py).

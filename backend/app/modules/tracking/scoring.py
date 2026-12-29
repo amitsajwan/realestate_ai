@@ -1,7 +1,12 @@
-"""Lead score v1: rule based, explainable. Points per event type, decayed by recency at read time."""
-from datetime import datetime, timedelta
+"""Lead score v1: rule based, explainable. Points per event type, decayed at read time by how long ago the BUYER last did something.
 
-from . import prospect
+Only the buyer's own acts keep a lead fresh (buyer_at below). `last_activity_at` moves with our notes, edits and calls too: on 29 Dec
+2026 a "Not received call" note put a buyer quiet since October back at full points, and 55 of 152 open leads read hotter than they were."""
+import re
+from datetime import datetime, timedelta
+from typing import List
+
+from . import contact, prospect
 
 POINTS = {
     "page_view": 0,
@@ -23,6 +28,13 @@ REPEAT_VIEW_BONUS = 2  # extra for coming back to the same listing
 TIMELINE_POINTS = {"now": 20, "1_3_months": 10, "3_6_months": 5, "exploring": 0}
 HOT_AT = 35  # e.g. an enquiry plus a WhatsApp click or a couple of return visits
 WARM_AT = 15
+MISSED_CALLS = 2       # this many calls in a row nobody picked up, since the buyer last did anything...
+MISSED_FACTOR = 0.5    # ...and the points halve, until they contact us or answer
+SAME_CALL = timedelta(minutes=30)   # a missed call logged and also noted is one call
+# agents who work from notes write the call there ("Not received call", "Talk done") and log nothing
+_MISSED_NOTE = re.compile(r"\b(?:not? (?:received?|answer(?:ed|ing)?|response)|(?:not|n't|didnt|dont) (?:pick\w*|receiv\w*|answer\w*)|ringing|switched off|"
+                          r"not (?:reachable|connected)|unreachable|busy|call forwarding|nrc)\b", re.I)
+_SPOKE_NOTE = re.compile(r"^\W*(?:done: )?(?:talk(?:ed)? (?:done|with|to)|call done|spoke|spoken|talked)\b", re.I)
 TOP = 100   # six enquiries in two days made one buyer 265 (2026-12-29): past this, more of the same says nothing more
 
 
@@ -43,13 +55,39 @@ def recency_factor(last_activity: datetime, now: datetime) -> float:
     return 0.4
 
 
+def _calls(lead: dict, answered: bool) -> List[datetime]:
+    """When calls to them were picked up, or were not: logged, or written in a person's note."""
+    want, words = ("answered", _SPOKE_NOTE) if answered else ("no_answer", _MISSED_NOTE)
+    times = [k.get("ts") for k in lead.get("calls") or [] if k.get("outcome") == want]
+    times += [n.get("ts") for n in lead.get("notes") or [] if words.search(n.get("text") or "") and contact.worked_note(n)]
+    return sorted(t for t in times if isinstance(t, datetime))
+
+
+def buyer_at(lead: dict) -> datetime:
+    """When the buyer last did something: came in, wrote, visited, asked for a visit, or picked up our call. The stored `buyer_at` is
+    set by what leaves no date of its own (a page visit, a repeat enquiry, a comment)."""
+    own = [lead.get("created_at"), lead.get("buyer_at"), lead.get("checkin_answered_at"), (lead.get("visit_request") or {}).get("asked_at"),
+           (lead.get("whatsapp") or {}).get("last_inbound_at"), (lead.get("dm") or {}).get("last_inbound_at"), *_calls(lead, answered=True)]
+    return max((t for t in own if isinstance(t, datetime)), default=lead.get("last_activity_at"))
+
+
+def missed_calls(lead: dict) -> int:
+    """Calls in a row nobody picked up since the buyer last did something."""
+    since, n, last = buyer_at(lead), 0, None
+    for t in _calls(lead, answered=False):
+        if (since is None or t > since) and (last is None or t - last > SAME_CALL):
+            n, last = n + 1, t
+    return n
+
+
 def score(base: int, last_activity: datetime, now: datetime, timeline: str = None) -> int:
     return min(TOP, round((base + TIMELINE_POINTS.get(timeline or "", 0)) * recency_factor(last_activity, now)))
 
 
 def of(lead: dict, now: datetime) -> int:
     """A stored lead's score now."""
-    return score(lead.get("score_base", 0), lead["last_activity_at"], now, (lead.get("requirement") or {}).get("timeline"))
+    value = score(lead.get("score_base", 0), buyer_at(lead) or now, now, (lead.get("requirement") or {}).get("timeline"))
+    return round(value * MISSED_FACTOR) if missed_calls(lead) >= MISSED_CALLS else value
 
 
 def heat(lead: dict, now: datetime) -> str:
