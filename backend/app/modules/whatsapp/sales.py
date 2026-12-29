@@ -160,6 +160,11 @@ ASK_MIXED = {   # the project sells both, or MahaRERA's filing does not say
     "mr": "तुम्हाला घर, दुकान की ऑफिस हवे आहे? साइज आणि बजेट साधारण किती आहे?",
     "mr_latn": "Tumhala ghar, dukan ki office have aahe? Size ani budget sadharan kiti aahe?",
 }
+ASK_MIXED_KIND = {   # as above, for a buyer whose budget we have
+    "en": "Are you looking for a home, a shop or an office?", "hi": "आपको घर, दुकान या ऑफिस चाहिए?",
+    "hinglish": "Aapko ghar, shop ya office chahiye?", "mr": "तुम्हाला घर, दुकान की ऑफिस हवे आहे?",
+    "mr_latn": "Tumhala ghar, dukan ki office have aahe?",
+}
 WHICH_UNIT = {
     "en": "Are you looking for a shop or an office?", "hi": "आपको दुकान चाहिए या ऑफिस?", "hinglish": "Aapko shop chahiye ya office?",
     "mr": "तुम्हाला दुकान हवे की ऑफिस?", "mr_latn": "Tumhala dukan have ki office?",
@@ -236,10 +241,10 @@ def possession_line(p: Optional[dict], lang: str) -> str:
 
 
 # ---- the card ------------------------------------------------------------------------------------------------------------------
-async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional[str]:
+async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
     """The first reply to a project page's WhatsApp opener: the project at once, then what they need. None when the page cannot be
-    read (the caller keeps its old reply). `again`: they asked for everything on a project they are already talking about, so a size and
-    budget they gave are answered, not asked for once more."""
+    read (the caller keeps its old reply). Only what is not known is asked: a size or budget they gave here or on the website is
+    answered."""
     ctx = conv.get("context") or {}
     now = svc.now()
     try:
@@ -249,6 +254,8 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
         m = None
     if not m:
         return None
+    # the lead with this number is read before anything is asked (owner, 29 Dec 2026): a size and budget given on the website stand
+    await adapters.carry_from_website(svc.db, conv)
     name = m["name"] or ctx.get("title") or "this project"
     area = ctx.get("locality") or (conv["data"].get("page") or {}).get("locality") or ""
     sizes = sizes_of(m.get("prices"))
@@ -284,10 +291,11 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
     conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "card": True, "at": now}]
     out.append("")
     top = conv["data"].get("budget_max")
+    bhk = conv["data"].get("bhk")
     kind = conv["data"].get("unit_kind")
     if kind in rq.NOT_HOMES:
         if kind == "commercial":
-            out.append(L.pick(ASK_UNIT, lang))
+            out.append(L.pick(WHICH_UNIT if top else ASK_UNIT, lang))
             conv["_buttons"] = list(UNIT_BUTTONS)
         elif not top:
             out.append(L.pick(ASK_BUDGET, lang))
@@ -295,15 +303,22 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
         else:
             conv["sales"]["stage"] = "done"
         return "\n".join(out)
-    if use in ("mixed", "unknown") and not kind and not conv["data"].get("bhk"):
-        out.append(L.pick(ASK_MIXED, lang))
+    if use in ("mixed", "unknown") and not kind and not bhk:
+        out.append(L.pick(ASK_MIXED_KIND if top else ASK_MIXED, lang))
         conv["_buttons"] = [*list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))[:1], *UNIT_BUTTONS]
         return "\n".join(out)
-    if again and top and conv["data"].get("bhk"):
-        line, fits = fit_line(conv["sales"], conv["data"]["bhk"], top, lang)
+    if bhk:   # their size is known: its price, then the budget only if we do not have it
+        line, fits = fit_line(conv["sales"], bhk, top, lang)
         if line:
+            out.append(line)
+        if top is None:
+            conv["sales"]["stage"], conv["sales"]["asks"] = "fit", 1
+            out.append(L.pick(ASK_BUDGET, lang))
+        else:
             conv["sales"]["stage"] = "done"
-            return "\n".join([*out, line] + ([visit_flow.offer(conv, name, lang, now)] if fits else []))
+            if line and fits:
+                out.append(visit_flow.offer(conv, name, lang, now))
+        return "\n".join(out)
     out.append(L.pick(ASK_SIZE, lang, b=money(top)) if top else L.pick(ASK_NEED, lang))
     labelled = [s["label"] for s in sizes if s.get("bhk")]
     conv["_buttons"] = list(dict.fromkeys(labelled))[:MAX_SIZE_BUTTONS] or ["1 BHK", "2 BHK", "3 BHK"]
@@ -350,6 +365,7 @@ async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
     sizes = sizes_of((m or {}).get("prices"))
     labels = list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))
     called = L.pick(CALL_ONLY_IF_ASKED, lang)
+    await adapters.carry_from_website(svc.db, conv)   # as open_card: never a size they gave on the website
     use = (m or {}).get("use") or ""
     _from_use(conv["data"], use)
     kind = conv["data"].get("unit_kind")
@@ -364,7 +380,7 @@ async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
         return f"{reply}\n\n{L.pick(WHICH_UNIT, lang)} {called}"
     if use in ("mixed", "unknown") and not kind:
         conv["_buttons"] = [*labels[:1], *UNIT_BUTTONS]
-        return f"{reply}\n\n{L.pick(ASK_MIXED, lang)} {called}"
+        return f"{reply}\n\n{L.pick(ASK_MIXED_KIND if conv['data'].get('budget_max') else ASK_MIXED, lang)} {called}"
     if labels:
         conv["_buttons"] = (labels[:MAX_SIZE_BUTTONS - 1] + [VISIT_BUTTON]) if len(labels) < MAX_SIZE_BUTTONS else labels[:MAX_SIZE_BUTTONS]
     return f"{reply}\n\n{L.pick(WHICH_SIZE, lang)} {called}"

@@ -215,3 +215,55 @@ async def test_a_project_of_shops_and_offices_is_never_asked_for_a_bhk():
     r = await say(svc, "Office")
     assert "BHK" not in r["reply"] and "budget" in r["reply"]
     assert (await conv_of(db))["data"]["unit_kind"] == "office"
+
+
+# ---- only what is missing is asked (owner, 29 Dec 2026) ------------------------------------------------------------------------
+async def website_lead(db, **requirement):
+    await db.get_collection("contacts").insert_one({
+        "_id": "lead1", "agent_id": "OWNER", "name": "Priya", "phone": "+" + BUYER, "anon_ids": [], "last_activity_at": NOW,
+        "requirement": {"localities": [], **requirement}})
+
+
+async def test_the_size_and_budget_given_on_the_website_are_not_asked_again_on_the_project_card():
+    svc, db, _, _ = await setup()
+    await website_lead(db, bhk=2, budget_min_inr=None, budget_max_inr=8_000_000)
+    r = await say(svc, OPENER)
+    assert "Which size" not in r["reply"] and "what budget" not in r["reply"]
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "within your budget of ₹80 Lakh" in r["reply"]
+    assert r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+
+
+async def test_a_size_given_on_the_website_leaves_only_the_budget_to_ask():
+    svc, db, _, _ = await setup()
+    await website_lead(db, bhk=2)
+    r = await say(svc, OPENER)
+    assert "Which size" not in r["reply"]
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and r["reply"].endswith("And roughly what budget are you working with?")
+    r = await say(svc, "80 L")
+    assert "within your budget of ₹80 Lakh" in r["reply"]
+
+
+async def test_the_area_of_the_project_page_wins_over_the_one_on_the_website_lead():
+    svc, db, _, _ = await setup()
+    await website_lead(db, localities=["Ravet"])
+    await say(svc, OPENER)
+    assert (await conv_of(db))["data"]["locality"] == "Wagholi"
+
+
+async def test_a_shortlist_sent_from_an_area_list_is_not_asked_which_area():
+    svc, db, _, _ = make()
+    r = await say(svc, "Hi Avasetu, please send me this shortlist: 2 BHK in Deccan, Pune (budget up to ₹2 Cr all inclusive). "
+                       "EKA Sattva. https://avasetu.in/pune/deccan/2-bhk?budget=2cr (src chatgpt, v 1a2b3c4d5e6f)")
+    data = (await conv_of(db))["data"]
+    assert (data["locality"], data["bhk"], data["budget_max"]) == ("Deccan", 2, 20_000_000)
+    assert "Which area" not in r["reply"]
+
+
+async def test_after_another_day_an_answer_with_no_day_books_the_visit_and_is_not_asked_again():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 80 L")
+    r = await say(svc, "Another day")
+    assert "Please write the day and time" in r["reply"]
+    r = await say(svc, "In next month")
+    assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]

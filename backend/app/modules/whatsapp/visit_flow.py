@@ -194,7 +194,9 @@ def turn(conv: dict, text: str, lang: str, now: datetime, channel: str = "whatsa
         if w:
             return _day_or_hour(conv, w, lang, now, channel)
         if ANOTHER.search(t) or t.lower() == L.pick(ANOTHER_DAY, lang).lower():
-            st["offered"] = False   # they want a visit: from here it is asked for like one they asked for
+            # they want a visit: from here it is asked for like one they asked for, and the day and time are written out once. An
+            # answer with neither ("In next month") books it for a person to fix, not the same line again (29 Dec 2026: STOP)
+            st["offered"], st["asks"] = False, MAX_ASKS - 1
             return L.pick(ASK_AGAIN, lang)
         if (st.get("offered") and intents.says_yes(t)) or (st.get("nudged") and intents.acknowledges(t)):
             if st.get("nudged"):

@@ -147,13 +147,30 @@ async def test_after_the_project_message_the_chat_is_about_that_project_not_a_po
     assert conv["context"]["title"] == "96 Arrcade" and conv["context"]["locality"] == "Kharadi"
 
 
-async def test_until_meta_approves_the_project_template_the_old_one_goes_with_the_area():
+async def test_a_refused_project_template_never_falls_back_to_the_questions():
+    # both project templates are approved now; a refusal (a rate limit, say) must not send the three questions instead
     db = await setup(subhash())
-    wa = Templates(refuse=("project_enquiry_v2", "project_enquiry_v1", "enquiry_followup_v2"))
-    assert await followups.auto_followups(db, await project_inbox(db, wa), "A", NOW) == 1
-    assert [n for n, _, _ in wa.names] == ["project_enquiry_v2", "project_enquiry_v1", "enquiry_followup_v2", "enquiry_followup_v1"]
-    assert "Hindi mein baat" in wa.names[3][2]
-    assert wa.names[3][1] == ["Subhash", "2 BHK home", "Kharadi"]
+    wa = Templates(refuse=("project_enquiry_v2", "project_enquiry_v1"))
+    assert await followups.auto_followups(db, await project_inbox(db, wa), "A", NOW) == 0
+    assert [n for n, _, _ in wa.names] == ["project_enquiry_v2", "project_enquiry_v1"]
+
+
+@pytest.mark.parametrize("kw,params", [
+    # 29 Dec 2026, Ravet: a call back asked for on an area's page, and the follow-up asked which part of Pune
+    ({"message": "Call back: homes in Ravet", "requirement": {"localities": ["Ravet"]}}, ["Rahul", "homes in Ravet", "a call back"]),
+    # an area and a size, nothing asked for
+    ({"requirement": {"bhk": 2, "localities": ["Kondhwa"]}}, ["Rahul", "2 BHK homes in Kondhwa", "a shortlist of homes"]),
+    # a call asked for and no area: the team asks on the call
+    ({"message": "Call back: homes"}, ["Rahul", "a home in Pune", "a call back"]),
+    # the website chat marks the call on the lead, not in the form's line
+    ({"channel": "chat", "callback": True, "message": "Chat enquiry (buy)."}, ["Rahul", "a home in Pune", "a call back"])])
+async def test_a_buyer_who_named_an_area_or_asked_for_a_call_is_not_sent_the_questions(kw, params):
+    db = await setup(lead("rahul", **kw))
+    wa = Templates()
+    assert await followups.auto_followups(db, InboxService(db, wa, now=lambda: NOW), "A", NOW) == 1
+    [(name, sent, text)] = wa.names
+    assert name == "project_enquiry_v2" and sent == params
+    assert "part of Pune" not in text
 
 
 async def test_an_enquiry_off_a_project_page_keeps_the_general_follow_up():
