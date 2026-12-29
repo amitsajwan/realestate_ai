@@ -507,7 +507,18 @@ def outdated(d: dict) -> List[str]:
     """The reading steps this project's last round ran with an older version than VERSIONS (a step that never ran is not)."""
     e = d.get("enrichment") or {}
     steps, had = e.get("steps") or {}, e.get("versions") or {}
-    return [k for k, v in VERSIONS.items() if (steps.get(k) or {}).get("at") and int(had.get(k) or 1) < v]
+    out = [k for k, v in VERSIONS.items() if (steps.get(k) or {}).get("at") and int(had.get(k) or 1) < v]
+    return out if "profile" in out or not plans_to_recheck(d) else out + ["profile"]
+
+
+def plans_to_recheck(d: dict) -> bool:
+    """The stored profile holds pictures filed as plans that nothing says are plans (profile.vouched_plans): they are off the
+    page already, and reading the builder's page again finds the real ones they crowded out (Sun Emerald's two unit plans,
+    2026-12-29). Only where the profile step still reads: a round there leaves none, so it comes up once."""
+    stored = d.get("profile") or {}
+    today = datetime.now(timezone.utc).date()
+    return (len(profile.vouched_plans(stored)) < len(stored.get("plans") or []) and not d.get("cluster_primary")
+            and (not pages.completion_passed(d, today) or pages.buyable(d, today)))
 
 
 def parked(d: dict, now: datetime) -> bool:
