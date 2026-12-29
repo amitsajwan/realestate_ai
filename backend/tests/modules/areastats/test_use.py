@@ -28,7 +28,7 @@ def test_homes_in_one_registration_and_shops_in_another_is_mixed():
 def test_a_slow_sales_line_never_calls_shops_homes():
     doc = {**SHOPS_ONLY, "registered_on": "2024-01-10", "completion_now": "2029-12-31", "units_total": 17, "units_booked": 3}
     slow = next(c for c in cautions(doc, today=date(2026, 12, 29)) if c["key"] == "slow")
-    assert "of shops and offices are booked" in slow["text"] and "homes" not in slow["text"]
+    assert slow["text"] == "Only 18% of shops and offices are booked 2 years after registration."
 
 
 def test_a_search_description_that_calls_shops_homes_is_not_used():

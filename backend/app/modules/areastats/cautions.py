@@ -87,9 +87,9 @@ def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict]
                             f"rent and loan interest (pre-EMI) together; ask for a construction-linked payment plan."})
     pct = d.get("booked_pct")
     if pct is not None and pct < SLOW_BOOKED_PCT and reg and _years(reg, t) >= SLOW_AFTER_YEARS and not (now and now < t):
+        # the figure alone: few bookings do not show that building is slow (owner, 2026-12-29: "Drop that sentence")
         out.append({"key": "slow", "source": "rera",
-                    "text": f"Only {pct}% of {booked_word} are booked {int(_years(reg, t))} years after registration. Slow sales can "
-                            f"slow building: check the progress the builder files with MahaRERA every quarter."})
+                    "text": f"Only {pct}% of {booked_word} are booked {int(_years(reg, t))} years after registration."})
     filed = land if landview.whole(land) and land.get("homes_per_acre") and land.get("homes") and land.get("land_acres") else None
     site = _web(web, "land_acres")
     try:
