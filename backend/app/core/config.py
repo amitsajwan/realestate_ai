@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     run_background_loops: bool = True
     # areastats.sheets: property-site price sheets read by MahaRERA number (free, robots.txt-allowed reads, 2 s apart). PRICE_SHEETS=false stops it
     price_sheets: bool = True
+    # propertyfacts.brochure_autocheck: a newly read brochure's plans, pictures and facts are ticked, kept off or left for a person
+    # by the checks a person makes (owner, 2026-12-29). BROCHURE_AUTOCHECK=false leaves every item for a person, as before
+    brochure_autocheck: bool = True
     # the media container's worker role (deploy/gcp/docker-compose.yml): "media" draws reels on the VM, "dispatch" only starts
     # the Cloud Run renderer. The system watch expects the loops of the roles that run (app.worker.deployed_intervals).
     media_role: str = "media"

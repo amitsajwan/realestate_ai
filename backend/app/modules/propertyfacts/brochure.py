@@ -41,7 +41,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -55,6 +55,7 @@ log = logging.getLogger(__name__)
 
 COLLECTION = "brochures"
 CHECKS = "brochure_check_changes"
+AUTO = "auto"            # the checker name of brochure_autocheck in the change ledger
 SHOWN_IMAGES = ("floor_plan", "master_plan", "render")   # what areastats.profile.brochure_pictures puts on the page
 WAITING_KITS = 300
 MAX_PAGES = 40
@@ -861,6 +862,41 @@ class Brochures:
             if len(out) >= limit:
                 break
         return out[:limit]
+
+    async def auto_counts(self, hours: int = 24) -> Tuple[int, int]:
+        """(ticked, kept off) by the automatic check (brochure_autocheck) in the last `hours`, not undone since, for Health."""
+        since = self.now() - timedelta(hours=hours)
+        ticked = dropped = 0
+        async for ch in self.db.get_collection(CHECKS).find({"by": AUTO, "at": {"$gte": since}, "undone": {"$ne": True}}):
+            ticked += ch.get("after") == "confirmed"
+            dropped += ch.get("after") == "dropped"
+        return ticked, dropped
+
+    async def recent_checks(self, by: str = AUTO, hours: int = 24, limit: int = 100) -> List[dict]:
+        """What one checker (the automatic check by default) ticked and kept off in the last `hours`, newest first, with the
+        item, its page and the reason, so a person can spot check it and undo any by its change_id (owner, 2026-12-29)."""
+        since = self.now() - timedelta(hours=hours)
+        rows = await self.db.get_collection(CHECKS).find({"by": by, "at": {"$gte": since}, "undone": {"$ne": True},
+                                                          "undo_of": {"$exists": False}}).sort("at", -1).to_list(limit)
+        out: List[dict] = []
+        kits: Dict[str, Optional[dict]] = {}
+        names: Dict[str, str] = {}
+        for ch in rows:
+            if ch["kit_id"] not in kits:
+                kits[ch["kit_id"]] = await self.col.find_one({"_id": ch["kit_id"]})
+            kit = kits[ch["kit_id"]] or {}
+            reg = kit.get("registration") or {}
+            regno = str((reg.get("group") or {}).get("primary") or reg.get("rera_no") or "")
+            if regno not in names:
+                proj = await self.db.get_collection("projects").find_one({"$or": [{"_id": regno}, {"regno": regno}]}, {"name": 1})
+                names[regno] = str((proj or {}).get("name") or "")
+            row = next((r for r in kit.get("images" if ch["item"] == "image" else "facts") or [] if r.get("id") == ch["id"]), {})
+            out.append({"change_id": ch["_id"], "kit_id": ch["kit_id"], "regno": regno, "project": names[regno], "item": ch["item"],
+                        "id": ch["id"], "page": row.get("page"), "kind": row.get("kind") or row.get("key"),
+                        **({"value": row.get("value"), "config": row.get("config")} if ch["item"] == "fact" else
+                           {"url": f"/api/v1/assistant/brochure-checks/{ch['kit_id']}/images/{ch['id']}.jpg"}),
+                        "state": ch.get("after"), "why": ch.get("note"), "at": _iso(ch.get("at"))})
+        return out
 
     async def owner_image(self, kit_id: str, image_id: str) -> Path:
         kit = await self._kit_by_id(kit_id)

@@ -158,6 +158,9 @@ DESCRIBE = {
     "brochure_checks": "Every item a verified brochure would put on a project page that still waits for a tick (query limit): "
                        "plans, master plans and renders, carpet areas, amenity lists and specifications, each with its kit_id, "
                        "id, page and, for a builder-site brochure, pdf_url. Nothing here is on a page yet.",
+    "brochure_checks_auto": "What the automatic brochure check ticked and kept off in the last hours (query hours, limit), "
+                            "newest first: each item's kit_id, id, page, state, the reason and change_id. Open a few against "
+                            "the PDF as a spot check; brochure_check_undo puts a wrong one back.",
     "brochure_check": "Tick (confirmed), drop or reopen (pending) one brochure item for the project page (path_args [kit_id], "
                       "body {item: image|fact, id, state, note}). Open the PDF and look at that page first; tick only what the "
                       "page prints for this project, and put what it prints in note (needed for a tick). Returns change_id for "
@@ -194,6 +197,8 @@ PHOTO_SCHEMAS = {
                                         "url": {"type": "string", "description": "The trial PDF, when the project has more than one"}},
                          "required": ["page", "verdict"]},
     "brochure_checks": {"properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 300}}},
+    "brochure_checks_auto": {"properties": {"hours": {"type": "integer", "minimum": 1, "maximum": 336},
+                                            "limit": {"type": "integer", "minimum": 1, "maximum": 300}}},
     "brochure_check": {"properties": {"item": {"type": "string", "enum": ["image", "fact"]}, "id": {"type": "string"},
                                       "state": {"type": "string", "enum": ["confirmed", "dropped", "pending"]},
                                       "note": {"type": "string", "description": "What the page prints, as printed"}},
