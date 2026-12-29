@@ -129,8 +129,8 @@ read again and again, but only for projects whose completion date is still to co
   captions from the file name ("3 BHK with study floor plan", "master plan").
 - A plan needs more than a home size (2026-12-29, Sun Emerald: six adverts, an icon and a yoga picture stood under "Floor
   plans" because the builder's alt text said "2 bhk flats in kharadi"). Plan words ("floor plan", "unit plan", "plan-2bhk") or
-  the look of a drawing file a picture as a plan; "2 bhk" alone waits for the picture judge and is shown nowhere without its
-  verdict. Stored builder plans that nothing vouches for are not shown (`profile.vouched_plans`), and their projects are read
+  the look of a drawing (not a one-colour line icon) file a picture as a plan; "2 bhk" alone waits for the picture judge,
+  drawn or not, and is shown nowhere without its verdict. Stored builder plans that nothing vouches for are not shown (`profile.vouched_plans`), and their projects are read
   again (`enrich.plans_to_recheck`).
 - Shown on register pages (`profile` in the page payload) and agent-listed pages (`GET /public/register/profile/{regno}`):
   "<name> at a glance" bullets with their sources, a picture grid, floor plans; credit "From the builder's website" with the
