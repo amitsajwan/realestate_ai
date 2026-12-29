@@ -217,6 +217,17 @@ async def test_a_promised_price_sheet_goes_to_the_buyer_by_itself_once_the_page_
     assert (await appointments.run(db, inbox, OWNER, datetime(2026, 10, 1, 12, 31), notify=told))["late"] == 0
 
 
+async def test_one_sizes_price_owed_is_never_delivered_as_a_bare_page_link():
+    svc, db, inbox, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "4 BHK")   # the page prices 1 and 2 BHK only: that price is a person's to send
+    said = len(bot_texts(db))
+    r = await appointments.run(db, inbox, OWNER, datetime(2026, 10, 1, 10, 30), notify=Told())
+    assert r["delivered"] == 0 and len(bot_texts(db)) == said
+    _, conv = await lead_of(db)
+    assert conv["promise"]["what"] == "Send the 4 BHK price of Euphoric Blossom"
+
+
 async def test_a_visit_day_without_a_time_is_asked_its_hour_once_and_the_answer_books_it():
     svc, db, inbox, clock = await setup()
     await say(svc, OPENER)

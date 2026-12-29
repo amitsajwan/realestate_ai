@@ -58,6 +58,9 @@ PROMISES_TIME = re.compile(r"(?:\bwill|['’]ll)\s+(?:be\s+)?(?:call|phone|ring|
                            r"\bin\s+(?:a\s+few|a\s+couple\s+of|an?|\d+)\s+(?:minutes?|mins?|hours?|days?)\b|"
                            r"\bby\s+(?:\d{1,2}(?::\d\d)?\s*[ap]\.?m\b|noon\b|today\b|tonight\b|tomorrow\b|(?:the\s+)?end\s+of\b)|"
                            r"\btoday\b(?!['’]s)|\btonight\b|\btomorrow\b)", re.I)
+# the same in Hindi and Marathi, as the model wrote it on 29 Dec 2026: a sentence with a call and a day or an hour
+CALL_AT_A_TIME = re.compile(r"(?=[^.?!।]*(?:कॉल|फोन|\bcall\b))(?=[^.?!।]*(?:(?<![\u0900-\u097F])(?:आज|उद्या|कल)(?![\u0900-\u097F])|"
+                            r"वाजे|वाजता|बजे|\baaj\b|\budya\b|\bbaje\b|\bvajta\b|\d{1,2}\s*-?\s*(?:ते|से|\bte\b|\bse\b)\s*-?\s*\d))", re.I)
 HISTORY_TURNS = 12
 INTENTS = ("answer", "question", "suggest", "skip", "homes", "visit", "human", "agent", "chat")
 TIMELINES = ("now", "1_3_months", "3_6_months", "exploring")
@@ -758,7 +761,7 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
     def problem(reply: str) -> str:
         if ASKS_CALL_TIME.search(f"{reply} {_plain(draft.get('question'))}"):
             return "it asks what time to call: never ask that, our consultant team calls back"
-        if PROMISES_TIME.search(reply):
+        if PROMISES_TIME.search(reply) or CALL_AT_A_TIME.search(reply):
             return "it says when we will call, reply or send: give no time or day, say shortly"
         for part, limit in ((reply, MAX_REPLY), (_plain(draft.get("question")), 300)):
             if part and not valid_text(part, source, "chat", limit):

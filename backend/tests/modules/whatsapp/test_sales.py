@@ -215,3 +215,14 @@ async def test_a_project_of_shops_and_offices_is_never_asked_for_a_bhk():
     r = await say(svc, "Office")
     assert "BHK" not in r["reply"] and "budget" in r["reply"]
     assert (await conv_of(db))["data"]["unit_kind"] == "office"
+
+
+async def test_a_size_the_page_has_no_price_for_is_said_once_not_after_every_answer():
+    """29 Dec 2026, GT Pride: "our page does not have the 2 BHK price" after the size, and again after the budget."""
+    src = [{"site": "a.test", "quote": "price"}]
+    svc, db, _, _ = await setup(project(prices={"at": NOW, "rows": [{"bhk": "1 BHK", "from_inr": 2_400_000, "sources": src}]}))
+    await say(svc, OPENER)
+    first = await say(svc, "I want 2bhk")
+    assert "does not have the 2 BHK price" in first["reply"]
+    second = await say(svc, "Maximum 60 lakhs")
+    assert "does not have" not in second["reply"] and second["reply"].startswith("Would you like to see")

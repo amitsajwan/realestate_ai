@@ -294,7 +294,9 @@ async def deliver_owed(svc, conv: dict, now: datetime) -> Optional[str]:
         return None
     owed = p.get("owed") or [k for k in OWED_KINDS if k in (p.get("what") or "")]
     slug = (conv.get("sales") or {}).get("slug") or (conv.get("context") or {}).get("slug")
-    if not owed or not slug:
+    # one size's price, a shop's price or a location is a person's to send: we cannot tell whether the page has it, so nothing
+    # "promised" goes by itself and the reminder stays (29 Dec 2026: "Here is what we promised you" went with only the page link)
+    if not owed or not slug or set(owed) - set(OWED_KINDS):
         return None
     try:
         m = await adapters.page_materials(svc.db, slug, now)
