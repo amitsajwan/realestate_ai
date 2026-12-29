@@ -10,11 +10,11 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from app.core import areas as area_registry, brand
+from app.core import brand
 from app.modules.areastats import materials as _materials, pages as _pages, upcoming
 from app.modules.areastats.budget import USD_INR, cost_inr
 from app.modules.chat import carry, engine, phrases
-from app.modules.chat.agent import ASKS_CALL_TIME
+from app.modules.chat.agent import AREA_NAMES, ASKS_CALL_TIME
 from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
 from app.modules.knowledge import areas as area_kb, review, site
 from app.modules.knowledge.grounding import Ref, facts_for
@@ -1164,7 +1164,7 @@ def area_facts(locality: str) -> list:
 
 
 def area_names() -> list:
-    return [a.name for a in area_registry.AREAS]
+    return AREA_NAMES
 
 
 def language_name(lang: str) -> str:
