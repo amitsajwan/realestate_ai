@@ -33,7 +33,9 @@ export function expectedPrice(p: ProjectPrice | null | undefined, bhk?: string |
   if (!p) return null
   const size = typeof bhk === 'number' ? `${bhk} BHK` : (bhk ?? '').trim()
   const row = size ? p.rows.find((r) => r.bhk === size) : undefined
-  const text = row ? `${range(row.low, row.high)} (${row.bhk})` : range(p.low, p.high)
+  // one size priced: said, so a 2 BHK buyer's lead does not read as the project's 4 BHK price
+  const only = row ?? (p.rows.length === 1 ? p.rows[0] : undefined)
+  const text = only ? `${range(only.low, only.high)} (${only.bhk})` : range(p.low, p.high)
   return `Expected ${p.kind === 'idea' ? 'about ' : ''}${text}`
 }
 
