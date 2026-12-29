@@ -15,7 +15,7 @@ import { WhatsAppSheet, type WhatsAppWay } from '@/components/app/lead/WhatsAppS
 import { useUrlTab } from '@/components/app/list'
 import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
 import { StepsTrack } from '@/components/app/lead/StepsTrack'
-import { Btn, ErrorBox, Spinner } from '@/components/app/ui'
+import { ErrorBox, Spinner } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { whenText } from '@/lib/app/followUp'
 import { normalizeBuyerPhone } from '@/lib/app/format'
@@ -331,7 +331,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
   const panel = (v: LeadView, children: React.ReactNode) => (
     <div key={v} id={panelId(v)} hidden={!shown(v)} {...(wide && v === 'chat' ? { role: 'region', 'aria-label': 'Chat' } : { role: 'tabpanel', 'aria-labelledby': tabId(v) })}
-      className={wide ? 'min-h-0 overflow-y-auto pb-4 pr-1 pt-3' : 'pt-3'}>
+      className={wide ? 'relative min-h-0 overflow-y-auto pb-4 pr-1 pt-3' : 'pt-3'}>
       {children}
     </div>
   )
@@ -354,13 +354,11 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
       </div>
 
       {passedTo && (
-        <section id="lead-passed" aria-label="Passed" className="flex-none space-y-2 rounded-xl bg-sky-50 p-3 mt-2">
-          <p className="text-sm font-semibold text-sky-900">Passed to {passedTo}. They work this lead now.</p>
+        <section id="lead-passed" aria-label="Passed" className="mt-2 flex-none flex-wrap items-center justify-between gap-x-3 rounded-xl bg-sky-50 px-3 py-1 [display:flex]">
+          <p className="py-1.5 text-sm font-semibold text-sky-900">Passed to {passedTo}. They work this lead now.</p>
           {manages && (
-            <>
-              <p className="text-sm text-sky-900">You can still call, message and follow up here. {passedTo} sees your notes and calls on the lead.</p>
-              <Btn variant="secondary" disabled={busy} onClick={() => { setErr(null); setMoving({}) }}>Change stage or take back</Btn>
-            </>
+            <button type="button" disabled={busy} onClick={() => { setErr(null); setMoving({}) }}
+              className="min-h-[44px] flex-none text-sm font-semibold text-blue-700 underline disabled:opacity-50">Change stage or take back</button>
           )}
         </section>
       )}
@@ -377,7 +375,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
       <div className={wide ? 'mt-2 min-h-0 flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)] gap-4 border-t border-gray-200 [display:grid]' : ''}>
         {panel('chat', (
-          <ChatTab lead={lead} threads={threads} hidden={hidden} passedTo={lookOnly ? passedTo : null} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
+          <ChatTab lead={lead} threads={threads} fill={wide} hidden={hidden} passedTo={lookOnly ? passedTo : null} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
             onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={() => whatsapp('approved')}
             ownText={ownText} onOwnText={setOwnText} waitingText={waitingText} showDraft={showDraft} onShowDraft={() => setShowDraft(true)}
             ready={ready} onCloseOwn={() => { setOwnText(null); setShowDraft(false) }} />

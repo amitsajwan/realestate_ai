@@ -1,4 +1,5 @@
 'use client'
+import { AbroadTag } from '@/components/app/AbroadTag'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useState } from 'react'
 import { AgentAsks } from '@/components/app/AgentAsks'
@@ -205,6 +206,7 @@ function Row({ c, now, open, onOpen, onChange }: { c: BoardCard; now: number; op
               <Temp t={c.temperature} />
               <span className="break-words font-semibold text-gray-900">{needLine(c)}</span>
             </p>
+            <AbroadTag abroad={c.abroad} />
             {detail && <p className="text-xs text-gray-600">{detail}</p>}
           </div>
           {r && <span className={`shrink-0 text-sm ${late ? 'font-semibold text-red-700' : 'text-gray-700'}`}>{waitedText(r.at, now)}</span>}

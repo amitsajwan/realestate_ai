@@ -45,3 +45,11 @@ Before it can run:
   mostly Linux desktops and Facebook's link checks. The country alone must never raise a lead's score.
 - The raw IP is dropped on purpose; its city, country and network name are kept on each event.
 - Too few real visitors to state a pattern (UAE 5 engaged, UK 6, Germany 5, US 14). UAE reading was mostly 11 am to 2 pm their time.
+
+## The "Abroad" tag (built 2026-12-29)
+
+`tracking/abroad.py`. A lead shows "Abroad: UAE, now 3:40 pm in Dubai" when the buyer's number has a foreign country code (sure), or
+"Maybe abroad" when at least half of what they read on the site was read from another country, for 2 minutes or more or on two days.
+Robots, our own browsers and networks that hide the place (company proxies, VPNs, data centres) are left out. It shows on the lead
+cards, the lead page and the lead board, and never changes how hot a lead is. On the day it was built it marked 5 of 157 leads, all by
+their number. A buyer abroad with an Indian number and little reading shows nothing: only asking them tells.

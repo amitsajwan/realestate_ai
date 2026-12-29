@@ -24,14 +24,14 @@ function windowUntil(t: InboxThreadFull): string | null {
 export const followUpJustSent = (t: InboxThreadFull) => !!t.follow_up_sent_at && Date.now() - utc(t.follow_up_sent_at).getTime() < DAY_MS
 
 /** The messages of one chat in a box of their own that opens on the newest, so the reply box sits right under the last word. */
-function Messages({ t, shown }: { t: InboxThreadFull; shown: boolean }) {
+function Messages({ t, shown, fill }: { t: InboxThreadFull; shown: boolean; fill: boolean }) {
   const box = React.useRef<HTMLOListElement>(null)
   // braces: an effect must not return what the browser's scroll calls return
   React.useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [t.thread.length, shown])
   if (!t.thread.length) return null
   return (
     <ChatLog ref={box} messages={t.thread} threadId={t.id} whatsapp={t.channel === 'whatsapp'} label={`${CHANNEL_LABEL[t.channel] ?? t.channel} messages`}
-      className="max-h-[46vh] overflow-y-auto overscroll-contain xl:max-h-[52vh]" />
+      className={`overflow-y-auto ${fill ? 'min-h-[150px] flex-[1_1_0px]' : 'max-h-[46vh] overscroll-contain xl:max-h-[52vh]'}`} />
   )
 }
 
@@ -68,7 +68,7 @@ function CommentNote({ t, onThread }: { t: InboxThreadFull; onThread: (t: InboxT
  * (docs/plan/agent-teams.md). `whatsapp` is whether the lead's number is a full mobile number; when it is not and no chat can be
  * answered, the page says plainly that Studio cannot reach them.
  */
-export function LeadConversations({ threads: given, whatsapp = true, onThread, drafts, onDraft, onBrand, busy = false, shown = true, compact = false, ready }: {
+export function LeadConversations({ threads: given, whatsapp = true, onThread, drafts, onDraft, onBrand, busy = false, shown = true, compact = false, ready, fill = false }: {
   threads: InboxThreadFull[]
   whatsapp?: boolean
   /** A chat after a reply or Done. Without it the section keeps the change to itself. */
@@ -82,6 +82,8 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
   /** On screen now: a chat opens on its newest message. */
   shown?: boolean
   compact?: boolean
+  /** One chat, as tall as the column it is in. */
+  fill?: boolean
   /** The buyer brief's suggested reply. */
   ready?: string | null
 }) {
@@ -98,7 +100,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
     </div>
   )
   return (
-    <section aria-label="Messages" className="space-y-3">
+    <section aria-label="Messages" className={fill ? 'flex-1 flex-col [display:flex]' : 'space-y-3'}>
       {!compact && <h2 className="font-semibold">Messages</h2>}
       {unreachable && (
         <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900" data-testid="unreachable">
@@ -112,7 +114,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
         const until = t.channel === 'whatsapp' && t.window_open ? windowUntil(t) : null
         const canWrite = t.can_reply && !t.opted_out
         return (
-          <div key={t.id} data-testid="lead-chat" className="space-y-2 rounded-2xl border border-gray-200 bg-gray-50 p-2">
+          <div key={t.id} data-testid="lead-chat" className={`rounded-2xl border border-gray-200 bg-gray-50 p-2 ${fill ? 'flex-1 flex-col gap-2 [display:flex]' : 'space-y-2'}`}>
             <div className="flex flex-wrap items-center gap-1.5 px-1">
               <span className={'rounded-full px-2 py-0.5 text-xs font-semibold ' + (CHANNEL_CHIP[t.channel] ?? CHANNEL_CHIP.website)}>{CHANNEL_LABEL[t.channel] ?? t.channel}</span>
               {t.needs_you && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for you</span>}
@@ -124,7 +126,7 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
                 </a>
               )}
             </div>
-            <Messages t={t} shown={shown} />
+            <Messages t={t} shown={shown} fill={fill} />
             {t.channel === 'whatsapp' && !t.opted_out && (
               <p className="px-1 text-xs text-gray-600">
                 {until ? `You can write freely until ${until}.`

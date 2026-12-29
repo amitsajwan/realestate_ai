@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import React from 'react'
+import { AbroadTag } from '@/components/app/AbroadTag'
 import { Icon, type IconName } from '@/components/app/icons'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { TempChip } from '@/components/app/ui'
@@ -93,6 +94,7 @@ export function LeadCard({ lead, title, who = true, canAssign = false, desk = fa
           <StepLine step={step} />
         </div>
       )}
+      <AbroadTag abroad={lead.abroad} />
       {buyer?.live && (
         <p data-testid="buyer-line" className="min-w-0 items-center gap-1.5 text-xs font-semibold text-green-700 [display:flex]">
           <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />{buyer.text}

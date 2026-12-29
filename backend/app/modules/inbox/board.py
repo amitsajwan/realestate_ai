@@ -50,7 +50,7 @@ from app.modules.listings.freshness import freshness_of
 from app.modules.onboarding import roles, verification
 from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
-from app.modules.tracking import leadcount, live, prospect, scoring
+from app.modules.tracking import abroad, leadcount, live, prospect, scoring
 from app.modules.tracking.service import TrackingService, lead_project_slug
 from app.modules.tracking.schemas import StageUpdate
 from app.modules.tracking.stages import is_closed
@@ -275,6 +275,7 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
         "created_at": lead["created_at"],
         "last_active_at": lead["last_activity_at"],
         "temperature": scoring.heat(lead, now),
+        "abroad": abroad.of(lead.get("phone"), events),
         # called = a call to them was answered (a person spoke with them); replied = they wrote back to our message (2026-10-31: five
         # leads read "spoke with us" for replying "Yes" or "Katraj" to our WhatsApp bot, and nobody had called any of them)
         "genuine": ("called" if any(k.get("outcome") == "answered" for k in lead.get("calls") or [])
@@ -431,7 +432,7 @@ class LeadBoard:
         by_anon = {a: r["_id"] for r in leads for a in r.get("anon_ids") or []}
         rows = await self.c("events").find({"$or": [{"contact_id": {"$in": ids}}, {"anon_id": {"$in": list(by_anon)}}]}, {
             "contact_id": 1, "anon_id": 1, "path": 1, "type": 1, "ts": 1, "last_seen": 1, "read_s": 1, "device": 1, "area": 1,
-            "robot": 1}).to_list(20000)
+            "network": 1, "staff": 1, "robot": 1}).to_list(20000)
         for e in rows:
             lid = e.get("contact_id") if e.get("contact_id") in events else by_anon.get(e.get("anon_id"))
             if lid in events:

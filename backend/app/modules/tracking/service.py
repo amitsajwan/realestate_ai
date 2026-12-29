@@ -9,7 +9,7 @@ from app.core import areas, brand, pune_places
 from app.core import paths
 from app.modules.onboarding import roles, seats
 
-from . import assigning, numbers
+from . import abroad, assigning, numbers
 from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
 from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
 from . import requirement as reqmod, prospect, scoring, seen, stages, summary, visitor, visitresult
@@ -563,6 +563,7 @@ class TrackingService:
             "area": area,
             # the known Pune place that text names and its zone ("East Pune"), so the pipeline groups and picks areas by zone
             "place": {"key": hit[0].key, "name": hit[0].name, "zone": (zones or {}).get(hit[0].key) or hit[0].region} if hit else None,
+            "abroad": abroad.by_number(c.get("phone")),   # with what they read, once the caller has it (abroad.py)
             "holder": None,
             # the account's sales person working it (their name is added by _assigned) and whether the agent showed them the number
             "assigned": None,
@@ -603,6 +604,7 @@ class TrackingService:
         now = self.now()
         last = await seen.last_views(self.db, [d["_id"] for d in docs], now)
         assigned = await self._assigned(docs)
+        away = await abroad.events_by_lead(self.db, [d["_id"] for d in docs])
         zones = await seats.regions(self.db)
         ends = {d["_id"]: d["notes"][-1] for d in docs if d.get("notes")}
         writers = await self._people((n.get("by") for n in ends.values()), team=agent_id)
@@ -611,6 +613,7 @@ class TrackingService:
             v = self._view(d, contactmod.state_of(d, convs[d["_id"]]), links.get(d["_id"]), viewer=only or agent_id,
                            buyer=seen.activity(convs[d["_id"]], last.get(d["_id"]), now), convs=convs[d["_id"]], zones=zones)
             v["assigned"] = assigned.get(d["_id"])
+            v["abroad"] = v["abroad"] or abroad.by_reading(away.get(d["_id"], []))
             n = ends.get(d["_id"])
             v["last_note"] = {"text": numbers.redact(n.get("text")) if v["phone_locked"] else n.get("text"), "ts": n.get("ts"),
                               "by_name": writers.get(n.get("by"))} if n else None
@@ -723,6 +726,7 @@ class TrackingService:
                           viewer=only or agent_id, buyer=seen.activity(convs[contact_id], last.get(contact_id), self.now()),
                           convs=convs[contact_id])
         view["assigned"] = (await self._assigned([contact])).get(contact_id)
+        view["abroad"] = view["abroad"] or abroad.by_reading(events)
         req = reqmod.public(contact.get("requirement"))
         titles = {l["_id"]: l.get("title") for l in listings if l.get("title")}
         counts = summary.event_counts(events, titles)

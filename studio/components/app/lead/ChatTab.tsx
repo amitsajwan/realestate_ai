@@ -10,7 +10,7 @@ import type { LeadDetail } from '@/lib/app/types'
 /** Every chat with the buyer and every way to write to them: a reply in place, our approved WhatsApp, or a message drafted for the
  *  agent's own WhatsApp. A lead passed to an agent shows its chats with us as before, but offers no new way to write: the agent
  *  writes to the buyer now. */
-export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn, ready }: {
+export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn, ready, fill = false }: {
   lead: LeadDetail
   /** The agent it was passed to, who works it now. */
   passedTo?: string | null
@@ -27,6 +27,8 @@ export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy
   ownText: string | null
   onOwnText: (text: string) => void
   onCloseOwn: () => void
+  /** The chat has a column of its own: one chat fills it, so the messages are the only thing that scrolls. */
+  fill?: boolean
   /** The buyer brief's suggested reply. */
   ready?: string | null
   /** The same with no way to write freely at all: kept until the buyer replies. */
@@ -34,8 +36,9 @@ export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy
   showDraft: boolean
   onShowDraft: () => void
 }) {
+  const one = fill && threads.length === 1
   return (
-    <div className="space-y-4">
+    <div className={one ? 'h-full flex-col gap-2 [display:flex]' : 'space-y-4'}>
       {waitingText && (
         <div role="note" data-testid="waiting-text" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <p className="font-semibold">You cannot write to them freely yet.</p>
@@ -47,7 +50,7 @@ export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy
         <p className="rounded-xl bg-white p-3 text-sm text-gray-700">No chats with us. {passedTo} writes to them now.</p>
       ) : (
         <LeadConversations ready={ready} threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft}
-          onBrand={passedTo ? undefined : onBrand} busy={busy} shown={shown} compact />
+          onBrand={passedTo ? undefined : onBrand} busy={busy} shown={shown} compact fill={one} />
       )}
       {hidden || passedTo ? null : showDraft || ownText !== null ? (
         <OwnMessage id="own-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} ready={ready} onClose={onCloseOwn} />

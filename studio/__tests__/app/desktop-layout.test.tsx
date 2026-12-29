@@ -24,10 +24,11 @@ test('a computer gets each screen at its width: lists wide, dashboards medium, t
 test('the computer sidebar lists every place, the lead board too, and marks the open one', async () => {
   render(<AppShell><p>x</p></AppShell>)
   const side = within(screen.getByRole('navigation', { name: 'All sections' }))
-  const hrefs = side.getAllByRole('link').map((l) => l.getAttribute('href'))
+  // hidden: the places used less often wait folded under their group
+  const hrefs = side.getAllByRole('link', { hidden: true }).map((l) => l.getAttribute('href'))
   expect(hrefs).toEqual(expect.arrayContaining(['/studio', '/studio/inbox', '/studio/leads', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/admin']))
   expect(side.getByRole('link', { name: /^Leads/ })).toHaveAttribute('aria-current', 'page')
-  expect(side.getByRole('link', { name: /Lead board/ })).not.toHaveAttribute('aria-current')
+  expect(side.getByRole('link', { name: /Lead board/, hidden: true })).not.toHaveAttribute('aria-current')
   await screen.findByText('x')
 })
 

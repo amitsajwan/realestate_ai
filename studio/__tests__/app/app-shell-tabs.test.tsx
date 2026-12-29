@@ -34,8 +34,8 @@ const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
 // Newsroom moved under More on 2026-12-05 (Leads took its place on the bar), Content on 2026-12-06 (Act now took its place);
 // the computer's sidebar lists every place with its count
 const side = () => within(screen.getByRole('navigation', { name: 'All sections' }))
-const contentLink = () => side().getByRole('link', { name: /Content/ })
-const newsroomLink = () => side().getByRole('link', { name: /Newsroom/ })
+const contentLink = () => side().getByRole('link', { name: /Content/, hidden: true })
+const newsroomLink = () => side().getByRole('link', { name: /Newsroom/, hidden: true })
 
 beforeEach(() => {
   mockOwner = true
@@ -128,7 +128,7 @@ describe('AppShell tabs', () => {
     // Leads is on the bar now, with its own count
     await waitFor(() => expect(within(nav().getByRole('link', { name: /Leads/ })).getByTestId('nav-badge')).toHaveTextContent('1'))
     fireEvent.click(more)
-    expect(within(screen.getByRole('dialog', { name: 'More' })).getByRole('link', { name: /Newsroom/ })).toHaveTextContent('2')
+    expect(within(screen.getByRole('dialog', { name: 'More' })).getByRole('link', { name: /Newsroom/, hidden: true })).toHaveTextContent('2')
   })
 })
 

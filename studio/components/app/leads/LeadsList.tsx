@@ -4,6 +4,7 @@ import React from 'react'
 import { aboutAndWants, ActionButton, LeadCard, StepLine, WhoText, type OnAct } from '@/components/app/LeadCard'
 import { useMinWidth } from '@/components/app/lead/useWide'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
+import { AbroadTag } from '@/components/app/AbroadTag'
 import { TempChip } from '@/components/app/ui'
 import { timeAgo } from '@/lib/app/format'
 import { cardActions, leadHref, nextStep } from '@/lib/app/leadCard'
@@ -85,6 +86,7 @@ function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now
                     <Link href={leadHref(l.id)} className="!min-h-0 max-w-[160px] truncate font-semibold text-gray-900 no-underline after:absolute after:inset-0">{name}</Link>
                     <span className="flex-none whitespace-nowrap">{isClosed(l.stage) ? <OutcomeBadge outcome={l.outcome} /> : <TempChip temperature={l.temperature} score={l.score} />}</span>
                   </span>
+                  <AbroadTag abroad={l.abroad} />
                 </td>
                 <td className={cell}><StepLine step={nextStep(l, now)} className="inline-block" /></td>
                 <td className={`${cell} max-w-[260px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{wants}</span></td>

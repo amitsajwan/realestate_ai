@@ -7,7 +7,7 @@ import { STEERS, type ReplySteer, type ReplySuggestion } from '@/lib/app/inbox'
 const CHIP = 'min-h-[44px] flex-none rounded-full border px-3 text-sm disabled:opacity-50'
 
 /** Tall enough to read the whole message on a phone (about 30 letters a line), up to ten lines. */
-const rowsFor = (text: string) => Math.min(10, Math.max(3, text.split('\n').reduce((n, l) => n + Math.ceil((l.length + 1) / 30), 0)))
+const rowsFor = (text: string) => Math.min(10, Math.max(2, text.split('\n').reduce((n, l) => n + Math.ceil((l.length + 1) / 30), 0)))
 
 /** A row of taps that scrolls sideways, so on a phone the box stays near the chat. */
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -20,7 +20,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /**
  * The one box for writing to a buyer (owner, 22 Dec 2026: "same component, don't duplicate"): the chat's reply (ReplyBox) and a message
- * from the person's own WhatsApp (lead/OwnMessage). The text first; under it the AI's help: fresh drafts to pick from, one-tap changes and
+ * from the person's own WhatsApp (lead/OwnMessage). The text and how it is sent first; under them the AI's help: fresh drafts to pick from, one-tap changes and
  * a rough note written up. A change goes straight into the box with Undo beside it. Everything only fills the box; how it is sent is
  * `action`, given by the caller.
  */
@@ -98,6 +98,8 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
       {before && before.now === text && before.was.trim() && (
         <button type="button" onClick={() => { onText(before.was); setBefore(null); setUsed(null) }} className="min-h-[44px] text-sm font-semibold text-blue-700 underline">Undo, bring back my text</button>
       )}
+      {/* Send right under the words: below the AI's help it was off the screen of a laptop (owner, 29 Dec 2026) */}
+      {action}
       {!text.trim() && !offers.length && quick.length > 0 && (
         <Row label="Quick replies">
           {quick.map((q) => (
@@ -139,7 +141,6 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
         {empty && <p className="text-xs text-gray-700">The AI had no version that passed the fact checks. Edit the text yourself.</p>}
       </div>
       {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-      {action}
     </div>
   )
 }

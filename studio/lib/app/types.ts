@@ -351,6 +351,9 @@ export interface OutcomeInput {
   lost_reason?: LostReason
 }
 
+/** Where a buyer abroad seems to be, how we know, and whether it is sure (their number) or likely (what they read, and where). */
+export interface Abroad { country: string; zones: Array<{ place: string; tz: string }>; why: string; sure: boolean }
+
 /** With who in the agent's team works it (LeadTeam). Those fields, `reminder_at` and `last_note` are absent on a server from before
  *  teams (docs/plan/agent-teams.md). */
 export interface Lead extends LeadTeam {
@@ -370,6 +373,8 @@ export interface Lead extends LeadTeam {
   callback_time?: string | null
   score: number
   temperature: Temperature
+  /** They seem to live outside India; absent on older backends. */
+  abroad?: Abroad | null
   first_listing_id?: string | null
   /** Where the lead first came from; absent on leads from before 2026-10-17. */
   first_touch?: FirstTouch | null

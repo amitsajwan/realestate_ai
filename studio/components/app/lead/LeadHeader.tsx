@@ -1,6 +1,7 @@
 'use client'
 import React from 'react'
 import { Icon } from '@/components/app/icons'
+import { AbroadTag } from '@/components/app/AbroadTag'
 import { TempChip } from '@/components/app/ui'
 import { nextFollowUp, shortWhen } from '@/lib/app/followUp'
 import { expectedPrice } from '@/lib/app/projectLink'
@@ -8,7 +9,7 @@ import { isClosed } from '@/lib/app/stages'
 import { t } from '@shared/strings'
 import type { LeadDetail } from '@/lib/app/types'
 
-const ACTION = 'min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-xl px-0.5 text-xs font-semibold leading-tight [display:flex] disabled:opacity-50'
+const ACTION = 'min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 lg:min-h-[44px] lg:flex-row lg:gap-2 lg:text-sm whitespace-nowrap rounded-xl px-0.5 text-xs font-semibold leading-tight [display:flex] disabled:opacity-50'
 const PLAIN = `${ACTION} border border-gray-300 bg-white text-[#0f2340] active:bg-gray-100`
 
 /**
@@ -51,6 +52,7 @@ export function LeadHeader({ lead, hidden, passed = false, state, busy, who, onE
         )}
       </div>
 
+      <AbroadTag abroad={lead.abroad} why />
       {/* a line of its own: beside the name a phone cut the price off */}
       {lead.project && (lead.project.name || price) && (
         <p data-testid="header-project" className="!mt-0 truncate text-sm leading-5 text-gray-700">

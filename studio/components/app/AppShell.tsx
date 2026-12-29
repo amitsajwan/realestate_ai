@@ -211,11 +211,60 @@ function TabInner({ tab, badge }: { tab: Tab; badge?: number }) {
   )
 }
 
+/** The computer's menu for someone with many places: the daily ones stay in sight, the rest wait folded under what they are for
+ *  (owner, 29 Dec 2026: "UI of studio, too difficult to use"; the menu was twenty rows of the same weight). */
+const GROUPS: Array<{ name: string; tabs: Tab[] }> = [
+  { name: 'Leads and agents', tabs: [DESK_TAB, LEAD_BOARD_TAB, AGENTS_TAB, TEAM_TAB, RADAR_TAB] },
+  { name: 'Site and posts', tabs: [CONTENT_TAB, LISTINGS_TAB, NEWSROOM_TAB, SEO_TAB, RESULTS_TAB, SITE_TAB, PRESS_TAB] },
+  { name: 'Settings', tabs: [ADMIN_TAB, PROFILE_TAB] },
+]
+const FOLD_FROM = 12   // a shorter menu fits a laptop as it is
+
+function SideLink({ it, on, badge }: { it: Tab; on: boolean; badge?: number }) {
+  return (
+    <li>
+      <Link href={it.href} aria-current={on ? 'page' : undefined}
+        className={`min-h-[42px] items-center gap-3 rounded-xl px-3 text-sm font-semibold [display:flex] ${on ? 'bg-[#e7ebf2] text-[#0f2340]' : 'text-gray-700 hover:bg-gray-100'}`}>
+        <span className="shrink-0 scale-90"><Icon d={it.icon} /></span>
+        <span className="flex-1 truncate">{t(it.label)}</span>
+        {!!badge && <SideCount n={badge} />}
+      </Link>
+    </li>
+  )
+}
+
+function SideCount({ n }: { n: number }) {
+  return <span data-testid="nav-badge" className="min-w-[22px] rounded-full bg-[#f0b440] px-1.5 text-center text-xs font-bold leading-[22px] tabular-nums text-[#0f2340]">{n}</span>
+}
+
+/** One folded part of the menu. It opens by itself on the page the person is on, and shows its count while it is shut. */
+function SideGroup({ name, tabs, active, badges }: { name: string; tabs: Tab[]; active: (href: string) => boolean; badges: Badges }) {
+  const here = tabs.some((x) => active(x.href))
+  const [open, setOpen] = useState(here)
+  useEffect(() => { if (here) setOpen(true) }, [here])
+  const waiting = tabs.reduce((n, x) => n + (badges[x.href] ?? 0), 0)
+  return (
+    <li>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="min-h-[42px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-gray-600 hover:bg-gray-100 [display:flex]">
+        <span className="flex-1">{name}</span>
+        {!open && waiting > 0 && <SideCount n={waiting} />}
+        <span aria-hidden className={`text-lg leading-none transition-transform ${open ? 'rotate-90' : ''}`}>›</span>
+      </button>
+      <ul hidden={!open} className="space-y-0.5">
+        {tabs.map((it) => <SideLink key={it.href} it={it} on={active(it.href)} badge={badges[it.href]} />)}
+      </ul>
+    </li>
+  )
+}
+
 /**
  * A computer's navigation (2026-12-05, Studio on desktop): every place in a sidebar on the left, the daily ones first, with the same
  * badges, instead of a phone's tab bar and its More sheet. Phones keep the bar.
  */
 function Sidebar({ items, active, badges }: { items: Tab[]; active: (href: string) => boolean; badges: Badges }) {
+  const groups = items.length < FOLD_FROM ? [] : GROUPS.map((g) => ({ ...g, tabs: g.tabs.filter((x) => items.includes(x)) })).filter((g) => g.tabs.length)
+  const folded = new Set(groups.flatMap((g) => g.tabs))
   return (
     <nav aria-label="All sections" className="fixed inset-y-0 left-0 z-10 hidden w-60 flex-col border-r border-gray-200 bg-white lg:[display:flex]">
       <Link href="/studio" className="flex min-h-[64px] items-center gap-2 px-5 text-lg font-bold text-[#0f2340]">
@@ -223,21 +272,8 @@ function Sidebar({ items, active, badges }: { items: Tab[]; active: (href: strin
       </Link>
       <ChairSwitch place="sidebar" />
       <ul className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6">
-        {items.map((it) => {
-          const on = active(it.href)
-          return (
-            <li key={it.href}>
-              <Link href={it.href} aria-current={on ? 'page' : undefined}
-                className={`min-h-[42px] items-center gap-3 rounded-xl px-3 text-sm font-semibold [display:flex] ${on ? 'bg-[#e7ebf2] text-[#0f2340]' : 'text-gray-700 hover:bg-gray-100'}`}>
-                <span className="shrink-0 scale-90"><Icon d={it.icon} /></span>
-                <span className="flex-1 truncate">{t(it.label)}</span>
-                {!!badges[it.href] && (
-                  <span data-testid="nav-badge" className="min-w-[22px] rounded-full bg-[#f0b440] px-1.5 text-center text-xs font-bold leading-[22px] tabular-nums text-[#0f2340]">{badges[it.href]}</span>
-                )}
-              </Link>
-            </li>
-          )
-        })}
+        {items.filter((x) => !folded.has(x)).map((it) => <SideLink key={it.href} it={it} on={active(it.href)} badge={badges[it.href]} />)}
+        {groups.map((g) => <SideGroup key={g.name} {...g} active={active} badges={badges} />)}
       </ul>
       <div className="border-t border-gray-200 px-3 py-2"><SoundButton /></div>
     </nav>

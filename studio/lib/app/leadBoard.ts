@@ -53,6 +53,7 @@ export interface BoardCard {
   paying: string | null
   wants: string | null
   came_from: string
+  abroad?: import('./types').Abroad | null
   /** "Came in 2 days ago" */
   age: string
   created_at: string
