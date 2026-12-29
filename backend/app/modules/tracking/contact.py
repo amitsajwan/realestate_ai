@@ -47,8 +47,11 @@ _TO_DO = re.compile(r"(please|pls|need to|have to|to (call|send|share)|share|sen
 
 
 def wa_digits(phone) -> Optional[str]:
-    """'+91 98765 43210' -> '919876543210'; None unless it is an Indian mobile (same rule as the inbox)."""
+    """'+91 98765 43210' -> '919876543210'; '+971501234567' -> '971501234567'; None for anything
+    else (same rule as the inbox)."""
     d = re.sub(r"\D", "", str(phone or ""))
+    if str(phone or "").strip().startswith("+") and not d.startswith("91"):   # from abroad, stored with its country code
+        return d if 8 <= len(d) <= 15 else None
     if len(d) == 10 and d[0] in "6789":
         d = "91" + d
     return d if len(d) == 12 and d.startswith("91") and d[2] in "6789" else None

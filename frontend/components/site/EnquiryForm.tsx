@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { normalizeIndianMobile } from '@/lib/site/phone'
+import { PHONE_ERROR, PHONE_HINT, normalizeBuyerPhone } from '@/lib/site/phone'
 import { whatsappLink } from '@/lib/site/links'
 import { submitInquiry, trackEvent } from '@/lib/site/tracking'
 import {
@@ -117,9 +117,9 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const errs: Errors = {}
-    const n = normalizeIndianMobile(phone)
+    const n = normalizeBuyerPhone(phone)
     if (name.trim().length < 2) errs.name = 'Please enter your name'
-    if (!n) errs.phone = 'Enter a valid 10-digit Indian mobile number (starts with 6-9)'
+    if (!n) errs.phone = PHONE_ERROR
     if (!consent) errs.consent = 'Please tick the box so ' + who + ' can contact you'
     setErrors(errs)
     if (Object.keys(errs).length || !n) return
@@ -176,7 +176,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
         </div>
         <div>
           <label htmlFor={id + '-phone'} className="font-medium">Mobile number</label>
-          <input id={id + '-phone'} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number"
+          <input id={id + '-phone'} name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder={PHONE_HINT}
             value={phone} onChange={(e) => setPhone(e.target.value)}
             aria-invalid={!!errors.phone} aria-describedby={id + '-phone-promise' + (errors.phone ? ' ' + id + '-phone-err' : '')} className={field} />
           <p id={id + '-phone-promise'} className="mt-1 text-sm text-slate-600">{numberPromise(contactNameStart(agentName))}</p>

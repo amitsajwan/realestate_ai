@@ -164,6 +164,24 @@ def normalize_indian_mobile(raw: str) -> str:
     return f"+91{digits}"
 
 
+# a number from outside India as buyers type it: with + or 00 and the country code ("+971 50 123 4567"), never +91
+_ABROAD = r"(?:\+|(?<!\d)00)[\s-]?(?!91)[1-9](?:[\s().-]{0,2}\d){7,14}(?!\d)"
+ABROAD_PHONE = re.compile(_ABROAD)
+
+
+def normalize_phone(raw: str) -> str:
+    """A buyer's number: an Indian mobile as normalize_indian_mobile stores it, or one from abroad as + and its digits, which must be
+    written with + or 00 and the country code (without it, ten digits are read as Indian). Raises ValueError otherwise. Buyers abroad
+    could reach us only on WhatsApp until 29 Dec 2026, because every form and the chat refused their number."""
+    text = (raw or "").strip()
+    if ABROAD_PHONE.fullmatch(text):
+        return "+" + re.sub(r"\D", "", text).lstrip("0")
+    try:
+        return normalize_indian_mobile(re.sub(r"^00(?=91)", "", text))
+    except ValueError:
+        raise ValueError("Enter a valid 10-digit Indian mobile number, or start with + and your country code")
+
+
 _MADE_UP = re.compile(r"(\d)\1{7}")
 
 

@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { BottomSheet } from '@/components/app/OutcomeSheets'
 import { Btn, Choice, ErrorBox, Field, inputCls } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
-import { parseInr } from '@/lib/app/format'
+import { normalizeBuyerPhone, parseInr } from '@/lib/app/format'
 import type { HandSource, NewLead, Timeline } from '@/lib/app/types'
 
 /** Where they came from, in the order agents meet buyers outside the website (docs/plan/studio-crm.md step 1). */
@@ -24,7 +24,6 @@ const WHEN: Array<{ key: Timeline; label: string }> = [
   { key: 'exploring', label: 'Just looking' },
 ]
 
-const MOBILE = /^(?:\+?91)?[6-9]\d{9}$/
 
 /** The form's answers as the API's body, or the first thing to fix. */
 export function newLeadFrom(f: { name: string; phone: string; source: HandSource; bhk: number | null; budget: string; area: string;
@@ -32,7 +31,7 @@ export function newLeadFrom(f: { name: string; phone: string; source: HandSource
   const name = f.name.trim()
   const phone = f.phone.replace(/[\s-]/g, '')
   if (name.length < 2) return { error: 'Write the buyer’s name.' }
-  if (!MOBILE.test(phone)) return { error: 'Write a 10-digit Indian mobile number.' }
+  if (!normalizeBuyerPhone(phone)) return { error: 'Write a 10-digit Indian mobile number, or + and the country code.' }
   const budget = f.budget.trim() ? parseInr(f.budget) : null
   if (f.budget.trim() && !budget) return { error: 'Write the budget like 85 lakh or 1.2 cr.' }
   if (!f.consent) return { error: 'Tick that the buyer agreed to be contacted.' }

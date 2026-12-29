@@ -1458,8 +1458,10 @@ def _lead_digits(profile: dict) -> Optional[str]:
 
 
 def _wa_digits(phone) -> Optional[str]:
-    """'+91 98765 43210' -> '919876543210'; None unless it is an Indian mobile."""
+    """'+91 98765 43210' -> '919876543210'; the same for a number from abroad stored with +; else None."""
     d = re.sub(r"\D", "", str(phone or ""))
+    if str(phone or "").strip().startswith("+") and not d.startswith("91"):   # from abroad, stored with its country code
+        return d if 8 <= len(d) <= 15 else None
     if len(d) == 10 and d[0] in "6789":
         d = "91" + d
     return d if len(d) == 12 and d.startswith("91") and d[2] in "6789" else None

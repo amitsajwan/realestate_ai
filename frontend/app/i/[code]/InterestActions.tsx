@@ -15,7 +15,7 @@ export const bhkLabel = (label: string) => `${label} BHK`
 
 const ERRORS: Record<string, string> = {
   consent: 'Please tick the box so we can keep your details.',
-  phone: 'Please enter a valid 10-digit Indian mobile number.',
+  phone: 'Please enter a valid 10-digit Indian mobile number, or start with + and your country code.',
   limit: 'That was a few too many tries. Please try again in a while.',
   down: 'We could not reach the server. Please try again in a moment.',
   gone: 'This link is no longer available.',

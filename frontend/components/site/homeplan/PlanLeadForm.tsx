@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { planInquiry, type PlanAnswers } from '@/lib/site/homeplan'
-import { normalizeIndianMobile } from '@/lib/site/phone'
+import { PHONE_ERROR, PHONE_HINT, normalizeBuyerPhone } from '@/lib/site/phone'
 import { submitInquiry } from '@/lib/site/tracking'
 import { numberPromise } from '@/lib/site/promise'
 
@@ -25,9 +25,9 @@ export default function PlanLeadForm({ answers, path, east = true }: { answers: 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const errs: Errors = {}
-    const n = normalizeIndianMobile(phone)
+    const n = normalizeBuyerPhone(phone)
     if (name.trim().length < 2) errs.name = 'Please enter your name'
-    if (!n) errs.phone = 'Enter a valid 10-digit Indian mobile number (starts with 6-9)'
+    if (!n) errs.phone = PHONE_ERROR
     if (!consent) errs.consent = 'Please tick the box so the Avasetu team can contact you'
     setErrors(errs)
     if (Object.keys(errs).length || !n) return
@@ -68,7 +68,7 @@ export default function PlanLeadForm({ answers, path, east = true }: { answers: 
         </div>
         <div>
           <label htmlFor="plan-phone" className="font-medium">Mobile number</label>
-          <input id="plan-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit number"
+          <input id="plan-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder={PHONE_HINT}
             value={phone} onChange={(e) => setPhone(e.target.value)}
             aria-invalid={!!errors.phone} aria-describedby={'plan-phone-promise' + (errors.phone ? ' plan-phone-err' : '')} className={field} />
           <p id="plan-phone-promise" className="mt-1 text-sm text-slate-600">{numberPromise('The Avasetu team')}</p>

@@ -38,8 +38,9 @@ Before it can run:
 
 ## Buyers abroad
 
-- The website forms and the website chat take Indian mobile numbers only (`normalize_indian_mobile`, `frontend/lib/site/phone.ts`). All 5 leads with a
-  foreign number (UAE 2, US or Canada 3) reached us on WhatsApp. 4 are marked not interested; one gave a budget of ₹1.1 crore.
+- LIVE from 2026-12-29: the website forms, the website chat and Studio's Add and Edit buyer take a number from abroad typed with + or 00 and its
+  country code (`platform.text.normalize_phone`, `frontend/lib/site/phone.ts`). Sign-in and agents' own numbers stay Indian. Until that day
+  only Indian mobiles were taken, and all 5 leads with a foreign number (UAE 2, US or Canada 3) reached us on WhatsApp. 4 are marked not interested; one gave a budget of ₹1.1 crore.
 - 1,445 visitors came from outside India, but only 49 read more than a glance, and many of those were company or cloud networks. US visits were
   mostly Linux desktops and Facebook's link checks. The country alone must never raise a lead's score.
 - The raw IP is dropped on purpose; its city, country and network name are kept on each event.

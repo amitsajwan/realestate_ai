@@ -64,6 +64,12 @@ export function normalizePhone(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : null
 }
 
+/** A buyer's number: an Indian mobile, or one from abroad with + or 00 and its country code (mirrors platform/text.normalize_phone). */
+export function normalizeBuyerPhone(raw: string): string | null {
+  const d = (raw || '').replace(/[\s\-().]/g, '').replace(/^00/, '+')
+  return /^\+(?!91)[1-9]\d{7,14}$/.test(d) ? d : normalizePhone(d)
+}
+
 /** '+919876543210' -> '+91 98765 43210' */
 export function displayPhone(phone: string): string {
   const p = normalizePhone(phone)

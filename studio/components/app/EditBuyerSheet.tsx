@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { BottomSheet } from '@/components/app/OutcomeSheets'
 import { Btn, Choice, ErrorBox, Field, inputCls } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
-import { displayPhone, formatInr, parseInr } from '@/lib/app/format'
+import { displayPhone, formatInr, normalizeBuyerPhone, parseInr } from '@/lib/app/format'
 import { matchesSearch } from '@/lib/app/leadsView'
 import type { Lead, LeadDetail, LeadEdit, Timeline } from '@/lib/app/types'
 
@@ -14,8 +14,6 @@ const WHEN: Array<{ key: Timeline; label: string }> = [
   { key: '3_6_months', label: '3-6 months' },
   { key: 'exploring', label: 'Just looking' },
 ]
-const MOBILE = /^(?:\+?91)?0?[6-9]\d{9}$/
-const digits = (p: string) => p.replace(/[\s\-()]/g, '')
 const lakhs = (inr: number | null | undefined) => (inr ? formatInr(inr) : '')
 
 /** What changed, as the API's body, or the first thing to fix. Only changed fields are sent, so an edit never overwrites what
@@ -26,12 +24,12 @@ export function editFrom(lead: Pick<LeadDetail, 'name' | 'phone' | 'other_phones
   const name = f.name.trim().replace(/\s+/g, ' ')
   if (name.length < 2) return { error: 'Write the buyer’s name.' }
   if (name !== lead.name) e.name = name
-  if (!MOBILE.test(digits(f.phone))) return { error: 'Write a 10-digit Indian mobile number.' }
-  const phone = `+91${digits(f.phone).slice(-10)}`
+  const phone = normalizeBuyerPhone(f.phone)
+  if (!phone) return { error: 'Write a 10-digit Indian mobile number, or + and the country code.' }
   if (phone !== lead.phone) e.phone = phone
-  const others = f.other.split(/[,;]/).map((p) => digits(p)).filter(Boolean)
-  if (others.some((p) => !MOBILE.test(p))) return { error: 'Write the other number as a 10-digit Indian mobile.' }
-  const otherPhones = others.map((p) => `+91${p.slice(-10)}`)
+  const others = f.other.split(/[,;]/).map((p) => p.trim()).filter(Boolean).map(normalizeBuyerPhone)
+  if (others.some((p) => !p)) return { error: 'Write the other number as a 10-digit Indian mobile, or + and the country code.' }
+  const otherPhones = others.filter((p): p is string => !!p)
   if (otherPhones.join() !== (lead.other_phones ?? []).join()) e.other_phones = otherPhones
   const r = lead.requirement
   if (f.bhk !== (r?.bhk ?? null)) e.bhk = f.bhk
@@ -79,7 +77,7 @@ export function EditBuyerSheet({ lead, onDismiss, onSaved }: { lead: LeadDetail;
 
   if (same) {
     return <MergeConfirm lead={lead} other={same} onBack={() => setSame(null)} onDismiss={onDismiss} onMerged={onSaved}
-      why={`${displayPhone(`+91${digits(phone).slice(-10)}`)} is already the number of ${same.name || 'another lead'}.`} />
+      why={`${displayPhone(normalizeBuyerPhone(phone) ?? phone)} is already the number of ${same.name || 'another lead'}.`} />
   }
   if (finding) return <FindSame lead={lead} onBack={() => setFinding(false)} onDismiss={onDismiss} onMerged={onSaved} />
 
