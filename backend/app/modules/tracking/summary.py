@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 from typing import Dict, Optional
 
-from .requirement import bhk_text, budget_text
+from .requirement import NOT_HOMES, bhk_text, budget_text
 from .stages import CLOSED
 
 CLOSED_AS = {"won": "Deal closed", "lost": "Marked as lost", "not_interested": "Not interested"}
@@ -46,8 +46,10 @@ def _times(n: int) -> str:
 def ai_summary(req: Optional[dict], counts: dict, source: Optional[str], stage: str, temperature: str) -> str:
     sentences = []
     if req:
-        bhk = bhk_text(req.get("bhk"))
-        s = f"Wants a {bhk}" if bhk else "Looking for a home"
+        kind = req.get("unit_kind")
+        bhk = None if kind in NOT_HOMES else bhk_text(req.get("bhk"))
+        units = {"shop": "a shop", "office": "an office", "commercial": "a shop or office"}
+        s = f"Wants a {bhk}" if bhk else f"Looking for {units.get(kind, 'a home')}"
         b = budget_text(req.get("budget_min_inr"), req.get("budget_max_inr"))
         if b:
             s += f" around {b}" if (req.get("budget_min_inr") and req.get("budget_max_inr")) else f" {b}"

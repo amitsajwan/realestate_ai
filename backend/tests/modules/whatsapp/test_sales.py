@@ -205,3 +205,13 @@ async def test_the_next_projects_card_asks_only_the_size_when_the_budget_is_know
     r = await say(svc, "Hi, I am looking at Other Homes (page other-homes-wagholi, src direct, v 5d55828b3e08)")
     assert "Which size are you looking at? Your budget of ₹1.1 Cr is noted." in r["reply"]
     assert "roughly what budget" not in r["reply"]
+
+
+async def test_a_project_of_shops_and_offices_is_never_asked_for_a_bhk():
+    shops = project(project_type="Commercial", building_totals={"units_residential": 0, "units_other": 17}, prices=None)
+    svc, db, _, _ = await setup(shops)
+    r = await say(svc, OPENER)
+    assert r["buttons"] == ["Shop", "Office"] and "BHK" not in r["reply"]
+    r = await say(svc, "Office")
+    assert "BHK" not in r["reply"] and "budget" in r["reply"]
+    assert (await conv_of(db))["data"]["unit_kind"] == "office"

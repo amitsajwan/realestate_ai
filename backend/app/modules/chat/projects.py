@@ -115,14 +115,20 @@ def _sound(d: dict, now: datetime) -> bool:
     return not pages.completion_passed(d, now.date()) and not (later is not None and later >= LATE_MONTHS)
 
 
-def _has_homes(d: dict) -> bool:
-    """False only when MahaRERA's buildings say there are no homes (a shops-only or office project like 96 Arrcade); unknown counts as homes."""
-    n = (d.get("building_totals") or {}).get("units_residential")
-    return not isinstance(n, int) or n > 0
+def _wants_shop(req: dict) -> bool:
+    return req.get("unit_kind") in ("shop", "office", "commercial")
+
+
+def _sells(d: dict, req: dict) -> bool:
+    """A shop or office buyer sees projects with shops or offices; anyone else never a project with no home in it (96 Arrcade).
+    What the filing does not say counts as homes, as it did."""
+    return pages.use(d) in (pages.COMMERCIAL, pages.MIXED) if _wants_shop(req) else pages.homes(d)
 
 
 def _price(d: dict, req: dict, floors: dict, now: datetime) -> Tuple[bool, Optional[int]]:
     """(may it be shown to this buyer, the price to show), from the prices the project page publishes."""
+    if _wants_shop(req):
+        return True, None   # the published figures are homes' prices: a shop or office is never quoted one
     rows = (prices.homes_only(prices.public(d.get("prices"), now), prices.floor_for(d, floors)) or {}).get("rows") or []
     if not rows:
         return True, None
@@ -150,7 +156,7 @@ async def _register_cards(db, area: Where, req: dict, skip: set, now: datetime) 
     every = await pages.Store(db).shared_projects()   # through areastats: chat may not import newsroom (.importlinter)
     served = {d["_id"] for d in every if pages.can_host(d)}
     docs = [d for d in every if d.get(area.field) == area.key and pages.can_host(d) and d.get("cluster_primary") not in served
-            and not pages.is_old(d) and not pages.status_flag(d) and _has_homes(d) and _open(d) and (d.get("regno") or d["_id"]) not in skip
+            and not pages.is_old(d) and not pages.status_flag(d) and _sells(d, req) and (_open(d) or _wants_shop(req)) and (d.get("regno") or d["_id"]) not in skip
             and not any(MHADA.search(n or "") for n in (d.get("name"), pages.names(d)[0]))]
     floors = prices.overall_floors(docs, now)
     # the owner's picks lead only for a buyer who has said nothing: a banner note is no fit for a size or budget
@@ -195,7 +201,7 @@ async def project_cards(db, req: dict, now: Optional[datetime] = None) -> List[d
     if area is None:
         return []
     try:
-        cards = await _agent_project_cards(db, area, req)
+        cards = [] if _wants_shop(req) else await _agent_project_cards(db, area, req)   # an agent project lists homes by BHK
         if len(cards) < MAX_CARDS:
             cards += await _register_cards(db, area, req, {c["id"].removeprefix("project-") for c in cards}, now or datetime.now(timezone.utc))
         return cards[:MAX_CARDS]

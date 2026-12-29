@@ -44,6 +44,9 @@ export interface RegisterProject {
   units_total: number | null
   units_booked: number | null
   mixed_use?: boolean | null
+  /** what the whole project sells (backend areastats.pages.use): "commercial" is shops and offices only, "mixed" both, "unknown"
+   *  when MahaRERA's filing does not say */
+  use?: 'homes' | 'commercial' | 'mixed' | 'unknown' | 'plots' | null
   mixed_unit_bookings?: MixedUnitBookings | null
   completion_passed?: boolean
   /** MahaRERA's status when it is a warning: deregistered, abeyance or lapsed. Null when Active or no status has been read. */
@@ -577,8 +580,9 @@ export function pointsOf(p: Pick<RegisterProject, 'points' | 'maharera_land'> & 
       if (!homes || !bookedPoint(x)) return [{ label: x.label, text: x.text }]
       if (said || homes.booked == null || !homes.of) return []
       said = true
-      return [{ label: `${bookedPct(homes.booked, homes.of)}% of homes booked`,
-        text: `MahaRERA shows ${homes.booked.toLocaleString('en-IN')} of ${homes.of.toLocaleString('en-IN')} homes booked${homes.across ? ` ${homes.across}` : ''}.` }]
+      const what = unitsSaid(p as RegisterProject)
+      return [{ label: `${bookedPct(homes.booked, homes.of)}% of ${what} booked`,
+        text: `MahaRERA shows ${homes.booked.toLocaleString('en-IN')} of ${homes.of.toLocaleString('en-IN')} ${what} booked${homes.across ? ` ${homes.across}` : ''}.` }]
     })
   return land ? [...model, { ...land, land: true }] : model
 }
@@ -593,7 +597,7 @@ function landFaq(p: RegisterProject, shown: string): (Faq & { topic: string }) |
     l.open_space_per_home_sqm != null ? `${num(l.open_space_per_home_sqm)} m² (${num(l.open_space_per_home_sqft ?? Math.round(l.open_space_per_home_sqm * SQFT_PER_SQM))} sq ft) a home${l.homes ? ` for its ${num(l.homes)} homes` : ''}` : null]
     .filter(Boolean).join(', or ')
   const a = l.area
-  const med = a && a.open_space_per_home_sqm != null
+  const med = !isShops(p) && a && a.open_space_per_home_sqm != null
     ? ` The middle ${a.place} project with a land sheet has ${num(a.open_space_per_home_sqm)} m² a home (${num(a.with_open_space ?? a.projects)} projects).` : ''
   return { topic: 'land', q: `How much open space does ${shown} have?`,
     a: `${shown}'s layout has ${num(l.open_space_sqm)} m² (${sqft(l.open_space_sqm)} sq ft) of recreational open space, as filed with `
@@ -628,7 +632,7 @@ function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: stri
   // the sizes the agent does not sell, when they start lower than the agent's own price (pagePrice)
   const others = beside ? askedPrices({ prices: beside }) : null
   out.push({ topic: 'price', q: `What is the price of ${shown}?`,
-    a: price && others ? `${others.rows.map((r) => r.text).join('; ')}${askedSource(others)}. A local agent quotes ${price} for the homes they sell there. `
+    a: price && others ? `${others.rows.map((r) => r.text).join('; ')}${askedSource(others)}. A local agent quotes ${price} for the ${isShops(p) ? 'units' : 'homes'} they sell there. `
         + 'Prices change often: ask for today\'s price and what it includes.'
       : price ? `A local agent quotes ${price} for ${shown}. Prices change often: ask for today's price and what it includes.`
       : asked ? `${asked.rows.map((r) => r.text).join('; ')}${askedSource(asked)}. `
@@ -662,13 +666,14 @@ function ownFaq(p: RegisterProject, nearby: { label?: string | null; name?: stri
   }
   const units = d?.units_total ?? p.units_total
   const what = unitWord(p)
+  const counted = isShops(p) ? 'shops and offices' : what === 'units' ? 'units' : 'flats'
   if (whole?.units_total) {
-    out.push({ topic: 'size', q: `How many ${what === 'units' ? 'units' : 'flats'} are there in ${shown}?`,
-      a: `MahaRERA lists ${whole.units_total} units ${acrossRegistrations(whole.units_counted, whole.registrations)}`
+    out.push({ topic: 'size', q: `How many ${counted} are there in ${shown}?`,
+      a: `MahaRERA lists ${whole.units_total} ${isShops(p) ? 'shops and offices' : 'units'} ${acrossRegistrations(whole.units_counted, whole.registrations)}`
         + (units ? `; ${p.regno} has ${units}.` : '.') })
   } else if (units) {
-    out.push({ topic: 'size', q: `How many ${what === 'units' ? 'units' : 'flats'} are there in ${shown}?`,
-      a: `MahaRERA lists ${units} units` + (d?.units_residential != null && d?.units_other ? ` (${d.units_residential} residential, ${d.units_other} other).` : '.') })
+    out.push({ topic: 'size', q: `How many ${counted} are there in ${shown}?`,
+      a: `MahaRERA lists ${units} ${isShops(p) ? 'shops and offices' : 'units'}` + (!isShops(p) && d?.units_residential != null && d?.units_other ? ` (${d.units_residential} residential, ${d.units_other} other).` : '.') })
   }
   const on = p.details_read_at ? ` on ${longDay(p.details_read_at)}` : ''
   if (whole?.units_total) {
@@ -1352,7 +1357,17 @@ export async function searchRegister(q: string, limit = 20, signal?: AbortSignal
 
 /** "homes", or "units" for a registration of offices or shops only (backend pages.homes): Aastha Business Bay read "14 of 28
  *  homes booked" with no home in it (2026-11-03). */
-export function unitWord(p: Pick<RegisterProject, 'homes' | 'plotted'>): 'homes' | 'units' | 'plots' {
+export function unitWord(p: Pick<RegisterProject, 'homes' | 'plotted' | 'use'>): 'homes' | 'units' | 'plots' {
   if (p.plotted) return 'plots'
-  return p.homes === false ? 'units' : 'homes'
+  return p.homes === false || p.use === 'unknown' ? 'units' : 'homes'
+}
+
+/** Shops and offices only: no BHK, no home loan, no rent for flats, and its buyer is never spoken to about homes. */
+export function isShops(p: Pick<RegisterProject, 'homes' | 'plotted' | 'use'>): boolean {
+  return !p.plotted && (p.use === 'commercial' || (!p.use && p.homes === false))
+}
+
+/** unitWord as a sentence says it: "shops and offices" where that is all there is. */
+export function unitsSaid(p: Pick<RegisterProject, 'homes' | 'plotted' | 'use'>): string {
+  return isShops(p) ? 'shops and offices' : unitWord(p)
 }

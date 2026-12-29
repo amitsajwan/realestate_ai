@@ -5,7 +5,9 @@ import { Btn, Choice, ErrorBox, Field, inputCls } from '@/components/app/ui'
 import { api, errorMessage } from '@/lib/app/client'
 import { displayPhone, formatInr, normalizeBuyerPhone, parseInr } from '@/lib/app/format'
 import { matchesSearch } from '@/lib/app/leadsView'
-import type { Lead, LeadDetail, LeadEdit, Timeline } from '@/lib/app/types'
+import { unitLabel } from '@/lib/app/projectLink'
+import { UNIT_KINDS } from '@/components/app/AddBuyerSheet'
+import type { Lead, LeadDetail, LeadEdit, Timeline, UnitKind } from '@/lib/app/types'
 
 const BHKS = [1, 2, 3, 4]
 const WHEN: Array<{ key: Timeline; label: string }> = [
@@ -19,7 +21,7 @@ const lakhs = (inr: number | null | undefined) => (inr ? formatInr(inr) : '')
 /** What changed, as the API's body, or the first thing to fix. Only changed fields are sent, so an edit never overwrites what
  * the agent did not touch. */
 export function editFrom(lead: Pick<LeadDetail, 'name' | 'phone' | 'other_phones' | 'requirement'>, f: { name: string; phone: string;
-  other: string; bhk: number | null; budget: string; areas: string; when: Timeline | null }): { edit?: LeadEdit; error?: string } {
+  other: string; bhk: number | null; budget: string; areas: string; when: Timeline | null; kind?: UnitKind | null }): { edit?: LeadEdit; error?: string } {
   const e: LeadEdit = {}
   const name = f.name.trim().replace(/\s+/g, ' ')
   if (name.length < 2) return { error: 'Write the buyer’s name.' }
@@ -32,7 +34,9 @@ export function editFrom(lead: Pick<LeadDetail, 'name' | 'phone' | 'other_phones
   const otherPhones = others.filter((p): p is string => !!p)
   if (otherPhones.join() !== (lead.other_phones ?? []).join()) e.other_phones = otherPhones
   const r = lead.requirement
-  if (f.bhk !== (r?.bhk ?? null)) e.bhk = f.bhk
+  if (f.kind !== undefined && f.kind !== (r?.unit_kind ?? null)) e.unit_kind = f.kind
+  const size = unitLabel(f.kind) ? null : f.bhk   // a shop or office has no BHK
+  if (size !== (r?.bhk ?? null)) e.bhk = size
   const budget = f.budget.trim() ? parseInr(f.budget) : null
   if (f.budget.trim() && !budget) return { error: 'Write the budget like 85 lakh or 1.2 cr.' }
   if (budget !== (r?.budget_max_inr ?? null)) e.budget_max_inr = budget
@@ -50,6 +54,7 @@ export function EditBuyerSheet({ lead, onDismiss, onSaved }: { lead: LeadDetail;
   const [phone, setPhone] = useState(displayPhone(lead.phone))
   const [other, setOther] = useState((lead.other_phones ?? []).map(displayPhone).join(', '))
   const [bhk, setBhk] = useState<number | null>(r?.bhk ?? null)
+  const [kind, setKind] = useState<UnitKind | null>(r?.unit_kind ?? null)
   const [budget, setBudget] = useState(lakhs(r?.budget_max_inr))
   const [areas, setAreas] = useState((r?.localities ?? []).join(', '))
   const [when, setWhen] = useState<Timeline | null>(r?.timeline ?? null)
@@ -59,7 +64,7 @@ export function EditBuyerSheet({ lead, onDismiss, onSaved }: { lead: LeadDetail;
   const [finding, setFinding] = useState(false)
 
   const save = async () => {
-    const { edit, error: bad } = editFrom(lead, { name, phone, other, bhk, budget, areas, when })
+    const { edit, error: bad } = editFrom(lead, { name, phone, other, bhk, budget, areas, when, kind })
     if (!edit) return setError(bad ?? null)
     if (!Object.keys(edit).length) return onDismiss()
     setBusy(true)
@@ -94,7 +99,10 @@ export function EditBuyerSheet({ lead, onDismiss, onSaved }: { lead: LeadDetail;
           placeholder="Their wife’s or office number" autoComplete="off" />
       </Field>
       <Field label="Looking for">
-        <Choice label="BHK" options={BHKS.map((n) => ({ key: n, label: `${n} BHK` }))} value={bhk} onChange={setBhk} />
+        <div className="space-y-2">
+          <Choice label="Home, shop or office" options={UNIT_KINDS} value={kind} onChange={setKind} />
+          {!unitLabel(kind) && <Choice label="BHK" options={BHKS.map((n) => ({ key: n, label: `${n} BHK` }))} value={bhk} onChange={setBhk} />}
+        </div>
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Budget up to" htmlFor="eb-budget">

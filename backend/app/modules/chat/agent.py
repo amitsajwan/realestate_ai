@@ -57,9 +57,11 @@ INTENTS = ("answer", "question", "suggest", "skip", "homes", "visit", "human", "
 TIMELINES = ("now", "1_3_months", "3_6_months", "exploring")
 FINANCING = ("home_loan", "own_funds", "undecided")
 FIELD_WORDS = {"tx": "whether they want to buy or rent", "locality": "which area of Pune", "bhk": "how many bedrooms (BHK)",
+               "unit_kind": "whether they want a home, a shop or an office", "shop_office": "whether they are looking for a shop or an office",
+               "unit_budget": "whether they are looking for a shop or an office and their budget, in one short question",
                "budget": "their budget", "timeline": "when they plan to move", "name": "their name",
                "size_budget": "how many bedrooms (BHK) and their budget, in one short question"}
-ASKS = ("locality", "bhk", "budget")   # the only details we ask for, once each (anything else they tell us is still kept)
+ASKS = ("locality", "unit_kind", "bhk", "budget")   # the only details we ask for, once each (anything else they tell us is still kept)
 MAX_TURNS = 8                          # visitor messages before the bot hands the chat to the team
 # what a hand-off is for, read from the message (a visit comes from the model's intent): its closing line names it
 ASK_FOR = (("plans", re.compile(r"floor\s*plans?|layout|brochure|\bplans?\b|नक्शा|प्लान|प्लॅन", re.I)),
@@ -72,6 +74,7 @@ WEB = "web"                            # channel: the website chat; "message" = 
 BARE_ACK = re.compile(r"^\W*(?:ok(?:ay|k)?|k|kk|thanks?|thank\s*you|thx|ty|fine|sure|done|noted|hmm+|accha|achha|theek\s*hai|"
                       r"thik\s*aahe|bara|ठीक\s*है|धन्यवाद|ओके|बरं|ठीक\s*आहे)(?:\s+(?:thanks?|thank\s*you|ji|sir|madam))?\W*$", re.I)
 PRICE_FIGURE = re.compile(r"₹|\b(?:rs\.?|inr)\s*\d|\b\d[\d.,]*\s*(?:lakh|lac|l|cr|crore)\b|\bper\s+sq", re.I)
+UNIT_WORDS = re.compile(r"shop|office|show\s?room|commercial|flat|home|house|apartment|villa|dukaa?n|दुकान|गाळा|ऑफिस|घर|फ्लैट|फ्लॅट", re.I)
 ASKS_SIZE = re.compile(r"\b(?:bhk|size|configuration|bedrooms?)\b", re.I)
 ASKS_BUDGET = re.compile(r"\b(?:budget|price\s+range|how\s+much\s+(?:can|do)\s+you)\b", re.I)
 _WORD = re.compile(r"[\w₹']+")
@@ -105,6 +108,7 @@ Return ONE JSON object:
 {{"intent": one of {list(INTENTS)},
   "tx": "buy" | "rent" | "exploring" | null,
   "locality": the Pune area they name, as written | null,
+  "unit": "home" | "shop" | "office" | "commercial" (a shop or office, not said which) | null,
   "bhk": number of bedrooms as a number (2, 2.5, 3) | null,
   "budget_min_inr": rupees as an integer | null, "budget_max_inr": rupees as an integer | null,
   "timeline": {" | ".join(f'"{t}"' for t in TIMELINES)} | null,
@@ -158,6 +162,8 @@ How to reply:
    fits or matches their BHK or budget; say these are projects there and {{team}} can tell the sizes and current prices. Do not repeat a price or detail you already said in CONVERSATION unless asked.
    A card marked HOT is among the projects buyers look at most in that area right now: you may say that, and give the fact on its line. It says nothing
    about quality, so never call it good or a safe buy. When they ask for good projects, these are what you offer, and {{team}} helps them choose.
+   When BUYER or PAGE says shops or offices: they are not looking for a home. Say shop, office or unit, never home, flat, BHK,
+   bedrooms or moving in, and never offer a home to a shop or office buyer.
 4. Put the next step in "question": exactly the one thing NEXT asks for, in your own natural words, or "" when NEXT is none. "reply"
    itself contains no question. Never ask anything else, never ask again for something in BUYER or something they skipped.
 5. Never arrange a call or ask what day or time to call: say our consultant team will call them back. You may ask if they
@@ -205,7 +211,10 @@ def _page_text(d: dict) -> str:
                                                                         "ready-to-move": "ready to move projects"}.get(page.get("list") or "", "new projects")
     where = PAGE_WORDS[kind].format(name=page.get("name") or "", area=page.get("locality") or "Pune", what=what)
     who = {"agent": "probably a real estate agent", "buyer": "a home buyer"}.get(d.get("audience") or "", "unknown")
-    return f"{where}; visitor: {who}"
+    sells = {"commercial": "; this project is shops and offices only, no homes", "mixed": "; this project has homes and also shops or offices"}
+    if page.get("use") == "commercial" or d.get("unit_kind") in rq.NOT_HOMES:
+        who = who.replace("a home buyer", "a shop or office buyer")
+    return f"{where}{sells.get(page.get('use') or '', '')}; visitor: {who}"
 
 
 def _rules_only(d: dict, text: str) -> bool:
@@ -261,6 +270,7 @@ def _visit_text(d: dict) -> str:
 async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.Finder] = None, whatsapp: bool = False,
                history: Optional[List[dict]] = None, channel: str = WEB) -> engine.Turn:
     engine._upgrade(d)
+    engine.note_page(d)
     text = (text or "").strip()
     if _has_number(d) and BARE_ACK.match(text) and not d.get("then_handoff"):
         d["turn_no"] = d.get("turn_no", 0) + 1
@@ -333,7 +343,9 @@ def _missing_need(d: dict) -> Optional[str]:
     if d.get("need_asked"):
         return None
     declined = d.get("declined") or []
-    left = [f for f in ("bhk", "budget") if not engine.filled(d, f) and f not in declined]
+    left = [f for f in ("unit_kind", "bhk", "budget") if engine.still_to_ask(d, f) and f not in declined]
+    if "unit_kind" in left:
+        return "unit_budget" if "budget" in left else "unit_kind"
     return "size_budget" if len(left) == 2 else left[0] if left else None
 
 
@@ -343,8 +355,9 @@ def _need_first(d: dict, ask: Optional[str], need: str, said: str = "", cards: O
     lang = engine._lang(d)
     d["then_handoff"], d["need_asked"] = {"ask": ask}, True
     d["ask_for"] = ask
-    _, quick = engine._prompt(d, "budget" if need == "budget" else "bhk")   # counts the ask; its quick replies
-    if need == "size_budget":
+    first = {"budget": "budget", "unit_budget": "unit_kind", "unit_kind": "unit_kind"}.get(need, "bhk")
+    _, quick = engine._prompt(d, first)   # counts the ask; its quick replies
+    if need in ("size_budget", "unit_budget"):
         d["asks"]["budget"] = d["asks"].get("budget", 0) + 1
     quick = quick + [engine.qr("not_now", lang)] if engine.qr("not_now", lang) not in quick else quick
     question = say(f"need_{need}", lang)
@@ -437,6 +450,8 @@ def _history_text(history: List[dict]) -> str:
 
 def _buyer_text(d: dict) -> str:
     bits = []
+    if d.get("unit_kind") in rq.NOT_HOMES:
+        bits.append(f"looking for: {rq.kind_text(d).lower()} (not a home: never ask bedrooms or BHK)")
     if d.get("tx"):
         bits.append(f"wants to: {d['tx']}")
     if d.get("locality"):
@@ -460,7 +475,8 @@ def _buyer_text(d: dict) -> str:
         bits.append("wants a site visit")
     if d.get("carried_questions"):
         bits.append("asked on our website: " + " | ".join(d["carried_questions"]))
-    skipped = [f for f in engine.ORDER if f in d.get("declined", []) or (engine._exhausted(d, f) and not engine.filled(d, f))]
+    skipped = [f for f in engine.ORDER if engine.wanted(d, f) and
+               (f in d.get("declined", []) or (engine._exhausted(d, f) and engine.still_to_ask(d, f)))]
     if skipped:
         bits.append("did not give (do not ask again): " + ", ".join(skipped))
     return "; ".join(bits) or "nothing yet"
@@ -490,8 +506,13 @@ def _apply(d: dict, u: dict, text: str, rules_new: List[str]) -> None:
         if place and place != places.OTHER and (said == place or loc.lower() in low):
             d["locality"], d["locality_src"] = place, "buyer"
             d.pop("area_unread", None)
+    unit = u.get("unit")
+    # the model's reading counts only for a message that has a word for it, or that answers our question
+    if unit in ("home", "shop", "office", "commercial") and "unit_kind" not in rules_new and \
+            (d.get("asked") == "unit_kind" or UNIT_WORDS.search(low)):
+        engine._take_kind(d, unit, True)
     bhk = u.get("bhk")
-    if isinstance(bhk, (int, float)) and 0.5 <= bhk <= 10 and "bhk" not in rules_new and re.search(r"\d|one|two|three|four|five|ek|do|teen|char", low):
+    if isinstance(bhk, (int, float)) and engine.wanted(d, "bhk") and 0.5 <= bhk <= 10 and "bhk" not in rules_new and re.search(r"\d|one|two|three|four|five|ek|do|teen|char", low):
         d["bhk"], d["bhk_src"] = float(bhk), "buyer"
     lo, hi = _int(u.get("budget_min_inr")), _int(u.get("budget_max_inr"))
     if (lo or hi) and "budget" not in rules_new and re.search(r"\d", text):
@@ -592,9 +613,11 @@ def _next(d: dict, intent: str, channel: str) -> str:
     if d.get("handed_off") or d.get("after_lead") or intent == "agent" or d.get("no_ask"):
         return "none"   # no_ask: the WhatsApp turn planner read this turn as one to answer, not to ask (whatsapp/brain.py)
     asks = d.get("asks", {})
-    left = [f for f in ASKS if not engine.filled(d, f) and not asks.get(f) and f not in d["declined"]]
+    left = [f for f in ASKS if engine.still_to_ask(d, f) and not asks.get(f) and f not in d["declined"]]
     if "locality" in left:
         return "locality"
+    if "unit_kind" in left:
+        return "unit_kind"
     if "bhk" in left and "budget" in left:
         return "size_budget"
     if left:
@@ -606,7 +629,8 @@ def _next(d: dict, intent: str, channel: str) -> str:
 
 def _ready(d: dict) -> bool:
     """Enough to show homes: the area, and size and budget each given or asked once."""
-    return engine.filled(d, "locality") and all(engine.filled(d, f) or d.get("asks", {}).get(f) or f in d["declined"] for f in ("bhk", "budget"))
+    return engine.filled(d, "locality") and all(not engine.still_to_ask(d, f) or d.get("asks", {}).get(f) or f in d["declined"]
+                                                for f in ("bhk", "budget"))
 
 
 def _next_text(nxt: str, d: dict) -> str:
@@ -616,6 +640,8 @@ def _next_text(nxt: str, d: dict) -> str:
         return "ask if they would like a call back from our consultant team; if yes, invite them to share their mobile number and any preferences (never ask what time; consent sentence is added)"
     if nxt == "locality" and d.get("area_unread"):
         return "say you could not find the place they wrote in Pune, then ask which area of Pune (never repeat their words as a place)"
+    if nxt == "unit_kind" and d.get("unit_kind") == "commercial":
+        return f"ask {FIELD_WORDS['shop_office']}"
     return f"ask {FIELD_WORDS[nxt]}"
 
 

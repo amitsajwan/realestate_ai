@@ -48,7 +48,9 @@ def project_summary(page: dict) -> dict:
         "stage": page.get("stage"),
         "sold_out": page.get("sold_out") or None,
         # in words, not a field name: the brief once told an agent "includes offices (homes_not_offices false)" (6 Dec 2026)
-        "sells": None if page.get("homes") is None else ("homes" if page.get("homes") else "offices or shops, not homes"),
+        "sells": {"homes": "homes", "commercial": "offices or shops, not homes", "mixed": "homes, and shops or offices",
+                  "plots": "plots"}.get(page.get("use") or "") or
+                 (None if page.get("homes") is None else ("homes" if page.get("homes") else "offices or shops, not homes")),
         "maharera_url": page.get("maharera_url"),
     }
     if scope:

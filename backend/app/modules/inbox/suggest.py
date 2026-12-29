@@ -117,7 +117,8 @@ def _facts_block(g: Optional[Grounding], known: str = "") -> str:
     ours = f"\nOUR RECORD OF THIS BUYER (their budget is not a price): {known}" if known else ""
     if not g:
         return "FACTS: none (no project page is linked to this chat)" + ours
-    return f"SUBJECT: {g.subject}\nFACTS:\n" + "\n".join(f"- {f}" for f in g.facts + g.area_facts) + ours
+    units = ["They are asking about shops or offices: never say home, flat, house, BHK or bedrooms."] if g.use == "commercial" else []
+    return f"SUBJECT: {g.subject}\nFACTS:\n" + "\n".join(f"- {f}" for f in g.facts + g.area_facts + units) + ours
 
 
 async def rework(msgs: List[dict], g: Optional[Grounding], llm, name: Optional[str], draft: str, steer: Optional[str], note: str,

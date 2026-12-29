@@ -457,7 +457,11 @@ export interface ContactStatus {
 export type Timeline = 'now' | '1_3_months' | '3_6_months' | 'exploring'
 export type Financing = 'home_loan' | 'own_funds' | 'undecided'
 
+/** A home, or a shop or office ("commercial": not said which). */
+export type UnitKind = 'home' | 'shop' | 'office' | 'commercial'
+
 export interface Requirement {
+  unit_kind?: UnitKind | null
   bhk: number | null
   budget_min_inr: number | null
   budget_max_inr: number | null
@@ -711,6 +715,7 @@ export interface NewLead {
   source: HandSource
   note?: string
   consent: boolean
+  unit_kind?: UnitKind
   bhk?: number
   budget_min_inr?: number
   budget_max_inr?: number
@@ -724,6 +729,7 @@ export interface LeadEdit {
   name?: string
   phone?: string
   other_phones?: string[]
+  unit_kind?: UnitKind | null
   bhk?: number | null
   budget_min_inr?: number | null
   budget_max_inr?: number | null

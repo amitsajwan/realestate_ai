@@ -684,6 +684,14 @@ describe('a page for offices or shops', () => {
   it('a home project still says homes', () => {
     expect(projectFaq(P).map((f) => f.q)).toContain('How many homes in Rohan Abhilasha 4 are booked?')
   })
+
+  // Tech Tower, Kharadi: "Homes in Kharadi" in the search description of a page with no home (2026-12-29); its form is in
+  // components.test.tsx, since this file replaces the form
+  it('never calls them homes in the search description or the FAQ', () => {
+    const shops: RegisterProject = { ...office, use: 'commercial', completion_now: null, completion_at_registration: null, units_booked: null }
+    expect(registerDescription(shops)).not.toMatch(/\bHomes\b|BHK/)
+    expect(projectFaq(shops).map((f) => f.q)).toContain('How many shops and offices are there in Aastha Business Bay?')
+  })
 })
 
 describe('chatWhatsAppUrl', () => {

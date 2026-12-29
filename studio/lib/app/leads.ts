@@ -1,3 +1,4 @@
+import { unitLabel } from './projectLink'
 import { clockTime, formatInr, timeAgo, waDigits } from './format'
 import { whatsappChatUrl } from './share'
 import { t } from '@shared/strings'
@@ -136,7 +137,9 @@ const FINANCING_KEY: Record<Financing, Parameters<typeof t>[0]> = {
 export function requirementChips(req?: Requirement | null): string[] {
   if (!req) return []
   const chips: string[] = []
-  if (req.bhk) chips.push(`${req.bhk} BHK`)
+  const unit = unitLabel(req.unit_kind)
+  if (unit) chips.push(unit)
+  else if (req.bhk) chips.push(`${req.bhk} BHK`)
   const budget = budgetRange(req.budget_min_inr, req.budget_max_inr)
   if (budget) chips.push(budget)
   chips.push(...(req.localities ?? []))

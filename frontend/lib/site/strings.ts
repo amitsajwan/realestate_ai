@@ -10,6 +10,8 @@ export const QUALIFY_STRINGS = {
   timeline: 'Move in',
   financing: 'Payment',
   bhk: 'BHK',
+  unit: 'Looking for',
+  loan: 'Loan',
   want: 'What would you like?',
   savedNote: "Thanks - we've noted your preferences.",
   savedNoteBudgetTimeline: "Thanks - we've noted your budget and timeline.",
@@ -42,6 +44,8 @@ export const PROJECT_CTA = {
   sheetOnWhatsApp: 'Price sheet on WhatsApp',
   askThis: 'Ask about this project',
   similarHomes: 'Similar homes',
+  /** the same ask on a page that sells shops and offices */
+  similarProjects: 'Similar projects',
   call: 'Call',
   visitShort: 'Visit',
 }

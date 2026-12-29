@@ -40,6 +40,7 @@ from app.modules.onboarding import roles, seats
 from app.modules.tracking import numbers
 from app.modules.tracking.due import CLEAR_TEAM, for_account, lock_phone, phone_hidden
 from app.modules.tracking.replied import replied
+from app.modules.tracking.requirement import KIND_LABEL, NOT_HOMES
 from app.modules.tracking.schemas import DraftIn
 from app.modules.tracking.service import TrackingService
 from app.modules.whatsapp import agentreport as wa_report
@@ -414,6 +415,8 @@ class InboxService:
     @staticmethod
     def _summary(data: dict) -> str:
         bits = []
+        if data.get("unit_kind") in NOT_HOMES:
+            bits.append(KIND_LABEL[data["unit_kind"]])
         if data.get("bhk"):
             bits.append(f"{int(data['bhk']) if float(data['bhk']).is_integer() else data['bhk']} BHK")
         if data.get("locality"):
@@ -1426,10 +1429,14 @@ def asked_params(lead: dict, conv: dict) -> List[str]:
     """The project template's {{1}} name, {{2}} what they are looking for, {{3}} ASKED_WANT, for a lead with no project page. The lead's
     requirement comes first, then what they told the bot."""
     req, said = lead.get("requirement") or {}, conv.get("data") or {}
+    kind = req.get("unit_kind") or said.get("unit_kind")
     bhk = req.get("bhk") or said.get("bhk")
     area = ", ".join(req.get("localities") or []) or said.get("locality")
     what = f"{int(bhk) if float(bhk).is_integer() else bhk} BHK homes" if bhk else "homes"
     topic = f"{what} in {area}" if area else what if bhk else "a home in Pune"
+    if kind in NOT_HOMES:
+        what = {"shop": "shops", "office": "offices"}.get(kind, "shops or offices")
+        topic = f"{what} in {area}" if area else f"{what} in Pune"
     return [_first_name(lead), re.sub(r"\s+", " ", topic).strip()[:100], ASKED_WANT]
 
 
@@ -1439,6 +1446,9 @@ def followup_params(lead: dict, project: Optional[dict] = None) -> List[str]:
     req = lead.get("requirement") or {}
     bhk = req.get("bhk")
     what = f"{int(bhk) if float(bhk).is_integer() else bhk} BHK home" if bhk else "home"
+    kind = req.get("unit_kind")
+    if kind in NOT_HOMES or (not kind and (project or {}).get("use") == "commercial"):
+        what = {"shop": "shop", "office": "office"}.get(kind or "", "shop or office")
     lo, hi = req.get("budget_min_inr"), req.get("budget_max_inr")
     budget = f"{_money(lo)} to {_money(hi)}" if lo and hi and lo != hi else f"up to {_money(hi)}" if hi else ""
     area = (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60]

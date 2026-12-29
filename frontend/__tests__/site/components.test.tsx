@@ -84,6 +84,20 @@ describe('EnquiryForm', () => {
     expect(screen.getByRole('group', { name: 'BHK' })).toBeInTheDocument()
   })
 
+  it('asks a shops and offices page shop or office, never BHK or a home loan', () => {
+    render(<EnquiryForm {...props} listingId={undefined} use="commercial" />)
+    expect(screen.getByRole('group', { name: 'Looking for' })).toHaveTextContent('ShopOffice')
+    expect(screen.queryByRole('group', { name: 'BHK' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Home loan' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Loan' })).toBeInTheDocument()
+  })
+
+  it('asks a page with homes and shops which, and keeps BHK', () => {
+    render(<EnquiryForm {...props} listingId={undefined} use="mixed" />)
+    expect(screen.getByRole('group', { name: 'Looking for' })).toHaveTextContent('HomeShopOffice')
+    expect(screen.getByRole('group', { name: 'BHK' })).toBeInTheDocument()
+  })
+
   it('sends chosen fields and shows the confirmation', async () => {
     render(<EnquiryForm {...props} listingId={undefined} />)
     fill()

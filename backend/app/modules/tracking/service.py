@@ -292,7 +292,7 @@ class TrackingService:
         the account changes nothing and does not say whose it is."""
         now = self.now()
         fields, sources = {}, {}
-        for k in ("bhk", "timeline", "financing"):
+        for k in ("unit_kind", "bhk", "timeline", "financing"):
             if getattr(h, k) is not None:
                 fields[k], sources[k] = getattr(h, k), "stated"
         if h.budget_min_inr is not None or h.budget_max_inr is not None:
@@ -393,7 +393,7 @@ class TrackingService:
         if "other_phones" in sent:
             main = changes.get("phone") or contact.get("phone")
             changes["other_phones"] = [p for p in (e.other_phones or []) if p != main][:5]
-        req_keys = [k for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing", "localities") if k in sent]
+        req_keys = [k for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing", "localities") if k in sent]
         if req_keys:
             req = dict(contact.get("requirement") or {})
             srcs = dict(req.get("field_sources") or {})
@@ -451,7 +451,7 @@ class TrackingService:
         """What this enquiry tells us: stated fields > parsed from message > defaults from the enquired listing."""
         fields: dict = {}
         sources: dict = {}
-        stated = {"bhk": i.bhk, "timeline": i.timeline, "financing": i.financing}
+        stated = {"unit_kind": i.unit_kind, "bhk": i.bhk, "timeline": i.timeline, "financing": i.financing}
         for k, v in stated.items():
             if v is not None:
                 fields[k], sources[k] = v, "stated"
