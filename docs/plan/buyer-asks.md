@@ -12,6 +12,12 @@ chats, 58 WhatsApp chats) found the bot answers prices, possession and MahaRERA 
 
 ## The rule
 
+**Owner, 29 Dec 2026: we arrange no call time.** A call asked for is answered "Our consultant team will call you back", with any
+preferences they have (website chat, WhatsApp, direct messages): no times are offered and none is asked. The lead is marked and due
+at once. A time the buyer gives by themselves is noted and reminds the person who calls. Site visits still ask for a day and time.
+Where the text below says a buyer picks a call time, this replaces it. One place still asks: the approved WhatsApp template for a
+missed call outside 24 hours (`callback_missed_v1`), whose words only Meta can approve a change to.
+
 Every ask ends in one of three states, and the buyer is told which:
 
 | State | What the buyer hears | What we do |

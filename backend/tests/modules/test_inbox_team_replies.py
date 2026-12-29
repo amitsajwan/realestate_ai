@@ -212,7 +212,7 @@ async def test_without_the_model_the_plain_changes_still_work_and_the_rest_says_
     out = await suggestions.rework(CHAT, None, None, None, "Hi Ravi. Could you share your full number?", "shorter", "")
     assert [r["text"] for r in out["replies"]] == ["Hi Ravi."]
     out = await suggestions.rework(CHAT, None, None, None, "Hi Ravi.", "call_time", "")
-    assert out["replies"][0]["text"] == "Hi Ravi. What time suits you for a short call?"
+    assert out["replies"][0]["text"] == "Hi Ravi. Our consultant team will call you back. Any preferences we should know?"
     assert (await suggestions.rework(CHAT, None, None, None, "Hi", "formal", ""))["replies"] == []
 
 

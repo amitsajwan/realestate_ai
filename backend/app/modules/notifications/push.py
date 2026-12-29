@@ -56,9 +56,9 @@ TITLES = {
     "buyers_waiting_daily": "Buyers waiting for a person",
     "callback_unassigned": "A call back is yours to make",           # inbox.followups.auto_callbacks
     "whatsapp_visit": "A buyer booked a site visit",                 # whatsapp/service._tasks: booked in the chat
-    "whatsapp_callback": "A buyer booked a call back",
+    "whatsapp_callback": "A buyer wants a call back",
     "chat_visit": "A buyer booked a site visit",                     # chat/service._booking: the website chat
-    "chat_callback": "A buyer booked a call back",
+    "chat_callback": "A buyer wants a call back",
     "callback_due": "Call now: a buyer booked this time",            # inbox/appointments.py
     "callback_missed": "A booked call was missed",
     "visit_today": "Site visit today",

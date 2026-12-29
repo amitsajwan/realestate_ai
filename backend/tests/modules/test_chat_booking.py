@@ -72,7 +72,7 @@ def test_a_call_time_in_words_is_booked_at_once():
     kind = booking.wanted(d)
     w = booking.from_words(d, kind, NOW)
     assert kind == "call" and w is not None
-    assert booking.book(d, kind, w, "en", NOW) == "Done. We'll call you tomorrow between 4 and 6 pm." 
+    assert booking.book(d, kind, w, "en", NOW) == "Noted: tomorrow between 4 and 6 pm. Our consultant team will call you back."
 
 
 async def test_a_visit_booked_in_the_website_chat_reminds_the_person_that_morning_to_call_and_confirm():
@@ -94,26 +94,36 @@ async def test_a_visit_booked_in_the_website_chat_reminds_the_person_that_mornin
     assert "they have no WhatsApp chat with us (a website lead), so please call to confirm" in text
 
 
-# ---- 18 Dec 2026 review: a lead with no time to call, a call time said after the number, a visit asked after the number ----------
-async def test_a_lead_that_asked_for_neither_is_asked_when_to_call_and_any_time_lets_it_go():
+# ---- 29 Dec 2026, owner: we never arrange a call time; our consultant team calls back, preferences if they have any ------------
+PROMISE = "Our consultant team will call you back. If you have any preferences, tell me here."
+
+
+async def test_a_lead_that_asked_for_no_call_is_not_asked_when_to_call():
     s = await service(agent=True, projects=[IVARA])
     r = (await talk(s, ["hi", "2 bhk", "9876543210", "yes"], context=PAGE))[-1]
-    assert r["lead_created"] and r["reply"].endswith("When should we call you? Pick a time, or write one.")
-    assert r["quick_replies"][-2:] == ["Another time", "Any time"]
-    r = (await talk(s, ["Any time"], context=PAGE))[0]
-    assert r["reply"] == "Fine, the team will call you during the day, between 10 am and 7:30 pm."
+    assert r["lead_created"] and "When should we call" not in r["reply"] and "Any time" not in r["quick_replies"]
 
 
-async def test_a_call_time_said_after_the_number_is_booked_on_the_lead():
+async def test_a_call_asked_for_is_promised_with_no_times_and_the_lead_says_a_call_is_owed():
     s = await service(agent=True, projects=[IVARA])
     await talk(s, ["hi", "2 bhk", "9876543210", "yes", "ok"], context=PAGE)
+    r = (await talk(s, ["please call me"], context=PAGE))[0]
+    assert r["reply"].endswith(PROMISE) and "Another time" not in r["quick_replies"]
+    doc = await lead(s)
+    assert doc["callback"] and doc["follow_up_due_at"] <= NOW and not doc.get("callback_at")
+    assert "chat_callback" in [n["kind"] for n in s.db.get_collection("notifications").docs]
+
+
+async def test_a_call_time_they_give_themselves_is_noted_on_the_lead():
+    s = await service(agent=True, projects=[IVARA])
+    await talk(s, ["hi", "2 bhk", "9876543210", "yes", "ok", "please call me"], context=PAGE)
     r = (await talk(s, ["call me after 6 pm"], context=PAGE))[0]
-    assert r["reply"] == "Done. We'll call you today between 6 and 7:30 pm."
+    assert r["reply"] == "Noted: today between 6 and 7:30 pm. Our consultant team will call you back."
     assert (await lead(s))["callback_time"] == "today between 6 and 7:30 pm"
 
 
 async def test_a_visit_asked_for_after_the_number_is_offered_its_day_and_time():
     s = await service(agent=True, projects=[IVARA])
-    await talk(s, ["hi", "2 bhk", "9876543210", "yes", "Any time"], context=PAGE)
+    await talk(s, ["hi", "2 bhk", "9876543210", "yes", "ok"], context=PAGE)
     r = (await talk(s, ["I want a site visit"], context=PAGE))[0]
     assert r["reply"].endswith("Which day suits you for the visit? Pick one, or write a day and time.")

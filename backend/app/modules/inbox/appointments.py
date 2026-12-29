@@ -8,7 +8,7 @@ set by whatsapp/adapters.add_lead_task) or on a WhatsApp chat (`promise.due_at`,
   call    CALL_REMIND before its start: the person the lead is with (passed_to, else its agent, else the owner) gets a Studio alert
           and a WhatsApp ("Call X now"), and the lead is due at the start.
           MISSED_AFTER past its end with no call that connected and nothing a person wrote: the buyer is told on WhatsApp (sorry,
-          or "we tried, it didn't connect", whatsapp/appointments.missed_call) with the next times to pick; the owner and the
+          or "we tried, it didn't connect", whatsapp/appointments.missed_call) and that our team calls back; the owner and the
           person get "callback_missed", and the lead is due now.
   visit   the morning of the visit (VISIT_REMIND before its start, not before REMIND_FROM IST): the buyer gets the time, the map pin
           and Confirmed / Change time; the person gets "visit_today". FEEDBACK_AFTER past its end (in the evening: the next morning)
@@ -194,8 +194,8 @@ async def _calls(db, inbox, owner: str, now: datetime, notify: Notify, out: Dict
                 await col.update_one({"_id": st["_id"]}, {"$set": {"closed_at": now, "outcome": done}})
                 continue
             buyer = await wa.missed_call(inbox.whatsapp, conv, start, end, done == "tried", now) if conv and inbox.whatsapp else "no_chat"
-            told = "the buyer was asked for a new time on WhatsApp" if buyer in ("sent", "dry_run") else _cannot(buyer) + ", so please call them"
-            text = f"Nobody reached {who} at the call they booked ({when}); {told}."
+            told = "the buyer got a WhatsApp about it" if buyer in ("sent", "dry_run") else _cannot(buyer) + ", so please call them"
+            text = f"Nobody reached {who} at the time they asked for ({when}); {told}."
             status = await _alert(db, inbox, notify, [owner, to], CALL_MISSED, text, f"MISSED CALL booked {when}", lead, ref, now)
             await followup_due(db, lead["_id"], now, f"Missed the booked call back ({when}); buyer message: {buyer}")
             await col.update_one({"_id": st["_id"]}, {"$set": {"closed_at": now, "outcome": done or "missed", "buyer": buyer, "alert_whatsapp": status}})

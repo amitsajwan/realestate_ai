@@ -103,25 +103,29 @@ async def test_contact_after_4_pm_is_a_call_back_booked_today_between_4_and_6():
     """14 Dec: "Contact after 4 p.m" got "I'll get a person from our team to answer this here." """
     svc, db, _, _ = await setup()
     r = await say(svc, "Contact after 4 p.m")
-    assert r["reply"].startswith("Done. We'll call you today between 4 and 6 pm on this number.")
+    assert r["reply"].startswith("Noted: today between 4 and 6 pm. Our consultant team will call you back on this number.")
     lead = db.get_collection("contacts").docs[0]
     assert lead["callback_at"] == datetime(2026, 10, 1, 10, 30) and lead["follow_up_due_at"] == datetime(2026, 10, 1, 10, 30)
     assert [n for n in db.get_collection("notifications").docs if n["kind"] == "whatsapp_callback"]
 
 
-async def test_call_me_offers_the_next_two_windows_and_a_tap_books_one():
+async def test_call_me_is_promised_with_no_times_to_pick_and_the_team_is_told_now():
     svc, db, _, _ = await setup()
     r = await say(svc, "Please call me")
-    assert "When suits you?" in r["reply"] and r["buttons"] == ["Today 4-6 pm", "Today 6-7:30 pm", "Another time"]
-    r = await say(svc, "Today 6-7:30 pm")
-    assert "We'll call you today between 6 and 7:30 pm" in r["reply"]
+    assert r["reply"].startswith("Our consultant team will call you back on this number. If you have any preferences, just write them here.") and not r.get("buttons")
+    lead = db.get_collection("contacts").docs[0]
+    assert lead["callback"] and not lead.get("callback_at") and lead["follow_up_due_at"] <= datetime(2026, 10, 1, 23, 59)
+    [told] = [n for n in db.get_collection("notifications").docs if n["kind"] == "whatsapp_callback"]
+    assert "asked for a call back" in str(told)
+    r = await say(svc, "after 6 pm")   # their own preference, never asked for
+    assert r["reply"].startswith("Noted: today between 6 and 7:30 pm.")
     assert db.get_collection("contacts").docs[0]["callback_at"] == datetime(2026, 10, 1, 12, 30)
 
 
 async def test_a_call_asked_for_at_night_is_moved_to_our_next_morning_and_says_so():
     svc, db, _, _ = await setup()
     r = await say(svc, "call me at 10 pm")
-    assert "We call between 10 am and 7:30 pm, so we'll call you tomorrow between 10 am and 12 pm" in r["reply"]
+    assert "We call between 10 am and 7:30 pm, so our consultant team will call you back tomorrow between 10 am and 12 pm" in r["reply"]
 
 
 async def test_address_gets_the_map_pin_not_only_the_area():
@@ -162,24 +166,20 @@ def handoffs(db):
     return [n for lead in db.get_collection("contacts").docs for n in lead.get("notes") or [] if "could not answer" in n["text"]]
 
 
-async def test_talk_with_broker_is_a_call_with_its_times_not_a_question_handed_on():
+async def test_talk_with_broker_is_a_call_back_not_a_question_handed_on():
     svc, db, _, _ = await setup()
     await say(svc, OPENER)
     await say(svc, "2 BHK 80 lakh")   # the fit, then the visit offered
     r = await say(svc, "I want to talk with broker")
-    assert "When suits you?" in r["reply"] and r["buttons"] == ["Today 4-6 pm", "Today 6-7:30 pm", "Another time"]
+    assert "Our consultant team will call you back on this number. If you have any preferences, just write them here." in r["reply"] and not r.get("buttons")
     assert "get a person" not in r["reply"]
 
 
-async def test_a_bare_yes_to_the_call_times_shows_them_once_more_then_gets_no_reply():
+async def test_a_bare_yes_to_the_call_back_gets_no_reply():
     svc, db, _, _ = await setup()
     await say(svc, "Please call me")
     r = await say(svc, "Yes please")
-    assert r["reply"].startswith("Please pick a time below") and r["buttons"][-1] == "Another time"
-    r = await say(svc, "Alright")
     assert not r["reply"]
-    r = await say(svc, "Today 6-7:30 pm")   # the buttons still book
-    assert "We'll call you today between 6 and 7:30 pm" in r["reply"]
     assert not handoffs(db)
 
 

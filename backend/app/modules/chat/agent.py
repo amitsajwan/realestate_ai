@@ -48,6 +48,10 @@ from .phrases import say
 log = logging.getLogger(__name__)
 
 MAX_REPLY = 600
+# the model never asks when to call (owner, 29 Dec 2026): a reply that does is written again, else the rules answer
+ASKS_CALL_TIME = re.compile(r"\b(?:(?:good|best|convenient|preferred|suitable)\s+time\b[^.?!]*\bcall|what\s+time\b[^.?!]*\bcall|"
+                            r"when\b[^.?!]*\b(?:should|can|may|shall)\s+(?:we|i|our\s+team|they)\s+call|"
+                            r"time\s+(?:to|for)\s+(?:a\s+|the\s+|us\s+to\s+|our\s+team\s+to\s+)?(?:call|phone)\b)", re.I)
 HISTORY_TURNS = 12
 INTENTS = ("answer", "question", "suggest", "skip", "homes", "visit", "human", "agent", "chat")
 TIMELINES = ("now", "1_3_months", "3_6_months", "exploring")
@@ -156,7 +160,9 @@ How to reply:
    about quality, so never call it good or a safe buy. When they ask for good projects, these are what you offer, and {{team}} helps them choose.
 4. Put the next step in "question": exactly the one thing NEXT asks for, in your own natural words, or "" when NEXT is none. "reply"
    itself contains no question. Never ask anything else, never ask again for something in BUYER or something they skipped.
-5. Write in {{lang}}. 1 to 3 short sentences in "reply" (under 300 characters), "question" one short sentence. No links, phone numbers,
+5. Never arrange a call or ask what day or time to call: say our consultant team will call them back. You may ask if they
+   have any preferences.
+6. Write in {{lang}}. 1 to 3 short sentences in "reply" (under 300 characters), "question" one short sentence. No links, phone numbers,
    emojis, or words like best, perfect, dream, guaranteed, luxurious; no predictions.
 
 Return ONE JSON object: {{"reply": "...", "question": "...", "needs_team": true | false}}"""
@@ -607,7 +613,7 @@ def _next_text(nxt: str, d: dict) -> str:
     if nxt == "none":
         return "none (offer help, ask nothing)"
     if nxt == "phone":
-        return "ask if they would like a call; if yes, invite them to share their mobile number and a good time to call (optional; consent sentence is added)"
+        return "ask if they would like a call back from our consultant team; if yes, invite them to share their mobile number and any preferences (never ask what time; consent sentence is added)"
     if nxt == "locality" and d.get("area_unread"):
         return "say you could not find the place they wrote in Pune, then ask which area of Pune (never repeat their words as a place)"
     return f"ask {FIELD_WORDS[nxt]}"
@@ -642,30 +648,27 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
             d["consent_shown"] = True
             if d.get("pending_phone"):
                 d["phone"], d["pending_phone"] = d["pending_phone"], None
-    if channel != WEB and intent == "human" and (not d.get("call_time") or not d.get("phone")):
-        # WhatsApp already has the buyer's number; DMs collect it here with the buyer's explicit callback request.
-        d["awaiting_callback_time"] = True
+    if channel != WEB and intent == "human":
+        # never a question about the time (owner, 29 Dec 2026). WhatsApp has the buyer's number; a DM collects it here
+        # (`awaiting_callback_time`: the call was asked for and the number is still to come).
         d["callback_offer"] = True
         d["needs_human"] = True
-        d["questions"].append("Call back: preferred time requested" if d.get("phone") else "Call back: mobile number and preferred time requested")
         if not d.get("phone"):
+            d["awaiting_callback_time"] = True
+            d["questions"].append("Call back: mobile number requested")
             d["consent_shown"] = True   # the buyer explicitly asked us to call
             d["asked"] = "phone"
-            question = say("ask_callback_details", lang, consent=say("consent", lang)) if not d.get("call_time") else \
+            line = say("ask_callback_details", lang, consent=say("consent", lang)) if not d.get("call_time") else \
                 f"{say('ask_callback_phone', lang)} {say('consent', lang)}"
         else:
-            d["asked"] = "call_time"
-            question = say("ask_callback_time", lang)
-        return engine.Turn(question, [], None, True, [], not was_needed)
-    if channel != WEB and d.get("awaiting_callback_time"):
-        if d.get("call_time"):
             d["awaiting_callback_time"] = False
-            d["questions"].append(f"Call back: preferred time {d['call_time']}"[:200])
-            d["needs_human"] = True
-            return engine.Turn(say("callback_noted", lang), [], None, True, [], False)
-        if d.get("phone") and intent not in ("skip", "chat"):
-            d["asked"] = "call_time"
-            return engine.Turn(say("ask_callback_time", lang), [], None, True, [], False)
+            d["questions"].append(f"Call back: preferred time {d['call_time']}"[:200] if d.get("call_time") else "Call back requested")
+            line = say("callback_noted" if d.get("call_time") else "callback_promise", lang)
+        return engine.Turn(line, [], None, True, [], not was_needed)
+    if channel != WEB and d.get("awaiting_callback_time") and d.get("phone") and intent not in ("skip", "chat"):
+        d["awaiting_callback_time"] = False
+        d["needs_human"] = True
+        return engine.Turn(say("callback_noted" if d.get("call_time") else "callback_promise", lang), [], None, True, [], False)
     if asked_before and asked_before != "phone" and not engine.filled(d, asked_before) and intent in ("suggest", "skip", "chat", "question"):
         d.setdefault("asks", {})[asked_before] = engine.MAX_ASKS   # never the same question twice in a row
     elif asked_before == "locality" and d.get("area_unread") and not d.get("area_reasked") and not engine.filled(d, "locality"):
@@ -721,6 +724,8 @@ async def _turn(d: dict, text: str, llm, grounding, finder, whatsapp: bool, hist
         return _plain(draft.get("reply"))
 
     def problem(reply: str) -> str:
+        if ASKS_CALL_TIME.search(f"{reply} {_plain(draft.get('question'))}"):
+            return "it asks what time to call: never ask that, our consultant team calls back"
         for part, limit in ((reply, MAX_REPLY), (_plain(draft.get("question")), 300)):
             if part and not valid_text(part, source, "chat", limit):
                 made_up = sorted(_nums(part) - _nums(source))

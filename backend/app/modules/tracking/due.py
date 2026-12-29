@@ -130,6 +130,21 @@ async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime,
     return True
 
 
+async def callback_wanted(db, lead_id: str, now: datetime, by: str = "website_chat") -> bool:
+    """A call back the buyer asked for with no time (owner, 29 Dec 2026: we never ask one): the lead is marked and due now.
+    -> False when it was already marked, or the lead is gone or closed."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": lead_id})
+    if not doc or is_closed(doc) or doc.get("callback"):
+        return False
+    changes = {"callback": True, "last_activity_at": now}
+    if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > now:
+        changes["follow_up_due_at"] = now
+    note = {"text": "Website chat: asked for a call back", "ts": now, "stage": doc.get("stage"), "by": by}
+    await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": note}})
+    return True
+
+
 # ---- the follow-up time a person picked (docs/plan/agent-teams.md): contacts.reminder {at, by, set_at, alerted_at, skipped} -------
 # Apart from follow_up_due_at, which the system also moves. inbox/reminders.py alerts when it comes; the writes are here because
 # contacts keeps one writer.

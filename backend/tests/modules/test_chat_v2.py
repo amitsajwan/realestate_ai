@@ -422,3 +422,26 @@ async def test_a_visit_request_is_confirmed_noted_on_the_lead_and_asks_for_the_n
     reply = t[-1][1].reply
     assert "day and time" in reply and PHONE_ASK.search(reply) and d["visit_wanted"]
     assert "Wants a site visit." in engine.summary(d)
+
+
+# ---- 29 Dec 2026, owner: no call time is arranged --------------------------------------------------------------------------
+@pytest.mark.parametrize("asked", ["What time should we call you?", "What is the best time to call you?",
+                                   "When can our team call you?", "Share a good time for our team to call."])
+def test_a_model_reply_that_asks_when_to_call_is_refused(asked):
+    from app.modules.chat.agent import ASKS_CALL_TIME
+
+    assert ASKS_CALL_TIME.search(asked)
+
+
+@pytest.mark.parametrize("said", ["Our consultant team will call you back. Any preferences?",
+                                  "We call between 10 am and 7:30 pm.", "When would you like to move in?"])
+def test_the_call_back_promise_and_other_questions_pass(said):
+    from app.modules.chat.agent import ASKS_CALL_TIME
+
+    assert not ASKS_CALL_TIME.search(said)
+
+
+def test_no_call_back_line_asks_for_a_time():
+    for key in ("ask_callback_details", "handoff_web_callback", "callback_promise", "ask_phone"):
+        text = phrases.say(key, "en", consent="")
+        assert "time" not in text.lower() and "consultant team will call you back" in text
