@@ -201,10 +201,22 @@ async def test_the_next_projects_card_asks_only_the_size_when_the_budget_is_know
     await Store(db).projects.insert_one(project(_id="P52100000003", regno="P52100000003", name="OTHER HOMES", page_slug="other-homes-wagholi",
                                                 map_pin=None))
     await say(svc, OPENER)
-    await say(svc, "2 BHK, 1.1 cr")
+    await say(svc, "1.1 cr")
     r = await say(svc, "Hi, I am looking at Other Homes (page other-homes-wagholi, src direct, v 5d55828b3e08)")
     assert "Which size are you looking at? Your budget of ₹1.1 Cr is noted." in r["reply"]
     assert "roughly what budget" not in r["reply"]
+
+
+async def test_the_next_projects_card_asks_nothing_when_the_size_and_budget_are_known():
+    # owner, 29 Dec 2026: a detail already given is not asked again, on the next project too
+    svc, db, _, _ = await setup()
+    await Store(db).projects.insert_one(project(_id="P52100000003", regno="P52100000003", name="OTHER HOMES", page_slug="other-homes-wagholi",
+                                                map_pin=None))
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 1.1 cr")
+    r = await say(svc, "Hi, I am looking at Other Homes (page other-homes-wagholi, src direct, v 5d55828b3e08)")
+    assert "Which size" not in r["reply"] and "what budget" not in r["reply"]
+    assert "A 2 BHK at Other Homes is ₹" in r["reply"] and "within your budget of ₹1.1 Cr" in r["reply"]
 
 
 async def test_a_project_of_shops_and_offices_is_never_asked_for_a_bhk():
@@ -238,7 +250,8 @@ async def test_a_size_given_on_the_website_leaves_only_the_budget_to_ask():
     await website_lead(db, bhk=2)
     r = await say(svc, OPENER)
     assert "Which size" not in r["reply"]
-    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and r["reply"].endswith("And roughly what budget are you working with?")
+    # the first reply also carries the buyer notice after the question
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "And roughly what budget are you working with?" in r["reply"]
     r = await say(svc, "80 L")
     assert "within your budget of ₹80 Lakh" in r["reply"]
 
