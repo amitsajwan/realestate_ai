@@ -443,11 +443,8 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     size_known = any(s.get("bhk") == bhk for s in sales.get("sizes") or []) if bhk else False
     if bhk and not size_known and sales.get("sizes") is not None:
         label = rq.bhk_text(bhk) or f"{bhk:g} BHK"
-        line = ""
-        if label not in sales.get("sizes_owed", []):   # said and owed once, not after every answer (29 Dec 2026: three times)
-            line = L.pick(NO_SIZE_PRICE, lang, size=label, name=sales["name"])
-            materials._promise(conv, [f"{label} price"], sales["name"], now)
-            sales["sizes_owed"] = [*sales.get("sizes_owed", []), label]
+        line = L.pick(NO_SIZE_PRICE, lang, size=label, name=sales["name"])
+        materials._promise(conv, [f"{label} price"], sales["name"], now)
     if line:
         out.append(line)
     if top is not None and not fits:
@@ -462,7 +459,7 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     sales["stage"] = "done"
     out.append("")
     out.append(visit_flow.offer(conv, sales["name"], lang, now))
-    return "\n".join(out).strip()   # nothing to say of the price: the question stands alone
+    return "\n".join(out)
 
 
 def _unit_turn(conv: dict, sales: dict, top: Optional[int], lang: str, now: datetime) -> str:
