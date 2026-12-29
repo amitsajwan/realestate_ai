@@ -592,3 +592,12 @@ def test_held_land_takes_the_words_written_from_it_off_the_page():
     pages._without_land_words(out)
     assert [x["label"] for x in out["points"]] == ["Bookings"] and out["sections"] == [] and out["read"] is None
     assert out["search_description"] == "2 & 3 BHK in Ravet"
+
+
+async def test_an_offices_page_drops_written_words_that_call_them_homes():
+    written = {**FULL, "project_type": "Commercial", "page_slug": "aastha-business-bay-kharadi", "page_text": "About.",
+               "page_text_version": 6, "page_sections": [{"heading": "The homes and the building", "text": "One tower."},
+                                                         {"heading": "Location", "text": "On the Kharadi road."}], **OFFICES}
+    db, _ = await seeded(("P1", "Aastha Business Bay", "kharadi", written))
+    page = await pages.project_page(db, "aastha-business-bay-kharadi", now=READ)
+    assert [x["label"] for x in page["points"]] == ["Location"]

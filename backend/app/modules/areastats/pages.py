@@ -1716,6 +1716,17 @@ def _without_land_words(out: dict) -> None:
         out["search_description"] = None
 
 
+def _without_home_words(out: dict) -> None:
+    """Words written about shops and offices before the writer knew the difference call them homes: they are not shown."""
+    def says(*texts) -> bool:
+        return any(says_homes(str(t)) for t in texts if t)
+
+    out["points"] = [x for x in out.get("points") or [] if not says(x.get("label"), x.get("text"))]
+    out["sections"] = [x for x in out.get("sections") or [] if not says(x.get("heading"), x.get("text"))]
+    if says((out.get("read") or {}).get("text")):
+        out["read"] = None
+
+
 def _area_of(doc: dict) -> tuple:
     """(field, display name) of the area a page's rate is for: its Pune place when it has one, else its locality."""
     if doc.get("pune_place"):
@@ -2109,6 +2120,8 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         out["web_facts"] = None if not web else {**web, "facts": [f for f in web.get("facts") or [] if f.get("key") != "land_acres"]}
     if land is not None and land.get("land_held"):
         _without_land_words(out)
+    if out["use"] == COMMERCIAL:
+        _without_home_words(out)
     out["roads"] = landview.roads(regs, sheets, out["regno"])
     out["sheet_facts"] = landview.page_facts(regs, sheets)
     out["compare_stars"] = compare_stars(doc, scope, docs, ix, sheets, today)
