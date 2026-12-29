@@ -52,7 +52,7 @@ export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy
         <LeadConversations ready={ready} threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft}
           onBrand={passedTo ? undefined : onBrand} busy={busy} shown={shown} compact fill={one} />
       )}
-      {hidden || passedTo ? null : showDraft || ownText !== null ? (
+      {hidden || passedTo || one ? null : showDraft || ownText !== null ? (
         <OwnMessage id="own-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} ready={ready} onClose={onCloseOwn} />
       ) : (
         <div className="space-y-1">

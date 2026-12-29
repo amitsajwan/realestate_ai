@@ -24,7 +24,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * a rough note written up. A change goes straight into the box with Undo beside it. Everything only fills the box; how it is sent is
  * `action`, given by the caller.
  */
-export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, onText, ask, ready, quick = [], resetKey = '', disabled = false, action }: {
+export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, onText, ask, ready, quick = [], resetKey = '', disabled = false, fold = false, send, aside, action }: {
   id: string
   label: string
   /** The button for fresh drafts. */
@@ -40,6 +40,11 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
   /** A new value (sent, another language) puts the drafts away; an answer still on its way for the old one is dropped. */
   resetKey?: string | number
   disabled?: boolean
+  /** Beside a chat: the box and Send share a row and the help starts shut, so the height stays with the messages. */
+  fold?: boolean
+  /** With `fold`: the button beside the box, and a line under it. */
+  send?: React.ReactNode
+  aside?: string
   action: React.ReactNode
 }) {
   const [asking, setAsking] = React.useState(false)
@@ -50,6 +55,7 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
   const [before, setBefore] = React.useState<{ was: string; now: string } | null>(null)   // what the last AI text replaced
   const [used, setUsed] = React.useState<string | null>(null)   // the ready reply that has been in the box
   React.useEffect(() => { if (ready && text === ready) setUsed(ready) }, [ready, text])
+  const [help, setHelp] = React.useState(!fold)
   const round = React.useRef(0)
   const latest = React.useRef(text)
   latest.current = text
@@ -93,21 +99,30 @@ export function MessageComposer({ id, label, askLabel = 'Suggest reply', text, o
 
   return (
     <div className="space-y-2">
-      <label htmlFor={id} className="text-sm font-semibold text-gray-800">{label}</label>
-      <textarea id={id} rows={rowsFor(text)} maxLength={1000} className={inputCls + ' py-3'} value={text} onChange={(e) => onText(e.target.value)} placeholder="Write your message" />
+      <label htmlFor={id} className={fold ? 'sr-only' : 'text-sm font-semibold text-gray-800'}>{label}</label>
+      <div className={fold ? 'items-end gap-2 [display:flex]' : ''}>
+      <textarea id={id} rows={fold ? Math.min(5, text ? rowsFor(text) - 1 : 1) : rowsFor(text)} maxLength={1000} className={inputCls + ' py-3' + (fold ? ' min-w-0 flex-1' : '')} value={text} onChange={(e) => onText(e.target.value)} placeholder="Write your message" />
+      {fold && send}
+      </div>
       {before && before.now === text && before.was.trim() && (
         <button type="button" onClick={() => { onText(before.was); setBefore(null); setUsed(null) }} className="min-h-[44px] text-sm font-semibold text-blue-700 underline">Undo, bring back my text</button>
       )}
       {/* Send right under the words: below the AI's help it was off the screen of a laptop (owner, 29 Dec 2026) */}
       {action}
-      {!text.trim() && !offers.length && quick.length > 0 && (
+      {fold && (
+        <div className="!mt-0 items-center justify-between gap-3 [display:flex]">
+          <button type="button" aria-expanded={help} onClick={() => setHelp(!help)} className="min-h-[44px] flex-none text-sm font-semibold text-blue-700 underline">{help ? 'Hide the help' : `Help me write${offers.length ? ' (a reply is ready)' : ''}`}</button>
+          {aside && <p className="text-right text-xs text-gray-600">{aside}</p>}
+        </div>
+      )}
+      {help && !text.trim() && !offers.length && quick.length > 0 && (
         <Row label="Quick replies">
           {quick.map((q) => (
             <button key={q} type="button" onClick={() => onText(q)} className={`${CHIP} max-w-[16rem] truncate border-gray-300 bg-white text-gray-800 active:bg-gray-100`}>{q}</button>
           ))}
         </Row>
       )}
-      <div className="space-y-2 rounded-xl bg-gray-50 p-2" role="group" aria-label="AI help">
+      <div hidden={!help} className="space-y-2 rounded-xl bg-gray-50 p-2" role="group" aria-label="AI help">
         <Row label="One-tap changes">
           <button type="button" disabled={busy} onClick={() => suggest()} className={`${CHIP} border-blue-700 bg-blue-700 font-semibold text-white active:bg-blue-800`}>
             {asking ? 'Writing...' : ideas ? 'Suggest again' : askLabel}

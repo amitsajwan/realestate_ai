@@ -80,7 +80,7 @@ export function Bubble({ m, threadId }: { m: InboxMessage; threadId?: string }) 
   const href = m.map ?? (photo ? undefined : m.link)
   return (
     <li className={'flex ' + (them ? 'justify-start' : 'justify-end')}>
-      <div className={'max-w-[85%] ' + (photo ? 'w-64 ' : 'min-w-24 ')}>
+      <div className={'max-w-[min(85%,520px)] ' + (photo ? 'w-64 ' : 'min-w-24 ')}>
         <div className={'rounded-lg p-1 text-gray-900 shadow-sm ' + (them ? 'rounded-tl-none bg-white' : 'rounded-tr-none bg-[#d9fdd3]')}>
           {them ? <span className="sr-only">They wrote</span>
             : <p className="px-1.5 text-xs font-semibold text-[#06705f]">{m.from === 'you' ? (m.by_name || 'You') : 'Bot'}</p>}

@@ -15,7 +15,7 @@ export function StagePicker({ lead, columns, busy = false, onPick }: {
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {list.map((c) => (
         <button key={c.id} type="button" aria-pressed={c.id === at} disabled={busy} onClick={() => c.id !== at && onPick(c)}
-          className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${c.id === at ? 'border-[#0f2340] bg-[#0f2340] text-white' : 'border-gray-300 bg-white text-gray-800 active:bg-gray-100'}`}>
+          className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${c.id === at ? 'border-[#0f2340] bg-[#e7ebf2] text-[#0f2340]' : 'border-gray-300 bg-white text-gray-800 active:bg-gray-100'}`}>
           {c.name}
         </button>
       ))}

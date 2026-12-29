@@ -26,8 +26,10 @@ export function replyNote(t: InboxThreadFull): string {
  * `draft` and `onDraft` let the page hold the text, so it survives the box going away (a tab switch, a reload, the chat closing) and
  * a project can be put into it.
  */
-export function ReplyBox({ thread, onSent, label, draft, onDraft, ready }: { thread: InboxThreadFull; onSent: (t: InboxThreadFull) => void; label?: string
+export function ReplyBox({ thread, onSent, label, draft, onDraft, ready, fold = false }: { thread: InboxThreadFull; onSent: (t: InboxThreadFull) => void; label?: string
   draft?: string; onDraft?: (text: string) => void
+  /** The AI's help waits behind a button, so the chat above keeps its height. */
+  fold?: boolean
   /** The buyer brief's suggested reply. */
   ready?: string | null }) {
   const [own, setOwn] = React.useState('')
@@ -53,16 +55,19 @@ export function ReplyBox({ thread, onSent, label, draft, onDraft, ready }: { thr
     }
   }
 
+  const failed = error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>
+  const after = web ? 'If they write back, the bot answers in the chat as usual, and you see it here.' : replyNote(thread)
   return (
-    <section aria-label="Reply" className="space-y-2 rounded-2xl border border-gray-200 bg-white p-3">
+    <section aria-label="Reply" className={fold ? 'space-y-1' : 'space-y-2 rounded-2xl border border-gray-200 bg-white p-3'}>
       {web && <p className="text-sm text-gray-700" data-testid="visitor-note">{replyNote(thread)}</p>}
       <MessageComposer id={`reply-${thread.id}`} label={label ?? (web ? 'Reply in the website chat' : 'Reply on WhatsApp')} text={text} onText={setText}
-        ask={async (steer) => (await inboxApi.suggest(thread.id, steer)).replies} ready={ready} quick={quickRepliesFor(thread)} resetKey={sent} disabled={sending}
-        action={(
+        ask={async (steer) => (await inboxApi.suggest(thread.id, steer)).replies} ready={ready} fold={fold} quick={quickRepliesFor(thread)} resetKey={sent} disabled={sending}
+        send={<Btn block={false} variant="whatsapp" disabled={sending || !text.trim()} onClick={send} className="!min-h-[52px] flex-none !bg-green-700 disabled:!bg-gray-300">{sending ? 'Sending...' : 'Send'}</Btn>} aside={after}
+        action={fold ? failed : (
           <>
-            {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+            {failed}
             <Btn disabled={sending || !text.trim()} onClick={send}>{sending ? 'Sending...' : 'Send'}</Btn>
-            <p className="text-xs text-gray-600">{web ? 'If they write back, the bot answers in the chat as usual, and you see it here.' : replyNote(thread)}</p>
+            <p className="text-xs text-gray-600">{after}</p>
           </>
         )} />
     </section>

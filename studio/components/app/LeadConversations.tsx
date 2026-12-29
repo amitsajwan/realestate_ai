@@ -26,6 +26,20 @@ export const followUpJustSent = (t: InboxThreadFull) => !!t.follow_up_sent_at &&
 /** The messages of one chat in a box of their own that opens on the newest, so the reply box sits right under the last word. */
 function Messages({ t, shown, fill }: { t: InboxThreadFull; shown: boolean; fill: boolean }) {
   const box = React.useRef<HTMLOListElement>(null)
+  // It stays on the newest message when the box changes height (the reply grows, a bar goes) or a photo comes in late, unless the
+  // person has scrolled up to read
+  React.useEffect(() => {
+    const el = box.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let atEnd = true
+    const seen = () => { atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }
+    const keep = () => { if (atEnd) el.scrollTop = el.scrollHeight }
+    const watch = new ResizeObserver(keep)
+    watch.observe(el)
+    for (const row of Array.from(el.children)) watch.observe(row)
+    el.addEventListener('scroll', seen, { passive: true })
+    return () => { watch.disconnect(); el.removeEventListener('scroll', seen) }
+  }, [t.thread.length])
   // braces: an effect must not return what the browser's scroll calls return
   React.useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [t.thread.length, shown])
   if (!t.thread.length) return null
@@ -95,8 +109,8 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
   const onWhatsapp = threads.find((t) => t.channel === 'whatsapp')
   const brandButton = onBrand && whatsapp && (
     <div className="space-y-1">
-      <Btn variant="whatsapp" disabled={busy} onClick={onBrand} className="!bg-green-700">{text('whatsappFromBrand')}</Btn>
-      <p className="text-xs text-gray-600">{text('whatsappFromBrandHint')}</p>
+      <Btn variant="whatsapp" disabled={busy} onClick={onBrand} className={`!bg-green-700 ${fill ? '!min-h-[44px] !text-sm' : ''}`}>{text('whatsappFromBrand')}</Btn>
+      <p className="text-xs text-gray-600">{fill ? 'From our business number. You read it before it goes.' : text('whatsappFromBrandHint')}</p>
     </div>
   )
   return (
@@ -114,10 +128,11 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
         const until = t.channel === 'whatsapp' && t.window_open ? windowUntil(t) : null
         const canWrite = t.can_reply && !t.opted_out
         return (
-          <div key={t.id} data-testid="lead-chat" className={`rounded-2xl border border-gray-200 bg-gray-50 p-2 ${fill ? 'flex-1 flex-col gap-2 [display:flex]' : 'space-y-2'}`}>
+          <div key={t.id} data-testid="lead-chat" className={fill ? 'flex-1 flex-col gap-2 [display:flex]' : 'space-y-2 rounded-2xl border border-gray-200 bg-gray-50 p-2'}>
             <div className="flex flex-wrap items-center gap-1.5 px-1">
               <span className={'rounded-full px-2 py-0.5 text-xs font-semibold ' + (CHANNEL_CHIP[t.channel] ?? CHANNEL_CHIP.website)}>{CHANNEL_LABEL[t.channel] ?? t.channel}</span>
               {t.needs_you && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for you</span>}
+              {fill && until && !t.opted_out && <span className="text-sm text-gray-700">You can write freely until {until}</span>}
               {t.bot_paused_until && <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-800">Bot paused until {clock(utc(t.bot_paused_until))}</span>}
               {t.opted_out && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Said STOP</span>}
               {t.post_url && (
@@ -127,17 +142,17 @@ export function LeadConversations({ threads: given, whatsapp = true, onThread, d
               )}
             </div>
             <Messages t={t} shown={shown} fill={fill} />
-            {t.channel === 'whatsapp' && !t.opted_out && (
-              <p className="px-1 text-xs text-gray-600">
+            {t.channel === 'whatsapp' && !t.opted_out && !(fill && until) && (
+              <p className={`px-1 text-gray-600 ${fill ? 'text-sm' : 'text-xs'}`}>
                 {until ? `You can write freely until ${until}.`
-                  : t.follow_up_sent_at ? `Follow-up sent ${timeAgo(t.follow_up_sent_at)}. You can write freely once they reply.`
+                  : t.follow_up_sent_at ? `Our approved message was sent ${timeAgo(t.follow_up_sent_at)}. You can write freely once they reply.`
                     : 'More than 24 hours since they wrote: only the approved follow-up message can go out.'}
               </p>
             )}
             {t.opted_out && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">They replied STOP. Do not message them on WhatsApp.</p>}
             {isComment(t.channel) && <CommentNote t={t} onThread={changed} />}
             {canWrite && (
-              <ReplyBox thread={t} onSent={changed} ready={ready} draft={drafts ? drafts[t.id] ?? '' : undefined}
+              <ReplyBox thread={t} onSent={changed} ready={ready} fold={fill} draft={drafts ? drafts[t.id] ?? '' : undefined}
                 onDraft={onDraft ? (s) => onDraft(t.id, s) : undefined} />
             )}
             {t === onWhatsapp && !canWrite && !t.opted_out && !followUpJustSent(t) && brandButton}

@@ -18,7 +18,7 @@ export interface LeadNav {
   of: string
 }
 
-/** One lead, over the right side of Leads on a computer and over the whole phone. It scrolls on its own, so what is under it stays
+/** One lead, over Leads up to the menu on a computer and over the whole phone. It scrolls on its own, so what is under it stays
  *  where it was. ← → are links that replace the address: the browser's Back closes the lead, however many were looked at. */
 export function LeadPanel({ id, doing, columns, nav, onChanged }: { id: string; doing: string | null; columns?: PipelineColumn[]; nav: LeadNav; onChanged: () => void }) {
   const router = useRouter()
@@ -35,13 +35,13 @@ export function LeadPanel({ id, doing, columns, nav, onChanged }: { id: string; 
   )
   return (
     <>
-      <Link href={close} scroll={false} aria-hidden tabIndex={-1} className="fixed inset-0 z-30 !m-0 bg-[#0f2340]/40" />
-      <section aria-label="Open lead" data-lead-scroll className="fixed inset-y-0 right-0 z-40 !m-0 w-full overflow-y-auto bg-gray-50 px-4 pt-4 shadow-2xl lg:w-[min(960px,calc(100vw-6rem))] lg:px-6">
+      <Link href={close} scroll={false} aria-hidden tabIndex={-1} className="fixed inset-0 z-30 !m-0 bg-[#0f2340]/40 xl:hidden" />
+      <section aria-label="Open lead" data-lead-scroll className="fixed inset-y-0 right-0 z-40 !m-0 w-full overflow-y-auto bg-gray-50 px-4 pt-4 shadow-2xl lg:w-[min(960px,calc(100vw-6rem))] lg:px-6 xl:w-[calc(100vw-15rem)]">
         <LeadDetailView id={id} doing={doing} columns={columns} onChanged={onChanged} onNext={next ? () => router.replace(leadHref(next), { scroll: false }) : undefined}
           top={(
-            <nav aria-label="Go through the leads" className="items-center gap-1.5 pb-2 [display:flex]">
-              {nav.place && <>{arrow(nav.prev, 'Previous lead', 'left')}{arrow(next, 'Next lead', 'right')}</>}
-              <p className="min-w-0 flex-1 truncate px-1 text-sm text-gray-600">{nav.place}{nav.place && <span className="hidden sm:inline"> · {nav.of}</span>}</p>
+            <nav aria-label="Go through the leads" className="items-center gap-1.5 pb-2 [display:flex] xl:pb-0">
+              {nav.place && (nav.prev || next) && <>{arrow(nav.prev, 'Previous lead', 'left')}{arrow(next, 'Next lead', 'right')}</>}
+              <p className="min-w-0 flex-1 truncate px-1 text-sm text-gray-600">{nav.place}{nav.place && <span className="hidden sm:inline xl:hidden"> · {nav.of}</span>}</p>
               <Link href={close} scroll={false} aria-label="Close" className={btn}><Icon name="close" /></Link>
             </nav>
           )} />

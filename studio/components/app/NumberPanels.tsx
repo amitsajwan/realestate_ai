@@ -71,6 +71,7 @@ export function logLine(row: NumberLogRow, names: Record<string, string>): strin
 
 export function NumberApprovePanel({ leadId }: { leadId: string }) {
   const { data, error, loading, setData, reload } = useAsync<NumberDetail>(() => inboxApi.numberDetail(leadId), [leadId])
+  const [open, setOpen] = useState(false)   // nothing to decide: one line until it is tapped
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -93,6 +94,14 @@ export function NumberApprovePanel({ leadId }: { leadId: string }) {
   const holder = data.holder_name || 'the agent'
   const hidden = !!data.hidden_from
   const req = data.request
+  const waits = hidden && (req?.status === 'waiting' || !!data.buyer_asked)
+  if (!waits && !open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="min-h-[44px] text-left text-sm font-semibold text-blue-700 underline">
+        {hidden ? `The number is hidden from ${holder}. Change` : `${holder} can see the number. Change`}
+      </button>
+    )
+  }
   return (
     <section aria-label="Buyer's number" data-testid="number-approve" className="space-y-2 rounded-2xl border border-gray-200 bg-white p-3">
       <h2 className="font-semibold">{hidden ? `The number is hidden from ${holder}` : `${holder} can see the number`}</h2>

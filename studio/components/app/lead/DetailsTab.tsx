@@ -63,7 +63,7 @@ function VisitBox({ lead, closed, busy, onVisit }: { lead: LeadDetail; closed: b
 
 /**
  * Who they are, what they want and where the lead stands. What waits for an answer comes first, then the number, the call, the
- * stage and the follow-up, which change most; then the team, the assistant and where the buyer came from.
+ * stage, the visit and the follow-up, which change most; then the team, the assistant and where the buyer came from.
  *
  * A lead passed to an agent shows the same for the desk that gave it out (owner, 25 Dec 2026: every tab and action), with what the
  * agent got in place of Pass, and without the team's boxes, which are about this account's own sales people. Anyone else who opens
@@ -110,14 +110,13 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
   const lastNote = lead.notes[lead.notes.length - 1]
   return (
     <div className="space-y-4">
+      {passedTo && (
+        <section id="lead-passed" aria-label="Passed" className="flex-wrap items-center justify-between gap-x-3 rounded-xl bg-sky-50 px-3 py-1 [display:flex]">
+          <p className="py-1.5 text-sm font-semibold text-sky-900">Passed to {passedTo}. They work this lead now.</p>
+        </section>
+      )}
       {lead.callback_time && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Requested call time: {lead.callback_time}</p>}
       {contact && <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${CONTACT_TONE[contact.tone]}`}>{contact.text}</p>}
-      {buyer && (
-        <p data-testid="buyer-line" className={`items-center gap-2 px-1 text-sm ${buyer.live ? 'font-semibold text-green-700' : 'text-gray-700'} [display:flex]`}>
-          {buyer.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
-          <span>{buyer.text}</span>
-        </p>
-      )}
       {lead.message && <TheirMessage raw={lead.message} />}
 
       {hidden ? (
@@ -180,6 +179,12 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
         </section>
       )}
 
+      {buyer && (
+        <p data-testid="buyer-line" className={`items-center gap-2 px-1 text-sm ${buyer.live ? 'font-semibold text-green-700' : 'text-gray-700'} [display:flex]`}>
+          {buyer.live && <span aria-hidden className="h-2 w-2 flex-none animate-pulse rounded-full bg-green-600" />}
+          <span>{buyer.text}</span>
+        </p>
+      )}
       {!passedTo && (
         <div id="lead-team" className="space-y-4 empty:hidden">
           <AssignBox lead={lead} onChanged={onLead} />

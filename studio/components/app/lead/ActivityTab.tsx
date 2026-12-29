@@ -1,5 +1,6 @@
 'use client'
 import React, { useState } from 'react'
+import { StepsTrack } from '@/components/app/lead/StepsTrack'
 import { VisitTrails } from '@/components/app/lead/VisitTrails'
 import { Btn, inputCls } from '@/components/app/ui'
 import { timeAgo } from '@/lib/app/format'
@@ -21,6 +22,7 @@ export function ActivityTab({ lead, titles, busy, canNote = true, onAddNote }: {
   const add = async () => { if (await onAddNote(note.trim())) setNote('') }
   return (
     <div className="space-y-4">
+      <StepsTrack lead={lead} />
       {canNote && (
         <section className="space-y-2">
           <h2 className="font-semibold">{t('addNote')}</h2>
