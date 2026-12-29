@@ -93,10 +93,15 @@ async def page_grounding(db, p: dict, now: datetime, who: str = "The visitor is 
     paragraph and the prices the page shows. WhatsApp uses it for the project page a buyer wrote from."""
     where = f" in {p['area']}, Pune" if p.get("area") else ", Pune"
     facts = [f"{who} the page of {p['name']}{where}, MahaRERA {p['regno']}.", p["paragraph"]]
+    use = p.get("use") or ""
+    if use == "commercial":
+        facts.append("This project is shops and offices only: it has no homes, flats or BHK sizes.")
+    elif use == "mixed":
+        facts.append("This project has homes and also shops or offices.")
     prices = await project_prices.for_chat(db, p["slug"], now)
     if prices:   # what the page itself shows: the chat said "not listed here" beside a page showing ₹97.5 L (2026-11-18)
         facts.append(f"Prices shown on this page ({prices['said']}; today's price can differ): {'; '.join(prices['lines'])}.")
-    return Grounding(subject=p["name"], kind="project", locality=p.get("area"), facts=facts, prices=prices)
+    return Grounding(subject=p["name"], kind="project", locality=p.get("area"), facts=facts, prices=prices, use=use)
 
 
 def real_chat(session: dict) -> bool:
@@ -195,10 +200,12 @@ class ChatService:
         doc = await self._public_listing(ctx.get("listing_id"))
         if doc:
             return {"kind": "listing", "listing_id": doc["_id"], "agent_id": doc.get("agent_id"), "bhk": doc.get("bhk"), "locality": doc.get("locality"),
+                    "property_type": doc.get("property_type"),
                     "carpet_sqft": doc.get("carpet_sqft"), "transaction": doc.get("transaction") or "sale", "sample": is_sample(doc),
                     "title": doc.get("title"), **base}
         if grounding is not None and getattr(grounding, "kind", None) == "project":
             return {"kind": "project", "name": grounding.subject, "locality": grounding.locality, "prices": grounding.prices,
+                    "use": grounding.use,
                     "summary": page_summary(grounding), **base}
         if kind == "list" and place_name(ctx.get("locality")):
             bhk = ctx.get("bhk") if isinstance(ctx.get("bhk"), int) and 1 <= ctx["bhk"] <= 4 else None

@@ -13,13 +13,13 @@ import CallbackButton from '@/components/site/CallbackButton'
  * counts it as it does the others. The bar is fixed and slides in, so it moves nothing on the page.
  */
 export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, whatsappLabel, href, whatsappFirst = false, secondaryHref, secondaryLabel, whatsappOnly = false,
-  projectActions = false, agentSlug = 'avasetu', projectId, callUrl = null, similarUrl = null, callbackTopic, agentName }: {
+  projectActions = false, agentSlug = 'avasetu', projectId, callUrl = null, similarUrl = null, similarLabel = 'Similar homes', callbackTopic, agentName }: {
   watchId: string; formId: string; label: string; whatsappUrl?: string | null; whatsappLabel: string; href?: string; whatsappFirst?: boolean
   secondaryHref?: string; secondaryLabel?: string; whatsappOnly?: boolean
   /** The project page's asks (WhatsApp, Call, Visit); kept separate in analytics and hidden for MahaRERA warnings by the caller. */
   projectActions?: boolean; agentSlug?: string; projectId?: string
   /** with projectActions: the Call button's tel link (none without one), and a nearly sold-out page's similar-homes ask */
-  callUrl?: string | null; similarUrl?: string | null
+  callUrl?: string | null; similarUrl?: string | null; similarLabel?: string
   /** with projectActions and no callUrl: what a call-back request is about; the bar's Call back opens that request's form */
   callbackTopic?: string; agentName?: string
 }) {
@@ -89,7 +89,7 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
             <a href={similarUrl} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1} data-testid="sticky-similar"
               onClick={() => trackEvent('whatsapp_click', agentSlug, projectId)}
               className="flex min-h-[56px] flex-1 items-center justify-center rounded-xl border-2 border-[#13213f] px-2 text-center text-sm font-bold text-[#13213f] no-underline">
-              Similar homes
+              {similarLabel}
             </a>
             </>
           ) : (

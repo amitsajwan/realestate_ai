@@ -21,6 +21,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from app.modules.tracking import requirement as rq
 from app.platform import when as W
 
 from . import adapters, callback_flow, materials, visit_flow
@@ -76,6 +77,20 @@ LIKED_CALL = {
     "hinglish": "Aapko pasand aaye ghar ki price aur booking ke baare mein hum aapko {when} call karenge.",
     "mr": "तुम्हाला आवडलेल्या घराची किंमत आणि बुकिंगबद्दल आम्ही तुम्हाला {when} कॉल करू.",
     "mr_latn": "Tumhala aavadlelya gharachi kimmat ani booking baddal aamhi tumhala {when} call karu.",
+}
+LIKED_CALL_UNIT = {   # a shop or office buyer: never "the home you liked"
+    "en": "We'll call you {when} about the price of the unit you liked and how booking works.",
+    "hi": "आपको पसंद आई दुकान या ऑफिस की कीमत और बुकिंग के बारे में हम आपको {when} कॉल करेंगे।",
+    "hinglish": "Aapko pasand aayi shop ya office ki price aur booking ke baare mein hum aapko {when} call karenge.",
+    "mr": "तुम्हाला आवडलेल्या दुकान किंवा ऑफिसची किंमत आणि बुकिंगबद्दल आम्ही तुम्हाला {when} कॉल करू.",
+    "mr_latn": "Tumhala aavadlelya dukan kiwa office chi kimmat ani booking baddal aamhi tumhala {when} call karu.",
+}
+NOT_FOR_ME_UNIT = {
+    "en": "Thanks for telling us. What didn't work: the price, the size, the location, or something else? We'll find units that fit.",
+    "hi": "बताने के लिए धन्यवाद। क्या ठीक नहीं लगा: कीमत, साइज़, लोकेशन, या कुछ और? हम आपके लिए सही दुकान या ऑफिस ढूंढेंगे।",
+    "hinglish": "Batane ke liye dhanyavaad. Kya theek nahi laga: price, size, location, ya kuch aur? Hum aapke liye sahi shop ya office dhoondhenge.",
+    "mr": "सांगितल्याबद्दल धन्यवाद. काय पटले नाही: किंमत, आकार, ठिकाण, की आणखी काही? आम्ही योग्य दुकान किंवा ऑफिस शोधू.",
+    "mr_latn": "Sangitlyabaddal dhanyavaad. Kay patle nahi: kimmat, aakar, thikan, ki aankhi kahi? Aamhi yogya dukan kiwa office shodhu.",
 }
 NOT_FOR_ME_REPLY = {
     "en": "Thanks for telling us. What didn't work: the price, the size, the location, or something else? We'll find homes that fit.",
@@ -144,6 +159,10 @@ def first_name(conv: dict) -> str:
     return words[0][:30] if words and any(ch.isalpha() for ch in words[0]) else "there"
 
 
+def _wants_unit(conv: dict) -> bool:
+    return (conv.get("data") or {}).get("unit_kind") in rq.NOT_HOMES
+
+
 def subject(conv: dict, project: Optional[str] = None) -> str:
     """What the template says the chat was about: the project, else 'your home search'."""
     s = conv.get("sales") or {}
@@ -151,7 +170,7 @@ def subject(conv: dict, project: Optional[str] = None) -> str:
     name = project or s.get("name") or (ctx.get("title") if ctx.get("kind") in ("register", "project") else None)
     area = s.get("area") or ctx.get("locality")
     if not name:
-        return "your home search"
+        return "your search" if _wants_unit(conv) else "your home search"
     return f"{name}, {area}" if area and area.lower() not in name.lower() else name
 
 
@@ -242,7 +261,7 @@ def turn(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
         st.update(stage="done", feedback="not_for_me")
         data["visit_feedback"] = "not_for_me"
         data.pop("project", None)   # what they ask next is matched afresh, not to the project they turned down
-        return L.pick(NOT_FOR_ME_REPLY, lang)
+        return L.pick(NOT_FOR_ME_UNIT if _wants_unit(conv) else NOT_FOR_ME_REPLY, lang)
     if _LIKED_RE.search(t) or t.lower() == L.pick(LIKED, lang).lower():
         st.update(stage="done", feedback="liked")
         data["visit_feedback"] = "liked"
@@ -250,7 +269,7 @@ def turn(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
         data.setdefault("questions", []).append(f"Liked the site visit{' of ' + st['project'] if st.get('project') else ''}: talk price and booking"[:200])
         slot = W.offers("call", now, 1)[0]
         callback_flow._book(conv, slot, lang, now)
-        return L.pick(LIKED_REPLY, lang) + L.pick(LIKED_CALL, lang, when=W.label(slot, now))
+        return L.pick(LIKED_REPLY, lang) + L.pick(LIKED_CALL_UNIT if _wants_unit(conv) else LIKED_CALL, lang, when=W.label(slot, now))
     st.update(stage="done", feedback="said")   # their own words: kept for the team, and the message is answered as usual
     data["visit_feedback"] = t[:200]
     data["needs_human"] = True

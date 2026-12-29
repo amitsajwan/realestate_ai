@@ -286,7 +286,7 @@ def asks_for_materials(text: str) -> bool:
 def states_requirement(text: str) -> bool:
     """The message says what home they want (an area, a size or a budget): the buyer conversation's to answer."""
     found = rq.infer_from_message(text)
-    return bool(found.get("localities") or found.get("bhk") or "budget_min_inr" in found or "budget_max_inr" in found)
+    return bool(found.get("localities") or found.get("bhk") or found.get("unit_kind") in rq.NOT_HOMES or "budget_min_inr" in found or "budget_max_inr" in found)
 
 
 # ---- knowledge ----------------------------------------------------------------------------------------------------

@@ -55,7 +55,7 @@ from app.modules.tracking.service import TrackingService, lead_project_slug
 from app.modules.tracking.schemas import StageUpdate
 from app.modules.tracking.stages import is_closed
 from app.modules.tracking.untouched import mark_note
-from app.modules.tracking.requirement import TIMELINE_LABEL, bhk_text, budget_text
+from app.modules.tracking.requirement import KIND_LABEL, NOT_HOMES, TIMELINE_LABEL, bhk_text, budget_text
 from app.core import paths
 
 from . import handover, promises
@@ -240,6 +240,15 @@ def signals(lead: dict, convs: List[dict], act: dict) -> List[str]:
     return out
 
 
+def unit_of(lead: dict, project: Optional[dict] = None) -> Optional[str]:
+    """"Shop", "Office" or "Shop or office" for a lead who is not after a home: what they said, else the project they asked about
+    sells no home. None for a home buyer (their BHK says it)."""
+    kind = (lead.get("requirement") or {}).get("unit_kind")
+    if kind not in NOT_HOMES and kind != "home" and (project or {}).get("use") == "commercial":
+        kind = "commercial"
+    return KIND_LABEL.get(kind)
+
+
 def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[dict], names: Dict[str, str], now: datetime) -> dict:
     """What an agent sees of one lead. Pure: the caller reads the lead, its project page brief, its chats, its events and the
     names of the project pages in them."""
@@ -256,12 +265,13 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
     # only "Came in 3 days ago", 5 Dec 2026 review)
     st = contactmod.state_of(lead, convs)
     waiting = st["at"] if st["state"] in ("not_contacted", "waiting_you") and isinstance(st.get("at"), datetime) else None
-    bhk, budget, when = bhk_text(req.get("bhk")), budget_text(req.get("budget_min_inr"), req.get("budget_max_inr")), TIMELINE_LABEL.get(req.get("timeline") or "")
+    unit = unit_of(lead, project)
+    bhk, budget, when = unit or bhk_text(req.get("bhk")), budget_text(req.get("budget_min_inr"), req.get("budget_max_inr")), TIMELINE_LABEL.get(req.get("timeline") or "")
     return {
         "ref": ref_of(lead["_id"]),
         "project": project["name"] if project else None,
         "areas": areas,
-        "bhk": bhk,
+        "bhk": bhk,   # "2 BHK", or "Shop", "Office", "Shop or office"
         "budget": budget,
         "when": when,
         # nothing known of what they want (no project, area, size, budget or date): a number to call, shown below real buyers
@@ -483,6 +493,7 @@ class LeadBoard:
                 row["project_url"] = (link or {}).get("url") or (project or {}).get("url")
                 row["project_name"] = (link or {}).get("name") or row["project"]
                 row["project_price"] = (link or {}).get("price")
+                row["project_use"] = (link or {}).get("use") or (project or {}).get("use")
                 row["rank"] = prospect.rank(lead, row["project_price"])
                 # the lead's own status, who it was passed to, and whether anyone reached the buyer (owner, 5 Dec 2026), in the words
                 # Studio's Leads list uses (tracking/contact.state_of)

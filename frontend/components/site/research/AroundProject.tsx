@@ -11,11 +11,14 @@ import { AirNearby, BeingBuilt, ChangesList, RentTable, SchoolsList, WorkNearby 
  *  "Work nearby" stays only for a project with no road distances to show), each only when the backend measured it. Distances and drive
  *  times are from the project's own Google pin when it has one, else from the place's centre, and the block says which. A block
  *  links its place's page of the same kind only when that page is worth indexing (`pages`). */
-export default function AroundProject({ research, name, placeName, pages = null }: {
+export default function AroundProject({ research, name, placeName, pages = null, homes = true }: {
   research: ProjectResearch | null | undefined; name: string; placeName: string; pages?: PlaceResearch['pages'] | null
+  /** false for shops and offices: schools and asked rent for flats say nothing to their buyer */
+  homes?: boolean
 }) {
   if (!research) return null
-  const b = research.blocks ?? {}
+  const blocks = research.blocks ?? {}
+  const b = homes ? blocks : { ...blocks, schools: undefined, rent: undefined }
   const changes = research.changes ?? []
   const roads = !!b.commute?.rows?.length   // shown in Location (RegisterProjectPage), so not twice
   const any = !!(changes.length || b.being_built?.projects || b.schools?.schools?.length || b.rent?.rows?.length || (!roads && b.jobs?.hubs?.length) || b.air?.pm25)

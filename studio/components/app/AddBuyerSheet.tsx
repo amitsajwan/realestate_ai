@@ -5,7 +5,8 @@ import { BottomSheet } from '@/components/app/OutcomeSheets'
 import { Btn, Choice, ErrorBox, Field, inputCls } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
 import { normalizeBuyerPhone, parseInr } from '@/lib/app/format'
-import type { HandSource, NewLead, Timeline } from '@/lib/app/types'
+import { unitLabel } from '@/lib/app/projectLink'
+import type { HandSource, NewLead, Timeline, UnitKind } from '@/lib/app/types'
 
 /** Where they came from, in the order agents meet buyers outside the website (docs/plan/studio-crm.md step 1). */
 export const HAND_SOURCES: Array<{ key: HandSource; label: string }> = [
@@ -17,6 +18,11 @@ export const HAND_SOURCES: Array<{ key: HandSource; label: string }> = [
   { key: 'other', label: 'Other' },
 ]
 const BHKS = [1, 2, 3, 4]
+export const UNIT_KINDS: Array<{ key: UnitKind; label: string }> = [
+  { key: 'home', label: 'Home' },
+  { key: 'shop', label: 'Shop' },
+  { key: 'office', label: 'Office' },
+]
 const WHEN: Array<{ key: Timeline; label: string }> = [
   { key: 'now', label: 'Right away' },
   { key: '1_3_months', label: '1-3 months' },
@@ -27,7 +33,7 @@ const WHEN: Array<{ key: Timeline; label: string }> = [
 
 /** The form's answers as the API's body, or the first thing to fix. */
 export function newLeadFrom(f: { name: string; phone: string; source: HandSource; bhk: number | null; budget: string; area: string;
-  when: Timeline | null; note: string; consent: boolean }): { lead?: NewLead; error?: string } {
+  when: Timeline | null; note: string; consent: boolean; kind?: UnitKind | null }): { lead?: NewLead; error?: string } {
   const name = f.name.trim()
   const phone = f.phone.replace(/[\s-]/g, '')
   if (name.length < 2) return { error: 'Write the buyer’s name.' }
@@ -36,7 +42,8 @@ export function newLeadFrom(f: { name: string; phone: string; source: HandSource
   if (f.budget.trim() && !budget) return { error: 'Write the budget like 85 lakh or 1.2 cr.' }
   if (!f.consent) return { error: 'Tick that the buyer agreed to be contacted.' }
   const lead: NewLead = { name, phone, source: f.source, consent: true }
-  if (f.bhk) lead.bhk = f.bhk
+  if (f.kind) lead.unit_kind = f.kind
+  if (f.bhk && !unitLabel(f.kind)) lead.bhk = f.bhk
   if (budget) lead.budget_max_inr = budget
   if (f.area.trim()) lead.locality = f.area.trim()
   if (f.when) lead.timeline = f.when
@@ -51,6 +58,7 @@ export function AddBuyerSheet({ canImport = true, onDismiss, onSaved }: { /** Sa
   const [phone, setPhone] = useState('')
   const [source, setSource] = useState<HandSource>('walk_in')
   const [bhk, setBhk] = useState<number | null>(null)
+  const [kind, setKind] = useState<UnitKind | null>(null)
   const [budget, setBudget] = useState('')
   const [area, setArea] = useState('')
   const [when, setWhen] = useState<Timeline | null>(null)
@@ -60,7 +68,7 @@ export function AddBuyerSheet({ canImport = true, onDismiss, onSaved }: { /** Sa
   const [error, setError] = useState<string | null>(null)
 
   const save = async () => {
-    const { lead, error: bad } = newLeadFrom({ name, phone, source, bhk, budget, area, when, note, consent })
+    const { lead, error: bad } = newLeadFrom({ name, phone, source, bhk, budget, area, when, note, consent, kind })
     if (!lead) return setError(bad ?? null)
     setBusy(true)
     setError(null)
@@ -92,7 +100,10 @@ export function AddBuyerSheet({ canImport = true, onDismiss, onSaved }: { /** Sa
         <Choice label="How you met them" options={HAND_SOURCES} value={source} onChange={(k) => k && setSource(k)} />
       </Field>
       <Field label="Looking for (optional)">
-        <Choice label="BHK" options={BHKS.map((n) => ({ key: n, label: `${n} BHK` }))} value={bhk} onChange={setBhk} />
+        <div className="space-y-2">
+          <Choice label="Home, shop or office" options={UNIT_KINDS} value={kind} onChange={setKind} />
+          {!unitLabel(kind) && <Choice label="BHK" options={BHKS.map((n) => ({ key: n, label: `${n} BHK` }))} value={bhk} onChange={setBhk} />}
+        </div>
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Budget up to" htmlFor="ab-budget">
@@ -111,7 +122,7 @@ export function AddBuyerSheet({ canImport = true, onDismiss, onSaved }: { /** Sa
       </Field>
       <label className="flex min-h-[44px] items-start gap-3 text-sm text-gray-800">
         <input type="checkbox" className="mt-1 h-5 w-5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>The buyer agreed to be contacted about homes on this number.</span>
+        <span>The buyer agreed to be contacted about property on this number.</span>
       </label>
       {error && <ErrorBox message={error} />}
       <Btn type="button" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save buyer'}</Btn>

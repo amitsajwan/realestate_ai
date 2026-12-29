@@ -17,6 +17,18 @@ export interface ProjectLink {
   price?: ProjectPrice | null
   /** The area the project is in, e.g. "Kharadi". */
   area?: string | null
+  /** What it sells: homes, commercial (shops and offices only), mixed, unknown or plots (backend areastats.pages.use). */
+  use?: string | null
+}
+
+/** "Shops and offices" for a project with no home in it, else "" : said beside its name, so nobody talks to its buyer of BHK. */
+export function useLabel(p: ProjectLink | null | undefined): string {
+  return p?.use === 'commercial' ? 'Shops and offices' : ''
+}
+
+/** "Shop", "Office" or "Shop or office" for a buyer not after a home; "" otherwise. */
+export function unitLabel(kind: string | null | undefined): string {
+  return kind === 'shop' ? 'Shop' : kind === 'office' ? 'Office' : kind === 'commercial' ? 'Shop or office' : ''
 }
 
 function range(low: number, high: number): string {

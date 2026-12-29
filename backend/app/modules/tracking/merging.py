@@ -67,7 +67,7 @@ def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
         out["name"] = other["name"]
     if other.get("requirement"):
         req = other["requirement"]
-        fields = {k: req.get(k) for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing") if req.get(k) is not None}
+        fields = {k: req.get(k) for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing") if req.get(k) is not None}
         if req.get("localities"):
             fields["localities"] = req["localities"]
         sources = dict(req.get("field_sources") or {})

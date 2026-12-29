@@ -6,7 +6,7 @@ import { whatsappLink } from '@/lib/site/links'
 import { submitInquiry, trackEvent } from '@/lib/site/tracking'
 import {
   BHK_CHOICES, BUDGET_CHOICES, EMPTY_QUALIFICATION, FINANCING_CHOICES, TIMELINE_CHOICES,
-  buildQualificationFields, hasQualification, toggleChoice, type Choice, type QualificationFields, type QualificationState,
+  buildQualificationFields, hasQualification, toggleChoice, unitChoices, type Choice, type QualificationFields, type QualificationState,
 } from '@/lib/site/qualification'
 import { NO_BROKERAGE, QUALIFY_STRINGS as S, afterEnquiry, contactName, contactNameStart, isTeam } from '@/lib/site/strings'
 import { numberPromise } from '@/lib/site/promise'
@@ -62,12 +62,14 @@ interface Props {
   submitLabel?: string
   /** When set, the form asks which of these the buyer wants, and the heading, topic, WhatsApp message and button follow the pick. */
   choices?: EnquiryChoice[]
+  /** what the project sells (areastats.pages.use): "commercial" asks shop or office and never BHK or a home loan */
+  use?: string | null
 }
 
 type Errors = { name?: string; phone?: string; consent?: string; form?: string }
 
 export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingId, topic: baseTopic, waMessage: baseWa, id = 'enquire',
-  title: baseTitle, note, submitLabel: baseSubmit = 'Send enquiry', choices }: Props) {
+  title: baseTitle, note, submitLabel: baseSubmit = 'Send enquiry', choices, use }: Props) {
   const [picked, setPicked] = useState(choices?.[0]?.anchor)
   const choice = choices?.find((c) => c.anchor === picked)
   const topic = choice?.topic ?? baseTopic
@@ -107,12 +109,15 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
   const [done, setDone] = useState(false)
   const [q, setQ] = useState<QualificationState>(EMPTY_QUALIFICATION)
   const [saved, setSaved] = useState<QualificationFields>({})
-  // On a listing page the backend fills BHK from the listing, so we do not ask.
-  const askBhk = !listingId
+  const units = unitChoices(use)
   // the house account reads as "the Avasetu team" in every line the buyer sees (owner rule: no personal names to leads)
   const who = contactName(agentName)
   const pick = <K extends keyof QualificationState>(k: K) => (v: NonNullable<QualificationState[K]>) =>
     setQ((p) => ({ ...p, [k]: toggleChoice(p[k], v) }))
+  const shop = use === 'commercial' || q.unit === 'shop' || q.unit === 'office'
+  // On a listing page the backend fills BHK from the listing, so we do not ask; nor of a shop or office, which has none.
+  const askBhk = !listingId && !shop
+  const financing = shop ? FINANCING_CHOICES.map((c) => (c.value === 'home_loan' ? { ...c, label: S.loan } : c)) : FINANCING_CHOICES
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -124,7 +129,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
     setErrors(errs)
     if (Object.keys(errs).length || !n) return
     setBusy(true)
-    const extra = buildQualificationFields(q, { askBhk })
+    const extra = buildQualificationFields(q, { askBhk, use })
     const ok = await submitInquiry(agentSlug, listingId, { name: name.trim(), phone: n, message: [topic ? 'About ' + topic : '', message.trim()].filter(Boolean).join(': ') || undefined, consent, ...extra })
     setBusy(false)
     if (ok) {
@@ -182,6 +187,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
           <p id={id + '-phone-promise'} className="mt-1 text-sm text-slate-600">{numberPromise(contactNameStart(agentName))}</p>
           {errors.phone && <p id={id + '-phone-err'} role="alert" className="mt-1 text-sm text-red-700">{errors.phone}</p>}
         </div>
+        {units.length > 0 && <ChipGroup label={S.unit} options={units} value={q.unit} onPick={pick('unit')} />}
         {askBhk && <ChipGroup label={S.bhk} options={BHK_CHOICES} value={q.bhk} onPick={pick('bhk')} />}
         <div>
           {/* the buyer ticks this themselves: a pre-ticked box is not valid consent under the DPDP Act */}
@@ -203,7 +209,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
             <p className="text-sm text-slate-600">{S.hint}</p>
             <ChipGroup label={S.budget} options={BUDGET_CHOICES} value={q.budget} onPick={pick('budget')} />
             <ChipGroup label={S.timeline} options={TIMELINE_CHOICES} value={q.timeline} onPick={pick('timeline')} />
-            <ChipGroup label={S.financing} options={FINANCING_CHOICES} value={q.financing} onPick={pick('financing')} />
+            <ChipGroup label={S.financing} options={financing} value={q.financing} onPick={pick('financing')} />
             <div>
               <label htmlFor={id + '-msg'} className="text-sm font-medium">{S.message}</label>
               <textarea id={id + '-msg'} name="message" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)}

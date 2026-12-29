@@ -8,8 +8,10 @@ import { monthYear, type Alternatives } from '@/lib/site/register'
 /** Under the hero of a project 90% or more booked: similar projects nearby that still have homes, and one WhatsApp ask for more
  *  of them. Buyers who search a sold-out project want a home in its area, not that project (VJ IndiLife Wakad, 470 of 475
  *  booked, was the most-searched project page on 2026-12-05). With no card to show, the ask stays on its own. */
-export default function SimilarOptions({ alt, whatsappUrl, agentSlug = 'avasetu', projectId }: {
+export default function SimilarOptions({ alt, whatsappUrl, agentSlug = 'avasetu', projectId, what = 'homes' }: {
   alt: Alternatives; whatsappUrl: string | null
+  /** what the similar projects still have: "units" for shops and offices */
+  what?: string
   /** who the ask goes to and the page's project, so the tap is reported and joins the WhatsApp lead it starts */
   agentSlug?: string; projectId?: string
 }) {
@@ -20,7 +22,7 @@ export default function SimilarOptions({ alt, whatsappUrl, agentSlug = 'avasetu'
     <section aria-labelledby="similar-title" data-testid="similar-options" className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5">
       <h2 id="similar-title" className="text-lg font-bold text-slate-900 sm:text-xl">
         {alt.booked_pct}% booked.{' '}
-        {cards.length ? `${cards.length} similar project${cards.length === 1 ? '' : 's'} ${where} still ${cards.length === 1 ? 'has' : 'have'} homes` : `Ask us for similar projects ${where}`}
+        {cards.length ? `${cards.length} similar project${cards.length === 1 ? '' : 's'} ${where} still ${cards.length === 1 ? 'has' : 'have'} ${what}` : `Ask us for similar projects ${where}`}
       </h2>
       {cards.length > 0 && (
         <ul className="mt-3 grid list-none gap-2 p-0 md:grid-cols-3">

@@ -145,6 +145,33 @@ NO_SIZE_PRICE = {
     "mr": "आमच्या पेजवर {name} च्या {size} ची किंमत नाही. आमची टीम इथेच {by} पाठवेल.",
     "mr_latn": "Aamchya page var {name} chya {size} chi kimat nahi. Aamchi team ithech {by} pathvel.",
 }
+# shops and offices (the page's `use`, or what they said): never "which size (BHK)", never a home's price
+ASK_UNIT = {
+    "en": "Are you looking for a shop or an office, and roughly what budget?",
+    "hi": "आपको दुकान चाहिए या ऑफिस, और आपका बजट लगभग कितना है?",
+    "hinglish": "Aapko shop chahiye ya office, aur budget lagbhag kitna hai?",
+    "mr": "तुम्हाला दुकान हवे की ऑफिस, आणि तुमचे बजेट साधारण किती आहे?",
+    "mr_latn": "Tumhala dukan have ki office, ani tumcha budget sadharan kiti aahe?",
+}
+ASK_MIXED = {   # the project sells both, or MahaRERA's filing does not say
+    "en": "Are you looking for a home, a shop or an office? And roughly what size and budget?",
+    "hi": "आपको घर, दुकान या ऑफिस चाहिए? साइज़ और बजट लगभग कितना है?",
+    "hinglish": "Aapko ghar, shop ya office chahiye? Size aur budget lagbhag kitna hai?",
+    "mr": "तुम्हाला घर, दुकान की ऑफिस हवे आहे? साइज आणि बजेट साधारण किती आहे?",
+    "mr_latn": "Tumhala ghar, dukan ki office have aahe? Size ani budget sadharan kiti aahe?",
+}
+WHICH_UNIT = {
+    "en": "Are you looking for a shop or an office?", "hi": "आपको दुकान चाहिए या ऑफिस?", "hinglish": "Aapko shop chahiye ya office?",
+    "mr": "तुम्हाला दुकान हवे की ऑफिस?", "mr_latn": "Tumhala dukan have ki office?",
+}
+NO_UNIT_PRICE = {
+    "en": "Our page does not have shop or office prices for {name}. Our team will send them here {by}.",
+    "hi": "हमारे पेज पर {name} की दुकान या ऑफिस की कीमतें नहीं हैं। हमारी टीम यहीं {by} भेजेगी।",
+    "hinglish": "Hamare page par {name} ki shop ya office ki prices nahi hain. Hamari team yahin {by} bhejegi.",
+    "mr": "आमच्या पेजवर {name} च्या दुकान किंवा ऑफिसच्या किंमती नाहीत. आमची टीम इथेच {by} पाठवेल.",
+    "mr_latn": "Aamchya page var {name} chya dukan kiwa office chya kimati nahit. Aamchi team ithech {by} pathvel.",
+}
+UNIT_BUTTONS = ["Shop", "Office"]
 BUDGET_WORD = {"en": "budget of {b}", "hi": "{b} बजट", "hinglish": "{b} budget", "mr": "{b} बजेट", "mr_latn": "{b} budget"}
 
 
@@ -225,8 +252,10 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
     name = m["name"] or ctx.get("title") or "this project"
     area = ctx.get("locality") or (conv["data"].get("page") or {}).get("locality") or ""
     sizes = sizes_of(m.get("prices"))
+    use = m.get("use") or ""
+    _from_use(conv["data"], use)
     conv["sales"] = {"slug": m["slug"], "name": name, "area": area, "sizes": sizes, "pin": m.get("pin"), "stage": "need", "asks": 0,
-                     "at": now}
+                     "at": now, "use": use}
     # one document: the builder's brochure, else our sheet with the builder's plans (materials.for_page draws it only then)
     doc_line = ""
     if m.get("brochure") and await materials.send_media(svc, conv, "document", m["brochure"], now, caption=f"{name}: brochure",
@@ -255,6 +284,21 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
     conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "card": True, "at": now}]
     out.append("")
     top = conv["data"].get("budget_max")
+    kind = conv["data"].get("unit_kind")
+    if kind in rq.NOT_HOMES:
+        if kind == "commercial":
+            out.append(L.pick(ASK_UNIT, lang))
+            conv["_buttons"] = list(UNIT_BUTTONS)
+        elif not top:
+            out.append(L.pick(ASK_BUDGET, lang))
+            conv["sales"]["stage"] = "fit"
+        else:
+            conv["sales"]["stage"] = "done"
+        return "\n".join(out)
+    if use in ("mixed", "unknown") and not kind and not conv["data"].get("bhk"):
+        out.append(L.pick(ASK_MIXED, lang))
+        conv["_buttons"] = [*list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))[:1], *UNIT_BUTTONS]
+        return "\n".join(out)
     if again and top and conv["data"].get("bhk"):
         line, fits = fit_line(conv["sales"], conv["data"]["bhk"], top, lang)
         if line:
@@ -264,6 +308,15 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
     labelled = [s["label"] for s in sizes if s.get("bhk")]
     conv["_buttons"] = list(dict.fromkeys(labelled))[:MAX_SIZE_BUTTONS] or ["1 BHK", "2 BHK", "3 BHK"]
     return "\n".join(out)
+
+
+def _from_use(data: dict, use: str) -> None:
+    """A project with no home stands for "shop or office" until they say which; one that sells homes drops what an earlier
+    shops-only page stood for."""
+    if use == "commercial" and data.get("unit_kind") not in rq.NOT_HOMES:
+        data["unit_kind"], data["unit_kind_src"], data["bhk"] = "commercial", "page", None
+    elif use and use != "commercial" and data.get("unit_kind_src") == "page":
+        data["unit_kind"] = data["unit_kind_src"] = None
 
 
 # ---- which size, after the page's price sheet -----------------------------------------------------------------------------------
@@ -297,10 +350,21 @@ async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
     sizes = sizes_of((m or {}).get("prices"))
     labels = list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))
     called = L.pick(CALL_ONLY_IF_ASKED, lang)
-    if conv["data"].get("bhk") or len(labels) == 1:
+    use = (m or {}).get("use") or ""
+    _from_use(conv["data"], use)
+    kind = conv["data"].get("unit_kind")
+    shop = kind in rq.NOT_HOMES
+    if (kind in ("shop", "office")) or (not shop and (conv["data"].get("bhk") or (len(labels) == 1 and use not in ("mixed", "unknown")))):
         return f"{reply}\n{called}"
     conv["sales"] = {"slug": ctx.get("slug"), "name": (m or {}).get("name") or ctx.get("title") or "this project",
-                     "area": ctx.get("locality") or "", "sizes": sizes, "pin": (m or {}).get("pin"), "stage": "need", "asks": 0, "at": now}
+                     "area": ctx.get("locality") or "", "sizes": sizes, "pin": (m or {}).get("pin"), "stage": "need", "asks": 0, "at": now,
+                     "use": use}
+    if shop:
+        conv["_buttons"] = [*UNIT_BUTTONS, VISIT_BUTTON]
+        return f"{reply}\n\n{L.pick(WHICH_UNIT, lang)} {called}"
+    if use in ("mixed", "unknown") and not kind:
+        conv["_buttons"] = [*labels[:1], *UNIT_BUTTONS]
+        return f"{reply}\n\n{L.pick(ASK_MIXED, lang)} {called}"
     if labels:
         conv["_buttons"] = (labels[:MAX_SIZE_BUTTONS - 1] + [VISIT_BUTTON]) if len(labels) < MAX_SIZE_BUTTONS else labels[:MAX_SIZE_BUTTONS]
     return f"{reply}\n\n{L.pick(WHICH_SIZE, lang)} {called}"
@@ -357,7 +421,13 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
         return None
     data = conv["data"]
     bhk, top = need_of(text, asked_budget=sales["stage"] == "fit")
-    if bhk is None and top is None:
+    kind = rq.parse_unit_kind(text)
+    if kind and not (kind == "commercial" and data.get("unit_kind") in ("shop", "office")):
+        data["unit_kind"], data["unit_kind_src"] = kind, "buyer"
+    shop = data.get("unit_kind") in rq.NOT_HOMES
+    if shop:
+        bhk = data["bhk"] = None
+    if bhk is None and top is None and not (shop and kind):
         sales["stage"] = "done" if sales["stage"] == "fit" else sales["stage"]
         return None
     if bhk is not None:
@@ -367,6 +437,8 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     bhk = bhk if bhk is not None else data.get("bhk")
     top = top if top is not None else data.get("budget_max")
     now = svc.now()
+    if shop:
+        return _unit_turn(conv, sales, top, lang, now)
     out = []
     line, fits = fit_line(sales, bhk, top, lang)
     size_known = any(s.get("bhk") == bhk for s in sales.get("sizes") or []) if bhk else False
@@ -384,6 +456,25 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
             out.append(adapters.card_lines(cards))
     if top is None and sales["stage"] == "need" and sales.get("asks", 0) < 1:
         sales["asks"], sales["stage"] = 1, "fit"   # the size alone: its price, then the budget, asked once
+        out.append(L.pick(ASK_BUDGET, lang))
+        return "\n".join(out)
+    sales["stage"] = "done"
+    out.append("")
+    out.append(visit_flow.offer(conv, sales["name"], lang, now))
+    return "\n".join(out)
+
+
+def _unit_turn(conv: dict, sales: dict, top: Optional[int], lang: str, now: datetime) -> str:
+    """A shop or office buyer's answer: the page's published figures are homes' prices, so theirs are owed with a time; then the
+    budget, asked once, and the visit."""
+    out = []
+    if not sales.get("unit_owed"):
+        due, by = materials.by_when(now, lang)
+        out.append(L.pick(NO_UNIT_PRICE, lang, name=sales["name"], by=by))
+        materials._promise(conv, ["shop or office price"], sales["name"], now, due=due)
+        sales["unit_owed"] = True
+    if top is None and sales.get("asks", 0) < 1:
+        sales["asks"], sales["stage"] = 1, "fit"
         out.append(L.pick(ASK_BUDGET, lang))
         return "\n".join(out)
     sales["stage"] = "done"

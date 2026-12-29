@@ -50,6 +50,14 @@ describe('newLeadFrom', () => {
   })
 })
 
+describe('a shop or office buyer', () => {
+  it('is saved as one, with no BHK', () => {
+    expect(newLeadFrom({ ...form, bhk: 2, kind: 'office' }).lead).toEqual({ name: 'Sunita K', phone: '9822011223', source: 'walk_in', consent: true,
+      unit_kind: 'office' })
+    expect(newLeadFrom({ ...form, bhk: 2, kind: 'home' }).lead).toMatchObject({ unit_kind: 'home', bhk: 2 })
+  })
+})
+
 describe('fixture addLead', () => {
   it('adds a new lead, and the same number again only keeps the note', async () => {
     const a = await fx.addLead({ name: 'Sunita K', phone: '9822011223', source: 'referral', consent: true, bhk: 2, note: 'From Rohit' })

@@ -291,6 +291,8 @@ export interface InquiryInput {
   consent: boolean
   /** the "Call me back" button: the number only, so the name may be empty (backend InquiryIn.callback) */
   callback?: boolean
+  /** a home, or a shop or office */
+  unit_kind?: string
   bhk?: number
   budget_min_inr?: number
   budget_max_inr?: number | null

@@ -31,6 +31,20 @@ export const FINANCING_CHOICES: Choice<Financing>[] = [
   { value: 'undecided', label: 'Not sure' },
 ]
 
+export type UnitKind = 'home' | 'shop' | 'office' | 'commercial'
+export const UNIT_CHOICES: Choice<UnitKind>[] = [
+  { value: 'home', label: 'Home' },
+  { value: 'shop', label: 'Shop' },
+  { value: 'office', label: 'Office' },
+]
+
+/** The kinds a project's form offers: none where it sells homes alone, shop or office where it sells no home, all three where it
+ *  sells both or MahaRERA's filing does not say. */
+export function unitChoices(use: string | null | undefined): Choice<UnitKind>[] {
+  if (use === 'commercial') return UNIT_CHOICES.slice(1)
+  return use === 'mixed' || use === 'unknown' ? UNIT_CHOICES : []
+}
+
 /** 4+ is sent as 4. */
 export const BHK_CHOICES: Choice<number>[] = [
   { value: 1, label: '1' },
@@ -40,15 +54,17 @@ export const BHK_CHOICES: Choice<number>[] = [
 ]
 
 export interface QualificationState {
+  unit: UnitKind | null
   bhk: number | null
   budget: BudgetKey | null
   timeline: Timeline | null
   financing: Financing | null
 }
 
-export const EMPTY_QUALIFICATION: QualificationState = { bhk: null, budget: null, timeline: null, financing: null }
+export const EMPTY_QUALIFICATION: QualificationState = { unit: null, bhk: null, budget: null, timeline: null, financing: null }
 
 export interface QualificationFields {
+  unit_kind?: UnitKind
   bhk?: number
   budget_min_inr?: number
   budget_max_inr?: number | null
@@ -62,9 +78,12 @@ export function toggleChoice<T>(current: T | null, picked: T): T | null {
 }
 
 /** Only chosen fields are included, so an untouched block yields {}. */
-export function buildQualificationFields(s: QualificationState, opts: { askBhk?: boolean } = {}): QualificationFields {
+export function buildQualificationFields(s: QualificationState, opts: { askBhk?: boolean; use?: string | null } = {}): QualificationFields {
   const out: QualificationFields = {}
-  if (s.bhk != null && opts.askBhk !== false) out.bhk = s.bhk
+  // a project with no home says so with every enquiry, whether or not they tapped shop or office
+  const unit = s.unit ?? (opts.use === 'commercial' ? 'commercial' : null)
+  if (unit) out.unit_kind = unit
+  if (s.bhk != null && opts.askBhk !== false && !(unit && unit !== 'home')) out.bhk = s.bhk
   const b = BUDGET_CHOICES.find((c) => c.value === s.budget)
   if (b) {
     out.budget_min_inr = b.min
@@ -76,5 +95,5 @@ export function buildQualificationFields(s: QualificationState, opts: { askBhk?:
 }
 
 export function hasQualification(f: QualificationFields): boolean {
-  return Object.keys(f).length > 0
+  return Object.keys(f).some((k) => !(k === 'unit_kind' && f.unit_kind === 'commercial'))
 }

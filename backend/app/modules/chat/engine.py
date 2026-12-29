@@ -38,7 +38,7 @@ from .phrases import WHATSAPP, ack_word, asked_language, list_what, quick as qr,
 WHATSAPP_LABEL = WHATSAPP
 
 CONSENT = say("consent")
-ORDER = ["tx", "locality", "bhk", "budget", "timeline", "name", "phone"]
+ORDER = ["tx", "locality", "unit_kind", "bhk", "budget", "timeline", "name", "phone"]
 SOFT = ("page", "history", "web")   # where a detail came from when the buyer did not say it: a stated one replaces it
 MAX_ASKS = 2            # any one question
 MAX_PHONE_ASKS = 2      # the number, per conversation
@@ -84,6 +84,7 @@ CALL_DECLINE_RX = re.compile(r"\b(?:don't|dont|do not|never|no need to)\s+(?:cal
 PROMPTS = {
     "tx": (say("ask_tx"), ["Buy", "Rent", "Just exploring"]),
     "locality": (say("ask_locality"), ["Kharadi", "Upper Kharadi", "Wagholi", "Somewhere else"]),
+    "unit_kind": (say("ask_unit_kind"), ["Home", "Shop", "Office"]),
     "bhk": (say("ask_bhk"), ["1 BHK", "2 BHK", "3 BHK", "4 BHK"]),
     "budget": (say("ask_budget"), ["Under 30 lakh", "30-50 lakh", "50-80 lakh", "80 lakh to 1.2 crore", "1.2 to 2 crore", "Above 2 crore",
                                    "Not sure"]),
@@ -104,7 +105,7 @@ NAME_TRIGGER = re.compile(r"(?:\bmy name is|\bmy name's|\bi am|\bi'm|\bim|\bthis
 
 
 def new_data(localise: bool = False) -> dict:
-    return {"tx": None, "locality": None, "bhk": None, "budget_min": None, "budget_max": None, "timeline": None, "financing": None,
+    return {"tx": None, "locality": None, "unit_kind": None, "ask_unit": False, "bhk": None, "budget_min": None, "budget_max": None, "timeline": None, "financing": None,
             "name": None, "phone": None, "pending_phone": None, "consent_shown": False, "declined": [], "asked": None,
             "lead_done": False, "questions": [], "needs_human": False, "greeted": False, "missing": [],
             # v2
@@ -149,8 +150,50 @@ def _exhausted(d: dict, f: str) -> bool:
     return f in d["declined"] or d.get("asks", {}).get(f, 0) >= MAX_ASKS
 
 
+def wanted(d: dict, f: str) -> bool:
+    """Whether this question belongs to what they want: a shop or office buyer is never asked how many bedrooms, and "shop or
+    office?" (or "home, shop or office?" on a project that sells both, or does not say) is asked only until they say."""
+    kind = d.get("unit_kind")
+    if f == "bhk":
+        return kind not in rq.NOT_HOMES
+    if f == "unit_kind":
+        return kind == "commercial" or bool(d.get("ask_unit") and not kind)
+    return True
+
+
+def still_to_ask(d: dict, f: str) -> bool:
+    return wanted(d, f) and (f == "unit_kind" or not filled(d, f))
+
+
+def note_page(d: dict) -> None:
+    """What the project on the page sells (areastats.pages `use`) stands for what they want until they say: shops and offices
+    alone, or a question to ask when it sells both or does not say."""
+    use = (d.get("page") or {}).get("use")
+    d["ask_unit"] = use in ("mixed", "unknown")
+    if use == "commercial":
+        _prefill(d, "unit_kind", "commercial")
+        if d.get("unit_kind") in rq.NOT_HOMES:
+            d["bhk"] = None
+    elif use and d.get("unit_kind_src") == "page":   # they moved on to a project that sells homes
+        d["unit_kind"] = d["unit_kind_src"] = None
+
+
+def _take_kind(d: dict, kind: str, stating: bool) -> None:
+    now = d.get("unit_kind")
+    if kind in ("shop", "office") or (kind == "commercial" and now not in ("shop", "office")) or \
+            (kind == "home" and (not now or stating or d.get("unit_kind_src") in SOFT)):
+        d["unit_kind"], d["unit_kind_src"] = kind, "buyer"
+    if d.get("unit_kind") in rq.NOT_HOMES:
+        d["bhk"] = None
+
+
+def units_say(d: dict, key: str, lang: str, **kw) -> str:
+    """`say`, in its shop-and-office words when that is what they want."""
+    return say(f"{key}_com" if d.get("unit_kind") in rq.NOT_HOMES else key, lang, **kw)
+
+
 def next_field(d: dict) -> Optional[str]:
-    return next((f for f in ORDER if f != "phone" and not filled(d, f) and not _exhausted(d, f)), None) or \
+    return next((f for f in ORDER if f != "phone" and still_to_ask(d, f) and not _exhausted(d, f)), None) or \
         ("phone" if not filled(d, "phone") and "phone" not in d["declined"] else None)
 
 
@@ -274,10 +317,12 @@ def extract(d: dict, text: str) -> List[str]:
         d["tx"] = d["tx"] or "buy"
     if budget and (not filled(d, "budget") or stating):
         d["budget_min"], d["budget_max"] = budget
+    if found.get("unit_kind"):
+        _take_kind(d, found["unit_kind"], stating)
     if found.get("bhk") and d["bhk"] and found["bhk"] != d["bhk"] and (stating or d.get("bhk_src") in SOFT):
         d["bhk"], d["bhk_src"] = None, "buyer"
     for src, dst in (("bhk", "bhk"), ("timeline", "timeline"), ("financing", "financing")):
-        if found.get(src) and not d[dst]:
+        if found.get(src) and not d[dst] and wanted(d, dst):
             d[dst] = found[src]
     if asked == "bhk" and not d["bhk"]:
         m = re.fullmatch(r"\s*(\d(?:\.5)?)\s*(?:bhk)?\s*\+?\s*", low)
@@ -324,6 +369,8 @@ def extract(d: dict, text: str) -> List[str]:
     if not d["name"]:
         d["name"] = _name_in(t, asked)
     newly = [f for f in ORDER if filled(d, f) and not before[f]]
+    if asked == "unit_kind" and found.get("unit_kind") and "unit_kind" not in newly:
+        newly.append("unit_kind")   # "shop" answers "shop or office?": it was "commercial" before
     if asked == "budget" and not filled(d, "budget") and UNSURE_BUDGET.search(t):
         d.setdefault("asks", {})["budget"] = MAX_ASKS
         d["price_hint"] = "skip"
@@ -369,6 +416,8 @@ def summary(d: dict) -> str:
     bits = [f"Chat enquiry ({d['tx'] or 'not stated'})"]
     if d["locality"]:
         bits.append(f"area {d['locality']}")
+    if rq.kind_text(d):
+        bits.append(f"looking for {rq.kind_text(d).lower()}")
     if d["bhk"]:
         bits.append(rq.bhk_text(d["bhk"]) or f"{d['bhk']} BHK")
     b = _budget_text(d)
@@ -415,6 +464,8 @@ def _ack(new: List[str], d: dict) -> str:
         bits.append(ack_word(d["tx"], lang))
     if "locality" in new:
         bits.append(d["locality"])
+    if "unit_kind" in new and d.get("unit_kind") in rq.NOT_HOMES:
+        bits.append(say("kind_" + d["unit_kind"], lang))
     if "bhk" in new:
         bits.append(rq.bhk_text(d["bhk"]) or "")
     if "budget" in new:
@@ -492,6 +543,8 @@ def _prompt(d: dict, f: str) -> tuple:
     d["asked"] = f
     text = say("ask_" + f, lang)
     q = list(PROMPTS[f][1])
+    if f == "unit_kind" and d.get("unit_kind") == "commercial":
+        text, q = say("ask_shop_office", lang), ["Shop", "Office"]
     if f == "locality":   # the area they came from and its neighbours, not always our east Pune three
         q = places.area_options(d.get("area_hint") or (d.get("page") or {}).get("locality"))
         if d.pop("area_unread", None):
@@ -503,23 +556,24 @@ def _prompt(d: dict, f: str) -> tuple:
 
 def _req_complete(d: dict) -> bool:
     """Area, BHK and budget each known (or the buyer skipped it), and at least one known."""
-    keys = ("locality", "bhk", "budget")
+    keys = tuple(f for f in ("locality", "bhk", "budget") if wanted(d, f))
     return all(filled(d, f) or _exhausted(d, f) for f in keys) and any(filled(d, f) for f in keys)
 
 
 def _sig(d: dict) -> list:
-    return [d["tx"], d["locality"], d["bhk"], d["budget_min"], d["budget_max"]]
+    return [d["tx"], d["locality"], d["bhk"], d["budget_min"], d["budget_max"], d.get("unit_kind")]
 
 
 def requirement(d: dict) -> dict:
     """The finder's input, in tracking.matching's shape."""
-    return {"bhk": d["bhk"], "budget_min_inr": d["budget_min"], "budget_max_inr": d["budget_max"],
+    return {"unit_kind": d.get("unit_kind"), "bhk": d["bhk"], "budget_min_inr": d["budget_min"], "budget_max_inr": d["budget_max"],
             "localities": [d["locality"]] if d["locality"] and d["locality"] != "Other" else [],
             "transaction": "rent" if d["tx"] == "rent" else "sale"}
 
 
 def _home_text(page: dict, lang: str) -> str:
-    bhk = rq.bhk_text(page.get("bhk")) or "home"
+    kind = page.get("property_type")
+    bhk = say("kind_" + kind, lang) if kind in rq.NOT_HOMES else rq.bhk_text(page.get("bhk")) or "home"
     loc = page.get("locality") or ""
     area = f"{int(page['carpet_sqft']):,} sq ft" if page.get("carpet_sqft") else ""
     if lang == "en":
@@ -545,7 +599,7 @@ def prefill_history(d: dict) -> None:
     if not d.get("locality") and "locality" not in declined and not own_place:
         d["locality"], d["locality_src"] = read[-1]["area"], "history"
     bhk = next((i["bhk"] for i in reversed(read) if i.get("bhk")), None)
-    if bhk and not d.get("bhk") and "bhk" not in declined:
+    if bhk and not d.get("bhk") and "bhk" not in declined and wanted(d, "bhk"):
         d["bhk"], d["bhk_src"] = bhk, "history"
 
 
@@ -577,7 +631,7 @@ def _seen_greeting(d: dict, lang: str) -> Optional[tuple]:
     last = next((i for i in reversed(d.get("history") or []) if i.get("kind") == "list"), None)
     what = list_what("bhk", lang, bhk=rq.bhk_text(d["bhk"])) if d.get("bhk") else list_what((last or {}).get("list") or "all", lang)
     head = say("seen_area", lang, what=what, area=d["locality"])
-    nf = next((f for f in ("bhk", "budget", "timeline") if not filled(d, f) and not _exhausted(d, f)), None)
+    nf = next((f for f in ("unit_kind", "bhk", "budget", "timeline") if still_to_ask(d, f) and not _exhausted(d, f)), None)
     if nf is None:
         return head, [qr("show_homes", lang)]
     p, q = _prompt(d, nf)
@@ -598,6 +652,8 @@ def _greeting(d: dict, whatsapp: bool) -> tuple:
         # the home's area and size are a soft starting point (the buyer naming others replaces them), so we never ask 'which area?' here
         _prefill(d, "locality", page.get("locality"))
         _prefill(d, "bhk", page.get("bhk"))
+        if page.get("property_type") in rq.NOT_HOMES:
+            _prefill(d, "unit_kind", page["property_type"])
         key = "greet_sample" if page.get("sample") else "greet_listing"
         q = [qr("about_it", lang), qr("similar", lang)] + ([WHATSAPP] if whatsapp else [])
         d["asked"] = None
@@ -612,7 +668,10 @@ def _greeting(d: dict, whatsapp: bool) -> tuple:
             also = say("also_two", lang, a=others[0], b=others[1]) if len(others) > 1 else say("also_one", lang, a=others[0])
             q = q[:2] + [qr_for("sheet_for", lang, n) for n in others] + q[2:]
             return f"{say('greet_project', lang, project=page['name'])} {also}", q
-        if filled(d, "bhk"):
+        if still_to_ask(d, "unit_kind"):   # shops and offices, or both: that first, never "how many bedrooms"
+            ask, kinds = _prompt(d, "unit_kind")
+            return f"{say('greet_project', lang, project=page['name'])} {ask}", kinds + q
+        if not still_to_ask(d, "bhk"):
             d["asked"] = None
             return say("greet_project", lang, project=page["name"]), q
         _prompt(d, "bhk")
@@ -625,7 +684,7 @@ def _greeting(d: dict, whatsapp: bool) -> tuple:
             head = say("greet_list", lang, what=what, area=page["locality"])
         else:
             head = say("greet_area", lang, area=page["locality"])
-        nf = "bhk" if not filled(d, "bhk") else "budget" if not filled(d, "budget") else None
+        nf = next((f for f in ("unit_kind", "bhk", "budget") if still_to_ask(d, f)), None)
         if nf is None:
             d["asked"] = None
             return head, [qr("show_homes", lang)]
@@ -656,7 +715,7 @@ def _price_line(d: dict, cards: List[dict], lang: str) -> str:
     prices = sorted(c["price_inr"] for c in cards if isinstance(c.get("price_inr"), int) and not c.get("sample"))
     if not prices:
         return ""
-    what = " ".join(x for x in (rq.bhk_text(d["bhk"]), say("homes_word", lang)) if x)
+    what = " ".join(x for x in (rq.bhk_text(d["bhk"]), units_say(d, "homes_word", lang)) if x)
     if d["locality"] and d["locality"] != "Other":
         what = say("in_area", lang, what=what, area=d["locality"])
     if d.get("tx") == "rent":
@@ -672,7 +731,7 @@ async def _show_homes(d: dict, finder: Optional[Finder], force: bool) -> tuple:
     if finder is None:
         return "", [], False
     sig = _sig(d)
-    if force and not any(filled(d, f) for f in ("locality", "bhk", "budget")):
+    if force and not any(filled(d, f) for f in ("locality", "bhk", "budget", "unit_kind")):
         return "", [], False
     if not force and (d.get("shown_sig") == sig or not _req_complete(d)):
         return "", [], False
@@ -682,24 +741,24 @@ async def _show_homes(d: dict, finder: Optional[Finder], force: bool) -> tuple:
     lang = _lang(d)
     if not cards:
         d["want_phone_now"] = True
-        return say("no_other_match" if exclude else "no_match", lang), [], True
+        return units_say(d, "no_other_match" if exclude else "no_match", lang), [], True
     d["shown_ids"] = list(dict.fromkeys((d.get("shown_ids") or []) + [c.get("id") for c in cards if c.get("id")]))[-12:]
     if all(c.get("kind") == "project" and not c.get("priced") for c in cards):
         d.pop("price_hint", None)
         d["want_phone_now"] = True   # the price comes from the agent: the number is the next useful step
         key = "cards_hot" if any(c.get("hot") for c in cards) else "cards_projects"
-        return say(key, lang, area=d.get("locality") or "this area"), cards, True
+        return units_say(d, key, lang, area=d.get("locality") or "this area"), cards, True
     samples = [c for c in cards if c.get("sample")]
     hint = d.pop("price_hint", None)
     price_line = _price_line(d, cards, lang) if hint else ""
     if price_line and hint == "skip":  # they could not name a budget: no pressure, here is what homes cost
         price_line = f"{say('not_now_ok', lang)} {price_line}"
     if price_line:
-        head = say("cards", lang, n=len(cards)) if len(cards) > 1 else say("cards_one", lang)
+        head = units_say(d, "cards", lang, n=len(cards)) if len(cards) > 1 else units_say(d, "cards_one", lang)
         return f"{price_line} {head}" + (" " + say("sample_note", lang) if samples else ""), cards, True
     if len(samples) == len(cards):
         return say("cards_samples", lang), cards, True
-    head = say("cards", lang, n=len(cards)) if len(cards) > 1 else say("cards_one", lang)
+    head = units_say(d, "cards", lang, n=len(cards)) if len(cards) > 1 else units_say(d, "cards_one", lang)
     return (head + (" " + say("sample_note", lang) if samples else "")), cards, True
 
 
@@ -708,6 +767,7 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
     from it, and what it does not cover is said plainly and handed to a person. `finder(requirement, exclude_listing_id)` returns up to three
     home cards from the agent's live listings (None: no homes are shown, e.g. on WhatsApp). `whatsapp` offers 'Continue on WhatsApp'."""
     _upgrade(d)
+    note_page(d)
     text = (text or "").strip()
     first = not d["greeted"]
     d["greeted"] = True
@@ -774,7 +834,7 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
         d["budget_min"] = d["budget_max"] = None
         d.setdefault("asks", {})["budget"] = 0
         d["declined"] = [f for f in d["declined"] if f != "budget"]
-        parts.append(say("objection", lang))
+        parts.append(units_say(d, "objection", lang))
     elif grounding is not None and ABOUT.match(text) and _about(grounding):
         parts.append(_about(grounding))
         d["value_given"] = True
@@ -830,7 +890,7 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[Finder]
         d["asked"] = None
         lead = {"name": d["name"] or "Website visitor", "phone": d["phone"],
                 "message": ("Call back: " if d.get("callback_requested") else "") + summary(d),
-                "callback": bool(d.get("callback_requested")), "bhk": d["bhk"],
+                "callback": bool(d.get("callback_requested")), "unit_kind": d.get("unit_kind"), "bhk": d["bhk"],
                 "budget_min_inr": d["budget_min"] if d["tx"] != "rent" else None, "budget_max_inr": d["budget_max"] if d["tx"] != "rent" else None,
                 "timeline": d["timeline"], "financing": d["financing"], "callback_time": d.get("call_time")}
         name = _use_name(d)

@@ -9,11 +9,15 @@ from pydantic import BaseModel, Field, model_validator
 
 Timeline = Literal["now", "1_3_months", "3_6_months", "exploring"]
 Financing = Literal["home_loan", "own_funds", "undecided"]
+# what they want to buy or rent: a home, or a shop or office ("commercial": they, or the project they asked about, say no more)
+UnitKind = Literal["home", "shop", "office", "commercial"]
+NOT_HOMES = ("shop", "office", "commercial")
 LAKH, CRORE = 100_000, 10_000_000
-FIELDS = ("bhk", "budget", "timeline", "financing", "localities")  # budget = min+max pair
+FIELDS = ("unit_kind", "bhk", "budget", "timeline", "financing", "localities")  # budget = min+max pair
 
 
 class Requirement(BaseModel):
+    unit_kind: Optional[UnitKind] = None
     bhk: Optional[float] = Field(None, ge=0.5, le=10)
     budget_min_inr: Optional[int] = Field(None, ge=0)
     budget_max_inr: Optional[int] = Field(None, ge=0)
@@ -30,7 +34,7 @@ class Requirement(BaseModel):
         return self
 
     def is_empty(self) -> bool:
-        return not (self.bhk or self.budget_min_inr is not None or self.budget_max_inr is not None
+        return not (self.unit_kind or self.bhk or self.budget_min_inr is not None or self.budget_max_inr is not None
                     or self.timeline or self.financing or self.localities)
 
 
@@ -65,10 +69,21 @@ def bhk_text(bhk: Optional[float]) -> Optional[str]:
 TIMELINE_LABEL = {"now": "Now", "1_3_months": "1-3 months", "3_6_months": "3-6 months", "exploring": "Just looking"}
 
 
+KIND_LABEL = {"shop": "Shop", "office": "Office", "commercial": "Shop or office"}
+
+
+def kind_text(req: dict) -> Optional[str]:
+    """"Shop", "Office" or "Shop or office"; a home says its BHK instead, and "Home" only when that is all there is."""
+    kind = req.get("unit_kind")
+    if kind in KIND_LABEL:
+        return KIND_LABEL[kind]
+    return "Home" if kind == "home" and not req.get("bhk") else None
+
+
 def requirement_line(req: Optional[dict]) -> Optional[str]:
     if not req:
         return None
-    parts = [bhk_text(req.get("bhk")), budget_text(req.get("budget_min_inr"), req.get("budget_max_inr")),
+    parts = [kind_text(req), None if req.get("unit_kind") in NOT_HOMES else bhk_text(req.get("bhk")), budget_text(req.get("budget_min_inr"), req.get("budget_max_inr")),
              ", ".join(req.get("localities") or []) or None, TIMELINE_LABEL.get(req.get("timeline") or "")]
     return " · ".join(p for p in parts if p) or None
 
@@ -172,6 +187,43 @@ def parse_financing(text: str) -> Optional[str]:
     return None
 
 
+# A shop or an office they want, not the one they work at or the shops near a home: "need office space in Kharadi", "shop for
+# sale", "दुकान पाहिजे" are; "my office is in Kharadi", "are there shops nearby" are not.
+_SHOP = r"(?:shops?|show\s?rooms?|dukaa?n|दुकान|गाळा|gaala)"
+_OFFICE = r"(?:offices?|ऑफिस|ऑफ़िस|दफ्तर|कार्यालय)"
+_UNIT_WORDS = rf"(?:{_SHOP}|{_OFFICE})"
+_SIZED = r"(?:space|spaces|unit|units|premises|for\s+(?:sale|rent|lease|buy|purchase))"
+_WANTS = (r"(?:want|wanted|need|needed|looking\s+(?:for|to\s+(?:buy|rent|take))|searching\s+for|interested\s+in|buy|buying|purchase|"
+          r"invest(?:ing|ment)?\s+in|price\s+of|rate\s+of|chahiye|chahie|chaiye|pahije|pahiजे|havay?|havi|hava|चाहिए|पाहिजे|हवं|हवे|हवा|हवी)")
+_ARTICLE = r"(?:(?:a|an|one|some|the|small|big|commercial|ek|एक)\s+){0,3}"
+_NOT_WANTED = re.compile(rf"\b(?:my|our|near|nearby|from|to|at|in\s+my|mere|majha|माझ्या|मेरे)\s+(?:the\s+|an?\s+)?{_UNIT_WORDS}\b|"
+                         rf"\b{_UNIT_WORDS}\s+(?:is|at|near|nearby|timings?|hours)\b|\b(?:near|nearby|around|close\s+to)\b|"
+                         rf"\bwork(?:ing)?\s+(?:at|in|from)\b|\b(?:your|sales)\s+{_OFFICE}\b", re.I)
+_KIND_PATTERNS = tuple((kind, re.compile(
+    rf"(?<!\w){word}\s+{_SIZED}(?!\w)|\b{_WANTS}\s+{_ARTICLE}{word}(?!\w)|(?<!\w){word}\s+(?:{_WANTS})(?!\w)|"
+    rf"^\W*(?:for\s+|an?\s+|only\s+)?{word}(?:\s+(?:only|please|pls|space))?\W*$|\bcommercial\s+{word}(?!\w)", re.I))
+    for kind, word in (("shop", _SHOP), ("office", _OFFICE)))
+_COMMERCIAL = re.compile(rf"\bcommercial\s+(?:space|property|unit|premises|project)s?\b|^\W*commercial\W*$|\b{_WANTS}\s+{_ARTICLE}commercial\b|"
+                         rf"\bshops?\s*(?:or|and|/|&)\s*offices?\b|\boffices?\s*(?:or|and|/|&)\s*shops?\b|कमर्शियल|व्यावसायिक", re.I)
+_A_HOME = re.compile(r"(?<!\w)(?:flats?|apartments?|villas?|bungalows?|row\s*houses?|a\s+home(?!\s+loan)|a\s+house|home\s+to\s+(?:buy|live)|"
+                     r"ghar|घर|फ्लैट|फ्लॅट)(?!\w)|^\W*(?:home|house)\W*$", re.I)   # "Home" alone answers "home, shop or office?"
+
+
+def parse_unit_kind(text: str) -> Optional[str]:
+    """What kind of unit their words ask for: "shop", "office", "commercial" (either), "home" (a flat, a house or a BHK size), or
+    None when they do not say."""
+    t = (text or "").strip()
+    if not t:
+        return None
+    if _COMMERCIAL.search(t):
+        return "commercial"
+    if not _NOT_WANTED.search(t):
+        for kind, rx in _KIND_PATTERNS:
+            if rx.search(t):
+                return kind
+    return "home" if parse_bhk(t) or _A_HOME.search(t) else None
+
+
 def parse_locality(text: str) -> Optional[str]:
     """A locality the buyer names in their message ('2bhk in Baner'), using the listing extractor's gazetteer."""
     try:  # thin adapter: the gazetteer lives in ai_listing; without it we simply infer no locality
@@ -194,7 +246,7 @@ def infer_from_message(text: Optional[str]) -> dict:
     b = parse_budget(text)
     if b:
         out["budget_min_inr"], out["budget_max_inr"] = b
-    for key, val in (("bhk", parse_bhk(text)), ("timeline", parse_timeline(text)), ("financing", parse_financing(text))):
+    for key, val in (("unit_kind", parse_unit_kind(text)), ("bhk", parse_bhk(text)), ("timeline", parse_timeline(text)), ("financing", parse_financing(text))):
         if val is not None:
             out[key] = val
     return out
@@ -215,7 +267,7 @@ def merge(old: Optional[dict], new_fields: dict, new_sources: Dict[str, str]) ->
     older stated one; a newer inferred value only replaces an older inferred one (or fills a gap)."""
     old = dict(old or {})
     srcs: Dict[str, str] = dict(old.get("field_sources") or {})
-    res = {k: old.get(k) for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
+    res = {k: old.get(k) for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
     res["localities"] = list(old.get("localities") or [])
     for name in FIELDS:
         if not _has(new_fields, name):
@@ -248,7 +300,7 @@ def public(stored: Optional[dict]) -> Optional[dict]:
     """Stored (with field_sources) -> contract Requirement dict; None when nothing is known."""
     if not stored:
         return None
-    body = {k: stored.get(k) for k in ("bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
+    body = {k: stored.get(k) for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing")}
     body["localities"] = list(stored.get("localities") or [])
     body["source"] = source_of(stored.get("field_sources") or {}, stored)
     return None if Requirement(**body).is_empty() else body

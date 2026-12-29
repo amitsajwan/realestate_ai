@@ -1,17 +1,19 @@
 import React from 'react'
-import { expectedPrice, shownUrl, type ProjectLink } from '@/lib/app/projectLink'
+import { expectedPrice, shownUrl, useLabel, type ProjectLink } from '@/lib/app/projectLink'
 
 /** The project a lead is about: its name, the expected price range, and the page's full address as a link. A plain <a>: the
  *  project page is the public site's, not Studio's (CLAUDE.md rule 10). */
 export function ProjectLine({ project, bhk, className = '', compact = false }: { /** On a card, which is a link of its own. The address is still shown whole. */ compact?: boolean; project?: ProjectLink | null; bhk?: string | number | null; className?: string }) {
   if (!project) return null
   const price = expectedPrice(project.price, bhk)
+  const sells = useLabel(project)
   return (
     <div className={`min-w-0 space-y-0.5 text-sm ${className}`}>
-      {(project.name || price) && (
+      {(project.name || price || sells) && (
         <p className={`text-gray-900 ${compact ? 'line-clamp-2' : ''}`}>
           {project.name && <span className="font-semibold">{project.name}</span>}
-          {project.name && price && ' · '}
+          {sells && <span className="font-medium text-amber-800">{project.name ? ' · ' : ''}{sells}</span>}
+          {(project.name || sells) && price && ' · '}
           {price && <span className="font-medium text-emerald-800">{compact ? price.replace(/^Expected /, '') : price}</span>}
         </p>
       )}

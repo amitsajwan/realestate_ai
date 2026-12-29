@@ -125,10 +125,10 @@ def _step(step: str, at: datetime, **extra) -> dict:
     return {"step": step, "at": at, **{k: v for k, v in extra.items() if v is not None}}
 
 
-def ready_message(agent_name: str, buyer: Optional[str], project: Optional[str]) -> str:
+def ready_message(agent_name: str, buyer: Optional[str], project: Optional[str], unit: Optional[str] = None) -> str:
     """The WhatsApp an agent opens with one tap (spec: "Hi, this is {agent} from Avasetu about {project}...")."""
     hello = f"Hi {buyer.split()[0]}" if buyer and buyer.strip() and buyer.split()[0].isalpha() else "Hi"
-    about = f" about {project}" if project else " about your home search"
+    about = f" about {project}" if project else f" about your {'search' if unit else 'home search'}"
     who = "the Avasetu team" if agent_name in ("", "Avasetu") else f"{agent_name} from Avasetu"   # owner's leads: "Avasetu team"
     return f"{hello}, this is {who}{about}. Is now a good time for a 2-minute call?"
 
@@ -725,7 +725,8 @@ class Desk:
         left = ck.time_left(clock, now) if clock else None
         nxt = ck.next_deadline(clock) if clock else None
         agent_name = "Avasetu" if viewer in self.owners else names.get(viewer, "Avasetu")
-        msg = ready_message(agent_name, lead.get("name"), (project or {}).get("name"))
+        unit = boardmod.unit_of(lead, project)
+        msg = ready_message(agent_name, lead.get("name"), (project or {}).get("name"), unit)
         mine = lead.get("agent_id") == viewer
         locked = phone_hidden(lead, only or viewer)   # given to them and not approved yet (tracking/numbers.py)
         # everything below that can carry the buyer's own words: a number typed in them is hidden with the lead's
@@ -735,7 +736,7 @@ class Desk:
             "lead_id": lead["_id"], "name": safe(lead.get("name")) if mine or viewer in self.owners else None,
             "phone": lead.get("phone") if (mine or viewer in self.owners) and not locked else None, "phone_locked": locked,
             "project": (project or {}).get("name"), "area": (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60] or None,
-            "wants": safe(ask["want"] or (self._about(lead) or None)), "budget": budget, "bhk": req.get("bhk"),
+            "wants": safe(ask["want"] or (self._about(lead) or None)), "budget": budget, "bhk": None if unit else req.get("bhk"), "unit": unit,
             "source": handover.source_text(lead), "signals": [safe(x) if isinstance(x, str) else x for x in boardmod.signals(lead, convs, act)[:3]],
             "why": why_here(lead, clock, handover.source_text(lead), names.get((clock or {}).get("claimed_by") or "")),
             "said": safe(buyer_words(lead)) if mine or viewer in self.owners else None, "project_url": (project or {}).get("url"),

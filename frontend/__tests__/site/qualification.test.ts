@@ -1,6 +1,6 @@
 import {
   BHK_CHOICES, BUDGET_CHOICES, EMPTY_QUALIFICATION, FINANCING_CHOICES, TIMELINE_CHOICES,
-  buildQualificationFields, hasQualification, toggleChoice,
+  buildQualificationFields, hasQualification, toggleChoice, unitChoices,
 } from '@/lib/site/qualification'
 
 describe('qualification mapping', () => {
@@ -42,4 +42,15 @@ describe('qualification mapping', () => {
     expect(toggleChoice<string>('a', 'a')).toBeNull()
     expect(toggleChoice<string>('a', 'b')).toBe('b')
   })
+})
+
+test('a project with no home sends shop or office, never BHK', () => {
+  expect(unitChoices('homes')).toEqual([])
+  expect(unitChoices('commercial').map((c) => c.value)).toEqual(['shop', 'office'])
+  expect(unitChoices('mixed').map((c) => c.value)).toEqual(['home', 'shop', 'office'])
+  const s = { ...EMPTY_QUALIFICATION, bhk: 2 }
+  expect(buildQualificationFields(s, { use: 'commercial' })).toEqual({ unit_kind: 'commercial' })
+  expect(buildQualificationFields({ ...s, unit: 'office' }, { use: 'mixed' })).toEqual({ unit_kind: 'office' })
+  // the untouched form of a shops page has nothing to thank the buyer for noting
+  expect(hasQualification({ unit_kind: 'commercial' })).toBe(false)
 })

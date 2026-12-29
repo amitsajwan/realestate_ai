@@ -253,3 +253,18 @@ def test_every_new_page_sentence_is_written_in_all_five_languages():
         assert set(phrases.QUICK[key]) == set(phrases.LANGS), key
     for kind in ("all", "top", "new-launches", "ready-to-move", "bhk"):
         assert set(phrases.LIST_WHAT[kind]) == set(phrases.LANGS), kind
+
+
+# ---- shops and offices are never asked how many bedrooms (owner, 2026-12-29) -----------------------------------------------------
+SHOPS = {**IVARA, "_id": "P52100000009", "regno": "P52100000009", "name": "TECH TOWER", "page_slug": "tech-tower-kharadi",
+         "project_type": "Commercial", "units_total": 17, "units_booked": 3,
+         "building_totals": {"units_residential": 0, "units_other": 17}}
+
+
+async def test_on_a_page_of_shops_and_offices_the_chat_asks_shop_or_office_never_bhk():
+    s = await service(projects=[SHOPS])
+    hello, answer = await talk(s, ["hi", "Office"], context={"page": "project", "project": "tech-tower-kharadi"})
+    assert hello["reply"].endswith(phrases.say("ask_shop_office")) and hello["quick_replies"][:2] == ["Shop", "Office"]
+    assert "BHK" not in hello["reply"] + answer["reply"]
+    session = await s.sessions.find_one({"_id": "session-pages-abcdef12"})
+    assert session["data"]["unit_kind"] == "office" and not session["data"]["bhk"]

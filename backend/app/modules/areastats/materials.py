@@ -72,7 +72,7 @@ async def for_page(db, slug: str, now: Optional[datetime] = None, site: str = br
     name = pages.names(primary)[0]
     return {"name": name, "slug": doc["page_slug"], "page": f"{site}{paths.project_path(doc)}",
             "plans": plans, "brochure": brochure, "sheet": sheet_url, "prices": list((sheet or {}).get("lines") or []), "prices_said": (sheet or {}).get("said") or "",
-            "possession": possession(doc, group), "pin": pin_of(primary, name, doc)}
+            "possession": possession(doc, group), "pin": pin_of(primary, name, doc), "use": pages.project_use(group or [doc])}
 
 
 def possession(doc: dict, group: List[dict]) -> Optional[dict]:

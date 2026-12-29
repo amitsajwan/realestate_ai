@@ -27,7 +27,7 @@ Use WHERE THEY CAME FROM and the CONVERSATION to understand short or unclear mes
 
 Return ONE JSON object: {{"who": one of {list(WHO)}, "need": one of {list(NEEDS)}, "about": "what they ask about, in a few English words"}}
 who: agent = a real estate agent, broker or builder's sales person, or anyone asking how to list properties, join, get leads or the free trial;
-     seller = wants to sell or rent out their own property; buyer = looking for a home to buy or rent, or asking as a home seeker; other = anything else
+     seller = wants to sell or rent out their own property; buyer = looking for a home, shop or office to buy or rent, or asking as one who is; other = anything else
      (someone asking about a scheme or a post is "other" unless they say they want a home).
 need: question = asks for information (a scheme, the post, a project, a home, an area, prices, the process); homes = wants homes or options, or
      gives what they want (area, BHK, budget); person = wants a call or a person; greeting = hello, thanks; complaint = unhappy, rude or says
@@ -443,7 +443,7 @@ class ChatBrain:
         ctx["title"], ctx["locality"] = p["name"], p.get("area")
         data = conv["data"]
         data["project"] = p["name"]
-        data["page"] = {"kind": "project", "name": p["name"], "locality": p.get("area"), "site": "house"}
+        data["page"] = {"kind": "project", "name": p["name"], "locality": p.get("area"), "site": "house", "use": p.get("use")}
         if p.get("area"):
             data["area_hint"] = p["area"]
             if not data.get("locality") or data.get("locality_src") in ("page", "history", "listing", "project"):

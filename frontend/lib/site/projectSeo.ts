@@ -9,7 +9,7 @@
 import { BRAND_NAME } from '@/lib/brand'
 import { breadcrumbJsonLd } from '@/lib/marketing/seo'
 import { clipWords, fitDescription, formatPrice, readableName } from './format'
-import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, pagePrice, placePath, possessionLabel, possessionStatus, pricesBesideOffer, soldOutOf, unitWord, wholeProject } from './register'
+import { areaName, askedPrices, displayName, homesOf, landOf, monthYear, offerPrice, otherNames, pagePrice, placePath, possessionLabel, possessionStatus, pricesBesideOffer, soldOutOf, isShops, unitsSaid, wholeProject } from './register'
 import type { Faq, Offer, ProjectPrices, RegisterProject } from './register'
 import type { ProfilePicture } from './profile'
 import { isPlan, showsPlans } from './floorPlans'
@@ -200,7 +200,7 @@ function ownHomes(p: RegisterProject): { full: string; types: string } {
   const types = (h?.types ?? '').replace(/^Studio(?=$|,)/, 'studios')
   const full = h ? [types, sizeText(h)].filter(Boolean).join(' ') : ''
   const total = homesOf(p).total
-  return full ? { full, types: types || full } : total ? { full: `${total.toLocaleString('en-IN')} ${unitWord(p)}`, types: '' } : { full: '', types: '' }
+  return full ? { full, types: types || full } : total ? { full: `${total.toLocaleString('en-IN')} ${unitsSaid(p)}`, types: '' } : { full: '', types: '' }
 }
 
 /** The search title from a template by the page's case, at most TEMPLATE_TITLE_MAX, the least important part dropped first.
@@ -259,9 +259,11 @@ export function templateDescription(p: RegisterProject, price?: QuotedPrice): st
   const when = possessionLabel(p)
   // with no price the homes themselves lead: "Studios 232-485 sq ft in Wakad, Pune."
   const own = q ? '' : ownHomes(p).full
-  const what = `${q?.bhks || (own && own[0].toUpperCase() + own.slice(1)) || 'Homes'} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${q.from}` : ''}.`
+  // never "Homes" for shops and offices, nor where MahaRERA's filing does not say
+  const kind = isShops(p) ? 'Shops and offices' : p.use === 'unknown' ? 'MahaRERA project' : 'Homes'
+  const what = `${q?.bhks || (own && own[0].toUpperCase() + own.slice(1)) || kind} in ${area ? `${area}, ` : ''}Pune${q ? ` from ${q.from}` : ''}.`
   const possession = late ? `Possession was due ${monthYear(late.due)}.` : when ? `Possession ${when}.` : ''
-  const ask = nearlySold(p) ? 'Ask on WhatsApp for similar projects with homes left.' : `Get the price sheet${showsPlans(p) ? ' and floor plans' : ''} on WhatsApp.`
+  const ask = nearlySold(p) ? `Ask on WhatsApp for similar projects with ${isShops(p) ? 'units' : 'homes'} left.` : `Get the price sheet${showsPlans(p) ? ' and floor plans' : ''} on WhatsApp.`
   // "<project> pin code" is searched ("gera planet of joy pin code" on page one, unclicked, 2026-12-14): said first, dropped first
   const pin = p.pincode ? `Pincode ${p.pincode}.` : ''
   const tries = [
@@ -325,7 +327,7 @@ export function registerDescription(p: RegisterProject, price?: QuotedPrice): st
     const offer = q ? `${sizes.join(', ')}${sizes.length > 1 || (sizes.length && !q.bhks) ? ',' : ''} from ${q.from}`.trim() : ''
     // the whole project's homes (homesOf), never one registration's
     const h = homesOf(p)
-    const homes = h.booked != null ? `${h.booked} of ${h.of} ${unitWord(p)} booked` : h.total ? `${h.total} ${unitWord(p)}` : ''
+    const homes = h.booked != null ? `${h.booked} of ${h.of} ${unitsSaid(p)} booked` : h.total ? `${h.total} ${unitsSaid(p)}` : ''
     const record = [when ? `Possession ${when}` : '', has(5) ? homes : ''].filter(Boolean).join(', ')
     const check = `MahaRERA ${p.regno}${has(4) ? `, checked by ${BRAND_NAME}` : ''}`
     return [`${head}${offer ? `: ${offer}` : ''}.`, record ? `${record}.` : '', `${check}.`].filter(Boolean).join(' ')

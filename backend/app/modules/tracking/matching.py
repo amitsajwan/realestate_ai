@@ -5,7 +5,7 @@ earns half credit (neutral, no reason listed). A different transaction (sale vs 
 import re
 from typing import List, Optional
 
-from .requirement import bhk_text, budget_text, fmt_inr
+from .requirement import NOT_HOMES, bhk_text, budget_text, fmt_inr
 
 W_TYPE, W_BHK, W_BUDGET, W_LOCALITY = 10, 25, 40, 25
 MIN_PCT = 40
@@ -15,6 +15,7 @@ BHK_MISMATCH_CAP = 55
 FAR_UNDER = 0.5  # with only a maximum budget, a price under half of it is a different market segment
 MAX_MATCHES = 3
 LIVE = ["live", "under_offer"]
+SHOP_OR_OFFICE = ("commercial", "office", "shop")
 
 
 def _budget_credit(price: int, lo: Optional[int], hi: Optional[int]):
@@ -36,6 +37,9 @@ def match_listing(req: dict, listing: dict, transaction: str = "sale", ref_type:
     """-> (pct, reasons) or None when the listing cannot fit at all (different transaction)."""
     if (listing.get("transaction") or "sale") != transaction:
         return None
+    kind = req.get("unit_kind")
+    if kind and (kind in NOT_HOMES) != (listing.get("property_type") in SHOP_OR_OFFICE):
+        return None   # a shop or office buyer is never matched to a home, nor a home buyer to a shop
     reasons: List[str] = []
     pts = 0.0
     # property type
@@ -46,7 +50,7 @@ def match_listing(req: dict, listing: dict, transaction: str = "sale", ref_type:
     else:
         pts += W_TYPE / 2
     # bhk
-    want = req.get("bhk")
+    want = None if kind in NOT_HOMES else req.get("bhk")
     have = listing.get("bhk")
     if not want:
         pts += W_BHK / 2
@@ -80,7 +84,7 @@ def match_listing(req: dict, listing: dict, transaction: str = "sale", ref_type:
 
 
 def has_signal(req: Optional[dict]) -> bool:
-    return bool(req) and bool(req.get("bhk") or req.get("budget_min_inr") is not None
+    return bool(req) and bool(req.get("unit_kind") or req.get("bhk") or req.get("budget_min_inr") is not None
                               or req.get("budget_max_inr") is not None or req.get("localities"))
 
 

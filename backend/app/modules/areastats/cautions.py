@@ -49,9 +49,9 @@ def _web(web: Optional[dict], key: str) -> Optional[dict]:
     return next((f for f in (web or {}).get("facts") or [] if f.get("key") == key), None)
 
 
-def _township(homes: int, d: dict) -> dict:
+def _township(homes: int, d: dict, word: str = "homes") -> dict:
     return {"key": "township", "source": "rera",
-            "text": f"A large project: {_n(homes)} homes in {d['towers']} towers, built in phases. Ask when your own "
+            "text": f"A large project: {_n(homes)} {word} in {d['towers']} towers, built in phases. Ask when your own "
                     f"tower and the clubhouse are due, not only the project."}
 
 
@@ -64,6 +64,10 @@ def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict]
     t = today.isoformat()
     out: List[dict] = []
     d = pages.details(doc)
+    use = pages.use(doc)
+    word = {pages.COMMERCIAL: "units", pages.UNKNOWN: "units"}.get(use, "homes")   # shops and offices are never homes
+    # MahaRERA's booked share counts every unit of the registration: homes, shops and offices together when it holds both
+    booked_word = {pages.COMMERCIAL: "shops and offices", pages.MIXED: "units", pages.UNKNOWN: "units"}.get(use, "homes")
     now, first, reg = _day(doc.get("completion_now")), _day(doc.get("completion_at_registration")), _day(doc.get("registered_on"))
     homes = sum(x.get("units_total") or 0 for x in towers) if towers and len(towers) > 1 else (d.get("units_total") or 0)
 
@@ -84,7 +88,7 @@ def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict]
     pct = d.get("booked_pct")
     if pct is not None and pct < SLOW_BOOKED_PCT and reg and _years(reg, t) >= SLOW_AFTER_YEARS and not (now and now < t):
         out.append({"key": "slow", "source": "rera",
-                    "text": f"Only {pct}% of homes are booked {int(_years(reg, t))} years after registration. Slow sales can "
+                    "text": f"Only {pct}% of {booked_word} are booked {int(_years(reg, t))} years after registration. Slow sales can "
                             f"slow building: check the progress the builder files with MahaRERA every quarter."})
     filed = land if landview.whole(land) and land.get("homes_per_acre") and land.get("homes") and land.get("land_acres") else None
     site = _web(web, "land_acres")
@@ -101,19 +105,19 @@ def cautions(doc: dict, towers: Optional[List[dict]] = None, web: Optional[dict]
                                 f"{filed['land_acres']:g} acres, as filed with MahaRERA). Towers stand close: ask how far your "
                                 f"tower is from the next and which flats face another tower."})
         elif homes >= TOWNSHIP_HOMES and (d.get("towers") or 0) >= 6:
-            out.append(_township(homes, d))
+            out.append(_township(homes, d, word))
     elif homes and acres > 0 and homes / acres >= DENSE_PER_ACRE:
         # the page states the fact in its own voice; where it was read is the caution's own label and the Sources panel ("as
         # housiey.com states" read as a rival's word, outside review 2026-11-20; "from the builder's website" as a copy, owner 2026-12-27)
         out.append({"key": "dense", "source": "web",
-                    "text": f"About {_n(homes / acres)} homes per acre ({_n(homes)} homes on {acres:g} acres). "
-                            f"Towers stand close: ask how far your tower is from the next and which flats face another tower."})
+                    "text": f"About {_n(homes / acres)} {word} per acre ({_n(homes)} {word} on {acres:g} acres). "
+                            f"Towers stand close: ask how far your tower is from the next and which {'flats' if word == 'homes' else 'units'} face another tower."})
     elif homes >= TOWNSHIP_HOMES and (d.get("towers") or 0) >= 6:
-        out.append(_township(homes, d))
+        out.append(_township(homes, d, word))
     if (d.get("max_floors") or 0) >= TALL_FLOORS:
         out.append({"key": "tall", "source": "rera",
                     "text": f"Towers go up to {d['max_floors']} floors. Ask how many lifts serve your tower and how many "
-                            f"homes share them."})
+                            f"{word} share them."})
     if (d.get("units_other") or 0) >= SHOPS and d.get("units_residential"):   # offices only: there is no residents' gate
         out.append({"key": "shops", "source": "rera",
                     "text": f"{_n(d['units_other'])} shops or offices are part of the project. Ask where they open and whether "

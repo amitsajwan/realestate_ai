@@ -315,12 +315,55 @@ def open_homes(doc: dict) -> Optional[int]:
     return max(0, total - b) if total and b is not None else None
 
 
-def homes(doc: dict) -> bool:
-    """Homes, not offices or shops: MahaRERA's project type is "Commercial", or the registration is a PC number or its buildings
-    hold no homes (clusters.commercial). The type alone missed AP4 Tech Park ("Others", 0 homes, 104 offices) and some
-    registrations carry no type at all (2026-11-03)."""
+# What is sold in a project. One rule, used by every page, form, chat and lead screen (owner, 29 Dec 2026: "why our system don't
+# understand commercial or home" - a lead on Raisoni Tech Tower, 17 shops and no home, was asked about BHK).
+HOMES, COMMERCIAL, MIXED, UNKNOWN, PLOTS = "homes", "commercial", "mixed", "unknown", "plots"
+
+
+def use(doc: dict) -> str:
+    """What one registration sells, from MahaRERA's filing, the strongest evidence first:
+    1. a plotted layout: PLOTS;
+    2. its buildings list homes and also shops or offices: MIXED;
+    3. its buildings list shops or offices and no home, its number is a PC number, or its type is "Commercial": COMMERCIAL;
+    4. its buildings list homes, or its type is "Residential": HOMES; a "Mixed" type: MIXED;
+    5. no such filing, but a BHK size or price is published for it: HOMES;
+    6. else UNKNOWN, and nothing is assumed: the page claims neither, and the forms and chat ask."""
     kind = str(doc.get("project_type") or "").lower()
-    return "plotted" not in kind and "commercial" not in kind and not clusters.commercial(doc)
+    if "plotted" in kind:
+        return PLOTS
+    totals = doc.get("building_totals") or {}
+    res, other = _count(totals.get("units_residential")), _count(totals.get("units_other"))
+    if res and other:
+        return MIXED
+    if other or "commercial" in kind or clusters.commercial(doc):
+        return COMMERCIAL
+    if res:
+        return HOMES
+    if "mixed" in kind:
+        return MIXED
+    if "residential" in kind:
+        return HOMES
+    rows = list(doc.get("home_sizes") or []) + list((doc.get("prices") or {}).get("rows") or [])
+    return HOMES if any("bhk" in str(r.get("bhk") or "").lower() for r in rows) else UNKNOWN
+
+
+def project_use(docs: List[dict]) -> str:
+    """What a whole project sells, over the registrations its page stands for: homes in one and shops in another is MIXED. A part
+    MahaRERA's filing says nothing about does not undo what the others say, except beside shops, where it may well be the homes."""
+    found = {use(d) for d in docs}
+    if len(found) == 1:
+        return found.pop()
+    if MIXED in found or {HOMES, COMMERCIAL} <= found:
+        return MIXED
+    if HOMES in found:
+        return HOMES
+    return UNKNOWN if UNKNOWN in found else COMMERCIAL if COMMERCIAL in found else PLOTS
+
+
+def homes(doc: dict) -> bool:
+    """False for offices and shops alone, and for plots. The type alone missed AP4 Tech Park ("Others", 0 homes, 104 offices) and
+    some registrations carry no type at all (2026-11-03)."""
+    return use(doc) not in (COMMERCIAL, PLOTS)
 
 
 def mixed_units(doc: dict) -> Optional[Tuple[int, int]]:
@@ -358,7 +401,7 @@ def unit_words(doc: dict) -> str:
     alone, "units"."""
     if "plotted" in str(doc.get("project_type") or "").lower():
         return "plots"
-    if not homes(doc):
+    if use(doc) in (COMMERCIAL, UNKNOWN):
         return "units"
     kind = str(doc.get("project_type") or "").lower()
     return "units (homes, shops and offices)" if mixed_units(doc) or "mixed" in kind else "homes"
@@ -430,8 +473,9 @@ _SAYS_HOMES = re.compile(r"\b(?:\d(?:\.\d)?\s*-?\s*(?:bhk|rk)|studios?|(?:row|tw
 def search_description(doc: dict) -> Optional[str]:
     """The stored search description: the page doctor's, else the writer's one-line summary, and only one that names a home type
     or a size. "475 homes (470 booked) with completion by 30 Jun 2027" won over the site's own line on VJ Indilife and never
-    said they are studios: 3 clicks from 1,958 views (Search Console, 2026-12-24)."""
-    return next((t for t in (doc.get("seo_description"), doc.get("page_summary")) if t and _SAYS_HOMES.search(t)), None)
+    said they are studios: 3 clicks from 1,958 views (Search Console, 2026-12-24). Never one that calls shops or offices homes."""
+    return next((t for t in (doc.get("seo_description"), doc.get("page_summary"))
+                 if t and _SAYS_HOMES.search(t) and (homes(doc) or not says_homes(t))), None)
 
 
 def has_own_content(doc: dict) -> bool:
@@ -1239,6 +1283,8 @@ def view(doc: dict, same_area: List[dict], docs: Optional[List[dict]] = None, ix
         "status_read_at": _day(doc.get("maharera_status_at")),
         "stage": stage(doc), "sold_out": sold_out(doc), "extension_only": extension_only(doc),
         # offices or shops only: the page says units, not homes, and shows no flat prices
+        # homes, commercial (shops and offices alone), mixed, unknown or plots: the page, its forms and the chat follow it
+        "use": use(doc),
         "homes": homes(doc),
         "mixed_use": non_residential, "mixed_unit_bookings": mixed_bookings,
         # what changed, as we read it over time (docs/plan/seo-system.md 8b, H1): MahaRERA shows only today's values
@@ -1363,6 +1409,12 @@ def _similar(doc: dict, docs: List[dict]) -> List[dict]:
     year = int((_day(doc.get("completion_now")) or "0")[:4] or 0)
     others = [d for d in docs if d["_id"] != doc["_id"] and d.get(key) == doc[key] and d.get("page_slug") and indexable(d)
               and not is_old(d)]
+    # a shop or office buyer is offered shops and offices, a home buyer never a building with no home in it
+    mine = use(doc)
+    if mine == COMMERCIAL:
+        others = [d for d in others if use(d) in (COMMERCIAL, MIXED)]
+    elif mine in (HOMES, MIXED):
+        others = [d for d in others if use(d) != COMMERCIAL]
     if is_old(doc):
         today = date.today().isoformat()
         others.sort(key=lambda d: (_day(d.get("completion_now")) < today, _day(d.get("completion_now")), d.get("name", "")))
@@ -1903,7 +1955,7 @@ async def chat_brief(db, slug: str) -> Optional[dict]:
     return {"slug": slug, "name": names(doc)[0], "regno": doc.get("regno") or doc["_id"],
             "url": brand.site() + paths.project_path(doc),
             "area": area.name if area else (doc.get("pune_place_name") or None),
-            "paragraph": paragraph(doc, project_scope(doc, group) if group else None)}
+            "paragraph": paragraph(doc, project_scope(doc, group) if group else None), "use": project_use(group or [doc])}
 
 
 async def page_links(db, slugs: List[str]) -> Dict[str, dict]:
@@ -1941,6 +1993,16 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     out = view(doc, similar, docs, ix, scope)
     out["towers"] = towers(doc, docs, ix)
     out["project"] = scope
+    out["use"] = project_use(members(doc, docs, ix))   # the whole project's: homes in one registration, shops in another
+    out["homes"] = out["use"] not in (COMMERCIAL, PLOTS)
+    if out["use"] == COMMERCIAL:
+        # shops and offices alone: nothing is "combined with homes", and the filed counts are the units' own
+        out["mixed_use"], out["mixed_unit_bookings"] = False, None
+        if not scope:
+            total = _count((doc.get("building_totals") or {}).get("units_other")) or _count(doc.get("units_total"))
+            sold = booked(doc)
+            out["units_total"] = total
+            out["units_booked"] = sold if total and sold is not None and sold <= total else None
     out["page_updated"] = cluster_updated(doc, docs, ix.stamps)
     group = group_primary(doc, docs, ix)
     # a count on the builder's or a property site said with its scope: the whole project's, or this registration's
@@ -2015,6 +2077,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
         # offices or shops: a flat price read under the whole project's name is its homes' price (Ganga Altus Building G showed
         # "2 & 3 BHK from ₹85 L"), and an area's rate or booked share is about homes
         out["prices"] = out["price_idea"] = out["area_rate"] = out["area_compare"] = None
+        out["home_sizes"] = []
     # homes booked lately: summed over the registrations for a project in several (each keeps its own dated readings)
     sales_regs = [r for r in members(doc, docs, ix) if booked_homes(r) is not None]
     out["sales"] = pagefacts.sales_of(sales_regs) if scope else (pagefacts.sales(doc) if sales_regs else None)
@@ -2031,7 +2094,7 @@ async def project_page(db, slug: str, now: Optional[datetime] = None) -> Optiona
     plotted = bool(land and land.get("plotted")) or "plotted" in str(doc.get("project_type") or "").lower()
     out["plotted"] = plotted
     if plotted:
-        out["homes"] = False
+        out["homes"], out["use"] = False, PLOTS
         out["prices"] = out["price_idea"] = out["area_rate"] = None
         out["home_sizes"] = []
         out["search_description"] = None

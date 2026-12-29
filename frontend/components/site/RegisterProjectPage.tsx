@@ -50,7 +50,7 @@ import OnTheGround from '@/components/site/OnTheGround'
 import { insideAllIn, isCommercial, onAllIn, type Stage } from '@/lib/site/allin'
 import { areaCompareOf, areaName, askedPrices, bhkRange, completionChange, completionPassedOf, displayName, headingName,
   bookedAge, homesOf, longDay, lowestPriceInr, possessionStatus, mainRegistration, monthYear, offerPrice, pagePrice, otherNames, pricesBesideOffer, possessionLabel, possessionOf, priceGap, projectFaq, placePath, soldOutOf, lowRise, unitsFiledPerBuilding,
-  STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, wholeProject as projectScope,
+  STAGE_LABEL, STAGE_NOTE, stageOf, unitWord, unitsSaid, isShops, wholeProject as projectScope,
   complaintsOf, compareStarsOf, landOf, pointsOf, NEARBY_SHOWN, roadsOf, roadsText, sheetFactsOf, starPill, starSentence } from '@/lib/site/register'
 import type { AgentVideo, CompareStar, EnrichCheck, Faq, Offer } from '@/lib/site/register'
 import { COMPARE_PATH } from '@/lib/site/compareRules'
@@ -347,7 +347,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
     stats.push({ id: 'chip-booked', label: 'Booked', value: `${n(homes.booked)} of ${n(homes.of as number)}`,
       sub: p.sales && p.sales.booked > 0 ? `${n(p.sales.booked)} booked in the last ${p.sales.days} days`
         : homes.across ? homes.across : bookedAge(homes.dated, true) ?? undefined })
-  } else if (homes.total) stats.push({ id: 'chip-homes', label: 'Homes', value: `${n(homes.total)} homes`, sub: homes.across ?? undefined })
+  } else if (homes.total) stats.push({ id: 'chip-homes', label: isShops(p) ? 'Units' : 'Homes', value: `${n(homes.total)} ${unitsSaid(p)}`, sub: homes.across ?? undefined })
   // the fourth tile: this page's rate against the area's middle one, said as the difference only when the area has a rate
   if (sqft && sqft.mine > 0) {
     const a = sqft.area
@@ -507,7 +507,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
         {similarAsk && (
           <TrackedLink href={similarAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-similar" event="whatsapp_click"
             agentSlug={tapSlug} listingId={p.slug} className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2">
-            {PROJECT_CTA.similarHomes}
+            {isShops(p) ? PROJECT_CTA.similarProjects : PROJECT_CTA.similarHomes}
           </TrackedLink>
         )}
       </div>
@@ -852,6 +852,7 @@ function BuildingsTable({ p }: { p: RegisterProject }) {
   const rows = p.buildings ?? []
   if (!rows.length) return null
   const units = unitsFiledPerBuilding(p)   // villas are filed with no units per building: a column of zeros says nothing
+  const shops = isShops(p)   // and a "Homes" column of zeros on shops and offices reads as homes
   return (
     <div role="group" aria-labelledby="buildings-title">
       <SectionHead id="buildings-title" title="Buildings" kind="rera" level={4} />
@@ -859,14 +860,14 @@ function BuildingsTable({ p }: { p: RegisterProject }) {
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr><th className="px-3 py-2 font-semibold">Building</th><th className="px-3 py-2 font-semibold">Floors</th>
-              {units && <><th className="px-3 py-2 font-semibold">Homes</th><th className="px-3 py-2 font-semibold">Other</th></>}</tr>
+              {units && <>{!shops && <th className="px-3 py-2 font-semibold">Homes</th>}<th className="px-3 py-2 font-semibold">{shops ? 'Shops and offices' : 'Other'}</th></>}</tr>
           </thead>
           <tbody>
             {rows.map((b, i) => (
               <tr key={i} className="border-t border-slate-200">
                 <td className="px-3 py-2 font-semibold text-slate-900">{[b.name, b.wing].filter(Boolean).join(', ') || `Building ${i + 1}`}</td>
                 <td className="px-3 py-2">{n(b.floors) ?? '-'}</td>
-                {units && <><td className="px-3 py-2">{n(b.units_residential) ?? '-'}</td>
+                {units && <>{!shops && <td className="px-3 py-2">{n(b.units_residential) ?? '-'}</td>}
                 <td className="px-3 py-2">{n(b.units_other) ?? '-'}</td></>}
               </tr>
             ))}
@@ -889,7 +890,7 @@ function TowersTable({ p }: { p: RegisterProject }) {
       <SectionHead id="towers-title" title={`Towers and phases (${rows.length} registrations)`} kind="rera" level={4} />
       <p className="mt-2 text-slate-800">
         MahaRERA holds {displayName(p)} as {rows.length} registrations.
-        {total > 0 && <> Together they list {n(total)} homes{sold != null ? `, ${n(sold)} booked` : ''}.</>}
+        {total > 0 && <> Together they list {n(total)} {unitsSaid(p)}{sold != null ? `, ${n(sold)} booked` : ''}.</>}
       </p>
       <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
         <table className="w-full text-left text-sm">
@@ -907,7 +908,7 @@ function TowersTable({ p }: { p: RegisterProject }) {
                 <td className="px-3 py-2">{t.completion_now ? longDay(t.completion_now) : '-'}
                   {t.completion_at_registration && t.completion_now && t.completion_at_registration !== t.completion_now &&
                     <span className="block text-xs text-slate-500">at registration {longDay(t.completion_at_registration)}</span>}</td>
-                <td className="px-3 py-2">{t.units_total ? (t.units_booked != null ? `${n(t.units_booked)} of ${n(t.units_total)}` : `${n(t.units_total)} homes`) : '-'}</td>
+                <td className="px-3 py-2">{t.units_total ? (t.units_booked != null ? `${n(t.units_booked)} of ${n(t.units_total)}` : `${n(t.units_total)} ${unitsSaid(p)}`) : '-'}</td>
               </tr>
             ))}
           </tbody>
@@ -1100,7 +1101,7 @@ function ComplaintsLine({ p }: { p: RegisterProject }) {
   return (
     <p className="mt-2 text-slate-800" data-testid="complaints">
       Complaints on MahaRERA: {n(c.count)} by buyers{registered ? ` since ${longDay(registered)}` : ''}
-      {c.booked != null ? `, against ${n(c.booked)} homes booked` : ''}: {parts}.
+      {c.booked != null ? `, against ${n(c.booked)} ${unitsSaid(p)} booked` : ''}: {parts}.
       {c.scope === 'registration' ? ` For registration ${c.regno ?? p.regno}.` : ''}
     </p>
   )
@@ -1220,7 +1221,7 @@ function LandOpenSpace({ p }: { p: RegisterProject }) {
           note={l.built_over_land != null ? `${n(l.built_over_land)} times the land.` : undefined} />}
         {auth && <Row label="Planning authority" value={auth.short} note={auth.long ?? undefined} />}
       </dl>
-      {a && (a.open_space_per_home_sqm != null || a.homes_per_acre != null) && (
+      {!isShops(p) && a && (a.open_space_per_home_sqm != null || a.homes_per_acre != null) && (
         <p className="mt-2 text-xs text-slate-500" data-testid="land-area-median">
           The middle {a.place} project with a land sheet: {[a.open_space_per_home_sqm != null ? `${n(a.open_space_per_home_sqm)} m² a home` : null,
             a.homes_per_acre != null ? `${n(a.homes_per_acre)} homes an acre` : null].filter(Boolean).join(', ')} ({n(a.projects)} projects).
@@ -1294,7 +1295,7 @@ function RecordSection({ p, shown, facts, linkless = false }: { p: RegisterProje
                 towersNote ? `${towersNote}.` : null].filter(Boolean).join(' ') || undefined} /> : null}
             {/* the total is in "Homes booked" already: a row of its own only for the split, or when bookings are not there */}
             {unitsRow && d?.units_total ? <Row label="Units" value={n(d.units_total)}
-              note={[d.units_other ? `${n(d.units_residential ?? d.units_total - d.units_other)} homes, ${n(d.units_other)} shops or offices.` : null,
+              note={[d.units_other ? isShops(p) ? `${n(d.units_other)} shops or offices.` : `${n(d.units_residential ?? d.units_total - d.units_other)} homes, ${n(d.units_other)} shops or offices.` : null,
                 homesNote ? `${homesNote}.` : null].filter(Boolean).join(' ') || undefined} /> : null}
             {registeredOn && <Row label="Registered on" value={longDay(registeredOn)} />}
             <Row label={whole ? 'Main MahaRERA registration' : 'MahaRERA registration'} value={p.regno} note={p.listed_or_updated ? `Listed or updated on MahaRERA ${longDay(p.listed_or_updated)}.` : undefined} />
@@ -1524,9 +1525,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               </ul>
               )}
               <div className="mt-3 flex flex-wrap gap-x-5">
-                {placeHref && <Link href={placeHref} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">All projects and flats in {placeName ?? p.area?.name}</Link>}
+                {placeHref && <Link href={placeHref} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2">All projects{isShops(p) ? '' : ' and flats'} in {placeName ?? p.area?.name}</Link>}
                 {/* the place's lists (docs/plan/area-intent-pages.md): links into them from every project page in the place */}
-                {lists.map((f) => (
+                {!isShops(p) && lists.map((f) => (
                   <Link key={f.path} href={f.path} className="inline-flex min-h-[44px] items-center text-[#0f2340] underline underline-offset-2" data-testid="facet-link">
                     {f.label} in {placeName ?? p.area?.name}
                   </Link>
@@ -1644,7 +1645,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
           {/* nothing left to buy here: what can still be bought comes before this project's prices (owner 2026-12-27) */}
-          {alt && soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
+          {alt && soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} what={isShops(p) ? 'units' : 'homes'} />}
           {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
           {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} cards={cards} /></div>}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
@@ -1654,7 +1655,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               on a phone, and Site visit jumped all that way. */}
           {!notActive && <div className="max-w-2xl scroll-mt-32" data-testid="prefer-a-call">
             <h2 className={`${H2} mb-3`}>Get the price sheet or book a visit</h2>
-            <EnquiryForm agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} listingId={seller?.listingId}
+            <EnquiryForm agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} listingId={seller?.listingId} use={isShops(p) ? 'commercial' : p.use}
               waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
               choices={[
                 { anchor: 'enquire', label: PROJECT_CTA.pricesChoice, title: PROJECT_CTA.formTitle(shown), topic: enquiryTopic,
@@ -1667,7 +1668,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               price sheet button already offers the plans */}
           {!closed && (planPart.plans || planPart.brochure) && <div id="project-floor-plans" className="scroll-mt-32"><ProjectProfile profile={p.profile ? { ...p.profile, plans: plansLeft } : p.profile} name={shown} part="plans" plans3d={p.plans_3d?.items ?? []} /></div>}
           {/* options like it, and what is hot nearby, under the prices: above them they pushed the price down the page */}
-          {alt && !soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} />}
+          {alt && !soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} what={isShops(p) ? 'units' : 'homes'} />}
           {afterHero && <div className="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-2xl">{afterHero}</div>}
           {/* pictures after the prices and plans (spec Part 3, 2026-12-18): first they came before them, and a buyer scrolled past
               a big photo, the Maps photos and the videos to reach a price; the hero still opens on the main photo */}
@@ -1691,7 +1692,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
             {near && <a href="#project-nearby" className="mt-3 inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2" data-testid="nearby-link">See other projects within {near.km} km</a>}
           </div>
           {/* what is around it, measured from data with sources and dates (docs/plan/pune-intelligence.md C) */}
-          {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} />}
+          {around?.project && <AroundProject research={around.project} name={shown} placeName={placeName ?? p.area?.name ?? 'Pune'} pages={around.pages} homes={!isShops(p)} />}
           {/* the site from above after Location (owner 2026-12-22: over 1,000 px of it stood before the map): Google's sharp view, the latest reading, the Sentinel video in the
               open while the project is being built, then the yearly pictures as a proof badge (owner 2026-11-20, 2026-11-21) */}
           {fromAboveView && <ProjectFromAbove view={fromAboveView} shown={shown} siteUrl={siteUrl} possession={possessionLabel(p)} esriPast={esriPast}
@@ -1771,7 +1772,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* on a phone one green WhatsApp button stays at the bottom the whole time (hidden while the form is on screen), with the
           hero's own link; an agent's copy keeps their form first */}
       {!notActive && !seller && ask ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
-        projectActions callUrl={callUrl} similarUrl={similarAsk} callbackTopic={enquiryTopic} agentName={leadName} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
+        projectActions callUrl={callUrl} similarUrl={similarAsk} similarLabel={isShops(p) ? PROJECT_CTA.similarProjects : undefined} callbackTopic={enquiryTopic} agentName={leadName} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
         && <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
           agentSlug={leadSlug} projectId={p.slug} />}
     </div>

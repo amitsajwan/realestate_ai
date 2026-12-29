@@ -6,7 +6,7 @@ from app.platform.text import normalize_phone
 
 from . import outcomes, stages, visitresult
 from .origin import clip
-from .requirement import Financing, Timeline
+from .requirement import Financing, Timeline, UnitKind
 
 EventType = Literal["page_view", "listing_view", "share", "call_click", "whatsapp_click", "chat_open",
                     "satellite_open", "streetview_open",   # a tap on Google's satellite or Street View (satellite-view.md)
@@ -80,6 +80,7 @@ class InquiryIn(TrackedTouch):
     channel: Literal["form", "chat"] = "form"  # how they reached us: the website chat sets "chat"
     consent: bool = False  # DPDP: explicit consent to be contacted about this enquiry
     # optional buyer requirement (all-or-nothing is NOT required; parsed from `message` when left out)
+    unit_kind: Optional[UnitKind] = None
     bhk: Optional[float] = Field(None, ge=0.5, le=10)
     budget_min_inr: Optional[int] = Field(None, ge=0)
     budget_max_inr: Optional[int] = Field(None, ge=0)
@@ -187,6 +188,7 @@ class HandLeadIn(BaseModel):
     source: HandSource = "walk_in"
     note: Optional[str] = Field(None, max_length=500)
     consent: bool = False
+    unit_kind: Optional[UnitKind] = None
     bhk: Optional[float] = Field(None, ge=0.5, le=10)
     budget_min_inr: Optional[int] = Field(None, ge=0)
     budget_max_inr: Optional[int] = Field(None, ge=0)
@@ -219,6 +221,7 @@ class LeadEdit(BaseModel):
     name: Optional[str] = Field(None, max_length=100)
     phone: Optional[str] = None
     other_phones: Optional[list[str]] = Field(None, max_length=5)
+    unit_kind: Optional[UnitKind] = None
     bhk: Optional[float] = Field(None, ge=0.5, le=10)
     budget_min_inr: Optional[int] = Field(None, ge=0)
     budget_max_inr: Optional[int] = Field(None, ge=0)

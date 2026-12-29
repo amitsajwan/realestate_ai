@@ -1,4 +1,4 @@
-import { longDay, pointsOf } from '@/lib/site/register'
+import { longDay, pointsOf, unitsSaid } from '@/lib/site/register'
 import { confirmedSize } from '@/lib/site/confirmed'
 import type { BookedDated, RegisterProject } from '@/lib/site/register'
 
@@ -17,13 +17,13 @@ export function labelRepeats(label: string, text: string): boolean {
 
 /** The dated line under the heading: the day we read MahaRERA, and how old the homes-booked count is, since it is the builder's
  *  quarterly filing (owner 2026-12-11: "As of 11 Dec 2026, from MahaRERA" sat over a count unchanged since 16 Nov). */
-export function pointsAsOf(read: string | null | undefined, booked?: BookedDated | null): string {
+export function pointsAsOf(read: string | null | undefined, booked?: BookedDated | null, what = 'homes'): string {
   const first = read ? `Read on MahaRERA on ${longDay(read)}, with the sources below.` : 'From MahaRERA and the sources below.'
   if (!booked) return first
   // a reader took "55% booked" as today's figure (owner 2026-12-11): builders file the count once a quarter, so say how old it is
   // and that bookings since the last filing are missing from it
   const since = booked.changed ? `it last changed on ${longDay(booked.on)}` : `it has not changed since ${longDay(booked.on)}`
-  return `${first} Homes booked is the builder's own count, filed with MahaRERA once a quarter: ${since}, so homes booked after `
+  return `${first} ${what.charAt(0).toUpperCase()}${what.slice(1)} booked is the builder's own count, filed with MahaRERA once a quarter: ${since}, so ${what} booked after `
     + 'their last filing are not in it yet.'
 }
 
@@ -67,7 +67,7 @@ export default function ProjectPoints({ p, updated, booked, compareLink = false 
         ))}
       </ul>
       <p className="mt-3 text-xs text-slate-300" data-testid="points-asof">
-        {pointsAsOf(p.details_read_at, booked)}
+        {pointsAsOf(p.details_read_at, booked, unitsSaid({ homes: p.homes, plotted: p.plotted, use: p.use }))}
       </p>
       {updated && <p className="mt-1 text-xs text-slate-300" data-testid="updated">Updated {longDay(updated)}</p>}
     </section>
