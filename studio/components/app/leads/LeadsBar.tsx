@@ -18,7 +18,7 @@ import type { Lead, Temperature } from '@/lib/app/types'
 const MORE: ListFilter[] = ['stage', 'from', 'heat', 'bhk', 'budget', 'project']
 const HEAT: Array<{ key: Temperature; label: string }> = [{ key: 'hot', label: 'Hot' }, { key: 'warm', label: 'Warm' }, { key: 'cold', label: 'Cold' }]
 /** The sorts that are not a heading of the List. */
-const MENU: Sort[] = ['newest', 'oldest', 'needs', 'waiting', 'followup', 'hottest', 'value', 'activity']
+const MENU: Sort[] = ['newest', 'best', 'oldest', 'needs', 'waiting', 'followup', 'hottest', 'value', 'activity']
 
 /** Every value these leads have, the most common first. */
 function found(leads: Lead[], read: (l: Lead) => string | null | undefined): string[] {

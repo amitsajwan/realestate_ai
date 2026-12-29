@@ -6,6 +6,7 @@ import { useMinWidth } from '@/components/app/lead/useWide'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { AbroadTag } from '@/components/app/AbroadTag'
 import { TempChip } from '@/components/app/ui'
+import { expectedPrice } from '@/lib/app/projectLink'
 import { timeAgo } from '@/lib/app/format'
 import { cardActions, leadHref, nextStep } from '@/lib/app/leadCard'
 import type { LeadsView, Sort } from '@/lib/app/leadsView'
@@ -89,7 +90,7 @@ function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now
                   <AbroadTag abroad={l.abroad} />
                 </td>
                 <td className={cell}><StepLine step={nextStep(l, now)} className="inline-block" /></td>
-                <td className={`${cell} max-w-[260px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{wants}</span></td>
+                <td className={`${cell} max-w-[260px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{[wants, !l.budget_inr && expectedPrice(l.project?.price, null)?.replace(/^Expected /, '')].filter(Boolean).join(' · ')}</span></td>
                 <td className={`${cell} whitespace-nowrap`}>{columnOf(l, columns).name}</td>
                 {showWho && <td className={`${cell} whitespace-nowrap`}><WhoText lead={l} canAssign={canAssign(l)} /></td>}
                 <td className={`${cell} whitespace-nowrap text-gray-600`}>{l.created_at ? timeAgo(l.created_at, now) : ''}</td>

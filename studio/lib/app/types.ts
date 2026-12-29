@@ -373,6 +373,8 @@ export interface Lead extends LeadTeam {
   callback_time?: string | null
   score: number
   temperature: Temperature
+  /** 0 a buyer of a home of 1 crore and up, 1 everyone else, 2 a budget under 20 lakh; absent on older backends. */
+  rank?: number
   /** They seem to live outside India; absent on older backends. */
   abroad?: Abroad | null
   first_listing_id?: string | null

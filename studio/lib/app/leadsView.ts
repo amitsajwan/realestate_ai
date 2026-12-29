@@ -49,7 +49,7 @@ export const NEED_LABEL: Record<Need, string> = {
 
 // ---- the view ----------------------------------------------------------------------------------------------------------------------
 export const SORTS = {
-  newest: 'Newest first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
+  newest: 'Newest first', best: 'Best buyers first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
   value: 'Highest deal value', activity: 'Last activity', name: 'Buyer name', stage: 'State', agent: 'Agent',
 } as const
 export type Sort = keyof typeof SORTS
@@ -131,6 +131,8 @@ const text = (read: (l: Lead) => string): Order => (_now, flip) => (a, b) =>
 const ORDER: Record<Sort, Order> = {
   needs: (now, flip) => (a, b) => flip * byUrgency(now)(a, b),
   newest: num((l) => utcMs(l.created_at), -1),
+  // what they can spend, then how hot: a home of 1 crore and up, everyone else, a budget under 20 lakh (backend tracking/prospect.py)
+  best: num((l) => (l.rank ?? 1) * 10_000 - l.score, 1),
   oldest: num((l) => utcMs(l.created_at), 1),
   waiting: num((l) => (waitingOnUs(l) ? utcMs(l.contact?.at) : null), 1),
   followup: num((l, now) => utcMs(nextFollowUp(l, now)?.iso), 1),
