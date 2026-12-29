@@ -1,6 +1,8 @@
 """Lead score v1: rule based, explainable. Points per event type, decayed by recency at read time."""
 from datetime import datetime, timedelta
 
+from . import prospect
+
 POINTS = {
     "page_view": 0,
     "listing_view": 1,
@@ -47,6 +49,12 @@ def score(base: int, last_activity: datetime, now: datetime, timeline: str = Non
 def of(lead: dict, now: datetime) -> int:
     """A stored lead's score now."""
     return score(lead.get("score_base", 0), lead["last_activity_at"], now, (lead.get("requirement") or {}).get("timeline"))
+
+
+def heat(lead: dict, now: datetime) -> str:
+    """A stored lead's temperature as Studio shows it: its score's, but a small budget (prospect.is_light) is never hot."""
+    temp = temperature(of(lead, now))
+    return "warm" if temp == "hot" and prospect.is_light(lead) else temp
 
 
 def temperature(value: int) -> str:

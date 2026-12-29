@@ -12,7 +12,7 @@ from app.modules.onboarding import roles, seats
 from . import assigning, numbers
 from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
 from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
-from . import requirement as reqmod, scoring, seen, stages, summary, visitor, visitresult
+from . import requirement as reqmod, prospect, scoring, seen, stages, summary, visitor, visitresult
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
 
@@ -543,7 +543,7 @@ class TrackingService:
             "source": c.get("source"),
             "message": numbers.redact(c.get("last_message") or c.get("message")) if locked else (c.get("last_message") or c.get("message")),
             "callback_time": numbers.redact(c.get("callback_time")) if locked else c.get("callback_time"),
-            "score": value, "temperature": scoring.temperature(value),
+            "score": value, "temperature": scoring.heat(c, now), "rank": prospect.rank(c, (project or {}).get("price")),
             "column": c.get("column"),   # the pipeline column it was put in (columns.py); none: the first of its stage
             "budget_inr": req.get("budget_max_inr") or req.get("budget_min_inr"),
             "visit_at": visitresult.visit_at(c), "visit": visitresult.latest(c),
@@ -617,7 +617,8 @@ class TrackingService:
             if d["agent_id"] != agent_id:   # passed on: theirs to work, shown so the desk sees who has it
                 v["holder"] = {"id": d["agent_id"], "name": holders.get(d["agent_id"]) or "an agent"}
             views.append(v)
-        return sorted(views, key=lambda v: -v["score"])  # stable: hottest first, ties stay most-recent first
+        # high value first, small budgets last (prospect.rank), then hottest; ties stay most-recent first
+        return sorted(views, key=lambda v: (v["rank"], -v["score"]))
 
     async def pipeline(self, agent_id: str, passed: bool = False, only: Optional[str] = None) -> dict:
         """Per stage, how many buyers and the deals' worth, over every lead of the account (and those it passed on: pipeline.py)."""

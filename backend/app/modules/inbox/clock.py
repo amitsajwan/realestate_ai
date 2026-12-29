@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from statistics import median
 from typing import Dict, Iterable, List, Optional
 
-from app.modules.tracking import scoring
+from app.modules.tracking import prospect, scoring
 from app.modules.tracking.stages import is_closed
 
 from . import handover
@@ -181,6 +181,8 @@ def heat_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> str:
     the website or WhatsApp), or scored hot; cold only when all they asked for is one project's floor plans, price sheet or
     brochure and nothing is promised to them; else warm. An open promise from the bot is never cold: a person owes them."""
     convs = list(convs)
+    if prospect.is_light(lead):   # a budget under 20 lakh: answered, never urgent (owner, 2026-12-29)
+        return "cold"
     if lead.get("checkin_answer") == "not_reached":
         return "hot"
     if len(asked_projects(lead, convs)) >= HOT_PROJECTS:
@@ -206,7 +208,7 @@ def start_of(lead: dict, now: datetime, convs: Iterable[dict] = ()) -> Optional[
     if isinstance(lead.get("created_at"), datetime) and not lead.get("imported_at"):
         starts.append({"kind": "lead", "at": lead["created_at"], "heat": heat_of(lead, now, convs)})
     if lead.get("checkin_answer") == "not_reached" and isinstance(lead.get("checkin_answered_at"), datetime):
-        starts.append({"kind": "checkin", "at": lead["checkin_answered_at"], "heat": "hot"})
+        starts.append({"kind": "checkin", "at": lead["checkin_answered_at"], "heat": heat_of(lead, now, convs)})
     return max(starts, key=lambda s: s["at"]) if starts else None
 
 
