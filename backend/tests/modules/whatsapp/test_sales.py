@@ -284,7 +284,7 @@ async def test_after_another_day_an_answer_with_no_day_books_the_visit_and_is_no
 
 # ---- the GT Pride chat of 29 Dec 2026: a page with one price for all its homes -------------------------------------------------
 def one_price():
-    src = [{"site": "a.test", "quote": "price"}]
+    src = [{"site": "a.test", "quote": "price, all inclusive"}]   # else the page adds GST and stamp duty to it
     return project(prices={"at": NOW, "rows": [{"bhk": "All homes", "from_inr": 5_966_000, "to_inr": 8_766_000, "sources": src}]})
 
 
