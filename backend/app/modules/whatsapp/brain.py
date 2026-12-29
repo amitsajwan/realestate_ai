@@ -437,7 +437,7 @@ class ChatBrain:
 
     async def _written(self, conv: dict, text: str, lang: str) -> Optional[str]:
         """The AI's reply when the owner's switch is on (writer.py); None and the rules below answer."""
-        if not await writer.takes(self, conv, text):
+        if PAGE_ASK.search(text) or not await writer.takes(self, conv, text):   # the site's own pre-filled words stay with the rules
             return None
         ctx = conv.get("context") or {}
         if quiet_topic(text, ctx.get("slug"), ctx.get("came_from"), None):
