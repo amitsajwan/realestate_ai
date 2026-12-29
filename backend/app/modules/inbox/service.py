@@ -562,6 +562,8 @@ class InboxService:
         if only:   # _own found the lead; its row has an id that holds no number
             head.update({k: v for k, v in self._team_head(kind, doc, lead, agent_id, only).items() if k != "_page"})
         about = lead or await self._thread_lead(kind, doc, agent_id)   # a website chat found by the number left in it
+        if kind == "web" and about and not head["lead_id"]:   # said on the screen too: Open lead, and WhatsApp to them
+            lead, head["lead_id"], head["lead_saved"] = about, about["_id"], True
         hidden = bool(about) and phone_hidden(about, only or agent_id)
         if hidden:
             if kind == "wa":

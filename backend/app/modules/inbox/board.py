@@ -50,7 +50,7 @@ from app.modules.listings.freshness import freshness_of
 from app.modules.onboarding import roles, verification
 from app.modules.notifications.service import notify
 from app.modules.tracking import contact as contactmod
-from app.modules.tracking import leadcount, live, scoring
+from app.modules.tracking import leadcount, live, prospect, scoring
 from app.modules.tracking.service import TrackingService, lead_project_slug
 from app.modules.tracking.schemas import StageUpdate
 from app.modules.tracking.stages import is_closed
@@ -274,7 +274,7 @@ def card(lead: dict, project: Optional[dict], convs: List[dict], events: List[di
         "age": _age(lead["created_at"], now),
         "created_at": lead["created_at"],
         "last_active_at": lead["last_activity_at"],
-        "temperature": scoring.temperature(value),
+        "temperature": scoring.heat(lead, now),
         # called = a call to them was answered (a person spoke with them); replied = they wrote back to our message (2026-10-31: five
         # leads read "spoke with us" for replying "Yes" or "Katraj" to our WhatsApp bot, and nobody had called any of them)
         "genuine": ("called" if any(k.get("outcome") == "answered" for k in lead.get("calls") or [])
@@ -482,6 +482,7 @@ class LeadBoard:
                 row["project_url"] = (link or {}).get("url") or (project or {}).get("url")
                 row["project_name"] = (link or {}).get("name") or row["project"]
                 row["project_price"] = (link or {}).get("price")
+                row["rank"] = prospect.rank(lead, row["project_price"])
                 # the lead's own status, who it was passed to, and whether anyone reached the buyer (owner, 5 Dec 2026), in the words
                 # Studio's Leads list uses (tracking/contact.state_of)
                 row["status"] = lead.get("stage") or "new"
@@ -495,7 +496,8 @@ class LeadBoard:
                 row["asks"] = [{**self._ask_view(a), "agent_id": a["agent_id"], "agent_name": agents.get(a["agent_id"], "Agent")}
                                for a in sorted(asks[lead["_id"]], key=lambda a: a["at"])]
             out.append(row)
-        out.sort(key=lambda r: r["contact_only"])   # real buyers first, newest first within each (a stable sort)
+        # real buyers first, for the owner high value first and small budgets last, newest first within each (a stable sort)
+        out.sort(key=lambda r: (r["contact_only"], r.get("rank", 1)))
         new_week = sum(1 for r in leads if now - r["created_at"] <= timedelta(days=DEMAND_DAYS))
         result = {"items": out, "owner": owner, "preview": viewer == PREVIEW, "demand": {**await self.demand(), "new_leads": new_week}}
         if owner:

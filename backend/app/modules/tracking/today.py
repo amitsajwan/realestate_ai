@@ -4,7 +4,7 @@ from typing import Optional
 
 from .actions import build_actions
 from . import outcomes, requirement as reqmod, scoring
-from . import numbers
+from . import numbers, prospect
 from .due import for_account, phone_hidden
 from .stages import CLOSED
 
@@ -45,10 +45,10 @@ async def build_today(svc, agent_id: str, only: Optional[str] = None) -> dict:
     rows = []
     for c in contacts:
         value = scoring.of(c, now)
-        rows.append((c, value, scoring.temperature(value)))
+        rows.append((c, value, scoring.heat(c, now)))
     open_rows = [r for r in rows if r[0]["stage"] not in CLOSED]
 
-    hot_rows = sorted((r for r in open_rows if r[2] == "hot"), key=lambda r: -r[1])
+    hot_rows = sorted((r for r in open_rows if r[2] == "hot"), key=lambda r: (prospect.rank(r[0]), -r[1]))
     hot_buyers = []
     for c, value, temp in hot_rows[:MAX_HOT]:
         req = reqmod.public(c.get("requirement"))

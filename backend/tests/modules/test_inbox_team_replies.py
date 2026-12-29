@@ -352,3 +352,20 @@ async def test_a_change_keeps_the_messages_own_language_when_none_was_picked():
     db, inbox = await make(llm=FakeLLM(["रवि जी, शनिवार को मिलें?"]))
     await db.get_collection("contacts").insert_one(buyer())
     assert (await inbox.suggest_for_lead(OWNER, "L1", "रवि जी, क्या हम शनिवार को साइट पर मिल सकते हैं?", "shorter"))["language"] == "hi"
+
+
+async def test_an_opened_website_chat_leads_to_the_lead_with_its_number():
+    """The owner opened a chat whose buyer had left a number and saw no lead (2026-12-29): it was found, but not sent to the screen."""
+    db, inbox = await make()
+    await db.get_collection("chat_sessions").insert_one(web_chat(data={"name": "Ravi", "phone": "+919876500001"}))
+    await db.get_collection("contacts").insert_one({"_id": "L1", "agent_id": OWNER, "phone": "+919876500001", "stage": "new"})
+    t = await inbox.thread(OWNER, _enc("web", "sess1234567890"))
+    assert t["lead_id"] == "L1" and t["lead_saved"] and t["lead_whatsapp"]
+
+
+async def test_a_website_chat_does_not_show_another_accounts_lead():
+    db, inbox = await make()
+    await db.get_collection("chat_sessions").insert_one(web_chat(data={"phone": "+919876500001"}))
+    await db.get_collection("contacts").insert_one({"_id": "L1", "agent_id": "SOMEONE", "phone": "+919876500001", "stage": "new"})
+    t = await inbox.thread(OWNER, _enc("web", "sess1234567890"))
+    assert t["lead_id"] is None and not t["lead_saved"] and not t["lead_whatsapp"]

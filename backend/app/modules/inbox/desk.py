@@ -29,13 +29,14 @@ from statistics import median
 from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 from urllib.parse import quote
 
+from app.modules.areastats import leadlinks
 from app.modules.notifications.service import notify as _notify
 from app.modules.onboarding import roles, verification
 from app.modules.tracking import contact as contactmod
-from app.modules.tracking import numbers
+from app.modules.tracking import numbers, prospect
 from app.modules.tracking.due import add_note, credit_asks, for_account, lead_screen, phone_hidden, reminder_ahead, worker_of
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
-from app.modules.tracking.service import TrackingError, TrackingService
+from app.modules.tracking.service import TrackingError, TrackingService, lead_project_slug
 from app.modules.tracking.stages import STILL_OPEN, is_closed, said_no
 from app.modules.whatsapp import adapters as wa_adapters
 from app.modules.whatsapp import materials
@@ -788,8 +789,11 @@ class Desk:
                 asked[l["_id"]] = req
         due = [l for l in due if l["_id"] not in asked]
         names = await self._names([viewer] + [l.get("agent_id") for l in everyone.values()] + [c.get("claimed_by") for c in clocks.values()])
+        # who is called first: high value, then the rest, then small budgets (tracking/prospect.py); each list keeps its own order inside
+        links = await leadlinks.page_links(self.db, [lead_project_slug(l) for l in everyone.values()], now) if everyone else {}
+        rank = {lid: prospect.rank(l, (links.get(lead_project_slug(l) or "") or {}).get("price")) for lid, l in everyone.items()}
         rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer, only) for lid, l in leads.items()]
-        rows.sort(key=lambda r: (ck.HEATS.index(r["heat"]) if r["minutes_left"] is not None and r["minutes_left"] < 0 else 3,
+        rows.sort(key=lambda r: (rank[r["lead_id"]], ck.HEATS.index(r["heat"]) if r["minutes_left"] is not None and r["minutes_left"] < 0 else 3,
                                  r["minutes_left"] if r["minutes_left"] is not None else 10 ** 6))
         waiting = []
         for lid, req in asked.items():
@@ -800,11 +804,11 @@ class Desk:
                 req = {**req, "label": "Report back", "what": "Passed to you: tell us whether you reached the buyer"}
             row["request"] = {**req, "waited": promises.waited(req["at"], now), "late": now - req["at"] > promises.LATE}
             waiting.append(row)
-        waiting.sort(key=lambda r: (not r["request"]["broken"], r["request"]["at"]))
+        waiting.sort(key=lambda r: (rank[r["lead_id"]], not r["request"]["broken"], r["request"]["at"]))
         follow = [await self._row(l, None, convs.get(l["_id"], []), names, now, viewer, only) for l in due]
         for r in follow:
             r["late"] = bool(r["follow_up_due_at"] and r["follow_up_due_at"] < now)
-        follow.sort(key=lambda r: r["follow_up_due_at"] or now)
+        follow.sort(key=lambda r: (rank[r["lead_id"]], r["follow_up_due_at"] or now))
         out = {"items": rows, "waiting": waiting, "follow_ups": follow, "available": await self.available(only or viewer), "owner": owner,
                "mode": self.cfg.mode, "in_hours": ck.in_hours(now)}
         if owner:
