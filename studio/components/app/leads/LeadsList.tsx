@@ -90,7 +90,7 @@ function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now
                   <AbroadTag abroad={l.abroad} />
                 </td>
                 <td className={cell}><StepLine step={nextStep(l, now)} className="inline-block" /></td>
-                <td className={`${cell} max-w-[260px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{[wants, !l.budget_inr && expectedPrice(l.project?.price, null)?.replace(/^Expected /, '')].filter(Boolean).join(' · ')}</span></td>
+                <td className={`${cell} max-w-[320px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{[!l.budget_inr && expectedPrice(l.project?.price, null)?.replace(/^Expected /, ''), wants].filter(Boolean).join(' · ')}</span></td>
                 <td className={`${cell} whitespace-nowrap`}>{columnOf(l, columns).name}</td>
                 {showWho && <td className={`${cell} whitespace-nowrap`}><WhoText lead={l} canAssign={canAssign(l)} /></td>}
                 <td className={`${cell} whitespace-nowrap text-gray-600`}>{l.created_at ? timeAgo(l.created_at, now) : ''}</td>

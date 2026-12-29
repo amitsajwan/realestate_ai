@@ -23,6 +23,7 @@ REPEAT_VIEW_BONUS = 2  # extra for coming back to the same listing
 TIMELINE_POINTS = {"now": 20, "1_3_months": 10, "3_6_months": 5, "exploring": 0}
 HOT_AT = 35  # e.g. an enquiry plus a WhatsApp click or a couple of return visits
 WARM_AT = 15
+TOP = 100   # six enquiries in two days made one buyer 265 (2026-12-29): past this, more of the same says nothing more
 
 
 def event_points(event_type: str, prior_views_of_listing: int = 0) -> int:
@@ -43,7 +44,7 @@ def recency_factor(last_activity: datetime, now: datetime) -> float:
 
 
 def score(base: int, last_activity: datetime, now: datetime, timeline: str = None) -> int:
-    return round((base + TIMELINE_POINTS.get(timeline or "", 0)) * recency_factor(last_activity, now))
+    return min(TOP, round((base + TIMELINE_POINTS.get(timeline or "", 0)) * recency_factor(last_activity, now)))
 
 
 def of(lead: dict, now: datetime) -> int:

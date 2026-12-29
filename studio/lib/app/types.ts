@@ -375,6 +375,8 @@ export interface Lead extends LeadTeam {
   temperature: Temperature
   /** 0 a buyer of a home of 1 crore and up, 1 everyone else, 2 a budget under 20 lakh; absent on older backends. */
   rank?: number
+  /** What the home they want costs: their budget, else the project's price for the size they asked about; null when neither is known. */
+  worth_inr?: number | null
   /** They seem to live outside India; absent on older backends. */
   abroad?: Abroad | null
   first_listing_id?: string | null

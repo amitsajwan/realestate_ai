@@ -50,7 +50,7 @@ export const NEED_LABEL: Record<Need, string> = {
 // ---- the view ----------------------------------------------------------------------------------------------------------------------
 export const SORTS = {
   newest: 'Newest first', best: 'Best buyers first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
-  value: 'Highest deal value', activity: 'Last activity', name: 'Buyer name', stage: 'State', agent: 'Agent',
+  value: 'Highest value', activity: 'Last activity', name: 'Buyer name', stage: 'State', agent: 'Agent',
 } as const
 export type Sort = keyof typeof SORTS
 
@@ -128,6 +128,7 @@ const num = (read: (l: Lead, now: Date) => number | null | undefined, sign: 1 | 
 }
 const text = (read: (l: Lead) => string): Order => (_now, flip) => (a, b) =>
   Number(!read(a)) - Number(!read(b)) || flip * read(a).localeCompare(read(b))
+const HEAT = ['hot', 'warm', 'cold']
 const ORDER: Record<Sort, Order> = {
   needs: (now, flip) => (a, b) => flip * byUrgency(now)(a, b),
   newest: num((l) => utcMs(l.created_at), -1),
@@ -136,8 +137,10 @@ const ORDER: Record<Sort, Order> = {
   oldest: num((l) => utcMs(l.created_at), 1),
   waiting: num((l) => (waitingOnUs(l) ? utcMs(l.contact?.at) : null), 1),
   followup: num((l, now) => utcMs(nextFollowUp(l, now)?.iso), 1),
-  hottest: num((l) => l.score, -1),
-  value: num((l) => cardValue(l), -1),
+  // Hot, then Warm, then Cold, as the label beside the name says: a small budget is never hot, however many points it has
+  hottest: num((l) => HEAT.indexOf(l.temperature) * 10_000 - l.score, 1),
+  // the deal's value once someone typed it, else what the home they want costs; not known goes last
+  value: num((l) => cardValue(l) ?? l.worth_inr, -1),
   activity: num((l) => utcMs(l.last_activity_at), -1),
   name: text((l) => l.name),
   stage: num((l) => ALL_STAGES.indexOf(l.stage), 1),

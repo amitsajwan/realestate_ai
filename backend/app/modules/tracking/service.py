@@ -545,6 +545,7 @@ class TrackingService:
             "callback_time": numbers.redact(c.get("callback_time")) if locked else c.get("callback_time"),
             "score": value, "temperature": scoring.heat(c, now), "rank": prospect.rank(c, (project or {}).get("price")),
             "column": c.get("column"),   # the pipeline column it was put in (columns.py); none: the first of its stage
+            "worth_inr": prospect.value_of(c, (project or {}).get("price")),   # their budget, else the price of the size they asked about
             "budget_inr": req.get("budget_max_inr") or req.get("budget_min_inr"),
             "visit_at": visitresult.visit_at(c), "visit": visitresult.latest(c),
             "visit_said": numbers.redact(said) if locked else said,   # the buyer's own answer to "how was the visit?" on WhatsApp
