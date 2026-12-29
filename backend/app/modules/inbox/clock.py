@@ -237,8 +237,7 @@ RETRY_HOUR = 10   # IST: the next-day and day-5 tries are due at 10 am
 
 
 def _at_hour(day: datetime, hour: int) -> datetime:
-    local = local(day).replace(hour=hour, minute=0, second=0, microsecond=0)
-    return utc(local)
+    return utc(local(day).replace(hour=hour, minute=0, second=0, microsecond=0))
 
 
 def retry_after(no_answers: int, first_try: datetime, now: datetime) -> Optional[datetime]:

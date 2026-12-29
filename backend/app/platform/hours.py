@@ -10,16 +10,16 @@ def local(at: datetime) -> datetime:
     return at + IST
 
 
-def utc(local: datetime) -> datetime:
-    return local - IST
+def utc(wall: datetime) -> datetime:
+    return wall - IST
 
 
 def in_hours(at: datetime) -> bool:
     return WORK_START <= local(at).hour < WORK_END
 
 
-def day_bounds(local: datetime):
-    day = local.replace(hour=0, minute=0, second=0, microsecond=0)
+def day_bounds(wall: datetime):
+    day = wall.replace(hour=0, minute=0, second=0, microsecond=0)
     return day + timedelta(hours=WORK_START), day + timedelta(hours=WORK_END)
 
 
