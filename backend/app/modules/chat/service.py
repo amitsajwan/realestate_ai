@@ -447,7 +447,15 @@ class ChatService:
                 lead_created = True
             except TrackingError as e:  # e.g. too many enquiries from this number: keep chatting, tell the visitor kindly
                 log.info("chat lead not stored: %s", e)
-                t.reply = "Thanks! We already have your details, and our team will be in touch soon."
+                known = await self._contact_id(agent_id, data["phone"])
+                if known:   # a buyer who also sent the form or WhatsApp: this chat is theirs, so it opens on their lead
+                    s["lead_id"] = ref["lead_id"] = known
+                    t.reply = "Thanks! We already have your details, and our team will be in touch soon."
+                else:   # the number is only in this chat: a person must see it, or the buyer is lost
+                    data["needs_human"] = True
+                    t.reply = "Thanks! Our team has your message and will be in touch soon."
+                    await self._notify(agent_id, "new_chat_lead", f"{data.get('name') or 'A website visitor'} shared their number in the website "
+                                       "chat, but it was not saved as a lead (too many enquiries in an hour). Open the chat to see it.", ref, now)
             if lead_created:
                 who = data.get("name") or "A website visitor"
                 ref = {**ref, "lead_id": await self._contact_id(agent_id, data["phone"])}

@@ -187,11 +187,38 @@ async def test_service_creates_exactly_one_lead_with_consent_and_source():
 
 
 async def test_a_rate_limited_lead_still_gets_a_kind_reply():
-    s, _ = svc(FakeTracking(fail=True))
+    s, db = svc(FakeTracking(fail=True))
+    db.get_collection("contacts").docs.append({"_id": "L1", "agent_id": "A1", "phone": "+919822012345", "stage": "new"})
     for m in ("hi", "buy", "Wagholi", "2 bhk", "1 crore", "now", "Meera"):
         await s.message(SID, "rahul", m)
     r = await s.message(SID, "rahul", "9822012345")
     assert not r["lead_created"] and "already have your details" in r["reply"]
+
+
+async def _number_refused(existing):
+    s, db = svc(FakeTracking(fail=True))
+    if existing:
+        db.get_collection("contacts").docs.append({"_id": "L1", "agent_id": "A1", "phone": "+919822012345", "stage": "new"})
+    for m in ("hi", "buy", "Wagholi", "2 bhk", "1 crore", "now", "Meera", "9822012345"):
+        r = await s.message(SID, "rahul", m)
+    return r, db
+
+
+async def test_a_number_we_already_have_ties_the_chat_to_its_lead_when_the_enquiry_limit_refuses_it():
+    """2026-12-29: a buyer who had just sent the form and WhatsApp enquiries gave the same number in the chat; the hourly limit refused
+    it and the chat stood in the Inbox as if it had no lead."""
+    r, db = await _number_refused(existing=True)
+    chat = db.get_collection("chat_sessions").docs[0]
+    assert chat["lead_id"] == "L1" and "already have your details" in r["reply"]
+
+
+async def test_a_refused_number_with_no_lead_is_handed_to_a_person_and_never_called_already_ours():
+    r, db = await _number_refused(existing=False)
+    chat = db.get_collection("chat_sessions").docs[0]
+    assert not chat.get("lead_id") and chat["needs_human"]
+    assert "already have" not in r["reply"]
+    [n] = [n for n in db.get_collection("notifications").docs if "not saved as a lead" in n["summary"]]
+    assert "98220" not in n["summary"]   # the number itself stays in the chat
 
 
 @pytest.mark.parametrize("sid,text,slug,code", [("short", "hi", "rahul", 400), (SID, "", "rahul", 400), (SID, "x" * 501, "rahul", 400), (SID, "hi", "nobody", 404)])
