@@ -8,6 +8,7 @@ import { conciergeApi, firstName } from '@/lib/app/concierge'
 import { getSiteUrl } from '@/lib/app/session'
 import { listingHints } from '@/lib/app/listingHints'
 import { listingLink } from '@/lib/app/share'
+import { roleCan } from '@/lib/app/team'
 import { compactAbout } from '@/lib/app/about'
 import { t } from '@shared/strings'
 import { MAX_BROCHURE_MB, MAX_VIDEO_MB, uploadBrochure, uploadVideo } from '@/lib/app/video'
@@ -15,6 +16,7 @@ import type { About, AIDraft, Listing, ListingInput, UploadedFile } from '@/lib/
 import { qualityFields } from '@/lib/app/quality'
 import { FIELD_LABELS, lowConfidenceFields, missingFields, priceSanity } from '@/lib/app/validate'
 import { AboutStep } from './AboutStep'
+import { useRole } from './agents/useIsOwner'
 import { PhotoPicker } from './PhotoPicker'
 import { PagePhotos, ProjectPick } from './ProjectPick'
 import { ReviewForm } from './ReviewForm'
@@ -97,6 +99,8 @@ export interface OnBehalfOf {
 }
 
 export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {}) {
+  const role = useRole()   // house staff add listings; marketing them is not theirs
+  const markets = role === null || roleCan(role, 'marketing')
   const agentHome = onBehalfOf ? `/studio/agents/${encodeURIComponent(onBehalfOf.id)}` : null
   const backHref = agentHome ?? '/studio/listings'
   const [step, setStep] = useState<Step>('start')
@@ -263,7 +267,7 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
           <div className="text-5xl" aria-hidden>✅</div>
           <h1 className="text-2xl font-bold">{t('propertyReady')}</h1>
           <p className="font-semibold">{posted.title}</p>
-          <p className="text-sm text-gray-600">{t('propertyReadySub')}</p>
+          <p className="text-sm text-gray-600">{markets ? t('propertyReadySub') : 'It is live on the Avasetu website.'}</p>
         </div>
         {draft?.page && <a href={`/projects/${draft.page.slug}`} className="block text-center font-semibold text-blue-700 underline">See it on the project page</a>}
         {photos.length === 0 && pagePicked.length === 0 && (
@@ -274,7 +278,7 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
           </div>
         )}
         {/* one clear next step: marketing is a deliberate tap, never automatic (owner 2026-10-14) */}
-        <LinkBtn href={`/studio/listings/${posted.id}/marketing`}>{t('startMarketing')}</LinkBtn>
+        {markets && <LinkBtn href={`/studio/listings/${posted.id}/marketing`}>{t('startMarketing')}</LinkBtn>}
         <LinkBtn variant="secondary" href={`/studio/listings/${posted.id}?tab=ai`}>Ask AI (ChatGPT / Gemini) for a picture plan and posts</LinkBtn>
         <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4">
           <p className="break-all text-sm text-blue-700">{link}</p>

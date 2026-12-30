@@ -41,7 +41,8 @@ export default function ProfilePage() {
           <p className="font-semibold text-gray-900">{now ? chairName(now) : ROLE_LABEL[chair.role]}</p>
           {phone && <p className="text-sm text-gray-700">Signed in with {displayPhone(phone)}</p>}
           <p className="text-sm text-gray-600">{chair.role === 'presales' ? 'You see every lead of the house and send them to agents.'
-            : `You see the leads given to you. A buyer's number shows once ${chair.sales_chair ? 'your agent' : 'the team'} shows it to you.`}</p>
+            : `You see the leads given to you. A buyer's number shows once ${chair.sales_chair ? 'your agent' : 'the team'} shows it to you.`}
+            {!chair.sales_chair && ' You can add and edit listings.'}</p>
         </section>
         <PhoneAppCard place="profile" />
         {signOutButton}

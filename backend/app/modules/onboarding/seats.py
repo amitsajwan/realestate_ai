@@ -63,6 +63,9 @@ class Seat:
     team: str = OWN             # the header value of this chair
 
     def can(self, permission: str) -> bool:
+        # a sales chair in an agent's team works leads only: listings are the house staff's, never the team's
+        if self.only is not None and permission == "listings":
+            return False
         return roles.role_can(self.role, permission)
 
     @property
@@ -163,7 +166,7 @@ async def me(db, user: Any, seat: Seat) -> dict:
         role = roles.role_of(user)
         name = brand.NAME if role != roles.AGENT else (await team_names(db, [seat.person])).get(seat.person) or "My desk"
         chairs.insert(0, {"team": OWN, "name": name, "role": role})
-    return {"role": seat.role, "can": dict(roles.CAN[seat.role]), "owner": own and roles.is_owner_account(user),
+    return {"role": seat.role, "can": {p: seat.can(p) for p in roles.PERMISSIONS}, "owner": own and roles.is_owner_account(user),
             "team": seat.team, "sales_chair": seat.only is not None, "runs_team": seat.runs_team, "chairs": chairs}
 
 

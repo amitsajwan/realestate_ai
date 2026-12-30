@@ -103,7 +103,15 @@ describe('role rules', () => {
   it('admin and pre-sales manage leads; pre-sales and sales are staff; staff skip the agent business screens', () => {
     expect(['admin', 'presales', 'sales', 'agent', null].map((r) => managesLeads(r as never))).toEqual([true, true, false, false, false])
     expect(['admin', 'presales', 'sales', 'agent'].map((r) => isStaff(r as never))).toEqual([false, true, true, false])
-    expect(agentBusinessPath('/studio/listings/abc')).toBe(true)
+    expect(agentBusinessPath('/studio/content')).toBe(true)
+    // the house's listings are pre-sales' and sales' to add and edit; marketing them is not, nor is an agent's team chair
+    for (const role of ['presales', 'sales'] as const) {
+      for (const path of ['/studio/listings', '/studio/listings/new', '/studio/listings/abc']) expect(agentBusinessPath(path, role)).toBe(false)
+      expect(agentBusinessPath('/studio/listings/abc/marketing', role)).toBe(true)
+      for (const path of ['/studio/listings', '/studio/listings/new', '/studio/listings/abc']) expect(agentBusinessPath(path, role, true)).toBe(true)
+    }
+    expect(agentBusinessPath('/studio/listings/abc/activity', 'presales')).toBe(false)
+    expect(agentBusinessPath('/studio/listings/abc/activity', 'sales')).toBe(true)
     expect(agentBusinessPath('/studio/leads')).toBe(false)
   })
 })

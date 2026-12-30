@@ -1,9 +1,10 @@
 """Studio roles: who signs in to Studio and what each one may do (docs/plan/studio-roles.md).
 
   admin     the owner and anyone the owner makes admin: everything, the team included
-  presales  works every lead of the house: sees them all, answers buyers, assigns leads to agents and sales. No SEO, site,
-            content, newsroom, press, money or settings
-  sales     an in-house closer: the leads given to them, like an agent, without the listing and marketing screens
+  presales  works every lead of the house: sees them all, answers buyers, assigns leads to agents and sales, adds and edits
+            the house's listings. No SEO, site, content, newsroom, press, money or settings
+  sales     an in-house closer: the leads given to them, like an agent, and the house's listings like presales. No marketing
+            screens
   agent     a partner agent (the default): their own leads and listings
 
 The role is `users.studio_role`; a user without one is admin when they are a superuser or one of the owner ids, else agent, so
@@ -11,7 +12,8 @@ nothing changes for an account until the owner gives it a role. The owner ids an
 leads nobody was given yet) come from above through `configure`, called by wiring.py.
 
 Presales and an admin who is not the owner work on the house account: `desk_id` is the account a lead screen reads and writes,
-so they see the owner's leads and act on them, while their own login and role decide what they may open.
+so they see the owner's leads and act on them, while their own login and role decide what they may open. Listings have their own
+rule (`listings_account`): presales and sales have no website of their own, so what they add is the house's.
 """
 import logging
 from datetime import datetime
@@ -36,16 +38,20 @@ ROLES = (ADMIN, PRESALES, SALES, AGENT)
 #   approve_numbers     show a hidden number to the person holding the lead, say no, or hide it again; read who saw which number
 #   whatsapp_reply      write to a buyer in Studio inside WhatsApp's 24 hours, and in the website chat
 #   whatsapp_templates  send our approved WhatsApp templates from Studio (the only messages WhatsApp allows after 24 hours)
+#   listings            add and edit listings, with their photos, floor plans and brochure, and publish them (owner, 30 Dec 2026:
+#                       "Give to sales and pre-sales add listing and related access by default")
+#   remove_listings     delete a listing for good
 PERMISSIONS = ("all_leads", "assign_leads", "see_numbers", "approve_numbers", "whatsapp_reply", "whatsapp_templates",
-               "listings", "marketing", "owner_screens", "team")
+               "listings", "remove_listings", "marketing", "owner_screens", "team")
 _LEAD_DESK = {"all_leads": True, "assign_leads": True, "see_numbers": True, "approve_numbers": True}
 _WORKS_LEADS = {"whatsapp_reply": True, "whatsapp_templates": True}
 CAN: Dict[str, Dict[str, bool]] = {
     ADMIN: {p: True for p in PERMISSIONS},
-    PRESALES: {**dict.fromkeys(PERMISSIONS, False), **_LEAD_DESK, **_WORKS_LEADS},
-    SALES: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS},
-    AGENT: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS, "listings": True, "marketing": True},
+    PRESALES: {**dict.fromkeys(PERMISSIONS, False), **_LEAD_DESK, **_WORKS_LEADS, "listings": True},
+    SALES: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS, "listings": True},
+    AGENT: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS, "listings": True, "remove_listings": True, "marketing": True},
 }
+STAFF = (PRESALES, SALES)   # the house's own people: no website or listings of their own
 
 _hooks: Dict[str, Callable[[], Any]] = {"owner_ids": lambda: (), "house_id": lambda: ""}
 
@@ -96,6 +102,14 @@ def desk_id(user: Any) -> str:
     """The account whose leads this user works on: the house's for presales and an admin who is not the owner, else their own.
     The owner's login keeps its own id, so the owner's screens read what they always read."""
     if is_owner_account(user) or not manages_leads(user):
+        return _uid(user)
+    return str(_hooks["house_id"]() or "") or _uid(user)
+
+
+def listings_account(user: Any) -> str:
+    """The account whose listings this person adds and edits: the house's for presales and sales, else their own (an admin keeps
+    their own, as before). It follows the person's house role, not the chair they sit in."""
+    if role_of(user) not in STAFF:
         return _uid(user)
     return str(_hooks["house_id"]() or "") or _uid(user)
 

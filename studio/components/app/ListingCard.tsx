@@ -5,6 +5,7 @@ import { formatPrice } from '@/lib/app/format'
 import { freshnessOf } from '@/lib/app/freshness'
 import { t } from '@shared/strings'
 import type { Listing, PerformanceItem } from '@/lib/app/types'
+import { useRole } from './agents/useIsOwner'
 import { Chip, StatusChip } from './ui'
 
 export function PerformanceRow({ perf }: { perf: PerformanceItem }) {
@@ -55,6 +56,7 @@ export function FreshnessChip({ listing }: { listing: Listing }) {
  */
 export function ListingCard({ listing, performance, href }: { listing: Listing; performance?: PerformanceItem | null; href?: string }) {
   const thumb = listing.media?.find((m) => (m.kind ?? 'image') === 'image')?.url
+  const role = useRole()   // sales have no activity screen: the numbers are of the leads on their own account
   return (
     <div className="rounded-2xl border border-gray-200 bg-white">
       <Link href={href ?? `/studio/listings/${listing.id}`} className="block min-h-[88px] rounded-t-2xl p-3 active:bg-gray-50">
@@ -78,7 +80,7 @@ export function ListingCard({ listing, performance, href }: { listing: Listing; 
         {performance && <PerformanceRow perf={performance} />}
         {performance && <DealsLine perf={performance} />}
       </Link>
-      {listing.status !== 'draft' && !href && (
+      {listing.status !== 'draft' && !href && role !== 'sales' && (
         <div className="border-t border-gray-100 px-3 py-1">
           <Link
             href={`/studio/listings/${listing.id}/activity`}
