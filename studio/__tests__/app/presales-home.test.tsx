@@ -5,6 +5,7 @@ import { createFixtureApi } from '@/lib/app/fixtures'
 import type { Lead } from '@/lib/app/types'
 
 let mockRole = 'presales'
+let mockChair: { sales_chair: boolean } | null = null
 const listLeads = jest.fn()
 jest.mock('@/lib/app/client', () => ({
   api: { getToday: async () => null, listLeads: (...a: unknown[]) => listLeads(...a) },
@@ -14,7 +15,7 @@ jest.mock('next/navigation', () => jest.requireActual('@/test-utils/nav').naviga
 jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [], waiting: async () => [] } }))
 jest.mock('@/lib/app/whatsapp', () => ({ getNotifications: async () => ({ items: [] }) }))
 jest.mock('@/lib/app/session', () => ({ getSiteUrl: () => null }))
-jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => false, useRole: () => mockRole, useManagesLeads: () => mockRole === 'presales', useChair: () => null }))
+jest.mock('@/components/app/agents/useIsOwner', () => ({ useIsOwner: () => false, useRole: () => mockRole, useManagesLeads: () => mockRole === 'presales', useChair: () => mockChair }))
 jest.mock('@/components/app/AppShell', () => ({ countWaitingPosts: () => 0 }))
 jest.mock('@/components/app/PhoneApp', () => ({ PhoneAppCard: () => null }))
 
@@ -38,4 +39,19 @@ it('asks only for their own leads for a sales person', async () => {
   render(<TodayScreen />)
   await screen.findByText('Open Buyer')
   expect(screen.queryByText('Given Buyer')).toBeNull()
+})
+
+it.each(['presales', 'sales'])('offers adding a listing on the Home of %s', async (role) => {
+  mockRole = role
+  mockChair = { sales_chair: false }
+  render(<TodayScreen />)
+  expect(await screen.findByTestId('quick-add-listing')).toHaveAttribute('href', '/studio/listings/new')
+})
+
+it("offers no listing to someone sitting as sales in an agent's team", async () => {
+  mockRole = 'sales'
+  mockChair = { sales_chair: true }
+  render(<TodayScreen />)
+  await screen.findByText('Open Buyer')
+  expect(screen.queryByTestId('quick-add-listing')).toBeNull()
 })

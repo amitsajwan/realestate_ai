@@ -28,7 +28,7 @@ import type {
   LeadPatch,
   Nearby,
   Listing,
-  ListingActivity,
+  ListingAccounts, ListingActivity,
   ListingInput,
   ListingStatus,
   LoginResult,
@@ -192,10 +192,11 @@ export function createApiClient(opts: ClientOptions): AppApi {
     createSite: (input: SiteCreateInput) => request<SiteResult>('/join/site', { method: 'POST', json: input }),
     updateSite: (input: SiteUpdateInput) => request<unknown>('/join/site', { method: 'PATCH', json: input }),
 
-    listListings: async (status?: ListingStatus) =>
-      (await request<{ items: Listing[] }>(`/listings${qs({ status, limit: 100 })}`)).items,
+    listListings: async (status?: ListingStatus, agent?: string) =>
+      (await request<{ items: Listing[] }>(`/listings${qs({ status, limit: agent ? 200 : 100, agent })}`)).items,
+    listingAccounts: () => request<ListingAccounts>('/listings/accounts'),
     getListing: (id) => request<Listing>(`/listings/${id}`),
-    createListing: (input: ListingInput) => request<Listing>('/listings', { method: 'POST', json: input }),
+    createListing: (input: ListingInput, agent?: string) => request<Listing>(`/listings${qs({ agent })}`, { method: 'POST', json: input }),
     updateListing: (id, patch) => request<Listing>(`/listings/${id}`, { method: 'PATCH', json: patch }),
     publishListing: (id) => request<Listing>(`/listings/${id}/publish`, { method: 'POST' }),
     setListingStatus: (id, status) => request<Listing>(`/listings/${id}/status`, { method: 'POST', json: { status } }),
@@ -213,7 +214,8 @@ export function createApiClient(opts: ClientOptions): AppApi {
       return request<AIDraft>('/listings/ai/draft', { method: 'POST', form })
     },
 
-    aiDraftProject: (regno: string) => request<AIDraft>(`/listings/ai/draft/project/${encodeURIComponent(regno)}`, { method: 'POST' }),
+    aiDraftProject: (regno: string, agent?: string) =>
+      request<AIDraft>(`/listings/ai/draft/project/${encodeURIComponent(regno)}${qs({ agent })}`, { method: 'POST' }),
 
     searchProjects: (q: string) => request<ProjectHit[]>(`/public/register/search?q=${encodeURIComponent(q.slice(0, 80))}&limit=8`),
 

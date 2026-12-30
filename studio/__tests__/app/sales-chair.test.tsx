@@ -45,13 +45,14 @@ describe('Home for sales', () => {
     expect(screen.getByRole('link', { name: 'My profile' })).toBeInTheDocument()
   })
 
-  it('is about leads only for pre-sales too', async () => {
+  it('is about leads for pre-sales too, with adding a listing as the one other thing (30 Dec 2026)', async () => {
     mockRole = 'presales'
     render(<TodayScreen />)
     expect(await screen.findByText('Nobody is waiting. New leads show up here.')).toBeInTheDocument()
     expect(mockApi.listListings).not.toHaveBeenCalled()
     expect(mockBrand).not.toHaveBeenCalled()
-    expect(document.body.textContent).not.toMatch(/listing|website|RERA|marketing|Market/i)
+    expect(screen.getByTestId('quick-add-listing')).toHaveAttribute('href', '/studio/listings/new')
+    expect(document.body.textContent?.replace('+ Add listing', '')).not.toMatch(/listing|website|RERA|marketing|Market/i)
   })
 
   it('leaves out a day summary their role does not open, and still offers a retry when the server is down', async () => {

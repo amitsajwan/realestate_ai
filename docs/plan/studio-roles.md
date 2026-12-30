@@ -6,12 +6,22 @@ BUILT 2026-12-15. Code: `backend/app/modules/onboarding/roles.py` (rules and the
 
 ## The four roles
 
-| Role | Who | Leads | Assign leads | Listings, marketing | Owner screens (SEO, site, content, newsroom, press, admin, agents, team) |
-|---|---|---|---|---|---|
-| admin | the owner, and anyone the owner makes admin | every lead of the house | yes | yes | yes |
-| presales | the house's lead desk | every lead of the house, not the buyers an agent brought in themselves | yes, to agents and sales | no | no |
-| sales | an in-house closer | the ones given to them | no | no | no |
-| agent | a partner agent (default) | their own | no | yes | no |
+| Role | Who | Leads | Assign leads | Listings | Marketing | Owner screens (SEO, site, content, newsroom, press, admin, agents, team) |
+|---|---|---|---|---|---|---|
+| admin | the owner, and anyone the owner makes admin | every lead of the house | yes | own list, any by its address; delete only own | yes | yes |
+| presales | the house's lead desk | every lead of the house, not the buyers an agent brought in themselves | yes, to agents and sales | any agent's: add, edit, publish, sold or paused; no delete | no | no |
+| sales | an in-house closer | the ones given to them | no | the house's: add, edit, publish, sold or paused; no delete | no | no |
+| agent | a partner agent (default) | their own | no | own | yes | no |
+
+- **Listings for presales and sales (30 Dec 2026, owner: "Give to sales and pre-sales add listing and related access by
+  default").** They have no website of their own, so what they add is the house account's (`roles.listings_account`), with its
+  photos, floor plans, brochure and facts to tick, and enquiries on it come to the house desk. They can't delete a listing
+  (`remove_listings`) or market it: the campaign and reel routes stay on the person's own account. A sales chair in an agent's
+  team gets none of this. Sales see no listing activity: those numbers are of the leads on their own account.
+- **Presales work any agent's listings** (same day, owner: "Pre-sales can update and add any listings"; `all_listings`,
+  `listings/access.py`). Their Listings screen starts on the house's, with a switch for every other agent (`GET
+  /listings/accounts`, `?agent=`), and Add listing asks whose it is. What they change shows on that agent's pages. Activity, views
+  and enquiries stay the house's listings only: an agent's buyers are not presales' to see.
 
 - A user with no `studio_role` is admin if they are a superuser or in `CONCIERGE_OWNER_IDS`, else agent. Nothing changed for
   any account until the owner gives it a role. The owner's own account is always admin and cannot be changed from Studio.

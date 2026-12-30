@@ -2,6 +2,8 @@
 import React, { useState } from 'react'
 import { FreshnessSection } from '@/components/app/FreshnessPrompt'
 import { ListingCard } from '@/components/app/ListingCard'
+import { useListingAccounts } from '@/components/app/useListingAccounts'
+import { accountName, WhoseListing } from '@/components/app/WhoseListing'
 import { TabBar, useUrlTab } from '@/components/app/list'
 import { ErrorBox, LinkBtn, PageTitle, Spinner } from '@/components/app/ui'
 import { api } from '@/lib/app/client'
@@ -25,7 +27,7 @@ const EMPTY: Record<string, string> = {
   closed: 'Nothing sold, rented or paused yet.',
 }
 
-/** The agent filter (owner only), kept in the address as ?agent=. '' is your own listings. */
+/** The agent filter (owner and pre-sales), kept in the address as ?agent=. '' is your own listings (the house's for pre-sales). */
 function readAgent(): string {
   if (typeof window === 'undefined') return ''
   return new URLSearchParams(window.location.search).get('agent') ?? ''
@@ -42,9 +44,14 @@ export default function ListingsPage() {
       window.history.replaceState(window.history.state, '', u.toString())
     }
   }
+  // Pre-sales open and update any agent's listings here; the owner looks at an agent's and goes to that agent's page to act.
+  const { picks, accounts } = useListingAccounts()
   // The owner sees the agents he set up; for everyone else this 403s and there is no filter.
   const agents = useAsync<AgentSummary[] | null>(() => conciergeApi.list().catch(() => null), [])
   const { data, error, loading, reload, setData } = useAsync(async () => {
+    if (agent && picks) {
+      return { agent, listings: await api.listListings(undefined, agent), perf: new Map<string, PerformanceItem>() }
+    }
     if (agent) {
       const a = await conciergeApi.get(agent)
       return { agent, listings: a.listings ?? [], perf: new Map<string, PerformanceItem>() }
@@ -52,7 +59,7 @@ export default function ListingsPage() {
     // Performance is a nice-to-have: the list still shows if it cannot be loaded.
     const [listings, perf] = await Promise.all([api.listListings(), api.getPerformance().catch(() => [] as PerformanceItem[])])
     return { agent, listings, perf: new Map((perf ?? []).map((p) => [p.listing_id, p])) }
-  }, [agent])
+  }, [agent, picks])
 
   const listings = data?.listings ?? []
   const need = needingConfirmation(listings)
@@ -81,12 +88,14 @@ export default function ListingsPage() {
   const count = (k: string) => listings.filter((l) => IN_TAB[k].includes(l.status)).length
   const shown = tab === 'needs' ? [] : listings.filter((l) => IN_TAB[tab].includes(l.status))
   const others = agents.data ?? []
-  const agentHref = agent ? `/studio/agents/${encodeURIComponent(agent)}` : undefined
+  const agentHref = agent && !picks ? `/studio/agents/${encodeURIComponent(agent)}` : undefined
+  const theirs = picks && !!agent   // another agent's, opened by pre-sales: their enquiries and views are not shown
 
   return (
     <div className="space-y-3">
       <PageTitle>{t('listings')}</PageTitle>
-      {others.length > 0 && (
+      {accounts && <WhoseListing label="Listings of" accounts={accounts} value={agent} onChange={setAgent} />}
+      {others.length > 0 && !picks && (
         <div className="items-center gap-2 [display:flex]">
           <label htmlFor="listing-agent" className="flex-none text-sm font-semibold text-gray-700">Agent</label>
           <select id="listing-agent" value={agent} onChange={(e) => { setAgent(e.target.value) }}
@@ -97,7 +106,8 @@ export default function ListingsPage() {
         </div>
       )}
       {!agent && <LinkBtn href="/studio/listings/new">{t('addListing')}</LinkBtn>}
-      {agent && <LinkBtn variant="secondary" href={agentHref}>Open {others.find((a) => a.id === agent)?.name ?? 'the agent'}&apos;s page</LinkBtn>}
+      {theirs && <LinkBtn href={`/studio/listings/new?agent=${encodeURIComponent(agent)}`}>Add a listing for {accountName(accounts, agent)}</LinkBtn>}
+      {agentHref && <LinkBtn variant="secondary" href={agentHref}>Open {others.find((a) => a.id === agent)?.name ?? 'the agent'}&apos;s page</LinkBtn>}
       {data && (
         <TabBar label="Listings" value={tab} onChange={setTab} tabs={[
           { key: 'needs', label: 'Needs you', count: need.length, tone: 'urgent' },
@@ -108,7 +118,7 @@ export default function ListingsPage() {
       )}
       {loading && !data && <Spinner />}
       {error && <ErrorBox message={error} onRetry={reload} />}
-      {data && tab === 'needs' && (agent ? (
+      {data && tab === 'needs' && (agentHref ? (
         // Only the agent can answer for his own listings (the confirm endpoints are his): show them, opening his page.
         need.map((l) => <ListingCard key={l.id} listing={l} href={agentHref} />)
       ) : (
@@ -117,7 +127,7 @@ export default function ListingsPage() {
       {data && (tab === 'needs' ? need.length === 0 : shown.length === 0) && (
         <p className="rounded-2xl bg-white p-4 text-center text-sm text-gray-600">{listings.length === 0 ? t('noListings') : EMPTY[tab]}</p>
       )}
-      {shown.map((l) => <ListingCard key={l.id} listing={l} performance={data?.perf.get(l.id)} href={agentHref} />)}
+      {shown.map((l) => <ListingCard key={l.id} listing={l} performance={data?.perf.get(l.id)} href={agentHref} activity={!theirs} />)}
     </div>
   )
 }

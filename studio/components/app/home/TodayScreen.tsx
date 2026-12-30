@@ -2,7 +2,7 @@
 import { CopyButton } from '@/components/app/CopyButton'
 import Link from 'next/link'
 import React from 'react'
-import { useRole } from '@/components/app/agents/useIsOwner'
+import { useChair, useRole } from '@/components/app/agents/useIsOwner'
 import { ApiError } from '@/lib/app/api'
 import { isStaff, managesLeads, type Role } from '@/lib/app/team'
 import { countWaitingPosts } from '@/components/app/AppShell'
@@ -132,13 +132,19 @@ function PersonIcon() {
   )
 }
 
+function AddListingLink() {
+  return (
+    <Link href="/studio/listings/new" data-testid="quick-add-listing"
+      className="min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0f2340] px-3 text-base font-semibold text-white active:opacity-90 [display:flex]">
+      <span aria-hidden className="text-xl leading-none">+</span> Add listing
+    </Link>
+  )
+}
+
 function QuickActions({ siteUrl, onShared }: { siteUrl: string | null; onShared: () => void }) {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <Link href="/studio/listings/new" data-testid="quick-add-listing"
-        className="min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0f2340] px-3 text-base font-semibold text-white active:opacity-90 [display:flex]">
-        <span aria-hidden className="text-xl leading-none">+</span> Add listing
-      </Link>
+      <AddListingLink />
       {siteUrl ? (
         <CopyButton testId="quick-share-site" text={`Namaste! Visit my property website: ${siteUrl}`} label="Copy my website link" onCopied={onShared} />
       ) : (
@@ -225,8 +231,10 @@ function CaughtUp({ hasListings, role }: { hasListings: boolean; role: Role | nu
  */
 export function TodayScreen() {
   const role = useRole()
+  const chair = useChair()
   const owner = role === 'admin'
-  // presales and sales have no listings or website of their own: their home is who to call and what is waiting
+  // presales and sales have no website of their own: their home is who to call and what is waiting, plus adding a listing for the
+  // house (not for someone sitting as sales in an agent's team)
   const staff = isStaff(role)
   const [shared, setShared] = React.useState(false)
   React.useEffect(() => setShared(siteShared()), [])
@@ -263,6 +271,7 @@ export function TodayScreen() {
       <Header brand={brand} sales={staff} />
       <ReraReminder brand={brand} />
       {!staff && <QuickActions siteUrl={siteUrl} onShared={onShared} />}
+      {staff && chair && !chair.sales_chair && <AddListingLink />}
       {data.todayError && <ErrorBox message={data.todayError} onRetry={reload} />}
       {data.leads.length === 0 && <NoLeadsNote />}
       {waiting && <LeadGroups leads={data.leads} listings={data.listings} desk={managesLeads(role)} allLeads={staff || !!siteUrl} onChanged={reload} />}

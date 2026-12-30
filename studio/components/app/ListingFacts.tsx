@@ -1,7 +1,9 @@
 'use client'
 import React, { useEffect, useState } from 'react'
+import { useRole } from '@/components/app/agents/useIsOwner'
 import VerifiedFacts from '@/components/app/VerifiedFacts'
 import { Spinner } from '@/components/app/ui'
+import { roleCan } from '@/lib/app/team'
 import { API_BASE_URL } from '@shared/config/api'
 import type { Listing, MarketingRun } from '@/lib/app/types'
 import type { PropertyFactsView } from '@shared/site/types'
@@ -9,6 +11,8 @@ import type { PropertyFactsView } from '@shared/site/types'
 /** Read-only: the facts Start marketing checked for this listing (MahaRERA, the map, worked-out numbers — the same box
  *  buyers see as "Checked for you") and what the builder's brochure says, labelled as the builder's claims. */
 export function ListingFacts({ listing, run }: { listing: Listing; run: MarketingRun | null }) {
+  const role = useRole()
+  const markets = role === null || roleCan(role, 'marketing')
   const [facts, setFacts] = useState<PropertyFactsView | null | undefined>(undefined)
   useEffect(() => {
     const p = new URLSearchParams()
@@ -30,7 +34,7 @@ export function ListingFacts({ listing, run }: { listing: Listing; run: Marketin
   if (!hasFacts && claims.length === 0) {
     return (
       <p className="rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700">
-        Nothing checked yet. Start marketing checks MahaRERA, the map and the numbers for you.
+        Nothing checked yet.{markets ? ' Start marketing checks MahaRERA, the map and the numbers for you.' : ''}
       </p>
     )
   }

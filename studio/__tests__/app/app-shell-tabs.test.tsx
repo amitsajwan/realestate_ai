@@ -216,7 +216,7 @@ describe('owner-only screens', () => {
 })
 
 describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
-  it('get the lead places only: Home, Act now, Inbox, Leads; under More the Dashboard, Desk and My brand for pre-sales, the Dashboard and My profile for sales', async () => {
+  it('get the lead places and listings: Home, Act now, Inbox, Leads; under More the Dashboard, Listings, Desk and My brand for pre-sales, the Dashboard, Listings and My profile for sales', async () => {
     for (const role of ['presales', 'sales']) {
       mockRole = role
       mockOwner = false
@@ -226,7 +226,7 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
       fireEvent.click(nav().getByRole('button', { name: 'More' }))
       const rows = within(screen.getByRole('dialog', { name: 'More' })).getAllByRole('link')
       // pre-sales also open the Desk (team summary and Coverage); sales do not
-      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/dashboard', '/studio/desk', '/studio/profile'] : ['/studio/dashboard', '/studio/profile'])
+      expect(rows.map((l) => l.getAttribute('href'))).toEqual(role === 'presales' ? ['/studio/dashboard', '/studio/listings', '/studio/desk', '/studio/profile'] : ['/studio/dashboard', '/studio/listings', '/studio/profile'])
       expect(rows[rows.length - 1]).toHaveTextContent(role === 'presales' ? 'My brand and website' : 'My profile')
       expect(side().queryByRole('link', { name: /SEO/ })).toBeNull()
       expect(side().queryByRole('link', { name: /Content/ })).toBeNull()
@@ -235,17 +235,17 @@ describe('pre-sales and sales (Studio roles, 15 Dec 2026)', () => {
     expect(mockUpcoming).not.toHaveBeenCalled()   // content and newsroom counts are the admin's
   })
 
-  it("are told a screen is not part of their role: the owner's screens and an agent's listings and marketing", () => {
+  it("are told a screen is not part of their role: the owner's screens, an agent's posts and marketing a listing", () => {
     mockRole = 'presales'
     mockOwner = false
-    for (const path of ['/studio/seo', '/studio/site', '/studio/team', '/studio/listings', '/studio/listings/new', '/studio/content', '/studio/results']) {
+    for (const path of ['/studio/seo', '/studio/site', '/studio/team', '/studio/listings/abc/marketing', '/studio/content', '/studio/results']) {
       mockPath = path
       const { unmount } = render(<AppShell><p>screen</p></AppShell>)
       expect(screen.getByTestId('owner-only')).toHaveTextContent('This screen is not part of your role')
       expect(screen.queryByText('screen')).toBeNull()
       unmount()
     }
-    for (const path of ['/studio/leads', '/studio/inbox', '/studio/act', '/studio/desk']) {
+    for (const path of ['/studio/leads', '/studio/inbox', '/studio/act', '/studio/desk', '/studio/listings', '/studio/listings/new', '/studio/listings/abc']) {
       mockPath = path
       const { unmount } = render(<AppShell><p>lead screen</p></AppShell>)
       expect(screen.getByText('lead screen')).toBeInTheDocument()
