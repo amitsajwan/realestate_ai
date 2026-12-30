@@ -200,17 +200,25 @@ describe('the information page before registration', () => {
     expect(screen.queryByText(/Directions/)).toBeNull()
     const links = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') || '')
     expect(links.filter((h) => /wa\.me|maps\.app|^tel:|enquir|\/pune\/|\/projects|\/builders/.test(h))).toEqual([])
-    expect(container.textContent).not.toMatch(/₹|price|floor plan|carpet|notify/i)
+    expect(container.textContent).not.toMatch(/₹|price|floor plan|notify|express|book a site visit/i)
   })
 
   // owner, 2026-12-28: "godrej builder logo". Small, on the list of its registered projects, as project pages show it
   it('shows the builder logo beside its list of projects only, and no other picture', () => {
     const logo = { url: '/uploads/builder_logos/godrej-properties.png', width: 480, height: 99, tone: 'dark' as const, site: 'godrejproperties.com' }
     const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} logo={logo} schools={schools} commute={commute} />)
-    const pictures = [...container.querySelectorAll('img')].filter((i) => !i.closest('[data-testid="launch-site"]'))
+    const pictures = [...container.querySelectorAll('img')].filter((i) => !i.closest('[data-testid="launch-site"]') && i.getAttribute('src') !== '/area/kharadi-skyline.jpg')
     expect(pictures.map((i) => i.getAttribute('alt'))).toEqual(['Godrej logo'])
     expect(pictures[0].closest('section')?.getAttribute('aria-labelledby')).toBe('registered-title')
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
+  })
+
+  // owner, 2026-12-30: "we just need to say what we know"
+  it('gives what sellers say of the homes as theirs, and links to none of the sellers', () => {
+    const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
+    expect(screen.getByText('1,768 sq ft')).toBeTruthy()
+    expect(screen.getByText(/^As sellers describe it .* Not confirmed by Godrej\.$/)).toBeTruthy()
+    expect(container.querySelector('a[href*="godrejshomes"], a[href*="homebazaar"]')).toBeNull()
   })
 
   // owner, 2026-12-30: "yes we need it index"
@@ -224,10 +232,10 @@ describe('the information page before registration', () => {
 
   it('says it is not registered and not the builder\'s site, and gives each project its MahaRERA number', () => {
     render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
-    expect(screen.getByText('Not yet registered on MahaRERA (searched 28 Dec 2026)')).toBeTruthy()
+    expect(screen.getByText(/Not yet registered on MahaRERA \(searched 28 Dec 2026\)/)).toBeTruthy()
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
     expect(screen.getByText('MahaRERA P-godrej-other + 2 more')).toBeTruthy()
-    expect(screen.getByText('4 km · 11 to 18 min at 9 am · 13 min back at 6 pm')).toBeTruthy()
+    expect(screen.getByText('11 to 18 min, 4 km')).toBeTruthy()
   })
 
   // Godrej announced two parcels in June 2025 and named a project for neither

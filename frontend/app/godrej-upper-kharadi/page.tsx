@@ -14,7 +14,7 @@ export function generateMetadata(): Metadata {
   const launch = godrejUk2()
   return {
     title: launch.info.title,
-    description: 'Godrej UK2 in Upper Kharadi, Pune: not yet registered on MahaRERA. Dated satellite pictures, the map, schools, drive times and what Godrej has announced.',
+    description: 'Godrej UK2 in Upper Kharadi, Pune: not yet registered on MahaRERA. The 3 and 4.5 BHK homes sellers describe, satellite pictures, map and drive times.',
     alternates: { canonical: getMarketingConfig().siteUrl + launch.info.path },
     // in search (owner, 2026-12-30), unlike the /upcoming/<slug> pages: it says the project is not registered and asks for nothing
   }

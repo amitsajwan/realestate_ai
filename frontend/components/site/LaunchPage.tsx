@@ -11,6 +11,7 @@ import { formatPrice, readableName } from '@/lib/site/format'
 import { projectPath } from '@/lib/site/paths'
 import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject, type BuilderLogo } from '@/lib/site/register'
 import LaunchCost from '@/components/site/LaunchCost'
+import LaunchDrive, { hasDrive } from '@/components/site/LaunchDrive'
 import LaunchSite from '@/components/site/LaunchSite'
 import { briefFor, type Launch, type LaunchHome } from '@/lib/site/launch'
 import type { LaunchLists } from '@/lib/site/launchLists'
@@ -18,7 +19,6 @@ import type { LaunchLists } from '@/lib/site/launchLists'
 /** The enquiry form's colours on this page. */
 const LAUNCH_VARS = { ...AVASETU_SITE_VARS, '--site-primary': '#0f4a3c' } as React.CSSProperties
 const NAV = [['#homes', 'Homes and cost'], ['#planned', 'What is planned'], ['#gallery', 'Gallery'], ['#site', 'Map and satellite'], ['#location', 'Drive times'], ['#questions', 'Questions']]
-const minutes = ([low, high]: [number, number]) => (low === high ? `${low}` : `${low} to ${high}`) + ' min'
 
 /** The registered project's published prices in the shape the page draws, or its sizes without prices. */
 export function registeredHomes(p: RegisterProject | null): LaunchHome[] {
@@ -60,11 +60,8 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
   const priced = homes.filter((h) => h.from_inr)
   const from = priced.length ? Math.min(...priced.map((h) => h.from_inr!)) : null
   const facts = project ? registrationFacts(project) : brief!.facts
-  const nearSchools = schools?.schools.slice(0, 5) ?? []
-  const roads = commute?.rows ?? []
-  const longest = Math.max(...roads.map((r) => r.am[1]), 1)
   const has: Record<string, boolean> = { '#homes': homes.length > 0, '#planned': !!brief, '#gallery': photos.length > 0,
-    '#location': nearSchools.length > 0 || roads.length > 0 }
+    '#location': hasDrive(schools, commute) }
   const lime = 'inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#d9f07a] px-6 font-bold text-[#0b2f26] no-underline'
   const line = 'inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/70 px-6 font-semibold text-white no-underline'
   const wrap = 'mx-auto max-w-6xl scroll-mt-16 px-4 py-14 sm:py-20'
@@ -213,49 +210,7 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
         <LaunchSite site={launch.site} name={launch.name} />
       </section>
 
-      {has['#location'] && (
-        <section id="location" aria-labelledby="location-title" className={wrap}>
-          <h2 id="location-title" className={title}>The drive at 9 on a weekday morning</h2>
-          <div className="mt-8 grid gap-12 lg:grid-cols-[3fr_2fr]">
-            {commute && roads.length > 0 && (
-              <div>
-                <ul className="list-none space-y-5 p-0">
-                  {roads.map((r) => (
-                    <li key={r.hub}>
-                      <div className="flex flex-wrap justify-between gap-x-4">
-                        <span className="font-semibold">{r.hub}</span><span className="text-slate-700">{minutes(r.am)}, {r.km} km</span>
-                      </div>
-                      {/* the solid part is the quick drive, the pale part how much longer traffic can make it */}
-                      <div aria-hidden="true" className="relative mt-2 h-2 rounded-full bg-slate-100">
-                        <div className="absolute inset-y-0 left-0 rounded-full bg-[#a9cdb9]" style={{ width: `${(r.am[1] / longest) * 100}%` }} />
-                        <div className="absolute inset-y-0 left-0 rounded-full bg-[#0f4a3c]" style={{ width: `${(r.am[0] / longest) * 100}%` }} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-5 text-sm text-slate-600">
-                  From the middle of Upper Kharadi, not from the project&apos;s gate. {commute.sources.map((s) => s.name).join(', ')}, read {longDay(commute.updated)}.
-                </p>
-              </div>
-            )}
-            {schools && nearSchools.length > 0 && (
-              <div>
-                <h3 className="text-xl font-bold">Schools nearby</h3>
-                <ul className="mt-3 list-none divide-y divide-slate-200 p-0">
-                  {nearSchools.map((s) => (
-                    <li key={s.name} className="flex justify-between gap-4 py-3">
-                      <span>{s.name}</span><span className="whitespace-nowrap text-slate-700">{s.km} km</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 text-sm text-slate-600">
-                  Straight-line distances from the middle of Upper Kharadi. {schools.sources.map((s) => s.name).join(', ')}.
-                </p>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+      <LaunchDrive schools={schools ?? null} commute={commute ?? null} />
 
       <section id="questions" aria-labelledby="questions-title" className={wrap}>
         <h2 id="questions-title" className={title}>Questions buyers ask</h2>
