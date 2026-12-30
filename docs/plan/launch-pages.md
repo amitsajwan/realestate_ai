@@ -10,13 +10,14 @@ listed on 2026-12-28.
 
 `/godrej-upper-kharadi` on the main site (owner, 2026-12-28: "Put it live"): the announced land purchases with their sources,
 "not yet registered on MahaRERA", the builder's registered projects nearby with their numbers, under the builder's logo as its
-builder page has it (never in the header), schools and drive times. It has no form, chat, call or WhatsApp button, price or
-size, links to no page that takes an enquiry, is kept out of search, and says it is not the builder's site.
+builder page has it (never in the header), dated satellite pictures and a map of the experience centre, schools and drive times. It has no form, chat, call or WhatsApp
+button, directions to the sales office, price or size, links to no page that takes an enquiry, and says it is not the builder's
+site. In search and the sitemap from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it.
 
 `lib/site/launch.ts` holds what it says, `lib/site/launchLists.ts` picks the listed projects from our register (not from any
 other property site; none under a MahaRERA warning, finished or sold out), `components/site/LaunchInfoPage.tsx` draws it.
 
-The two domains forward to the page at the registrar. Nothing in this repository points them anywhere.
+The two domains forward to the page at the registrar (a 302 on 2026-12-30; a permanent 301 tells Google the page is their home). Nothing in this repository points them anywhere.
 
 ## The launch page: built, and closed until registration
 

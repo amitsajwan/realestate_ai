@@ -14,10 +14,9 @@ export function generateMetadata(): Metadata {
   const launch = godrejUk2()
   return {
     title: launch.info.title,
-    description: 'What Godrej has announced about land in Upper Kharadi, with registered projects, schools and drive times nearby.',
+    description: 'Godrej UK2 in Upper Kharadi, Pune: not yet registered on MahaRERA. Dated satellite pictures, the map, schools, drive times and what Godrej has announced.',
     alternates: { canonical: getMarketingConfig().siteUrl + launch.info.path },
-    // out of search until the project registers, as the site's other unregistered-project pages are
-    robots: { index: false, follow: true },
+    // in search (owner, 2026-12-30), unlike the /upcoming/<slug> pages: it says the project is not registered and asks for nothing
   }
 }
 

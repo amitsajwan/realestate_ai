@@ -16,6 +16,7 @@ import { foldedInto } from '@/lib/site/placeHub'
 import { livePages } from '@/lib/site/filters'
 import { getBuilders } from '@/lib/site/hubs'
 import { getRegisterProjects, getRegisterPlaces, placePath, projectPageOfListing, regnoKey } from '@/lib/site/register'
+import { godrejUk2, isLive } from '@/lib/site/launch'
 import { DETAILS_COMING_PATH } from '@/lib/site/detailsComing'
 import { agentPath } from '@/lib/site/slug'
 import { projectForListing } from '@/lib/site/listingProject'
@@ -120,6 +121,7 @@ export async function buildSitemap(): Promise<Grouped> {
     const row = registerBySlug.get(p.slug) ?? registerByRegno.get(regnoKey(p.rera_no))
     return row ? projectPath(row) : (await projectPageOfListing(p.rera_no).catch(() => null)) ?? projectPath(p)
   }))
+  const uk2 = godrejUk2()
   const core = (entry: SitemapEntry) => ({ group: 'core', entry })
   const newest = (values: Array<string | null | undefined>) => values.filter((v): v is string => !!v).sort().pop()
   const all: Grouped = [
@@ -153,6 +155,8 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/home-plan', 0.7)),
     // our areas' newly registered projects not yet in search, on one list that is (lib/site/detailsComing, owner 2026-11-19)
     core(at(DETAILS_COMING_PATH, 0.6)),
+    // the information page of a launch not registered yet; once it is, the address redirects to the launch's own domain
+    ...(isLive(uk2) ? [] : [core(at(uk2.info.path, 0.7, uk2.info.updated))]),
     // a shared page's address is its register page's (under its Pune place), so the sitemap never lists an address that 308s
     ...projects.map((p, i) => ({ group: areaOfLocality(p.locality), entry: at(listedPaths[i], 0.9, [p.rera?.checked_at, p.updated_at].filter(Boolean).sort().pop()) })),
     ...withoutMovedSizePages(livePages(projects), facets).map((f) => core(at(f.path, 0.7, placeUpdated.get(f.area.key)))),

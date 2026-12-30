@@ -7,7 +7,7 @@ jest.mock('next/server', () => ({
     redirect: (u: URL, status: number) => ['redirect', u.pathname + u.search, status],
   },
 }))
-jest.mock('next/navigation', () => ({ usePathname: () => '/', notFound: () => { throw new Error('NOT_FOUND') } }))
+jest.mock('next/navigation', () => ({ usePathname: () => '/', redirect: jest.fn(), notFound: () => { throw new Error('NOT_FOUND') } }))
 jest.mock('@/components/site/TrackingBeacon', () => () => null)
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -15,6 +15,7 @@ import type { NextRequest } from 'next/server'
 import { route } from '@/proxy'
 import LaunchPage, { registrationFacts } from '@/components/site/LaunchPage'
 import LaunchInfoPage from '@/components/site/LaunchInfoPage'
+import { generateMetadata } from '@/app/godrej-upper-kharadi/page'
 import LaunchSite, { googleSrc } from '@/components/site/LaunchSite'
 import LaunchCost, { monthlyPayment } from '@/components/site/LaunchCost'
 import { briefFor, godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
@@ -193,9 +194,12 @@ describe('the information page before registration', () => {
 
   it('asks for nothing and links to no page that takes an enquiry', () => {
     const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
-    expect(container.querySelector('form, input, textarea, select, button, img')).toBeNull()
+    expect(container.querySelector('form, input, textarea, select')).toBeNull()
+    // the only buttons change the picture or open the map
+    expect([...container.querySelectorAll('button')].filter((b) => !b.closest('[data-testid="launch-site"]'))).toEqual([])
+    expect(screen.queryByText(/Directions/)).toBeNull()
     const links = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') || '')
-    expect(links.filter((h) => /wa\.me|^tel:|enquir|\/pune\/|\/projects|\/builders/.test(h))).toEqual([])
+    expect(links.filter((h) => /wa\.me|maps\.app|^tel:|enquir|\/pune\/|\/projects|\/builders/.test(h))).toEqual([])
     expect(container.textContent).not.toMatch(/₹|price|floor plan|carpet|notify/i)
   })
 
@@ -203,10 +207,19 @@ describe('the information page before registration', () => {
   it('shows the builder logo beside its list of projects only, and no other picture', () => {
     const logo = { url: '/uploads/builder_logos/godrej-properties.png', width: 480, height: 99, tone: 'dark' as const, site: 'godrejproperties.com' }
     const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} logo={logo} schools={schools} commute={commute} />)
-    const pictures = [...container.querySelectorAll('img')]
+    const pictures = [...container.querySelectorAll('img')].filter((i) => !i.closest('[data-testid="launch-site"]'))
     expect(pictures.map((i) => i.getAttribute('alt'))).toEqual(['Godrej logo'])
     expect(pictures[0].closest('section')?.getAttribute('aria-labelledby')).toBe('registered-title')
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
+  })
+
+  // owner, 2026-12-30: "yes we need it index"
+  it('is open to search under its own address, and says in the result that it is not registered', () => {
+    const meta = generateMetadata()
+    expect(meta.robots).toBeUndefined()
+    expect(String(meta.alternates?.canonical)).toMatch(/\/godrej-upper-kharadi$/)
+    expect(meta.title).toContain('Godrej UK2')
+    expect(meta.description).toContain('not yet registered on MahaRERA')
   })
 
   it('says it is not registered and not the builder\'s site, and gives each project its MahaRERA number', () => {

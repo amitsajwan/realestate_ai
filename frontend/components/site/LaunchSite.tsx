@@ -18,8 +18,8 @@ export function googleSrc(lat: number, lon: number, kind: Kind, key = mapsEmbedK
 
 /** Where the launch is: the ground from above, one dated picture a year, and Google's map. The pin is the sales office's own
  *  place on Google, so it is called that and no boundary is drawn: nobody has published one. Google's frame waits for a tap, as
- *  on the project pages: its load is billed and heavy. */
-export default function LaunchSite({ site, name }: { site: Site; name: string }) {
+ *  on the project pages: its load is billed and heavy. `directions` is off before registration: nobody is sent to the sales office. */
+export default function LaunchSite({ site, name, directions = true }: { site: Site; name: string; directions?: boolean }) {
   const [at, setAt] = useState(site.shots.length - 1)
   const [kind, setKind] = useState<Kind | null>(null)
   const shot = site.shots[at]
@@ -64,9 +64,9 @@ export default function LaunchSite({ site, name }: { site: Site; name: string })
             Tap to open the map
           </button>
         )}
-        <a href={site.mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#0f4a3c] px-6 font-bold text-white no-underline">
+        {directions && <a href={site.mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#0f4a3c] px-6 font-bold text-white no-underline">
           Directions in Google Maps
-        </a>
+        </a>}
         <p className="mt-4 text-slate-700">{site.near}</p>
         <p className="mt-2 text-sm text-slate-600">Plus code {site.plusCode}. Distances are in a straight line.</p>
       </div>

@@ -1,5 +1,6 @@
 import React, { Fragment } from 'react'
 import BuilderLogoMark from '@/components/site/BuilderLogoMark'
+import LaunchSite from '@/components/site/LaunchSite'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { readableName } from '@/lib/site/format'
@@ -11,8 +12,8 @@ const minutes = ([low, high]: [number, number]) => (low === high ? `${low}` : `$
 
 /**
  * What is known of a launch MahaRERA has not registered (docs/plan/launch-pages.md). RERA bars advertising such a project or
- * collecting interest in it, so this page asks for nothing: no form, chat, call or WhatsApp button, price, size or logo, and
- * it links to no page that takes an enquiry. Project names here are therefore plain text.
+ * collecting interest in it, so this page asks for nothing: no form, chat, call or WhatsApp button, directions to the
+ * sales office, price or size, and it links to no page that takes an enquiry. Project names here are therefore plain text.
  */
 export default function LaunchInfoPage({ launch, projects, logo, schools, commute }: {
   launch: Launch; projects: RegisterListItem[]; logo?: BuilderLogo | null; schools: SchoolsBlock | null; commute: CommuteBlock | null
@@ -52,6 +53,14 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
               </Fragment>
             ))}
           </p>
+        </section>
+
+        <section aria-labelledby="site-title" className={card}>
+          <h2 id="site-title" className="text-xl font-bold">Where {launch.name} is</h2>
+          <p className="mt-2 text-slate-700">
+            Sellers call the project {launch.name}. Google Maps shows its experience centre here; the project&apos;s own boundary has not been published.
+          </p>
+          <LaunchSite site={launch.site} name={launch.name} directions={false} />
         </section>
 
         {projects.length > 0 && (

@@ -54,7 +54,7 @@ export interface Launch {
   landSources: { name: string; url: string }[]
   /** the plain information page shown before MahaRERA registers it: its address on the main site, the research place its
    *  schools and drive times are of, and the day the register was last searched for it */
-  info: { path: string; title: string; place: string; checked: string }
+  info: { path: string; title: string; place: string; checked: string; updated: string }
   /** the builder's page slug on the site, and its name as buyers say it: its other projects are listed */
   builder: string
   builderName: string
@@ -91,7 +91,7 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
       { name: 'Business Standard, 2 June 2025', url: 'https://www.business-standard.com/amp/markets/capital-market-news/godrej-properties-acquires-land-in-pune-for-premium-housing-project-125060200105_1.html' },
       { name: 'Business Standard, 17 June 2025', url: 'https://www.business-standard.com/markets/capital-market-news/godrej-properties-acquires-land-parcel-125061700202_1.html' },
     ],
-    info: { path: '/godrej-upper-kharadi', title: 'Godrej Upper Kharadi: what is known so far', place: 'upper-kharadi', checked: '2026-12-28' },
+    info: { path: '/godrej-upper-kharadi', title: 'Godrej UK2, Upper Kharadi: location and MahaRERA status', place: 'upper-kharadi', checked: '2026-12-28', updated: '2026-12-30' },
     builder: 'godrej-properties',
     builderName: 'Godrej',
     areaKey: 'upper_kharadi',
