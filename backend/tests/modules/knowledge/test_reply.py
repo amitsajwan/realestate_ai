@@ -281,6 +281,8 @@ async def test_the_model_cannot_add_a_claim_the_facts_do_not_make_even_without_a
 
 async def test_language_detection_and_topics():
     assert detect_language("carpet area kitna hai") == "hinglish" and detect_language("price kiti aahe") == "mr_latn"
+    assert detect_language("बिल्डर चा किंवा त्याच्या टीम चा नंबर द्या") == "mr"   # 29 Dec 2026: answered in Hindi
+    assert detect_language("एक चाय और विद्यालय") == "hi"
     assert detect_language("किंमत किती आहे") == "mr" and detect_language("कीमत कितनी है") == "hi" and detect_language("what is the price") == "en"
     assert topics_in("maintenance kitna") == ["maintenance"] and topics_in("price negotiable?") == ["negotiation"]
     assert topics_in("which school is nearby?") == ["school"] and not has_topic("nice photos") and has_topic("Parking?")

@@ -28,7 +28,8 @@ from .grounding import INTEREST, URL, Grounding
 # ---- language -------------------------------------------------------------------------------------------------------
 DEV = re.compile(r"[ऀ-ॿ]")
 MR_DEV = re.compile(r"आहे|आहेत|किती|कुठे|कधी|मिळेल|पाहिजे|हवे|तुम्ही|जवळ|माहिती|काय|आम्ही|किंमत|आहे का|करता|कसा|कशी|कसे|करायचा|करायचे|"
-                    r"करायची|साठी|मध्ये|नाही|मला|माझा|माझे|माझी|तुमचा|तुमचे|कोणत्या|कोणती|कोणता|लागतात|शेवटची|झाले|होईल|आणि")
+                    r"करायची|साठी|मध्ये|नाही|मला|माझा|माझे|माझी|तुमचा|तुमचे|कोणत्या|कोणती|कोणता|लागतात|शेवटची|झाले|होईल|आणि|"
+                    r"किंवा|त्याच्या|त्यांच्या|सांगा|पाठवा|(?<![ऀ-ॿ])(?:चा|द्या)(?![ऀ-ॿ])")
 HI_DEV = re.compile(r"है|हैं|कितना|कितनी|कितने|कब|कहाँ|कहां|क्या|मिलेगा|मिलेगी|में|नहीं|चाहिए|करें|कीमत|दाम")
 MR_LAT = re.compile(r"\b(kiti|kuthe|kadhi|aahe|ahe|aahet|ahet|milel|pahije|hava|havi|kay|jawal|asel|madhe|madhye|sathi|kasa|kashi|kase|"
                     r"karaycha|karayche|karaychi|tumhi|tumhala|tumcha|mala|majha|aamhi|amhi|naahi|nako|shakto|shakte|shakta|karu|ka\s*re)\b", re.I)

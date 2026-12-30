@@ -248,6 +248,25 @@ def test_what_counts_as_showing_we_watched(reply, watching):
     assert bool(writer.WATCHING.search(reply)) is watching
 
 
+async def test_asking_for_our_number_books_no_call():
+    llm = Writer(draft("Our number is below.", give_number=True, call="book"))
+    svc, db = await started(llm)
+    r = await say(svc, "Share me team contact number")
+    assert r["reply"].startswith("Our number is below.")
+    conv = await conv_of(db)
+    assert not conv.get("callback") and not conv["data"].get("callback_requested") and conv["data"]["needs_human"]
+
+
+def test_a_replay_keeps_each_turn_on_the_project_it_was_about():
+    second = "Hi, I am looking at Green Court (page green-court-wagholi, src direct, v 1a2b3c4d5e6f)"
+    said = [("user", "1 bhk"), ("bot", "A 1 BHK is ₹24 Lakh."), ("user", second), ("bot", "Green Court, Wagholi"), ("user", "price?"),
+            ("bot", "We have no price.")]
+    doc = {"context": {"kind": "register", "slug": "green-court-wagholi"}, "pages_asked": ["euphoric-blossom-wagholi", "green-court-wagholi"],
+           "messages": [{"role": r, "text": t, "ts": NOW} for r, t in said]}
+    shots = writer_replay._snapshots(doc)
+    assert [s["conv"]["context"]["slug"] for s in shots] == ["euphoric-blossom-wagholi", "green-court-wagholi", "green-court-wagholi"]
+
+
 def test_a_price_of_todays_sheet_is_no_deadline():
     conv = {"data": {}, "messages": []}
     facts = writer.Facts("Our consultant")

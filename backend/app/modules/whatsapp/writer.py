@@ -47,7 +47,8 @@ advisor texting: warm, short, plain.
    what they need in "team".
 3. Never give a time or deadline for anything our team will do (no "by 12 pm", "today", "tomorrow", "in 2 hours"): say "shortly".
    Never ask what time to call them; say our consultant team will call, and ask only if they have any preference.
-4. About their budget, say what WHAT THE FIGURES SAY says. When the project is above it, say so kindly and name the projects under
+4. About their budget, say what WHAT THE FIGURES SAY says. A "homes start at" price with no price for their size does not show
+   that their size fits: never say it fits. When the project is above it, say so kindly and name the projects under
    FITTING NEARBY, if any.
 5. Visit: "offer" when you ask whether they want to see it; "book" when they say they want to visit, give a day or time, or say
    when in general ("next month", "after Diwali" are answers: accept them, never ask again). When TIME THEY NAMED is given, say that
@@ -71,7 +72,8 @@ Return ONE JSON object:
   "call": "none" | "book"   (they ask to be called, or agree to a call),
   "when": "their own words for the day or time of the visit or call" or null,
   "team": "what a person has to find, send or answer for them, in a few English words" or null,
-  "give_number": true | false   (they ask for our or the builder's phone number; we only give our own),
+  "give_number": true | false   (they ask for our or the builder's phone number; we only give our own, added under your reply.
+                                 Asking for a number is not asking to be called: leave "call" none and offer no call instead),
   "ask": "none" | "size"   (size: your question asks which size)}}"""
 
 # a time our team is held to: never told to a buyer (owner, 30 Dec 2026)
@@ -556,7 +558,8 @@ async def apply(svc, conv: dict, text: str, lang: str, draft: Draft, facts: Fact
     visit = want.get("visit")
     if visit in ("offer", "book", "cancel"):
         _visit(conv, visit, words, facts, text, lang, now)
-    if want.get("call") == "book" and not (callback_flow.NOT_A_CALL.search(text)):
+    number_only = want.get("give_number") and not callback_flow.CALL_ASK.search(text)   # asking for ours is not asking for a call
+    if want.get("call") == "book" and not number_only and not callback_flow.NOT_A_CALL.search(text):
         booked = (conv.get("callback") or {}).get("stage") in ("promised", "booked")
         if not booked or W.read(text, now, "call"):
             callback_flow.start(conv, text, lang, now)
