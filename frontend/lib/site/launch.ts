@@ -5,6 +5,27 @@
  * launch page is served only once the project is in the register we read: until `projectSlug` names it and `hosts` names
  * its domains, there is nothing at any address. No figure is typed here; the page takes them from the registration.
  */
+export interface LaunchHome {
+  label: string
+  /** carpet area as the site states it */
+  sqft: number | null
+  from_inr: number | null
+  /** whether the price holds the taxes; null when nobody says */
+  all_in: boolean | null
+}
+
+/** What other sellers' sites say of a launch before there is a registration to read. It is for the owner's preview only: the
+ *  public page draws it once `confirmed` names who at the builder confirmed it and when, never on the sites' word. */
+export interface LaunchBrief {
+  confirmed: string | null
+  facts: [string, string][]
+  homes: LaunchHome[]
+  features: { name: string; text: string }[]
+  sources: { name: string; url: string; read: string }[]
+  /** where the sources differ */
+  note: string
+}
+
 export interface Launch {
   /** the page's own route; a launch domain's `/` is rewritten to it */
   path: string
@@ -30,6 +51,7 @@ export interface Launch {
   hosts: string[]
   /** the registered agent who markets it and takes its enquiries, with the number MahaRERA gave them */
   agent: { slug: string; name: string; reraNo: string }
+  brief: LaunchBrief
   /** local preview only: draw the page without a registration, marked unpublished; never on the production server,
    *  whatever its settings say, since the page takes enquiries */
   preview: boolean
@@ -45,7 +67,7 @@ export const listOfHosts = (value: string | undefined): string[] =>
 export function godrejUk2(env: Record<string, string | undefined> = process.env): Launch {
   return {
     path: '/launch/godrej-upper-kharadi',
-    name: 'Godrej Upper Kharadi',
+    name: 'Godrej UK2',
     // Godrej Properties' announcement of 2 June 2025, as Business Standard reported it
     land: 'In June 2025 Godrej Properties announced two land purchases here: about 14 acres in Kharadi-Wagholi (2 June) and about 16 acres in Upper Kharadi (17 June). Neither announcement names a project.',
     landSources: [
@@ -61,6 +83,27 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
     hosts: listOfHosts(env.LAUNCH_UK2_HOSTS || UK2_HOSTS),
     // House Deal's number as the Avasetu team checked it on MahaRERA's register, 2026-11-27
     agent: { slug: 'house-deal', name: 'House Deal', reraNo: 'A031262502865' },
+    // read off sellers' sites, which disagree on the land (14 and 16 acres) and by a few sq ft on the sizes; none shows a registration
+    brief: {
+      confirmed: null,
+      facts: [['Land', '14 to 16 acres'], ['Towers', '12'], ['Homes', '3 and 4.5 BHK'], ['Carpet area', '1,159 to 1,768 sq ft']],
+      homes: [
+        { label: '3 BHK', sqft: 1163, from_inr: 23500000, all_in: null },
+        { label: '3 BHK', sqft: 1190, from_inr: 24000000, all_in: null },
+        { label: '4.5 BHK', sqft: 1768, from_inr: 35000000, all_in: null },
+      ],
+      features: [
+        { name: 'A 1-acre forest', text: 'Set aside inside the project.' },
+        { name: '5 acres of open space', text: 'Greens and outdoor amenities between the towers.' },
+        { name: 'Infinity pool', text: 'Placed to look over the forest.' },
+        { name: 'A high street', text: 'An L-shaped row of shops at the project.' },
+      ],
+      sources: [
+        { name: 'godrejshomes.net (an agent)', url: 'https://www.godrejshomes.net/CBD-UK2/', read: '2026-12-30' },
+        { name: 'HomeBazaar', url: 'https://www.homebazaar.com/godrej-uk2-kharadi-8875', read: '2026-12-30' },
+      ],
+      note: 'Prices are godrejshomes.net\'s. HomeBazaar says ₹2.40 Cr to ₹3.55 Cr.',
+    },
     preview: env.LAUNCH_UK2_PREVIEW === '1' && env.NODE_ENV !== 'production',
   }
 }
@@ -76,3 +119,6 @@ export function launchForHost(host: string | null | undefined, launches: Launch[
 
 /** Pages of the main site a launch domain still shows as they are: the legal ones its form and footer link to. */
 export const LAUNCH_KEPT_PATHS = new Set(['/privacy', '/terms', '/data-deletion', '/robots.txt'])
+
+/** What the page may show of the brief: all of it in a preview, and to the public only what the builder has confirmed. */
+export const briefFor = (l: Launch, registered: boolean): LaunchBrief | null => (!registered || l.brief.confirmed ? l.brief : null)

@@ -15,7 +15,8 @@ import type { NextRequest } from 'next/server'
 import { route } from '@/proxy'
 import LaunchPage, { registrationFacts } from '@/components/site/LaunchPage'
 import LaunchInfoPage from '@/components/site/LaunchInfoPage'
-import { godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
+import LaunchCost, { monthlyPayment } from '@/components/site/LaunchCost'
+import { briefFor, godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
 import type { RegisterListItem, RegisterProject } from '@/lib/site/register'
 import { pickLaunchLists } from '@/lib/site/launchLists'
 
@@ -94,6 +95,30 @@ describe('what the page says', () => {
   })
 })
 
+describe('what sellers\' sites say of it', () => {
+  it('is shown in a preview with its sources, and never to the public until the builder confirms it', () => {
+    const { container, unmount } = render(<LaunchPage launch={godrejUk2({})} project={null} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(container.textContent).toMatch(/3 BHK and 4\.5 BHK from ₹2\.35 Cr/)
+    expect(screen.getByRole('link', { name: 'HomeBazaar' })).toBeTruthy()
+    unmount()
+    render(<LaunchPage launch={LIVE} project={PROJECT} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(document.body.textContent).not.toMatch(/₹|forest|14 to 16 acres/)
+    expect(briefFor({ ...LIVE, brief: { ...LIVE.brief, confirmed: 'Godrej sales, 2027-01-05' } }, true)).not.toBeNull()
+  })
+
+  it('gives the cost with taxes, and says so when a price may already hold them', () => {
+    render(<LaunchCost homes={[{ label: '3 BHK', sqft: 1163, from_inr: 23500000, all_in: null }]} />)
+    const box = screen.getByTestId('launch-cost').textContent
+    expect(box).toMatch(/Total with taxes₹2\.63 Cr/)      // 2.35 Cr + 5% GST + 7% stamp duty + 30,000
+    expect(box).toMatch(/If they are, the total is ₹2\.35 Cr/)
+  })
+
+  it('works out the monthly payment on the reducing balance', () => {
+    expect(Math.round(monthlyPayment(1e7, 8.5, 20))).toBe(86782)
+    expect(monthlyPayment(1200000, 0, 10)).toBe(10000)
+  })
+})
+
 describe('the ways to express interest', () => {
   it('offers the form, WhatsApp and a call, and says whose page it is before any of them', () => {
     const { container } = render(<LaunchPage launch={LIVE} project={PROJECT} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in"
@@ -133,7 +158,9 @@ describe('the other projects it names', () => {
     expect(screen.getByText('MahaRERA P-godrej-other + 2 more')).toBeTruthy()
     expect(screen.getByText('MahaRERA P-near-one')).toBeTruthy()
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
-    expect(document.querySelector('img')).toBeNull()
+    // the area's own pictures only: no builder logo, and no other project's render
+    const pictures = [...document.querySelectorAll('img')].map((i) => i.getAttribute('src') || '')
+    expect(pictures.filter((src) => !/^\/areas?\//.test(src))).toEqual([])
   })
 })
 

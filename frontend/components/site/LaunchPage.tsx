@@ -7,23 +7,32 @@ import TrackedLink from '@/components/site/TrackedLink'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { pageWhatsApp } from '@/lib/site/links'
 import type { CommuteBlock, SchoolsBlock } from '@/lib/site/research'
-import { readableName } from '@/lib/site/format'
+import { formatPrice, readableName } from '@/lib/site/format'
 import { projectPath } from '@/lib/site/paths'
 import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject, type BuilderLogo } from '@/lib/site/register'
-import type { Launch } from '@/lib/site/launch'
+import LaunchCost from '@/components/site/LaunchCost'
+import ThenNowSlider from '@/components/site/ThenNowSlider'
+import type { FromAboveFrame } from '@/lib/site/fromAbove'
+import { briefFor, type Launch, type LaunchHome } from '@/lib/site/launch'
+import areaFrames from '@/public/areas/upper-kharadi.json'
 import type { LaunchLists } from '@/lib/site/launchLists'
 
 /** The enquiry form's colours on this page. */
-const LAUNCH_VARS = { ...AVASETU_SITE_VARS, '--site-primary': '#1c3529' } as React.CSSProperties
-
-const NAV = [['#overview', 'Overview'], ['#homes', 'Homes'], ['#gallery', 'Gallery'], ['#location', 'Location'], ['#enquire', 'Express interest']]
+const LAUNCH_VARS = { ...AVASETU_SITE_VARS, '--site-primary': '#0f4a3c' } as React.CSSProperties
+const NAV = [['#homes', 'Homes and cost'], ['#planned', 'What is planned'], ['#gallery', 'Gallery'], ['#location', 'Location'], ['#area', 'The area'], ['#questions', 'Questions']]
 const minutes = ([low, high]: [number, number]) => (low === high ? `${low}` : `${low} to ${high}`) + ' min'
-const sqft = (n: number) => n.toLocaleString('en-IN')
+const frame = (p: (typeof areaFrames.pictures)[number]) => ({ year: p.year, src: p.src, width: p.width, height: p.height }) as FromAboveFrame
 
-/** A launch domain's one page, in the shape buyers know from builders' own launch sites. Everything it says about the project
- *  comes from the registration (`project`); without one (a local preview) each such line says it is waiting for MahaRERA, never
- *  a guess. The first line and the footer say whose page it is: a page on a domain with the builder's name in it, without them,
- *  would pass as the builder's own. */
+/** The registered project's published prices in the shape the page draws, or its sizes without prices. */
+export function registeredHomes(p: RegisterProject | null): LaunchHome[] {
+  if (p?.prices?.rows.length) return p.prices.rows.map((r) => ({ label: r.bhk, sqft: r.sqft ?? null, from_inr: r.from_inr, all_in: r.all_in ?? null }))
+  return (p?.home_sizes ?? []).map((h) => ({ label: h.bhk, sqft: h.low, from_inr: null, all_in: null }))
+}
+
+/** A launch domain's one page. It is meant to beat the sellers' pages buyers find for the same project (owner, 2026-12-30) on what
+ *  those leave out: the cost with taxes, measured drive times, the area as it really looks, and what is not known yet. What it
+ *  says of the project comes from the registration, or from the brief once the builder confirmed it (`briefFor`). The first line
+ *  and the footer say whose page it is: on a domain with the builder's name in it, it would otherwise pass as the builder's own. */
 export default function LaunchPage({ launch, project, lists, whatsappDigits, whatsappUrl, callUrl, siteUrl, schools, commute }: {
   launch: Launch; project: RegisterProject | null; lists: LaunchLists; siteUrl: string
   /** the number offered after an enquiry */
@@ -33,7 +42,7 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
   schools?: SchoolsBlock | null; commute?: CommuteBlock | null
 }) {
   const name = project ? project.marketed_name || project.name : launch.name
-  const facts = registrationFacts(project)
+  const brief = briefFor(launch, !!project)
   const topic = `${name} (launch page)`
   const choices: EnquiryChoice[] = [
     { label: 'Express interest', anchor: 'enquire', title: 'Express your interest', topic: `${topic}: express interest`,
@@ -46,167 +55,237 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
   const { agent } = launch
   const whatsapp = pageWhatsApp(whatsappUrl, name, project?.slug ?? 'godrej-upper-kharadi')
   const photos = distinctPhotos(project?.profile?.photos ?? []).slice(0, 6)
-  // the top of the page takes the builder's own picture, never an agent's or an AI drawing
+  // the top of the page takes the builder's own picture of this project; without one, a real photograph of Kharadi that says so,
+  // never another project's render (the sellers' pages show Godrej Ivara's as this one's)
   const hero = photos.find((p) => ['builder', 'manual', 'brochure'].includes(sourceOf(p)))
-  const homes = project?.home_sizes ?? []
+  const own = registeredHomes(project)
+  const homes = own.length ? own : brief?.homes ?? []
+  const priced = homes.filter((h) => h.from_inr)
+  const from = priced.length ? Math.min(...priced.map((h) => h.from_inr!)) : null
+  const facts = project ? registrationFacts(project) : brief!.facts
   const nearSchools = schools?.schools.slice(0, 5) ?? []
-  const nav = NAV.filter(([href]) => (href !== '#homes' || homes.length > 0) && (href !== '#gallery' || photos.length > 0)
-    && (href !== '#location' || nearSchools.length > 0 || !!commute?.rows.length))
-  const gold = 'inline-flex min-h-[48px] items-center justify-center bg-[#c9a25d] px-6 font-semibold text-[#14211b] no-underline'
-  const line = 'inline-flex min-h-[48px] items-center justify-center border border-white/60 px-6 font-semibold text-white no-underline'
-  const title = 'font-serif text-3xl font-normal tracking-tight text-[#14211b] sm:text-4xl'
+  const roads = commute?.rows ?? []
+  const longest = Math.max(...roads.map((r) => r.am[1]), 1)
+  const has: Record<string, boolean> = { '#homes': homes.length > 0, '#planned': !!brief, '#gallery': photos.length > 0,
+    '#location': nearSchools.length > 0 || roads.length > 0 }
+  const lime = 'inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#d9f07a] px-6 font-bold text-[#0b2f26] no-underline'
+  const line = 'inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/70 px-6 font-semibold text-white no-underline'
+  const wrap = 'mx-auto max-w-6xl scroll-mt-16 px-4 py-14 sm:py-20'
+  const title = 'max-w-2xl text-3xl font-bold leading-tight tracking-tight text-[#0b2f26] sm:text-4xl'
+  const toConfirm = brief && !brief.confirmed && (
+    <p className="mt-4 text-sm text-slate-600">
+      To confirm with Godrej before this is published. Read {longDay(brief.sources[0].read)} on{' '}
+      {brief.sources.map((s, i) => <React.Fragment key={s.url}>{i > 0 && ' and '}<a href={s.url} rel="noopener noreferrer nofollow" className="underline">{s.name}</a></React.Fragment>)}. {brief.note}
+    </p>
+  )
   return (
     // data-surface="v2": as the other public pages, so the old phone styles do not repaint headings and buttons
     <div data-surface="v2" className="bg-white pb-20 text-slate-900 lg:pb-0" style={LAUNCH_VARS}>
       <TrackingBeacon agentSlug={agent.slug} />
       {!project && (
-        <p role="status" className="bg-[#c9a25d] px-4 py-2 text-center text-sm font-semibold text-[#14211b]">
+        <p role="status" className="bg-[#d9f07a] px-4 py-2 text-center text-sm font-semibold text-[#0b2f26]">
           Preview, not published. This page goes live only after MahaRERA registers the project.
         </p>
       )}
-      <p className="bg-[#f6f3ec] px-4 py-2 text-center text-sm text-slate-700">
+      <p className="bg-[#eef4ef] px-4 py-2 text-center text-sm text-slate-700">
         {agent.name}, MahaRERA-registered agent {agent.reraNo}, with Avasetu. This is not Godrej Properties&apos; website.
       </p>
-      <nav aria-label="On this page" className="sticky top-0 z-20 border-b border-slate-200 bg-white">
-        <ul className="mx-auto flex max-w-6xl list-none gap-6 overflow-x-auto px-4 py-0">
-          {nav.map(([href, label]) => (
-            <li key={href} className="flex-none">
-              <a href={href} className="inline-flex min-h-[48px] items-center text-sm font-medium text-[#14211b] no-underline">{label}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <header className="relative overflow-hidden bg-[#1c3529] text-white">
-        {hero ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={hero.url} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
-            <div aria-hidden="true" className="absolute inset-0 bg-[#14211b]/75 sm:bg-transparent sm:bg-gradient-to-r sm:from-[#14211b]/90 sm:via-[#14211b]/70 sm:to-[#14211b]/30" />
-          </>
-        ) : <Skyline />}
-        <div className="relative mx-auto max-w-6xl px-4 pb-40 pt-16 sm:pb-52 sm:pt-28">
-          <p className="text-sm font-medium text-[#e6cf9f]">New launch in Upper Kharadi, Pune</p>
-          <h1 className="mt-3 max-w-3xl font-serif text-4xl font-normal leading-tight tracking-tight text-white sm:text-6xl">{name}</h1>
-          <p className="mt-4 max-w-xl text-lg text-white/85">
-            Express your interest for the price sheet, floor plans and a site visit.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#enquire" className={gold}>Express interest</a>
-            <a href="#visit" className={line}>Book a site visit</a>
-            {whatsapp && <TrackedLink href={whatsapp} target="_blank" rel="noopener noreferrer" event="whatsapp_click" agentSlug={agent.slug}
-              className={line + ' hidden lg:inline-flex'}>WhatsApp</TrackedLink>}
-            {callUrl && <TrackedLink href={callUrl} event="call_click" agentSlug={agent.slug} className={line + ' hidden lg:inline-flex'}>Call</TrackedLink>}
-          </div>
-          <p className="mt-6 text-sm text-white/85">
-            MahaRERA registration: <span className="font-semibold text-white">{project ? project.regno : 'awaited'}</span>
-          </p>
-          {hero && <p className="mt-1 text-sm text-white/85">Picture: the builder&apos;s. Its credit is in the <a href="#gallery" className="text-white underline">gallery</a>.</p>}
-        </div>
-      </header>
-
-      <div className="mx-auto grid max-w-6xl gap-12 px-4 py-14 lg:grid-cols-[1fr_24rem] lg:items-start">
-        <div className="min-w-0 space-y-16">
-          <section id="overview" aria-labelledby="facts-title" className="scroll-mt-16">
-            <h2 id="facts-title" className={title}>The project at a glance</h2>
-            <dl className="mt-6 grid gap-x-8 sm:grid-cols-2">
-              {facts.map(([label, value]) => (
-                <div key={label} className="border-t border-slate-200 py-4">
-                  <dt className="text-sm text-slate-600">{label}</dt>
-                  <dd className="m-0 mt-1 break-words text-lg font-semibold">{value}</dd>
-                </div>
+      <div className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center gap-6 px-4">
+          <span className="hidden flex-none text-lg font-bold text-[#0b2f26] lg:block">{name}</span>
+          <nav aria-label="On this page" className="min-w-0 flex-1">
+            <ul className="flex list-none gap-6 overflow-x-auto p-0">
+              {NAV.filter(([href]) => has[href] !== false).map(([href, label]) => (
+                <li key={href} className="flex-none">
+                  <a href={href} className="inline-flex min-h-[52px] items-center text-sm font-medium text-slate-800 no-underline">{label}</a>
+                </li>
               ))}
-            </dl>
-            <p className="mt-2 text-sm text-slate-600">
-              Source: MahaRERA.{' '}
-              {project?.maharera_url && (
-                <a href={project.maharera_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1c3529] underline">
-                  Open the MahaRERA record<span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              )}
-            </p>
-            {launch.land && (
-              <>
-                <h3 className="mt-8 text-lg font-semibold">What {launch.builderName} has announced here</h3>
-                <p className="mt-2 max-w-prose text-slate-700">{launch.land}</p>
-              </>
-            )}
-          </section>
-
-          {homes.length > 0 && (
-            <section id="homes" aria-labelledby="homes-title" className="scroll-mt-16">
-              <h2 id="homes-title" className={title}>Homes</h2>
-              <ul className="mt-6 grid list-none gap-4 p-0 sm:grid-cols-2">
-                {homes.map((h) => (
-                  <li key={h.bhk + h.kind} className="bg-[#f6f3ec] p-5">
-                    <p className="font-serif text-2xl">{h.bhk}</p>
-                    <p className="mt-1 text-slate-700">{h.low === h.high ? sqft(h.low) : `${sqft(h.low)} to ${sqft(h.high)}`} sq ft {h.kind}</p>
-                    <a href="#price-sheet" className="mt-3 inline-flex min-h-[44px] items-center font-semibold text-[#1c3529] underline">Ask for the price</a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {photos.length > 0 && (
-            <section id="gallery" aria-labelledby="gallery-title" className="scroll-mt-16">
-              <h2 id="gallery-title" className={title}>Gallery</h2>
-              <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                {photos.map((p) => <Picture key={p.url} pic={p} fallback={`${name} project picture`} />)}
-              </div>
-              <Credit pics={photos} name={name} />
-            </section>
-          )}
-
-          {(nearSchools.length > 0 || !!commute?.rows.length) && (
-            <section id="location" aria-labelledby="location-title" className="scroll-mt-16">
-              <h2 id="location-title" className={title}>Upper Kharadi, by road</h2>
-              {!!commute?.rows.length && (
-                <>
-                  <ul className="mt-6 list-none divide-y divide-slate-200 border-y border-slate-200 p-0">
-                    {commute.rows.map((r) => (
-                      <li key={r.hub} className="py-3 sm:flex sm:justify-between sm:gap-4">
-                        <span className="font-semibold">{r.hub}</span>
-                        <span className="block text-slate-700 sm:text-right">{r.km} km, {minutes(r.am)} at 9 am</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-sm text-slate-600">
-                    Weekday drive times from the middle of Upper Kharadi, not from the site. {commute.sources.map((s) => s.name).join(', ')}, read {longDay(commute.updated)}.
-                  </p>
-                </>
-              )}
-              {schools && nearSchools.length > 0 && (
-                <>
-                  <h3 className="mt-8 text-lg font-semibold">Schools nearby</h3>
-                  <ul className="mt-3 list-none divide-y divide-slate-200 border-y border-slate-200 p-0">
-                    {nearSchools.map((s) => (
-                      <li key={s.name} className="flex justify-between gap-4 py-3">
-                        <span>{s.name}</span><span className="whitespace-nowrap text-slate-700">{s.km} km</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-sm text-slate-600">
-                    Straight-line distances from the middle of Upper Kharadi. {schools.sources.map((s) => s.name).join(', ')}.
-                  </p>
-                </>
-              )}
-            </section>
-          )}
-        </div>
-
-        <div className="lg:sticky lg:top-20">
-          <EnquiryForm agentSlug={agent.slug} agentName={agent.name} agentPhone={whatsappDigits} topic={topic}
-            waMessage={`Hi, I am interested in ${name}.`} choices={choices} />
+            </ul>
+          </nav>
+          {callUrl && <TrackedLink href={callUrl} event="call_click" agentSlug={agent.slug} className="hidden font-semibold text-[#0f4a3c] no-underline lg:inline">Call</TrackedLink>}
+          {whatsapp && <TrackedLink href={whatsapp} target="_blank" rel="noopener noreferrer" event="whatsapp_click" agentSlug={agent.slug}
+            className="hidden min-h-[40px] items-center rounded-full bg-[#25D366] px-5 font-semibold text-[#053b1a] no-underline lg:inline-flex">WhatsApp</TrackedLink>}
         </div>
       </div>
 
+      <header className="relative bg-[#0b2f26] text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={hero?.url ?? '/area/kharadi-skyline.jpg'} alt={hero ? `${name}, the builder's picture` : 'Offices and towers in Kharadi, seen across the river'}
+          fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
+        <div aria-hidden="true" className="absolute inset-0 bg-[#0b2f26]/70 lg:bg-transparent lg:bg-gradient-to-r lg:from-[#0b2f26]/95 lg:via-[#0b2f26]/75 lg:to-[#0b2f26]/20" />
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[1fr_25rem] lg:items-center lg:py-16">
+          <div>
+            <p className="font-semibold text-[#d9f07a]">New launch in Upper Kharadi, Pune</p>
+            <h1 className="mt-3 text-5xl font-bold leading-none tracking-tight text-white sm:text-7xl">{name}</h1>
+            {from && (
+              <p className="mt-5 text-2xl font-semibold">
+                {[...new Set(priced.map((h) => h.label))].join(' and ')} from {formatPrice(from)}
+              </p>
+            )}
+            <p className="mt-3 max-w-lg text-lg text-white/90">
+              See the full cost with taxes, the real drive to work, and what is still not known, before you talk to anyone.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <a href="#enquire" className={lime}>Express interest</a>
+              <a href="#visit" className={line}>Book a site visit</a>
+            </div>
+            <p className="mt-7 text-sm text-white/90">
+              MahaRERA registration: <span className="font-semibold text-white">{project ? project.regno : 'awaited'}</span>
+            </p>
+            <p className="mt-1 text-sm text-white/90">
+              {hero ? <>Picture: the builder&apos;s. Its credit is in the <a href="#gallery" className="text-white underline">gallery</a>.</>
+                : <>Photo: Kharadi today, not the project. <a href="https://commons.wikimedia.org/wiki/File:Kharadi_Skyline.jpg" className="text-white underline">Akshit 77</a>, CC BY-SA 4.0.</>}
+            </p>
+          </div>
+          <div className="text-slate-900">
+            <EnquiryForm agentSlug={agent.slug} agentName={agent.name} agentPhone={whatsappDigits} topic={topic}
+              waMessage={`Hi, I am interested in ${name}.`} choices={choices} />
+          </div>
+        </div>
+      </header>
+
+      <section aria-label="Key facts" className="border-b border-slate-200">
+        <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 px-4 py-4 lg:grid-cols-4">
+          {facts.map(([label, value]) => (
+            <div key={label} className="py-4">
+              <dt className="text-sm text-slate-600">{label}</dt>
+              <dd className="m-0 mt-1 break-words text-xl font-bold text-[#0b2f26]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {project?.maharera_url && (
+          <p className="mx-auto max-w-6xl px-4 pb-5 text-sm">
+            <a href={project.maharera_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0f4a3c] underline">
+              Open the MahaRERA record<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </p>
+        )}
+      </section>
+
+      {homes.length > 0 && (
+        <section id="homes" aria-labelledby="homes-title" className={wrap}>
+          <h2 id="homes-title" className={title}>Homes, and what you would pay in all</h2>
+          <ul className="mt-8 grid list-none gap-4 p-0 md:grid-cols-3">
+            {homes.map((h) => (
+              <li key={h.label + h.sqft} className="flex flex-col rounded-2xl bg-[#eef4ef] p-6">
+                <p className="text-2xl font-bold text-[#0b2f26]">{h.label}</p>
+                {h.sqft && <p className="mt-1 text-slate-700">{h.sqft.toLocaleString('en-IN')} sq ft</p>}
+                {h.from_inr && <p className="mt-5 text-3xl font-bold tracking-tight">{formatPrice(h.from_inr)}</p>}
+                {h.from_inr && h.sqft && <p className="mt-1 text-sm text-slate-600">₹{Math.round(h.from_inr / h.sqft).toLocaleString('en-IN')} a sq ft</p>}
+                <a href="#price-sheet" className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#0f4a3c] px-5 font-semibold text-[#0f4a3c] no-underline">
+                  Get the price sheet and plan
+                </a>
+              </li>
+            ))}
+          </ul>
+          <LaunchCost homes={homes} />
+          {!own.length && toConfirm}
+        </section>
+      )}
+
+      {brief && (
+        <div className="bg-[#0b2f26] text-white">
+          <section id="planned" aria-labelledby="planned-title" className={wrap}>
+            <h2 id="planned-title" className="max-w-2xl text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">What is planned</h2>
+            <ul className="mt-8 grid list-none gap-x-10 p-0 sm:grid-cols-2">
+              {brief.features.map((f) => (
+                <li key={f.name} className="border-t border-white/25 py-6">
+                  <p className="text-2xl font-bold text-[#d9f07a]">{f.name}</p>
+                  <p className="mt-1 text-white/90">{f.text}</p>
+                </li>
+              ))}
+            </ul>
+            {!brief.confirmed && <p className="mt-2 text-sm text-white/80">From sellers&apos; sites. To confirm with Godrej before this is published.</p>}
+          </section>
+        </div>
+      )}
+
+      {photos.length > 0 && (
+        <section id="gallery" aria-labelledby="gallery-title" className={wrap}>
+          <h2 id="gallery-title" className={title}>Gallery</h2>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {photos.map((p) => <Picture key={p.url} pic={p} fallback={`${name} project picture`} />)}
+          </div>
+          <Credit pics={photos} name={name} />
+        </section>
+      )}
+
+      {has['#location'] && (
+        <section id="location" aria-labelledby="location-title" className={wrap}>
+          <h2 id="location-title" className={title}>The drive at 9 on a weekday morning</h2>
+          <div className="mt-8 grid gap-12 lg:grid-cols-[3fr_2fr]">
+            {commute && roads.length > 0 && (
+              <div>
+                <ul className="list-none space-y-5 p-0">
+                  {roads.map((r) => (
+                    <li key={r.hub}>
+                      <div className="flex flex-wrap justify-between gap-x-4">
+                        <span className="font-semibold">{r.hub}</span><span className="text-slate-700">{minutes(r.am)}, {r.km} km</span>
+                      </div>
+                      {/* the solid part is the quick drive, the pale part how much longer traffic can make it */}
+                      <div aria-hidden="true" className="relative mt-2 h-2 rounded-full bg-slate-100">
+                        <div className="absolute inset-y-0 left-0 rounded-full bg-[#a9cdb9]" style={{ width: `${(r.am[1] / longest) * 100}%` }} />
+                        <div className="absolute inset-y-0 left-0 rounded-full bg-[#0f4a3c]" style={{ width: `${(r.am[0] / longest) * 100}%` }} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-5 text-sm text-slate-600">
+                  From the middle of Upper Kharadi, not from the project&apos;s gate. {commute.sources.map((s) => s.name).join(', ')}, read {longDay(commute.updated)}.
+                </p>
+              </div>
+            )}
+            {schools && nearSchools.length > 0 && (
+              <div>
+                <h3 className="text-xl font-bold">Schools nearby</h3>
+                <ul className="mt-3 list-none divide-y divide-slate-200 p-0">
+                  {nearSchools.map((s) => (
+                    <li key={s.name} className="flex justify-between gap-4 py-3">
+                      <span>{s.name}</span><span className="whitespace-nowrap text-slate-700">{s.km} km</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-sm text-slate-600">
+                  Straight-line distances from the middle of Upper Kharadi. {schools.sources.map((s) => s.name).join(', ')}.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <div className="bg-[#eef4ef]">
+        <section id="area" aria-labelledby="area-title" className={wrap + ' grid gap-10 lg:grid-cols-2 lg:items-center'}>
+          <div>
+            <h2 id="area-title" className={title}>Upper Kharadi from space, 2017 and 2026</h2>
+            <p className="mt-4 max-w-lg text-lg text-slate-700">
+              Drag the slider to see how much has been built here in nine years, and how much open land is left around it.
+            </p>
+            {launch.land && <p className="mt-4 max-w-lg text-slate-700">{launch.land}</p>}
+            <p className="mt-4 text-sm text-slate-600">{areaFrames.pictures.map((p) => p.credit).join('. ')}.</p>
+          </div>
+          <ThenNowSlider then={frame(areaFrames.pictures[0])} now={frame(areaFrames.pictures[areaFrames.pictures.length - 1])} name="Upper Kharadi" />
+        </section>
+      </div>
+
+      <section id="questions" aria-labelledby="questions-title" className={wrap}>
+        <h2 id="questions-title" className={title}>Questions buyers ask</h2>
+        <div className="mt-6 max-w-3xl divide-y divide-slate-200 border-y border-slate-200">
+          {questions(launch, project).map(([q, a]) => (
+            <details key={q}>
+              <summary className="min-h-[56px] cursor-pointer py-4 text-lg font-semibold">{q}</summary>
+              <p className="pb-5 text-slate-700">{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
       <ProjectCards id="builder" title={`${launch.builderName} projects in Pune`} logo={lists.logo} name={launch.builderName} items={lists.builder} siteUrl={siteUrl}
         more={{ href: `${siteUrl}/builders/${launch.builder}`, label: `All ${launch.builderName} projects on Avasetu` }} />
-      <ProjectCards id="nearby" title="Also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
+      <ProjectCards id="nearby" title="Compare: also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
         more={{ href: `${siteUrl}/pune/${launch.areaKey.replace(/_/g, '-')}`, label: 'All registered projects in Upper Kharadi' }} />
 
-      <footer className="bg-[#1c3529] py-10 text-sm text-white/85">
+      <footer className="bg-[#0b2f26] py-10 text-sm text-white/90">
         <div className="mx-auto max-w-6xl space-y-2 px-4">
           <p>
             Marketed by {agent.name}, a registered real estate agent (MahaRERA {agent.reraNo}), with Avasetu. Not the website of
@@ -225,23 +304,28 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
 
       <div data-testid="launch-bar" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white lg:hidden">
         {callUrl && <TrackedLink href={callUrl} event="call_click" agentSlug={agent.slug}
-          className="flex min-h-[56px] flex-1 items-center justify-center font-semibold text-[#1c3529] no-underline">Call</TrackedLink>}
+          className="flex min-h-[56px] flex-1 items-center justify-center font-semibold text-[#0f4a3c] no-underline">Call</TrackedLink>}
         {whatsapp && <TrackedLink href={whatsapp} target="_blank" rel="noopener noreferrer" event="whatsapp_click" agentSlug={agent.slug}
           className="flex min-h-[56px] flex-1 items-center justify-center bg-[#25D366] font-semibold text-[#053b1a] no-underline">WhatsApp</TrackedLink>}
-        <a href="#enquire" className="flex min-h-[56px] flex-[1.5] items-center justify-center bg-[#1c3529] font-semibold text-white no-underline">Express interest</a>
+        <a href="#enquire" className="flex min-h-[56px] flex-[1.5] items-center justify-center bg-[#0f4a3c] font-semibold text-white no-underline">Express interest</a>
       </div>
     </div>
   )
 }
 
-/** Plain towers behind the hero, until there is a picture from the builder: a drawing nobody could take for the project. */
-function Skyline() {
-  const towers = [[0, 90, 70], [80, 60, 110], [150, 80, 60], [240, 56, 140], [306, 56, 120], [380, 100, 50], [490, 64, 150], [564, 64, 130], [640, 90, 70], [740, 56, 110], [806, 74, 80], [890, 110, 45]]
-  return (
-    <svg aria-hidden="true" viewBox="0 0 1000 160" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-36 w-full sm:h-48">
-      {towers.map(([x, w, h], i) => <rect key={x} x={x} y={160 - h} width={w} height={h} fill={i % 2 ? '#2f5443' : '#274838'} />)}
-    </svg>
-  )
+/** Answered from the registration when there is one; before that, an answer says it is not known. */
+function questions(launch: Launch, project: RegisterProject | null): [string, string][] {
+  const filed = registrationFacts(project).find(([label]) => label === 'Possession date filed')?.[1]
+  return [
+    ['Is it registered with MahaRERA?', project
+      ? `Yes. Its number is ${project.regno}. Open the record on MahaRERA's site and check it yourself before you pay anything.`
+      : 'Not yet. Until it is, nobody may advertise it, book a home in it or take money for it.'],
+    ['When will I get the keys?', project && filed
+      ? `The builder has filed ${filed} with MahaRERA. Hold your agreement to the same date.`
+      : 'Not known yet. The builder states the date when it registers the project.'],
+    ['How much do I pay to book?', 'By law a builder can take at most 10% of the price before you both sign and register the agreement for sale. Pay into the project\u2019s own account and take a receipt.'],
+    ['Who will contact me?', `${launch.agent.name}, a real estate agent registered with MahaRERA (${launch.agent.reraNo}). This page is run with Avasetu and is not Godrej Properties\u2019 own.`],
+  ]
 }
 
 /** Other registered projects, each with its MahaRERA number (a page of several registrations says the first and how many
@@ -261,7 +345,7 @@ function ProjectCards({ id, title, logo, name, items, siteUrl, more }: {
           const due = cardPossession(card)
           return (
             <li key={card.slug} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <a href={siteUrl + projectPath(card)} className="font-bold text-[#1c3529] underline underline-offset-2">
+              <a href={siteUrl + projectPath(card)} className="font-bold text-[#0f4a3c] underline underline-offset-2">
                 {readableName(card.marketed_name || card.name)}
               </a>
               {card.place_name && <p className="text-sm text-slate-600">{card.place_name}</p>}
@@ -276,7 +360,7 @@ function ProjectCards({ id, title, logo, name, items, siteUrl, more }: {
           )
         })}
       </ul>
-      <a href={more.href} className="mt-3 inline-block font-semibold text-[#1c3529] underline">{more.label}</a>
+      <a href={more.href} className="mt-3 inline-block font-semibold text-[#0f4a3c] underline">{more.label}</a>
     </section>
   )
 }

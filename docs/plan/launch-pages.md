@@ -31,6 +31,15 @@ enquiry form (express interest, price sheet, site visit), WhatsApp and call. The
 agent with their number and say it is not Godrej Properties' website. Keep both: on a domain with the builder's name in it,
 the page would otherwise pass as the builder's own.
 
+It was redrawn the same day against the sellers' pages the owner sent (godrejshomes.net, HomeBazaar; "I want better"): the form at the
+top without a pop-up, homes with a cost-with-taxes and monthly-payment calculator (`LaunchCost.tsx`), measured drive times, the
+area's satellite slider and plain answers. Until there is a builder's picture the top shows a credited photograph of Kharadi, never
+another project's render.
+
+What those sites say of the project (sizes, prices, towers, forest) is `brief` in `lib/site/launch.ts`. The preview shows it with
+its sources; the public page leaves it out until `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
+itself said "Project RERA: Coming Soon" on 2026-12-30.
+
 To open it once MahaRERA registers the project:
 
 1. Get Godrej's permission in writing: it should name the agent (House Deal or whoever markets it), the two domains and the use of
@@ -39,7 +48,8 @@ To open it once MahaRERA registers the project:
    redirects to the launch domain.
 3. Add the domains (and `www.`) to `deploy/gcp/Caddyfile` as a `{ import site }` block, and point their DNS at the VM in place
    of the registrar's forwarding.
-4. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
+4. Correct `brief` from Godrej's own sheet and fill `brief.confirmed`.
+5. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
    send one test enquiry and find it on the agent's lead board.
 
 Preview: `LAUNCH_UK2_PREVIEW=1` with `npx next dev --webpack`, then `/launch/godrej-upper-kharadi`. It is marked unpublished and a
