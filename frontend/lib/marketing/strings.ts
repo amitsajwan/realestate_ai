@@ -70,7 +70,7 @@ export const LANDING = {
   // the brand last: the buyers' home is the brand's page (2026-10-29), this one answers agents' searches
   metaTitle: `For real estate agents in Pune: open and free to join | ${BRAND_NAME}`,
   metaDescription:
-    'For real estate agents anywhere in Pune, open and free to join: your own website with your MahaRERA number checked, posts and reels made for you, every enquiry as a lead card, and a lead board of Pune buyers you can ask for.',
+    'For real estate agents anywhere in Pune, open and free to join: your own website with your MahaRERA number checked, posts and reels made for you, and every enquiry as a lead card.',
   metaOrgDescription: 'Avasetu (आवास + सेतु: home + bridge) helps real estate agents in Pune market their properties, get buyer enquiries and follow them up. Open and free to join.',
   hero: {
     eyebrow: 'For real estate agents in Pune',
@@ -138,7 +138,7 @@ export const LANDING = {
   cost: {
     id: 'cost',
     title: 'Open and free to join.',
-    body: 'No card, and nothing to pay to join or to ask for a buyer on the lead board. If we ever charge for something, you see the price first, then decide.',
+    body: 'No card, and nothing to pay to join. If we ever charge for something, you see the price first, then decide.',
   },
   faq: {
     id: 'faq',
@@ -150,7 +150,7 @@ export const LANDING = {
       },
       {
         q: 'Is it really free?',
-        a: 'Yes. Joining is free, with no card, and so is asking for a buyer on the lead board. Nobody can pay for a higher place. If we ever charge for something, you see the price first.',
+        a: 'Yes. Joining is free, with no card. If we ever charge for something, you see the price first.',
       },
       {
         q: 'Do you post on my own Facebook and Instagram?',

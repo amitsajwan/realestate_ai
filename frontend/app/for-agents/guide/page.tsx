@@ -25,7 +25,6 @@ const GET = [
   ['A link for each listing', 'The full project page in your colours, with your prices and your enquiry form. Share it anywhere.'],
   ['Posts and a Reel', 'Made for each property and posted on Avasetu’s Facebook and Instagram with your name, when you say so.'],
   ['Lead cards', 'Each enquiry shows BHK, budget, timing, how warm the buyer is and which projects they looked at.'],
-  ['Lead Board', 'Buyers who asked Avasetu about a home. See what they want, then ask for the ones you can serve.'],
   ['An assistant for buyers', 'It answers questions on your page and asks for their number, so a buyer is not left waiting.'],
   ['Results', 'How many people saw, clicked and enquired, for each property and post.'],
 ]
@@ -45,13 +44,12 @@ const ROUTES = [
   ['Taps the WhatsApp button on your page', 'Their WhatsApp opens a chat with you', 'Yours: your own WhatsApp'],
   ['Chats on your page', 'Our assistant answers questions about your properties and asks for their number', 'Yours: Inbox and Leads'],
   ['Messages Avasetu on WhatsApp, Instagram or Facebook about your property', 'Our assistant answers first, then passes the buyer to you', 'Yours: Studio Home, “buyer was passed to you”'],
-  ['Enquires on Avasetu’s own project page', 'The page shows your name, prices and photos, but no agent’s number. The Avasetu team follows up', 'Avasetu’s lead. It may be passed to you, or appear on the Lead Board'],
+  ['Enquires on Avasetu’s own project page', 'The page shows your name, prices and photos, but no agent’s number. The Avasetu team follows up', 'Avasetu’s lead. It may be passed to you'],
 ]
 
 const SCREENS = [
   ['Home', '“Needs you now”: new buyers, buyers to call today, buyers passed to you, posts waiting for your OK. Start here every day.'],
   ['Leads', 'Every buyer with their budget and needs, their chats and your call notes. Send a WhatsApp follow-up from here and mark each one Won or Lost when it is settled.'],
-  ['Lead Board', 'Buyers who asked Avasetu, with no name or number. Ask for the ones you can serve.'],
   ['Inbox', 'Website chats and comments that need your answer.'],
   ['Listings', 'Add properties, add photos, confirm they are still available.'],
   ['Results', 'How many people saw, clicked and enquired about each property and post.'],
@@ -59,11 +57,11 @@ const SCREENS = [
 ]
 
 const FAQ: [string, React.ReactNode][] = [
-  ['What does it cost?', <p key="cost">Joining is free, with no card, and so is asking for a buyer on the Lead Board. If we ever charge for something, we tell you the price before anything changes, and you decide.</p>],
+  ['What does it cost?', <p key="cost">Joining is free, with no card. If we ever charge for something, we tell you the price before anything changes, and you decide.</p>],
   ['Who can see my leads?', <p key="own">Leads that come to you are yours: other agents never see them. We never sell a buyer’s details, and buyers tick a box agreeing to be contacted about their enquiry.</p>],
   ['Another agent lists the same project', <p key="two">That is allowed, and each of you keeps your own page and link. Avasetu’s project page shows the most complete listing: more sizes with prices come first, then more photos. So add every size, price and photo you can.</p>],
   ['Is my phone number shown on Avasetu’s project pages?', <p key="num">No agent’s number is shown there. Buyers who enquire there reach the Avasetu team. Your own page and your listing links carry your WhatsApp button, so share those.</p>],
-  ['I do not have a MahaRERA agent number', <p key="rera">You need one for a public page, because the law requires it to market projects. Without it your page does not stay live and the Lead Board stays closed, because only agents whose number we have checked on the register can see it. You can still sign in. Add it in Studio → Profile → My brand.</p>],
+  ['I do not have a MahaRERA agent number', <p key="rera">You need one for a public page, because the law requires it to market projects. Without it your page does not stay live. You can still sign in. Add it in Studio → Profile → My brand.</p>],
   ['I want to use a different phone number', <>
     <p><b>For buyers to contact you:</b> keep signing in as now and change the WhatsApp number under Studio → Profile.</p>
     <p className="mt-2"><b>To sign in with:</b> send TRIAL from WhatsApp on the new number and you get a code for it. Do this before you set up your page: a new sign-in number starts a fresh, empty account.</p>
@@ -168,7 +166,7 @@ export default function AgentGuidePage() {
         <Step n="Step 3 · Set up your page" title="“Tell us about you”, and your page is live"
           shot={<Phone src="/guide/agent-page.jpg" caption="A live agent page" alt="A sample agent page with the agent's photo, area badge, headline and I'm interested button." />}>
           <p>Add your name, area or pincode, a photo, your business name, what you deal in, your languages and a colour. Your page goes live straight away at avasetu.in/agent/your-name, with a short bio written for you. You can change anything later under Profile.</p>
-          <p className={note}><b>Add your MahaRERA agent number within 7 days</b> in Studio → Profile → My brand. Your public page needs it, and it shows on your page and posts so buyers can trust you. We check it on the MahaRERA register: then your page says “MahaRERA verified” and the Lead Board opens for you.</p>
+          <p className={note}><b>Add your MahaRERA agent number within 7 days</b> in Studio → Profile → My brand. Your public page needs it, and it shows on your page and posts so buyers can trust you. We check it on the MahaRERA register: then your page says “MahaRERA verified”.</p>
           <p className={note}><b>The number buyers see can be different.</b> You sign in with the number that sent TRIAL. Under Profile you can set another WhatsApp number for buyers, such as your office number.</p>
         </Step>
 
@@ -230,18 +228,6 @@ export default function AgentGuidePage() {
           shot={<Phone src="/guide/agent-enquiry.jpg" caption="The enquiry form buyers fill" alt="The enquiry form with a consent checkbox and optional BHK, budget, move-in and payment choices." />}>
           <p>Buyers give their name and number and agree to be contacted. The questions below are optional, but most buyers answer them, so you know their BHK, budget and timeline before you call.</p>
           <p className={note}><b>Turn on alerts in Studio</b> so a new buyer rings your phone, and open Studio at least once a day. New enquiries wait at the top of Studio Home. Alerts come from Studio, not as a WhatsApp message. Call new buyers the same day, while they are still looking.</p>
-        </Step>
-
-        <Step n="The Lead Board" title="More buyers than your own listings bring"
-          shot={<Phone src="/guide/lead-board.jpg" caption="Studio → Leads → Lead Board" alt="A Lead Board card showing what a buyer wants, with no name or number, and an Ask for this lead button." />}>
-          <p>Buyers ask Avasetu about homes every day, from all over Pune. Once we have checked your MahaRERA number, open <b>Leads</b> in Studio and tap <b>Lead Board</b> at the top to see them, newest first.</p>
-          <ul className="grid list-disc gap-1 pl-5">
-            <li>Each card shows the project or area, BHK, budget, timing, how old the lead is and why it looks genuine.</li>
-            <li>You also see what the buyer read on the site. Their name, number and words stay hidden.</li>
-            <li>Each card says why it fits you: a listing of yours in the project, a listing in the area, or an area you cover. <b>Fits you</b> shows only those; <b>All Pune</b> shows every buyer. You can also pick an area and a BHK.</li>
-            <li>Tap <b>Ask for this lead</b>. Asking is free, and nobody can pay for a higher place. Other agents see how many asked.</li>
-            <li>The Avasetu team gives each lead to one agent. If it is you, it arrives in your Leads with everything we know.</li>
-          </ul>
         </Step>
 
         <section className="grid gap-4">

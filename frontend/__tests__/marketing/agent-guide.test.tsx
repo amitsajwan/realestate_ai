@@ -10,10 +10,10 @@ function text(): string {
 }
 
 describe('the guide for agents and channel partners', () => {
-  it('says what they get, leads and the Lead Board among it', () => {
+  it('says what they get, leads among it', () => {
     const t = text()
     expect(screen.getByRole('heading', { name: 'What you get' })).toBeInTheDocument()
-    for (const w of ['Lead cards', 'Lead Board', 'Your own page', 'Posts and a Reel', 'Results']) expect(t).toContain(w)
+    for (const w of ['Lead cards', 'Your own page', 'Posts and a Reel', 'Results']) expect(t).toContain(w)
   })
 
   it('says joining is free and offers no trial, while the WhatsApp word stays TRIAL', () => {
@@ -40,7 +40,7 @@ describe('the guide for agents and channel partners', () => {
   it('is plain about whose lead is whose', () => {
     const t = text()
     expect(t).toContain('Always share your own link')
-    expect(t).toContain('Avasetu’s lead. It may be passed to you, or appear on the Lead Board')
+    expect(t).toContain('Avasetu’s lead. It may be passed to you')
     expect(t).toContain('no agent’s number')
   })
 
