@@ -10,18 +10,56 @@ listed on 2026-12-28.
 
 `/godrej-upper-kharadi` on the main site (owner, 2026-12-28: "Put it live"): the announced land purchases with their sources,
 "not yet registered on MahaRERA", the builder's registered projects nearby with their numbers, under the builder's logo as its
-builder page has it (never in the header), schools and drive times. It has no form, chat, call or WhatsApp button, price or
-size, links to no page that takes an enquiry, is kept out of search, and says it is not the builder's site.
+builder page has it (never in the header), dated satellite pictures and a map of the experience centre, schools and drive times. From 2026-12-30 it has the launch page's design and gives the homes,
+sizes, towers and amenities read off sellers' sites (owner: "we just need to say what we know"). It does not name the sellers (owner, same day) and
+says the details are early and not confirmed by Godrej; that line stays until `brief.confirmed` is filled. It has no form, chat, call
+or WhatsApp button, directions to the sales office or price, links to no page that takes an enquiry, and says it is not the builder's
+site. In search and the sitemap from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it.
 
 `lib/site/launch.ts` holds what it says, `lib/site/launchLists.ts` picks the listed projects from our register (not from any
 other property site; none under a MahaRERA warning, finished or sold out), `components/site/LaunchInfoPage.tsx` draws it.
 
-The two domains forward to the page at the registrar. Nothing in this repository points them anywhere.
+The two domains forward to the page at the registrar (a 302 on 2026-12-30; a permanent 301 tells Google the page is their home). Nothing in this repository points them anywhere.
 
-## Once the project is registered
+## The launch page: built, and closed until registration
 
-A lead-form launch page served on the domains themselves was built and then left out of the merge, so it cannot be reached
-(owner approved the plain page only). It is in pull request 244 at commit `95f254c`: `components/site/LaunchPage.tsx`,
-`app/launch/godrej-upper-kharadi/page.tsx`, the host rewrite in `proxy.ts`, and the registration gate in `lib/site/launch.ts`.
-Bring it back only with the registration number on the page and the owner's yes, and ask whether the named agent is the
-builder's channel partner for the project.
+Owner, 2026-12-30: a separate page in the style of a builder's launch site, with express interest and WhatsApp; Godrej's sales
+team is said to have agreed. That agreement does not replace the registration, so the page is in the code and answers 404.
+On 2026-12-30 our register, a web search and the listing sites showed no registration under this name (MahaRERA's own search
+refuses our server, so a person should look there too).
+
+`components/site/LaunchPage.tsx`, routed by `app/launch/godrej-upper-kharadi/page.tsx`. It takes the name, number, dates, home
+sizes and pictures from the registered project's own record, the drive times and schools from the place's research, and has an
+enquiry form (express interest, price sheet, site visit), WhatsApp and call. The first line and the footer name the registered
+agent with their number and say it is not Godrej Properties' website. Keep both: on a domain with the builder's name in it,
+the page would otherwise pass as the builder's own.
+
+It was redrawn the same day against the sellers' pages the owner sent (godrejshomes.net, HomeBazaar; "I want better"): the form at the
+top without a pop-up, homes with a cost-with-taxes and monthly-payment calculator (`LaunchCost.tsx`), the ground
+itself (`LaunchSite.tsx`), measured drive times and plain answers. Until there is a builder's picture the top shows a credited photograph of Kharadi, never
+another project's render.
+
+What those sites say of the project (sizes, prices, towers, forest) is `brief` in `lib/site/launch.ts`. The information page gives it as
+unconfirmed, without the prices; the launch page shows it in the preview, and to the public only once `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
+itself said "Project RERA: Coming Soon" on 2026-12-30.
+
+The place is the owner's Google Maps link, "Godrej UK2 Kharadi - The Experience Center" (plus code HX77+39X). It is the sales office,
+so the page calls it that and draws no boundary. The dated pictures are Esri's, the releases Lodha Camelot's record lists (110 m
+away). Google's map and satellite load on a tap and need `NEXT_PUBLIC_MAPS_EMBED_KEY`; without it the map is OpenStreetMap's.
+
+To open it once MahaRERA registers the project:
+
+1. Get Godrej's permission in writing: it should name the agent (House Deal or whoever markets it), the two domains and the use of
+   the pictures. The page prints House Deal's number; change `agent` in `lib/site/launch.ts` if it is someone else.
+2. Read the registration into the register, and put its slug in `UK2_PROJECT` in `lib/site/launch.ts`. `/godrej-upper-kharadi` then
+   redirects to the launch domain.
+3. Add the domains (and `www.`) to `deploy/gcp/Caddyfile` as a `{ import site }` block, and point their DNS at the VM in place
+   of the registrar's forwarding.
+4. Correct `brief` from Godrej's own sheet and fill `brief.confirmed`.
+5. Add the domains to the websites allowed on the Maps Embed key in Google Cloud, or Google's map stays blank there.
+6. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
+   send one test enquiry and find it on the agent's lead board.
+
+Preview: `LAUNCH_UK2_PREVIEW=1` with `npx next dev --webpack`, then `/launch/godrej-upper-kharadi`. It is marked unpublished and a
+production server ignores the setting. (On 2026-12-30 `next dev` failed on `instrumentation.ts`'s `node:http` import; the
+preview was drawn from a copy without that file.)

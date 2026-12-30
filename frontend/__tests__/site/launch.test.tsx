@@ -1,25 +1,188 @@
-// The information page about a coming launch MahaRERA has not registered (lib/site/launch.ts, docs/plan/launch-pages.md):
-// it says what the developer announced and asks for nothing.
+// A new launch's own domain (lib/site/launch.ts, docs/plan/launch-pages.md): nothing is served until MahaRERA has registered
+// the project, and what the page says of it comes from that registration.
+jest.mock('next/server', () => ({
+  NextResponse: {
+    next: () => ['next'],
+    rewrite: (u: URL) => ['rewrite', u.pathname + u.search],
+    redirect: (u: URL, status: number) => ['redirect', u.pathname + u.search, status],
+  },
+}))
+jest.mock('next/navigation', () => ({ usePathname: () => '/', redirect: jest.fn(), notFound: () => { throw new Error('NOT_FOUND') } }))
 jest.mock('@/components/site/TrackingBeacon', () => () => null)
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import type { NextRequest } from 'next/server'
+import { route } from '@/proxy'
+import LaunchPage, { registrationFacts } from '@/components/site/LaunchPage'
 import LaunchInfoPage from '@/components/site/LaunchInfoPage'
-import { godrejUk2 } from '@/lib/site/launch'
-import { pickBuilderProjects } from '@/lib/site/launchLists'
-import type { RegisterListItem } from '@/lib/site/register'
+import { generateMetadata } from '@/app/godrej-upper-kharadi/page'
+import LaunchSite, { googleSrc } from '@/components/site/LaunchSite'
+import LaunchCost, { monthlyPayment } from '@/components/site/LaunchCost'
+import { briefFor, godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
+import type { RegisterListItem, RegisterProject } from '@/lib/site/register'
+import { pickLaunchLists } from '@/lib/site/launchLists'
+
+const LIVE = godrejUk2({ LAUNCH_UK2_PROJECT: 'godrej-new-kharadi', LAUNCH_UK2_HOSTS: 'uk2.example, Second.example' })
+
+const PROJECT = {
+  slug: 'godrej-new-kharadi', name: 'GODREJ NEW', marketed_name: 'Godrej New Kharadi', regno: 'PR1260000000000',
+  promoter: 'Some Housing LLP', completion_now: '2033-03-31', units_total: 900, units_booked: null, maharera_url: null,
+} as unknown as RegisterProject
 
 const item = (slug: string, more: Partial<RegisterListItem> = {}): RegisterListItem => ({
   slug, regno: 'P-' + slug, name: slug.toUpperCase(), area: 'upper_kharadi', place: 'upper_kharadi', completion_now: '2030-01-31',
   listed_or_updated: null, indexable: true, units_total: 100, units_booked: 10, homes: [{ bhk: '2 BHK', from_inr: 9000000 }], ...more,
 })
-const PROJECTS = [item('godrej-other', { registrations: 3, possession_to: '2031-06-30' })]
+const NONE = { builder: [], nearby: [] }
+const LISTS = { builder: [item('godrej-other', { registrations: 3, possession_to: '2031-06-30' })], nearby: [item('near-one')] }
 
-describe('the builder projects it names', () => {
-  it('are those in the launch places, nearest first, leaving out finished, sold-out and other builders', () => {
-    const all = [item('far', { area: null, place: 'baner' }), item('close', { area: null, place: 'mundhwa' }), item('here'),
-      item('gone', { active: false }), item('full', { units_booked: 100 }), item('another')]
-    const mine = new Set(['far', 'close', 'here', 'gone', 'full'])
-    expect(pickBuilderProjects(all, mine, godrejUk2().near).map((p) => p.slug)).toEqual(['here', 'close'])
+const go = (url: string, host: string) => route({ nextUrl: new URL(url), headers: new Headers({ host }) } as unknown as NextRequest)
+
+afterEach(() => {
+  delete process.env.LAUNCH_UK2_PROJECT
+  delete process.env.LAUNCH_UK2_HOSTS
+})
+
+describe('when a launch is served', () => {
+  it('is not live until a registered project is named, whatever the domains', () => {
+    expect(godrejUk2({}).hosts).toEqual(['godrejuk2.in', 'godrejuk2kharadi.in'])
+    expect(isLive(godrejUk2({}))).toBe(false)
+    expect(isLive(godrejUk2({ LAUNCH_UK2_HOSTS: 'uk2.example' }))).toBe(false)
+    expect(isLive({ ...godrejUk2({ LAUNCH_UK2_PROJECT: 'x' }), hosts: [] })).toBe(false)
+    expect(isLive(LIVE)).toBe(true)
+  })
+
+  it('answers for its domains with or without www, and for no other host', () => {
+    expect(launchForHost('uk2.example', [LIVE])).toBe(LIVE)
+    expect(launchForHost('www.second.example:443', [LIVE])).toBe(LIVE)
+    expect(launchForHost('avasetu.in', [LIVE])).toBeNull()
+    expect(launchForHost('uk2.example', [godrejUk2({ LAUNCH_UK2_HOSTS: 'uk2.example' })])).toBeNull()
+  })
+
+  it('shows its one page at the front of its domain and sends every other address there', async () => {
+    process.env.LAUNCH_UK2_PROJECT = 'godrej-new-kharadi'
+    process.env.LAUNCH_UK2_HOSTS = 'uk2.example'
+    expect(await go('https://uk2.example/?utm_source=google', 'uk2.example')).toEqual(['rewrite', '/launch/godrej-upper-kharadi?utm_source=google'])
+    expect(await go('https://uk2.example/pune/kharadi', 'uk2.example')).toEqual(['redirect', '/', 307])
+    expect(await go('https://uk2.example/privacy', 'uk2.example')).toEqual(['next'])
+  })
+
+  it('leaves the domain alone while the project is not registered', async () => {
+    process.env.LAUNCH_UK2_HOSTS = 'uk2.example'
+    expect(await go('https://uk2.example/', 'uk2.example')).toEqual(['next'])
+  })
+})
+
+describe('what the page says', () => {
+  it('takes the project figures from the registration, and names the agent with their number', () => {
+    render(<LaunchPage launch={LIVE} project={PROJECT} lists={LISTS} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Godrej New Kharadi')
+    expect(screen.getAllByText(/PR1260000000000/).length).toBeGreaterThan(0)
+    expect(screen.getByText('31 Mar 2033')).toBeTruthy()
+    expect(screen.getAllByText(/A031262502865/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/not the website of\s+Godrej Properties/i)).toBeTruthy()
+    expect(screen.queryByText(/Preview, not published/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/₹/)
+  })
+
+  it('opts out of the old phone styles, which paint headings dark and unpicked buttons white', () => {
+    const { container } = render(<LaunchPage launch={LIVE} project={PROJECT} lists={LISTS} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect((container.firstElementChild as HTMLElement).dataset.surface).toBe('v2')
+  })
+
+  it('in a preview says it is unpublished and guesses no figure', () => {
+    render(<LaunchPage launch={godrejUk2({ LAUNCH_UK2_PREVIEW: '1' })} project={null} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(screen.getByRole('status').textContent).toMatch(/not published/)
+    expect(registrationFacts(null).every(([, value]) => value === 'Shown once registered')).toBe(true)
+  })
+})
+
+describe('what sellers\' sites say of it', () => {
+  it('is shown in a preview with its sources, and never to the public until the builder confirms it', () => {
+    const { container, unmount } = render(<LaunchPage launch={godrejUk2({})} project={null} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(container.textContent).toMatch(/3 BHK and 4\.5 BHK from ₹2\.35 Cr/)
+    expect(screen.getByRole('link', { name: 'HomeBazaar' })).toBeTruthy()
+    unmount()
+    render(<LaunchPage launch={LIVE} project={PROJECT} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(document.body.textContent).not.toMatch(/₹|forest|14 to 16 acres/)
+    expect(briefFor({ ...LIVE, brief: { ...LIVE.brief, confirmed: 'Godrej sales, 2027-01-05' } }, true)).not.toBeNull()
+  })
+
+  it('gives the cost with taxes, and says so when a price may already hold them', () => {
+    render(<LaunchCost homes={[{ label: '3 BHK', sqft: 1163, from_inr: 23500000, all_in: null }]} />)
+    const box = screen.getByTestId('launch-cost').textContent
+    expect(box).toMatch(/Total with taxes₹2\.63 Cr/)      // 2.35 Cr + 5% GST + 7% stamp duty + 30,000
+    expect(box).toMatch(/If they are, the total is ₹2\.35 Cr/)
+  })
+
+  it('works out the monthly payment on the reducing balance', () => {
+    expect(Math.round(monthlyPayment(1e7, 8.5, 20))).toBe(86782)
+    expect(monthlyPayment(1200000, 0, 10)).toBe(10000)
+  })
+})
+
+describe('where it is', () => {
+  const { site } = godrejUk2({})
+  it('shows the newest picture first, another year on a tap, and calls the pin the sales office', () => {
+    const { container } = render(<LaunchSite site={site} name="Godrej UK2" />)
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('/12718/17/')
+    fireEvent.click(screen.getByRole('button', { name: 'Nov 2022' }))
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('/39767/17/')
+    expect(screen.getByText(/The pin is the sales office, not the edge of the project's land/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Directions in Google Maps' }).getAttribute('href')).toBe(site.mapsUrl)
+  })
+
+  it('loads no map frame before a tap, and Google\'s own when there is a key', () => {
+    const { container } = render(<LaunchSite site={site} name="Godrej UK2" />)
+    expect(container.querySelector('iframe')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to open the map' }))
+    expect(container.querySelector('iframe')).toBeTruthy()
+    expect(googleSrc(site.lat, site.lon, 'satellite', 'k')).toBe('https://www.google.com/maps/embed/v1/place?key=k&q=18.562738,73.963484&zoom=17&maptype=satellite')
+  })
+})
+
+describe('the ways to express interest', () => {
+  it('offers the form, WhatsApp and a call, and says whose page it is before any of them', () => {
+    const { container } = render(<LaunchPage launch={LIVE} project={PROJECT} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in"
+      whatsappUrl="https://wa.me/910000000000" callUrl="tel:+910000000000" />)
+    expect(screen.getByRole('button', { name: 'Express interest', pressed: true })).toBeTruthy()
+    const wa = container.querySelector('a[href^="https://wa.me/"]')
+    expect(decodeURIComponent(wa!.getAttribute('href')!)).toContain('(page godrej-new-kharadi)')
+    expect(container.querySelector('a[href^="tel:"]')).toBeTruthy()
+    const text = container.textContent || ''
+    expect(text.indexOf("not Godrej Properties' website")).toBeLessThan(text.indexOf('Express interest'))
+  })
+
+  it('draws no WhatsApp or call button without a number', () => {
+    const { container } = render(<LaunchPage launch={LIVE} project={PROJECT} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(container.querySelector('a[href*="wa.me"], a[href^="tel:"]')).toBeNull()
+  })
+
+  it('has no preview on the production server: the page takes enquiries', () => {
+    expect(godrejUk2({ LAUNCH_UK2_PREVIEW: '1', NODE_ENV: 'production' }).preview).toBe(false)
+    expect(godrejUk2({ LAUNCH_UK2_PREVIEW: '1' }).preview).toBe(true)
+  })
+})
+
+describe('the other projects it names', () => {
+  const all = [item('godrej-new-kharadi'), item('far', { area: null, place: 'baner' }), item('close', { area: null, place: 'mundhwa' }),
+    item('gone', { active: false }), item('full', { units_booked: 100 }), item('small', { units_total: 20 }), item('big', { units_total: 900 }),
+    item('elsewhere', { area: 'wakad' }), item('offices', { homes: [{ bhk: 'All homes', from_inr: 4500000 }] })]
+
+  it('lists the builder by closeness and the area by size, leaving out the launch, finished, sold-out and non-flat projects', () => {
+    const got = pickLaunchLists(all, new Set(['godrej-new-kharadi', 'far', 'close', 'gone', 'full']), LIVE)
+    expect(got.builder.map((p) => p.slug)).toEqual(['close', 'far'])
+    expect(got.nearby.map((p) => p.slug)).toEqual(['big', 'small'])
+  })
+
+  it('gives each its MahaRERA number, and keeps the line that this is not the builder\'s site', () => {
+    render(<LaunchPage launch={LIVE} project={PROJECT} lists={LISTS} whatsappDigits={null} siteUrl="https://avasetu.in" />)
+    expect(screen.getByText('MahaRERA P-godrej-other + 2 more')).toBeTruthy()
+    expect(screen.getByText('MahaRERA P-near-one')).toBeTruthy()
+    expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
+    // the area's own pictures only: no builder logo, and no other project's render
+    const pictures = [...document.querySelectorAll('img')].map((i) => i.getAttribute('src') || '')
+    expect(pictures.filter((src) => !/^\/area\/|^https:\/\/wayback\.maptiles\.arcgis\.com\//.test(src))).toEqual([])
   })
 })
 
@@ -30,34 +193,55 @@ describe('the information page before registration', () => {
     sources: [{ name: 'Google Maps', read_on: '2026-11-28' }], updated: '2026-11-28' }
 
   it('asks for nothing and links to no page that takes an enquiry', () => {
-    const { container } = render(<LaunchInfoPage launch={godrejUk2()} projects={PROJECTS} schools={schools} commute={commute} />)
-    expect(container.querySelector('form, input, textarea, select, button, img')).toBeNull()
+    const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
+    expect(container.querySelector('form, input, textarea, select')).toBeNull()
+    // the only buttons change the picture or open the map
+    expect([...container.querySelectorAll('button')].filter((b) => !b.closest('[data-testid="launch-site"]'))).toEqual([])
+    expect(screen.queryByText(/Directions/)).toBeNull()
     const links = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') || '')
-    expect(links.filter((h) => /wa\.me|^tel:|enquir|\/pune\/|\/projects|\/builders/.test(h))).toEqual([])
-    expect(container.textContent).not.toMatch(/₹|price|floor plan|carpet|notify/i)
+    expect(links.filter((h) => /wa\.me|maps\.app|^tel:|enquir|\/pune\/|\/projects|\/builders/.test(h))).toEqual([])
+    expect(container.textContent).not.toMatch(/₹|price|floor plan|notify|express|book a site visit/i)
   })
 
   // owner, 2026-12-28: "godrej builder logo". Small, on the list of its registered projects, as project pages show it
   it('shows the builder logo beside its list of projects only, and no other picture', () => {
     const logo = { url: '/uploads/builder_logos/godrej-properties.png', width: 480, height: 99, tone: 'dark' as const, site: 'godrejproperties.com' }
-    const { container } = render(<LaunchInfoPage launch={godrejUk2()} projects={PROJECTS} logo={logo} schools={schools} commute={commute} />)
-    const pictures = [...container.querySelectorAll('img')]
+    const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} logo={logo} schools={schools} commute={commute} />)
+    const pictures = [...container.querySelectorAll('img')].filter((i) => !i.closest('[data-testid="launch-site"]') && i.getAttribute('src') !== '/area/kharadi-skyline.jpg')
     expect(pictures.map((i) => i.getAttribute('alt'))).toEqual(['Godrej logo'])
     expect(pictures[0].closest('section')?.getAttribute('aria-labelledby')).toBe('registered-title')
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
   })
 
+  // owner, 2026-12-30: "we just need to say what we know"
+  it('gives the homes as early and unconfirmed, and neither names nor links to a seller', () => {
+    const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
+    expect(screen.getByText('1,768 sq ft')).toBeTruthy()
+    expect(screen.getByText('Early details as of 30 Dec 2026, not yet confirmed by Godrej. They can change.')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/seller|godrejshomes|homebazaar/i)
+    expect(container.querySelector('a[href*="godrejshomes"], a[href*="homebazaar"]')).toBeNull()
+  })
+
+  // owner, 2026-12-30: "yes we need it index"
+  it('is open to search under its own address, and says in the result that it is not registered', () => {
+    const meta = generateMetadata()
+    expect(meta.robots).toBeUndefined()
+    expect(String(meta.alternates?.canonical)).toMatch(/\/godrej-upper-kharadi$/)
+    expect(meta.title).toContain('Godrej UK2')
+    expect(meta.description).toContain('not yet registered on MahaRERA')
+  })
+
   it('says it is not registered and not the builder\'s site, and gives each project its MahaRERA number', () => {
-    render(<LaunchInfoPage launch={godrejUk2()} projects={PROJECTS} schools={schools} commute={commute} />)
-    expect(screen.getByText('Not yet registered on MahaRERA (searched 28 Dec 2026)')).toBeTruthy()
+    render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
+    expect(screen.getByText(/Not yet registered on MahaRERA \(searched 28 Dec 2026\)/)).toBeTruthy()
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
     expect(screen.getByText('MahaRERA P-godrej-other + 2 more')).toBeTruthy()
-    expect(screen.getByText('4 km · 11 to 18 min at 9 am · 13 min back at 6 pm')).toBeTruthy()
+    expect(screen.getByText('11 to 18 min, 4 km')).toBeTruthy()
   })
 
   // Godrej announced two parcels in June 2025 and named a project for neither
   it('places it in Upper Kharadi and gives both announced land purchases with their sources', () => {
-    render(<LaunchInfoPage launch={godrejUk2()} projects={PROJECTS} schools={schools} commute={commute} />)
+    render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
     expect(screen.getByText('Upper Kharadi, Pune')).toBeTruthy()
     expect(screen.getByText(/about 14 acres .* about 16 acres .* Neither announcement names a project\./)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Business Standard, 2 June 2025' })).toBeTruthy()

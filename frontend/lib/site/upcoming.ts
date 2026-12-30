@@ -14,7 +14,7 @@ export interface UpcomingArea { slug: string; name: string; items: UpcomingItem[
 
 /** Announced projects told on a page of their own, which has no record in the backend's list (lib/site/launch). */
 function launchItems(): UpcomingItem[] {
-  return [{ path: godrejUk2().info.path, name: 'Godrej land in Upper Kharadi', builder: 'Godrej Properties', logo: '',
+  return [{ path: godrejUk2().info.path, name: 'Godrej UK2, Upper Kharadi', builder: 'Godrej Properties', logo: '',
     area_name: 'Upper Kharadi', area_slug: 'upper-kharadi', note: '' }]
 }
 

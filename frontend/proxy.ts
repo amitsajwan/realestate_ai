@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import type { NextFetchEvent, NextRequest } from 'next/server'
 import { LIST_SEGMENT, NOT_PROJECTS, OLD_PLACE_ROOT, PUNE_ROOT, placePath } from '@/lib/site/paths'
 import { foldedInto } from '@/lib/site/placeHub'
+import { LAUNCH_KEPT_PATHS, launchForHost } from '@/lib/site/launch'
 
 /**
  * AI search visit log (backend app/modules/seo/aivisits.py, docs/plan/seo-system.md "AI search"): a page request that may be an AI
@@ -123,6 +124,13 @@ export async function route(request: NextRequest): Promise<NextResponse> {
   const url = request.nextUrl
   const path = url.pathname.replace(/\/+$/, '') || '/'
   const to = (p: string) => new URL(p + url.search, url.origin)   // the query goes along (src=whatsapp, utm_source)
+
+  // a launch's own domain (lib/site/launch.ts) is that one page; any other address on it goes to its front
+  const launch = launchForHost(request.headers?.get('host'))
+  if (launch) {
+    if (path === '/') return NextResponse.rewrite(to(launch.path))
+    return LAUNCH_KEPT_PATHS.has(path) ? NextResponse.next() : NextResponse.redirect(to('/'), 307)
+  }
 
   // a page folded into its place hub (lib/site/placeHub.ts) goes straight to the hub's section, from its old /projects/area/
   // address too, never through a second redirect; the query goes before the section's #
