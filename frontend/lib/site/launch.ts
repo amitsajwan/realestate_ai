@@ -5,7 +5,7 @@
  * launch page is served only once the project is in the register we read: until `projectSlug` names it and `hosts` names
  * its domains, there is nothing at any address. The public page takes its figures
  * from the registration; the ones typed here (`brief`) are sellers' and are
- * said to be theirs until the builder confirms them.
+ * said to be unconfirmed until the builder confirms them.
  */
 import type { EsriShot } from './esriPast'
 
@@ -19,7 +19,7 @@ export interface LaunchHome {
 }
 
 /** What other sellers' sites say of a launch before there is a registration to read. The information
- *  page gives it as the sellers' word, without the prices; the launch page draws it for the public only once `confirmed` names
+ *  page gives it as early and unconfirmed, without the prices; the launch page draws it for the public only once `confirmed` names
  *  who at the builder confirmed it and when. */
 export interface LaunchBrief {
   confirmed: string | null

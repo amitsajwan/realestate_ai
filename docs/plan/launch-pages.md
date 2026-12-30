@@ -11,7 +11,8 @@ listed on 2026-12-28.
 `/godrej-upper-kharadi` on the main site (owner, 2026-12-28: "Put it live"): the announced land purchases with their sources,
 "not yet registered on MahaRERA", the builder's registered projects nearby with their numbers, under the builder's logo as its
 builder page has it (never in the header), dated satellite pictures and a map of the experience centre, schools and drive times. From 2026-12-30 it has the launch page's design and gives the homes,
-sizes, towers and amenities sellers describe, as theirs (owner: "we just need to say what we know"). It has no form, chat, call
+sizes, towers and amenities read off sellers' sites (owner: "we just need to say what we know"). It does not name the sellers (owner, same day) and
+says the details are early and not confirmed by Godrej; that line stays until `brief.confirmed` is filled. It has no form, chat, call
 or WhatsApp button, directions to the sales office or price, links to no page that takes an enquiry, and says it is not the builder's
 site. In search and the sitemap from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it.
 
@@ -39,7 +40,7 @@ itself (`LaunchSite.tsx`), measured drive times and plain answers. Until there i
 another project's render.
 
 What those sites say of the project (sizes, prices, towers, forest) is `brief` in `lib/site/launch.ts`. The information page gives it as
-theirs, without the prices; the launch page shows it in the preview, and to the public only once `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
+unconfirmed, without the prices; the launch page shows it in the preview, and to the public only once `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
 itself said "Project RERA: Coming Soon" on 2026-12-30.
 
 The place is the owner's Google Maps link, "Godrej UK2 Kharadi - The Experience Center" (plus code HX77+39X). It is the sales office,

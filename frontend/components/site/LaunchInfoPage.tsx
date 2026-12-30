@@ -13,7 +13,8 @@ import type { Launch } from '@/lib/site/launch'
  * What is known of a launch MahaRERA has not registered, in the launch page's design (owner, 2026-12-30: "we just need to say
  * what we know"; docs/plan/launch-pages.md). RERA bars advertising such a project or collecting interest in it, so this page
  * asks for nothing: no form, chat, call or WhatsApp button, directions to the sales office or price, and it links to no page
- * that takes an enquiry, the sellers' included. What sellers say of the project is given as theirs, never as fact.
+ * that takes an enquiry. The homes and amenities come from sellers' sites (`brief`); the page does not name them (owner, same
+ * day) but says the details are early and not confirmed by Godrej. Keep that line until `brief.confirmed` is filled.
  */
 export default function LaunchInfoPage({ launch, projects, logo, schools, commute }: {
   launch: Launch; projects: RegisterListItem[]; logo?: BuilderLogo | null; schools: SchoolsBlock | null; commute: CommuteBlock | null
@@ -23,7 +24,7 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
     ...(hasDrive(schools, commute) ? [['#location', 'Drive times']] : []), ['#questions', 'Questions']]
   const wrap = 'mx-auto max-w-6xl scroll-mt-16 px-4 py-14 sm:py-20'
   const title = 'max-w-2xl text-3xl font-bold leading-tight tracking-tight text-[#0b2f26] sm:text-4xl'
-  const sellers = `${brief.sources.map((s) => s.name).join(' and ')}, read ${longDay(brief.sources[0].read)}`
+  const asOf = longDay(brief.sources[0].read)
   const searched = longDay(launch.info.checked)
   return (
     // data-surface="v2": as the other public pages, so the old phone styles do not repaint headings
@@ -55,7 +56,7 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
           <p className="font-semibold text-[#d9f07a]">Upper Kharadi, Pune</p>
           <h1 className="mt-3 text-5xl font-bold leading-none tracking-tight text-white sm:text-7xl">{name}</h1>
           <p className="mt-5 max-w-lg text-lg text-white/90">
-            What is known so far: the homes sellers describe, the ground from above, and the real drive to work.
+            The homes, the ground from above, and the real drive to work.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <a href="#homes" className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#d9f07a] px-6 font-bold text-[#0b2f26] no-underline">See the homes</a>
@@ -79,11 +80,11 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
             </div>
           ))}
         </dl>
-        <p className="mx-auto max-w-6xl px-4 pb-5 text-sm text-slate-600">As sellers describe it ({sellers}). Not confirmed by Godrej.</p>
+        <p className="mx-auto max-w-6xl px-4 pb-5 text-sm text-slate-600">Early details as of {asOf}, not yet confirmed by Godrej. They can change.</p>
       </section>
 
       <section id="homes" aria-labelledby="homes-title" className={wrap}>
-        <h2 id="homes-title" className={title}>The homes sellers describe</h2>
+        <h2 id="homes-title" className={title}>The homes</h2>
         <ul className="mt-8 grid list-none gap-4 p-0 md:grid-cols-3">
           {brief.homes.map((h) => (
             <li key={h.label + h.sqft} className="rounded-2xl bg-[#eef4ef] p-6">
@@ -92,12 +93,11 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-slate-600">Sizes read on {brief.sources[0].name}. They can change before registration.</p>
       </section>
 
       <div className="bg-[#0b2f26] text-white">
         <section id="planned" aria-labelledby="planned-title" className={wrap}>
-          <h2 id="planned-title" className="max-w-2xl text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">What sellers say is planned</h2>
+          <h2 id="planned-title" className="max-w-2xl text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">What is planned</h2>
           <ul className="mt-8 grid list-none gap-x-10 p-0 sm:grid-cols-2">
             {brief.features.map((f) => (
               <li key={f.name} className="border-t border-white/25 py-6">

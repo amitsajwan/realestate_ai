@@ -214,10 +214,11 @@ describe('the information page before registration', () => {
   })
 
   // owner, 2026-12-30: "we just need to say what we know"
-  it('gives what sellers say of the homes as theirs, and links to none of the sellers', () => {
+  it('gives the homes as early and unconfirmed, and neither names nor links to a seller', () => {
     const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
     expect(screen.getByText('1,768 sq ft')).toBeTruthy()
-    expect(screen.getByText(/^As sellers describe it .* Not confirmed by Godrej\.$/)).toBeTruthy()
+    expect(screen.getByText('Early details as of 30 Dec 2026, not yet confirmed by Godrej. They can change.')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/seller|godrejshomes|homebazaar/i)
     expect(container.querySelector('a[href*="godrejshomes"], a[href*="homebazaar"]')).toBeNull()
   })
 
