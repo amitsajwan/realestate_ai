@@ -10,9 +10,8 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from app.core import areas as _areas
-from app.core import brand, paths
-from app.modules.areastats import landmarks as _landmarks, materials as _materials, pages as _pages, upcoming
+from app.core import brand
+from app.modules.areastats import materials as _materials, pages as _pages, upcoming
 from app.modules.areastats.budget import USD_INR, cost_inr
 from app.modules.chat import carry, engine, phrases
 from app.modules.chat.agent import AREA_NAMES, ASKS_CALL_TIME
@@ -25,6 +24,9 @@ from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
+from app.core.areas import get as _area_named
+from app.core.paths import project_slug as _slug_of_path
+from app.modules.areastats import landmarks as _landmarks
 from app.platform.llm import TASK, USAGE
 from app.platform.text import greeting_name, model_text
 
@@ -1187,7 +1189,7 @@ def places_near(pin: Optional[dict], area: str) -> tuple:
     """(rows, where the distances are measured from): from the project's own pin, else from the middle of its area."""
     if pin and pin.get("lat") is not None:
         return _landmarks.from_point(pin["lat"], pin["lon"]), "the project"
-    found = _areas.get(area or "")
+    found = _area_named(area or "")
     got = _landmarks.public(found.key) if found else None
     if not got:
         return [], "the area"
@@ -1201,7 +1203,7 @@ async def site_activity(db, lead_id: Optional[str], now: datetime) -> list:
 
 
 def project_slug(path: str) -> Optional[str]:
-    return paths.project_slug(path)
+    return _slug_of_path(path)
 
 
 async def page_names(db, slugs: list) -> dict:
