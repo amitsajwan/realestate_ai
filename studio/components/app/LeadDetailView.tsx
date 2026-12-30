@@ -108,6 +108,15 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   const [opensOn] = useState(() => firstView(data))   // fixed: answering the buyer must not turn the page to another tab
   const [picked, setPicked] = useUrlTab('view', opensOn, VIEWS)
   const page = useRef<HTMLDivElement>(null)
+  // how tall the top band is, so the AI suggestion beside the chat can stay just under it while the page scrolls
+  const [band, setBand] = useState<HTMLDivElement | null>(null)
+  const [bandHeight, setBandHeight] = useState(64)
+  useEffect(() => {
+    if (!band || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => setBandHeight(band.offsetHeight))
+    watch.observe(band)
+    return () => watch.disconnect()
+  }, [band])
   const view = picked as LeadView
   const setView = (v: LeadView) => {
     if (v === view) return
@@ -336,7 +345,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   return (
     // one scroll for the whole page, with the top staying put (owner, 30 Dec 2026: "let's have a page level scroll only")
     <div ref={page} data-testid="lead-page" className="pb-4">
-      <div className={`sticky -top-4 z-20 -mx-4 -mt-4 bg-gray-50 px-4 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static ${wide ? 'py-2 lg:-mx-6 lg:px-6' : 'pt-1'}`}>
+      <div ref={setBand} className={`sticky -top-4 z-20 -mx-4 -mt-4 bg-gray-50 px-4 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static ${wide ? 'py-2 lg:-mx-6 lg:px-6' : 'pt-1'}`}>
         <LeadHeader lead={lead} top={top} wide={wide} hidden={hidden} passed={lookOnly} state={columnOf(lead, columns).name} busy={busy} who={who}
           onEdit={() => { setSaid(null); setEditing(true) }}
           onStage={() => open('details', lookOnly ? 'lead-passed' : 'lead-stage')}
@@ -367,8 +376,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
             onBotOn={() => void patch({ bot: 'on' }).then(() => quietRead(false))}
             onSent={(msg) => { setSaid(msg); void quietRead(true) }} />
         ))}
-        <div>
-          {wide && suggestion && <div className="pb-2 pt-3">{suggestion}</div>}
+        <div className={wide ? 'self-stretch' : ''}>
+          {wide && suggestion && <div className="sticky z-10 bg-gray-50 pb-2 pt-3" style={{ top: bandHeight - 16 }}>{suggestion}</div>}
           {wide && tabs}
           {panel('details', (
             <DetailsTab lead={lead} titles={titles} hidden={hidden} passedTo={passedTo} canMove={canMove} approves={approves} columns={columns} busy={busy} claimed={claimed} canPass={manages && !lead.handover}
