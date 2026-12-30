@@ -8,6 +8,7 @@ import { conciergeApi, firstName } from '@/lib/app/concierge'
 import { getSiteUrl } from '@/lib/app/session'
 import { listingHints } from '@/lib/app/listingHints'
 import { listingLink } from '@/lib/app/share'
+import { roleCan } from '@/lib/app/team'
 import { compactAbout } from '@/lib/app/about'
 import { t } from '@shared/strings'
 import { MAX_BROCHURE_MB, MAX_VIDEO_MB, uploadBrochure, uploadVideo } from '@/lib/app/video'
@@ -15,6 +16,9 @@ import type { About, AIDraft, Listing, ListingInput, UploadedFile } from '@/lib/
 import { qualityFields } from '@/lib/app/quality'
 import { FIELD_LABELS, lowConfidenceFields, missingFields, priceSanity } from '@/lib/app/validate'
 import { AboutStep } from './AboutStep'
+import { useRole } from './agents/useIsOwner'
+import { useListingAccounts } from './useListingAccounts'
+import { accountName, WhoseListing } from './WhoseListing'
 import { PhotoPicker } from './PhotoPicker'
 import { PagePhotos, ProjectPick } from './ProjectPick'
 import { ReviewForm } from './ReviewForm'
@@ -97,6 +101,11 @@ export interface OnBehalfOf {
 }
 
 export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {}) {
+  const role = useRole()   // house staff add listings; marketing them is not theirs
+  const markets = role === null || roleCan(role, 'marketing')
+  // pre-sales add for any agent: whose it is, '' the house's ("Add a listing for …" arrives with ?agent=)
+  const { accounts } = useListingAccounts()
+  const [forAgent, setForAgent] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('agent') ?? ''))
   const agentHome = onBehalfOf ? `/studio/agents/${encodeURIComponent(onBehalfOf.id)}` : null
   const backHref = agentHome ?? '/studio/listings'
   const [step, setStep] = useState<Step>('start')
@@ -139,7 +148,7 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
     setError(null)
     setStep('drafting')
     try {
-      const d = await api.aiDraftProject(regno)
+      const d = await (forAgent ? api.aiDraftProject(regno, forAgent) : api.aiDraftProject(regno))
       const { about: found, ...rest } = d.draft
       setDraft(d)
       setForm({ visibility: 'network', ...rest })
@@ -221,7 +230,7 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
       // Retry-safe: never create the same draft twice if publish fails.
       const saved = onBehalfOf
         ? createdId.current ? await conciergeApi.updateListing(onBehalfOf.id, createdId.current, body) : await conciergeApi.createListing(onBehalfOf.id, body)
-        : createdId.current ? await api.updateListing(createdId.current, body) : await api.createListing(body)
+        : createdId.current ? await api.updateListing(createdId.current, body) : await (forAgent ? api.createListing(body, forAgent) : api.createListing(body))
       createdId.current = saved.id
       const live = onBehalfOf ? await conciergeApi.publishListing(onBehalfOf.id, saved.id) : await api.publishListing(saved.id)
       setPosted(live)
@@ -233,12 +242,20 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
     }
   }
 
+  // once saved it stays on that agent's account, so the choice locks
+  const whose = accounts && !onBehalfOf
+    ? <WhoseListing label="Listing for" accounts={accounts} value={forAgent} onChange={setForAgent} disabled={!!createdId.current} />
+    : null
+
   // The capture screen stays mounted (hidden) while other steps show, so a recorded clip survives "Back".
   let overlay: React.ReactNode = null
   if (step === 'start') {
     overlay = (
-      <ProjectPick title={onBehalfOf ? `Listing for ${firstName(onBehalfOf.name)}` : t('addListing').replace('+ ', '')} backHref={backHref} error={error}
-        onPick={(h) => startFromProject(h.regno)} onDescribe={() => { setError(null); setStep('capture') }} />
+      <div className="space-y-4">
+        {whose}
+        <ProjectPick title={onBehalfOf ? `Listing for ${firstName(onBehalfOf.name)}` : t('addListing').replace('+ ', '')} backHref={backHref} error={error}
+          onPick={(h) => startFromProject(h.regno)} onDescribe={() => { setError(null); setStep('capture') }} />
+      </div>
     )
   } else if (step === 'drafting') overlay = <Spinner label={t('reading')} />
   else if (step === 'posting') overlay = <Spinner label={t('posting')} />
@@ -263,7 +280,7 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
           <div className="text-5xl" aria-hidden>✅</div>
           <h1 className="text-2xl font-bold">{t('propertyReady')}</h1>
           <p className="font-semibold">{posted.title}</p>
-          <p className="text-sm text-gray-600">{t('propertyReadySub')}</p>
+          <p className="text-sm text-gray-600">{markets ? t('propertyReadySub') : 'It is live on the Avasetu website.'}</p>
         </div>
         {draft?.page && <a href={`/projects/${draft.page.slug}`} className="block text-center font-semibold text-blue-700 underline">See it on the project page</a>}
         {photos.length === 0 && pagePicked.length === 0 && (
@@ -274,7 +291,7 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
           </div>
         )}
         {/* one clear next step: marketing is a deliberate tap, never automatic (owner 2026-10-14) */}
-        <LinkBtn href={`/studio/listings/${posted.id}/marketing`}>{t('startMarketing')}</LinkBtn>
+        {markets && <LinkBtn href={`/studio/listings/${posted.id}/marketing`}>{t('startMarketing')}</LinkBtn>}
         <LinkBtn variant="secondary" href={`/studio/listings/${posted.id}?tab=ai`}>Ask AI (ChatGPT / Gemini) for a picture plan and posts</LinkBtn>
         <section className="space-y-3 rounded-2xl border border-gray-200 bg-white p-4">
           <p className="break-all text-sm text-blue-700">{link}</p>
@@ -302,9 +319,10 @@ export function NewListingFlow({ onBehalfOf }: { onBehalfOf?: OnBehalfOf } = {})
           <h1 className="text-2xl font-bold">{t('review')}</h1>
         </div>
         <StepDots at={2} first={draft.page ? 'Project' : 'Describe'} />
+        {whose}
         {draft.page?.mine && (
           <div role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="already-listed">
-            <p className="font-semibold">You already list this project.</p>
+            <p className="font-semibold">{accounts ? `${accountName(accounts, forAgent)} already lists this project.` : 'You already list this project.'}</p>
             <Link href={`/studio/listings/${draft.page.mine}`} className="underline">Open your listing</Link> to change it.
           </div>
         )}

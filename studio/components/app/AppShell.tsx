@@ -77,16 +77,17 @@ const OWNER_MORE: Tab[] = [DASHBOARD_TAB, CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB,
  */
 const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
 // pre-sales also open the Desk and the Lead board; sales, ours or an agent's, work the leads given to them (22 Dec 2026)
-const PRESALES_MORE: Tab[] = [DASHBOARD_TAB, DESK_TAB, LEAD_BOARD_TAB, PROFILE_TAB]
-const SALES_MORE: Tab[] = [DASHBOARD_TAB, MY_PROFILE_TAB]
+// and the house's listings, to add and edit them (30 Dec 2026); never for someone sitting as sales in an agent's team
+const PRESALES_MORE: Tab[] = [DASHBOARD_TAB, LISTINGS_TAB, DESK_TAB, LEAD_BOARD_TAB, PROFILE_TAB]
+const SALES_MORE: Tab[] = [DASHBOARD_TAB, LISTINGS_TAB, MY_PROFILE_TAB]
 
-export function tabsFor(role: Role | null, runsTeam = false): { bar: Tab[]; more: Tab[] } {
+export function tabsFor(role: Role | null, runsTeam = false, salesChair = false): { bar: Tab[]; more: Tab[] } {
   // not known yet (the first page load of a session): the four places every role shares and nothing under More, so the owner no
   // longer sees an agent's Listings and Area photos for a moment before their own menu (owner review, 18 Dec 2026)
   if (role === null) return { bar: AGENT_BAR, more: [] }
   if (role === 'admin') return { bar: OWNER_BAR, more: OWNER_MORE }
   if (role === 'presales') return { bar: STAFF_BAR, more: PRESALES_MORE }
-  if (role === 'sales') return { bar: STAFF_BAR, more: SALES_MORE }
+  if (role === 'sales') return { bar: STAFF_BAR, more: salesChair ? SALES_MORE.filter((x) => x !== LISTINGS_TAB) : SALES_MORE }
   return { bar: AGENT_BAR, more: runsTeam ? [MY_TEAM_TAB, ...AGENT_MORE] : AGENT_MORE }
 }
 
@@ -328,8 +329,10 @@ function OwnerOnlyNote({ role, chair }: { role: Role | null; chair: Chair | null
       <h1 className="text-lg font-bold text-gray-900">{staff ? 'This screen is not part of your role' : 'This screen is for the owner'}</h1>
       <p className="text-sm text-gray-600">{staff
         ? role === 'presales'
-          ? 'Your role works the leads: Act now, Inbox, Leads, the Dashboard and the Lead board. The owner can change your role in Team.'
-          : `Your role works the leads given to you: Act now, Inbox, Leads and the Dashboard.${chair?.sales_chair ? '' : ' The owner can change your role in Team.'}`
+          ? 'Your role works the leads and listings: Act now, Inbox, Leads, Listings, the Dashboard and the Lead board. The owner can change your role in Team.'
+          : chair?.sales_chair
+            ? 'Your role works the leads given to you: Act now, Inbox, Leads and the Dashboard.'
+            : 'Your role works the leads given to you and the listings: Act now, Inbox, Leads, Listings and the Dashboard. The owner can change your role in Team.'
         : "It runs the whole site, so only the owner's account opens it. Everything for your own leads and listings is on your Home."}</p>
       <Link href="/studio" className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#0f2340] px-5 font-semibold text-white">Back to Home</Link>
     </div>
@@ -368,7 +371,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const who = role === null ? null : role === 'admin' ? 'owner' : 'agent'
   const owner = who === 'owner'
   // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales, and the lead board for sales
-  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path)) || (role === 'sales' && salesShutPath(path)) || (deskPath(path) && !managesLeads(role))
+  const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path, role, !!chair?.sales_chair)) || (role === 'sales' && salesShutPath(path)) || (deskPath(path) && !managesLeads(role))
   const badges = useNavBadges(!hideTabs && !noChair, owner)
   const alerts = useAlertSounds(who !== null)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -377,7 +380,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   // the pipeline board and Import buyers belong to Leads, so the Leads tab stays lit on them
   const here = ['/studio/pipeline', '/studio/import'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
   const active = (href: string) => (href === '/studio' ? here === '/studio' : here === href || here.startsWith(href + '/'))
-  const { bar, more } = tabsFor(role, !!chair?.runs_team)
+  const { bar, more } = tabsFor(role, !!chair?.runs_team, !!chair?.sales_chair)
   const moreActive = more.some((x) => active(x.href))
   const moreBadge = more.reduce((n, x) => n + (badges[x.href] ?? 0), 0)
   return (

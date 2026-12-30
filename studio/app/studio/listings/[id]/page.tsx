@@ -4,6 +4,9 @@ import { useParams, useSearchParams } from 'next/navigation'
 import React, { useEffect, useState } from 'react'
 import { AskAiPanel } from '@/components/app/AskAiPanel'
 import { BadgeBox } from '@/components/app/BadgeBox'
+import { useRole } from '@/components/app/agents/useIsOwner'
+import { useListingAccounts } from '@/components/app/useListingAccounts'
+import { accountName } from '@/components/app/WhoseListing'
 import { BrochureCheck } from '@/components/app/BrochureCheck'
 import { FloorPlans } from '@/components/app/FloorPlans'
 import { FreshnessSection } from '@/components/app/FreshnessPrompt'
@@ -26,6 +29,7 @@ import { compressImage } from '@/lib/app/imageCompress'
 import { qualityFields } from '@/lib/app/quality'
 import { getSiteUrl } from '@/lib/app/session'
 import { listingLink } from '@/lib/app/share'
+import { roleCan } from '@/lib/app/team'
 import { MAX_BROCHURE_MB, MAX_VIDEO_MB, uploadBrochure, uploadVideo } from '@/lib/app/video'
 import { t } from '@shared/strings'
 import { useAsync } from '@/lib/app/useAsync'
@@ -100,6 +104,12 @@ export default function ListingDetailPage() {
   const [newPhotos, setNewPhotos] = useState<File[]>([])
   const [asking, setAsking] = useState<{ status: ListingStatus; label: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // house staff (pre-sales, sales) work the house's listings without marketing or deleting them (onboarding/roles.py)
+  const role = useRole()
+  const markets = role === null || roleCan(role, 'marketing')   // until the role is known, as for an agent
+  const removes = role === null || roleCan(role, 'remove_listings')
+  // pre-sales open any agent's listing: the page says whose, and its views, enquiries and activity stay the house's only
+  const { picks, accounts } = useListingAccounts()
   // The marketing run: its post count for the Start marketing button, its facts and brochure claims for the facts tab,
   // and whether it is still working — while it is, status changes and file removals wait, so the posts are never made
   // for a listing that was just sold, paused or emptied.
@@ -115,7 +125,7 @@ export default function ListingDetailPage() {
     () => Promise.resolve().then(() => api.getPerformance()).then((items) => items.find((p) => p.listing_id === id) ?? null, () => null), [id])
   const marketingActive = !!campaign.data && ACTIVE_RUN.includes(campaign.data.status)
   const postCount = campaign.data?.posts?.length ?? 0
-  const saved = campaign.data ? t('savedMarketingPicksUp') : SAVED_AGAIN
+  const saved = campaign.data ? t('savedMarketingPicksUp') : markets ? SAVED_AGAIN : 'Saved'
   useEffect(() => {
     if (!marketingActive) return
     const timer = setTimeout(() => void campaign.reload(), 3000)
@@ -213,6 +223,7 @@ export default function ListingDetailPage() {
     [listing.locality, listing.city].filter(Boolean).join(', '),
     listing.possession === 'ready' ? 'Ready to move' : listing.possession === 'under_construction' ? 'Under construction' : listing.possession ?? '',
   ].filter(Boolean)
+  const theirs = picks && !!accounts && listing.agent_id !== accounts.house
   const p = perf.data
 
   return (
@@ -222,6 +233,11 @@ export default function ListingDetailPage() {
         <h1 className="flex-1 truncate text-xl font-bold">{listing.title || 'Listing'}</h1>
         <StatusChip status={listing.status} transaction={listing.transaction} />
       </div>
+      {theirs && (
+        <p data-testid="whose-listing" className="rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">
+          {accountName(accounts, listing.agent_id)}&apos;s listing. What you save here shows on their pages.
+        </p>
+      )}
 
       <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-2 [scrollbar-width:none]" aria-label="Listing sections">
         {TABS.map((x) => (
@@ -253,7 +269,7 @@ export default function ListingDetailPage() {
             <div className="space-y-1 p-4">
               <p className="text-2xl font-bold text-gray-900" data-testid="overview-price">{formatPrice(listing.price_inr, listing.transaction === 'rent') || 'No price yet'}</p>
               {facts.length > 0 && <p className="text-sm text-gray-700">{facts.join(' · ')}</p>}
-              {p && (
+              {p && !theirs && (
                 <ul className="mt-3 grid grid-cols-3 gap-2 border-t border-gray-100 pt-3 text-center" data-testid="overview-numbers">
                   {([[p.views, 'Views'], [p.enquiries, 'Enquiries'], [p.site_visits, 'Site visits']] as const).map(([n, label]) => (
                     <li key={label}>
@@ -263,7 +279,7 @@ export default function ListingDetailPage() {
                   ))}
                 </ul>
               )}
-              {listing.status !== 'draft' && (
+              {listing.status !== 'draft' && role !== 'sales' && !theirs && (
                 <Link href={`/studio/listings/${listing.id}/activity`} className="flex min-h-[44px] items-center text-sm font-semibold text-[#0f2340] underline decoration-[#f0b440] decoration-2 underline-offset-4">
                   {t('activity')}
                 </Link>
@@ -273,7 +289,7 @@ export default function ListingDetailPage() {
 
           {listing.status === 'draft' && (
             <section aria-label="Publish" className="space-y-3 rounded-2xl border border-[#0f2340]/20 bg-white p-4">
-              <h2 className="font-bold text-gray-900">Not on your website yet</h2>
+              <h2 className="font-bold text-gray-900">{markets ? 'Not on your website yet' : 'Not on the website yet'}</h2>
               {missing.length > 0 ? (
                 <>
                   <p className="text-sm text-gray-700" data-testid="readiness">To publish, add: <b>{missing.map((m) => (FIELD_LABELS[m] ?? m).toLowerCase()).join(', ')}</b>.</p>
@@ -284,14 +300,15 @@ export default function ListingDetailPage() {
                 </>
               ) : (
                 <>
-                  <p className="text-sm text-gray-700" data-testid="readiness">Everything needed is here. Publish it, then start marketing.</p>
+                  <p className="text-sm text-gray-700" data-testid="readiness">Everything needed is here.{markets ? ' Publish it, then start marketing.' : ''}</p>
                   <Btn disabled={busy} onClick={() => setConfirming(true)}>{t('publish')}</Btn>
                 </>
               )}
             </section>
           )}
 
-          {shareable && (
+          {shareable && !markets && <ShareBar url={link} message={`${listing.title}.`} />}
+          {shareable && markets && (
             <section aria-label="Get buyers" className="space-y-3">
               <p className="text-sm text-gray-700" data-testid="readiness">
                 {needs.length ? <>Ready for marketing. <Link href={tabHref('files')} replace scroll={false} className="font-semibold text-[#0f2340] underline">Better with: {needs.join(', ')}</Link>.</> : 'Ready for marketing.'}
@@ -330,15 +347,17 @@ export default function ListingDetailPage() {
             </section>
           )}
 
-          <button type="button" disabled={busy || marketingActive} onClick={() => setDeleting(true)}
-            className="min-h-[48px] w-full rounded-xl text-sm font-semibold text-red-600 active:bg-red-50 disabled:text-gray-400">
-            Delete listing
-          </button>
+          {removes && (
+            <button type="button" disabled={busy || marketingActive} onClick={() => setDeleting(true)}
+              className="min-h-[48px] w-full rounded-xl text-sm font-semibold text-red-600 active:bg-red-50 disabled:text-gray-400">
+              Delete listing
+            </button>
+          )}
 
           {confirming && (
             <ConfirmSheet title={`Publish ${listing.title || 'this listing'}?`} confirmLabel={t('publish')} busy={busy || missing.length > 0}
               onCancel={() => setConfirming(false)} onConfirm={() => run(() => api.publishListing(listing.id), t('posted'))}>
-              <p>It goes on your website for buyers. Marketing is the next step, when you start it.</p>
+              <p>{markets ? 'It goes on your website for buyers. Marketing is the next step, when you start it.' : 'It goes on the Avasetu website for buyers.'}</p>
             </ConfirmSheet>
           )}
           {asking && (

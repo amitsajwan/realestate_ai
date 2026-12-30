@@ -869,6 +869,12 @@ export interface ActivityPerson {
   last_activity_at: string
 }
 
+/** Whose listings someone who works any agent's can choose (GET /listings/accounts), the house first. */
+export interface ListingAccounts {
+  house: string
+  items: { agent_id: string; name: string; listings: number }[]
+}
+
 /** The client interface implemented by both the real API and the fixture API. */
 export interface AppApi {
   requestOtp(phone: string): Promise<OtpRequested>
@@ -878,9 +884,11 @@ export interface AppApi {
   getChatConversations(): Promise<ChatConversation[]>
   getFacebookStatus(): Promise<FacebookStatus>
   getWeeklyReport(): Promise<WeeklyReport>
-  listListings(status?: ListingStatus): Promise<Listing[]>
+  /** `agent`: another agent's, for someone who may work any (pre-sales). */
+  listListings(status?: ListingStatus, agent?: string): Promise<Listing[]>
+  listingAccounts(): Promise<ListingAccounts>
   getListing(id: string): Promise<Listing>
-  createListing(input: ListingInput): Promise<Listing>
+  createListing(input: ListingInput, agent?: string): Promise<Listing>
   updateListing(id: string, patch: ListingInput): Promise<Listing>
   publishListing(id: string): Promise<Listing>
   setListingStatus(id: string, status: ListingStatus): Promise<Listing>
@@ -893,7 +901,7 @@ export interface AppApi {
   /** Where this listing disagrees with the MahaRERA record of its number. */
   mahareraCheck(id: string): Promise<MahareraMismatch[]>
   aiDraft(req: AIDraftRequest): Promise<AIDraft>
-  aiDraftProject(regno: string): Promise<AIDraft>
+  aiDraftProject(regno: string, agent?: string): Promise<AIDraft>
   searchProjects(q: string): Promise<ProjectHit[]>
   suggestAbout(req: AboutSuggestRequest): Promise<AboutSuggestion>
   uploadImages(files: File[]): Promise<UploadedFile[]>

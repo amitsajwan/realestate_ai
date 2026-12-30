@@ -19,6 +19,8 @@ jest.mock('@/lib/app/client', () => ({
 }))
 jest.mock('@/lib/app/session', () => ({ getSiteUrl: () => 'https://example.test/agent/amit' }))
 jest.mock('@/components/app/SellersCard', () => ({ SellersCard: () => null }))
+let mockRole: string | null = 'agent'
+jest.mock('@/components/app/agents/useIsOwner', () => ({ ...jest.requireActual('@/components/app/agents/useIsOwner'), useRole: () => mockRole }))
 let routeId = 'l1'
 let routeTab = ''
 jest.mock('next/navigation', () => ({ useParams: () => ({ id: routeId }), useSearchParams: () => new URLSearchParams(routeTab ? { tab: routeTab } : {}) }))
@@ -27,6 +29,7 @@ beforeEach(() => {
   fx = createFixtureApi({ getItem: () => null, setItem: () => undefined })
   routeId = 'l1'
   routeTab = ''
+  mockRole = 'agent'
   publish.mockReset()
 })
 
@@ -65,5 +68,26 @@ describe('Listing overview', () => {
     routeTab = 'status'
     render(<ListingDetailPage />)
     expect(await screen.findByTestId('overview-price')).toBeInTheDocument()
+  })
+})
+
+describe('A house listing opened by pre-sales or sales', () => {
+  it('can be worked and shared, but not marketed or deleted', async () => {
+    for (const role of ['presales', 'sales']) {
+      mockRole = role
+      const { unmount } = render(<ListingDetailPage />)
+      expect(await screen.findByRole('button', { name: 'Mark sold' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Photos' })).toBeInTheDocument()
+      expect(screen.queryByTestId('marketing-button')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Delete listing' })).toBeNull()
+      expect(!!screen.queryByRole('link', { name: 'Activity' })).toBe(role === 'presales')
+      unmount()
+    }
+  })
+
+  it('keeps marketing and delete for an agent', async () => {
+    render(<ListingDetailPage />)
+    expect(await screen.findByTestId('marketing-button')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete listing' })).toBeInTheDocument()
   })
 })
