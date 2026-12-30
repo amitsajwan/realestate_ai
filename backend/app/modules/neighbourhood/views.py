@@ -171,6 +171,26 @@ async def ready_pages(db, now: Optional[datetime] = None) -> List[dict]:
     return rows
 
 
+# ---- what the WhatsApp writer may say is around a project -----------------------------------------------------------------------
+async def chat_lines(db, slug: str, now: Optional[datetime] = None, schools_named: int = 6) -> List[str]:
+    """"Around this project" as plain sentences: nearby schools by name, drive times to work, what is nearby and asked rent.
+    [] when nothing has been researched for its place (wiring.py passes this to whatsapp, which may not import this module)."""
+    view = await project_view(db, slug, now)
+    if not view:
+        return []
+    name, out = view["place_name"], []
+    for kind in ("schools", "commute", "profile", "rent"):
+        block = view["blocks"].get(kind)
+        if not block:
+            continue
+        if kind == "schools" and block.get("schools"):
+            where = "the project" if view["pinned"] else f"the {name} centre"
+            rows = "; ".join(f"{s['name']} ({s['board']}) {s['km']:g} km" for s in block["schools"][:schools_named])
+            out.append(f"Schools on the official board lists, straight line from {where}: {rows}.")
+        out += passage_lines(kind, block, name)
+    return out
+
+
 # ---- the chat's knowledge ---------------------------------------------------------------------------------------------------
 def _mins(r: List[int]) -> str:
     return f"{r[0]}" if r[0] == r[1] else f"{r[0]} to {r[1]}"

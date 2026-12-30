@@ -84,3 +84,33 @@ window steps 5 and 6 send these; until one is approved its send fails and the pe
    when the budget is known. Studio shows a reply's buttons and a map pin as a pin (inbox thread `buttons`, `kind`, `map`); the
    agent's card leaves out the website chat's summary, the page opener and bare yeses from "They wrote"; a lead's expected price
    reads an agent's price sheet first, as the page and the bot do (areastats.leadlinks).
+
+## The AI writer (BUILT 30 Dec 2026, off until the owner switches it on)
+
+The 29 Dec chats showed the fixed lines at their worst: "our page does not have the 2 BHK price" twice in a row, and "In next
+month" answered with "Please write the day and time" until the buyer typed Stop. With the switch on (Studio > Admin > Controls >
+"AI writes WhatsApp replies"), `whatsapp/writer.py` has the model (Gemini first) read every buyer message with the chat, write
+the reply and say what should happen; the code does it (visit and call bookings, floor plans and brochure, the map pin, the lead,
+a follow-up for the team), with the same functions the rules use.
+
+- **Facts only**: the project page's facts, prices and possession date, what we can send, the fit against their budget, projects
+  nearby that fit, the time their words read as. A project named inside a message is read too.
+- **The project, its surroundings, the buyer** (`whatsapp/writer_facts.py`, owner 30 Dec 2026): the page's details (builder,
+  MahaRERA counts for the whole project, amenities, specifications and carpet areas where a brochure or a site gives them, the
+  land sheet's facts and roads); metro, hospitals, malls, colleges and work hubs by straight line from the project's pin (else
+  the area's middle); the neighbourhood research's schools, drive times and asked rent (`neighbourhood.views.chat_lines`, wired
+  in). What is not held is listed as not held, so the model says a consultant will tell them.
+- **Site activity** (`tracking.seen.of_lead`): pages the lead read and buttons they tapped, only for browsers joined to the lead.
+  It picks the subject of a reply and is never spoken of; a reply that shows we watched is refused. Their searches are not
+  recorded, so none are read.
+- **Checked before it goes** (`writer.problem`, then `knowledge/review.py`): no figure or name we do not hold, no price of the
+  wrong size, no phone, link or sales word, no deadline, no question about when to call, nothing already said, the chat's
+  language, nothing claimed as sent or booked that the code is not doing. A failing reply is written once more.
+- **Falls back**: no model, or a reply that fails twice, and the rules above answer as before.
+- **Unchanged**: STOP and START, blocked senders, agents with an account, the project page's first message (the card), the
+  price-complaint line, our contact number, MahaRERA status checks, post codes, visit reminders.
+- **Replay before switching on**: the assistant's `conversations` with `replay=<chat ref>` writes what the AI would have answered
+  to each message of a real chat beside what was sent, with seconds and rupees each; nothing is sent or stored
+  (`whatsapp/writer_replay.py`).
+- **Cost**: two model calls a message (write and check), a third and fourth when a reply is written again. Priced by replay, not
+  assumed; Gemini 3.8 Flash's list price doubles on 1 Jan 2027.

@@ -113,7 +113,9 @@ DESCRIBE = {
     "daily_brief": "The owner's morning summary.",
     "lead_board_owner": "Every lead (by ref, no names or numbers) and what each is waiting for.",
     "lead_detail": "One lead by ref (path_args: [ref]).",
-    "conversations": "Recent chats, names and numbers masked.",
+    "conversations": "Recent chats, names and numbers masked. Query replay=<a chat's ref> instead to see what the AI writer would "
+                     "answer to that WhatsApp chat's messages beside what was sent, with seconds and rupees each (nothing is sent or "
+                     "stored; query turns, default 8).",
     "lead_assign": "Move a lead (path_args [ref], body {to: agent_id or ''}). Ask the owner first: the agent gets the pass card.",
     "lead_note": "Add a note to a lead (path_args [ref], body {text}). Ask the owner first.",
     "maharera_sheet_next": "What to read next and why (query place = an area like kharadi, limit up to 50, 30 for a batch): each item's registration, project, area, MahaRERA page url "
