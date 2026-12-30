@@ -35,6 +35,7 @@ from app.modules.knowledge.review import STATUSES
 from app.modules.seo import plansmissing
 from app.modules.whatsapp import brain as wa_brain
 from app.modules.whatsapp import checkin as wa_checkin
+from app.modules.whatsapp import writer_replay
 
 from .router import owner_only
 
@@ -269,10 +270,35 @@ async def bot_quality(db, since: datetime, now: datetime) -> dict:
     return {"days": rows, "total": tot, "checks": checks, "put_right_or_held": wrong[:20], "fallback_texts": "the bot's 'I cannot answer' replies (whatsapp/brain.py NOT_IN_POST, PERSON_WILL_ANSWER)"}
 
 
+async def replayed(db, ref: str, llm, last: int) -> Optional[dict]:
+    """One WhatsApp chat through the AI writer, nothing sent or stored (whatsapp/writer_replay.py), words masked."""
+    docs = await db.get_collection("whatsapp_conversations").find({}).sort("updated_at", -1).to_list(1000)
+    doc = next((d for d in docs if _cref(str(d["_id"])) == ref), None)
+    if doc is None:
+        return None
+    names = [doc.get("name"), (doc.get("data") or {}).get("name")]
+    out = await writer_replay.replay(db, doc, llm, last)
+    for row in out["turns"]:
+        row.update({k: scrub(row[k], names) for k in ("buyer", "old", "new")})
+        if "does" in row:
+            row["does"] = {k: scrub(v, names) if isinstance(v, str) else v for k, v in row["does"].items()}
+    return {"ref": ref, **out}
+
+
+def get_replay_llm():
+    return writer_replay.default_llm()
+
+
 # ---- routes ----------------------------------------------------------------------------------------------------------------
 @router.get("/conversations")
 async def conversations_route(days: int = 7, channel: str = "all", needs_human: Optional[bool] = None, fallback: Optional[bool] = None,
-                              limit: int = 40, user: User = Depends(owner_only), db=Depends(get_db)) -> dict:
+                              limit: int = 40, replay: Optional[str] = None, turns: int = 8, user: User = Depends(owner_only),
+                              db=Depends(get_db), llm=Depends(get_replay_llm)) -> dict:
+    if replay:
+        got = await replayed(db, replay, llm, turns)
+        if got is None:
+            raise HTTPException(404, "No WhatsApp chat with that ref")
+        return got
     if channel not in ("all", *CHANNELS):
         raise HTTPException(422, "channel: all, whatsapp, website or dm")
     now = _now()

@@ -5,7 +5,9 @@ The background runners call `is_paused(db, flag)` at the start of each cycle and
   comments_paused -> engage runner (comment replies)
   news_paused     -> newsroom runner (fetching, drafting and publishing news)
   radar_paused    -> radar runner (finding buyer questions on YouTube)
-A missing document means nothing is paused. A read error never pauses anything (the runner carries on as before).
+One switch turns something on, and is off until the owner flips it:
+  whatsapp_ai_on  -> the AI writes WhatsApp buyer replies (whatsapp/writer.py); off, the fixed rules answer
+A missing document means nothing is paused and nothing is switched on. A read error never pauses or switches on anything.
 """
 import logging
 from datetime import datetime
@@ -15,7 +17,7 @@ log = logging.getLogger(__name__)
 
 COLLECTION = "admin_settings"
 DOC_ID = "controls"
-FLAGS = ("posting_paused", "comments_paused", "news_paused", "radar_paused")
+FLAGS = ("posting_paused", "comments_paused", "news_paused", "radar_paused", "whatsapp_ai_on")
 
 
 def _iso(dt) -> Optional[str]:
@@ -54,3 +56,8 @@ async def is_paused(db, flag: str) -> bool:
     except Exception:  # a broken settings read must never stop or pause the runners
         log.warning("admin: could not read the pause switches", exc_info=True)
         return False
+
+
+async def is_on(db, flag: str) -> bool:
+    """A switch the owner turns on: False until then, and when it cannot be read."""
+    return await is_paused(db, flag)

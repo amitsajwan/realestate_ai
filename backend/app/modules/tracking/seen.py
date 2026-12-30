@@ -54,6 +54,24 @@ async def last_views(db, ids: List[str], now: datetime) -> Dict[str, dict]:
     return out
 
 
+# what a visitor did besides reading (live.ACTIONS, which cannot be imported here)
+TAPS = ("whatsapp_click", "call_click", "share", "inquiry", "satellite_open", "streetview_open", "site_visit_tap", "chat_open")
+MAX_OF_LEAD = 300
+
+
+async def of_lead(db, contact_id: str, now: datetime) -> List[dict]:
+    """What one lead did on the site, newest first: [{type, path, at, read_s}] for their page views and taps. Only browsers
+    joined to the lead count, never robots or Studio's own."""
+    if not contact_id:
+        return []
+    flt = {"contact_id": contact_id, "type": {"$in": [*VIEW_TYPES, *TAPS]}, "ts": {"$gte": now - LOOKBACK},
+           "robot": {"$ne": True}, "staff": {"$ne": True}}
+    found = await db.get_collection("events").find(flt, {"type": 1, "path": 1, "ts": 1, "last_seen": 1, "read_s": 1}) \
+        .sort("ts", -1).limit(MAX_OF_LEAD).to_list(MAX_OF_LEAD)
+    return [{"type": e["type"], "path": (e.get("path") or "/").split("?")[0].split("#")[0] or "/", "at": _seen(e),
+             "read_s": e.get("read_s") or 0} for e in found]
+
+
 def activity(convs: List[dict], view: Optional[dict], now: datetime) -> Optional[dict]:
     """What the buyer last did, or None when Avasetu never saw them write or read anything."""
     h = contactmod.heard(convs) or {}

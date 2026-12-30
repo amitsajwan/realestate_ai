@@ -66,11 +66,12 @@ export interface HealthRow {
   fine_30d?: number | null
 }
 export type HealthGroup = 'foundations' | 'services' | 'buyers' | 'search' | 'content' | 'facts'
-export type ControlFlag = 'posting_paused' | 'comments_paused' | 'news_paused'
+export type ControlFlag = 'posting_paused' | 'comments_paused' | 'news_paused' | 'whatsapp_ai_on'
 export interface AdminControls {
   posting_paused: boolean
   comments_paused: boolean
   news_paused: boolean
+  whatsapp_ai_on: boolean
   updated_at: string | null
   updated_by: string | null
 }
@@ -177,8 +178,17 @@ export interface AdminApi {
   setWhatsAppBalance(inr: number): Promise<{ inr: number; at: string }>
 }
 
-/** What each pause switch does, in plain words (shown on the switch and in its confirmation). */
-export const CONTROL_TEXT: Record<ControlFlag, { label: string; pause: string; resume: string }> = {
+/**
+ * What each switch does, in plain words (shown on the switch and in its confirmation). `pause` is what turning the switch on does,
+ * `resume` turning it off. A switch with `words` turns something on rather than pausing it.
+ */
+export interface ControlText {
+  label: string
+  pause: string
+  resume: string
+  words?: { on: string; off: string; turnOn: string; turnOff: string }
+}
+export const CONTROL_TEXT: Record<ControlFlag, ControlText> = {
   posting_paused: {
     label: 'Pause posting',
     pause: 'Scheduled Facebook and Instagram posts stop until you resume. Nothing already posted is removed.',
@@ -193,6 +203,12 @@ export const CONTROL_TEXT: Record<ControlFlag, { label: string; pause: string; r
     label: 'Pause news',
     pause: 'News stops being collected, drafted and posted until you resume.',
     resume: 'News starts being collected and drafted again.',
+  },
+  whatsapp_ai_on: {
+    label: 'AI writes WhatsApp replies',
+    pause: 'The AI reads each buyer message with the chat and writes the reply from our data. Bookings, STOP and the team follow-ups work as now.',
+    resume: 'Buyers get the fixed replies again.',
+    words: { on: 'On', off: 'Off', turnOn: 'Yes, turn it on', turnOff: 'Yes, turn it off' },
   },
 }
 
@@ -284,7 +300,7 @@ export function fixtureOverview(): AdminOverview {
       { key: 'comments', group: 'buyers', level: 'degraded', label: 'Comments', status: 'ok', text: 'Running', fix: '', last_run_at: '2026-10-02T05:59:00Z' },
       { key: 'news', group: 'content', level: 'degraded', label: 'News', status: 'warn', text: 'Switched off on the server', fix: 'Set NEWSROOM_ENABLED=true on the server', last_run_at: null },
     ],
-    controls: { posting_paused: false, comments_paused: false, news_paused: false, updated_at: null, updated_by: null },
+    controls: { posting_paused: false, comments_paused: false, news_paused: false, whatsapp_ai_on: false, updated_at: null, updated_by: null },
   }
 }
 

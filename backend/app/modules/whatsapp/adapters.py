@@ -13,15 +13,22 @@ from urllib.parse import urlsplit
 
 from app.core import areas, brand, paths, pune_places
 from app.modules.areastats import materials as _materials, pages as _pages, upcoming
+from app.modules.areastats.budget import USD_INR, cost_inr
 from app.modules.chat import carry, engine, phrases
+from app.modules.chat.agent import AREA_NAMES, ASKS_CALL_TIME
 from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
-from app.modules.knowledge import review
+from app.modules.knowledge import areas as area_kb, review, site
 from app.modules.knowledge.grounding import Ref, facts_for
-from app.modules.knowledge.reply import detect_language as _detect
+from app.modules.knowledge.reply import HI_DEV, LANG_NAME, MR_DEV, detect_language as _detect, valid_text
 from app.modules.tracking import numbers
+from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
+from app.core.areas import get as _area_named
+from app.core.paths import project_slug as _slug_of_path
+from app.modules.areastats import landmarks as _landmarks
+from app.platform.llm import TASK, USAGE
 from app.platform.text import greeting_name, model_text
 
 log = logging.getLogger(__name__)
@@ -1147,3 +1154,135 @@ async def relink_lead(db, old_id: str, new_id: str) -> None:
     """Two leads were merged (tracking.merging): the WhatsApp and DM chats that named the removed one name the kept one."""
     for name in ("whatsapp_conversations", "dm_conversations"):
         await db.get_collection(name).update_many({"lead_id": old_id}, {"$set": {"lead_id": new_id}})
+
+
+# ---- the AI writer (writer.py) --------------------------------------------------------------------------------------
+def writer_llm():
+    """The model that writes a buyer's reply: Gemini first (paid, the better writer), then the free providers."""
+    from app.platform.llm import critical_llm
+    return critical_llm()
+
+
+def llm_task(name: str):
+    """Name the next model calls in the AI call log; give the result to llm_task_done."""
+    return TASK.set(name)
+
+
+def llm_task_done(token) -> None:
+    TASK.reset(token)
+
+
+_surroundings = None   # app.wiring: neighbourhood.views.chat_lines (a domain above this one)
+
+
+def configure_surroundings(lines=None) -> None:
+    global _surroundings
+    _surroundings = lines
+
+
+async def surroundings(db, slug: str, now: datetime) -> list:
+    """What the neighbourhood research says is around a project; [] when not wired or on a failure: a reply never waits on it."""
+    if _surroundings is None:
+        return []
+    try:
+        return list(await _surroundings(db, slug, now))
+    except Exception:
+        log.exception("surroundings not read for %s", slug)
+        return []
+
+
+async def project_full(db, slug: str, now: datetime) -> Optional[dict]:
+    """The whole project page as the site shows it, or None (no such page, or any failure)."""
+    try:
+        return await _pages.project_page(db, slug, now)
+    except Exception:
+        log.exception("writer: project page not read for %s", slug)
+        return None
+
+
+def places_near(pin: Optional[dict], area: str) -> tuple:
+    """(rows, where the distances are measured from): from the project's own pin, else from the middle of its area."""
+    if pin and pin.get("lat") is not None:
+        return _landmarks.from_point(pin["lat"], pin["lon"]), "the project"
+    found = _area_named(area or "")
+    got = _landmarks.public(found.key) if found else None
+    if not got:
+        return [], "the area"
+    rows = [{"name": f"{m['name']} metro station, {m['line_name']}", "kind": "metro", "km": m["km"], "running": m["running"]}
+            for m in got["metro"]]
+    return rows + [{"name": p["name"], "kind": p["kind"], "km": p["km"]} for p in got["landmarks"]], got["middle"]["label"]
+
+
+async def site_activity(db, lead_id: Optional[str], now: datetime) -> list:
+    return await _seen_by_us.of_lead(db, lead_id, now) if lead_id else []
+
+
+def project_slug(path: str) -> Optional[str]:
+    return _slug_of_path(path)
+
+
+async def page_names(db, slugs: list) -> dict:
+    """{slug: the name its page shows}."""
+    return {slug: link["name"] for slug, link in (await _pages.page_links(db, slugs)).items()}
+
+
+def site_answers() -> list:
+    """Our vetted answers about us and buying in Pune that a buyer may be given."""
+    return [e.answer for e in site.for_audience("buyer")]
+
+
+def area_facts(locality: str) -> list:
+    found = area_kb.area_facts(locality)
+    return list(found.facts) if found else []
+
+
+def area_names() -> list:
+    return AREA_NAMES
+
+
+def language_name(lang: str) -> str:
+    return LANG_NAME.get(lang, "English")
+
+
+def clearly(text: str, other: str) -> bool:
+    """Whether a Devanagari text is plainly in `other` ("hi" or "mr"): detect_language calls a tie Hindi."""
+    return other == "mr" or len(HI_DEV.findall(text)) > len(MR_DEV.findall(text))
+
+
+def model_reply(value: str) -> str:
+    """The model's typography made plain, its lines kept."""
+    lines = (" ".join(model_text(x).replace("\u2011", "-").split()) for x in str(value or "").split("\n"))
+    return "\n".join(x for x in lines if x)
+
+
+def known_text(text: str, source: str) -> bool:
+    """Every number and English name in `text` is in `source`, with no phone, link, hype or prediction (knowledge/reply.py)."""
+    return valid_text(text, source, "chat", 4000)
+
+
+def wrong_size_price(reply: str, facts: str, theirs: str) -> str:
+    return review.wrong_size_price(reply, facts, theirs)
+
+
+async def write_checked(write, problem, **kw):
+    return await review.write_checked(write, problem, **kw)
+
+
+def asks_call_time(text: str) -> bool:
+    return bool(ASKS_CALL_TIME.search(text))
+
+
+def unit_kind(text: str) -> Optional[str]:
+    return rq.parse_unit_kind(text)
+
+
+def meter_calls(hook) -> None:
+    """Send what each model call in this task used to `hook` (platform.llm.USAGE)."""
+    USAGE.set(hook)
+
+
+def call_cost_inr(use: dict) -> float:
+    """What one call cost in rupees at list price: Gemini is paid, the other providers are free tiers."""
+    if "googleapis" not in str(use.get("url") or ""):
+        return 0.0
+    return cost_inr(use["model"], use["prompt_tokens"], use["output_tokens"], USD_INR)

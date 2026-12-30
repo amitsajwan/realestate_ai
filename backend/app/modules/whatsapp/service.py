@@ -107,6 +107,7 @@ def pricing_of(st: dict) -> Optional[dict]:
 class WhatsAppService(ChatBrain):
     trial_line = TRIAL_HERE
     channel = "whatsapp"
+    writer_model = None   # the model that writes replies (writer.py); None: self.llm
     def __init__(self, db, cfg: WhatsAppConfig, graph=None, llm=None, now: Callable[[], datetime] = datetime.utcnow):
         self.db, self.cfg, self.graph, self.llm, self.now = db, cfg, graph, llm, now
         self.messages = db.get_collection("whatsapp_messages")

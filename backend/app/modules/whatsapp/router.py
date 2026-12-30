@@ -16,7 +16,7 @@ from fastapi.responses import PlainTextResponse
 from app.core.database import get_database
 from app.modules.onboarding.seats import Seat, whole_desk
 
-from . import config as wa_config
+from . import adapters, config as wa_config
 from .graph import WhatsAppGraph
 from .service import WhatsAppService
 
@@ -34,7 +34,17 @@ def _llm():
 
 def build_service(cfg: Optional[wa_config.WhatsAppConfig] = None, db=None, graph=None, llm=None) -> WhatsAppService:
     cfg = cfg or wa_config.load()
-    return WhatsAppService(db if db is not None else get_database(), cfg, graph or WhatsAppGraph(cfg), llm if llm is not None else _llm())
+    service = WhatsAppService(db if db is not None else get_database(), cfg, graph or WhatsAppGraph(cfg), llm if llm is not None else _llm())
+    if llm is None:   # a given model (tests) also writes
+        service.writer_model = _writer_llm()
+    return service
+
+
+def _writer_llm():
+    try:
+        return adapters.writer_llm()
+    except Exception:
+        return None
 
 
 def get_service_factory() -> Callable[[], WhatsAppService]:
