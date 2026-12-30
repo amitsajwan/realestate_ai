@@ -54,7 +54,8 @@ export function FreshnessChip({ listing }: { listing: Listing }) {
  * One listing row. `href` overrides where it opens (an owner looking at another agent's listing goes to that agent's page,
  * and the Activity link, which is only for your own listings, is left out).
  */
-export function ListingCard({ listing, performance, href }: { listing: Listing; performance?: PerformanceItem | null; href?: string }) {
+export function ListingCard({ listing, performance, href, activity = true }:
+  { listing: Listing; performance?: PerformanceItem | null; href?: string; activity?: boolean }) {
   const thumb = listing.media?.find((m) => (m.kind ?? 'image') === 'image')?.url
   const role = useRole()   // sales have no activity screen: the numbers are of the leads on their own account
   return (
@@ -80,7 +81,7 @@ export function ListingCard({ listing, performance, href }: { listing: Listing; 
         {performance && <PerformanceRow perf={performance} />}
         {performance && <DealsLine perf={performance} />}
       </Link>
-      {listing.status !== 'draft' && !href && role !== 'sales' && (
+      {listing.status !== 'draft' && !href && activity && role !== 'sales' && (
         <div className="border-t border-gray-100 px-3 py-1">
           <Link
             href={`/studio/listings/${listing.id}/activity`}

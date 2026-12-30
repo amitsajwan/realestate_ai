@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.auth_backend import current_active_user
 from app.models.user import User
+from app.modules.listings import access
 from app.modules.listings.router import get_service as get_listings
 from app.modules.listings.service import ListingError, ListingService
-from app.modules.onboarding import roles
 
 from .llm import LLMClient, Transcriber, TranscriptionError, default_listing_llm, default_transcriber
 from .about import suggest_about
@@ -81,7 +81,7 @@ async def maharera_check(listing_id: str, user: User = Depends(current_active_us
                          svc: ListingService = Depends(get_listings)):
     """Where this listing disagrees with the MahaRERA record of its own number (Studio's Overview asks the agent to settle it)."""
     try:
-        listing = (await svc.get_mine(roles.listings_account(user), listing_id)).model_dump()
+        listing = (await svc.get_mine(await access.account_for(svc.listings, user, listing_id), listing_id)).model_dump()
     except ListingError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     regno = (listing.get("rera_no") or "").strip().upper()
@@ -118,14 +118,15 @@ async def ai_draft(
 
 
 @router.post("/ai/draft/project/{regno}", response_model=AIDraft)
-async def ai_draft_from_project(regno: str, user: User = Depends(current_active_user), llm: Optional[LLMClient] = Depends(get_llm),
-                                register=Depends(get_register)):
+async def ai_draft_from_project(regno: str, agent: Optional[str] = None, user: User = Depends(current_active_user),
+                                llm: Optional[LLMClient] = Depends(get_llm), register=Depends(get_register)):
     """A listing started from a project we already have a page for: the agent adds only what is theirs (docs/plan/listing-flow.md)."""
     from app.core.database import get_database
     number = regno.strip().upper()
     if not RERA.fullmatch(number) or register is None or _register["start"] is None:
         raise HTTPException(status_code=404, detail="We could not find this project.")
-    page = await _register["start"](get_database(), number, roles.listings_account(user))
+    db = get_database()
+    page = await _register["start"](db, number, await access.chosen_account(db, user, agent))
     if page is None:
         raise HTTPException(status_code=404, detail="We could not find this project.")
     return await AIListingService(llm=llm).draft_from_project(number, register, page)

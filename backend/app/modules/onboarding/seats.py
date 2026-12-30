@@ -64,7 +64,7 @@ class Seat:
 
     def can(self, permission: str) -> bool:
         # a sales chair in an agent's team works leads only: listings are the house staff's, never the team's
-        if self.only is not None and permission == "listings":
+        if self.only is not None and permission in ("listings", "all_listings"):
             return False
         return roles.role_can(self.role, permission)
 

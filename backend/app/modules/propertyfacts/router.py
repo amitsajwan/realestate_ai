@@ -34,8 +34,7 @@ from app.core.database import get_database
 from app.models.user import User
 from app.modules.agentprojects.service import indexable
 from app.modules.areastats.pages import page_for
-from app.modules.listings import pagenote, projectlive
-from app.modules.onboarding import roles
+from app.modules.listings import access, pagenote, projectlive
 from app.modules.projectphotos.service import taken_for
 from app.platform.media import display_url, small_url_of, upload_path
 
@@ -434,7 +433,7 @@ async def brochure_reading(listing_id: str, user: User = Depends(current_active_
                            kits: brochure.Brochures = Depends(get_brochures)) -> dict:
     """Where the one-time read of this listing's brochure has got to: {status: none, queued, reading, done, failed, dropped, note}."""
     try:
-        await kits._listing(roles.listings_account(user), listing_id)
+        await kits._listing(await access.account_for(kits.listings, user, listing_id), listing_id)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return await brochure_once.default_reads().status(listing_id) or {"status": "none", "note": None}
@@ -446,7 +445,7 @@ async def upload_brochure(listing_id: str, file: UploadFile = File(...), user: U
     """Read the builder's brochure (PDF, up to 40 pages and 30 MB) into the listing's kit of facts to confirm."""
     data = await file.read(brochure.MAX_BYTES + 1)
     try:
-        doc = await kits.upload(roles.listings_account(user), listing_id, file.filename or "brochure.pdf", data)
+        doc = await kits.upload(await access.account_for(kits.listings, user, listing_id), listing_id, file.filename or "brochure.pdf", data)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return brochure.kit_out(doc)
@@ -456,7 +455,7 @@ async def upload_brochure(listing_id: str, file: UploadFile = File(...), user: U
 async def get_brochure(listing_id: str, user: User = Depends(current_active_user),
                        kits: brochure.Brochures = Depends(get_brochures)) -> dict:
     try:
-        return brochure.kit_out(await kits.get(roles.listings_account(user), listing_id))
+        return brochure.kit_out(await kits.get(await access.account_for(kits.listings, user, listing_id), listing_id))
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
 
@@ -466,7 +465,7 @@ async def set_brochure_fact(listing_id: str, fact_id: str, body: FactStateIn, us
                             kits: brochure.Brochures = Depends(get_brochures)) -> dict:
     """Confirm, drop or reopen one fact; a `value` replaces what was read (the page and quote stay, `edited` is set)."""
     try:
-        doc = await kits.set_fact(roles.listings_account(user), listing_id, fact_id, body.state, body.value,
+        doc = await kits.set_fact(await access.account_for(kits.listings, user, listing_id), listing_id, fact_id, body.state, body.value,
                                   has_value="value" in body.model_fields_set)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
@@ -478,7 +477,7 @@ async def answer_brochure_registration(listing_id: str, body: RegistrationIn, us
                                        kits: brochure.Brochures = Depends(get_brochures)) -> dict:
     """The agent's answer to "registered on MahaRERA, or exempt?", kept on the kit."""
     try:
-        doc = await kits.answer_registration(roles.listings_account(user), listing_id, body.status, body.rera_no)
+        doc = await kits.answer_registration(await access.account_for(kits.listings, user, listing_id), listing_id, body.status, body.rera_no)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return brochure.kit_out(doc)
@@ -489,7 +488,7 @@ async def set_brochure_image(listing_id: str, image_id: str, body: ImageStateIn,
                              kits: brochure.Brochures = Depends(get_brochures)) -> dict:
     """Use (confirmed) or don't use (dropped) a floor plan, master plan, map or render kept from the brochure."""
     try:
-        doc = await kits.set_image(roles.listings_account(user), listing_id, image_id, body.state)
+        doc = await kits.set_image(await access.account_for(kits.listings, user, listing_id), listing_id, image_id, body.state)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return brochure.kit_out(doc)
@@ -500,7 +499,7 @@ async def brochure_image(listing_id: str, image_id: str, user: User = Depends(cu
                          kits: brochure.Brochures = Depends(get_brochures)) -> FileResponse:
     """A plan, map or render from the brochure (IMAGE_LONG_SIDE px), for the confirm screen."""
     try:
-        path = await kits.image_file(roles.listings_account(user), listing_id, image_id)
+        path = await kits.image_file(await access.account_for(kits.listings, user, listing_id), listing_id, image_id)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
@@ -511,7 +510,7 @@ async def brochure_page(listing_id: str, n: int, user: User = Depends(current_ac
                         kits: brochure.Brochures = Depends(get_brochures)) -> FileResponse:
     """A page's thumbnail (pages count from 1), for the confirm screen."""
     try:
-        path = await kits.page_image(roles.listings_account(user), listing_id, n)
+        path = await kits.page_image(await access.account_for(kits.listings, user, listing_id), listing_id, n)
     except brochure.BrochureError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})

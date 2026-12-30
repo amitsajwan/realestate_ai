@@ -10,7 +10,7 @@ from app.core.auth_backend import current_active_user
 from app.core.database import get_database
 from app.models.user import User
 from app.modules.areastats.sellers import sellers as _sellers
-from app.modules.onboarding import roles
+from app.modules.listings import access
 
 router = APIRouter()
 
@@ -26,7 +26,7 @@ async def listing_sellers(
     - 404 "not_found"  – listing does not exist or does not belong to this agent
     - 404 "no_rera"    – listing has no MahaRERA registration number
     """
-    agent_id = roles.listings_account(current_user)
+    agent_id = await access.account_for(db.get_collection("listings"), current_user, listing_id)
     listing = await db.get_collection("listings").find_one(
         {"_id": listing_id, "agent_id": agent_id}
     )

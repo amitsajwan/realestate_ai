@@ -5,6 +5,8 @@ import React, { useEffect, useState } from 'react'
 import { AskAiPanel } from '@/components/app/AskAiPanel'
 import { BadgeBox } from '@/components/app/BadgeBox'
 import { useRole } from '@/components/app/agents/useIsOwner'
+import { useListingAccounts } from '@/components/app/useListingAccounts'
+import { accountName } from '@/components/app/WhoseListing'
 import { BrochureCheck } from '@/components/app/BrochureCheck'
 import { FloorPlans } from '@/components/app/FloorPlans'
 import { FreshnessSection } from '@/components/app/FreshnessPrompt'
@@ -106,6 +108,8 @@ export default function ListingDetailPage() {
   const role = useRole()
   const markets = role === null || roleCan(role, 'marketing')   // until the role is known, as for an agent
   const removes = role === null || roleCan(role, 'remove_listings')
+  // pre-sales open any agent's listing: the page says whose, and its views, enquiries and activity stay the house's only
+  const { picks, accounts } = useListingAccounts()
   // The marketing run: its post count for the Start marketing button, its facts and brochure claims for the facts tab,
   // and whether it is still working — while it is, status changes and file removals wait, so the posts are never made
   // for a listing that was just sold, paused or emptied.
@@ -219,6 +223,7 @@ export default function ListingDetailPage() {
     [listing.locality, listing.city].filter(Boolean).join(', '),
     listing.possession === 'ready' ? 'Ready to move' : listing.possession === 'under_construction' ? 'Under construction' : listing.possession ?? '',
   ].filter(Boolean)
+  const theirs = picks && !!accounts && listing.agent_id !== accounts.house
   const p = perf.data
 
   return (
@@ -228,6 +233,11 @@ export default function ListingDetailPage() {
         <h1 className="flex-1 truncate text-xl font-bold">{listing.title || 'Listing'}</h1>
         <StatusChip status={listing.status} transaction={listing.transaction} />
       </div>
+      {theirs && (
+        <p data-testid="whose-listing" className="rounded-xl bg-blue-50 p-3 text-sm font-semibold text-blue-900">
+          {accountName(accounts, listing.agent_id)}&apos;s listing. What you save here shows on their pages.
+        </p>
+      )}
 
       <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-gray-200 px-2 [scrollbar-width:none]" aria-label="Listing sections">
         {TABS.map((x) => (
@@ -259,7 +269,7 @@ export default function ListingDetailPage() {
             <div className="space-y-1 p-4">
               <p className="text-2xl font-bold text-gray-900" data-testid="overview-price">{formatPrice(listing.price_inr, listing.transaction === 'rent') || 'No price yet'}</p>
               {facts.length > 0 && <p className="text-sm text-gray-700">{facts.join(' · ')}</p>}
-              {p && (
+              {p && !theirs && (
                 <ul className="mt-3 grid grid-cols-3 gap-2 border-t border-gray-100 pt-3 text-center" data-testid="overview-numbers">
                   {([[p.views, 'Views'], [p.enquiries, 'Enquiries'], [p.site_visits, 'Site visits']] as const).map(([n, label]) => (
                     <li key={label}>
@@ -269,7 +279,7 @@ export default function ListingDetailPage() {
                   ))}
                 </ul>
               )}
-              {listing.status !== 'draft' && role !== 'sales' && (
+              {listing.status !== 'draft' && role !== 'sales' && !theirs && (
                 <Link href={`/studio/listings/${listing.id}/activity`} className="flex min-h-[44px] items-center text-sm font-semibold text-[#0f2340] underline decoration-[#f0b440] decoration-2 underline-offset-4">
                   {t('activity')}
                 </Link>

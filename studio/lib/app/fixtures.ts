@@ -451,15 +451,18 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
         tagline: `Trusted property advisor in ${input.city}`, created }
     },
 
-    async listListings(status) {
-      const items = load().listings.filter((l) => !status || l.status === status)
+    async listingAccounts() {
+      return { house: 'fixture-agent', items: [{ agent_id: 'fixture-agent', name: 'Avasetu', listings: load().listings.length }] }
+    },
+    async listListings(status, agent) {
+      const items = load().listings.filter((l) => (!status || l.status === status) && (!agent || l.agent_id === agent))
       return [...items].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(view)
     },
     async getListing(id) { return view(find(id)) },
-    async createListing(input) {
+    async createListing(input, agent) {
       const now = new Date().toISOString()
       const l: Listing = {
-        id: nextId('l'), agent_id: 'fixture-agent', status: 'draft', visibility: 'network', transaction: 'sale',
+        id: nextId('l'), agent_id: agent || 'fixture-agent', status: 'draft', visibility: 'network', transaction: 'sale',
         property_type: 'apartment', title: '', description: { en: '' }, price_inr: 0, city: '', locality: '',
         amenities: [], media: [], created_at: now, updated_at: now, ...withoutClaims(input),
       } as Listing

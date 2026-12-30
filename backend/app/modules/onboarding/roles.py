@@ -2,8 +2,8 @@
 
   admin     the owner and anyone the owner makes admin: everything, the team included
   presales  works every lead of the house: sees them all, answers buyers, assigns leads to agents and sales, adds and edits
-            the house's listings. No SEO, site, content, newsroom, press, money or settings
-  sales     an in-house closer: the leads given to them, like an agent, and the house's listings like presales. No marketing
+            any agent's listings. No SEO, site, content, newsroom, press, money or settings
+  sales     an in-house closer: the leads given to them, like an agent, and adds and edits the house's listings. No marketing
             screens
   agent     a partner agent (the default): their own leads and listings
 
@@ -40,14 +40,16 @@ ROLES = (ADMIN, PRESALES, SALES, AGENT)
 #   whatsapp_templates  send our approved WhatsApp templates from Studio (the only messages WhatsApp allows after 24 hours)
 #   listings            add and edit listings, with their photos, floor plans and brochure, and publish them (owner, 30 Dec 2026:
 #                       "Give to sales and pre-sales add listing and related access by default")
+#   all_listings        add and edit any agent's listings, not only one's own or the house's (owner, 30 Dec 2026: "Pre-sales can
+#                       update and add any listings"); listings.access
 #   remove_listings     delete a listing for good
 PERMISSIONS = ("all_leads", "assign_leads", "see_numbers", "approve_numbers", "whatsapp_reply", "whatsapp_templates",
-               "listings", "remove_listings", "marketing", "owner_screens", "team")
+               "listings", "all_listings", "remove_listings", "marketing", "owner_screens", "team")
 _LEAD_DESK = {"all_leads": True, "assign_leads": True, "see_numbers": True, "approve_numbers": True}
 _WORKS_LEADS = {"whatsapp_reply": True, "whatsapp_templates": True}
 CAN: Dict[str, Dict[str, bool]] = {
     ADMIN: {p: True for p in PERMISSIONS},
-    PRESALES: {**dict.fromkeys(PERMISSIONS, False), **_LEAD_DESK, **_WORKS_LEADS, "listings": True},
+    PRESALES: {**dict.fromkeys(PERMISSIONS, False), **_LEAD_DESK, **_WORKS_LEADS, "listings": True, "all_listings": True},
     SALES: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS, "listings": True},
     AGENT: {**dict.fromkeys(PERMISSIONS, False), **_WORKS_LEADS, "listings": True, "remove_listings": True, "marketing": True},
 }
