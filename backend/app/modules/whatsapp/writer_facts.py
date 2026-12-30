@@ -9,8 +9,9 @@ import logging
 from datetime import datetime
 from typing import List, Optional
 
+from app.platform import when as W
+
 from . import adapters
-from . import windows as W
 
 log = logging.getLogger(__name__)
 
