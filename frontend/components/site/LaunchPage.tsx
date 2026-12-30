@@ -43,7 +43,9 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
   const topic = `${name} (launch page)`
   const choices: EnquiryChoice[] = [
     { label: 'Express interest', anchor: 'enquire', title: 'Express your interest', topic: `${topic}: express interest`,
-      waMessage: `Hi, I am interested in ${name}.`, submitLabel: 'Express interest' },
+      waMessage: `Hi, I am interested in ${name}.`, submitLabel: 'Express interest',
+      // kept on the lead once there is a registration to name (never on the closed preview)
+      interest: project ? { slug: project.slug, name } : undefined },
     { label: 'Price sheet', anchor: 'price-sheet', title: 'Get the price sheet and floor plans', topic: `${topic}: price sheet`,
       waMessage: `Hi, please send the price sheet for ${name}.`, submitLabel: 'Send me the price sheet' },
     { label: 'Site visit', anchor: 'visit', title: 'Book a site visit', topic: `${topic}: site visit`,

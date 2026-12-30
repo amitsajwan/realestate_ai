@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from app.core import areas, brand, paths, pune_places
 from app.modules.areastats import materials as _materials, pages as _pages, upcoming
 from app.modules.areastats.budget import USD_INR, cost_inr
-from app.modules.chat import carry, engine, phrases
+from app.modules.chat import carry, engine, interest as chat_interest, phrases
 from app.modules.chat.agent import AREA_NAMES, ASKS_CALL_TIME
 from app.modules.chat.projects import places_with_pages as _places_with_pages, project_cards as _project_cards
 from app.modules.knowledge import areas as area_kb, review, site
@@ -28,6 +28,7 @@ from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
 from app.core.areas import get as _area_named
 from app.core.paths import project_slug as _slug_of_path
 from app.modules.areastats import landmarks as _landmarks
+from app.modules.tracking.service import TrackingService
 from app.platform.llm import TASK, USAGE
 from app.platform.text import greeting_name, model_text
 
@@ -278,6 +279,22 @@ async def project_page_brief(db, slug: str) -> Optional[dict]:
     except Exception as e:   # the page is a help, never a reason to drop a buyer's message
         log.info("whatsapp could not read the project page: %s", type(e).__name__)
         return None
+
+
+def asks_interest(text: str) -> bool:
+    """"Register my interest", "EOI", our INTEREST word (chat/interest.py)."""
+    return chat_interest.asks(text)
+
+
+def interest_noted(name: str, lang: str) -> str:
+    return phrases.say("interest_noted", lang, name=name)
+
+
+async def record_interest(db, contact_id: str, data: dict, via: str, new_lead: bool) -> None:
+    """Keep the interest they registered in this chat on their lead, once (tracking/eoi.py)."""
+    slug = data.get("interest_in")
+    if slug and await TrackingService(db).record_interest(contact_id, slug, via, data.get("bhk"), alert=not new_lead):
+        data.pop("interest_in")
 
 
 async def project_page_named(db, text: str) -> Optional[dict]:

@@ -1956,6 +1956,20 @@ def complaints_view(regs: List[dict], main_regno: Optional[str] = None) -> Optio
             "read_on": max(days) if days else None, "booked": sum(bk) if all(b is not None for b in bk) else None}
 
 
+def takes_interest(doc: dict) -> bool:
+    """A buyer may express interest in it (tracking/eoi.py): registered, no warning on the registration and not long finished."""
+    return in_register(doc) and not status_flag(doc) and not is_old(doc)
+
+
+async def interest_project(db, slug: str) -> Optional[dict]:
+    """{slug, name, regno} of the page a buyer expresses interest in, or None when there is no such page or it takes none."""
+    projects = Store(db).projects
+    doc = await projects.find_one({"page_slug": slug}) or await projects.find_one({"old_slugs": slug})
+    if doc is None or not takes_interest(doc):
+        return None
+    return {"slug": doc["page_slug"], "name": names(doc)[0], "regno": doc.get("regno") or doc["_id"]}
+
+
 async def chat_brief(db, slug: str) -> Optional[dict]:
     """A project page as the website chat sees it: the name shown on the page, its area, the MahaRERA number and the page's own
     paragraph. One record is read, never the whole register (a chat message must stay cheap). None when the slug is not a page."""
@@ -1970,7 +1984,8 @@ async def chat_brief(db, slug: str) -> Optional[dict]:
     return {"slug": slug, "name": names(doc)[0], "regno": doc.get("regno") or doc["_id"],
             "url": brand.site() + paths.project_path(doc),
             "area": area.name if area else (doc.get("pune_place_name") or None),
-            "paragraph": paragraph(doc, project_scope(doc, group) if group else None), "use": project_use(group or [doc])}
+            "paragraph": paragraph(doc, project_scope(doc, group) if group else None), "use": project_use(group or [doc]),
+            "takes_interest": takes_interest(doc)}
 
 
 async def page_links(db, slugs: List[str]) -> Dict[str, dict]:

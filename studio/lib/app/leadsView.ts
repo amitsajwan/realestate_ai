@@ -30,7 +30,7 @@ export function needGroup(l: Lead, now: Date): NeedGroup | null {
 }
 
 /** Those groups, and the wider questions the tabs, More filters and the Dashboard ask. */
-export type Need = NeedGroup | 'waiting' | 'due' | 'recent' | 'idle' | 'no_visit'
+export type Need = NeedGroup | 'waiting' | 'due' | 'recent' | 'idle' | 'no_visit' | 'interest'
 const hasNeed: Record<Need, (l: Lead, now: Date) => boolean> = {
   new: (l, now) => needGroup(l, now) === 'new',
   attention: (l, now) => needGroup(l, now) === 'attention',
@@ -41,10 +41,11 @@ const hasNeed: Record<Need, (l: Lead, now: Date) => boolean> = {
   recent: (l, now) => utcMs(l.created_at) >= now.getTime() - RECENT_DAYS * 86_400_000,
   idle: (l, now) => nextStep(l, now)?.kind === 'idle',
   no_visit: (l) => !!l.no_visit,
+  interest: (l) => !!l.eoi?.length,
 }
 export const NEED_LABEL: Record<Need, string> = {
   ...(Object.fromEntries(NEED_GROUPS.map((g) => [g.key, g.label])) as Record<NeedGroup, string>),
-  waiting: 'Waiting on us', due: 'Follow-up late or due', recent: 'New this week', idle: 'No next step', no_visit: 'No visit booked',
+  waiting: 'Waiting on us', due: 'Follow-up late or due', recent: 'New this week', idle: 'No next step', no_visit: 'No visit booked', interest: 'Expressed interest',
 }
 
 // ---- the view ----------------------------------------------------------------------------------------------------------------------

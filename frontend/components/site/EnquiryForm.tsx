@@ -8,7 +8,7 @@ import {
   BHK_CHOICES, BUDGET_CHOICES, EMPTY_QUALIFICATION, FINANCING_CHOICES, TIMELINE_CHOICES,
   buildQualificationFields, hasQualification, toggleChoice, unitChoices, type Choice, type QualificationFields, type QualificationState,
 } from '@/lib/site/qualification'
-import { NO_BROKERAGE, QUALIFY_STRINGS as S, afterEnquiry, contactName, contactNameStart, isTeam } from '@/lib/site/strings'
+import { NO_BROKERAGE, PROJECT_CTA, QUALIFY_STRINGS as S, afterEnquiry, contactName, contactNameStart, isTeam } from '@/lib/site/strings'
 import { numberPromise } from '@/lib/site/promise'
 
 export function ChipGroup<T extends string | number>({ label, options, value, onPick }: {
@@ -42,6 +42,10 @@ export interface EnquiryChoice {
   topic: string
   waMessage: string
   submitLabel: string
+  /** A line under the heading while this is picked. */
+  note?: string
+  /** An expression of interest: the project's register slug, kept on the lead, and its name for the thank-you. */
+  interest?: { slug: string; name: string }
 }
 
 interface Props {
@@ -69,13 +73,14 @@ interface Props {
 type Errors = { name?: string; phone?: string; consent?: string; form?: string }
 
 export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingId, topic: baseTopic, waMessage: baseWa, id = 'enquire',
-  title: baseTitle, note, submitLabel: baseSubmit = 'Send enquiry', choices, use }: Props) {
+  title: baseTitle, note: baseNote, submitLabel: baseSubmit = 'Send enquiry', choices, use }: Props) {
   const [picked, setPicked] = useState(choices?.[0]?.anchor)
   const choice = choices?.find((c) => c.anchor === picked)
   const topic = choice?.topic ?? baseTopic
   const waMessage = choice?.waMessage ?? baseWa
   const title = choice?.title ?? baseTitle
   const submitLabel = choice?.submitLabel ?? baseSubmit
+  const note = choice?.note ?? baseNote
   // a link to one of the choices' anchors (the hero's "Book a site visit") switches the form to it; clicks are watched as well as
   // the hash, because clicking a link to the hash already in the address bar fires no hashchange
   useEffect(() => {
@@ -107,6 +112,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  const [registered, setRegistered] = useState<string | null>(null)
   const [q, setQ] = useState<QualificationState>(EMPTY_QUALIFICATION)
   const [saved, setSaved] = useState<QualificationFields>({})
   const units = unitChoices(use)
@@ -130,9 +136,10 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
     if (Object.keys(errs).length || !n) return
     setBusy(true)
     const extra = buildQualificationFields(q, { askBhk, use })
-    const ok = await submitInquiry(agentSlug, listingId, { name: name.trim(), phone: n, message: [topic ? 'About ' + topic : '', message.trim()].filter(Boolean).join(': ') || undefined, consent, ...extra })
+    const ok = await submitInquiry(agentSlug, listingId, { name: name.trim(), phone: n, message: [topic ? 'About ' + topic : '', message.trim()].filter(Boolean).join(': ') || undefined, consent, ...extra, ...(choice?.interest ? { interest_in: choice.interest.slug } : {}) })
     setBusy(false)
     if (ok) {
+      setRegistered(choice?.interest?.name ?? null)
       setSaved(extra)
       setDone(true)
     }
@@ -144,6 +151,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
     return (
       <section id={id} aria-live="polite" className="scroll-mt-20 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
         <h2 className="text-xl font-bold text-emerald-900">Thank you, {name.split(' ')[0]}!</h2>
+        {registered && <p className="mt-1 font-semibold text-emerald-900">{PROJECT_CTA.interestDone(registered)}</p>}
         <p className="mt-1 text-emerald-900">{afterEnquiry(agentName)}</p>
         {hasQualification(saved) && (
           <p className="mt-2 text-sm text-emerald-900">

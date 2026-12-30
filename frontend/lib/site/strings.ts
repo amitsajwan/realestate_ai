@@ -38,6 +38,12 @@ export const PROJECT_CTA = {
   /** the two asks as the one form's choice chips */
   pricesChoice: 'Price sheet & floor plans',
   visitChoice: 'Site visit',
+  /** expression of interest (owner, 30 Dec 2026): free and not a booking, on a registered project still on sale */
+  interestChoice: 'Express interest',
+  interestTitle: (name: string) => `Express your interest in ${name}`,
+  interestSubmit: 'Register my interest',
+  interestNote: 'Free. It is not a booking and you pay nothing.',
+  interestDone: (name: string) => `Your interest in ${name} is registered.`,
   /** under the published prices: they are the sites', the offer of the day is the builder's */
   offer: 'Ask for the current offer',
   /** the contact redesign's buttons (owner approved 2026-12-18): short enough to sit side by side on a phone */

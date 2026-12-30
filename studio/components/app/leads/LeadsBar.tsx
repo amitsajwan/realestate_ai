@@ -108,7 +108,7 @@ function MoreFilters({ top, leads, view, found: n, onChange, onDismiss }: { top:
     { title: 'Source', key: 'from', options: found(leads, originKey).map((k) => ({ key: k, label: sourceLabel(k) })) },
     { title: 'Project', key: 'project', options: same(found(leads, (l) => l.project?.name)) },
   ]
-  const needs: Need[] = ['due', 'recent', 'idle', 'no_visit']
+  const needs: Need[] = ['due', 'recent', 'idle', 'no_visit', 'interest']
   return (
     <BottomSheet title={top ? 'Filters' : 'More filters'} onDismiss={onDismiss}>
       {top}
