@@ -215,8 +215,8 @@ describe('the information page before registration', () => {
     const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} logo={logo} schools={schools} commute={commute} />)
     const pictures = [...container.querySelectorAll('img')].filter((i) => !i.closest('[data-testid="launch-site"]') && i.getAttribute('src') !== '/area/kharadi-skyline.jpg')
     expect(pictures.map((i) => i.getAttribute('alt'))).toEqual(['Godrej logo'])
-    expect(pictures[0].closest('section')?.getAttribute('aria-labelledby')).toBe('registered-title')
-    expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
+    expect(pictures[0].closest('section')?.getAttribute('aria-labelledby')).toBe('nearby-title')
+    expect(screen.getByText(/Not the developer's own website/)).toBeTruthy()
   })
 
   // owner, 2026-12-30: "we just need to say what we know"
@@ -230,19 +230,24 @@ describe('the information page before registration', () => {
 
   // owner, 2026-12-30: "yes we need it index"
   // owner, 2026-12-30: "We will index actual domain and not avasetu one so they don't fight"
-  it('is open to search under the launch\'s main domain, and says in the result that it is not registered', () => {
+  it('is open to search under the launch\'s main domain, and says in the result that it is not launched', () => {
     const meta = generateMetadata()
     expect(meta.robots).toBeUndefined()
     expect(meta.alternates?.canonical).toBe('https://godrejuk2kharadi.in/')
     expect(meta.title).toContain('Godrej UK2')
-    expect(meta.description).toContain('not yet registered on MahaRERA')
+    expect(meta.description).toContain('not launched yet')
+    expect(`${meta.title} ${meta.description} ${meta.applicationName}`).not.toMatch(/avasetu|rera/i)
+    // the tab's icon is not the site's own mark
+    expect(meta.icons).toEqual({ icon: '/launch-icon.svg' })
   })
 
-  it('says it is not registered and not the builder\'s site, and gives each project its MahaRERA number', () => {
-    render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
-    expect(screen.getByText(/Not yet registered on MahaRERA \(searched 28 Dec 2026\)/)).toBeTruthy()
-    expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
-    expect(screen.getByText('MahaRERA P-godrej-other + 2 more')).toBeTruthy()
+  // owner, 2026-12-30: "don't show avasetu or maharera, and no rera", "say information purpose only, not launch yet, we keep you updated"
+  it('says it is for information, not launched and not the developer\'s own, and names neither the site nor the register', () => {
+    const { container } = render(<LaunchInfoPage launch={godrejUk2({})} projects={LISTS.builder} schools={schools} commute={commute} />)
+    expect(screen.getByText('For information only. Not launched yet. We will keep you updated.')).toBeTruthy()
+    expect(screen.getByText(/Not the developer's own website/).closest('footer')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/avasetu|rera|registr|P-godrej|P-near/i)
+    expect(container.querySelector('a[href*="maharera"], a[href*="avasetu"]')).toBeNull()
     expect(screen.getByText('11 to 18 min, 4 km')).toBeTruthy()
   })
 
