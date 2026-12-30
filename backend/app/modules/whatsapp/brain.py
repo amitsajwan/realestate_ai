@@ -12,6 +12,7 @@ from app.modules.engage.config import quiet_topic
 from app.modules.tracking import requirement as rq
 
 from . import adapters, appointments, callback_flow, check_flow, intents, lang as L, materials, project_asks, sales, visit_flow, writer
+from . import interest_flow
 from .finder_link import finder_line
 
 log = logging.getLogger(__name__)
@@ -310,6 +311,9 @@ class ChatBrain:
                     return card
             body = await materials.page_ask_reply(self, conv, lang, asked, was_needed)
             return await sales.ask_size(self, conv, body, lang) if self.channel == "whatsapp" else body
+        noted = await interest_flow.turn(self, conv, text, lang)
+        if noted is not None:
+            return noted
         written = await self._written(conv, text, lang)
         if written is not None:
             return written

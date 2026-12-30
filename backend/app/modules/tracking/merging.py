@@ -9,7 +9,7 @@ or an alert that still names it opens the kept one (TrackingService.lead_detail)
 from datetime import datetime
 from typing import Optional
 
-from . import requirement as reqmod, scoring
+from . import eoi, requirement as reqmod, scoring
 from .stages import OPEN
 
 LISTS = ("notes", "calls", "stage_changes")        # a person's record on the lead, kept in time order
@@ -50,6 +50,8 @@ def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
         vals = list(dict.fromkeys(list(keep.get(k) or []) + list(other.get(k) or [])))
         if vals:
             out[k] = vals
+    if keep.get("eoi") or other.get("eoi"):
+        out["eoi"] = eoi.combine(keep.get("eoi"), other.get("eoi"))
     for k in COPY_WHEN_MISSING:
         if keep.get(k) in (None, "", {}, []) and other.get(k) not in (None, "", {}, []):
             out[k] = other[k]

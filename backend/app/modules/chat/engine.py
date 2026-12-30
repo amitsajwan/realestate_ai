@@ -436,6 +436,8 @@ def summary(d: dict) -> str:
     text = ", ".join(bits) + "."
     if d.get("visit_wanted"):
         text += " Wants a site visit."
+    if d.get("interest_name"):
+        text += f" Expressed interest in {d['interest_name']}."
     if d.get("ask_for") == "plan":
         text += " Wants today's prices for their home plan."
     if d.get("sheets_for"):
@@ -666,7 +668,8 @@ def _greeting(d: dict, whatsapp: bool) -> tuple:
     if kind == "project" and page.get("name"):
         # what the page offers (its price sheet and floor plans, a visit), then the size: the area is the project's
         _prefill(d, "locality", page.get("locality"))
-        q = [qr("sheet", lang), qr("visit", lang)] + ([WHATSAPP] if whatsapp else [])
+        q = [qr("sheet", lang), qr("visit", lang)] + ([qr("interest", lang)] if page.get("takes_interest") else []) \
+            + ([WHATSAPP] if whatsapp else [])
         others = read_projects(d)
         if others:   # the price sheets of the others they read, one quick reply each, instead of the size question
             d["asked"] = None

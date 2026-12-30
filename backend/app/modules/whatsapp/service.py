@@ -483,6 +483,7 @@ class WhatsAppService(ChatBrain):
             log.warning("whatsapp: lead not stored: %s", self._clean(type(e).__name__))
             return
         conv["lead_id"] = contact_id
+        await adapters.record_interest(self.db, contact_id, conv["data"], "whatsapp", created)
         ref = {"lead_id": contact_id, "conversation_id": conv["_id"]}
         who = conv.get("name") or "A buyer"
         if created:

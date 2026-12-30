@@ -20,6 +20,7 @@ from app.modules.tracking.due import book_time, callback_wanted
 from app.modules.tracking.service import TrackingError
 
 from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, team, visit as visit_pages
+from .phrases import say
 from .projects import project_cards
 from .visit import place_name
 
@@ -204,8 +205,9 @@ class ChatService:
                     "carpet_sqft": doc.get("carpet_sqft"), "transaction": doc.get("transaction") or "sale", "sample": is_sample(doc),
                     "title": doc.get("title"), **base}
         if grounding is not None and getattr(grounding, "kind", None) == "project":
+            project = await self._project(context) or {}
             return {"kind": "project", "name": grounding.subject, "locality": grounding.locality, "prices": grounding.prices,
-                    "use": grounding.use,
+                    "use": grounding.use, "slug": project.get("slug"), "takes_interest": bool(project.get("takes_interest")),
                     "summary": page_summary(grounding), **base}
         if kind == "list" and place_name(ctx.get("locality")):
             bhk = ctx.get("bhk") if isinstance(ctx.get("bhk"), int) and 1 <= ctx["bhk"] <= 4 else None
@@ -521,6 +523,10 @@ class ChatService:
             # a name given after the number: put it on the lead if it still has the placeholder
             await self.db.get_collection("contacts").update_one({"agent_id": agent_id, "phone": data["phone"], "name": "Website visitor"},
                                                                 {"$set": {"name": data["name"]}})
+        registered = await self._interest(data, agent_id, lead_created)
+        if registered and lead_created:   # the turn that brought their number: say it was registered
+            t.reply = f"{say('interest_done', engine._lang(data), name=registered['name'])} {t.reply}".strip()
+
         if t.notify_needs_you:
             who = data.get("name") or "A website visitor"
             asked = (data.get("questions") or [text])[-1]
@@ -543,6 +549,17 @@ class ChatService:
         quick = [q for q in t.quick if q != engine.WHATSAPP_LABEL or wa]
         return {"reply": t.reply, "quick_replies": quick, "lead_created": lead_created, "cards": t.cards, "follow_up": t.follow_up or None,
                 "whatsapp_url": wa, "link": t.link}
+
+    async def _interest(self, data: dict, agent_id: Optional[str], new_lead: bool) -> Optional[dict]:
+        """Their expression of interest, kept once their lead exists: now if we have the number, else on the turn that brings it."""
+        slug = data.get("interest_in")
+        if not slug or not data.get("lead_done") or not data.get("phone"):
+            return None
+        contact_id = await self._contact_id(agent_id, data["phone"])
+        project = contact_id and await self.tracking.record_interest(contact_id, slug, "chat", data.get("bhk"), alert=not new_lead)
+        if project:
+            data.pop("interest_in")
+        return project or None
 
     async def _booking(self, data: dict, t: engine.Turn, agent_id: Optional[str], ref: dict, now: datetime) -> None:
         """A visit or call they asked for, once we have their number: booked at the time they gave, else the next times offered as

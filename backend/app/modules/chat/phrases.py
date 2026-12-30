@@ -236,6 +236,27 @@ P: Dict[str, Dict[str, str]] = {
         "mr": "तुमचा मोबाइल नंबर द्या, {team} टीम तुम्हाला आजची प्राइस शीट आणि फ्लोर प्लॅन WhatsApp करेल.",
         "mr_latn": "Tumcha mobile number dya, {team} team tumhala aajchi price sheet ani floor plan WhatsApp karel.",
     },
+    "handoff_web_interest": {   # their expression of interest, before we have a number
+        "en": "Share your mobile number to register your interest in {name}. It is free and not a booking, and our consultant will reach you shortly.",
+        "hinglish": "{name} mein interest register karne ke liye apna mobile number share karein. Yeh free hai, booking nahi; hamare consultant jald hi contact karenge.",
+        "hi": "{name} में इंटरेस्ट दर्ज करने के लिए अपना मोबाइल नंबर दें। यह मुफ़्त है, बुकिंग नहीं; हमारे कंसल्टेंट जल्द ही संपर्क करेंगे।",
+        "mr": "{name} मध्ये इंटरेस्ट नोंदवण्यासाठी तुमचा मोबाइल नंबर द्या. हे मोफत आहे, बुकिंग नाही; आमचे कन्सल्टंट लवकरच संपर्क करतील.",
+        "mr_latn": "{name} madhe interest nondvnyasathi tumcha mobile number dya. He free aahe, booking nahi; aamche consultant lavkarach samparka kartil.",
+    },
+    "interest_done": {
+        "en": "Your interest in {name} is registered. It is free and not a booking.",
+        "hinglish": "{name} mein aapka interest register ho gaya hai. Yeh free hai, booking nahi.",
+        "hi": "{name} में आपका इंटरेस्ट दर्ज हो गया है। यह मुफ़्त है, बुकिंग नहीं।",
+        "mr": "{name} मध्ये तुमचा इंटरेस्ट नोंदवला आहे. हे मोफत आहे, बुकिंग नाही.",
+        "mr_latn": "{name} madhe tumcha interest nondavla aahe. He free aahe, booking nahi.",
+    },
+    "interest_noted": {   # registered: no time is named, only their preferences asked (owner, 29 and 30 Dec 2026)
+        "en": "Your interest in {name} is registered. It is free and not a booking. Our consultant will reach you shortly; if you have any preference, such as size or budget, write it here.",
+        "hinglish": "{name} mein aapka interest register ho gaya hai. Yeh free hai, booking nahi. Hamare consultant jald hi contact karenge; size ya budget jaisi koi preference ho to yahan likhein.",
+        "hi": "{name} में आपका इंटरेस्ट दर्ज हो गया है। यह मुफ़्त है, बुकिंग नहीं। हमारे कंसल्टेंट जल्द ही संपर्क करेंगे; साइज़ या बजट जैसी कोई पसंद हो तो यहीं लिखें।",
+        "mr": "{name} मध्ये तुमचा इंटरेस्ट नोंदवला आहे. हे मोफत आहे, बुकिंग नाही. आमचे कन्सल्टंट लवकरच संपर्क करतील; साइज किंवा बजेटसारखी काही पसंती असल्यास इथे लिहा.",
+        "mr_latn": "{name} madhe tumcha interest nondavla aahe. He free aahe, booking nahi. Aamche consultant lavkarach samparka kartil; size kiwa budget sarkhi pasanti aslyas ithe liha.",
+    },
     "handoff_web_compare": {   # 'Compare them' after the projects they read: both price sheets, side by side
         "en": "Share your mobile number and the {team} team will WhatsApp you both price sheets and floor plans to compare.",
         "hinglish": "Apna mobile number share karein, {team} team aapko dono ki price sheets aur floor plans compare karne ke liye WhatsApp karegi.",
@@ -632,6 +653,9 @@ QUICK = {
     "sheet": {"en": "Price sheet & floor plans", "hinglish": "Price sheet & floor plans", "hi": "प्राइस शीट और फ्लोर प्लान",
               "mr": "प्राइस शीट आणि फ्लोर प्लॅन", "mr_latn": "Price sheet ani floor plan"},
     "visit": {"en": "Site visit", "hinglish": "Site visit", "hi": "साइट विज़िट", "mr": "साइट व्हिजिट", "mr_latn": "Site visit"},
+    # a project page's expression of interest, as its form names it (chat/interest.py, tracking/eoi.py)
+    "interest": {"en": "Express interest", "hinglish": "Interest register karein", "hi": "इंटरेस्ट दर्ज करें", "mr": "इंटरेस्ट नोंदवा",
+                 "mr_latn": "Interest nondva"},
     # after the projects they read earlier in this visit: compare the two (chat/agent.py _history_ask)
     "compare": {"en": "Compare them", "hinglish": "Compare karo", "hi": "तुलना कीजिए", "mr": "तुलना करा", "mr_latn": "Tulna kara"},
     # chat/plan.py: today's prices for the plan they made; the link to the plan's questions

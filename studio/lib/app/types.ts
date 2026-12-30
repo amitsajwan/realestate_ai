@@ -356,6 +356,9 @@ export interface Abroad { country: string; zones: Array<{ place: string; tz: str
 
 /** With who in the agent's team works it (LeadTeam). Those fields, `reminder_at` and `last_note` are absent on a server from before
  *  teams (docs/plan/agent-teams.md). */
+/** A project the buyer expressed interest in (backend tracking/eoi.py), newest first. */
+export interface LeadInterest { slug: string; name: string; bhk?: number | null; via?: string | null; at?: string | null }
+
 export interface Lead extends LeadTeam {
   id: string
   name: string
@@ -398,6 +401,7 @@ export interface Lead extends LeadTeam {
   visit_said?: string | null
   /** Interested, reached over 48 hours ago and no visit booked. */
   no_visit?: boolean
+  eoi?: LeadInterest[]
   /** What the deal is expected to be worth, typed by the agent on the pipeline board. Null or absent when nobody typed one. */
   deal_value_inr?: number | null
   /** Has anyone reached them, and who is waiting for whom; worked out by the server. Absent on older backends. */

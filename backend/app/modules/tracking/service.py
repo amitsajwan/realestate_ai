@@ -9,7 +9,7 @@ from app.core import areas, brand, pune_places
 from app.core import paths
 from app.modules.onboarding import roles, seats
 
-from . import abroad, assigning, botoff, numbers
+from . import eoi, abroad, assigning, botoff, numbers
 from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
 from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
 from . import requirement as reqmod, prospect, scoring, seen, stages, summary, visitor, visitresult
@@ -37,6 +37,7 @@ _tell: Optional[Callable[..., Awaitable[object]]] = None
 # (db, an enquiry's message) -> {name, ...} when it names a project MahaRERA has not registered, so no interest is taken in it
 # (areastats.upcoming.named_in); set by app/wiring.py (project pages sit above tracking)
 _unregistered: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None
+_interest_project: Optional[Callable] = None   # areastats.pages.interest_project (wiring)
 # "Floor plans of Estrella (MahaRERA PR1260002601100)": the plans form's message (frontend FloorPlansLock)
 MATERIALS_ASK = re.compile(r"\b(?:floor\s*plans?|brochure)\b", re.I)
 REGNO_IN = re.compile(r"MahaRERA ([A-Z]{1,2}\d{10,14})")
@@ -48,9 +49,11 @@ def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[
               on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None,
               on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None,
               tell: Optional[Callable[..., Awaitable[object]]] = None,
-              unregistered: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None) -> None:
-    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged, _tell, _unregistered
+              unregistered: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None,
+              interest_project: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None) -> None:
+    global _project_area, _on_new_lead, _project_links, _on_materials_asked, _on_merged, _tell, _unregistered, _interest_project
     _unregistered = unregistered
+    _interest_project = interest_project
     _tell = tell
     _on_merged = on_merged
     _project_area = project_area
@@ -264,6 +267,8 @@ class TrackingService:
         read = _pages_read(pages_read)
         if read:
             await self.contacts.update_one({"_id": contact_id}, {"$set": {"pages_read": read, "pages_read_at": now}})
+        interest = bool(i.interest_in) and await self.record_interest(
+            contact_id, i.interest_in, "chat" if i.channel == "chat" else "site", i.bhk, alert=not created) is not None
         points = await self._record(agent_id, i, "inquiry", contact_id, app, visitor.fields(user_agent, ip, False, self.geo))
         await self.contacts.update_one(
             {"_id": contact_id}, {"$inc": {"score_base": points}, "$set": {"last_activity_at": now, "buyer_at": now, "last_message": i.message}})
@@ -283,7 +288,29 @@ class TrackingService:
                 await _on_materials_asked(self.db, m.group(1), now)
             except Exception:
                 logger.exception("materials ask for %s not passed on", m.group(1))
-        return {"received": True, "new_lead": created}
+        return {"received": True, "new_lead": created, **({"interest": True} if interest else {})}
+
+    async def record_interest(self, contact_id: str, slug: str, via: str, bhk: Optional[float] = None, *,
+                              alert: bool = True) -> Optional[dict]:
+        """Keep a buyer's expression of interest on their lead (eoi.py). The project, or None when nothing was kept (no such
+        page, or one that takes none). `alert` tells whoever has the lead; a new lead's own alert already does."""
+        if _interest_project is None:
+            return None
+        try:
+            project = await _interest_project(self.db, slug)
+            contact = await self.contacts.find_one({"_id": contact_id}) if project else None
+            if not contact:
+                return None
+            if await eoi.record(self.db, contact, project, via, bhk, self.now()) and alert and _tell is not None:
+                text = numbers.redact(eoi.alert_text(contact, project, bhk))
+                for person in dict.fromkeys(x for x in (contact.get("agent_id"), contact.get("assigned_to")) if x):
+                    await _tell(self.db, person, "expression_of_interest", text,
+                                {"lead_id": contact_id, "screen": f"/studio/leads/{contact_id}",
+                                 **({"team": contact["agent_id"]} if person == contact.get("assigned_to") else {})}, self.now())
+        except Exception:   # the enquiry or the chat reply never fails for this
+            logger.exception("interest of lead %s not kept", contact_id)
+            return None
+        return project
 
     async def add_by_hand(self, agent_id: str, by: str, h: HandLeadIn, only: Optional[str] = None) -> dict:
         """A buyer the agent met outside the website (Studio's Add buyer). The same number already on this account is not added
@@ -553,6 +580,7 @@ class TrackingService:
             "visit_said": numbers.redact(said) if locked else said,   # the buyer's own answer to "how was the visit?" on WhatsApp
             "no_visit": reach.wants_visit(c, scoring.temperature(value), now),
             "first_listing_id": c.get("first_listing_id"),
+            "eoi": eoi.public(c),   # the projects they expressed interest in (eoi.py)
             "first_touch": c.get("first_touch"), "channel": origin.channel_of(c),
             "requirement_line": reqmod.requirement_line(reqmod.public(c.get("requirement"))),
             "outcome": outcomes.public(c.get("outcome")),

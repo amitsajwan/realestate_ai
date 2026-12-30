@@ -5,6 +5,7 @@ import { aboutAndWants, ActionButton, LeadCard, StepLine, WhoText, type OnAct } 
 import { useMinWidth } from '@/components/app/lead/useWide'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { AbroadTag } from '@/components/app/AbroadTag'
+import { InterestTag } from '@/components/app/InterestTag'
 import { TempChip } from '@/components/app/ui'
 import { expectedPrice } from '@/lib/app/projectLink'
 import { timeAgo } from '@/lib/app/format'
@@ -88,6 +89,7 @@ function Table({ leads, titles, columns, selected, desk, showWho, canAssign, now
                     <span className="flex-none whitespace-nowrap">{isClosed(l.stage) ? <OutcomeBadge outcome={l.outcome} /> : <TempChip temperature={l.temperature} score={l.score} />}</span>
                   </span>
                   <AbroadTag abroad={l.abroad} />
+                  <InterestTag eoi={l.eoi} />
                 </td>
                 <td className={cell}><StepLine step={nextStep(l, now)} className="inline-block" /></td>
                 <td className={`${cell} max-w-[320px]`}><span className="block truncate font-semibold text-gray-900">{about}</span><span className="block truncate text-gray-600">{[!l.budget_inr && expectedPrice(l.project?.price, null)?.replace(/^Expected /, ''), wants].filter(Boolean).join(' · ')}</span></td>

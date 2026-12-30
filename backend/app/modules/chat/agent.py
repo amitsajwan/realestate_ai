@@ -42,7 +42,7 @@ from app.modules.knowledge.reply import LANG_NAME, _facts_block, _nums, valid_te
 from app.platform.text import made_up_mobile, model_text
 from app.modules.tracking import requirement as rq
 
-from . import engine, phrases, places, plan as home_plan
+from . import engine, phrases, places, plan as home_plan, interest
 from .phrases import say
 
 log = logging.getLogger(__name__)
@@ -239,8 +239,11 @@ def _rules_only(d: dict, text: str) -> bool:
 def _page_ask(d: dict, text: str) -> Optional[str]:
     """A project page's quick reply tapped: "sheet" (price sheet and floor plans) or "visit". Both are the team's to send or fix, so
     the chat hands off at once with the line for that ask (the same promise as the page's enquiry form)."""
-    if (d.get("page") or {}).get("kind") != "project":
+    page = d.get("page") or {}
+    if page.get("kind") != "project":
         return None
+    if page.get("takes_interest") and page.get("slug") and interest.asks(text):
+        return "interest"
     return "sheet" if phrases.is_quick(text, "sheet") else "visit" if phrases.is_quick(text, "visit") else None
 
 
@@ -314,6 +317,11 @@ async def turn(d: dict, text: str, llm, grounding=None, finder: Optional[engine.
             said = (d.get("page") or {}).get("summary") or ""
         if said:
             d["value_given"] = True
+        if ask == "interest":   # kept once we have their number (chat/service._interest)
+            page = d["page"]
+            d["interest_in"], d["interest_name"], d["value_given"] = page["slug"], page.get("name"), True
+            d["interest_now"] = True
+            return _handoff(d, channel)
         if ask == "visit":   # after the number too: the visit is then offered at a day and time (chat/booking.py)
             d["visit_wanted"] = d["value_given"] = True
         # the page's own 'Price sheet' button only: 'Compare them' and '<project> price sheet' come after reading two pages, and name it
@@ -421,11 +429,13 @@ def _handoff(d: dict, channel: str, answer: str = "", cards: Optional[List[dict]
     d["asked"] = None
     no_number = channel == WEB and not _has_number(d)
     ask_for = d.get("ask_for")
+    registering = d.pop("interest_now", False)
     # a new ask (a price sheet, a visit, 'Compare them') can only be answered through their number, even in a chat handed off before
     # (2026-11-06: a returning visitor tapped the note's button and was told the team would get back, with no number to reach them)
     if (first or ask_for) and no_number and "phone" not in d["declined"] and not d.get("pending_phone"):
         # the model's reply already names the project, so the line does not say it again
-        line = say("handoff_web_callback", lang) if d.get("callback_requested") else \
+        line = say("handoff_web_interest", lang, name=d.get("interest_name")) if ask_for == "interest" else \
+            say("handoff_web_callback", lang) if d.get("callback_requested") else \
             say(f"handoff_web_{ask_for}", lang, team=brand.NAME) if ask_for else say("handoff_web", lang, team=brand.NAME)
         if not d.get("consent_shown"):
             d["consent_shown"] = True
@@ -434,6 +444,8 @@ def _handoff(d: dict, channel: str, answer: str = "", cards: Optional[List[dict]
         if d.get("callback_requested"):
             d["callback_offer"] = True
         quick = [engine.qr("not_now", lang)]
+    elif registering and _has_number(d):
+        line = say("interest_noted", lang, name=d.get("interest_name"))
     elif first:
         line = say("handoff", lang, team=brand.NAME)
     elif no_number:   # never 'the team will get back': with no number it cannot

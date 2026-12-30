@@ -28,7 +28,7 @@ from app.modules.tracking import requirement as rq
 from app.platform import when as W
 from app.platform.text import money
 
-from . import adapters, lang as L, materials, visit_flow
+from . import adapters, interest_flow, lang as L, materials, visit_flow
 
 log = logging.getLogger(__name__)
 
@@ -306,6 +306,8 @@ async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
     if m.get("page"):
         out.append(L.pick(PAGE, lang, page=m["page"]))
         conv["page_sent"] = True
+    if (await adapters.project_page_brief(svc.db, m["slug"]) or {}).get("takes_interest"):
+        out.append(L.pick(interest_flow.OFFER, lang))
     conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "card": True, "at": now}]
     out.append("")
     top = conv["data"].get("budget_max")

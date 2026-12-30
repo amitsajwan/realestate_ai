@@ -295,7 +295,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null, takesInterest = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -304,6 +304,8 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   callback?: { agentSlug: string; agentName: string; topic: string }
   /** hide every "enquire" call to action: the project carries a MahaRERA warning, so the page never pushes an enquiry */
   ctaHidden?: boolean
+  /** registered and still on sale: a buyer may express interest in it (the form's third choice) */
+  takesInterest?: boolean
   /** the project is 90% or more booked: the WhatsApp ask for similar options nearby, offered beside this project's own ask */
   similarAsk?: string | null
   /** the project pages' Call number as a tel link (lib/site/links projectCallUrl), or null: no Call button */
@@ -504,6 +506,11 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           className="inline-flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-sm sm:flex-none sm:px-5 sm:text-base font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
           {PROJECT_CTA.visit}
         </TrackedLink>
+        {takesInterest && (
+          <a href="#interest" data-testid="hero-interest" className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2">
+            {PROJECT_CTA.interestChoice}
+          </a>
+        )}
         {similarAsk && (
           <TrackedLink href={similarAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-similar" event="whatsapp_click"
             agentSlug={tapSlug} listingId={p.slug} className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2">
@@ -1471,6 +1478,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // warning and takes no enquiry, including an agent's copy.
   const flagged = !!p.maharera_status
   const notActive = closed || flagged
+  // expression of interest (owner, 30 Dec 2026): only where there is something to buy. The server checks the registration again
+  const takesInterest = !notActive && !p.finished && !soldOut
   // 90% or more booked (backend areastats.alternatives): similar projects nearby lead, and every WhatsApp ask on the page asks
   // for them, ending "(page <slug>, alt)" so the team can tell these leads apart; never on an agent's copy or a page with no ask
   const alt = !seller && !notActive ? p.alternatives ?? null : null
@@ -1582,7 +1591,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl} sqft={heroRate} sizesLine={sizesLine}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl} sqft={heroRate} sizesLine={sizesLine} takesInterest={takesInterest}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself
@@ -1662,6 +1671,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
                   waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.today },
                 { anchor: 'visit', label: PROJECT_CTA.visitChoice, title: PROJECT_CTA.visitTitle(shown), topic: `Site visit: ${enquiryTopic}`,
                   waMessage: `Hi, I want to book a site visit to ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.visit },
+                ...(takesInterest ? [{ anchor: 'interest', label: PROJECT_CTA.interestChoice, title: PROJECT_CTA.interestTitle(shown),
+                  topic: `Expression of interest: ${enquiryTopic}`, note: PROJECT_CTA.interestNote, interest: { slug: p.slug, name: shown },
+                  waMessage: `Hi, I want to express my interest in ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.interestSubmit }] : []),
               ]} />
           </div>}
           {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the

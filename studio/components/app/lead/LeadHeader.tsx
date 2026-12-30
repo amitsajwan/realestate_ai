@@ -2,6 +2,7 @@
 import React from 'react'
 import { Icon } from '@/components/app/icons'
 import { AbroadTag } from '@/components/app/AbroadTag'
+import { InterestTag } from '@/components/app/InterestTag'
 import { TempChip } from '@/components/app/ui'
 import { dateText, nextFollowUp, shortWhen } from '@/lib/app/followUp'
 import { expectedPrice } from '@/lib/app/projectLink'
@@ -112,6 +113,7 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
             <AbroadTag abroad={lead.abroad} why />
           </div>
           <div className="min-w-0 flex-wrap items-center gap-x-3 [display:flex]">{project}{facts}</div>
+          <InterestTag eoi={lead.eoi} all />
         </div>
         {bar}
         {edit}
@@ -124,6 +126,7 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
     <div className="space-y-1">
       <div className="items-center gap-2 [display:flex]"><div className="min-w-0 flex-1 items-center gap-2 [display:flex]">{name}</div>{top}</div>
       <AbroadTag abroad={lead.abroad} why />
+      <InterestTag eoi={lead.eoi} all />
       <div className="items-center gap-2 [display:flex]"><div className="min-w-0 flex-1">{project}</div>{edit}</div>
       {facts}
       {bar}

@@ -298,6 +298,8 @@ export interface InquiryInput {
   budget_max_inr?: number | null
   timeline?: string
   financing?: string
+  /** the register slug of the project they express interest in (backend tracking/eoi.py) */
+  interest_in?: string
 }
 
 export async function submitInquiry(agentSlug: string, listingId: string | undefined, input: InquiryInput): Promise<boolean> {

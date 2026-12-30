@@ -321,6 +321,7 @@ class DmService(ChatBrain):
             log.warning("dm: lead not stored: %s", self._clean(type(e).__name__))
             return
         conv["lead_id"] = contact_id
+        await adapters.record_interest(self.db, contact_id, conv["data"], "dm", created)
         ref = {"lead_id": contact_id, "conversation_id": conv["_id"]}
         who = conv["data"].get("name") or "A buyer"
         if created:
