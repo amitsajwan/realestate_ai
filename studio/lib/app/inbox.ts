@@ -1,5 +1,6 @@
 /** Studio Inbox: every conversation (WhatsApp, Messenger/Instagram, website chat) in one list, one thread per person (backend /conversations). */
 import { API_BASE_URL } from '@shared/config/api'
+import type { BotOff } from './types'
 import { ApiError, fetchOnceMore, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
 import { authHeaders } from './chair'
@@ -98,7 +99,8 @@ export interface InboxThreadFull extends InboxThread {
   number_hidden?: boolean
   /** A website or other chat whose lead is yours and has a WhatsApp number: Studio can message them from our WhatsApp number. */
   lead_whatsapp?: boolean
-  bot_paused_until: string | null
+  /** Set while a person has this buyer: the bot does not answer (backend tracking/botoff.py). */
+  bot_off?: BotOff | null
   /** The owner may pass this buyer to an agent. */
   can_pass?: boolean
   passed_to_name: string | null
@@ -216,7 +218,7 @@ const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
 function fixtureThreads(): InboxThreadFull[] {
   const base = {
     phone: '', role: 'buyer', lead_id: null, lead_saved: false, window_open: false, opted_out: false, can_reply: false, summary: '',
-    messages: 0, passed: null, passed_at: null, bot_paused_until: null, passed_to_name: null, follow_up_sent_at: null,
+    messages: 0, passed: null, passed_at: null, passed_to_name: null, follow_up_sent_at: null,
   }
   return [
     { ...base, id: 'fx-wa-1', channel: 'whatsapp', name: 'Rohit Deshmukh', phone: '98******45', lead_id: 'c1', lead_saved: true, window_open: true,
@@ -276,7 +278,7 @@ const fixtureInbox = {
     const now = new Date().toISOString()
     if (!t) {
       t = { id: `fx-wa-${leadId}`, channel: 'whatsapp', name: null, phone: '', role: 'buyer', last_text: '', last_from: null, last_at: null, needs_you: false, lead_id: leadId,
-        lead_saved: true, window_open: false, opted_out: false, can_reply: false, summary: '', messages: 0, passed: null, passed_at: null, bot_paused_until: null,
+        lead_saved: true, window_open: false, opted_out: false, can_reply: false, summary: '', messages: 0, passed: null, passed_at: null,
         passed_to_name: null, thread: [] }
       fx().push(t)
     }

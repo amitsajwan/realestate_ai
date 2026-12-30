@@ -48,7 +48,7 @@ jest.mock('@/lib/app/phone', () => ({
 
 const chat = (o: Partial<InboxThreadFull> = {}): InboxThreadFull => ({
   id: 'wa-1', channel: 'whatsapp', name: 'Rohit', phone: '', role: 'buyer', last_text: 'hi', last_from: 'them', last_at: new Date().toISOString(), needs_you: true, lead_id: 'c1',
-  lead_saved: true, window_open: true, opted_out: false, can_reply: true, summary: '', messages: 1, passed: null, passed_at: null, bot_paused_until: null, passed_to_name: null,
+  lead_saved: true, window_open: true, opted_out: false, can_reply: true, summary: '', messages: 1, passed: null, passed_at: null, passed_to_name: null,
   thread: [{ from: 'them', text: 'Is it still there?', at: new Date().toISOString(), status: null, error: null }], ...o,
 })
 const near = (o: Partial<Nearby> = {}): Nearby => ({
@@ -137,20 +137,12 @@ describe("the buyer brief's suggested reply", () => {
   })
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
-  it('opens in the one message box from Details, and WhatsApp starts from the same words', async () => {
+  it('opens in the one message box from Details; with no chat to write in, our approved message is offered instead', async () => {
     briefView = thought(ago(5))
-    const { unmount } = await openLead()
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit and send' }))
-    expect(tab('Chat')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByLabelText('Your message')).toHaveValue(WORDS)
-    unmount()
-    window.history.replaceState(null, '', '/studio/leads/c1')
     await openLead()
-    await screen.findByRole('button', { name: 'Edit and send' })
-    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
-    const sheet = within(screen.getByRole('dialog'))
-    fireEvent.click(sheet.getByRole('button', { name: 'Write your own message' }))
-    expect(sheet.getByLabelText('Your message')).toHaveValue(WORDS)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit and send' }))
+    expect(within(screen.getByRole('dialog', { name: 'WhatsApp Rohit' })).getByText(/only our approved message until they do/)).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
   })
 
   it('goes to the open chat, and a reply already half written is kept with the brief offered under it', async () => {
@@ -185,8 +177,7 @@ describe('writing without leaving the page', () => {
       thread: [{ from: 'you', text: 'Hello from Avasetu', at: new Date().toISOString(), status: 'sent', error: null }] })])
     start.mockResolvedValue({ id: 'wa-1', sent: true })
     await openLead()
-    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Message from .* WhatsApp/ }))
+    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))   // the sheet shows our message straight away
     expect(await screen.findByText('Namaste, this is Avasetu.')).toBeInTheDocument()
     expect(start).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Send this message' }))
@@ -208,51 +199,30 @@ describe('writing without leaving the page', () => {
     expect(start).not.toHaveBeenCalled()
   })
 
-  it('WhatsApp offers a message of your own first: the AI drafts it, you change it, your phone sends it', async () => {
+  it('the chat tab holds the chats and the notes, each with its own tick box, and Turn bot on gives the buyer back to it', async () => {
+    over = { notes: [{ text: 'Budget is firm', ts: new Date(Date.now() - 1000).toISOString(), by_name: 'Sonal' }], bot_off: { why: 'note', at: new Date().toISOString() } }
+    forLead.mockResolvedValue([chat({ thread: [{ from: 'them', text: 'Is it still there?', at: new Date(Date.now() - 60_000).toISOString(), status: null, error: null }] })])
     await openLead()
-    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
-    const sheet = within(screen.getByRole('dialog'))
-    fireEvent.click(sheet.getByRole('button', { name: 'Write your own message' }))
-    const box = await sheet.findByLabelText('Your message')
-    fireEvent.change(box, { target: { value: 'Can we meet on Sunday?' } })
-    expect(sheet.getByRole('link', { name: 'Send on WhatsApp' })).toHaveAttribute('href', expect.stringContaining(encodeURIComponent('Can we meet on Sunday?')))
-    expect(start).not.toHaveBeenCalled()
-  })
-
-  it('Draft follow-up has the reply box\'s AI help: other messages, one-tap changes and a note written up, in the language picked', async () => {
-    suggestForLead.mockResolvedValueOnce({ replies: [{ text: 'Shall we visit on Sunday?', why: 'AI draft' }], about: null, language: 'en' })
-    await openLead()
-    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
-    const sheet = within(screen.getByRole('dialog'))
-    fireEvent.click(sheet.getByRole('button', { name: 'Write your own message' }))
-    const box = await sheet.findByLabelText('Your message')
-    fireEvent.click(sheet.getByRole('button', { name: 'Suggest message' }))
-    fireEvent.click(await sheet.findByRole('button', { name: /Shall we visit on Sunday/ }))
-    expect(box).toHaveValue('Shall we visit on Sunday?')
-    expect(suggestForLead).toHaveBeenLastCalledWith('c1', 'en', undefined)
-
-    suggestForLead.mockResolvedValueOnce({ replies: [], about: null, language: 'en' })
-    fireEvent.click(sheet.getByRole('button', { name: 'Shorter' }))
-    expect(await sheet.findByText(/no version that passed the fact checks/)).toBeInTheDocument()
-    expect(suggestForLead).toHaveBeenLastCalledWith('c1', 'en', { draft: 'Shall we visit on Sunday?', steer: 'shorter' })
-    expect(box).toHaveValue('Shall we visit on Sunday?')
-
-    fireEvent.click(sheet.getByRole('button', { name: 'MR' }))
-    await sheet.findByLabelText('Your message')
-    suggestForLead.mockRejectedValueOnce(new Error('The AI is busy'))
-    fireEvent.change(sheet.getByLabelText('Tell the AI what to say'), { target: { value: 'visit sat 11' } })
-    fireEvent.click(sheet.getByRole('button', { name: 'Write it' }))
-    expect(await sheet.findByText('The AI is busy')).toBeInTheDocument()
-    expect(suggestForLead).toHaveBeenLastCalledWith('c1', 'mr', expect.objectContaining({ note: 'visit sat 11' }))
-    expect(sheet.getByLabelText('Tell the AI what to say')).toHaveValue('visit sat 11')
-    expect(start).not.toHaveBeenCalled()
+    fireEvent.click(tab(/Chat/))
+    const line = () => screen.getByRole('list', { name: 'Chats and notes' })
+    expect(line().textContent).toMatch(/Is it still there\?.*Budget is firm/)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chats' }))
+    expect(line()).not.toHaveTextContent('Is it still there?')
+    expect(line()).toHaveTextContent('Budget is firm')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chats' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Notes' }))
+    expect(line()).toHaveTextContent('Is it still there?')
+    expect(line()).not.toHaveTextContent('Budget is firm')
+    expect(screen.getByRole('note', { name: 'Bot' })).toHaveTextContent('Bot is off. Replies are yours. The team added a note')
+    fireEvent.click(screen.getByRole('button', { name: 'Turn bot on' }))
+    await waitFor(() => expect(updateLead).toHaveBeenCalledWith('c1', { bot: 'on' }))
+    expect(reply).not.toHaveBeenCalled()
   })
 
   it('says why when our WhatsApp did not go out', async () => {
     start.mockRejectedValue(new Error('WhatsApp is not connected'))
     await openLead()
-    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Message from .* WhatsApp/ }))
+    fireEvent.click(bar().getByRole('button', { name: 'WhatsApp' }))   // the sheet shows our message straight away
     expect(await screen.findByText('Namaste, this is Avasetu.')).toBeInTheDocument()
     expect(start).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Send this message' }))
@@ -442,13 +412,7 @@ describe('projects nearby', () => {
     expect(start).not.toHaveBeenCalled()
   })
 
-  it('with no chat to answer it becomes a message for their own WhatsApp; with the number hidden it waits for the buyer', async () => {
-    const { unmount } = await openLead()
-    fireEvent.click(tab('Projects'))
-    fireEvent.click(await region().findByRole('button', { name: 'Send Green Courtyard to buyer' }))
-    expect((screen.getByLabelText('Your message') as HTMLTextAreaElement).value).toContain('/pune/baner/green-courtyard')
-    unmount()
-    window.history.replaceState(null, '', '/studio/leads/c1')
+  it('with no chat to answer it waits for the buyer to write, and then is in the reply box', async () => {
     over = { phone: '', phone_locked: true, can_whatsapp: true }
     await openLead()
     fireEvent.click(tab('Projects'))

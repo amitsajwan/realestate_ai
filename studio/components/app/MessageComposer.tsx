@@ -19,8 +19,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /**
- * The one box for writing to a buyer (owner, 22 Dec 2026: "same component, don't duplicate"): the chat's reply (ReplyBox) and a message
- * from the person's own WhatsApp (lead/OwnMessage). The text and how it is sent first; under them the AI's help: fresh drafts to pick from, one-tap changes and
+ * The one box for writing to a buyer (owner, 22 Dec 2026: "same component, don't duplicate"): the chat's reply (ReplyBox) and any other
+ * writing to them. The text and how it is sent first; under them the AI's help: fresh drafts to pick from, one-tap changes and
  * a rough note written up. A change goes straight into the box with Undo beside it. Everything only fills the box; how it is sent is
  * `action`, given by the caller.
  */

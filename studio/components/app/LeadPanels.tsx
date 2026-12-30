@@ -6,13 +6,11 @@ import { api, errorMessage } from '@/lib/app/client'
 import { formatPrice, waDigits } from '@/lib/app/format'
 import {
   NEXT_ACTION_LABEL,
-  buildWhatsappUrl,
   dueLabel,
   followUpAt,
   requirementChips,
   requirementSourceNote,
 } from '@/lib/app/leads'
-import { whatsappChatUrl } from '@/lib/app/share'
 import { t } from '@shared/strings'
 import type { DraftLanguage, FollowUpState, FollowupDraft, LeadDetail, LeadMatch, Requirement } from '@/lib/app/types'
 
@@ -33,24 +31,13 @@ export function AiSummaryCard({
 }) {
   const action = lead.next_action
   if (!lead.ai_summary && !action) return null
-  const firstName = lead.name.split(' ')[0]
   let button: React.ReactNode = null
   if (action && !(contactShown && (action.type === 'call' || action.type === 'whatsapp'))) {
     const label = t(NEXT_ACTION_LABEL[action.type])
     if (action.type === 'call') {
       button = <LinkBtn href={`tel:${lead.phone}`} className="!min-h-[60px] text-lg">{label}</LinkBtn>
     } else if (action.type === 'whatsapp') {
-      button = (
-        <LinkBtn
-          variant="whatsapp"
-          href={whatsappChatUrl(waDigits(lead.phone), `Hi ${firstName}, this is regarding your property enquiry.`)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="!min-h-[60px] text-lg"
-        >
-          {label}
-        </LinkBtn>
-      )
+      button = null   // our WhatsApp goes from the lead's chat (owner, 30 Dec 2026: all WhatsApp through Studio)
     } else if (action.type === 'schedule_visit') {
       button = <Btn disabled={busy} onClick={onSchedule} className="!min-h-[60px] text-lg">{label}</Btn>
     } else {

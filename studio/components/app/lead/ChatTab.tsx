@@ -1,21 +1,52 @@
 'use client'
 import React from 'react'
 import { LeadConversations } from '@/components/app/LeadConversations'
-import { OwnMessage } from '@/components/app/lead/OwnMessage'
-import { Btn } from '@/components/app/ui'
+import { MaterialsSheet } from '@/components/app/lead/MaterialsSheet'
+import { Btn, inputCls } from '@/components/app/ui'
+import { timeAgo } from '@/lib/app/format'
 import type { InboxThreadFull } from '@/lib/app/inbox'
 import { t } from '@shared/strings'
-import type { LeadDetail } from '@/lib/app/types'
+import type { BotOff, LeadDetail } from '@/lib/app/types'
 
-/** Every chat with the buyer and every way to write to them: a reply in place, our approved WhatsApp, or a message drafted for the
- *  agent's own WhatsApp. A lead passed to an agent shows its chats with us as before, but offers no new way to write: the agent
- *  writes to the buyer now. */
-export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, ownText, onOwnText, waitingText, showDraft, onShowDraft, onCloseOwn, ready, fill = false }: {
+const WHY: Record<BotOff['why'], string> = {
+  note: 'The team added a note',
+  reply: 'Someone on the team wrote to them',
+  handover: 'The bot had their details and handed them over',
+}
+
+/** A person has this buyer: the bot is quiet, and one tap gives them back to it. */
+function BotOffBar({ off, busy, onBotOn }: { off: BotOff; busy: boolean; onBotOn?: () => void }) {
+  return (
+    <div role="note" aria-label="Bot" className="flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950">
+      <p><span className="font-semibold">Bot is off. Replies are yours.</span> {WHY[off.why]} {timeAgo(off.at)}.</p>
+      {onBotOn && <button type="button" disabled={busy} onClick={onBotOn} className="min-h-[44px] flex-none rounded-xl border border-sky-300 bg-white px-3 font-semibold disabled:opacity-50">Turn bot on</button>}
+    </div>
+  )
+}
+
+/** A note for the team, written where the chat is. It stays closed until wanted, so the reply box keeps the room. */
+function AddNote({ busy, onAddNote, onCancel }: { busy: boolean; onAddNote: (note: string) => Promise<boolean>; onCancel: () => void }) {
+  const [note, setNote] = React.useState('')
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+      <textarea autoFocus aria-label={t('addNote')} className={`${inputCls} min-h-[80px] py-3`} placeholder={t('notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} />
+      <p className="text-xs text-amber-950">Only your team sees it. Adding a note turns the bot off for this buyer.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn variant="secondary" onClick={onCancel}>Cancel</Btn>
+        <Btn disabled={busy || !note.trim()} onClick={async () => { if (await onAddNote(note.trim())) onCancel() }}>Save note</Btn>
+      </div>
+    </div>
+  )
+}
+
+/** Every chat with the buyer and the team's notes on one timeline, the AI's suggestion, and every way to write: a reply in place or
+ *  our approved WhatsApp, both sent by Studio. A lead passed to an agent shows the same to a person who may only look, with no way
+ *  to write or note. */
+export function ChatTab({ lead, threads, passedTo = null, canBrand, busy, shown, drafts, onDraft, onThread, onBrand, waitingText, ready, suggestion, onAddNote, onBotOn, onSent, fill = false }: {
   lead: LeadDetail
-  /** The agent it was passed to, who works it now. */
+  /** The agent it was passed to, who works it now, for someone who may only look. */
   passedTo?: string | null
   threads: InboxThreadFull[]
-  hidden: boolean
   canBrand: boolean
   busy: boolean
   shown: boolean
@@ -23,22 +54,25 @@ export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy
   onDraft: (threadId: string, text: string) => void
   onThread: (t: InboxThreadFull) => void
   onBrand: () => void
-  /** The message for the person's own WhatsApp: a draft, or a project to send where no chat can be answered. Null when there is none. */
-  ownText: string | null
-  onOwnText: (text: string) => void
-  onCloseOwn: () => void
-  /** The chat has a column of its own: one chat fills it, so the messages are the only thing that scrolls. */
-  fill?: boolean
+  /** A project to send where no chat can be written in yet: kept until the buyer writes. */
+  waitingText: string | null
   /** The buyer brief's suggested reply. */
   ready?: string | null
-  /** The same with no way to write freely at all: kept until the buyer replies. */
-  waitingText: string | null
-  showDraft: boolean
-  onShowDraft: () => void
+  suggestion?: React.ReactNode
+  /** Resolves true once saved. */
+  onAddNote: (note: string) => Promise<boolean>
+  onBotOn: () => void
+  /** Files went to them: the page says so and reads the chats again. */
+  onSent: (said: string) => void
+  /** The chat has a column of its own: the timeline fills it. */
+  fill?: boolean
 }) {
-  const one = fill && threads.length === 1
+  const [noting, setNoting] = React.useState(false)
+  const [files, setFiles] = React.useState(false)
+  const writes = !passedTo
   return (
-    <div className={one ? 'h-full flex-col gap-2 [display:flex]' : 'space-y-4'}>
+    <div className={fill ? 'h-full flex-col gap-2 [display:flex]' : 'space-y-3'}>
+      {lead.bot_off && <BotOffBar off={lead.bot_off} busy={busy} onBotOn={writes ? onBotOn : undefined} />}
       {waitingText && (
         <div role="note" data-testid="waiting-text" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <p className="font-semibold">You cannot write to them freely yet.</p>
@@ -46,20 +80,18 @@ export function ChatTab({ lead, threads, hidden, passedTo = null, canBrand, busy
           <p className="whitespace-pre-line break-words rounded-lg bg-white p-2">{waitingText}</p>
         </div>
       )}
-      {passedTo && threads.length === 0 ? (
-        <p className="rounded-xl bg-white p-3 text-sm text-gray-700">No chats with us. {passedTo} writes to them now.</p>
-      ) : (
-        <LeadConversations ready={ready} threads={threads} whatsapp={canBrand} onThread={onThread} drafts={drafts} onDraft={onDraft}
-          onBrand={passedTo ? undefined : onBrand} busy={busy} shown={shown} compact fill={one} />
+      {passedTo && threads.length === 0 && <p className="rounded-xl bg-white p-3 text-sm text-gray-700">No chats with us. {passedTo} writes to them now.</p>}
+      {(!passedTo || threads.length > 0 || lead.notes.length > 0) && (
+        <LeadConversations ready={ready} threads={threads} notes={lead.notes} whatsapp={canBrand || !writes} onThread={onThread} drafts={drafts} onDraft={onDraft}
+          onBrand={writes ? onBrand : undefined} busy={busy} shown={shown} fill={fill} between={writes ? suggestion : null} />
       )}
-      {hidden || passedTo || one ? null : showDraft || ownText !== null ? (
-        <OwnMessage id="own-text" leadId={lead.id} phone={lead.phone} text={ownText} onText={onOwnText} ready={ready} onClose={onCloseOwn} />
-      ) : (
-        <div className="space-y-1">
-          <Btn variant="secondary" onClick={onShowDraft}>{t('draftFollowUp')}</Btn>
-          <p className="text-xs text-gray-600">Words to edit and send from your own WhatsApp, in English, Hindi or Marathi.</p>
+      {writes && (noting ? <AddNote busy={busy} onAddNote={onAddNote} onCancel={() => setNoting(false)} /> : (
+        <div className="grid flex-none grid-cols-2 gap-2">
+          <Btn variant="secondary" onClick={() => setNoting(true)} className="!px-2 !text-sm">{t('addNote')}</Btn>
+          <Btn variant="secondary" onClick={() => setFiles(true)} className="!px-2 !text-sm">Brochure and plans</Btn>
         </div>
-      )}
+      ))}
+      {files && <MaterialsSheet leadId={lead.id} name={lead.name.split(' ')[0]} onDismiss={() => setFiles(false)} onSent={(said) => { setFiles(false); onSent(said) }} />}
     </div>
   )
 }

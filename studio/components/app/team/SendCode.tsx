@@ -1,4 +1,6 @@
 'use client'
+import { CopyButton } from '@/components/app/CopyButton'
+import { sendDetails } from '@/lib/app/share'
 import React from 'react'
 import type { MemberAccess } from '@/lib/app/team'
 
@@ -8,11 +10,8 @@ export function SendCode({ access }: { access: Pick<MemberAccess, 'code' | 'what
     <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900" data-testid="team-code">
       <p>Their personal code is <span className="font-mono font-semibold">{access.code}</span>. It shows only now, so send it to them.</p>
       {access.whatsapp_message && <p className="whitespace-pre-line break-words text-gray-800">{access.whatsapp_message}</p>}
-      {access.whatsapp_url && (
-        <a href={access.whatsapp_url} target="_blank" rel="noreferrer" className="min-h-[48px] items-center justify-center rounded-xl bg-green-600 px-4 text-base font-semibold text-white [display:flex]">
-          Send it to them on WhatsApp
-        </a>
-      )}
+      {access.whatsapp_message && <CopyButton primary text={access.whatsapp_message} label="Copy the message" />}
+      {access.whatsapp_url && sendDetails(access.whatsapp_url).number && <p className="text-xs">Their number: +{sendDetails(access.whatsapp_url).number}</p>}
     </div>
   )
 }

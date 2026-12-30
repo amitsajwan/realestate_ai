@@ -174,7 +174,7 @@ async def test_a_person_replying_from_the_page_inbox_pauses_the_assistant_in_tha
     assert r["status"] == "human" and r["reply"] is None
     assert leads(db)[0]["requirement"]["budget_max_inr"]  # the lead still learns from the chat
     later(clock, hours=13)
-    assert (await say(svc, "Any update?"))["status"] == "answered"
+    assert (await say(svc, "Any update?"))["status"] == "human"   # a person has them: no hour brings the assistant back
 
 
 async def test_our_own_echoes_never_pause_the_assistant():

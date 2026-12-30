@@ -18,10 +18,8 @@ const PLAIN = `${ACTION} border border-gray-300 bg-white text-[#0f2340] active:b
  * it goes next, Lost and Not interested among them, is under Move to on Details. A lead passed to an agent shows no Edit and no
  * actions: the agent calls, messages and follows up now, and the buyer's details are on their account (owner, 22 Dec 2026).
  */
-export function LeadHeader({ lead, top = null, wide = false, hidden, passed = false, state, busy, who, ownWay = false, onTakeBack, onEdit, onStage, onWho, onCall, onAskNumber, onWhatsapp, onFollowUp, onReopen }: {
+export function LeadHeader({ lead, top = null, wide = false, hidden, passed = false, state, busy, who, onTakeBack, onEdit, onStage, onWho, onCall, onAskNumber, onWhatsapp, onFollowUp, onReopen }: {
   lead: LeadDetail
-  /** The WhatsApp button opens a message from the person's own WhatsApp; ours is sent from the chat beside it. */
-  ownWay?: boolean
   /** On a lead passed to an agent, for the desk that passed it: in sight on every tab. */
   onTakeBack?: () => void
   /** ← → and ✕. */
@@ -96,7 +94,7 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
         ) : (
           <a href={`tel:${lead.phone}`} onClick={onCall} className={wide && onTakeBack ? PLAIN : `${ACTION} bg-[#0f2340] text-white active:bg-[#1c355c]`}><Icon name="call" />{t('call')}</a>
         )}
-        <button type="button" disabled={busy} onClick={onWhatsapp} className={ownWay ? `${PLAIN} !text-green-800` : `${ACTION} bg-green-700 text-white active:bg-green-800`}><Icon name="chat" />{ownWay ? 'My WhatsApp' : t('whatsapp')}</button>
+        <button type="button" disabled={busy} onClick={onWhatsapp} className={`${ACTION} bg-green-700 text-white active:bg-green-800`}><Icon name="chat" />{t('whatsapp')}</button>
         {closed ? (
           <button type="button" disabled={busy} onClick={onReopen} className={PLAIN} aria-label="Reopen this lead"><Icon name="reopen" />{t('reopen')}</button>
         ) : (

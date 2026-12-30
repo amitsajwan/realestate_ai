@@ -119,12 +119,21 @@ export interface DeskOverview {
   mode: 'off' | 'shadow' | 'on'
 }
 
+/** Demo mode's brochure and floor plan, so the sheet can be walked through without a server. */
+const SAMPLE_MATERIALS: Materials = {
+  project: 'Baner Heights', can_send: true, why_not: null, files: [
+    { kind: 'floor_plan', label: '2 BHK floor plan', url: 'https://example.test/plan.svg', caption: 'Baner Heights: 2 BHK floor plan', sent_before: false },
+    { kind: 'brochure', label: 'Brochure', url: 'https://example.test/brochure.pdf', caption: 'Baner Heights brochure', sent_before: false }],
+}
+
 const EMPTY: DeskQueue = { items: [], waiting: [], follow_ups: [], available: true, owner: false, mode: 'shadow', in_hours: true }
 
 async function call<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   if (isFixtureMode()) {
     if (path === '/queue') return EMPTY as T
     if (path.startsWith('/overview')) return { strip: null, overdue: [], overdue_count: 0, untouched: 0, by_heat: { hot: 0, warm: 0, cold: 0 }, agents: [], days: 7, mode: 'shadow' } as T
+    if (path.endsWith('/materials') && !init.method) return SAMPLE_MATERIALS as T
+    if (path.endsWith('/send-materials')) return { ok: true, sent: (init.json as { files: string[] }).files.length, failed: 0 } as T
     return { ok: true } as T
   }
   const headers: Record<string, string> = { Accept: 'application/json' }
@@ -149,6 +158,23 @@ async function call<T>(path: string, init: { method?: string; json?: unknown } =
   return data as T
 }
 
+/** One file we hold for the project a buyer asked about, with the words they would read under it. */
+export interface MaterialFile {
+  kind: 'floor_plan' | 'brochure' | 'sheet'
+  label: string
+  url: string
+  caption: string
+  /** This chat already has it. */
+  sent_before: boolean
+}
+
+export interface Materials {
+  project: string | null
+  files: MaterialFile[]
+  can_send: boolean
+  why_not: string | null
+}
+
 const id = (x: string) => encodeURIComponent(x)
 
 export const deskApi = {
@@ -158,7 +184,11 @@ export const deskApi = {
   outcome: (leadId: string, outcome: Outcome, note = '', visitAt?: string) =>
     call<{ ok: boolean; next: string | null; cold: boolean }>(`/${id(leadId)}/outcome`, { method: 'POST', json: { outcome, note, visit_at: visitAt ?? null } }),
   pass: (leadId: string, note = '') => call<{ ok: boolean; to: string }>(`/${id(leadId)}/pass`, { method: 'POST', json: { note } }),
-  sendMaterials: (leadId: string) => call<{ ok: boolean; sent: number; failed: number }>(`/${id(leadId)}/send-materials`, { method: 'POST' }),
+  /** The project's brochure and floor plans, to look at, and why they can't be sent now. Sends nothing. */
+  materials: (leadId: string) => call<Materials>(`/${id(leadId)}/materials`),
+  /** Only the files picked from that list, by their addresses, into the buyer's open WhatsApp chat. */
+  sendMaterials: (leadId: string, files: string[]) =>
+    call<{ ok: boolean; sent: number; failed: number }>(`/${id(leadId)}/send-materials`, { method: 'POST', json: { files } }),
   /** What the buyer waited for is done, and how (the lead's holder or the owner). */
   done: (leadId: string, note: string) => call<{ ok: boolean }>(`/${id(leadId)}/done`, { method: 'POST', json: { note } }),
   takeOver: (leadId: string) => call<{ ok: boolean }>(`/${id(leadId)}/take-over`, { method: 'POST' }),
@@ -177,16 +207,6 @@ export const OUTCOMES: { key: Outcome; label: string }[] = [
   { key: 'no_answer', label: 'No answer' },
   { key: 'spoke_not_interested', label: 'Spoke, not interested' },
   { key: 'wrong_number', label: 'Wrong number' },
-]
-
-/** Saved replies an agent sends with one tap (spec: visit timings, site address, documents, home loan help). */
-export const QUICK_REPLIES: { label: string; text: (project: string | null) => string }[] = [
-  { label: 'Visit timings', text: (p) => `Site visits${p ? ` at ${p}` : ''} are open every day, 10 am to 6 pm. Which day and time suits you?` },
-  { label: 'Site address', text: (p) => `I will share the location pin${p ? ` of ${p}` : ''} on WhatsApp. When are you planning to visit?` },
-  { label: 'Documents', text: () => 'For booking you need PAN, Aadhaar, 2 photos and a cheque for the booking amount. Home loan papers can follow.' },
-  { label: 'Home loan help', text: () => 'We can connect you with a home loan advisor from SBI, HDFC or ICICI at no cost. Shall I ask them to call you?' },
-  { label: 'Price sheet', text: (p) => `I am sending today's price sheet${p ? ` of ${p}` : ''}. Which size are you looking at, 2 BHK or 3 BHK?` },
-  { label: 'Call later', text: () => 'I tried calling you. When is a good time for a 2-minute call today?' },
 ]
 
 /**
@@ -210,9 +230,4 @@ export function leftTone(minutes: number | null): 'red' | 'amber' | 'grey' {
   if (minutes === null) return 'grey'
   if (minutes < 5) return 'red'
   return minutes < 15 ? 'amber' : 'grey'
-}
-
-/** A WhatsApp link to the buyer with a quick reply's words instead of the ready message. */
-export function withText(whatsappUrl: string, text: string): string {
-  return whatsappUrl.split('?')[0] + '?text=' + encodeURIComponent(text)
 }

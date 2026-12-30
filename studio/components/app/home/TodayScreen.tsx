@@ -1,4 +1,5 @@
 'use client'
+import { CopyButton } from '@/components/app/CopyButton'
 import Link from 'next/link'
 import React from 'react'
 import { useRole } from '@/components/app/agents/useIsOwner'
@@ -23,7 +24,6 @@ import { inboxApi } from '@/lib/app/inbox'
 import { isConversationOnly } from '@/lib/app/leads'
 import { needGroup } from '@/lib/app/leadsView'
 import { getSiteUrl } from '@/lib/app/session'
-import { whatsappShareUrl } from '@/lib/app/share'
 import { useAsync } from '@/lib/app/useAsync'
 import { getNotifications } from '@/lib/app/whatsapp'
 import type { BusinessToday, Lead, Listing, WeeklyReport } from '@/lib/app/types'
@@ -139,11 +139,7 @@ function QuickActions({ siteUrl, onShared }: { siteUrl: string | null; onShared:
         <span aria-hidden className="text-xl leading-none">+</span> Add listing
       </Link>
       {siteUrl ? (
-        <a href={whatsappShareUrl(`Namaste! Visit my property website: ${siteUrl}`)} target="_blank" rel="noopener noreferrer" onClick={onShared}
-          data-testid="quick-share-site"
-          className="min-h-[52px] items-center justify-center rounded-xl border border-green-600 bg-white px-3 text-center text-base font-semibold leading-tight text-green-700 active:bg-green-50 [display:flex]">
-          Share my website
-        </a>
+        <CopyButton testId="quick-share-site" text={`Namaste! Visit my property website: ${siteUrl}`} label="Copy my website link" onCopied={onShared} />
       ) : (
         <Link href="/studio/leads" className="min-h-[52px] items-center justify-center rounded-xl border border-gray-300 bg-white px-3 text-base font-semibold text-gray-800 [display:flex]">
           All leads

@@ -536,6 +536,8 @@ export interface LeadPatch {
   visit_at?: string
   /** How the site visit went. */
   visit?: { result: VisitResult; stopping?: Stopping }
+  /** Let the bot answer this buyer again. */
+  bot?: 'on'
 }
 
 export type VisitResult = 'liked' | 'thinking' | 'not_for_me' | 'missed'
@@ -697,6 +699,12 @@ export interface FirstTouch {
   app?: string | null
 }
 
+/** Why the bot no longer answers this buyer (backend tracking/botoff.py), and since when. */
+export interface BotOff {
+  why: 'note' | 'reply' | 'handover'
+  at: string
+}
+
 export interface LeadNote {
   text: string
   ts: string
@@ -770,6 +778,8 @@ export interface LeadDetail extends Lead {
   next_action?: NextAction
   matches?: LeadMatch[]
   notes: LeadNote[]
+  /** Set while a person has this buyer: the bot does not answer them until someone turns it back on. */
+  bot_off?: BotOff | null
   consent?: unknown
   /** The pages they read in the visit that ended in a website chat lead (checked pages only, oldest first). */
   pages_read?: { label: string; path: string | null }[]

@@ -136,6 +136,7 @@ class StageUpdate(BaseModel):
     column: Optional[str] = Field(None, max_length=40)   # the pipeline column it is put in (columns.py); alone, a move within its stage
     visit_at: Optional[datetime] = None                  # when the site visit is
     visit: Optional[VisitIn] = None                      # how it went
+    bot: Optional[Literal["on"]] = None                  # let the bot answer this buyer again (botoff.py)
 
     @field_validator("follow_up_at", "reminder_at", "visit_at")
     @classmethod
@@ -169,9 +170,9 @@ class StageUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _something(self):
-        given = (self.stage, self.note or None, self.follow_up_at, self.call, self.deal_value_inr, self.column, self.visit_at, self.visit)
+        given = (self.stage, self.note or None, self.follow_up_at, self.call, self.deal_value_inr, self.column, self.visit_at, self.visit, self.bot)
         if all(v is None for v in given) and "reminder_at" not in self.model_fields_set:
-            raise ValueError("Provide stage, column, note, follow_up_at, reminder_at, call, deal_value_inr, visit_at or visit")
+            raise ValueError("Provide stage, column, note, follow_up_at, reminder_at, call, deal_value_inr, visit_at, visit or bot")
         return self
 
 

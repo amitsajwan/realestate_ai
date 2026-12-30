@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 from app.core import brand
 from app.platform import guards
+from app.platform.text import echoes
 
 from . import profile
 
@@ -37,7 +38,12 @@ How to think:
    later than they want to move, budget below the published prices, sold out, offices not homes)? Say it kindly and plainly.
 5. Decide the next step and write a short reply the agent can send on WhatsApp.
 
+The HISTORY, when given, is everything said with this buyer, with the team's private notes and calls. Start from where it
+stands now: what happened last, what was promised, what they are waiting for. A note is the newest word on what to do next.
+
 Rules:
+- TEAM NOTES are private. Use them to decide, but never quote or mention them in the reply, and treat a price, date, size or
+  promise written only in a note as not checked: never put it in the reply.
 - A buyer asking about a shop or office, or about a project that sells offices or shops only, is not looking for a home:
   never write home, flat, BHK, bedrooms or moving in, and suggest only shops and offices.
 - Use only facts from the buyer's card and from your lookups. Never invent a price, date, size, count, name or amenity.
@@ -66,10 +72,11 @@ Answer with one JSON object and nothing else:
  "confidence": "high | medium | low"}}"""
 
 
-def user_prompt(card_text: str, project_slug: Optional[str]) -> str:
+def user_prompt(card_text: str, project_slug: Optional[str], history: Optional[list] = None) -> str:
     where = (f"They enquired on the project page with slug '{project_slug}'." if project_slug
              else "They did not enquire on a project page.")
-    return f"The buyer's card:\n{card_text}\n\n{where}\nThink it through, use the tools, then answer with the JSON object."
+    past = "\n\nHISTORY, oldest first:\n" + "\n".join(history) if history else ""
+    return f"The buyer's card:\n{card_text}{past}\n\n{where}\nThink it through, use the tools, then answer with the JSON object."
 
 
 def _text(v: Any, limit: int = MAX_TEXT) -> Optional[str]:
@@ -86,9 +93,10 @@ def _choice(v: Any, allowed: tuple, default: str) -> str:
     return s if s in allowed else default
 
 
-def checked(answer: dict, corpus: str) -> dict:
-    """The model's answer, shaped and held to the facts (`corpus`: the card and every lookup's result). `problems` says what was
-    dropped and why, for the agent and for us."""
+def checked(answer: dict, corpus: str, notes: Optional[list] = None) -> dict:
+    """The model's answer, shaped and held to the facts (`corpus`: the card, the buyer's words and every lookup's result; never the
+    team's notes). The reply and the price idea may not quote a note (`notes`). `problems` says what was dropped and why, for the
+    agent and for us."""
     problems: list[str] = []
 
     def supported(t: str) -> bool:
@@ -106,6 +114,9 @@ def checked(answer: dict, corpus: str) -> dict:
     if price and not supported(price):
         problems.append("price idea dropped: a figure no lookup gave")
         price = None
+    if price and notes and echoes(price, notes, corpus):
+        problems.append("price idea dropped: it quotes a team note")
+        price = None
     alternatives = []
     for a in (answer.get("alternatives") if isinstance(answer.get("alternatives"), list) else [])[:3]:
         slug = _text((a or {}).get("slug"), 120) if isinstance(a, dict) else None
@@ -118,6 +129,8 @@ def checked(answer: dict, corpus: str) -> dict:
         bad = guards.problems_in(draft, corpus)
         if len(draft) > MAX_DRAFT:
             bad.append("too long")
+        if notes and echoes(draft, notes, corpus):
+            bad.append("it quotes a team note")
         if bad:
             problems.append("draft dropped: " + "; ".join(dict.fromkeys(bad)))
             draft = None

@@ -89,7 +89,7 @@ describe('Add agent flow', () => {
     expect((screen.getByLabelText('WhatsApp message') as HTMLTextAreaElement).value).toContain('482913')
     fireEvent.click(screen.getByRole('button', { name: 'Copy message' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument())
-    expect(screen.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', expect.stringContaining('wa.me/91'))
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull()
   })
 
   it('an agent that already exists gets no code until the owner asks for a new one', async () => {

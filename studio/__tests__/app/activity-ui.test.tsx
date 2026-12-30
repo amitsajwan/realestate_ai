@@ -152,9 +152,10 @@ describe('Listing activity screen', () => {
     render(<ListingActivityView id="l1" />)
     const empty = within(await screen.findByTestId('activity-empty'))
     expect(empty.getByText('No views yet')).toBeInTheDocument()
-    expect(empty.getByRole('link', { name: 'Share on WhatsApp' }).getAttribute('href')).toContain(
-      encodeURIComponent('https://example.test/agent/amit/listings/l1?src=whatsapp'),
-    )
+    const copied = jest.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } })
+    fireEvent.click(empty.getByRole('button', { name: 'Copy message and link' }))
+    await waitFor(() => expect(copied).toHaveBeenCalledWith(expect.stringContaining('https://example.test/agent/amit/listings/l1?src=whatsapp')))
     expect(screen.getByText('Nobody has enquired about this listing yet.')).toBeInTheDocument()
     expect(screen.getByText('Nothing has happened on this listing yet.')).toBeInTheDocument()
     expect(screen.getByText(/where your buyers come from/)).toBeInTheDocument()

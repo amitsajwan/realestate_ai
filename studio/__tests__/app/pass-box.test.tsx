@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { PassBox, PassedNote } from '@/components/app/PassBox'
 import type { Handover, PassResult } from '@/lib/app/inbox'
@@ -67,9 +67,14 @@ describe('PassBox', () => {
 })
 
 describe('PassedNote', () => {
-  it('asks the owner to send from their phone when the template did not go', () => {
+  it('gives the owner the words to copy when the template did not go, and opens no WhatsApp', async () => {
     render(<PassedNote r={{ ...passed, whatsapp_status: 'failed', whatsapp_error: 'template not approved', rule_added: null }} />)
     expect(screen.getByText(/did not go out \(template not approved\)/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Send the details to House Deal on WhatsApp' })).toHaveAttribute('href', passed.whatsapp_url)
+    const copied = jest.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } })
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.getByText('Their number: +919921900001')).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy the details for House Deal' })) })
+    expect(copied).toHaveBeenCalledWith('x')
   })
 })

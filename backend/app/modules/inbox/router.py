@@ -404,7 +404,8 @@ async def remove_call(ref: str, body: RemoveCallIn, seat: Seat = Depends(lead_ma
 #   POST /lead-desk/{lead_id}/claim       "I'm on it"
 #   POST /lead-desk/{lead_id}/outcome     how the call went: {outcome, note, visit_at}
 #   POST /lead-desk/{lead_id}/pass        an agent hands a lead back: {note}
-#   POST /lead-desk/{lead_id}/send-materials   floor plans and brochure into the buyer's open WhatsApp chat
+#   GET  /lead-desk/{lead_id}/materials        the project's floor plans and brochure, to look at, and why they can't be sent
+#   POST /lead-desk/{lead_id}/send-materials   the files picked from that list into the buyer's open WhatsApp chat: {files}
 #   POST /lead-desk/{lead_id}/done        what the buyer waited for is done: {note} (the holder or the owner)
 #   POST /lead-desk/{lead_id}/take-over   (owner) the lead comes back to the owner
 #   POST /lead-desk/reassign              (owner) {lead_ids, to}: to an agent, or "" for the owner
@@ -491,9 +492,20 @@ async def desk_pass(lead_id: str, body: Optional[NoteBody] = None, seat: Seat = 
     return await _run(d.hand_back(seat.account, lead_id, (body or NoteBody()).note))
 
 
+class MaterialsBody(BaseModel):
+    files: List[str] = Field(default_factory=list, max_length=20)   # the urls picked from GET .../materials
+
+
+@desk_router.get("/{lead_id}/materials")
+async def desk_materials(lead_id: str, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.materials_of(seat.account, lead_id, only=seat.only))
+
+
 @desk_router.post("/{lead_id}/send-materials")
-async def desk_send_materials(lead_id: str, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
-    return await _run(d.send_materials(seat.account, lead_id, only=seat.only))
+async def desk_send_materials(lead_id: str, body: Optional[MaterialsBody] = None, seat: Seat = Depends(current_seat),
+                              d: Desk = Depends(seat_desk)) -> dict:
+    _allowed(seat, "whatsapp_reply", "write to buyers")
+    return await _run(d.send_materials(seat.account, lead_id, (body or MaterialsBody()).files, by_id=seat.person, only=seat.only))
 
 
 @desk_router.post("/{lead_id}/done")

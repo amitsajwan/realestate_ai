@@ -95,7 +95,7 @@ Steps 1-3 change nothing a buyer sees. Step 4 is the first live change and start
   2 minutes of it, through `app.wiring._brief_lead`, connected only with `BUYER_MIND=true`. By hand: `GET /buyer-mind/leads/{id}`
   and `POST /buyer-mind/leads/{id}/think` (works with the switch off, once per 2 minutes a lead). Studio: the "Buyer brief"
   panel on the lead page (`studio/components/app/BuyerBrief.tsx`): who they are, "Tell them" flags, the price idea, what to
-  ask, projects to also show, the next step, and the draft in a box the agent edits and sends from their own WhatsApp.
+  ask, projects to also show, the next step, and the draft in a box the agent edits and sends from their own WhatsApp (since 30 Dec 2026 it is sent from Studio: `bot-handover.md`).
   Still to do: try it on real leads with the switch off (the button), keep the agent's edits, then the chat's fast mind (step 4).
 - 2026-11-18: step 4 begun on WhatsApp and DMs (owner: "handle as much as we can with our agents"). When a conversation belongs to
   a lead, the reply reads `buyermind.chat_facts` (through `whatsapp.adapters.configure`, app.wiring): the brief's "tell them"

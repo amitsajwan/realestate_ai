@@ -91,7 +91,7 @@ for the owner; both are first under More). Phone alerts open it.
 - Quick replies (6 saved messages), Pass ("I can't take this one": back to the owner at once), Available / Away.
 - Owner: the overdue strip, response times per agent, Take over, Reassign, and bulk move for a backlog.
 
-API: `/api/v1/lead-desk` (`inbox/router.py` desk_router): queue, overview, brief, claim, outcome, pass, send-materials, take-over,
+API: `/api/v1/lead-desk` (`inbox/router.py` desk_router): queue, overview, brief, claim, outcome, pass, materials, send-materials, take-over,
 reassign, availability.
 
 ### The number only after Claim (BUILT 6 Dec 2026, REPLACED 18 Dec 2026)

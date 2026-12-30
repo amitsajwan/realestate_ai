@@ -43,7 +43,7 @@ describe('Inbox', () => {
     render(<InboxPage />)
     expect(await screen.findByTestId('inbox-project')).toHaveTextContent('7 Avenue')
     expect(screen.getAllByTestId('inbox-project')).toHaveLength(1)
-    thread.mockResolvedValue({ ...row('t1', true), project, thread: [], bot_paused_until: null, passed_to_name: null })
+    thread.mockResolvedValue({ ...row('t1', true), project, thread: [], passed_to_name: null })
     render(<InboxThreadPage />)
     expect(await screen.findByRole('link', { name: '7 Avenue ↗' })).toHaveAttribute('href', project.url)
   })
@@ -59,7 +59,7 @@ describe('Inbox', () => {
   })
 
   it('a website visitor with no number gets ready lines that ask for one, not a promise to call', async () => {
-    thread.mockResolvedValue({ ...row('t1', true), channel: 'website', thread: [], bot_paused_until: null, passed_to_name: null })
+    thread.mockResolvedValue({ ...row('t1', true), channel: 'website', thread: [], passed_to_name: null })
     render(<InboxThreadPage />)
     const box = await screen.findByRole('region', { name: 'Reply' })
     expect(within(box).getByRole('button', { name: WEB_QUICK_REPLIES[0] })).toBeInTheDocument()
@@ -73,7 +73,7 @@ describe('Inbox', () => {
   })
 
   it('a quick reply fills the reply box and is not sent by itself', async () => {
-    thread.mockResolvedValue({ ...row('t1', true), thread: [], bot_paused_until: null, passed_to_name: null })
+    thread.mockResolvedValue({ ...row('t1', true), thread: [], passed_to_name: null })
     render(<InboxThreadPage />)
     const box = await screen.findByRole('region', { name: 'Reply' })
     fireEvent.click(within(box).getByRole('button', { name: QUICK_REPLIES[1] }))
@@ -82,7 +82,7 @@ describe('Inbox', () => {
 
   it('a website chat whose buyer left a WhatsApp number carries on on WhatsApp from our number, even with the number hidden', async () => {
     thread.mockResolvedValue({ ...row('t1', false), channel: 'website', lead_id: 'L9', can_reply: true, lead_whatsapp: true, number_hidden: true,
-      thread: [], bot_paused_until: null, passed_to_name: null })
+      thread: [], passed_to_name: null })
     start.mockResolvedValue({ id: 'wa-123', sent: true })
     render(<InboxThreadPage />)
     const box = await screen.findByTestId('to-whatsapp')
@@ -99,7 +99,7 @@ describe('Inbox', () => {
 
   it('a website chat with no WhatsApp number offers no WhatsApp button', async () => {
     thread.mockResolvedValue({ ...row('t1', false), channel: 'website', lead_id: 'L9', can_reply: true, lead_whatsapp: false,
-      thread: [], bot_paused_until: null, passed_to_name: null })
+      thread: [], passed_to_name: null })
     render(<InboxThreadPage />)
     await screen.findByRole('region', { name: 'Reply' })
     expect(screen.queryByTestId('to-whatsapp')).toBeNull()

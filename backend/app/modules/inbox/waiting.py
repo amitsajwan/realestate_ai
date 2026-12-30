@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 
 from app.modules.notifications.service import notify as _notify
-from app.modules.tracking import numbers
+from app.modules.tracking import botoff, numbers
 from app.modules.tracking.due import followup_due, for_account, phone_hidden, worker_of
 
 from . import handover
@@ -68,15 +68,19 @@ def _person(m: dict) -> bool:
     return m.get("role") == "agent" and m.get("sent_by") not in ("auto", "materials")
 
 
-def waiting_since(conv: dict, now: datetime, seen_questions: int = 0) -> Optional[datetime]:
+def waiting_since(conv: dict, now: datetime, seen_questions: int = 0, seen_handover: Optional[datetime] = None) -> Optional[datetime]:
     """When this chat started waiting for a person, or None when it is not. `seen_questions`: how many hand-off questions the last
-    closed wait had seen (a hand-off a person already answered does not count again)."""
+    closed wait had seen (a hand-off a person already answered does not count again); `seen_handover`: the same for the bot's
+    handover (tracking/botoff.py)."""
     if conv.get("opted_out") or conv.get("auto_sender") or conv.get("role") == "agent":
         return None
     # a thumbs-up on our message is stored as "[reaction]" with no reply: nobody waits on it
     msgs = [m for m in conv.get("messages") or [] if isinstance(m.get("ts"), datetime) and m.get("text") != "[reaction]"]
     last_person = max((m["ts"] for m in msgs if _person(m)), default=None)
     pending = [m for m in msgs if m.get("role") == "user" and (last_person is None or m["ts"] > last_person)]
+    handed_at = conv.get("handover_at")   # the bot said our consultant will reach them: they wait from that moment
+    if isinstance(handed_at, datetime) and handed_at != seen_handover and (last_person is None or handed_at > last_person):
+        return pending[-1]["ts"] if pending else handed_at
     if not pending:
         return None
     asked = len((conv.get("data") or {}).get("questions") or [])
@@ -140,6 +144,16 @@ async def _teller(db, inbox: InboxService, conv: dict, to: str, notify: Notify, 
     return _Teller(db, notify, now, to, lead if given else None)
 
 
+async def _acted(db, conv: dict, since: datetime) -> bool:
+    """For a chat the bot handed over: a person has logged a call or a note on the lead since, or turned the bot back on. No
+    message in the chat shows either, and the alerts must stop."""
+    if not conv.get("handover_at") or not conv.get("lead_id"):
+        return False
+    lead = await db.get_collection("contacts").find_one({"_id": conv["lead_id"]}) or {}
+    done = [k.get("ts") for k in lead.get("calls") or []] + [n.get("ts") for n in lead.get("notes") or [] if botoff.person_note(n)]
+    return any(isinstance(at, datetime) and at >= since for at in [*done, lead.get("bot_on_at")])
+
+
 async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify = _notify) -> Dict[str, int]:
     """One pass: open, alert, escalate and close waits. -> counts {opened, alerted, escalated, closed}."""
     waits = db.get_collection(COLLECTION)
@@ -152,12 +166,13 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
             open_ = wait is not None and not wait.get("resolved_at")
             if open_:
                 answered = any(_person(m) and isinstance(m.get("ts"), datetime) and m["ts"] > wait["since"] for m in conv.get("messages") or [])
-                if answered or conv.get("opted_out"):
-                    await waits.update_one({"_id": key}, {"$set": {"resolved_at": now, "seen_questions": len((conv.get("data") or {}).get("questions") or [])}})
+                if answered or conv.get("opted_out") or await _acted(db, conv, wait["since"]):
+                    await waits.update_one({"_id": key}, {"$set": {"resolved_at": now, "seen_questions": len((conv.get("data") or {}).get("questions") or []),
+                                                                   "seen_handover": conv.get("handover_at")}})
                     out["closed"] += 1
                     continue
             else:
-                since = waiting_since(conv, now, (wait or {}).get("seen_questions", 0))
+                since = waiting_since(conv, now, (wait or {}).get("seen_questions", 0), (wait or {}).get("seen_handover"))
                 if since is None:
                     continue
                 to = conv.get("passed_to") or conv.get("agent_id") or owner

@@ -19,7 +19,7 @@ from app.modules.chat.projects import places_with_pages as _places_with_pages, p
 from app.modules.knowledge import areas as area_kb, review, site
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import HI_DEV, LANG_NAME, MR_DEV, detect_language as _detect, valid_text
-from app.modules.tracking import numbers
+from app.modules.tracking import botoff, numbers
 from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import phone_hidden
@@ -1271,3 +1271,30 @@ def call_cost_inr(use: dict) -> float:
     if "googleapis" not in str(use.get("url") or ""):
         return 0.0
     return cost_inr(use["model"], use["prompt_tokens"], use["output_tokens"], USD_INR)
+
+
+# ---- the bot's handover to a person (takeover.py; the rule is tracking/botoff.py) -----------------------------------
+async def chat_lead(db, conv: dict) -> Optional[dict]:
+    """The lead a WhatsApp or DM chat is of: by its lead id, else by the buyer's number on the chat's account."""
+    contacts = db.get_collection("contacts")
+    if conv.get("lead_id"):
+        lead = await contacts.find_one({"_id": conv["lead_id"]})
+        if lead:
+            return lead
+    if conv.get("wa_id") and conv.get("agent_id"):
+        return await contacts.find_one({"phone": "+" + str(conv["wa_id"]), "agent_id": conv["agent_id"]})
+    return None
+
+
+def bot_off(lead: Optional[dict], chats: list) -> Optional[dict]:
+    return botoff.off(lead, chats)
+
+
+def first_talk_done(data: dict, **seen) -> bool:
+    return botoff.initial_done(data, **seen)
+
+
+async def buyer_wrote(db, lead_id: Optional[str], now) -> None:
+    """A message to a person still moves the lead up: the bot's lead write is skipped once it has stopped."""
+    await botoff.buyer_wrote(db, lead_id, now)
+

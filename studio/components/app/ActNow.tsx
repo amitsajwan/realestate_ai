@@ -7,12 +7,13 @@ import { inboxApi, type PassAgent } from '@/lib/app/inbox'
 import { SoundPanel } from '@/components/app/SoundControl'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
 import { NumbersToApprove } from '@/components/app/NumberPanels'
+import { MaterialsSheet } from '@/components/app/lead/MaterialsSheet'
 import { useCan } from '@/components/app/agents/useIsOwner'
-import { deskApi, leftText, owedCount, leftTone, OUTCOMES, QUICK_REPLIES, withText, type DeskOverview, type DeskOwe, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
+import { deskApi, leftText, owedCount, leftTone, OUTCOMES, type DeskOverview, type DeskOwe, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
 
 /**
  * Act now (spec, 6 Dec 2026): from an alert to the first call in under 30 seconds, one hand on a phone. The leads with a clock
- * running, least time left first (hot ones with a red countdown), each with Claim, Call, WhatsApp and Send price sheet. A call
+ * running, least time left first (hot ones with a red countdown), each with Claim, Call, Message (from Studio) and Send price sheet (the files shown first). A call
  * opens the dialler; back in Studio, "How did it go?" asks for one tap, and the answer sets the next step (no answer: try again in
  * 2 hours, the next day, day 5, then cold). Pass hands a lead back at once. The owner also sees the overdue strip, each agent's
  * response time, Take over and Reassign (backend inbox/desk.py).
@@ -118,6 +119,7 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
+  const [files, setFiles] = useState(false)
   const [to, setTo] = useState('')
   const act = async (name: string, fn: () => Promise<unknown>, msg?: string) => {
     setBusy(name)
@@ -194,14 +196,10 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <a href={row.tel} onClick={() => onCalled(row)}
             className="flex min-h-[52px] items-center justify-center rounded-xl bg-[#0f2340] px-4 text-base font-semibold text-white">📞 Call</a>
         )}
-        {row.whatsapp_url && (
-          <a href={row.whatsapp_url} target="_blank" rel="noreferrer"
-            className="flex min-h-[52px] items-center justify-center rounded-xl bg-[#25d366] px-4 text-base font-semibold text-white">WhatsApp</a>
-        )}
+        <Link href={`/studio/leads/${encodeURIComponent(row.lead_id)}?do=reply`}
+          className="flex min-h-[52px] items-center justify-center rounded-xl bg-green-700 px-4 text-base font-semibold text-white">Message</Link>
         {row.has_project && (
-          <Btn variant="secondary" disabled={!!busy} onClick={() => act('send', () => deskApi.sendMaterials(row.lead_id), 'Floor plans and brochure sent in their WhatsApp chat.')}>
-            Send price sheet
-          </Btn>
+          <Btn variant="secondary" disabled={!!busy} onClick={() => setFiles(true)}>Send price sheet</Btn>
         )}
       </div>
       {row.request && (doneOpen ? (
@@ -213,18 +211,10 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
         <Btn variant="secondary" disabled={!!busy} onClick={() => setDoneOpen(true)}>Mark done</Btn>
       ))}
       <button type="button" className="min-h-[44px] text-sm font-semibold text-blue-700 underline" onClick={() => setMore((m) => !m)}>
-        {more ? 'Less' : 'Quick replies, log a call, pass'}
+        {more ? 'Less' : 'Log a call, pass'}
       </button>
       {more && (
         <div className="space-y-3">
-          {row.whatsapp_url && (
-            <div className="flex flex-wrap gap-2">
-              {QUICK_REPLIES.map((q) => (
-                <a key={q.label} href={withText(row.whatsapp_url!, q.text(row.project))} target="_blank" rel="noreferrer"
-                  className="rounded-full border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-800">{q.label}</a>
-              ))}
-            </div>
-          )}
           <Btn variant="secondary" onClick={() => onAsk(row)}>How did the call go?</Btn>
           {!owner && <Btn variant="danger" disabled={!!busy} onClick={() => act('pass', () => deskApi.pass(row.lead_id), 'Passed back. It is no longer yours.')}>Pass: I can't take this one</Btn>}
           {owner && row.holder_id && row.holder !== 'You' && (
@@ -249,6 +239,8 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
         </div>
       )}
       {error && <ErrorBox message={error} />}
+      {files && <MaterialsSheet leadId={row.lead_id} name={(row.name || 'the buyer').split(' ')[0]} onDismiss={() => setFiles(false)}
+        onSent={(said) => { setFiles(false); onChange(said) }} />}
     </li>
   )
 }

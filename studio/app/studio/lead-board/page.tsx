@@ -1,4 +1,5 @@
 'use client'
+import { CopyButton } from '@/components/app/CopyButton'
 import Link from 'next/link'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AgentTimes, DeskStrip } from '@/components/app/ActNow'
@@ -192,10 +193,9 @@ function readSent(): Record<string, number> {
 }
 
 /**
- * Owner: send the board from your own WhatsApp (owner, 2026-10-31: "how will I get the agent list; there should be a button to
- * select agents"). Pick agents (the ones with no listings are picked first), then tap Send by each: WhatsApp opens with the
- * message typed and their name in it. One tap per agent, since WhatsApp opens one chat at a time. Sent ones are ticked on this
- * device for a day.
+ * Owner: send the board to agents (owner, 2026-10-31: "how will I get the agent list; there should be a button to select agents").
+ * Pick agents (the ones with no listings are picked first), then copy each one's message, their name in it. Studio opens no
+ * WhatsApp on the owner's own phone (owner, 30 Dec 2026). Copied ones are ticked on this device for a day.
  */
 function ShareBox({ items }: { items: BoardCard[] }) {
   const { data: agents, error } = useAsync(() => boardApi.agents(), [])
@@ -234,8 +234,8 @@ function ShareBox({ items }: { items: BoardCard[] }) {
   return (
     <section aria-label="Send to agents" className="space-y-3 rounded-2xl border border-green-200 bg-green-50 p-3">
       <div>
-        <p className="text-sm font-semibold text-green-900">Send this board to agents from your WhatsApp</p>
-        <p className="text-xs text-green-900">Pick the agents, then tap Send by each one. WhatsApp opens with the message typed; press send there.</p>
+        <p className="text-sm font-semibold text-green-900">Send this board to agents</p>
+        <p className="text-xs text-green-900">Pick the agents, then copy each one's message. Their name is already in it.</p>
       </div>
       {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
       {!agents && !error && <Spinner />}
@@ -254,13 +254,13 @@ function ShareBox({ items }: { items: BoardCard[] }) {
       )}
       {chosen.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-green-900">{chosen.filter((a) => fresh(a.agent_id)).length} of {chosen.length} sent</p>
+          <p className="text-xs font-semibold text-green-900">{chosen.filter((a) => fresh(a.agent_id)).length} of {chosen.length} copied</p>
           {chosen.map((a) => (
-            <a key={a.agent_id} href={`https://wa.me/${a.whatsapp}?text=${encodeURIComponent(shareText(items, url, a.first_name))}`}
-              target="_blank" rel="noreferrer" onClick={() => markSent(a.agent_id)}
-              className={`flex min-h-[48px] items-center justify-center rounded-xl px-4 font-semibold ${fresh(a.agent_id) ? 'border border-green-600 text-green-700' : 'bg-green-600 text-white'}`}>
-              {fresh(a.agent_id) ? `✓ Sent to ${a.name} · send again` : `Send to ${a.name}`}
-            </a>
+            <div key={a.agent_id}>
+              <CopyButton primary={!fresh(a.agent_id)} text={shareText(items, url, a.first_name)} onCopied={() => markSent(a.agent_id)}
+                label={fresh(a.agent_id) ? `✓ Copied for ${a.name} · copy again` : `Copy message for ${a.name}`} />
+              <p className="px-1 text-xs text-green-900">Their number: +{a.whatsapp}</p>
+            </div>
           ))}
         </div>
       )}

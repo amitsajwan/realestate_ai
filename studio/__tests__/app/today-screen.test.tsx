@@ -61,7 +61,10 @@ describe('Studio home', () => {
     render(<TodayScreen />)
     expect(await screen.findByRole('heading', { level: 1, name: /, Amit$/ })).toBeInTheDocument()
     expect(screen.getByTestId('quick-add-listing')).toHaveAttribute('href', '/studio/listings/new')
-    expect(screen.getByTestId('quick-share-site').getAttribute('href')).toContain(encodeURIComponent('https://example.test/agent/amit'))
+    const copied = jest.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } })
+    fireEvent.click(screen.getByTestId('quick-share-site'))
+    await waitFor(() => expect(copied).toHaveBeenCalledWith(expect.stringContaining('https://example.test/agent/amit')))
     expect(screen.getByRole('link', { name: 'My brand and website' })).toHaveAttribute('href', '/studio/profile')
   })
 

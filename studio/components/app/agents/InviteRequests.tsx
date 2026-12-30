@@ -32,7 +32,6 @@ export function CodeSheet({ result, onClose }: { result: InvitedRequest; onClose
             <Btn variant="secondary" onClick={async () => { setCopied(await copyText(result.whatsapp_message as string)); setTimeout(() => setCopied(false), 2000) }}>
               {copied ? 'Copied!' : 'Copy message'}
             </Btn>
-            {result.whatsapp_url && <LinkBtn variant="whatsapp" href={result.whatsapp_url} target="_blank" rel="noopener noreferrer">Open WhatsApp</LinkBtn>}
           </div>
         ) : (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">

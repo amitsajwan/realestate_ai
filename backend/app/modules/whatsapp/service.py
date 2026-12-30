@@ -10,7 +10,8 @@ Rules
   - The buyer started the chat, so we may reply and keep a lead: consent is recorded as that, and they are told once how to stop (STOP).
   - An agent (an account, or a sign-up code sent to this number) is never a buyer: no lead, no buyer greeting; the owner is told and
     the agent gets one 'our team will reply here' every 12 hours. TRIAL claims tell the owner too.
-  - After a person replies from the Studio inbox (human_until), the bot stays quiet in that chat and the person is told of each message.
+  - The bot has the first conversation only (takeover.py): once a person replies or notes the lead, or the bot has what it needs, it
+    stays quiet with that buyer and the person is told of each message, until someone turns it back on in Studio.
   - Another business's auto-reply bot (the same text again and again, or a burst of messages) gets no more replies for a day, so two bots
     never talk to each other (2026-10-18: 84 messages in 6 minutes); the owner is told once.
   - An agent we invited to be an area partner (inbox/partners.py, through adapters.partner_answer) is answered there: Join,
@@ -30,7 +31,7 @@ from typing import Callable, Optional
 
 from app.modules.tracking import delivery
 
-from . import adapters, agentreport, alerts, checkin, intents, lang as L, turns
+from . import adapters, agentreport, alerts, checkin, intents, lang as L, takeover, turns
 from .brain import ChatBrain
 from .config import WhatsAppConfig
 from .graph import MAX_BUTTON_BODY, WhatsAppGraphError
@@ -310,7 +311,8 @@ class WhatsAppService(ChatBrain):
             log.info("whatsapp: buyer %s has opted out; message stored, no reply", mask(wa_id))
             return await self._finish(conv, mid, None, "opted_out", now, text, mtype)
 
-        quiet = bool(conv.get("human_until") and conv["human_until"] > now) or bool(conv.get("auto_sender") or conv.get("auto_until"))
+        off = await takeover.bot_off(self.db, conv)   # a person has this buyer now (takeover.py): no reply of the bot's
+        quiet = bool(off) or bool(conv.get("auto_sender") or conv.get("auto_until"))
         await self._mark_read(pid, mid, typing=not quiet)
         if turns.says_nothing(text) and conv.get("messages"):   # "." in the middle of a chat: nothing was asked, nothing is answered
             return await self._finish(conv, mid, None, "ignored", now, text, mtype)
@@ -346,13 +348,8 @@ class WhatsAppService(ChatBrain):
                 return await self._finish(conv, mid, reply, "button_answer", now, text, mtype)
         if text and intents.promotion(text):   # another business selling to us: no reply, never a lead, nothing more from us (intents.py)
             return await self._block(conv, mid, "promotion", f"sent a sales pitch (\"{text[:80]}\")", now, text, mtype)
-        if conv.get("human_until") and conv["human_until"] > now:   # a person on our side answered here (Studio inbox): the bot stays quiet
-            to = conv.get("agent_id") or self.cfg.owner_agent_id
-            if to:
-                await adapters.notify(self.db, to, "whatsapp_reply", f"{conv.get('name') or 'Someone'} replied on WhatsApp: \"{(text or f'[{mtype}]')[:120]}\"",
-                                      {"conversation_id": cid, "screen": "/studio/inbox",
-                                       **({"lead_id": conv["lead_id"]} if conv.get("lead_id") else {})}, now)
-            return await self._finish(conv, mid, None, "held", now, text, mtype)
+        if off and not takeover.our_question(conv):
+            return await self._held(conv, mid, text, lang, now, mtype)
         # another business's bot never turns into a person: once flagged the chat stays quiet (2026-10-20: after each 24-hour pause
         # +91 80100 00535's bot started the loop again); a person can still answer it from the Studio inbox
         if conv.get("auto_sender") or conv.get("auto_until"):
@@ -399,13 +396,38 @@ class WhatsAppService(ChatBrain):
                                       f"{conv.get('name') or 'An agent'} (agent, not signed up) wrote on WhatsApp: \"{(text or '')[:120]}\"",
                                       {"conversation_id": cid, "screen": "/studio/inbox"}, now)
         elif not unregistered:
+            known = conv.get("lead_id")
             await self._lead(conv, agent_id, wa_id, pid, text or f"[{mtype}]", now)
             await self._tasks(conv, agent_id, now)
+            said = sum(1 for m in conv.get("messages") or [] if m.get("role") == "user") + len(parts or [text])
+            handed = conv.get("handover_at")
+            reply = await takeover.hand_over(self.db, conv, reply, lang, said, now)
+            if conv.get("handover_at") != handed and known:   # a new lead has its own alert
+                await adapters.notify(self.db, agent_id, "whatsapp_needs_you",
+                                      f"{conv.get('name') or 'A buyer'}: the bot has their details and said our consultant will reach them. "
+                                      "Your reply is next.", {"lead_id": conv.get("lead_id"), "conversation_id": cid}, now)
         conv.pop("tasks", None)
         if reply and not conv.get("notice_sent_at") and agent_id and conv.get("role") != "agent":   # the buyer notice is not for agents
             reply = f"{reply}\n\n{L.pick(L.NOTICE, lang, agent=await adapters.agent_name(self.db, agent_id) or L.pick(L.TEAM, lang))}"
             conv["notice_sent_at"] = now
         return await self._finish(conv, mid, reply, "answered", now, text, mtype)
+
+    async def _held(self, conv: dict, mid: str, text: str, lang: str, now: datetime, mtype: str) -> dict:
+        """A message from a buyer a person has now: kept, and the person told. The bot says nothing. "Wrong number" and "not
+        interested" still end it, as STOP does."""
+        ending = intents.not_a_lead(text, adapters.states_requirement(text)) if text else None
+        if ending:
+            conv["opted_out"], conv["opted_out_at"] = True, now
+            conv["not_a_lead"] = {"reason": ending, "at": now}
+            await adapters.mark_not_a_lead(self.db, conv.get("lead_id"), ending, now)
+            return await self._finish(conv, mid, intents.ending_reply(ending, lang), "not_a_lead", now, text, mtype)
+        await adapters.buyer_wrote(self.db, conv.get("lead_id"), now)
+        to = conv.get("agent_id") or self.cfg.owner_agent_id
+        if to:
+            await adapters.notify(self.db, to, "whatsapp_reply", f"{conv.get('name') or 'Someone'} replied on WhatsApp: \"{(text or f'[{mtype}]')[:120]}\"",
+                                  {"conversation_id": conv["_id"], "screen": "/studio/inbox",
+                                   **({"lead_id": conv["lead_id"]} if conv.get("lead_id") else {})}, now)
+        return await self._finish(conv, mid, None, "held", now, text, mtype)
 
     @staticmethod
     def _auto_sender(conv: dict, text: str, now: datetime, parts: Optional[list] = None) -> bool:

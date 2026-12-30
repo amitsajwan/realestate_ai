@@ -5,18 +5,9 @@ import { errorMessage } from '@/lib/app/client'
 import { timeAgo } from '@/lib/app/format'
 import { buyerMindApi, CAN_ANSWER_LABEL, TEMPERATURE_LABEL, type BriefView } from '@/lib/app/buyerMind'
 
-/** The buyer mind's reading of this lead (docs/plan/buyer-mind.md): who they are, what to tell them and what to do next.
- * Its suggested reply is only read here: the page's one message box offers it, to edit and send (owner, 22 Dec 2026: this panel had a
- * box of its own, with other words than the WhatsApp one). */
-export function BuyerBrief({ leadId, stale = false, onView, onUse }: {
-  leadId: string
-  /** They wrote after it was thought. */
-  stale?: boolean
-  /** What the page now has to offer in the message box. */
-  onView?: (v: BriefView) => void
-  /** Opens the message box with the suggested reply. */
-  onUse: (text: string) => void
-}) {
+/** The mind's reading of one lead, read once and thought again on a tap. The lead page holds one, so the suggestion beside the chat
+ *  and the brief on Details say the same. `off`: the caller was handed one already. */
+export function useBuyerBrief(leadId: string, onView?: (v: BriefView) => void, off = false) {
   const [view, setView] = useState<BriefView | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -28,6 +19,7 @@ export function BuyerBrief({ leadId, stale = false, onView, onUse }: {
   }
 
   useEffect(() => {
+    if (off) return
     const mine = ++seq.current
     buyerMindApi.brief(leadId).then((v) => { if (mine === seq.current) show(v) }, (e) => { if (mine === seq.current) setError(errorMessage(e)) })
     return () => { seq.current++ }
@@ -48,6 +40,27 @@ export function BuyerBrief({ leadId, stale = false, onView, onUse }: {
       if (mine === seq.current) setBusy(false)
     }
   }
+  return { view, busy, error, think }
+}
+
+export type Mind = ReturnType<typeof useBuyerBrief>
+
+/** The buyer mind's reading of this lead (docs/plan/buyer-mind.md): who they are, what to tell them and what to do next.
+ * Its suggested reply is only read here: the page's one message box offers it, to edit and send (owner, 22 Dec 2026: this panel had a
+ * box of its own, with other words than the WhatsApp one). */
+export function BuyerBrief({ leadId, stale = false, onView, onUse, mind }: {
+  leadId: string
+  /** They wrote after it was thought. */
+  stale?: boolean
+  /** What the page now has to offer in the message box. */
+  onView?: (v: BriefView) => void
+  /** Opens the message box with the suggested reply. */
+  onUse: (text: string) => void
+  /** The page's own reading of the lead, when it holds one. */
+  mind?: Mind
+}) {
+  const own = useBuyerBrief(leadId, onView, !!mind)
+  const { view, busy, error, think } = mind ?? own
 
   const b = view?.brief
   return (
