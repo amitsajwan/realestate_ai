@@ -373,11 +373,11 @@ P: Dict[str, Dict[str, str]] = {
     },
     # after the hand-off, said once each (18 Dec 2026: "ok", "ok" got "The team has your message" three times running)
     "price_doubt": {
-        "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's price today and confirm it to you.",
-        "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se aaj ka price check karke aapko confirm karne ko kaha hai.",
-        "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से आज का दाम जाँचकर आपको पक्का बताने को कहा है।",
-        "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला आजची किंमत तपासून तुम्हाला नक्की कळवायला सांगितले आहे.",
-        "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la aajchi kimmat tapasun tumhala nakki kalvayla sangitle aahe.",
+        "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's current price and confirm it to you shortly.",
+        "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se abhi ka price check karke aapko jald hi confirm karne ko kaha hai.",
+        "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से अभी का दाम जाँचकर आपको जल्द ही पक्का बताने को कहा है।",
+        "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला सध्याची किंमत तपासून तुम्हाला लवकरच नक्की कळवायला सांगितले आहे.",
+        "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la sadhyachi kimmat tapasun tumhala lavkarach nakki kalvayla sangitle aahe.",
     },
     "made_up_number": {
         "en": "That number doesn't look complete. Please share the 10-digit mobile number the team can call you on.",

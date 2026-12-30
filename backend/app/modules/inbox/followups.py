@@ -56,7 +56,7 @@ from app.modules.concierge import config as concierge_config
 from app.modules.onboarding import verification
 from app.modules.tracking import contact as contactmod
 from app.modules.tracking import numbers
-from app.modules.tracking.due import followup_due
+from app.modules.tracking.due import call_by, followup_due
 from app.modules.tracking.stages import STILL_OPEN
 from app.platform.heartbeats import heartbeat, note
 
@@ -171,7 +171,7 @@ async def auto_callbacks(db, inbox, owner: str, now: datetime, notify: Optional[
     """A "Call me back" request of the owner's that no rule passed goes to a MahaRERA-verified agent who covers its area (an area
     they declared, or a fresh listing there: InboxService.agent_shortlist), through the same pass as the Studio button (5 Dec 2026
     review: 3 callbacks that week, Baner, Ravet and Wagholi, sat unassigned). When no verified agent covers it, the owner is told
-    once that it is his to call, and the lead is due now. Tried once per lead (`auto_pass_at`). Returns how many were passed."""
+    once that it is his to call, and the lead goes on the call list (tracking.due.call_by). Tried once per lead (`auto_pass_at`). Returns how many were passed."""
     if notify is None:
         from app.modules.notifications.service import notify
     leads = await db.get_collection("contacts").find({
@@ -193,7 +193,8 @@ async def auto_callbacks(db, inbox, owner: str, now: datetime, notify: Optional[
                     break
             where = ", ".join(areas) or "an area we do not know"
             if not pick:
-                await followup_due(db, c["_id"], now, f"Call back request ({where}): no verified agent covers it, call them yourself")
+                await followup_due(db, c["_id"], call_by(now), f"Call back request ({where}): no verified agent covers it, call them yourself",
+                                   at=now)
                 await notify(db, owner, CALLBACK_KIND, f"{c.get('name') or 'A buyer'} asked for a call back ({where}). No verified agent covers "
                              f"it, so it is yours to call.", {"lead_id": c["_id"], "screen": f"/studio/leads/{c['_id']}"}, now)
                 continue

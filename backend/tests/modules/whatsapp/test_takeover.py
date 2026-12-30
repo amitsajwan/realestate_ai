@@ -9,7 +9,7 @@ from app.modules.tracking import contact as contactmod
 
 from .helpers import NOW, say
 from .test_appointments import OWNER
-from .test_sales import OPENER, conv_of, setup
+from .test_sales import one_price, OPENER, conv_of, setup
 
 pytestmark = pytest.mark.asyncio
 
@@ -147,3 +147,14 @@ async def test_brochure_and_plans_go_only_as_picked_and_count_as_a_person_writin
     clock["now"] += timedelta(days=2)
     shut = await desk.materials_of(OWNER, lead_id)
     assert not shut["can_send"] and "24 hours" in shut["why_not"] and shut["files"]
+
+
+async def test_after_size_and_budget_a_visit_request_is_the_teams_to_answer():
+    svc, db, _, _ = await setup(one_price())
+    await say(svc, OPENER)
+    await say(svc, "I want 2bhk")
+    await say(svc, "Maximum 60 lakhs")
+    conv = await conv_of(db)
+    assert conv["handover_at"]
+    r = await say(svc, "I want to visit")
+    assert r["status"] == "held" and not r.get("reply")

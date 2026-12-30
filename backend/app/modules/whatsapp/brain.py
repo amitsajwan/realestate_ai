@@ -84,11 +84,11 @@ PERSON_WILL_ANSWER = {
 }
 # "the prices on the builder's site are different" (18 Dec 2026): the price is not said again; a person checks it today
 PRICE_DOUBT_REPLY = {
-    "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's price today and confirm it to you here.",
-    "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से आज का दाम जाँचकर यहीं पक्का बताने को कहा है।",
-    "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se aaj ka price check karke yahin confirm karne ko kaha hai.",
-    "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला आजची किंमत तपासून इथेच नक्की कळवायला सांगितले आहे.",
-    "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la aajchi kimmat tapasun ithech nakki kalvayla sangitle aahe.",
+    "en": "Thank you for telling us. Prices change, so I won't guess: I've asked our team to check this project's current price and confirm it to you here shortly.",
+    "hi": "बताने के लिए धन्यवाद। दाम बदलते रहते हैं, इसलिए मैं अंदाज़ा नहीं लगाऊँगा: मैंने टीम से अभी का दाम जाँचकर जल्द ही यहीं पक्का बताने को कहा है।",
+    "hinglish": "Batane ke liye dhanyavaad. Prices badalte rehte hain, isliye main andaza nahi lagaunga: maine team se abhi ka price check karke jald hi yahin confirm karne ko kaha hai.",
+    "mr": "कळवल्याबद्दल धन्यवाद. किमती बदलत असतात, म्हणून मी अंदाज सांगणार नाही: मी टीमला सध्याची किंमत तपासून लवकरच इथेच नक्की कळवायला सांगितले आहे.",
+    "mr_latn": "Kalavlyabaddal dhanyavaad. Kimti badlat astat, mhanun mi andaaj sangnar nahi: mi team la sadhyachi kimmat tapasun lavkarach ithech nakki kalvayla sangitle aahe.",
 }
 PRICE_DOUBT_AGAIN = {
     "en": "I've added this to what our team is checking.",
@@ -225,7 +225,7 @@ def card_facts(facts) -> list:
 def person_awaited(conv: dict) -> bool:
     """True when our last word in this chat was that a person will answer, and no person has written since (15 Dec 2026: "Yes please"
     and "Alright" after "I'll get a person from our team to answer this here." were each handed on again, with a note and an alert)."""
-    told = tuple(v for d in (PERSON_WILL_ANSWER, NOT_IN_POST) for v in d.values()) + tuple(v.split("{by}")[0] for v in project_asks.WHEN_TEXT.values())
+    told = tuple(v for d in (PERSON_WILL_ANSWER, NOT_IN_POST) for v in d.values()) + tuple(project_asks.WHEN_TEXT.values())
     for m in reversed(conv.get("messages") or []):
         if m.get("role") == "agent" and m.get("sent_by") not in ("auto", "materials"):
             return False
@@ -286,6 +286,7 @@ class ChatBrain:
             before = await adapters.carry_from_website(self.db, conv, ref)
             if before and lang == "en":
                 conv["language"] = lang = before
+        adapters.take_list_area(data, text)
         chosen = adapters.asked_language(text)   # 'Marathi', as our follow-up invites: every reply from here on is in it
         if chosen:
             conv["language"] = conv["language_asked"] = chosen

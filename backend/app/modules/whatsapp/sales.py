@@ -53,11 +53,11 @@ POSSESSION_PARTS = {
     "mr": "{first} ते {last} ({n} नोंदण्या)", "mr_latn": "{first} te {last} ({n} nondnya)",
 }
 NO_PRICES = {
-    "en": "Our page does not have {name}'s prices yet. Our team will send today's price sheet here {by}.",
-    "hi": "हमारे पेज पर अभी {name} की कीमतें नहीं हैं। हमारी टीम आज की प्राइस शीट यहीं {by} भेजेगी।",
-    "hinglish": "Hamare page par abhi {name} ki prices nahi hain. Hamari team aaj ki price sheet yahin {by} bhejegi.",
-    "mr": "आमच्या पेजवर अजून {name} च्या किंमती नाहीत. आमची टीम आजची प्राइस शीट इथेच {by} पाठवेल.",
-    "mr_latn": "Aamchya page var ajun {name} chya kimati nahit. Aamchi team aajchi price sheet ithech {by} pathvel.",
+    "en": "Our page does not have {name}'s prices yet. Our consultant will send today's price sheet here shortly.",
+    "hi": "हमारे पेज पर अभी {name} की कीमतें नहीं हैं। हमारे कंसल्टेंट आज की प्राइस शीट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "Hamare page par abhi {name} ki prices nahi hain. Hamare consultant aaj ki price sheet jald hi yahin bhejenge.",
+    "mr": "आमच्या पेजवर अजून {name} च्या किंमती नाहीत. आमचे कन्सल्टंट आजची प्राइस शीट लवकरच इथेच पाठवतील.",
+    "mr_latn": "Aamchya page var ajun {name} chya kimati nahit. Aamche consultant aajchi price sheet lavkarach ithech pathavtil.",
 }
 DOC_ABOVE = {
     "brochure": {"en": "The builder's brochure is above.", "hi": "बिल्डर का ब्रोशर ऊपर है।", "hinglish": "Builder ka brochure upar hai.",
@@ -139,11 +139,11 @@ NEARBY = {
     "mr": "{area} मध्ये, तुमच्या बजेटमध्ये:", "mr_latn": "{area} madhe, tumchya budget madhe:",
 }
 NO_SIZE_PRICE = {
-    "en": "Our page does not have the {size} price of {name}. Our team will send it here {by}.",
-    "hi": "हमारे पेज पर {name} के {size} की कीमत नहीं है। हमारी टीम यहीं {by} भेजेगी।",
-    "hinglish": "Hamare page par {name} ke {size} ki price nahi hai. Hamari team yahin {by} bhejegi.",
-    "mr": "आमच्या पेजवर {name} च्या {size} ची किंमत नाही. आमची टीम इथेच {by} पाठवेल.",
-    "mr_latn": "Aamchya page var {name} chya {size} chi kimat nahi. Aamchi team ithech {by} pathvel.",
+    "en": "Our page does not have the {size} price of {name}. Our consultant will send it here shortly.",
+    "hi": "हमारे पेज पर {name} के {size} की कीमत नहीं है। हमारे कंसल्टेंट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "Hamare page par {name} ke {size} ki price nahi hai. Hamare consultant jald hi yahin bhejenge.",
+    "mr": "आमच्या पेजवर {name} च्या {size} ची किंमत नाही. आमचे कन्सल्टंट लवकरच इथेच पाठवतील.",
+    "mr_latn": "Aamchya page var {name} chya {size} chi kimat nahi. Aamche consultant lavkarach ithech pathavtil.",
 }
 # shops and offices (the page's `use`, or what they said): never "which size (BHK)", never a home's price
 ASK_UNIT = {
@@ -160,18 +160,42 @@ ASK_MIXED = {   # the project sells both, or MahaRERA's filing does not say
     "mr": "तुम्हाला घर, दुकान की ऑफिस हवे आहे? साइज आणि बजेट साधारण किती आहे?",
     "mr_latn": "Tumhala ghar, dukan ki office have aahe? Size ani budget sadharan kiti aahe?",
 }
+ASK_MIXED_KIND = {   # as above, for a buyer whose budget we have
+    "en": "Are you looking for a home, a shop or an office?", "hi": "आपको घर, दुकान या ऑफिस चाहिए?",
+    "hinglish": "Aapko ghar, shop ya office chahiye?", "mr": "तुम्हाला घर, दुकान की ऑफिस हवे आहे?",
+    "mr_latn": "Tumhala ghar, dukan ki office have aahe?",
+}
 WHICH_UNIT = {
     "en": "Are you looking for a shop or an office?", "hi": "आपको दुकान चाहिए या ऑफिस?", "hinglish": "Aapko shop chahiye ya office?",
     "mr": "तुम्हाला दुकान हवे की ऑफिस?", "mr_latn": "Tumhala dukan have ki office?",
 }
 NO_UNIT_PRICE = {
-    "en": "Our page does not have shop or office prices for {name}. Our team will send them here {by}.",
-    "hi": "हमारे पेज पर {name} की दुकान या ऑफिस की कीमतें नहीं हैं। हमारी टीम यहीं {by} भेजेगी।",
-    "hinglish": "Hamare page par {name} ki shop ya office ki prices nahi hain. Hamari team yahin {by} bhejegi.",
-    "mr": "आमच्या पेजवर {name} च्या दुकान किंवा ऑफिसच्या किंमती नाहीत. आमची टीम इथेच {by} पाठवेल.",
-    "mr_latn": "Aamchya page var {name} chya dukan kiwa office chya kimati nahit. Aamchi team ithech {by} pathvel.",
+    "en": "Our page does not have shop or office prices for {name}. Our consultant will send them here shortly.",
+    "hi": "हमारे पेज पर {name} की दुकान या ऑफिस की कीमतें नहीं हैं। हमारे कंसल्टेंट जल्द ही यहीं भेजेंगे।",
+    "hinglish": "Hamare page par {name} ki shop ya office ki prices nahi hain. Hamare consultant jald hi yahin bhejenge.",
+    "mr": "आमच्या पेजवर {name} च्या दुकान किंवा ऑफिसच्या किंमती नाहीत. आमचे कन्सल्टंट लवकरच इथेच पाठवतील.",
+    "mr_latn": "Aamchya page var {name} chya dukan kiwa office chya kimati nahit. Aamche consultant lavkarach ithech pathavtil.",
 }
 UNIT_BUTTONS = ["Shop", "Office"]
+# no price for their size: what the page does say about their budget, and no visit pushed before the price (owner, 29 Dec 2026)
+HOMES_FROM = {
+    "en": "Homes at {name} start at {lo}, within your {budget}.",
+    "hi": "{name} में घर {lo} से शुरू होते हैं, आपके {budget} के अंदर।",
+    "hinglish": "{name} mein ghar {lo} se shuru hote hain, aapke {budget} ke andar.",
+    "mr": "{name} मध्ये घरे {lo} पासून सुरू होतात, तुमच्या {budget} मध्ये.",
+    "mr_latn": "{name} madhe ghare {lo} pasun suru hotat, tumchya {budget} madhe.",
+}
+SIZE_NOT_YET = {
+    "en": "We don't have the {size} price yet; our consultant will send it here.",
+    "hi": "अभी {size} की कीमत हमारे पास नहीं है; हमारे कंसल्टेंट यहीं भेजेंगे।",
+    "hinglish": "Abhi {size} ki price hamare paas nahi hai; hamare consultant yahin bhejenge.",
+    "mr": "अजून {size} ची किंमत आमच्याकडे नाही; आमचे कन्सल्टंट इथेच पाठवतील.",
+    "mr_latn": "Ajun {size} chi kimat aamchyakade nahi; aamche consultant ithech pathavtil.",
+}
+BUDGET_NOTED = {
+    "en": "Your {budget} is noted.", "hi": "आपका {budget} नोट कर लिया है।", "hinglish": "Aapka {budget} note kar liya hai.",
+    "mr": "तुमचे {budget} नोंदवले आहे.", "mr_latn": "Tumcha {budget} nondavla aahe.",
+}
 BUDGET_WORD = {"en": "budget of {b}", "hi": "{b} बजट", "hinglish": "{b} budget", "mr": "{b} बजेट", "mr_latn": "{b} budget"}
 
 
@@ -236,10 +260,10 @@ def possession_line(p: Optional[dict], lang: str) -> str:
 
 
 # ---- the card ------------------------------------------------------------------------------------------------------------------
-async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional[str]:
+async def open_card(svc, conv: dict, lang: str) -> Optional[str]:
     """The first reply to a project page's WhatsApp opener: the project at once, then what they need. None when the page cannot be
-    read (the caller keeps its old reply). `again`: they asked for everything on a project they are already talking about, so a size and
-    budget they gave are answered, not asked for once more."""
+    read (the caller keeps its old reply). Only what is not known is asked: a size or budget they gave here or on the website is
+    answered."""
     ctx = conv.get("context") or {}
     now = svc.now()
     try:
@@ -249,6 +273,8 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
         m = None
     if not m:
         return None
+    # the lead with this number is read before anything is asked (owner, 29 Dec 2026): a size and budget given on the website stand
+    await adapters.carry_from_website(svc.db, conv)
     name = m["name"] or ctx.get("title") or "this project"
     area = ctx.get("locality") or (conv["data"].get("page") or {}).get("locality") or ""
     sizes = sizes_of(m.get("prices"))
@@ -274,9 +300,8 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
         if m.get("prices_said"):
             out.append(L.pick(PRICES_SAID, lang, said=m["prices_said"]))
     else:
-        due, by = materials.by_when(now, lang)
-        out.append(L.pick(NO_PRICES, lang, name=name, by=by))
-        materials._promise(conv, ["price sheet"], name, now, due=due)
+        out.append(L.pick(NO_PRICES, lang, name=name))
+        materials._promise(conv, ["price sheet"], name, now)
     out += [x for x in (possession_line(m.get("possession"), lang), doc_line, pin_line) if x]
     if m.get("page"):
         out.append(L.pick(PAGE, lang, page=m["page"]))
@@ -284,10 +309,11 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
     conv["materials_sent"] = (conv.get("materials_sent") or []) + [{"slug": m["slug"], "card": True, "at": now}]
     out.append("")
     top = conv["data"].get("budget_max")
+    bhk = conv["data"].get("bhk")
     kind = conv["data"].get("unit_kind")
     if kind in rq.NOT_HOMES:
         if kind == "commercial":
-            out.append(L.pick(ASK_UNIT, lang))
+            out.append(L.pick(WHICH_UNIT if top else ASK_UNIT, lang))
             conv["_buttons"] = list(UNIT_BUTTONS)
         elif not top:
             out.append(L.pick(ASK_BUDGET, lang))
@@ -295,15 +321,26 @@ async def open_card(svc, conv: dict, lang: str, again: bool = False) -> Optional
         else:
             conv["sales"]["stage"] = "done"
         return "\n".join(out)
-    if use in ("mixed", "unknown") and not kind and not conv["data"].get("bhk"):
-        out.append(L.pick(ASK_MIXED, lang))
+    if use in ("mixed", "unknown") and not kind and not bhk:
+        out.append(L.pick(ASK_MIXED_KIND if top else ASK_MIXED, lang))
         conv["_buttons"] = [*list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))[:1], *UNIT_BUTTONS]
         return "\n".join(out)
-    if again and top and conv["data"].get("bhk"):
-        line, fits = fit_line(conv["sales"], conv["data"]["bhk"], top, lang)
+    if bhk and top and sizes and price_owed(conv["sales"], bhk):
+        materials._promise(conv, [f"{rq.bhk_text(bhk) or f'{bhk:g} BHK'} price"], name, now)
+        conv["sales"]["stage"] = "done"
+        return "\n".join([*out, *owed_size_lines(conv["sales"], bhk, top, lang, said=False)])
+    if bhk:   # their size is known: its price, then the budget only if we do not have it
+        line, fits = fit_line(conv["sales"], bhk, top, lang)
         if line:
+            out.append(line)
+        if top is None:
+            conv["sales"]["stage"], conv["sales"]["asks"] = "fit", 1
+            out.append(L.pick(ASK_BUDGET, lang))
+        else:
             conv["sales"]["stage"] = "done"
-            return "\n".join([*out, line] + ([visit_flow.offer(conv, name, lang, now)] if fits else []))
+            if line and fits:
+                out.append(visit_flow.offer(conv, name, lang, now))
+        return "\n".join(out)
     out.append(L.pick(ASK_SIZE, lang, b=money(top)) if top else L.pick(ASK_NEED, lang))
     labelled = [s["label"] for s in sizes if s.get("bhk")]
     conv["_buttons"] = list(dict.fromkeys(labelled))[:MAX_SIZE_BUTTONS] or ["1 BHK", "2 BHK", "3 BHK"]
@@ -350,6 +387,7 @@ async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
     sizes = sizes_of((m or {}).get("prices"))
     labels = list(dict.fromkeys(s["label"] for s in sizes if s.get("bhk")))
     called = L.pick(CALL_ONLY_IF_ASKED, lang)
+    await adapters.carry_from_website(svc.db, conv)   # as open_card: never a size they gave on the website
     use = (m or {}).get("use") or ""
     _from_use(conv["data"], use)
     kind = conv["data"].get("unit_kind")
@@ -364,7 +402,7 @@ async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
         return f"{reply}\n\n{L.pick(WHICH_UNIT, lang)} {called}"
     if use in ("mixed", "unknown") and not kind:
         conv["_buttons"] = [*labels[:1], *UNIT_BUTTONS]
-        return f"{reply}\n\n{L.pick(ASK_MIXED, lang)} {called}"
+        return f"{reply}\n\n{L.pick(ASK_MIXED_KIND if conv['data'].get('budget_max') else ASK_MIXED, lang)} {called}"
     if labels:
         conv["_buttons"] = (labels[:MAX_SIZE_BUTTONS - 1] + [VISIT_BUTTON]) if len(labels) < MAX_SIZE_BUTTONS else labels[:MAX_SIZE_BUTTONS]
     return f"{reply}\n\n{L.pick(WHICH_SIZE, lang)} {called}"
@@ -373,6 +411,26 @@ async def ask_size(svc, conv: dict, reply: str, lang: str) -> str:
 # ---- what they need, and the fit -----------------------------------------------------------------------------------------------
 def _budget(top: int, lang: str) -> str:
     return L.pick(BUDGET_WORD, lang, b=money(top))
+
+
+def price_owed(sales: dict, bhk: Optional[float]) -> bool:
+    """The page names no price for the size they want."""
+    return bool(bhk) and not any(s.get("bhk") == bhk for s in sales.get("sizes") or [])
+
+
+def owed_size_lines(sales: dict, bhk: float, top: int, lang: str, said: bool) -> List[str]:
+    """For a buyer whose size the page does not price: where its homes start against their budget (only when the page gives no size
+    for any price, so the start may be theirs), and that the price is still to come, unless the message already says so (`said`)."""
+    sizes = sales.get("sizes") or []
+    budget = _budget(top, lang)
+    start = min((s["lo"] for s in sizes), default=None) if sizes and not any(s.get("bhk") for s in sizes) else None
+    if start is None:
+        out = [L.pick(BUDGET_NOTED, lang, budget=budget)]
+    else:
+        out = [L.pick(HOMES_FROM if start <= top else NONE_FIT, lang, name=sales["name"], lo=money(start), budget=budget)]
+    if not said:
+        out.append(L.pick(SIZE_NOT_YET, lang, size=rq.bhk_text(bhk) or f"{bhk:g} BHK"))
+    return out
 
 
 def fit_line(sales: dict, bhk: Optional[float], top: Optional[int], lang: str) -> Tuple[str, bool]:
@@ -420,6 +478,7 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     if sales.get("stage") not in ("need", "fit"):
         return None
     data = conv["data"]
+    told = sales["stage"] == "fit"   # their size was answered on an earlier message: its line is not said again
     bhk, top = need_of(text, asked_budget=sales["stage"] == "fit")
     kind = rq.parse_unit_kind(text)
     if kind and not (kind == "commercial" and data.get("unit_kind") in ("shop", "office")):
@@ -443,10 +502,9 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     line, fits = fit_line(sales, bhk, top, lang)
     size_known = any(s.get("bhk") == bhk for s in sales.get("sizes") or []) if bhk else False
     if bhk and not size_known and sales.get("sizes") is not None:
-        due, by = materials.by_when(now, lang)
         label = rq.bhk_text(bhk) or f"{bhk:g} BHK"
-        line = L.pick(NO_SIZE_PRICE, lang, size=label, name=sales["name"], by=by)
-        materials._promise(conv, [f"{label} price"], sales["name"], now, due=due)
+        line = L.pick(NO_SIZE_PRICE, lang, size=label, name=sales["name"])
+        materials._promise(conv, [f"{label} price"], sales["name"], now)
     if line:
         out.append(line)
     if top is not None and not fits:
@@ -459,19 +517,22 @@ async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:
         out.append(L.pick(ASK_BUDGET, lang))
         return "\n".join(out)
     sales["stage"] = "done"
+    if top is not None and price_owed(sales, bhk):
+        said = bool(line) and not told
+        nearby = out[1:] if line else out   # `line` is first when there is one; the nearby projects stay
+        return "\n".join([*([line] if said else []), *owed_size_lines(sales, bhk, top, lang, said), *nearby]).strip()
     out.append("")
     out.append(visit_flow.offer(conv, sales["name"], lang, now))
     return "\n".join(out)
 
 
 def _unit_turn(conv: dict, sales: dict, top: Optional[int], lang: str, now: datetime) -> str:
-    """A shop or office buyer's answer: the page's published figures are homes' prices, so theirs are owed with a time; then the
+    """A shop or office buyer's answer: the page's published figures are homes' prices, so theirs are owed by a person; then the
     budget, asked once, and the visit."""
     out = []
     if not sales.get("unit_owed"):
-        due, by = materials.by_when(now, lang)
-        out.append(L.pick(NO_UNIT_PRICE, lang, name=sales["name"], by=by))
-        materials._promise(conv, ["shop or office price"], sales["name"], now, due=due)
+        out.append(L.pick(NO_UNIT_PRICE, lang, name=sales["name"]))
+        materials._promise(conv, ["shop or office price"], sales["name"], now)
         sales["unit_owed"] = True
     if top is None and sales.get("asks", 0) < 1:
         sales["asks"], sales["stage"] = 1, "fit"
@@ -491,11 +552,11 @@ IS_IN = {
     "mr": "{name} {area}, पुणे येथे आहे.", "mr_latn": "{name} {area}, Pune yethe aahe.",
 }
 NO_PIN = {
-    "en": "We do not have its exact pin checked yet; our team will share the location here {by}.",
-    "hi": "इसकी सही लोकेशन अभी जाँची नहीं गई है; हमारी टीम यहीं {by} लोकेशन भेजेगी।",
-    "hinglish": "Iski exact location abhi check nahi hui hai; hamari team yahin {by} location bhejegi.",
-    "mr": "याचे नेमके लोकेशन अजून तपासलेले नाही; आमची टीम इथेच {by} लोकेशन पाठवेल.",
-    "mr_latn": "Yache nemke location ajun tapaslele nahi; aamchi team ithech {by} location pathvel.",
+    "en": "We do not have its exact pin checked yet; our consultant will share the location here shortly.",
+    "hi": "इसकी सही लोकेशन अभी जाँची नहीं गई है; हमारे कंसल्टेंट जल्द ही यहीं लोकेशन भेजेंगे।",
+    "hinglish": "Iski exact location abhi check nahi hui hai; hamare consultant jald hi yahin location bhejenge.",
+    "mr": "याचे नेमके लोकेशन अजून तपासलेले नाही; आमचे कन्सल्टंट लवकरच इथेच लोकेशन पाठवतील.",
+    "mr_latn": "Yache nemke location ajun tapaslele nahi; aamche consultant lavkarach ithech location pathavtil.",
 }
 
 
@@ -535,6 +596,5 @@ async def where(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     head = L.pick(IS_IN, lang, name=name, area=area) if area else name
     if pin and await materials.send_pin(svc, conv, pin, now) in materials.SENT:
         return f"{head}\n{L.pick(PIN_ABOVE, lang)}"
-    due, by = materials.by_when(now, lang)
-    materials._promise(conv, ["location"], name, now, due=due)
-    return f"{head} {L.pick(NO_PIN, lang, by=by)}"
+    materials._promise(conv, ["location"], name, now)
+    return f"{head} {L.pick(NO_PIN, lang)}"

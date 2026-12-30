@@ -271,7 +271,7 @@ class EngageService:
         return True
 
     async def _alert(self, doc: dict) -> None:
-        """A comment only a person can answer: the public reply promised an answer 'within a few hours', so the agent hears about it now."""
+        """A comment only a person can answer: the public reply promised an answer 'shortly', so the agent hears about it now."""
         from app.modules.notifications.service import notify
         who = doc.get("from_name") or "Someone"
         try:

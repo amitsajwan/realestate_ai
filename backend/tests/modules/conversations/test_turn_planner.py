@@ -2,6 +2,7 @@
 fixed questions only fill the gaps. When it fails, or WHATSAPP_TURN_PLANNER is off, the turn goes the old way."""
 import pytest
 
+from app.modules.tracking.due import call_by
 from app.modules.whatsapp.brain import PLAN, UNDERSTAND
 
 from ..whatsapp.helpers import cfg
@@ -50,7 +51,7 @@ async def test_a_plan_to_hand_off_goes_to_a_person_with_a_follow_up():
     svc, db, _, _ = make(llm=llm)
     r = await say(svc, "Can you get me a discount from the builder?")
     assert "get a person" in r["reply"]
-    assert db.get_collection("contacts").docs[0]["follow_up_due_at"] == svc.now()
+    assert db.get_collection("contacts").docs[0]["follow_up_due_at"] == call_by(svc.now())
 
 
 async def test_with_the_planner_off_the_model_is_not_asked_to_plan_and_the_old_turn_runs():

@@ -9,8 +9,9 @@ import re
 import uuid
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlsplit
 
-from app.core import brand
+from app.core import areas, brand, paths, pune_places
 from app.modules.areastats import materials as _materials, pages as _pages, upcoming
 from app.modules.areastats.budget import USD_INR, cost_inr
 from app.modules.chat import carry, engine, phrases
@@ -22,7 +23,7 @@ from app.modules.knowledge.reply import HI_DEV, LANG_NAME, MR_DEV, detect_langua
 from app.modules.tracking import botoff, numbers
 from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
-from app.modules.tracking.due import phone_hidden
+from app.modules.tracking.due import call_by, phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
 from app.core.areas import get as _area_named
 from app.core.paths import project_slug as _slug_of_path
@@ -161,6 +162,20 @@ async def carry_from_website(db, conv: dict, ref: Optional[str] = None) -> Optio
         log.info("whatsapp could not read the website chat: %s", type(e).__name__)
         data["carried"] = True
         return None
+
+
+_URL = re.compile(r"https?://[^\s<>()]+[^\s<>().,!?]")
+
+
+def take_list_area(data: dict, text: str) -> None:
+    """A message that carries one of our area lists' addresses (the list's "send me this shortlist" button) names its area, whether
+    or not the gazetteer knows the word: that buyer is not asked which area (27 Dec 2026: "2 BHK in Deccan" was)."""
+    for url in _URL.findall(text or ""):
+        place = paths.place_of_path(urlsplit(url).path)
+        found = place and (areas.get(place[0]) or pune_places.BY_SLUG.get(place[0]))
+        if found:
+            data["locality"], data["locality_src"] = found.name, "buyer"
+            return
 
 
 async def places_with_pages(db) -> set:
@@ -619,6 +634,8 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         note = f"WhatsApp bot: could not answer \"{(task.get('text') or '')[:160]}\", a person should reply"
     changes = {"last_activity_at": now}
     due, when = doc.get("follow_up_due_at"), task.get("due_at") or now
+    if when <= now:   # owed from this moment: the team gets its working hours before it reads Overdue (tracking.due.call_by)
+        when = call_by(now)
     if not due or due > when:
         changes["follow_up_due_at"] = when
     if task.get("kind") == "visit":   # start/end: the window the buyer picked (platform.when), for the team's day plan

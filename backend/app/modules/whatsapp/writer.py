@@ -47,7 +47,8 @@ advisor texting: warm, short, plain.
    what they need in "team".
 3. Never give a time or deadline for anything our team will do (no "by 12 pm", "today", "tomorrow", "in 2 hours"): say "shortly".
    Never ask what time to call them; say our consultant team will call, and ask only if they have any preference.
-4. About their budget, say what WHAT THE FIGURES SAY says. When the project is above it, say so kindly and name the projects under
+4. About their budget, say what WHAT THE FIGURES SAY says. A "homes start at" price with no price for their size does not show
+   that their size fits: never say it fits. When the project is above it, say so kindly and name the projects under
    FITTING NEARBY, if any.
 5. Visit: "offer" when you ask whether they want to see it; "book" when they say they want to visit, give a day or time, or say
    when in general ("next month", "after Diwali" are answers: accept them, never ask again). When TIME THEY NAMED is given, say that
@@ -71,7 +72,8 @@ Return ONE JSON object:
   "call": "none" | "book"   (they ask to be called, or agree to a call),
   "when": "their own words for the day or time of the visit or call" or null,
   "team": "what a person has to find, send or answer for them, in a few English words" or null,
-  "give_number": true | false   (they ask for our or the builder's phone number; we only give our own),
+  "give_number": true | false   (they ask for our or the builder's phone number; we only give our own, added under your reply.
+                                 Asking for a number is not asking to be called: leave "call" none and offer no call instead),
   "ask": "none" | "size"   (size: your question asks which size)}}"""
 
 # a time our team is held to: never told to a buyer (owner, 30 Dec 2026)
@@ -80,6 +82,10 @@ DEADLINE = re.compile(
     r"noon\b|(?:the\s+)?(?:end\s+of\s+(?:the\s+)?day|evening|tonight|today|tomorrow)\b)", re.I)
 PROMISED_ACT = re.compile(r"\b(?:call|send|share|reply|contact|reach|confirm|get\s+back)\w*\b|कॉल|भेज|पाठव|संपर्क|\b(?:bhej|pathav)\w*", re.I)
 SOON_DAY = re.compile(r"\b(?:today|tonight|tomorrow|aaj|udya|kal)\b|(?<![\wऀ-ॿ])(?:आज|उद्या|कल)(?![\wऀ-ॿ])", re.I)
+# the same without a day: "this evening", "by Sunday", "at 11 am", "सकाळी"
+LATER = re.compile(r"\b(?:this|by|before|in\s+the)\s+(?:morning|afternoon|evening|night)\b|"
+                   r"\b(?:by|before|on)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bat\s+\d{1,2}(?:[:.]\d\d)?\s*[ap]\.?m\b|"
+                   r"\b(?:subah|shaam|dopahar|sakali|sandhyakali|dupari|baje|vajta)\b|सुबह|शाम|दोपहर|बजे|सकाळी|संध्याकाळी|दुपारी|वाजता", re.I)
 # "today's price sheet" names the sheet, it promises no day
 OF_TODAY = re.compile(r"today['’]s|\baaj\s*(?:ki|ka)\b|\baajch[ia]\b|आज\s*(?:की|का)(?![\wऀ-ॿ])|आजच[ाीे]", re.I)
 # "next month", "after two weeks": when, but no day anyone can be booked at
@@ -374,7 +380,7 @@ def problem(reply: str, want: dict, conv: dict, facts: Facts, text: str, lang: s
         return "it asks what time to call: never ask that"
     for s in _sentences(reply):
         said = OF_TODAY.sub(" ", s)
-        if PROMISED_ACT.search(said) and not VISIT_TALK.search(said) and (DEADLINE.search(said) or SOON_DAY.search(said)):
+        if PROMISED_ACT.search(said) and not VISIT_TALK.search(said) and (DEADLINE.search(said) or SOON_DAY.search(said) or LATER.search(said)):
             return "it gives a time or day for what our team will do: say shortly, with no time"
     if PHONE.search(reply):
         return "it writes a phone number: set give_number instead"
@@ -556,7 +562,8 @@ async def apply(svc, conv: dict, text: str, lang: str, draft: Draft, facts: Fact
     visit = want.get("visit")
     if visit in ("offer", "book", "cancel"):
         _visit(conv, visit, words, facts, text, lang, now)
-    if want.get("call") == "book" and not (callback_flow.NOT_A_CALL.search(text)):
+    number_only = want.get("give_number") and not callback_flow.CALL_ASK.search(text)   # asking for ours is not asking for a call
+    if want.get("call") == "book" and not number_only and not callback_flow.NOT_A_CALL.search(text):
         booked = (conv.get("callback") or {}).get("stage") in ("promised", "booked")
         if not booked or W.read(text, now, "call"):
             callback_flow.start(conv, text, lang, now)

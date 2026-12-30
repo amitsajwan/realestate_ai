@@ -37,20 +37,32 @@ def _turns(messages: List[dict]) -> List[dict]:
     return out
 
 
+def _project_before(doc: dict, runs: List[dict]) -> Optional[dict]:
+    """The project the chat was about before the first turn kept. The stored context is the latest page's, so when a kept turn
+    opens a page, the one before it is the page asked just ahead of that one (pages_asked), not the latest (30 Dec 2026: a buyer's
+    first "1 BHK" was replayed about a project they only asked for later)."""
+    opened = [m.group(1).lower() for t in runs if (m := brain.PAGE_ASK.search(turns.joined(t["said"])))]
+    if not opened:
+        return copy.deepcopy(doc.get("context"))
+    asked = doc.get("pages_asked") or []
+    at = asked.index(opened[0]) if opened[0] in asked else 0
+    return {"kind": "register", "slug": asked[at - 1]} if at else None
+
+
 def _snapshots(doc: dict) -> List[dict]:
     """The chat as it stood before each buyer turn."""
     data = adapters.new_chat_state("+" + str(doc.get("wa_id") or ""), doc.get("name"))
     conv = {"_id": "replay", "wa_id": "", "data": data, "messages": [], "context": None, "language": None}
+    runs = _turns(doc.get("messages") or [])
+    conv["context"] = _project_before(doc, runs)
     out = []
-    for t in _turns(doc.get("messages") or []):
+    for t in runs:
         text = turns.joined(t["said"])
         lang = adapters.asked_language(text) or L.sticky(conv.get("language"), adapters.detect_language(text), text)
         conv["language"] = lang
         opener = bool(brain.PAGE_ASK.search(text))
         if opener:
             brain.page_ask(conv, text, lang, adapters.site_url())
-        elif not conv.get("context"):
-            conv["context"] = copy.deepcopy(doc.get("context"))
         fixed = bool(opener or adapters.asked_language(text) or service.STOP_RX.match(text) or service.START_RX.match(text)
                      or intents.asks_our_number(text))
         out.append({"text": text, "lang": lang, "at": t["at"], "old": "\n\n".join(t["old"]), "fixed": fixed, "conv": copy.deepcopy(conv)})

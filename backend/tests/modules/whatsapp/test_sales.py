@@ -125,7 +125,7 @@ async def test_call_me_is_promised_with_no_times_to_pick_and_the_team_is_told_no
 async def test_a_call_asked_for_at_night_is_moved_to_our_next_morning_and_says_so():
     svc, db, _, _ = await setup()
     r = await say(svc, "call me at 10 pm")
-    assert "We call between 10 am and 7:30 pm, so our consultant team will call you back tomorrow between 10 am and 12 pm" in r["reply"]
+    assert "We call between 10 am and 7:30 pm. Our consultant team will call you back on this number." in r["reply"]
 
 
 async def test_address_gets_the_map_pin_not_only_the_area():
@@ -143,7 +143,7 @@ async def test_with_no_checked_position_the_location_is_owed_with_a_time():
     svc, db, _, _ = await setup(doc)
     await say(svc, OPENER)
     r = await say(svc, "location?")
-    assert "our team will share the location here by 5:30 pm today" in r["reply"] and not out(db, "location")
+    assert "our consultant will share the location here shortly" in r["reply"] and not out(db, "location")
 
 
 async def test_the_card_and_its_buttons_go_to_whatsapp_as_reply_buttons_and_a_map_pin():
@@ -201,10 +201,22 @@ async def test_the_next_projects_card_asks_only_the_size_when_the_budget_is_know
     await Store(db).projects.insert_one(project(_id="P52100000003", regno="P52100000003", name="OTHER HOMES", page_slug="other-homes-wagholi",
                                                 map_pin=None))
     await say(svc, OPENER)
-    await say(svc, "2 BHK, 1.1 cr")
+    await say(svc, "1.1 cr")
     r = await say(svc, "Hi, I am looking at Other Homes (page other-homes-wagholi, src direct, v 5d55828b3e08)")
     assert "Which size are you looking at? Your budget of ₹1.1 Cr is noted." in r["reply"]
     assert "roughly what budget" not in r["reply"]
+
+
+async def test_the_next_projects_card_asks_nothing_when_the_size_and_budget_are_known():
+    # owner, 29 Dec 2026: a detail already given is not asked again, on the next project too
+    svc, db, _, _ = await setup()
+    await Store(db).projects.insert_one(project(_id="P52100000003", regno="P52100000003", name="OTHER HOMES", page_slug="other-homes-wagholi",
+                                                map_pin=None))
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 1.1 cr")
+    r = await say(svc, "Hi, I am looking at Other Homes (page other-homes-wagholi, src direct, v 5d55828b3e08)")
+    assert "Which size" not in r["reply"] and "what budget" not in r["reply"]
+    assert "A 2 BHK at Other Homes is ₹" in r["reply"] and "within your budget of ₹1.1 Cr" in r["reply"]
 
 
 async def test_a_project_of_shops_and_offices_is_never_asked_for_a_bhk():
@@ -215,3 +227,102 @@ async def test_a_project_of_shops_and_offices_is_never_asked_for_a_bhk():
     r = await say(svc, "Office")
     assert "BHK" not in r["reply"] and "budget" in r["reply"]
     assert (await conv_of(db))["data"]["unit_kind"] == "office"
+
+
+# ---- only what is missing is asked (owner, 29 Dec 2026) ------------------------------------------------------------------------
+async def website_lead(db, **requirement):
+    await db.get_collection("contacts").insert_one({
+        "_id": "lead1", "agent_id": "OWNER", "name": "Priya", "phone": "+" + BUYER, "anon_ids": [], "last_activity_at": NOW,
+        "requirement": {"localities": [], **requirement}})
+
+
+async def test_the_size_and_budget_given_on_the_website_are_not_asked_again_on_the_project_card():
+    svc, db, _, _ = await setup()
+    await website_lead(db, bhk=2, budget_min_inr=None, budget_max_inr=8_000_000)
+    r = await say(svc, OPENER)
+    assert "Which size" not in r["reply"] and "what budget" not in r["reply"]
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "within your budget of ₹80 Lakh" in r["reply"]
+    assert r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+
+
+async def test_a_size_given_on_the_website_leaves_only_the_budget_to_ask():
+    svc, db, _, _ = await setup()
+    await website_lead(db, bhk=2)
+    r = await say(svc, OPENER)
+    assert "Which size" not in r["reply"]
+    # the first reply also carries the buyer notice after the question
+    assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "And roughly what budget are you working with?" in r["reply"]
+    r = await say(svc, "80 L")
+    assert "within your budget of ₹80 Lakh" in r["reply"]
+
+
+async def test_the_area_of_the_project_page_wins_over_the_one_on_the_website_lead():
+    svc, db, _, _ = await setup()
+    await website_lead(db, localities=["Ravet"])
+    await say(svc, OPENER)
+    assert (await conv_of(db))["data"]["locality"] == "Wagholi"
+
+
+async def test_a_shortlist_sent_from_an_area_list_is_not_asked_which_area():
+    svc, db, _, _ = make()
+    r = await say(svc, "Hi Avasetu, please send me this shortlist: 2 BHK in Deccan, Pune (budget up to ₹2 Cr all inclusive). "
+                       "EKA Sattva. https://avasetu.in/pune/deccan/2-bhk?budget=2cr (src chatgpt, v 1a2b3c4d5e6f)")
+    data = (await conv_of(db))["data"]
+    assert (data["locality"], data["bhk"], data["budget_max"]) == ("Deccan", 2, 20_000_000)
+    assert "Which area" not in r["reply"]
+
+
+async def test_after_another_day_an_answer_with_no_day_books_the_visit_and_is_not_asked_again():
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 80 L")
+    r = await say(svc, "Another day")
+    assert "Please write the day and time" in r["reply"]
+    r = await say(svc, "In next month")
+    assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]
+
+
+# ---- the GT Pride chat of 29 Dec 2026: a page with one price for all its homes -------------------------------------------------
+def one_price():
+    src = [{"site": "a.test", "quote": "price, all inclusive"}]   # else the page adds GST and stamp duty to it
+    return project(prices={"at": NOW, "rows": [{"bhk": "All homes", "from_inr": 5_966_000, "to_inr": 8_766_000, "sources": src}]})
+
+
+async def test_replay_an_unpriced_size_is_said_once_the_start_is_held_against_the_budget_and_next_month_is_taken():
+    svc, db, _, _ = await setup(one_price())
+    await say(svc, OPENER)
+    # with a size and a budget the bot would hand over (takeover.py); this replay is the bot's words, so it was turned back on
+    await db.get_collection("contacts").update_one({"_id": db.get_collection("contacts").docs[0]["_id"]}, {"$set": {"bot_on_at": NOW}})
+    r = await say(svc, "I want 2bhk")
+    assert "does not have the 2 BHK price" in r["reply"]
+    r = await say(svc, "Maximum 60 lakhs")
+    assert "does not have the 2 BHK price" not in r["reply"]   # not the same line again
+    assert "start at ₹59.66 Lakh, within your budget of ₹60 Lakh." in r["reply"]
+    assert "We don't have the 2 BHK price yet" in r["reply"]
+    assert "in person" not in r["reply"] and not r.get("buttons")   # no visit pushed before the price
+    r = await say(svc, "I want to visit")
+    assert "Which day and time suit you?" in r["reply"]
+    r = await say(svc, "Another day")
+    r = await say(svc, "In next month")
+    assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]
+    conv = await conv_of(db)
+    assert 'they said "In next month"' in conv["data"]["questions"][-1]
+
+
+async def test_a_size_and_budget_in_one_message_on_an_unpriced_size_says_the_start_without_a_second_promise_line():
+    svc, db, _, _ = await setup(one_price())
+    await say(svc, OPENER)
+    r = await say(svc, "2 BHK, 50 L")
+    assert "does not have the 2 BHK price" in r["reply"] and "start at ₹59.66 Lakh, above your budget of ₹50 Lakh." in r["reply"]
+    assert "We don't have the 2 BHK price yet" not in r["reply"] and "in person" not in r["reply"]
+
+
+@pytest.mark.parametrize("answer", ["next month", "after 2 months", "after 15 days", "agle mahine"])
+async def test_a_vague_answer_to_the_visit_offer_is_noted_for_a_person_not_booked_at_a_made_up_hour(answer):
+    svc, db, _, _ = await setup()
+    await say(svc, OPENER)
+    await say(svc, "2 BHK, 80 L")   # the price is known: the visit is offered
+    r = await say(svc, answer)
+    assert "to fix a day and time" in r["reply"]
+    lead = db.get_collection("contacts").docs[0]
+    assert not lead["visit_request"].get("start")

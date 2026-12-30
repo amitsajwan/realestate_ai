@@ -15,8 +15,8 @@ loop:
                 else the approved lead_passed_v2 card (the only template that carries a buyer's details to a person; the other
                 approved ones are about posts, check-ins and enquiries)
   REMIND_AFTER  still nobody: the person is reminded ("lead_remind", 10 minutes, the spec of 6 Dec 2026)
-  ESCALATE_AFTER  still nobody (30 minutes; it was 2 hours until 6 Dec 2026): the owner gets "buyer_waiting_escalated" in Studio and on WhatsApp, and the lead is due now on
-                the call list
+  ESCALATE_AFTER  still nobody (30 minutes; it was 2 hours until 6 Dec 2026): the owner gets "buyer_waiting_escalated" in Studio and on WhatsApp, and the lead goes on
+                the call list (due by tracking.due.call_by)
   STALE         a wait first seen this old (the backlog when this went live) goes only on the morning list
   a person writes in the chat after `since`: the wait is closed (resolved_at), and the questions seen so far are remembered so the
                 same hand-off does not open it again.
@@ -29,7 +29,7 @@ from typing import Awaitable, Callable, Dict, Iterable, List, Optional
 
 from app.modules.notifications.service import notify as _notify
 from app.modules.tracking import botoff, numbers
-from app.modules.tracking.due import followup_due, for_account, phone_hidden, worker_of
+from app.modules.tracking.due import call_by, followup_due, for_account, phone_hidden, worker_of
 
 from . import handover
 from .service import InboxService, _enc, _lead_digits, team_tid
@@ -215,7 +215,8 @@ async def run(db, inbox: InboxService, owner: str, now: datetime, notify: Notify
                                  {"lead_id": wait["lead_id"], "screen": f"/studio/leads/{wait['lead_id']}"}, now)   # the chat's id holds the number
                 status = await _alert_whatsapp(db, inbox, owner, conv, wait, now, f"Waiting {hours}") if owner else "no_owner"
                 if conv.get("lead_id"):
-                    await followup_due(db, conv["lead_id"], now, f"Waiting for a person on WhatsApp since {_ist(wait['since'])}: {wait['what']}")
+                    await followup_due(db, conv["lead_id"], call_by(now),
+                                       f"Waiting for a person on WhatsApp since {_ist(wait['since'])}: {wait['what']}", at=now)
                 await waits.update_one({"_id": key}, {"$set": {"escalated_at": now, "escalate_whatsapp": status}})
                 out["escalated"] += 1
         except Exception:

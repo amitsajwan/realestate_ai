@@ -26,14 +26,13 @@ from datetime import datetime, timedelta
 from statistics import median
 from typing import Dict, Iterable, List, Optional
 
+from app.platform.hours import IST, WORK_END, WORK_START, add_working, day_bounds, in_hours, local, utc, working_minutes
 from app.modules.tracking import prospect, scoring
 from app.modules.tracking.stages import is_closed
 
 from . import handover
 from .promises import kind_of
 
-IST = timedelta(hours=5, minutes=30)
-WORK_START, WORK_END = 9, 21          # IST hours: the clock runs between them, every day
 DAY_MIN = (WORK_END - WORK_START) * 60
 
 
@@ -58,71 +57,20 @@ WANT_HOT = ("A call back", "A site visit")
 COLD_KINDS = ("floor_plans", "price_sheet", "brochure")
 
 
-# ---- working time ---------------------------------------------------------------------------------------------------------------
-def _local(at: datetime) -> datetime:
-    return at + IST
-
-
-def _utc(local: datetime) -> datetime:
-    return local - IST
-
-
-def in_hours(at: datetime) -> bool:
-    return WORK_START <= _local(at).hour < WORK_END
-
-
-def _day_bounds(local: datetime):
-    day = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    return day + timedelta(hours=WORK_START), day + timedelta(hours=WORK_END)
-
-
-def working_minutes(start: datetime, end: datetime) -> float:
-    """Minutes between `start` and `end` that fall inside working hours (IST)."""
-    if end <= start:
-        return 0.0
-    a, b = _local(start), _local(end)
-    total = 0.0
-    day = a.replace(hour=0, minute=0, second=0, microsecond=0)
-    while day <= b:
-        lo, hi = _day_bounds(day)
-        s, e = max(a, lo), min(b, hi)
-        if e > s:
-            total += (e - s).total_seconds() / 60
-        day += timedelta(days=1)
-    return total
-
-
-def add_working(start: datetime, minutes: float) -> datetime:
-    """The moment `minutes` working minutes after `start`."""
-    t = _local(start)
-    left = float(minutes)
-    while True:
-        lo, hi = _day_bounds(t)
-        if t < lo:
-            t = lo
-        if t >= hi:
-            t = lo + timedelta(days=1)
-            continue
-        room = (hi - t).total_seconds() / 60
-        if left <= room:
-            return _utc(t + timedelta(minutes=left))
-        left -= room
-        t = lo + timedelta(days=1)
-
-
+# ---- working time: platform/hours.py -------------------------------------------------------------------------------------------
 def next_morning(start: datetime) -> datetime:
     """9 am IST of the working day after the one `start` counts in (a lead from 11 pm counts in the next day)."""
-    t = _local(start)
-    lo, hi = _day_bounds(t)
+    t = local(start)
+    lo, hi = day_bounds(t)
     if t >= hi:
         lo += timedelta(days=1)
-    return _utc(lo + timedelta(days=1))
+    return utc(lo + timedelta(days=1))
 
 
 def ist_text(at: Optional[datetime]) -> str:
     if not isinstance(at, datetime):
         return ""
-    t = _local(at)
+    t = local(at)
     return f"{t.day} {t:%b}, {t:%I:%M %p}".replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
 
 
@@ -289,8 +237,7 @@ RETRY_HOUR = 10   # IST: the next-day and day-5 tries are due at 10 am
 
 
 def _at_hour(day: datetime, hour: int) -> datetime:
-    local = _local(day).replace(hour=hour, minute=0, second=0, microsecond=0)
-    return _utc(local)
+    return utc(local(day).replace(hour=hour, minute=0, second=0, microsecond=0))
 
 
 def retry_after(no_answers: int, first_try: datetime, now: datetime) -> Optional[datetime]:

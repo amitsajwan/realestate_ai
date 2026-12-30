@@ -17,8 +17,8 @@ website buyer who left a half-written number could not be answered at all). Ever
 and Studio shows their name on it. suggest.py drafts replies for the person to pick, change and send; it sends nothing. Outside the window a person can
 start (or restart) a chat from a lead with the approved follow-up template, once per 24 hours (start). The template alone does not
 hold the bot back: their answer to it gets the bot's reply at once (2026-10-23: Rahul's "Hi" sat unanswered for hours because the
-template started the 12-hour hold and nobody was watching). The template's questions go once: after that, or after any reply, the
-template says the team will call instead. Messaging a New lead moves it to Contacted.
+template started the 12-hour hold and nobody was watching). The template's questions go once, and only to a buyer who named no
+area and asked for nothing: otherwise the template says the team will call about what they want. Messaging a New lead moves it to Contacted.
 """
 import base64
 import binascii
@@ -103,9 +103,10 @@ PROJECT_OLD_BODY = ("Namaste {} ji, this is Avasetu. Thank you for asking about 
 PROJECT_TEMPLATE = "project_enquiry_v2"
 PROJECT_BODY = PROJECT_OLD_BODY.replace("Hindi mein baat", "Hindi ya Marathi mein baat")
 PROJECT_WANT = {"A site visit": "a site visit", "Floor plans": "the floor plans", "A call back": "a call back"}
-# The questions above go once. A buyer who answered them, or was sent them and stayed quiet, is not asked again (2026-11-07: a Kothrud
-# buyer told the bot where, when and why on 6 Nov, and the button sent the same three questions 35 hours later). They get the project
-# template's words, already approved, about what they want; there is no fallback to the questions.
+# The questions above go only to a buyer we know nothing about, and once. One who named an area, or asked for a call, a visit or plans,
+# or was asked before, gets the project template's words, already approved, about what they want; there is no fallback to the
+# questions (2026-11-07: a Kothrud buyer told the bot where, when and why, and the button sent the same three questions 35 hours
+# later; owner, 29 Dec 2026: a Ravet buyer who asked for a call back was asked which part of Pune).
 ASKED_WANT = "a shortlist of homes"
 
 
@@ -718,10 +719,19 @@ class InboxService:
             raise InboxError("The follow-up message already went out in the last 24 hours. Wait for their reply, or call them.", 409)
         project = await self.project_of(lead)
         asked = bool(conv and (conv.get("last_inbound_at") or conv.get("template_sent_at")))
-        about = project_params(lead, project) if project else asked_params(lead, conv) if asked else None
-        tries = [(PROJECT_TEMPLATE, PROJECT_BODY, about), (PROJECT_OLD, PROJECT_OLD_BODY, about)] if about else []
-        if not asked:
-            tries += [(FOLLOWUP_TEMPLATE, FOLLOWUP_BODY, followup_params(lead, project)), (FOLLOWUP_OLD, FOLLOWUP_OLD_BODY, followup_params(lead, project))]
+        want = asked_want(lead)
+        if project:
+            about = project_params(lead, project)
+        elif asked or want or area_told(lead, conv):
+            about = asked_params(lead, conv or {})
+            about[2] = want or about[2]
+        else:
+            about = None
+        if about:
+            tries = [(PROJECT_TEMPLATE, PROJECT_BODY, about), (PROJECT_OLD, PROJECT_OLD_BODY, about)]
+        else:
+            general = followup_params(lead)
+            tries = [(FOLLOWUP_TEMPLATE, FOLLOWUP_BODY, general), (FOLLOWUP_OLD, FOLLOWUP_OLD_BODY, general)]
         return {**out, "project": project, "tries": tries}
 
     async def opening(self, agent_id: str, lead_id: str, only: Optional[str] = None, passed: bool = False) -> dict:
@@ -1433,13 +1443,32 @@ def _day_month(d: datetime) -> str:
     return f"{d.day} {d.strftime('%B')}"
 
 
+def asked_want(lead: dict) -> Optional[str]:
+    """What this buyer asked the team for, in the template's words ("a call back"), from the form's line or what the chat marked on
+    the lead; None when they asked for nothing."""
+    want = handover.ask_of(lead.get("message"))["want"]
+    if not want:
+        want = "A site visit" if lead.get("visit_request") else "A call back" if lead.get("callback") else None
+    return PROJECT_WANT.get(want or "")
+
+
+def _area_of(lead: dict, conv: Optional[dict]) -> str:
+    """The area they are looking in: the lead's requirement first, then what they told the bot. '' when neither names one."""
+    said = ((conv or {}).get("data") or {}).get("locality")
+    return ", ".join((lead.get("requirement") or {}).get("localities") or []) or (said if said != "Other" else "") or ""
+
+
+def area_told(lead: dict, conv: Optional[dict]) -> bool:
+    return bool(_area_of(lead, conv))
+
+
 def asked_params(lead: dict, conv: dict) -> List[str]:
     """The project template's {{1}} name, {{2}} what they are looking for, {{3}} ASKED_WANT, for a lead with no project page. The lead's
     requirement comes first, then what they told the bot."""
     req, said = lead.get("requirement") or {}, conv.get("data") or {}
     kind = req.get("unit_kind") or said.get("unit_kind")
     bhk = req.get("bhk") or said.get("bhk")
-    area = ", ".join(req.get("localities") or []) or said.get("locality")
+    area = _area_of(lead, conv)
     what = f"{int(bhk) if float(bhk).is_integer() else bhk} BHK homes" if bhk else "homes"
     topic = f"{what} in {area}" if area else what if bhk else "a home in Pune"
     if kind in NOT_HOMES:
@@ -1448,19 +1477,18 @@ def asked_params(lead: dict, conv: dict) -> List[str]:
     return [_first_name(lead), re.sub(r"\s+", " ", topic).strip()[:100], ASKED_WANT]
 
 
-def followup_params(lead: dict, project: Optional[dict] = None) -> List[str]:
-    """{{1}} name, {{2}} what they want, {{3}} the budget, else the area they asked about, else 'your enquiry on our website';
-    WhatsApp rejects empty or multi-line parameters."""
+def followup_params(lead: dict) -> List[str]:
+    """{{1}} name, {{2}} what they want, {{3}} the budget, else 'your enquiry on our website' (the questions go only to a buyer who
+    named no area); WhatsApp rejects empty or multi-line parameters."""
     req = lead.get("requirement") or {}
     bhk = req.get("bhk")
     what = f"{int(bhk) if float(bhk).is_integer() else bhk} BHK home" if bhk else "home"
     kind = req.get("unit_kind")
-    if kind in NOT_HOMES or (not kind and (project or {}).get("use") == "commercial"):
-        what = {"shop": "shop", "office": "office"}.get(kind or "", "shop or office")
+    if kind in NOT_HOMES:
+        what = {"shop": "shop", "office": "office"}.get(kind, "shop or office")
     lo, hi = req.get("budget_min_inr"), req.get("budget_max_inr")
     budget = f"{_money(lo)} to {_money(hi)}" if lo and hi and lo != hi else f"up to {_money(hi)}" if hi else ""
-    area = (project or {}).get("area") or ", ".join(req.get("localities") or [])[:60]
-    return [_first_name(lead), what, budget or area or "your enquiry on our website"]
+    return [_first_name(lead), what, budget or "your enquiry on our website"]
 
 
 def _live(profile: dict) -> bool:
