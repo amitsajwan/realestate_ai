@@ -48,14 +48,22 @@ questions from the Studio button 35 hours later. Now a lead who has replied on W
 approved `project_enquiry_v2` words ("Thank you for asking about 2 BHK homes in Kothrud ... You asked for a shortlist of homes. Our
 team will call you shortly"). If it fails the person is told; the questions do not go instead. `inbox/service.py` start.
 
+2026-12-29: **only what is missing is asked** (owner: a Ravet buyer asked for a call back and the follow-up asked which part of Pune).
+The three questions go only to a buyer who named no area, asked for nothing and was never asked. Everyone else gets
+`project_enquiry_v2` about what they told us ("homes in Ravet ... You asked for a call back"), and a refused send no longer falls back
+to the questions. On WhatsApp the project card and the size question read the website lead first, a shortlist sent from an area list
+keeps that area, and "In next month" after "Another day" books the visit for a person instead of repeating the question.
+Same day, from a GT Pride chat that ended in STOP: a vague time ("next month", "after 2 months") is noted for a person, never
+read as an hour or asked again; when the page has no price for their size, the reply says where its homes start against their
+budget and offers no visit before the price.
+
 LIVE 2026-11-06: **the follow-ups offer Marathi as well as Hindi.** `enquiry_followup_v2` and `project_enquiry_v2` say "Hindi ya Marathi
 mein baat karna ho to bataiye"; until Meta approves them the send fails and the v1 templates go ([chat-reach.md](chat-reach.md)).
 
 LIVE 2026-10-30: **a project page enquiry is answered as one.** Subhash Girase asked for a site visit on the 96 Arrcade, Kharadi page
 (from ChatGPT) and the follow-up asked him which part of Pune he wanted. Now an enquiry on `/projects/<slug>` gets UTILITY template
 `project_enquiry_v1` ("Thank you for asking about 96 Arrcade, Kharadi ... You asked for a site visit. Our team will call you
-shortly"; submitted 2026-10-30, id 1363081072448084). Until Meta approves it, `enquiry_followup_v1` goes instead, with the area in
-place of "your enquiry on our website" when there is no budget. The lead record also gets the page's area (project page or
+shortly"; submitted 2026-10-30, id 1363081072448084; approved since, so since 2026-12-29 nothing falls back to the questions). The lead record also gets the page's area (project page or
 `/projects/area/<area>/...`) when the buyer names none (tracking `_page_area`, the project lookup passed in by `wiring.py`).
 
 TARGET, in this order:
