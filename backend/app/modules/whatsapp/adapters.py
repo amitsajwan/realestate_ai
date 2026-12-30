@@ -10,8 +10,9 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from app.core import brand
-from app.modules.areastats import materials as _materials, pages as _pages, upcoming
+from app.core import areas as _areas
+from app.core import brand, paths
+from app.modules.areastats import landmarks as _landmarks, materials as _materials, pages as _pages, upcoming
 from app.modules.areastats.budget import USD_INR, cost_inr
 from app.modules.chat import carry, engine, phrases
 from app.modules.chat.agent import AREA_NAMES, ASKS_CALL_TIME
@@ -20,6 +21,7 @@ from app.modules.knowledge import areas as area_kb, review, site
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import HI_DEV, LANG_NAME, MR_DEV, detect_language as _detect, valid_text
 from app.modules.tracking import numbers
+from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import phone_hidden
 from app.modules.tracking.taps import link_visitor, link_whatsapp_tap
@@ -1151,6 +1153,60 @@ def llm_task(name: str):
 
 def llm_task_done(token) -> None:
     TASK.reset(token)
+
+
+_surroundings = None   # app.wiring: neighbourhood.views.chat_lines (a domain above this one)
+
+
+def configure_surroundings(lines=None) -> None:
+    global _surroundings
+    _surroundings = lines
+
+
+async def surroundings(db, slug: str, now: datetime) -> list:
+    """What the neighbourhood research says is around a project; [] when not wired or on a failure: a reply never waits on it."""
+    if _surroundings is None:
+        return []
+    try:
+        return list(await _surroundings(db, slug, now))
+    except Exception:
+        log.exception("surroundings not read for %s", slug)
+        return []
+
+
+async def project_full(db, slug: str, now: datetime) -> Optional[dict]:
+    """The whole project page as the site shows it, or None (no such page, or any failure)."""
+    try:
+        return await _pages.project_page(db, slug, now)
+    except Exception:
+        log.exception("writer: project page not read for %s", slug)
+        return None
+
+
+def places_near(pin: Optional[dict], area: str) -> tuple:
+    """(rows, where the distances are measured from): from the project's own pin, else from the middle of its area."""
+    if pin and pin.get("lat") is not None:
+        return _landmarks.from_point(pin["lat"], pin["lon"]), "the project"
+    found = _areas.get(area or "")
+    got = _landmarks.public(found.key) if found else None
+    if not got:
+        return [], "the area"
+    rows = [{"name": f"{m['name']} metro station, {m['line_name']}", "kind": "metro", "km": m["km"], "running": m["running"]}
+            for m in got["metro"]]
+    return rows + [{"name": p["name"], "kind": p["kind"], "km": p["km"]} for p in got["landmarks"]], got["middle"]["label"]
+
+
+async def site_activity(db, lead_id: Optional[str], now: datetime) -> list:
+    return await _seen_by_us.of_lead(db, lead_id, now) if lead_id else []
+
+
+def project_slug(path: str) -> Optional[str]:
+    return paths.project_slug(path)
+
+
+async def page_names(db, slugs: list) -> dict:
+    """{slug: the name its page shows}."""
+    return {slug: link["name"] for slug, link in (await _pages.page_links(db, slugs)).items()}
 
 
 def site_answers() -> list:

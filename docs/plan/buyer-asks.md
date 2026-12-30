@@ -94,6 +94,14 @@ a follow-up for the team), with the same functions the rules use.
 
 - **Facts only**: the project page's facts, prices and possession date, what we can send, the fit against their budget, projects
   nearby that fit, the time their words read as. A project named inside a message is read too.
+- **The project, its surroundings, the buyer** (`whatsapp/writer_facts.py`, owner 30 Dec 2026): the page's details (builder,
+  MahaRERA counts for the whole project, amenities, specifications and carpet areas where a brochure or a site gives them, the
+  land sheet's facts and roads); metro, hospitals, malls, colleges and work hubs by straight line from the project's pin (else
+  the area's middle); the neighbourhood research's schools, drive times and asked rent (`neighbourhood.views.chat_lines`, wired
+  in). What is not held is listed as not held, so the model says a consultant will tell them.
+- **Site activity** (`tracking.seen.of_lead`): pages the lead read and buttons they tapped, only for browsers joined to the lead.
+  It picks the subject of a reply and is never spoken of; a reply that shows we watched is refused. Their searches are not
+  recorded, so none are read.
 - **Checked before it goes** (`writer.problem`, then `knowledge/review.py`): no figure or name we do not hold, no price of the
   wrong size, no phone, link or sales word, no deadline, no question about when to call, nothing already said, the chat's
   language, nothing claimed as sent or booked that the code is not doing. A failing reply is written once more.

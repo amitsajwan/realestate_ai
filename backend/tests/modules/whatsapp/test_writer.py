@@ -1,13 +1,13 @@
 """The AI writes the WhatsApp buyer's reply when the owner's switch is on (whatsapp/writer.py), and the code keeps what must be
 true. Replays the 29 Dec 2026 chat: the same "no price" line twice, then "In next month" asked for a day again until they typed
 Stop. The clock is Thursday 1 Oct 2026, 3:30 pm in Pune (helpers.NOW, held as UTC)."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
-from app.modules.whatsapp import writer, writer_replay
+from app.modules.whatsapp import adapters, writer, writer_replay
 
-from .helpers import say
+from .helpers import NOW, say
 from .test_sales import OPENER, conv_of, out, setup
 
 pytestmark = pytest.mark.asyncio
@@ -196,6 +196,56 @@ async def test_a_real_chat_is_replayed_without_sending_or_storing_anything():
     assert got["turns"][1]["old"].startswith("A 2 BHK at Euphoric Blossom is ₹")
     assert got["summary"]["asked"] == 1 and got["summary"]["fell_back"] == 0
     assert (len(db.get_collection("whatsapp_messages").docs), len(db.get_collection("contacts").docs), await conv_of(db)) == before
+
+
+async def saw(db, path, kind="page_view", **kw):
+    """One thing the buyer's browser did yesterday, joined to their lead."""
+    events = db.get_collection("events")
+    await events.insert_one({"_id": f"ev{len(events.docs)}", "contact_id": (await conv_of(db))["lead_id"], "anon_id": "a1b2c3", "type": kind,
+                             "path": path, "ts": NOW - timedelta(days=1), "read_s": 120, **kw})
+
+
+async def test_the_writer_knows_the_project_its_surroundings_and_what_they_did_on_the_site():
+    async def around(db, slug, now):
+        return ["Schools on the official board lists, straight line from the project: Lexicon School (CBSE) 1.2 km."]
+    llm = Writer(draft("Would you like the floor plans of the 2 BHK?"))
+    svc, db = await started(llm)
+    page = "/pune/wagholi/euphoric-blossom-wagholi"
+    await saw(db, page + "?src=google")
+    await saw(db, page, kind="site_visit_tap")
+    await saw(db, "/pune/baner/seen-by-studio", staff=True)
+    adapters.configure_surroundings(lines=around)
+    try:
+        await say(svc, "schools nearby?")
+    finally:
+        adapters.configure_surroundings()
+    facts = llm.asked[0]
+    assert "PROJECT DETAILS" in facts and "Builder: Euphoric" in facts and "60 of 200 homes booked" in facts
+    assert "SURROUNDINGS (straight-line distances from the project" in facts and "Lexicon School (CBSE) 1.2 km" in facts
+    assert "Hospital: " in facts and "NOT IN OUR DATA:" in facts and "water supply" in facts
+    missing = facts.split("NOT IN OUR DATA:")[1].split(". If they ask")[0]
+    assert "schools" not in missing and "the project's amenities" in missing
+    assert "PRIVATE, WHAT THEY DID ON OUR SITE" in facts
+    assert "opened 1 time(s), about 2 min of reading, Tapped Site visit; last yesterday" in facts
+    assert "seen by studio" not in facts
+
+
+async def test_a_reply_never_shows_that_we_watched_them_on_the_site():
+    llm = Writer(draft("I saw you were looking at the 2 BHK. Would you like the floor plans?"),
+                 draft("Would you like the floor plans of the 2 BHK?"))
+    svc, db = await started(llm)
+    await saw(db, "/pune/wagholi/euphoric-blossom-wagholi")
+    r = await say(svc, "tell me more")
+    assert r["reply"].startswith("Would you like the floor plans of the 2 BHK?")
+    assert "never say or hint" in llm.asked[-1]
+
+
+@pytest.mark.parametrize("reply, watching", [
+    ("You viewed this project yesterday.", True), ("आपने वाघोली के घर देखे थे।", True), ("तुम्ही हे पान पाहिले होते.", True),
+    ("Which size are you looking for?", False), ("Would you like to visit on Saturday?", False), ("आप साइट देखना चाहेंगे?", False),
+])
+def test_what_counts_as_showing_we_watched(reply, watching):
+    assert bool(writer.WATCHING.search(reply)) is watching
 
 
 def test_a_price_of_todays_sheet_is_no_deadline():

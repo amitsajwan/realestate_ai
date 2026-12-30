@@ -190,6 +190,21 @@ def nearest_metro(lat: float, lon: float) -> List[pune_metro.Station]:
     return ahead + running
 
 
+def from_point(lat: float, lon: float, most: int = 2, within_km: float = 15.0) -> List[dict]:
+    """The metro stations and the picked places nearest one point (a project's own pin), at most `most` of a kind, straight
+    line: [{name, kind, km}], metro rows with `running`. Offices are left out: a project page has its own list of work hubs."""
+    out = [{"name": f"{s.name} metro station, {s.line_name}", "kind": "metro", "km": rounded(km(lat, lon, s.lat, s.lon)),
+            "running": s.running} for s in nearest_metro(lat, lon)]
+    taken: Dict[str, int] = {}
+    for p in sorted(PLACES.values(), key=lambda p: km(lat, lon, p.lat, p.lon)):
+        d = km(lat, lon, p.lat, p.lon)
+        if p.kind == "work" or d > within_km or taken.get(p.kind, 0) >= most:
+            continue
+        taken[p.kind] = taken.get(p.kind, 0) + 1
+        out.append({"name": p.name, "kind": p.kind, "km": rounded(d)})
+    return out
+
+
 def _station(s: pune_metro.Station, frm: Tuple[float, float], area_name: str) -> dict:
     out = _measured(s.name, s.lat, s.lon, frm, area_name)
     out.update({"kind": "metro", "line": s.line, "line_name": s.line_name, "line_short": pune_metro.SHORT[s.line],
