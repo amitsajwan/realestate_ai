@@ -1,12 +1,12 @@
 'use client'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import React from 'react'
 import { AbroadTag } from '@/components/app/AbroadTag'
 import { Icon, type IconName } from '@/components/app/icons'
 import { OutcomeBadge } from '@/components/app/OutcomeSheets'
 import { TempChip } from '@/components/app/ui'
 import { cardText, formatPrice, timeAgo } from '@/lib/app/format'
+import { useOpenLead } from '@/lib/app/leadPop'
 import { cardActions, leadHref, nextStep, type CardAction, type LeadDo, type NextStep } from '@/lib/app/leadCard'
 import { CONTACT_TONE, shortBuyer } from '@/lib/app/leads'
 import { reasonLabel } from '@/lib/app/outcomes'
@@ -133,7 +133,7 @@ const ICON: Record<LeadDo, IconName> = { call: 'call', reply: 'chat', whatsapp: 
 /** One button. Each opens the lead on that thing, so a call is asked about and a message is read before it goes; Call also dials.
  *  `small`: the drawing alone, its words kept for a screen reader. */
 export function ActionButton({ a, lead, filled = false, small = false, onAct }: { a: CardAction; lead: Lead; filled?: boolean; small?: boolean; onAct?: OnAct }) {
-  const router = useRouter()
+  const openLead = useOpenLead()
   const cls = `min-h-[44px] items-center justify-center whitespace-nowrap rounded-xl px-3 text-sm font-semibold no-underline [display:flex] ${small ? 'flex-none' : 'min-w-0 flex-1'} ${
     !filled ? 'border border-gray-300 bg-white text-[#0f2340] active:bg-gray-100' : a.do === 'reply' || a.do === 'whatsapp' ? 'bg-green-700 text-white active:bg-green-800' : 'bg-[#0f2340] text-white active:bg-[#1c355c]'}`
   const href = leadHref(lead.id, a.do)
@@ -143,6 +143,6 @@ export function ActionButton({ a, lead, filled = false, small = false, onAct }: 
     const what = a.do
     return <button type="button" onClick={() => onAct(what)} aria-label={name} title={a.label} className={cls}>{body}</button>
   }
-  if (a.do === 'call') return <a href={`tel:${lead.phone}`} onClick={() => router.push(href)} aria-label={name} title={a.label} draggable={false} className={cls}>{body}</a>
+  if (a.do === 'call') return <a href={`tel:${lead.phone}`} onClick={() => openLead(href)} aria-label={name} title={a.label} draggable={false} className={cls}>{body}</a>
   return <Link href={href} aria-label={name} title={a.label} draggable={false} className={cls}>{body}</Link>
 }

@@ -22,6 +22,7 @@ import type { ActivityFeedItem, ListingActivity } from '@/lib/app/types'
 import { useAsync } from '@/lib/app/useAsync'
 import { ShareBar } from './ShareBar'
 import { ErrorBox, Spinner, StatusChip, TempChip } from './ui'
+import { useAfterLead } from '@/lib/app/leadPop'
 
 type Totals = ListingActivity['totals']
 
@@ -249,6 +250,7 @@ export function ActivityEmpty({ listingId, title }: { listingId: string; title: 
 /** /studio/listings/[id]/activity: how this one listing is doing, who is interested, what just happened. */
 export function ListingActivityView({ id }: { id: string }) {
   const { data, error, loading, reload } = useAsync(() => api.getListingActivity(id, 50), [id])
+  useAfterLead(reload)
   if (loading && !data) return <Spinner />
   if (error || !data) return <ErrorBox message={error ?? t('activityLoadFailed')} onRetry={reload} />
   const { listing } = data

@@ -1,11 +1,11 @@
 'use client'
 import Link from 'next/link'
 import React, { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { LeadCard, type OnAct } from '@/components/app/LeadCard'
 import { useMinWidth } from '@/components/app/lead/useWide'
 import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
 import { leadHref } from '@/lib/app/leadCard'
+import { useOpenLead } from '@/lib/app/leadPop'
 import { ALL_OPEN, leadsIn, NEED_GROUPS, type NeedGroup } from '@/lib/app/leadsView'
 import { isUnassigned } from '@/lib/app/pipeline'
 import type { Lead, Listing } from '@/lib/app/types'
@@ -23,7 +23,7 @@ export function LeadGroups({ leads, listings, desk, allLeads, onChanged, now = n
   allLeads: boolean
   onChanged: () => void; now?: Date
 }) {
-  const router = useRouter()
+  const openLead = useOpenLead()
   const wide = useMinWidth(1024)
   const groups = NEED_GROUPS.map((g) => ({
     ...g,
@@ -36,7 +36,7 @@ export function LeadGroups({ leads, listings, desk, allLeads, onChanged, now = n
   const [moving, setMoving] = useState<{ lead: Lead; start?: MoveStart } | null>(null)
   const on = picked ?? groups.find((g) => g.leads.length)?.key ?? 'new'
   const titles = Object.fromEntries(listings.map((l) => [l.id, l.title]))
-  const onAct = (lead: Lead): OnAct => (start) => (start === 'assign' && !desk ? router.push(leadHref(lead.id, 'assign')) : setMoving({ lead, start }))
+  const onAct = (lead: Lead): OnAct => (start) => (start === 'assign' && !desk ? openLead(leadHref(lead.id, 'assign')) : setMoving({ lead, start }))
   const colour = (g: { key: NeedGroup; leads: Lead[] }) => (g.key === 'overdue' && g.leads.length ? 'text-red-700' : 'text-[#0f2340]')
 
   const cards = (g: (typeof groups)[number]) => (

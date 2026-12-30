@@ -6,6 +6,7 @@ import { page, tidyAddress } from '@/lib/app/chair'
 import { useSession } from '@/lib/app/session'
 import { chairMoved, checkChair } from './agents/useIsOwner'
 import { AppShell } from './AppShell'
+import { LeadPop } from './leads/LeadPop'
 import { PhoneAppSetup } from './PhoneApp'
 import { Spinner } from './ui'
 
@@ -26,7 +27,7 @@ export function StudioGate({ children }: { children: React.ReactNode }) {
   const authed = session.ready && !!session.token
   return (
     <AppShell hideTabs={path.startsWith('/studio/listings/new') || /^\/studio\/agents\/[^/]+\/listings\/new/.test(path)}>
-      {authed ? <>{children}<PhoneAppSetup /></> : <Spinner />}
+      {authed ? <>{children}<LeadPop /><PhoneAppSetup /></> : <Spinner />}
     </AppShell>
   )
 }

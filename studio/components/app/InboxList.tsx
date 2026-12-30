@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import React from 'react'
 import { TabBar, useUrlTab } from '@/components/app/list'
+import { noteScreenBehind, useAfterLead } from '@/lib/app/leadPop'
 import { ErrorBox, PageTitle, Spinner } from '@/components/app/ui'
 import { buyerText, timeAgo } from '@/lib/app/format'
 import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, isExpired, leftWithoutNumber, type InboxThread } from '@/lib/app/inbox'
@@ -14,7 +15,7 @@ const FROM: Record<string, string> = { them: 'They wrote', bot: 'Bot', you: 'You
 function ThreadRow({ t, on }: { t: InboxThread; on?: boolean }) {
   return (
     <li>
-      <Link href={`/studio/inbox/${encodeURIComponent(t.id)}`} data-testid="inbox-row" aria-current={on ? 'page' : undefined}
+      <Link href={`/studio/inbox/${encodeURIComponent(t.id)}`} data-testid="inbox-row" onClick={() => noteScreenBehind()} aria-current={on ? 'page' : undefined}
         className={'block space-y-1 rounded-2xl border p-4 active:bg-gray-50 ' + (on ? 'bg-blue-50 ring-2 ring-[#0f2340] ' : 'bg-white ') + (t.needs_you ? 'border-amber-400' : 'border-gray-200')}>
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 truncate font-semibold text-gray-900">{t.name || (t.role === 'agent' ? 'Agent' : t.channel === 'website' ? 'Website visitor' : 'Buyer')}</p>
@@ -41,6 +42,7 @@ function ThreadRow({ t, on }: { t: InboxThread; on?: boolean }) {
 /** Studio > Inbox's list (inbox/layout.tsx shows it beside the open conversation on a computer): every conversation in one list. Needs you first (their message is the last one), then everything, agents, buyers. */
 export function InboxList({ selected }: { selected?: string | null }) {
   const { data, error, loading, reload } = useAsync(() => inboxApi.threads(), [])
+  useAfterLead(reload)
   // beside an open conversation on a computer the list stays on screen: read it again when another one is opened or left
   const first = React.useRef(true)
   React.useEffect(() => {

@@ -4,6 +4,7 @@ import { useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
 import { api } from '@/lib/app/client'
 import { deskApi } from '@/lib/app/desk'
 import { isConversationOnly } from '@/lib/app/leads'
+import { useAfterLead } from '@/lib/app/leadPop'
 import { DEFAULT_COLUMNS, isUnassigned, setupOf } from '@/lib/app/pipeline'
 import { useAsync } from '@/lib/app/useAsync'
 import type { Lead, Listing } from '@/lib/app/types'
@@ -33,6 +34,7 @@ export function useLeads() {
       totals, listings, columns, setup: setupOf(coverage),
     }
   }, [desk])
+  useAfterLead(reload)
   useEffect(() => {
     const id = setInterval(() => { if (document.visibilityState === 'visible') void reload() }, 60_000)
     return () => clearInterval(id)
