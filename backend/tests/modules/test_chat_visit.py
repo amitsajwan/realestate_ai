@@ -84,7 +84,7 @@ async def test_on_a_project_page_the_other_projects_read_are_named_with_a_price_
     r = (await talk(s, ["hi"], context={"page": "project", "project": "godrej-ivara-kharadi"}, path="/projects/godrej-ivara-kharadi"))[0]
     assert r["reply"] == ("Asking about Godrej Ivara? I can get you its price sheet and floor plans, or set up a site visit. "
                           "You also looked at Lodha Camelot. Want its price sheet too?")
-    assert r["quick_replies"] == ["Price sheet & floor plans", "Site visit", "Express interest", "Lodha Camelot price sheet"]
+    assert r["quick_replies"] == ["Price sheet & floor plans", "Site visit", "Lodha Camelot price sheet", "Express interest"]
 
 
 async def test_a_project_page_read_alone_keeps_its_own_greeting():
