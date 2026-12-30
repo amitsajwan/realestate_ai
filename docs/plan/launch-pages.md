@@ -18,10 +18,30 @@ other property site; none under a MahaRERA warning, finished or sold out), `comp
 
 The two domains forward to the page at the registrar. Nothing in this repository points them anywhere.
 
-## Once the project is registered
+## The launch page: built, and closed until registration
 
-A lead-form launch page served on the domains themselves was built and then left out of the merge, so it cannot be reached
-(owner approved the plain page only). It is in pull request 244 at commit `95f254c`: `components/site/LaunchPage.tsx`,
-`app/launch/godrej-upper-kharadi/page.tsx`, the host rewrite in `proxy.ts`, and the registration gate in `lib/site/launch.ts`.
-Bring it back only with the registration number on the page and the owner's yes, and ask whether the named agent is the
-builder's channel partner for the project.
+Owner, 2026-12-30: a separate page in the style of a builder's launch site, with express interest and WhatsApp; Godrej's sales
+team is said to have agreed. That agreement does not replace the registration, so the page is in the code and answers 404.
+On 2026-12-30 our register, a web search and the listing sites showed no registration under this name (MahaRERA's own search
+refuses our server, so a person should look there too).
+
+`components/site/LaunchPage.tsx`, routed by `app/launch/godrej-upper-kharadi/page.tsx`. It takes the name, number, dates, home
+sizes and pictures from the registered project's own record, the drive times and schools from the place's research, and has an
+enquiry form (express interest, price sheet, site visit), WhatsApp and call. The first line and the footer name the registered
+agent with their number and say it is not Godrej Properties' website. Keep both: on a domain with the builder's name in it,
+the page would otherwise pass as the builder's own.
+
+To open it once MahaRERA registers the project:
+
+1. Get Godrej's permission in writing: it should name the agent (House Deal or whoever markets it), the two domains and the use of
+   the pictures. The page prints House Deal's number; change `agent` in `lib/site/launch.ts` if it is someone else.
+2. Read the registration into the register, and put its slug in `UK2_PROJECT` in `lib/site/launch.ts`. `/godrej-upper-kharadi` then
+   redirects to the launch domain.
+3. Add the domains (and `www.`) to `deploy/gcp/Caddyfile` as a `{ import site }` block, and point their DNS at the VM in place
+   of the registrar's forwarding.
+4. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
+   send one test enquiry and find it on the agent's lead board.
+
+Preview: `LAUNCH_UK2_PREVIEW=1` with `npx next dev --webpack`, then `/launch/godrej-upper-kharadi`. It is marked unpublished and a
+production server ignores the setting. (On 2026-12-30 `next dev` failed on `instrumentation.ts`'s `node:http` import; the
+preview was drawn from a copy without that file.)
