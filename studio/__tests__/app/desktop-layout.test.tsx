@@ -13,7 +13,6 @@ jest.mock('@/lib/app/inbox', () => ({ inboxApi: { threads: async () => [] } }))
 test('a computer gets each screen at its width: lists wide, dashboards medium, the rest a narrow column', () => {
   expect(pageWidth('/studio/leads/abc')).toContain('lg:max-w-[1440px]')
   expect(pageWidth('/studio/inbox')).toContain('lg:max-w-[1440px]')
-  expect(pageWidth('/studio/lead-board')).toContain('lg:max-w-[1440px]')
   for (const p of ['/studio', '/studio/dashboard']) expect(pageWidth(p)).toContain('lg:max-w-[1440px]')
   expect(pageWidth('/studio/admin')).toContain('lg:max-w-5xl')
   expect(pageWidth('/studio/listings')).toBe('max-w-md lg:max-w-xl')
@@ -21,14 +20,14 @@ test('a computer gets each screen at its width: lists wide, dashboards medium, t
   for (const p of ['/studio', '/studio/leads', '/studio/listings']) expect(pageWidth(p).startsWith('max-w-md')).toBe(true)   // a phone column
 })
 
-test('the computer sidebar lists every place, the lead board too, and marks the open one', async () => {
+test('the computer sidebar lists every place and marks the open one', async () => {
   render(<AppShell><p>x</p></AppShell>)
   const side = within(screen.getByRole('navigation', { name: 'All sections' }))
   // hidden: the places used less often wait folded under their group
   const hrefs = side.getAllByRole('link', { hidden: true }).map((l) => l.getAttribute('href'))
-  expect(hrefs).toEqual(expect.arrayContaining(['/studio', '/studio/inbox', '/studio/leads', '/studio/lead-board', '/studio/newsroom', '/studio/seo', '/studio/admin']))
+  expect(hrefs).toEqual(expect.arrayContaining(['/studio', '/studio/inbox', '/studio/leads', '/studio/newsroom', '/studio/seo', '/studio/admin']))
   expect(side.getByRole('link', { name: /^Leads/ })).toHaveAttribute('aria-current', 'page')
-  expect(side.getByRole('link', { name: /Lead board/, hidden: true })).not.toHaveAttribute('aria-current')
+  expect(side.queryByRole('link', { name: /Lead board/, hidden: true })).toBeNull()
   await screen.findByText('x')
 })
 

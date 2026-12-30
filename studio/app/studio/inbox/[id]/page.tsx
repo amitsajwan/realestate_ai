@@ -13,7 +13,7 @@ import { PassBox, PassedNote } from '@/components/app/PassBox'
 import { CHANNEL_CHIP, CHANNEL_LABEL, inboxApi, isComment, type InboxThreadFull, type PassResult } from '@/lib/app/inbox'
 
 /**
- * A chat whose buyer has a lead opens on the lead's own page, where the chat is one of its tabs (docs/plan/agent-teams.md). Only when
+ * A chat whose buyer has a lead opens the lead over the Inbox, where the chat is one of its tabs (docs/plan/agent-teams.md). Only when
  * that page can really show it: the lead opens for this person, is still theirs to work, and lists this chat. An agent's chat, a
  * comment and a chat passed to someone else stay here.
  */
@@ -22,7 +22,8 @@ async function leadPageOf(doc: InboxThreadFull): Promise<string | null> {
   try {
     const [lead, chats] = await Promise.all([api.getLead(doc.lead_id), inboxApi.forLead(doc.lead_id)])
     if (lead.passed_to || !chats.some((c) => c.id === doc.id)) return null
-    return `/studio/leads/${encodeURIComponent(doc.lead_id)}?view=chat&back=inbox`
+    // over the Inbox list, so closing it is back on the Inbox (lib/app/leadPop.ts)
+    return `/studio/inbox?lead=${encodeURIComponent(doc.lead_id)}&view=chat`
   } catch {
     return null
   }

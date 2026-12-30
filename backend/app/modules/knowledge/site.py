@@ -79,10 +79,10 @@ ENTRIES: List[Entry] = [
           "Tell me the area, BHK and budget and I will show the homes that match.", "buyer", "See them at /projects."),
     Entry("agent", AGENT_SAYS + ("real estate agent", "list my property", "sell my"),
           "If you are a real estate agent in Pune: we make your website, posts and reels, and every buyer enquiry becomes a lead card with "
-          "budget, area, timing and how warm the buyer is. We check your MahaRERA agent number, and then the lead board of Pune buyers opens for you. Joining is open and free, with no card.", "agent", "Start at /trial."),
+          "budget, area, timing and how warm the buyer is. Joining is open and free, with no card.", "agent", "Start at /trial."),
     Entry("agent_cost", ("price for agents", "cost for agents", "how much for agents", "pricing", "plans", "monthly fee", "subscription",
                          "charges for agents", "really free", "after trial", "after the trial", "kitna lagega", "kitne paise"),
-          "Joining is free, with no card, and so is asking for a buyer on the lead board. Nobody can pay for a higher place. If we ever charge for something, you see the price first, then decide.",
+          "Joining is free, with no card. If we ever charge for something, you see the price first, then decide.",
           "agent", "Start at /trial."),
     Entry("agent_start", ("how do i start", "how to start", "how to join", "sign up", "signup", "sign-up code", "trial code"),
           "Tap Join free and send TRIAL on WhatsApp. Your sign-up code comes back at once; sign in, add your MahaRERA agent number and your first property. "

@@ -152,9 +152,9 @@ export function isStaff(role: Role | null): boolean {
   return role === 'presales' || role === 'sales'
 }
 
-/** What sales do not open besides an agent's business: the lead board is where agents ask us for buyers (22 Dec 2026). */
+/** What sales do not open besides an agent's business: bringing in buyers in bulk (22 Dec 2026). */
 export function salesShutPath(path: string): boolean {
-  return ['/studio/lead-board', '/studio/import'].some((p) => path === p || path.startsWith(p + '/'))
+  return ['/studio/import'].some((p) => path === p || path.startsWith(p + '/'))
 }
 
 /** Where an agent adds their own sales people. */

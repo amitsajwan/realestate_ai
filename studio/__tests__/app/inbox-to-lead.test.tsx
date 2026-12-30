@@ -27,10 +27,10 @@ beforeEach(() => {
   forLead.mockResolvedValue([doc()])
 })
 
-it('opens the lead on Chat, replacing this address so Back returns to the Inbox', async () => {
+it('opens the lead on Chat over the Inbox, replacing this address so closing it is back on the Inbox', async () => {
   thread.mockResolvedValue(doc())
   render(<InboxThreadPage />)
-  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/studio/leads/L9?view=chat&back=inbox'))
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/studio/inbox?lead=L9&view=chat'))
   expect(mockPush).not.toHaveBeenCalled()
   expect(screen.queryByRole('region', { name: 'Reply' })).toBeNull()
 })

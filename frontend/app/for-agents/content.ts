@@ -9,7 +9,7 @@ import { BRAND_NAME } from '@/lib/brand'
 export const FOR_AGENTS = {
   metaTitle: `For agents: join the ${BRAND_NAME} network in Pune | Open and free`,
   metaDescription:
-    `${BRAND_NAME} for real estate agents anywhere in Pune: your own page with your MahaRERA number checked on the register, posts and reels made for you, every enquiry as a lead card, and a lead board of Pune buyers you can ask for. Open and free to join.`,
+    `${BRAND_NAME} for real estate agents anywhere in Pune: your own page with your MahaRERA number checked on the register, posts and reels made for you, and every enquiry as a lead card. Open and free to join.`,
   eyebrow: 'For real estate agents in Pune',
   pilot: 'Open and free to join',
   title: 'Every enquiry in one place, and the right buyer to call first.',
@@ -42,15 +42,14 @@ export const FOR_AGENTS = {
       { title: 'Your own branded page', body: 'Your logo, your colours, your business name and your RERA agent number, with your homes and an enquiry form.' },
       { title: 'Your listings, posted for you', body: `Posts and reels on ${BRAND_NAME}'s Instagram and Facebook with your name, after you approve each one, and a link and WhatsApp message to share yourself.` },
       { title: 'Leads in your inbox', body: 'Every buyer who taps interest or writes in arrives as a lead card in your studio, on your phone.' },
-      { title: 'The Pune lead board', body: `Buyers who asked ${BRAND_NAME}, from across Pune: what they want, their budget band and the pages they read, with no name or number. Ask for the ones that fit you, free. The ${BRAND_NAME} team passes each buyer to one agent.` },
-      { title: 'Your MahaRERA number, checked', body: 'We check your MahaRERA agent number on the register. Once it is checked, your page says "MahaRERA verified" and the lead board opens for you.' },
+      { title: 'Your MahaRERA number, checked', body: 'We check your MahaRERA agent number on the register. Once it is checked, your page says "MahaRERA verified".' },
       { title: 'Weekly results', body: 'Each week: how many people viewed your homes, how many enquired, and what to do next.' },
     ],
   },
   cost: {
     heading: 'What it costs',
     title: 'Open and free to join',
-    body: 'No card, and nothing to pay to join or to ask for a buyer on the lead board. If we ever charge for something, we tell you the price before anything changes, and you decide.',
+    body: 'No card, and nothing to pay to join. If we ever charge for something, we tell you the price before anything changes, and you decide.',
   },
   coming: {
     heading: 'Set up with you',
@@ -63,7 +62,6 @@ export const FOR_AGENTS = {
   trust: {
     heading: 'How we keep it honest',
     items: [
-      'Nobody can pay for a higher place on the lead board.',
       'Nothing is sent to a buyer without you.',
       'Sample homes are always labelled as samples.',
       'No invented AI percentages or made-up numbers.',

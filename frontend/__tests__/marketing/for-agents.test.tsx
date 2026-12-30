@@ -28,7 +28,7 @@ describe('/for-agents brochure', () => {
     expect(steps).toEqual(['Create', 'Attract', 'Qualify', 'Close'])
     const text = container.textContent || ''
     for (const must of [/hindi voice/i, /tap-to-show-interest/i, /BHK, budget, timing/i, /RERA agent number/i, /instagram and facebook with your name/i, /weekly results/i,
-      /open and free to join/i, /tell you the price before anything changes/i, /lead board/i, /MahaRERA verified/i, /nobody can pay for a higher place/i, /own WhatsApp number/i, /your name, photo and maharera number on your page and posts/i,
+      /open and free to join/i, /tell you the price before anything changes/i, /MahaRERA verified/i, /own WhatsApp number/i, /your name, photo and maharera number on your page and posts/i,
       /nothing is sent to a buyer without you/i, /labelled as samples/i, /no invented AI percentages/i, /consent .* recorded/i]) {
       expect(text).toMatch(must)
     }

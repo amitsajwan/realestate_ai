@@ -10,6 +10,7 @@ import { NumbersToApprove } from '@/components/app/NumberPanels'
 import { MaterialsSheet } from '@/components/app/lead/MaterialsSheet'
 import { useCan } from '@/components/app/agents/useIsOwner'
 import { deskApi, leftText, owedCount, leftTone, OUTCOMES, type DeskOverview, type DeskOwe, type DeskQueue, type DeskRow, type Heat, type Outcome } from '@/lib/app/leadDesk'
+import { useAfterLead } from '@/lib/app/leadPop'
 
 /**
  * Act now (spec, 6 Dec 2026): from an alert to the first call in under 30 seconds, one hand on a phone. The leads with a clock
@@ -308,6 +309,7 @@ export function ActNow() {
       setError(errorMessage(e))
     }
   }, [agents.length])
+  useAfterLead(load)
   useEffect(() => {
     void load()
     const id = window.setInterval(load, LIVE_MS)

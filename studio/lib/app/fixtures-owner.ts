@@ -1,5 +1,5 @@
 /**
- * Demo data for the owner's screens that read the server directly (SEO, project pages, buyer radar, press, lead board), so demo
+ * Demo data for the owner's screens that read the server directly (SEO, project pages, buyer radar, press), so demo
  * mode (`app_fixtures`) shows every screen instead of a server error, and they can be looked at and checked without a backend
  * (2026-11-19). Made-up projects and numbers in the shapes the server sends; nothing here is real. Changes live in memory only.
  */
@@ -7,7 +7,6 @@ import type { EnrichList, EnrichStatus } from './enrichment'
 import type {
   AuditRow, AuditView, FoundList, GrownPages, HotList, Rankings, SystemView,
 } from './insights'
-import type { Board } from './leadBoard'
 import type { PressPitch, PressStory, PressSummary } from './press'
 import type { RadarDemand, RadarMetrics, RadarRuns, RadarSignal, RadarWatch } from './radar'
 
@@ -287,36 +286,4 @@ export function pressFixture(path: string, method = 'GET', json?: unknown): unkn
     return pitches.find((x) => x.id === decodeURIComponent(m[1]))
   }
   return {}
-}
-
-// ---- Lead board (/api/v1/lead-board) -----------------------------------------------------------------------------------------
-
-function board(owner: boolean): Board {
-  return {
-    owner, preview: false,
-    demand: { days: 7, visitors: 640, enquiries: 11, new_leads: 3, areas: [{ area: 'Wagholi', readers: 210, enquiries: 4 }, { area: 'Kharadi', readers: 180, enquiries: 5 }] },
-    items: [
-      { ref: 'b1', project: 'Green Meadows Phase 2', areas: ['Wagholi'], bhk: '2 BHK', budget: '₹60–70 L', when: 'Within 3 months', paying: 'Home loan', wants: 'Near a school',
-        came_from: 'Website', age: 'Came in 2 days ago', created_at: days(2), last_active_at: ago(6), temperature: 'hot', genuine: 'replied', signals: ['opened the price list'],
-        activity: { pages: [{ label: 'Green Meadows Phase 2', minutes: 4 }, { label: 'Wagholi 2 BHK flats', minutes: 2 }], more_pages: 1, page_count: 3, projects_seen: 2, visits: 2, days: 2, read_min: 7, device: 'Phone', city: 'Pune', taps: ['WhatsApp'], enquiries: 1 },
-        caution: null, fit: owner ? [] : ['You cover Wagholi'], asked: 1, mine: null, given: null, ...(owner ? { lead_id: 'c1', stage: 'open' as const, holder: null, reached: { by: 'auto' as const, at: null }, asks: [
-          { agent_id: 'fx-a1', agent_name: 'Rahul Sharma', note: 'I have two clients asking for Wagholi 2 BHK, can do a visit this week', at: ago(2.5) },
-          { agent_id: 'fx-a2', agent_name: 'Royal Estate', note: null, at: days(1) },
-        ] } : {}) },
-      { ref: 'b2', project: null, areas: ['Kharadi', 'Upper Kharadi'], bhk: '3 BHK', budget: '₹1.2–1.5 Cr', when: '6–12 months', paying: null, wants: null,
-        came_from: 'Instagram', age: 'Came in 5 days ago', created_at: days(5), last_active_at: days(1), temperature: 'warm', genuine: 'number', signals: [],
-        activity: { pages: [{ label: 'Kharadi top projects', minutes: 3 }], more_pages: 0, page_count: 1, projects_seen: 3, visits: 1, days: 1, read_min: 3, device: 'Computer', city: null, taps: [], enquiries: 1 },
-        caution: null, fit: [], asked: 0, mine: null, given: null, ...(owner ? { lead_id: 'c2', stage: 'agent' as const, holder: 'Royal Estate', reached: { by: 'auto' as const, at: null },
-          passed: { to: 'Royal Estate', at: days(3), by: 'board' }, asks: [] } : {}) },
-    ],
-  }
-}
-
-export function boardFixture(path: string, method = 'GET', asOwner = true): unknown {
-  const p = path.split('?')[0]
-  if (p === '' && method === 'GET') return board(asOwner && !path.includes('as_agent'))
-  if (p === '/agents') return { items: [{ agent_id: 'fx-a1', name: 'Rahul Sharma', first_name: 'Rahul', whatsapp: '919800000001', listings: 2, asked: 1 }] }
-  if (p.endsWith('/ask') && method === 'POST') return { note: null, at: new Date().toISOString() }
-  if (p.endsWith('/give')) return { ok: true, passed_to: 'Rahul Sharma' }
-  return { ok: true }
 }

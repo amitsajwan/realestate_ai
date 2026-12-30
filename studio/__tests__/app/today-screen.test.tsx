@@ -104,7 +104,7 @@ describe('Studio home', () => {
     const call = buyers.getByRole('link', { name: 'Call Rohit Deshmukh' })
     expect(call).toHaveAttribute('href', 'tel:+919822012345')
     fireEvent.click(call)
-    expect(nav.router.push).toHaveBeenCalledWith('/studio/leads/c1?do=call')
+    expect(nav.router.push).toHaveBeenCalledWith('/studio?lead=c1&do=call', { scroll: false })   // over Home, not the lead's page
     expect(updateLead).not.toHaveBeenCalled()
   })
 

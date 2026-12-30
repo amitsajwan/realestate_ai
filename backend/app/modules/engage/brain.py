@@ -199,7 +199,7 @@ def first_name(name: Optional[str]) -> str:
 # Comments on our agent-recruitment posts and reels ("Comment AGENT"): the reply is about joining (free), never price lists or floor plans.
 AGENT_ASK = re.compile(r"\b(agents?|join|pilot|trial|interested|intrested|details|demo|how|kaise|cost|charges?|free|yes|haan|ha)\b|एजेंट|इंटरेस्टेड|जानकारी|ट्रायल", re.I)
 AGENT_TEMPLATES = {
-    "en": {"facebook": "Thanks{name}! Avasetu is open and free for Pune agents: your own page, posts made for you, and a lead board of Pune buyers. No card. Join here: {link} . We have also sent you a message.",
+    "en": {"facebook": "Thanks{name}! Avasetu is open and free for Pune agents: your own page and posts made for you. No card. Join here: {link} . We have also sent you a message.",
            "instagram": "Thanks{name}! We have sent you a message with the link to join, free. It is also at the link in our bio."},
     "hi": {"facebook": "धन्यवाद{name}! Avasetu पुणे के एजेंट्स के लिए खुला है, जुड़ना फ्री है, कोई कार्ड नहीं। यहाँ जुड़ें: {link} . हमने आपको मैसेज भी भेजा है।",
            "instagram": "धन्यवाद{name}! हमने आपको जुड़ने का लिंक मैसेज में भेजा है। यह हमारे बायो के लिंक में भी है।"},

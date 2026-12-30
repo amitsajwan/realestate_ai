@@ -114,6 +114,10 @@ TARGET: tell the buyer who will call them (needs a buyer template naming the age
 
 ## Lead board (2026-10-31, LIVE 3f025910)
 
+**Its Studio screen was removed on 30 Dec 2026** (owner: "no need we have pipeline"), for the owner and for agents. Old links
+open the Pipeline. The server routes and data are kept, so `git revert` brings the screen back. With it went the only way an
+agent could see and ask for buyers, and the only way to remove a call logged by mistake. The rest of this section is history.
+
 Owner: agents have signed in but listed nothing, while our own leads wait. `/studio/lead-board` (backend `/lead-board`,
 inbox/board.py) shows signed-in agents every open owner lead from the last 30 days that left an Indian mobile: project or area,
 BHK, budget, when, how they pay, wants, where they came from, how old, and why it is genuine (wrote back, picked up our call, gave

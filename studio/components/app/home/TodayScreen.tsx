@@ -27,6 +27,7 @@ import { getSiteUrl } from '@/lib/app/session'
 import { useAsync } from '@/lib/app/useAsync'
 import { getNotifications } from '@/lib/app/whatsapp'
 import type { BusinessToday, Lead, Listing, WeeklyReport } from '@/lib/app/types'
+import { useAfterLead } from '@/lib/app/leadPop'
 
 /** A source that fails is left out of the screen, never an error on it (the server's day summary aside). */
 function soft<T>(load: () => Promise<T>, fallback: T): Promise<T> {
@@ -240,6 +241,7 @@ export function TodayScreen() {
   const [siteUrl, setSiteUrl] = React.useState<string | null>(null)
   React.useEffect(() => setSiteUrl(getSiteUrl()), [])
   const { data, loading, reload } = useAsync(() => (role ? loadHome(role) : Promise.resolve(null)), [role])   // what to ask depends on who it is
+  useAfterLead(reload)
   // back from a call or WhatsApp: the lists are read again, quietly
   React.useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') void reload() }

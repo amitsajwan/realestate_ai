@@ -358,7 +358,7 @@ async def test_an_agent_hears_joining_is_free_and_never_a_price():
     t = await say(d, "I'm an agent")
     assert "open and free" in t.reply and "/trial" in t.reply and not t.quick and "first 20" not in t.reply
     t = await say(d, "how much for agents after the trial?")
-    assert "Joining is free" in t.reply and "Nobody can pay" in t.reply and "Rs" not in t.reply and "₹" not in t.reply
+    assert "Joining is free" in t.reply and "lead board" not in t.reply and "Rs" not in t.reply and "₹" not in t.reply
 
 
 async def test_find_a_home_starts_the_buyer_questions():
