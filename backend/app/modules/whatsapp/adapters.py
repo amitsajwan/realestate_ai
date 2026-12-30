@@ -9,8 +9,9 @@ import re
 import uuid
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlsplit
 
-from app.core import brand
+from app.core import areas, brand, paths, pune_places
 from app.modules.areastats import materials as _materials, pages as _pages, upcoming
 from app.modules.areastats.budget import USD_INR, cost_inr
 from app.modules.chat import carry, engine, phrases
@@ -161,6 +162,20 @@ async def carry_from_website(db, conv: dict, ref: Optional[str] = None) -> Optio
         log.info("whatsapp could not read the website chat: %s", type(e).__name__)
         data["carried"] = True
         return None
+
+
+_URL = re.compile(r"https?://[^\s<>()]+[^\s<>().,!?]")
+
+
+def take_list_area(data: dict, text: str) -> None:
+    """A message that carries one of our area lists' addresses (the list's "send me this shortlist" button) names its area, whether
+    or not the gazetteer knows the word: that buyer is not asked which area (27 Dec 2026: "2 BHK in Deccan" was)."""
+    for url in _URL.findall(text or ""):
+        place = paths.place_of_path(urlsplit(url).path)
+        found = place and (areas.get(place[0]) or pune_places.BY_SLUG.get(place[0]))
+        if found:
+            data["locality"], data["locality_src"] = found.name, "buyer"
+            return
 
 
 async def places_with_pages(db) -> set:

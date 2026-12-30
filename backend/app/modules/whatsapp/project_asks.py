@@ -76,7 +76,7 @@ async def details(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     if svc.channel != "whatsapp" or not slug or not DETAILS.search(text or "") or len((text or "").split()) > MAX_WORDS \
             or visit_flow.asks_visit(text) or slug in (conv.get("details_sent") or []):
         return None
-    card = await sales.open_card(svc, conv, lang, again=True)
+    card = await sales.open_card(svc, conv, lang)
     if card:
         conv["details_sent"] = (conv.get("details_sent") or []) + [slug]
     return card

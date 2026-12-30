@@ -286,6 +286,7 @@ class ChatBrain:
             before = await adapters.carry_from_website(self.db, conv, ref)
             if before and lang == "en":
                 conv["language"] = lang = before
+        adapters.take_list_area(data, text)
         chosen = adapters.asked_language(text)   # 'Marathi', as our follow-up invites: every reply from here on is in it
         if chosen:
             conv["language"] = conv["language_asked"] = chosen
