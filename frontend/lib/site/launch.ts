@@ -3,8 +3,11 @@
  *
  * RERA bars advertising a project, or collecting interest in it, before MahaRERA has registered it, agents included. So a
  * launch page is served only once the project is in the register we read: until `projectSlug` names it and `hosts` names
- * its domains, there is nothing at any address. No figure is typed here; the page takes them from the registration.
+ * its domains, there is nothing at any address. The public page takes its figures
+ * from the registration; the ones typed here (`brief`) are for the owner's preview until the builder confirms them.
  */
+import type { EsriShot } from './esriPast'
+
 export interface LaunchHome {
   label: string
   /** carpet area as the site states it */
@@ -24,6 +27,19 @@ export interface LaunchBrief {
   sources: { name: string; url: string; read: string }[]
   /** where the sources differ */
   note: string
+}
+
+/** The place on the ground a launch is sold from. */
+export interface LaunchSite {
+  lat: number
+  lon: number
+  plusCode: string
+  /** the place's own link on Google Maps */
+  mapsUrl: string
+  /** what stands around it, measured from our checked pins */
+  near: string
+  /** Esri's dated pictures of it, oldest first (as lib/site/esriPast) */
+  shots: EsriShot[]
 }
 
 export interface Launch {
@@ -52,6 +68,7 @@ export interface Launch {
   /** the registered agent who markets it and takes its enquiries, with the number MahaRERA gave them */
   agent: { slug: string; name: string; reraNo: string }
   brief: LaunchBrief
+  site: LaunchSite
   /** local preview only: draw the page without a registration, marked unpublished; never on the production server,
    *  whatever its settings say, since the page takes enquiries */
   preview: boolean
@@ -103,6 +120,19 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
         { name: 'HomeBazaar', url: 'https://www.homebazaar.com/godrej-uk2-kharadi-8875', read: '2026-12-30' },
       ],
       note: 'Prices are godrejshomes.net\'s. HomeBazaar says ₹2.40 Cr to ₹3.55 Cr.',
+    },
+    // "Godrej UK2 Kharadi - The Experience Center" on Google Maps (owner's link, 2026-12-30); lat and lon are its plus code's, good
+    // to 3 m. The pictures are those Lodha Camelot's record lists, 110 m away.
+    site: {
+      lat: 18.562738, lon: 73.963484, plusCode: 'HX77+39X, Wagholi, Pune',
+      mapsUrl: 'https://maps.app.goo.gl/85xvEAKkjME2rbxo7',
+      near: 'The experience centre is about 110 m from Lodha Camelot and 1.4 km from Godrej Ivara, which is a different project.',
+      shots: [
+        { release: 39767, captured: '2022-11-12', source: 'Maxar', res: 0.31 },
+        { release: 27982, captured: '2024-01-11', source: 'Maxar', res: 0.31 },
+        { release: 64001, captured: '2025-02-02', source: 'Vantor', res: 0.31 },
+        { release: 12718, captured: '2026-04-04', source: 'Vantor', res: 0.34 },
+      ],
     },
     preview: env.LAUNCH_UK2_PREVIEW === '1' && env.NODE_ENV !== 'production',
   }

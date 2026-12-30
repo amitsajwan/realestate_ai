@@ -32,13 +32,17 @@ agent with their number and say it is not Godrej Properties' website. Keep both:
 the page would otherwise pass as the builder's own.
 
 It was redrawn the same day against the sellers' pages the owner sent (godrejshomes.net, HomeBazaar; "I want better"): the form at the
-top without a pop-up, homes with a cost-with-taxes and monthly-payment calculator (`LaunchCost.tsx`), measured drive times, the
-area's satellite slider and plain answers. Until there is a builder's picture the top shows a credited photograph of Kharadi, never
+top without a pop-up, homes with a cost-with-taxes and monthly-payment calculator (`LaunchCost.tsx`), the ground
+itself (`LaunchSite.tsx`), measured drive times and plain answers. Until there is a builder's picture the top shows a credited photograph of Kharadi, never
 another project's render.
 
 What those sites say of the project (sizes, prices, towers, forest) is `brief` in `lib/site/launch.ts`. The preview shows it with
 its sources; the public page leaves it out until `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
 itself said "Project RERA: Coming Soon" on 2026-12-30.
+
+The place is the owner's Google Maps link, "Godrej UK2 Kharadi - The Experience Center" (plus code HX77+39X). It is the sales office,
+so the page calls it that and draws no boundary. The dated pictures are Esri's, the releases Lodha Camelot's record lists (110 m
+away). Google's map and satellite load on a tap and need `NEXT_PUBLIC_MAPS_EMBED_KEY`; without it the map is OpenStreetMap's.
 
 To open it once MahaRERA registers the project:
 
@@ -49,7 +53,8 @@ To open it once MahaRERA registers the project:
 3. Add the domains (and `www.`) to `deploy/gcp/Caddyfile` as a `{ import site }` block, and point their DNS at the VM in place
    of the registrar's forwarding.
 4. Correct `brief` from Godrej's own sheet and fill `brief.confirmed`.
-5. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
+5. Add the domains to the websites allowed on the Maps Embed key in Google Cloud, or Google's map stays blank there.
+6. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
    send one test enquiry and find it on the agent's lead board.
 
 Preview: `LAUNCH_UK2_PREVIEW=1` with `npx next dev --webpack`, then `/launch/godrej-upper-kharadi`. It is marked unpublished and a

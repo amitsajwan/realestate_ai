@@ -11,17 +11,14 @@ import { formatPrice, readableName } from '@/lib/site/format'
 import { projectPath } from '@/lib/site/paths'
 import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject, type BuilderLogo } from '@/lib/site/register'
 import LaunchCost from '@/components/site/LaunchCost'
-import ThenNowSlider from '@/components/site/ThenNowSlider'
-import type { FromAboveFrame } from '@/lib/site/fromAbove'
+import LaunchSite from '@/components/site/LaunchSite'
 import { briefFor, type Launch, type LaunchHome } from '@/lib/site/launch'
-import areaFrames from '@/public/areas/upper-kharadi.json'
 import type { LaunchLists } from '@/lib/site/launchLists'
 
 /** The enquiry form's colours on this page. */
 const LAUNCH_VARS = { ...AVASETU_SITE_VARS, '--site-primary': '#0f4a3c' } as React.CSSProperties
-const NAV = [['#homes', 'Homes and cost'], ['#planned', 'What is planned'], ['#gallery', 'Gallery'], ['#location', 'Location'], ['#area', 'The area'], ['#questions', 'Questions']]
+const NAV = [['#homes', 'Homes and cost'], ['#planned', 'What is planned'], ['#gallery', 'Gallery'], ['#site', 'Map and satellite'], ['#location', 'Drive times'], ['#questions', 'Questions']]
 const minutes = ([low, high]: [number, number]) => (low === high ? `${low}` : `${low} to ${high}`) + ' min'
-const frame = (p: (typeof areaFrames.pictures)[number]) => ({ year: p.year, src: p.src, width: p.width, height: p.height }) as FromAboveFrame
 
 /** The registered project's published prices in the shape the page draws, or its sizes without prices. */
 export function registeredHomes(p: RegisterProject | null): LaunchHome[] {
@@ -30,7 +27,7 @@ export function registeredHomes(p: RegisterProject | null): LaunchHome[] {
 }
 
 /** A launch domain's one page. It is meant to beat the sellers' pages buyers find for the same project (owner, 2026-12-30) on what
- *  those leave out: the cost with taxes, measured drive times, the area as it really looks, and what is not known yet. What it
+ *  those leave out: the cost with taxes, measured drive times, the ground itself, and what is not known yet. What it
  *  says of the project comes from the registration, or from the brief once the builder confirmed it (`briefFor`). The first line
  *  and the footer say whose page it is: on a domain with the builder's name in it, it would otherwise pass as the builder's own. */
 export default function LaunchPage({ launch, project, lists, whatsappDigits, whatsappUrl, callUrl, siteUrl, schools, commute }: {
@@ -210,6 +207,12 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
         </section>
       )}
 
+      <section id="site" aria-labelledby="site-title" className={wrap}>
+        <h2 id="site-title" className={title}>See the place for yourself</h2>
+        {launch.land && <p className="mt-4 max-w-3xl text-slate-700">{launch.land}</p>}
+        <LaunchSite site={launch.site} name={launch.name} />
+      </section>
+
       {has['#location'] && (
         <section id="location" aria-labelledby="location-title" className={wrap}>
           <h2 id="location-title" className={title}>The drive at 9 on a weekday morning</h2>
@@ -253,20 +256,6 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
           </div>
         </section>
       )}
-
-      <div className="bg-[#eef4ef]">
-        <section id="area" aria-labelledby="area-title" className={wrap + ' grid gap-10 lg:grid-cols-2 lg:items-center'}>
-          <div>
-            <h2 id="area-title" className={title}>Upper Kharadi from space, 2017 and 2026</h2>
-            <p className="mt-4 max-w-lg text-lg text-slate-700">
-              Drag the slider to see how much has been built here in nine years, and how much open land is left around it.
-            </p>
-            {launch.land && <p className="mt-4 max-w-lg text-slate-700">{launch.land}</p>}
-            <p className="mt-4 text-sm text-slate-600">{areaFrames.pictures.map((p) => p.credit).join('. ')}.</p>
-          </div>
-          <ThenNowSlider then={frame(areaFrames.pictures[0])} now={frame(areaFrames.pictures[areaFrames.pictures.length - 1])} name="Upper Kharadi" />
-        </section>
-      </div>
 
       <section id="questions" aria-labelledby="questions-title" className={wrap}>
         <h2 id="questions-title" className={title}>Questions buyers ask</h2>

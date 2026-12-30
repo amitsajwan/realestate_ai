@@ -10,11 +10,12 @@ jest.mock('next/server', () => ({
 jest.mock('next/navigation', () => ({ usePathname: () => '/', notFound: () => { throw new Error('NOT_FOUND') } }))
 jest.mock('@/components/site/TrackingBeacon', () => () => null)
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { NextRequest } from 'next/server'
 import { route } from '@/proxy'
 import LaunchPage, { registrationFacts } from '@/components/site/LaunchPage'
 import LaunchInfoPage from '@/components/site/LaunchInfoPage'
+import LaunchSite, { googleSrc } from '@/components/site/LaunchSite'
 import LaunchCost, { monthlyPayment } from '@/components/site/LaunchCost'
 import { briefFor, godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
 import type { RegisterListItem, RegisterProject } from '@/lib/site/register'
@@ -119,6 +120,26 @@ describe('what sellers\' sites say of it', () => {
   })
 })
 
+describe('where it is', () => {
+  const { site } = godrejUk2({})
+  it('shows the newest picture first, another year on a tap, and calls the pin the sales office', () => {
+    const { container } = render(<LaunchSite site={site} name="Godrej UK2" />)
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('/12718/17/')
+    fireEvent.click(screen.getByRole('button', { name: 'Nov 2022' }))
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('/39767/17/')
+    expect(screen.getByText(/The pin is the sales office, not the edge of the project's land/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Directions in Google Maps' }).getAttribute('href')).toBe(site.mapsUrl)
+  })
+
+  it('loads no map frame before a tap, and Google\'s own when there is a key', () => {
+    const { container } = render(<LaunchSite site={site} name="Godrej UK2" />)
+    expect(container.querySelector('iframe')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to open the map' }))
+    expect(container.querySelector('iframe')).toBeTruthy()
+    expect(googleSrc(site.lat, site.lon, 'satellite', 'k')).toBe('https://www.google.com/maps/embed/v1/place?key=k&q=18.562738,73.963484&zoom=17&maptype=satellite')
+  })
+})
+
 describe('the ways to express interest', () => {
   it('offers the form, WhatsApp and a call, and says whose page it is before any of them', () => {
     const { container } = render(<LaunchPage launch={LIVE} project={PROJECT} lists={NONE} whatsappDigits={null} siteUrl="https://avasetu.in"
@@ -160,7 +181,7 @@ describe('the other projects it names', () => {
     expect(screen.getByText(/This is not Godrej Properties' website/)).toBeTruthy()
     // the area's own pictures only: no builder logo, and no other project's render
     const pictures = [...document.querySelectorAll('img')].map((i) => i.getAttribute('src') || '')
-    expect(pictures.filter((src) => !/^\/areas?\//.test(src))).toEqual([])
+    expect(pictures.filter((src) => !/^\/area\/|^https:\/\/wayback\.maptiles\.arcgis\.com\//.test(src))).toEqual([])
   })
 })
 
