@@ -18,7 +18,7 @@ import LaunchInfoPage from '@/components/site/LaunchInfoPage'
 import { generateMetadata } from '@/app/godrej-upper-kharadi/page'
 import LaunchSite, { areaSrc, googleSrc } from '@/components/site/LaunchSite'
 import LaunchCost, { monthlyPayment } from '@/components/site/LaunchCost'
-import { briefFor, godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
+import { areaOnly, briefFor, godrejUk2, isLive, launchForHost } from '@/lib/site/launch'
 import type { RegisterListItem, RegisterProject } from '@/lib/site/register'
 import { pickLaunchLists } from '@/lib/site/launchLists'
 import type { ProfileBlock } from '@/lib/site/research'
@@ -217,6 +217,8 @@ describe('the information page before registration', () => {
     const pictures = [...container.querySelectorAll('img')].filter((i) => !i.closest('[data-testid="launch-site"]'))
     expect(pictures.map((i) => i.getAttribute('src'))).toEqual(['/area/kharadi-skyline.jpg'])
     expect(container.innerHTML).not.toMatch(/experience centre|sales office|plus code/i)
+    // nor in the source: the map's part is handed no office to carry
+    expect(JSON.stringify(areaOnly(godrejUk2({}).site))).not.toMatch(/experience centre|HX77|maps\.app/i)
     fireEvent.click(screen.getByRole('button', { name: 'Tap to open the map' }))
     expect(container.querySelector('iframe')!.getAttribute('src')).not.toMatch(/marker|place/)
     expect(areaSrc(1, 2, 'roadmap', 'k')).toBe('https://www.google.com/maps/embed/v1/view?key=k&center=1,2&zoom=14&maptype=roadmap')

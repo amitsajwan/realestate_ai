@@ -153,5 +153,8 @@ export function launchForHost(host: string | null | undefined, launches: Launch[
 /** Pages of the main site a launch domain still shows as they are: the legal ones its form and footer link to. */
 export const LAUNCH_KEPT_PATHS = new Set(['/privacy', '/terms', '/data-deletion', '/robots.txt'])
 
+/** The place without its sales office: LaunchSite is a client component, so whatever it is handed is in the page's source. */
+export const areaOnly = (site: LaunchSite): LaunchSite => ({ ...site, plusCode: '', mapsUrl: '', near: '' })
+
 /** What the page may show of the brief: all of it in a preview, and to the public only what the builder has confirmed. */
 export const briefFor = (l: Launch, registered: boolean): LaunchBrief | null => (!registered || l.brief.confirmed ? l.brief : null)

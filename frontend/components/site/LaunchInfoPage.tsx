@@ -6,7 +6,7 @@ import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { longDay } from '@/lib/site/register'
 import type { BeingBuiltBlock, CommuteBlock, ProfileBlock, SchoolsBlock } from '@/lib/site/research'
-import type { Launch } from '@/lib/site/launch'
+import { areaOnly, type Launch } from '@/lib/site/launch'
 import type { LaunchLists } from '@/lib/site/launchLists'
 
 /**
@@ -97,7 +97,7 @@ export default function LaunchInfoPage({ launch, lists, siteUrl, schools, commut
 
       <section id="site" aria-labelledby="site-title" className={wrap}>
         <h2 id="site-title" className={title}>Upper Kharadi from above</h2>
-        <LaunchSite site={launch.site} name={name} office={false} />
+        <LaunchSite site={areaOnly(launch.site)} name={name} office={false} />
       </section>
 
       {hasArea && (
