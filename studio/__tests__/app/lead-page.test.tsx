@@ -113,6 +113,19 @@ describe('tabs', () => {
     await waitFor(() => expect(getNearby).toHaveBeenCalled())
   })
 
+  it('one scroll for the page: a long chat shows its newest and brings the earlier ones on a tap', async () => {
+    const thread = Array.from({ length: 12 }, (_, i) => ({ from: 'them' as const, text: `Message ${i + 1}`, at: new Date(Date.now() - (12 - i) * 60_000).toISOString(), status: null, error: null }))
+    forLead.mockResolvedValue([chat({ thread })])
+    await openLead()
+    fireEvent.click(tab(/Chat/))
+    const line = screen.getByRole('list', { name: 'Chats and notes' })
+    expect(line.className).not.toMatch(/overflow-y-auto|max-h-\[/)
+    expect(line).not.toHaveTextContent('Message 4')
+    expect(line).toHaveTextContent('Message 12')
+    fireEvent.click(screen.getByRole('button', { name: 'Show 4 earlier' }))
+    expect(line).toHaveTextContent('Message 1')
+  })
+
   it('a wide screen shows the chat beside the other three', async () => {
     const was = window.matchMedia
     window.matchMedia = ((q: string) => ({ matches: q.includes('1280'), addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia
@@ -154,6 +167,7 @@ describe("the buyer brief's suggested reply", () => {
     fireEvent.click(tab('Details'))
     fireEvent.click(await screen.findByRole('button', { name: 'Edit and send' }))
     expect(screen.getByRole('textbox', { name: 'Reply on WhatsApp' })).toHaveValue('My own words')
+    fireEvent.click(screen.getByRole('button', { name: /Help me write \(a reply is ready\)/ }))   // the help waits behind it, so the chat keeps the screen
     fireEvent.click(screen.getByRole('button', { name: /From the buyer brief/ }))
     expect(screen.getByRole('textbox', { name: 'Reply on WhatsApp' })).toHaveValue(WORDS)
     expect(reply).not.toHaveBeenCalled()

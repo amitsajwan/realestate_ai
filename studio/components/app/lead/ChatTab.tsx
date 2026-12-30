@@ -8,6 +8,8 @@ import type { InboxThreadFull } from '@/lib/app/inbox'
 import { t } from '@shared/strings'
 import type { BotOff, LeadDetail } from '@/lib/app/types'
 
+const TOOL = 'min-h-[36px] rounded-full border border-gray-300 bg-white px-2.5 text-xs font-semibold text-[#0f2340] active:bg-gray-100'
+
 const WHY: Record<BotOff['why'], string> = {
   note: 'The team added a note',
   reply: 'Someone on the team wrote to them',
@@ -64,14 +66,20 @@ export function ChatTab({ lead, threads, passedTo = null, canBrand, busy, shown,
   onBotOn: () => void
   /** Files went to them: the page says so and reads the chats again. */
   onSent: (said: string) => void
-  /** The chat has a column of its own: the timeline fills it. */
+  /** The chat has a column of its own on a computer. */
   fill?: boolean
 }) {
   const [noting, setNoting] = React.useState(false)
   const [files, setFiles] = React.useState(false)
   const writes = !passedTo
+  const actions = writes && (noting ? <div className="w-full"><AddNote busy={busy} onAddNote={onAddNote} onCancel={() => setNoting(false)} /></div> : (
+    <div className="ml-auto flex gap-1.5">
+      <button type="button" onClick={() => setNoting(true)} className={TOOL}>{t('addNote')}</button>
+      <button type="button" onClick={() => setFiles(true)} className={TOOL}>Brochure and plans</button>
+    </div>
+  ))
   return (
-    <div className={fill ? 'h-full flex-col gap-2 [display:flex]' : 'space-y-3'}>
+    <div className="space-y-2">
       {lead.bot_off && <BotOffBar off={lead.bot_off} busy={busy} onBotOn={writes ? onBotOn : undefined} />}
       {waitingText && (
         <div role="note" data-testid="waiting-text" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
@@ -83,14 +91,8 @@ export function ChatTab({ lead, threads, passedTo = null, canBrand, busy, shown,
       {passedTo && threads.length === 0 && <p className="rounded-xl bg-white p-3 text-sm text-gray-700">No chats with us. {passedTo} writes to them now.</p>}
       {(!passedTo || threads.length > 0 || lead.notes.length > 0) && (
         <LeadConversations ready={ready} threads={threads} notes={lead.notes} whatsapp={canBrand || !writes} onThread={onThread} drafts={drafts} onDraft={onDraft}
-          onBrand={writes ? onBrand : undefined} busy={busy} shown={shown} fill={fill} between={writes ? suggestion : null} />
+          onBrand={writes ? onBrand : undefined} busy={busy} shown={shown} fill={fill} between={writes ? suggestion : null} tools={actions} />
       )}
-      {writes && (noting ? <AddNote busy={busy} onAddNote={onAddNote} onCancel={() => setNoting(false)} /> : (
-        <div className="grid flex-none grid-cols-2 gap-2">
-          <Btn variant="secondary" onClick={() => setNoting(true)} className="!px-2 !text-sm">{t('addNote')}</Btn>
-          <Btn variant="secondary" onClick={() => setFiles(true)} className="!px-2 !text-sm">Brochure and plans</Btn>
-        </div>
-      ))}
       {files && <MaterialsSheet leadId={lead.id} name={lead.name.split(' ')[0]} onDismiss={() => setFiles(false)} onSent={(said) => { setFiles(false); onSent(said) }} />}
     </div>
   )

@@ -9,7 +9,7 @@ import { isClosed } from '@/lib/app/stages'
 import { t } from '@shared/strings'
 import type { LeadDetail } from '@/lib/app/types'
 
-const ACTION = 'min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 lg:min-h-[44px] lg:flex-row lg:gap-2 lg:text-sm whitespace-nowrap rounded-xl px-0.5 text-xs font-semibold leading-tight [display:flex] disabled:opacity-50'
+const ACTION = 'min-h-[44px] min-w-0 flex-row items-center justify-center gap-1.5 lg:gap-2 lg:text-sm whitespace-nowrap rounded-xl px-0.5 text-xs font-semibold leading-tight [display:flex] disabled:opacity-50'
 const PLAIN = `${ACTION} border border-gray-300 bg-white text-[#0f2340] active:bg-gray-100`
 
 /**
@@ -24,7 +24,7 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
   onTakeBack?: () => void
   /** ← → and ✕. */
   top?: React.ReactNode
-  /** A computer: everything in two lines, so the height goes to the chat (owner, 29 Dec 2026: "not usable"). */
+  /** A computer: one band, two lines tall, so the height goes to the chat (owner, 30 Dec 2026: "utilise space at top"). */
   wide?: boolean
   /** Passed to an agent, who works it now. */
   passed?: boolean
@@ -56,7 +56,8 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
   )
   const edit = !hidden && !passed && (
           <button type="button" onClick={onEdit}
-            className="min-h-[44px] flex-none rounded-full border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800">Edit</button>
+            className={wide ? 'min-h-[44px] flex-none rounded-full border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800'
+              : 'relative !min-h-0 flex-none px-1 text-sm font-semibold text-blue-700 underline after:absolute after:-inset-y-3 after:inset-x-0'}>Edit</button>
         )
   // a line of its own: beside the name a phone cut the price off
   const project = lead.project && (lead.project.name || price) && (
@@ -88,7 +89,7 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
       </div>
   )
   const bar = !passed && (
-      <div data-testid="contact-bar" role="group" aria-label="Actions" className={`grid-cols-3 gap-1.5 [display:grid] ${wide ? 'w-[420px] flex-none' : ''}`}>
+      <div data-testid="contact-bar" role="group" aria-label="Actions" className={`grid-cols-3 gap-1.5 [display:grid] ${wide ? 'w-[340px] flex-none' : ''}`}>
         {hidden ? (
           <button type="button" onClick={onAskNumber} className={PLAIN}><Icon name="lock" />Ask number</button>
         ) : (
@@ -104,31 +105,28 @@ export function LeadHeader({ lead, top = null, wide = false, hidden, passed = fa
   )
   if (wide) {
     return (
-      <div className="space-y-1">
-        <div className="items-center gap-2 [display:flex]">
-          {name}
-          <AbroadTag abroad={lead.abroad} why />
-          <span className="flex-1" />
-          {edit}
-          {top}
+      <div className="items-center gap-3 [display:flex]">
+        <div className="min-w-0 flex-1">
+          <div className="items-center gap-2 [display:flex]">
+            {name}
+            <AbroadTag abroad={lead.abroad} why />
+          </div>
+          <div className="min-w-0 flex-wrap items-center gap-x-3 [display:flex]">{project}{facts}</div>
         </div>
-        <div className="items-center gap-4 [display:flex]">
-          <div className="min-w-0 flex-1 space-y-1">{project}{facts}</div>
-          {bar}
-        </div>
+        {bar}
+        {edit}
+        {top}
       </div>
     )
   }
   return (
-    <>
-      {top}
-      <div className="space-y-1.5">
-        <div className="items-center gap-2 [display:flex]">{name}{edit}</div>
-        <AbroadTag abroad={lead.abroad} why />
-        {project}
-        {facts}
-        {bar}
-      </div>
-    </>
+    // the arrows share the name's line (owner, 30 Dec 2026: "utilise space at top")
+    <div className="space-y-1">
+      <div className="items-center gap-2 [display:flex]"><div className="min-w-0 flex-1 items-center gap-2 [display:flex]">{name}</div>{top}</div>
+      <AbroadTag abroad={lead.abroad} why />
+      <div className="items-center gap-2 [display:flex]"><div className="min-w-0 flex-1">{project}</div>{edit}</div>
+      {facts}
+      {bar}
+    </div>
   )
 }

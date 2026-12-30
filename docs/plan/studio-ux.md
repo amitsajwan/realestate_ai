@@ -161,12 +161,16 @@ long scroll, and our WhatsApp or "Open this chat" left it.
 
 - **Always on top** (`LeadHeader`): name, heat, project and price, stage, who has it, next follow-up; Call, WhatsApp, Follow-up, Not
   interested. A hidden number turns Call into Ask number; a won or lost lead has Reopen instead of the last two.
-- **Tabs** (`?view=`): **Chat** (every chat with its reply box, our approved WhatsApp, a message drafted for their own phone),
+- **Tabs** (`?view=`): **Chat** (chats and notes on one timeline, the reply box, our approved WhatsApp),
   **Details** (who is waiting, number, call log, stage, follow-up, team, pass, what they want, the assistant, where they came from),
   **Projects** (2 or 5 km around the project they asked about, then matching listings), **Activity** (notes, site visits, timeline).
   It opens on Chat while the buyer waits for an answer, else on Details.
 - **From 1280 px** the chat has its own column beside the other three (`useWide`), and the leads list narrows to 300 px (`SplitView
   slim`) so each column is about a phone wide. Below that, one tab at a time.
+- **One scroll** (30 Dec 2026, owner: "Chat needs to take more screen ... let's have a page level scroll only"): nothing on the lead
+  page scrolls by itself. The header stays on top as one band on a computer; the timeline shows its latest 8 entries ("Show N
+  earlier"); the reply box, a note and the brochure stay at the foot of the screen; the page moves down only as far as the newest
+  message needs. The AI suggestion sits beside the chat on a computer and is one line until asked for on a phone.
 - Every tab stays mounted and the page holds the reply texts, so typed words survive a tab switch, a reload and the chat closing.
   The chats are read again each minute and when the person comes back from a call or WhatsApp.
 - After Call, "How did the call go?" shows under the actions on whichever tab they return to.
