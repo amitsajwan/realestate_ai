@@ -188,6 +188,7 @@ def test_controls_store_who_and_when_and_show_in_health():
     rows = {h["key"]: h for h in c.get("/admin/overview").json()["health"]}
     assert rows["posting"]["text"] == "Paused by you"
     assert c.post("/admin/controls", json={"posting_paused": False}).json()["posting_paused"] is False
+    assert r.json()["whatsapp_ai_on"] is False and c.post("/admin/controls", json={"whatsapp_ai_on": True}).json()["whatsapp_ai_on"] is True
     assert c.get("/admin/controls").json()["news_paused"] is True
 
 

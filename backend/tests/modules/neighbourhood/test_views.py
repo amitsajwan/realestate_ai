@@ -41,6 +41,14 @@ async def test_a_project_view_is_measured_from_its_pin_and_names_its_place():
 
 
 @pytest.mark.asyncio
+async def test_what_is_around_a_project_reads_as_plain_sentences_for_the_chat():
+    db = await _kharadi()
+    lines = await views.chat_lines(db, "project-a", NOW)
+    assert lines and lines[0].startswith("Drive times from the Kharadi centre") and "EON IT Park, Kharadi 8 to 12 min" in lines[0]
+    assert await views.chat_lines(db, "no-such-project", NOW) == []
+
+
+@pytest.mark.asyncio
 async def test_a_hub_page_has_drive_times_from_every_place_that_measured_it():
     db = await _kharadi()
     await Store(db).put_hub("eon-it-park-kharadi", {"companies": [], "homes_nearby": [{"slug": "project-a", "name": "Project A",

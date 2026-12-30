@@ -146,3 +146,12 @@ def test_the_answer_says_the_day_the_metro_table_was_checked():
     # pages say "as of" this day, so a station's status is never read as newer than its check
     out = landmarks.public("kharadi")
     assert out["checked_on"] == pune_metro.CHECKED_ON == "2026-11-17"
+
+
+def test_places_around_a_projects_pin_are_the_nearest_of_each_kind():
+    rows = landmarks.from_point(18.551, 73.941)   # Kharadi
+    kinds = [r["kind"] for r in rows]
+    assert "metro" in kinds and "work" not in kinds          # offices are the page's own work-hub list
+    hospitals = [r for r in rows if r["kind"] == "hospital"]
+    assert 1 <= len(hospitals) <= 2 and hospitals[0]["name"] == "Manipal Hospital, Kharadi"
+    assert all(r["km"] <= 15 for r in rows if r["kind"] != "metro")
