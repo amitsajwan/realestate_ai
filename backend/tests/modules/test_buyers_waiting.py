@@ -7,6 +7,7 @@ import pytest
 
 from app.modules.inbox import waiting
 from app.modules.inbox.service import InboxService
+from app.modules.tracking.due import call_by
 
 from .fakes import FakeDb
 
@@ -105,7 +106,8 @@ async def test_after_thirty_minutes_the_owner_is_told_again_and_the_lead_is_due_
     assert set(told.kinds()) == {(OWNER, "buyer_waiting_escalated"), ("AG2", "buyer_waiting_escalated")}   # no reminder as well
     assert "after 31 minutes" in told.rows[0][2]
     lead = await db.get_collection("contacts").find_one({"_id": "L1"})
-    assert lead["follow_up_due_at"] == late and "Waiting for a person" in lead["notes"][-1]["text"]
+    assert lead["follow_up_due_at"] == call_by(late) and "Waiting for a person" in lead["notes"][-1]["text"]
+    assert lead["notes"][-1]["ts"] == late   # the note says when it happened, not when the call is due
 
 
 async def test_a_persons_reply_closes_the_wait_and_the_same_hand_off_does_not_open_it_again():

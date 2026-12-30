@@ -64,7 +64,7 @@ describe('EnquiryForm', () => {
     expect(screen.getByText('A property consultant from the Avasetu team replies on WhatsApp, and calls only if you ask for a call or a site visit. We never share your number without your OK.')).toBeInTheDocument()
     fill()
     fireEvent.click(screen.getByRole('button', { name: /send enquiry/i }))
-    expect(await screen.findByText('A property consultant will WhatsApp you. We work 10 am to 7:30 pm.')).toBeInTheDocument()
+    expect(await screen.findByText('A property consultant will WhatsApp you shortly.')).toBeInTheDocument()
   })
 
   it("says buyers pay Avasetu no brokerage on our own form, and nothing about an agent's fee on theirs", () => {

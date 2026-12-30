@@ -36,13 +36,13 @@ REPLIES = {
         "mr_latn": "Kalavlyabaddal dhanyavaad. Ajun kahi have aslyas, dusrya projectchi kimat kinva site visit, ithech liha.",
     },
     "not_reached": {
-        "en": "Sorry, that should not have happened. I have told the team, and someone will call you today. "
+        "en": "Sorry, that should not have happened. I have told the team, and our consultant will reach you shortly. "
               "Meanwhile, tell me here what you are looking for and I will help.",
-        "hi": "माफ़ कीजिए, ऐसा नहीं होना चाहिए था। मैंने टीम को बता दिया है, आज कोई आपको कॉल करेगा। तब तक बताइए आप क्या ढूँढ रहे हैं, मैं मदद करूँगा।",
-        "hinglish": "Maaf kijiye, aisa nahi hona chahiye tha. Maine team ko bata diya hai, aaj koi aapko call karega. "
+        "hi": "माफ़ कीजिए, ऐसा नहीं होना चाहिए था। मैंने टीम को बता दिया है, हमारे कंसल्टेंट जल्द ही आपसे संपर्क करेंगे। तब तक बताइए आप क्या ढूँढ रहे हैं, मैं मदद करूँगा।",
+        "hinglish": "Maaf kijiye, aisa nahi hona chahiye tha. Maine team ko bata diya hai, hamare consultant jald hi aapse contact karenge. "
                     "Tab tak bataiye aap kya dhoondh rahe hain, main madad karunga.",
-        "mr": "माफ करा, असे व्हायला नको होते. मी टीमला कळवले आहे, आज कोणीतरी तुम्हाला कॉल करेल. तोपर्यंत तुम्ही काय शोधत आहात ते इथे सांगा, मी मदत करेन.",
-        "mr_latn": "Maaf kara, ase vhayla nako hote. Mi team la kalavle aahe, aaj konitari tumhala call karel. "
+        "mr": "माफ करा, असे व्हायला नको होते. मी टीमला कळवले आहे, आमचे कन्सल्टंट लवकरच तुमच्याशी संपर्क करतील. तोपर्यंत तुम्ही काय शोधत आहात ते इथे सांगा, मी मदत करेन.",
+        "mr_latn": "Maaf kara, ase vhayla nako hote. Mi team la kalavle aahe, aamche consultant lavkarach tumchyashi samparka kartil. "
                    "Toparyant tumhi kay shodhat aahat te ithe sanga, mi madat karen.",
     },
     "not_looking": {

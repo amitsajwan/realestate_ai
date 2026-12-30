@@ -56,11 +56,11 @@ BOOKED = {
     "mr_latn": "Nond keli: {when}. Aamchi consultant team tumhala yach number var call back karel.",
 }
 MOVED = {
-    "en": "We call between 10 am and 7:30 pm, so our consultant team will call you back {when} on this number.",
-    "hi": "हम सुबह 10 से शाम 7:30 के बीच कॉल करते हैं, इसलिए हमारी कंसल्टेंट टीम आपको {when} इसी नंबर पर कॉल बैक करेगी।",
-    "hinglish": "Hum subah 10 se shaam 7:30 ke beech call karte hain, isliye hamari consultant team aapko {when} isi number par call back karegi.",
-    "mr": "आम्ही सकाळी 10 ते संध्याकाळी 7:30 दरम्यान कॉल करतो, म्हणून आमची कन्सल्टंट टीम तुम्हाला {when} याच नंबरवर कॉल बॅक करेल.",
-    "mr_latn": "Aamhi sakali 10 te sandhyakali 7:30 madhe call karto, mhanun aamchi consultant team tumhala {when} yach number var call back karel.",
+    "en": "We call between 10 am and 7:30 pm. Our consultant team will call you back on this number.",
+    "hi": "हम सुबह 10 से शाम 7:30 के बीच कॉल करते हैं। हमारी कंसल्टेंट टीम आपको इसी नंबर पर कॉल बैक करेगी।",
+    "hinglish": "Hum subah 10 se shaam 7:30 ke beech call karte hain. Hamari consultant team aapko isi number par call back karegi.",
+    "mr": "आम्ही सकाळी 10 ते संध्याकाळी 7:30 दरम्यान कॉल करतो. आमची कन्सल्टंट टीम तुम्हाला याच नंबरवर कॉल बॅक करेल.",
+    "mr_latn": "Aamhi sakali 10 te sandhyakali 7:30 madhe call karto. Aamchi consultant team tumhala yach number var call back karel.",
 }
 ANOTHER_TIME = {"en": "Another time", "hi": "दूसरा समय", "hinglish": "Doosra time", "mr": "दुसरी वेळ", "mr_latn": "Dusri vel"}
 

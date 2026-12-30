@@ -4,13 +4,26 @@ import logging
 from datetime import datetime
 from typing import Optional
 
+from app.platform.hours import add_working
+
 from .stages import STILL_OPEN, is_closed
 
 log = logging.getLogger(__name__)
 
+# How long the team has for a lead the system puts on the call list, in working minutes (9 am to 9 pm IST), before it reads Overdue.
+# Such a lead was due the moment it was flagged, so one that came in at 9:54 pm read "Overdue" from 9:59 pm with the office shut
+# (owner, 30 Dec 2026). The alerts and escalations are not timed by this (inbox/clock.py, inbox/waiting.py).
+CALL_WITHIN = 120
 
-async def followup_due(db, lead_id: str, due: datetime, why: str) -> bool:
-    """Due no later than `due`, with `why` as a note (by "system"). -> False when the lead is gone or closed."""
+
+def call_by(now: datetime) -> datetime:
+    """When a lead the system flags at `now` is due: CALL_WITHIN working minutes on, so one flagged at night is due next morning."""
+    return add_working(now, CALL_WITHIN)
+
+
+async def followup_due(db, lead_id: str, due: datetime, why: str, at: Optional[datetime] = None) -> bool:
+    """Due no later than `due`, with `why` as a note (by "system") dated `at` (`due` when not given). -> False when the lead is gone
+    or closed."""
     contacts = db.get_collection("contacts")
     doc = await contacts.find_one({"_id": lead_id})
     if not doc or is_closed(doc):
@@ -18,7 +31,7 @@ async def followup_due(db, lead_id: str, due: datetime, why: str) -> bool:
     changes = {}
     if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > due:
         changes["follow_up_due_at"] = due
-    note = {"text": why[:300], "ts": due, "stage": doc.get("stage"), "by": "system"}
+    note = {"text": why[:300], "ts": at or due, "stage": doc.get("stage"), "by": "system"}
     await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": note}} if changes else {"$push": {"notes": note}})
     return True
 
@@ -131,15 +144,16 @@ async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime,
 
 
 async def callback_wanted(db, lead_id: str, now: datetime, by: str = "website_chat") -> bool:
-    """A call back the buyer asked for with no time (owner, 29 Dec 2026: we never ask one): the lead is marked and due now.
-    -> False when it was already marked, or the lead is gone or closed."""
+    """A call back the buyer asked for with no time (owner, 29 Dec 2026: we never ask one): the lead is marked and due by
+    call_by(now). -> False when it was already marked, or the lead is gone or closed."""
     contacts = db.get_collection("contacts")
     doc = await contacts.find_one({"_id": lead_id})
     if not doc or is_closed(doc) or doc.get("callback"):
         return False
     changes = {"callback": True, "last_activity_at": now, "buyer_at": now}
-    if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > now:
-        changes["follow_up_due_at"] = now
+    due = call_by(now)
+    if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > due:
+        changes["follow_up_due_at"] = due
     note = {"text": "Website chat: asked for a call back", "ts": now, "stage": doc.get("stage"), "by": by}
     await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": note}})
     return True

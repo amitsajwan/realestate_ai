@@ -54,7 +54,7 @@ TEMPLATES = {
     "en": {
         "interested": "Thanks{name}! Details and price: {link} . Leave your WhatsApp number there and our team will send you the price list and floor plans.",
         "interested_dm": "Thanks{name}! Details and price: {link} . We have also sent you a message \U0001F4E9",
-        "question": "Good question{name}! We will answer here within a few hours. Meanwhile, the full details are here: {link}",
+        "question": "Good question{name}! We will answer here shortly. Meanwhile, the full details are here: {link}",
         "praise": "Thank you{name}! Follow the page for more Pune property guides and listings.",
         "greeting": "Hello{name}! Comment INTERESTED on a listing for the details, or ask your question here and our team will help.",
         "phone": "Thanks{name}! Our team will call you shortly. For your privacy you may delete the number from this comment now.",
@@ -65,7 +65,7 @@ TEMPLATES = {
     "hi": {
         "interested": "धन्यवाद{name}! पूरी जानकारी और कीमत यहाँ है: {link} . वहाँ अपना WhatsApp नंबर दें, हमारी टीम आपको प्राइस लिस्ट और फ्लोर प्लान भेजेगी।",
         "interested_dm": "धन्यवाद{name}! पूरी जानकारी और कीमत यहाँ है: {link} . हमने आपको मैसेज भी भेजा है \U0001F4E9",
-        "question": "अच्छा सवाल{name}! हम कुछ घंटों में यहीं जवाब देंगे। पूरी जानकारी यहाँ है: {link}",
+        "question": "अच्छा सवाल{name}! हम जल्द ही यहीं जवाब देंगे। पूरी जानकारी यहाँ है: {link}",
         "praise": "धन्यवाद{name}! पुणे की प्रॉपर्टी गाइड और लिस्टिंग के लिए पेज को फॉलो करें।",
         "greeting": "नमस्ते{name}! विवरण के लिए कमेंट में INTERESTED लिखें, या अपना सवाल यहीं पूछें, हमारी टीम मदद करेगी।",
         "phone": "धन्यवाद{name}! हमारी टीम आपको जल्द कॉल करेगी। अपनी प्राइवेसी के लिए आप इस कमेंट से नंबर हटा सकते हैं।",
@@ -76,7 +76,7 @@ TEMPLATES = {
     "mr": {
         "interested": "धन्यवाद{name}! संपूर्ण माहिती आणि किंमत इथे आहे: {link} . तिथे तुमचा WhatsApp नंबर द्या, आमची टीम तुम्हाला प्राइस लिस्ट आणि फ्लोअर प्लॅन पाठवेल.",
         "interested_dm": "धन्यवाद{name}! संपूर्ण माहिती आणि किंमत इथे आहे: {link} . आम्ही तुम्हाला मेसेजही पाठवला आहे \U0001F4E9",
-        "question": "छान प्रश्न{name}! आम्ही काही तासांत इथेच उत्तर देऊ. संपूर्ण माहिती इथे आहे: {link}",
+        "question": "छान प्रश्न{name}! आम्ही लवकरच इथेच उत्तर देऊ. संपूर्ण माहिती इथे आहे: {link}",
         "praise": "धन्यवाद{name}! पुण्यातील प्रॉपर्टी गाइड आणि लिस्टिंगसाठी पेज फॉलो करा.",
         "greeting": "नमस्कार{name}! तपशीलासाठी कमेंटमध्ये INTERESTED लिहा, किंवा तुमचा प्रश्न इथेच विचारा, आमची टीम मदत करेल.",
         "phone": "धन्यवाद{name}! आमची टीम तुम्हाला लवकरच कॉल करेल. तुमच्या प्रायव्हसीसाठी तुम्ही या कमेंटमधून नंबर काढू शकता.",
@@ -92,7 +92,7 @@ IG_TEMPLATES = {
     "en": {
         "interested": "Thanks{name}! Full details are at the link in our bio. Leave your WhatsApp number there and our team will send you the price list and floor plans.",
         "interested_dm": "Thanks{name}! We have sent you a message with the details and price \U0001F4E9",
-        "question": "Good question{name}! We will answer here within a few hours. Meanwhile, the details are at the link in our bio.",
+        "question": "Good question{name}! We will answer here shortly. Meanwhile, the details are at the link in our bio.",
         "praise": "Thank you{name}! Follow this account for more Pune property guides and listings.",
         "requirement": "Thanks{name}! Noted: {want}. Matching homes and prices are at the link in our bio.",
         "requirement_dm": "Thanks{name}! Noted: {want}. We are sending you a message with matching homes and prices \U0001F4E9",
@@ -101,7 +101,7 @@ IG_TEMPLATES = {
     "hi": {
         "interested": "धन्यवाद{name}! पूरी जानकारी हमारे बायो के लिंक पर है। वहाँ अपना WhatsApp नंबर दें, हमारी टीम आपको प्राइस लिस्ट और फ्लोर प्लान भेजेगी।",
         "interested_dm": "धन्यवाद{name}! हमने आपको जानकारी और कीमत के साथ मैसेज भेजा है \U0001F4E9",
-        "question": "अच्छा सवाल{name}! हम कुछ घंटों में यहीं जवाब देंगे। पूरी जानकारी हमारे बायो के लिंक पर है।",
+        "question": "अच्छा सवाल{name}! हम जल्द ही यहीं जवाब देंगे। पूरी जानकारी हमारे बायो के लिंक पर है।",
         "praise": "धन्यवाद{name}! पुणे की प्रॉपर्टी गाइड और लिस्टिंग के लिए इस अकाउंट को फॉलो करें।",
         "requirement": "धन्यवाद{name}! नोट किया: {want}। मिलते-जुलते घर और कीमतें हमारे बायो के लिंक पर हैं।",
         "requirement_dm": "धन्यवाद{name}! नोट किया: {want}। हम आपको मिलते-जुलते घर और कीमतें मैसेज में भेज रहे हैं \U0001F4E9",
@@ -110,7 +110,7 @@ IG_TEMPLATES = {
     "mr": {
         "interested": "धन्यवाद{name}! संपूर्ण माहिती आमच्या बायोमधील लिंकवर आहे. तिथे तुमचा WhatsApp नंबर द्या, आमची टीम तुम्हाला प्राइस लिस्ट आणि फ्लोअर प्लॅन पाठवेल.",
         "interested_dm": "धन्यवाद{name}! आम्ही तुम्हाला माहिती आणि किंमतीसह मेसेज पाठवला आहे \U0001F4E9",
-        "question": "छान प्रश्न{name}! आम्ही काही तासांत इथेच उत्तर देऊ. संपूर्ण माहिती आमच्या बायोमधील लिंकवर आहे.",
+        "question": "छान प्रश्न{name}! आम्ही लवकरच इथेच उत्तर देऊ. संपूर्ण माहिती आमच्या बायोमधील लिंकवर आहे.",
         "praise": "धन्यवाद{name}! पुण्यातील प्रॉपर्टी गाइड आणि लिस्टिंगसाठी हे अकाउंट फॉलो करा.",
         "requirement": "धन्यवाद{name}! नोंद केली: {want}. जुळणारी घरे आणि किंमती आमच्या बायोमधील लिंकवर आहेत.",
         "requirement_dm": "धन्यवाद{name}! नोंद केली: {want}. आम्ही तुम्हाला जुळणारी घरे आणि किंमती मेसेजमध्ये पाठवत आहोत \U0001F4E9",

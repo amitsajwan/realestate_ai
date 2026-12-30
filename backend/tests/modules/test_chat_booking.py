@@ -6,6 +6,7 @@ from datetime import datetime
 import pytest
 
 from app.modules.chat import booking
+from app.modules.tracking.due import call_by
 
 from .test_chat_pages import IVARA, NOW, service, talk
 
@@ -110,7 +111,7 @@ async def test_a_call_asked_for_is_promised_with_no_times_and_the_lead_says_a_ca
     r = (await talk(s, ["please call me"], context=PAGE))[0]
     assert r["reply"].endswith(PROMISE) and "Another time" not in r["quick_replies"]
     doc = await lead(s)
-    assert doc["callback"] and doc["follow_up_due_at"] <= NOW and not doc.get("callback_at")
+    assert doc["callback"] and doc["follow_up_due_at"] <= call_by(NOW) and not doc.get("callback_at")
     assert "chat_callback" in [n["kind"] for n in s.db.get_collection("notifications").docs]
 
 

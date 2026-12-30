@@ -441,6 +441,38 @@ def test_the_call_back_promise_and_other_questions_pass(said):
     assert not ASKS_CALL_TIME.search(said)
 
 
+@pytest.mark.parametrize("said", ["Our consultant will call you by 12 PM tomorrow.", "We will share the price sheet within 2 hours.",
+                                  "Our team will reach out today.", "Someone will call you in a few minutes."])
+def test_a_model_reply_that_promises_a_time_is_refused(said):
+    from app.modules.chat.agent import PROMISES_TIME
+
+    assert PROMISES_TIME.search(said)
+
+
+@pytest.mark.parametrize("said", ["आमची टीम आज दुपारी 12 ते 2 वाजेच्या दरम्यान तुमचा कॉल करेल.", "आमची टीम तुमच्या दिलेल्या 12-ते-2 वेळेत कॉल करेल.",
+                                  "Aaj 12 ते 2 वाजता कॉल करू."])
+def test_a_marathi_reply_that_names_a_call_time_is_refused(said):
+    from app.modules.chat.agent import CALL_AT_A_TIME
+
+    assert CALL_AT_A_TIME.search(said)
+
+
+@pytest.mark.parametrize("said", ["आमची टीम लवकरच आपल्याला कॉल करेल.", "आजची किंमत कळण्यासाठी आमची टीम कॉल करेल.",
+                                  "हमारी टीम आपको कॉल करेगी।", "12 ते 2 BHK घरे उपलब्ध आहेत."])
+def test_a_marathi_or_hindi_reply_with_no_call_time_passes(said):
+    from app.modules.chat.agent import CALL_AT_A_TIME
+
+    assert not CALL_AT_A_TIME.search(said)
+
+
+@pytest.mark.parametrize("said", ["Our consultant will reach you shortly.", "Our team will confirm today's price.",
+                                  "Our team can tell you today's prices.", "The builder will hand over by December 2028."])
+def test_a_reply_with_no_deadline_passes(said):
+    from app.modules.chat.agent import PROMISES_TIME
+
+    assert not PROMISES_TIME.search(said)
+
+
 def test_no_call_back_line_asks_for_a_time():
     for key in ("ask_callback_details", "handoff_web_callback", "callback_promise", "ask_phone"):
         text = phrases.say(key, "en", consent="")

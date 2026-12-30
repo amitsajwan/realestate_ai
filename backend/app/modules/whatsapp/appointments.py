@@ -10,7 +10,7 @@ answer is understood:
   deliver_owed    a brochure, plan or price sheet we promised and did not have: when the project's reading has found it since (the
                   wanted list, areastats.materials.want), it goes to the buyer by itself, before any person has to.
   visit_feedback  two hours after the visit: "how was it?" with "Liked it" / "Not for me" / "Couldn't go". `turn` reads the answer:
-                  liked it books the call that talks price and booking, couldn't go offers new days, not for me asks what missed.
+                  liked it owes them a call that talks price and booking, couldn't go offers new days, not for me asks what missed.
 
 Inside WhatsApp's 24 hours these go as free text in the buyer's language; outside them as the approved English templates
 callback_missed_v1 / visit_reminder_v1 / visit_feedback_v1 (submitted 14 Dec 2026; until Meta approves one, its send fails and the
@@ -71,19 +71,19 @@ LIKED_REPLY = {
     "mr": "तुम्हाला आवडले याचा आनंद आहे. ",
     "mr_latn": "Tumhala aavadle yacha aanand aahe. ",
 }
-LIKED_CALL = {
-    "en": "We'll call you {when} about the price of the home you liked and how booking works.",
-    "hi": "आपको पसंद आए घर की कीमत और बुकिंग के बारे में हम आपको {when} कॉल करेंगे।",
-    "hinglish": "Aapko pasand aaye ghar ki price aur booking ke baare mein hum aapko {when} call karenge.",
-    "mr": "तुम्हाला आवडलेल्या घराची किंमत आणि बुकिंगबद्दल आम्ही तुम्हाला {when} कॉल करू.",
-    "mr_latn": "Tumhala aavadlelya gharachi kimmat ani booking baddal aamhi tumhala {when} call karu.",
+LIKED_CALL = {   # no time is named (owner, 30 Dec 2026)
+    "en": "Our consultant will reach you shortly about the price of the home you liked and how booking works.",
+    "hi": "आपको पसंद आए घर की कीमत और बुकिंग के बारे में हमारे कंसल्टेंट जल्द ही आपसे संपर्क करेंगे।",
+    "hinglish": "Aapko pasand aaye ghar ki price aur booking ke baare mein hamare consultant jald hi aapse contact karenge.",
+    "mr": "तुम्हाला आवडलेल्या घराची किंमत आणि बुकिंगबद्दल आमचे कन्सल्टंट लवकरच तुमच्याशी संपर्क करतील.",
+    "mr_latn": "Tumhala aavadlelya gharachi kimmat ani booking baddal aamche consultant lavkarach tumchyashi samparka kartil.",
 }
 LIKED_CALL_UNIT = {   # a shop or office buyer: never "the home you liked"
-    "en": "We'll call you {when} about the price of the unit you liked and how booking works.",
-    "hi": "आपको पसंद आई दुकान या ऑफिस की कीमत और बुकिंग के बारे में हम आपको {when} कॉल करेंगे।",
-    "hinglish": "Aapko pasand aayi shop ya office ki price aur booking ke baare mein hum aapko {when} call karenge.",
-    "mr": "तुम्हाला आवडलेल्या दुकान किंवा ऑफिसची किंमत आणि बुकिंगबद्दल आम्ही तुम्हाला {when} कॉल करू.",
-    "mr_latn": "Tumhala aavadlelya dukan kiwa office chi kimmat ani booking baddal aamhi tumhala {when} call karu.",
+    "en": "Our consultant will reach you shortly about the price of the unit you liked and how booking works.",
+    "hi": "आपको पसंद आई दुकान या ऑफिस की कीमत और बुकिंग के बारे में हमारे कंसल्टेंट जल्द ही आपसे संपर्क करेंगे।",
+    "hinglish": "Aapko pasand aayi shop ya office ki price aur booking ke baare mein hamare consultant jald hi aapse contact karenge.",
+    "mr": "तुम्हाला आवडलेल्या दुकान किंवा ऑफिसची किंमत आणि बुकिंगबद्दल आमचे कन्सल्टंट लवकरच तुमच्याशी संपर्क करतील.",
+    "mr_latn": "Tumhala aavadlelya dukan kiwa office chi kimmat ani booking baddal aamche consultant lavkarach tumchyashi samparka kartil.",
 }
 NOT_FOR_ME_UNIT = {
     "en": "Thanks for telling us. What didn't work: the price, the size, the location, or something else? We'll find units that fit.",
@@ -267,9 +267,8 @@ def turn(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
         data["visit_feedback"] = "liked"
         data["needs_human"] = True
         data.setdefault("questions", []).append(f"Liked the site visit{' of ' + st['project'] if st.get('project') else ''}: talk price and booking"[:200])
-        slot = W.offers("call", now, 1)[0]
-        callback_flow._book(conv, slot, lang, now)
-        return L.pick(LIKED_REPLY, lang) + L.pick(LIKED_CALL_UNIT if _wants_unit(conv) else LIKED_CALL, lang, when=W.label(slot, now))
+        callback_flow._promise(conv, lang, now)   # a call owed, no slot: we tell the buyer no time, so none can be missed
+        return L.pick(LIKED_REPLY, lang) + L.pick(LIKED_CALL_UNIT if _wants_unit(conv) else LIKED_CALL, lang)
     st.update(stage="done", feedback="said")   # their own words: kept for the team, and the message is answered as usual
     data["visit_feedback"] = t[:200]
     data["needs_human"] = True
@@ -295,7 +294,9 @@ async def deliver_owed(svc, conv: dict, now: datetime) -> Optional[str]:
         return None
     owed = p.get("owed") or [k for k in OWED_KINDS if k in (p.get("what") or "")]
     slug = (conv.get("sales") or {}).get("slug") or (conv.get("context") or {}).get("slug")
-    if not owed or not slug:
+    # one size's price, a shop's price or a location is a person's to send: we cannot tell whether the page has it, so nothing
+    # "promised" goes by itself and the reminder stays (29 Dec 2026: "Here is what we promised you" went with only the page link)
+    if not owed or not slug or set(owed) - set(OWED_KINDS):
         return None
     try:
         m = await adapters.page_materials(svc.db, slug, now)

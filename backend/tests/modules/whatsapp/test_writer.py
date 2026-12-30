@@ -274,6 +274,14 @@ def test_a_price_of_todays_sheet_is_no_deadline():
     assert "time or day" in writer.problem("Our consultant will call you today.", {}, conv, facts, "call me", "en")
 
 
+@pytest.mark.parametrize("reply", ["Our consultant will reach you this evening.", "Our consultant will call you in the morning.",
+                                   "Our consultant will send it by Sunday.", "Our consultant will call you at 11 am.",
+                                   "आमचे कन्सल्टंट सकाळी कॉल करतील.", "Hamare consultant shaam ko call karenge."])
+def test_a_part_of_a_day_is_a_deadline_too(reply):
+    conv = {"data": {}, "messages": []}
+    assert "time or day" in writer.problem(reply, {}, conv, writer.Facts("Our consultant"), "ok?", "en")
+
+
 @pytest.mark.parametrize("text", ["Sunday 11 am", "after 2 months", "Sat 11 am"])
 def test_a_day_or_an_hour_is_never_read_as_a_budget_or_a_size(text):
     assert writer.need({"visit": {"stage": "when"}}, text, datetime(2026, 10, 1, 10)) == (None, None)

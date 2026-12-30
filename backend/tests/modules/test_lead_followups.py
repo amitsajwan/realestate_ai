@@ -5,6 +5,7 @@ import pytest
 
 from app.modules.inbox import followups
 from app.modules.inbox.service import InboxError, InboxService
+from app.modules.tracking.due import call_by
 
 from .fakes import FakeDb
 
@@ -419,7 +420,7 @@ async def test_a_call_back_no_verified_agent_covers_stays_with_the_owner_due_now
         told.append((to, kind, text))
     assert await followups.auto_callbacks(db, inbox, "A", NOW, notify=notify) == 0
     c = await db.get_collection("contacts").find_one({"_id": "ravet"})
-    assert c["agent_id"] == "A" and c["follow_up_due_at"] == NOW and told == [("A", "callback_unassigned", told[0][2])]
+    assert c["agent_id"] == "A" and c["follow_up_due_at"] == call_by(NOW) and told == [("A", "callback_unassigned", told[0][2])]
     assert "Ravet" in told[0][2]
     await followups.auto_callbacks(db, inbox, "A", NOW + timedelta(minutes=5), notify=notify)
     assert len(told) == 1
