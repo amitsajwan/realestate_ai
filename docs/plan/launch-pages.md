@@ -14,12 +14,17 @@ builder page has it (never in the header), dated satellite pictures and a map of
 sizes, towers and amenities read off sellers' sites (owner: "we just need to say what we know"). It does not name the sellers (owner, same day) and
 says the details are early and not confirmed by Godrej; that line stays until `brief.confirmed` is filled. It has no form, chat, call
 or WhatsApp button, directions to the sales office or price, links to no page that takes an enquiry, and says it is not the builder's
-site. In search and the sitemap from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it.
+site. In search from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it, under its own domain.
 
 `lib/site/launch.ts` holds what it says, `lib/site/launchLists.ts` picks the listed projects from our register (not from any
 other property site; none under a MahaRERA warning, finished or sold out), `components/site/LaunchInfoPage.tsx` draws it.
 
-The two domains forward to the page at the registrar (a 302 on 2026-12-30; a permanent 301 tells Google the page is their home). Nothing in this repository points them anywhere.
+The two domains (and `www.`) show this page themselves, answering 200 (owner, 2026-12-30: "I want it 200 not 302"): the
+Caddyfile has a block for them and `proxy.ts` puts the page at their front; any other address on them goes to the front. The
+canonical is `https://godrejuk2kharadi.in/` (the first of `UK2_HOSTS`), from every address that shows the page, and the
+page is out of avasetu.in's sitemap (owner, same day: "We will index actual domain and not avasetu one so they don't
+fight"). Each domain needs, at the registrar, forwarding removed, an A record to the server and `www` as a CNAME to the
+domain. Ask Google to index the domain (its own Search Console property), never the avasetu.in address.
 
 ## The launch page: built, and closed until registration
 
@@ -53,8 +58,7 @@ To open it once MahaRERA registers the project:
    the pictures. The page prints House Deal's number; change `agent` in `lib/site/launch.ts` if it is someone else.
 2. Read the registration into the register, and put its slug in `UK2_PROJECT` in `lib/site/launch.ts`. `/godrej-upper-kharadi` then
    redirects to the launch domain.
-3. Add the domains (and `www.`) to `deploy/gcp/Caddyfile` as a `{ import site }` block, and point their DNS at the VM in place
-   of the registrar's forwarding.
+3. Nothing to do for the domains: they already reach the site, and `/` on them turns into the launch page.
 4. Correct `brief` from Godrej's own sheet and fill `brief.confirmed`.
 5. Add the domains to the websites allowed on the Maps Embed key in Google Cloud, or Google's map stays blank there.
 6. Check the page's figures against the MahaRERA record, add the project's MahaRERA QR code (the page has no place for it yet),
