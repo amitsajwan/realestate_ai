@@ -9,15 +9,17 @@ listed on 2026-12-28.
 ## The page
 
 `/godrej-upper-kharadi` on the main site (owner, 2026-12-28: "Put it live"): the announced land purchases with their sources,
-"For information only. Not launched yet. We will keep you updated.", the builder's projects nearby, under the builder's logo as its
-builder page has it (never in the header), dated satellite pictures and a map of the experience centre, schools and drive times. From 2026-12-30 it has the launch page's design and gives the homes,
-sizes, towers and amenities read off sellers' sites (owner: "we just need to say what we know"). It does not name the sellers (owner, same day) and
-says the details are early and not confirmed by Godrej; that line stays until `brief.confirmed` is filled. It has no form, chat, call
-or WhatsApp button, directions to the sales office or price, links to no page that takes an enquiry, and says in its footer "Not the
-developer's own website"; keep that line, or a page on a domain with the builder's name passes as the builder's. From 2026-12-30 it
-shows no Avasetu name or mark and nothing of MahaRERA or RERA (owner: "don't show avasetu or maharera, and no rera"), so the
-nearby projects carry no registration numbers, which MahaRERA asks of an advert for a registered project. The `/privacy` link
-still opens the site's own privacy page, which names Avasetu. In search from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it, under its own domain.
+"For information only. Not launched yet. We will keep you updated.", dated satellite pictures and a map of the area, schools and drive
+times. From 2026-12-30 it has the launch page's design. Later that day it
+stopped selling (owner: "lets not sell it yet", "as per guidelines"): the homes, sizes, towers and amenities read off sellers' sites came
+off, because describing them is advertising. It now gives the announced land, what is not known yet, a warning not to pay anyone, and the
+area as our research measured it (what is being built, offices, hospitals, the airport, drives, schools). It has no form, chat, call
+or WhatsApp button, pin, address or directions to the sales office, price or builder's logo (owner, 2026-12-30: it should give MahaRERA and the builder
+nothing to object to), and says in its footer "Not the
+developer's own website"; keep that line, or a page on a domain with the builder's name passes as the builder's. It says it is by Avasetu, and lists the builder's
+other projects in Pune and those being built in Upper Kharadi as cards with their MahaRERA numbers, linked to their pages on avasetu.in
+(owner, 2026-12-30: "link godrej other launches and link with avasetu", replacing "don't show avasetu or maharera" of that morning).
+Those pages take enquiries for their own, registered projects; the line above the cards says this project is not one of them. In search from 2026-12-30 (owner: "we need it index"), named "Godrej UK2" as people search for it, under its own domain.
 
 `lib/site/launch.ts` holds what it says, `lib/site/launchLists.ts` picks the listed projects from our register (not from any
 other property site; none under a MahaRERA warning, finished or sold out), `components/site/LaunchInfoPage.tsx` draws it.
@@ -47,8 +49,8 @@ top without a pop-up, homes with a cost-with-taxes and monthly-payment calculato
 itself (`LaunchSite.tsx`), measured drive times and plain answers. Until there is a builder's picture the top shows a credited photograph of Kharadi, never
 another project's render.
 
-What those sites say of the project (sizes, prices, towers, forest) is `brief` in `lib/site/launch.ts`. The information page gives it as
-unconfirmed, without the prices; the launch page shows it in the preview, and to the public only once `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
+What those sites say of the project (sizes, prices, towers, forest) is `brief` in `lib/site/launch.ts`. The information page leaves
+it out; the launch page shows it in the preview, and to the public only once `brief.confirmed` names who at Godrej confirmed it and when. godrejshomes.net
 itself said "Project RERA: Coming Soon" on 2026-12-30.
 
 The place is the owner's Google Maps link, "Godrej UK2 Kharadi - The Experience Center" (plus code HX77+39X). It is the sales office,

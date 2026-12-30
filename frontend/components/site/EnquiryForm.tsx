@@ -81,6 +81,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
   const title = choice?.title ?? baseTitle
   const submitLabel = choice?.submitLabel ?? baseSubmit
   const note = choice?.note ?? baseNote
+  // scroll-mt-32 on the form and its anchors: a project page keeps two bars at the top (113px on a laptop), which hid the heading
   // a link to one of the choices' anchors (the hero's "Book a site visit") switches the form to it; clicks are watched as well as
   // the hash, because clicking a link to the hash already in the address bar fires no hashchange
   useEffect(() => {
@@ -149,7 +150,7 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
   if (done) {
     const wa = whatsappLink(agentPhone, waMessage)
     return (
-      <section id={id} aria-live="polite" className="scroll-mt-20 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
+      <section id={id} aria-live="polite" className="scroll-mt-32 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
         <h2 className="text-xl font-bold text-emerald-900">Thank you, {name.split(' ')[0]}!</h2>
         {registered && <p className="mt-1 font-semibold text-emerald-900">{PROJECT_CTA.interestDone(registered)}</p>}
         <p className="mt-1 text-emerald-900">{afterEnquiry(agentName)}</p>
@@ -172,8 +173,8 @@ export default function EnquiryForm({ agentSlug, agentName, agentPhone, listingI
   const field = 'mt-1 block min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400'
   // One section, one heading and one id: pages link to `#enquire`, and the phone's bottom bar hides while it is on screen.
   return (
-    <section id={id} aria-labelledby={id + '-title'} className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      {choices?.filter((c) => c.anchor !== id).map((c) => <span key={c.anchor} id={c.anchor} className="block scroll-mt-20" />)}
+    <section id={id} aria-labelledby={id + '-title'} className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      {choices?.filter((c) => c.anchor !== id).map((c) => <span key={c.anchor} id={c.anchor} className="block scroll-mt-32" />)}
       <h2 id={id + '-title'} className="text-xl font-bold">{title ?? 'Enquire with ' + agentName}</h2>
       {note && <p className="mt-1 text-sm text-slate-600">{note}</p>}
       {isTeam(agentName) && <p className="mt-1 text-sm font-semibold text-slate-800">{NO_BROKERAGE}</p>}

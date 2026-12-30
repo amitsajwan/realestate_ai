@@ -36,3 +36,9 @@ test('any other choice registers no interest', async () => {
   await waitFor(() => expect(submitInquiry).toHaveBeenCalled())
   expect((submitInquiry as jest.Mock).mock.calls[0][2]).not.toHaveProperty('interest_in')
 })
+
+// a project page keeps the site's bar and its own tabs at the top (113px): with 80px left, they covered the form's heading
+test('a link to the form stops below both bars at the top of a project page', () => {
+  const { container } = render(<EnquiryForm agentSlug="avasetu" agentName="Avasetu" waMessage="hi" choices={choices} />)
+  for (const id of ['enquire', 'interest']) expect(container.querySelector('#' + id)).toHaveClass('scroll-mt-32')
+})

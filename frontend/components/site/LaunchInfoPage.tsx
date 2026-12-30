@@ -1,33 +1,39 @@
 import React, { Fragment } from 'react'
-import BuilderLogoMark from '@/components/site/BuilderLogoMark'
 import LaunchDrive, { hasDrive } from '@/components/site/LaunchDrive'
+import LaunchProjects from '@/components/site/LaunchProjects'
 import LaunchSite from '@/components/site/LaunchSite'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { HOUSE_AGENT_SLUG } from '@/lib/brand'
-import { readableName } from '@/lib/site/format'
-import { cardPossession, longDay, type BuilderLogo, type RegisterListItem } from '@/lib/site/register'
-import type { CommuteBlock, SchoolsBlock } from '@/lib/site/research'
+import { longDay } from '@/lib/site/register'
+import type { BeingBuiltBlock, CommuteBlock, ProfileBlock, SchoolsBlock } from '@/lib/site/research'
 import type { Launch } from '@/lib/site/launch'
+import type { LaunchLists } from '@/lib/site/launchLists'
 
 /**
- * What is known of a launch MahaRERA has not registered, in the launch page's design (owner, 2026-12-30: "we just need to say
- * what we know"; docs/plan/launch-pages.md). RERA bars advertising such a project or collecting interest in it, so this page
- * asks for nothing: no form, chat, call or WhatsApp button, directions to the sales office or price, and it links to no page
- * that takes an enquiry. The homes and amenities come from sellers' sites (`brief`); the page does not name them (owner, same
- * day) but says the details are early and not confirmed by Godrej. Keep that line until `brief.confirmed` is filled.
+ * What is known of a launch MahaRERA has not registered, in the launch page's design (docs/plan/launch-pages.md). RERA bars
+ * advertising such a project or collecting interest in it, so this page asks for nothing: no form, chat, call or WhatsApp button,
+ * pin, address or directions to the sales office, price, or builder's logo. It does not sell the project either
+ * (owner, 2026-12-30: "lets not sell it yet", "as per guidelines"): the homes, sizes and amenities read off sellers' sites
+ * (`brief`) are left to the launch page, and this one gives the announced land, what is not known, and the area as measured.
  *
- * It names neither Avasetu nor the register (owner, 2026-12-30: "don't show avasetu or maharera, and no rera"). The footer's
- * "Not the developer's own website" stays: on a domain with the builder's name, the page would otherwise pass as the builder's.
+ * It says it is Avasetu's and links the builder's other projects and the area's to their own pages there, each with its MahaRERA
+ * number (owner, 2026-12-30: "link with avasetu", which replaces "don't show avasetu" of that morning). Those are registered; the
+ * line above them says this one is not. The footer's "Not the developer's own website" stays: on a domain with the builder's name,
+ * the page would otherwise pass as the builder's.
  */
-export default function LaunchInfoPage({ launch, projects, logo, schools, commute }: {
-  launch: Launch; projects: RegisterListItem[]; logo?: BuilderLogo | null; schools: SchoolsBlock | null; commute: CommuteBlock | null
+export default function LaunchInfoPage({ launch, lists, siteUrl, schools, commute, profile, beingBuilt }: {
+  launch: Launch; lists: LaunchLists; siteUrl: string; schools: SchoolsBlock | null; commute: CommuteBlock | null
+  profile?: ProfileBlock | null; beingBuilt?: BeingBuiltBlock | null
 }) {
-  const { brief, name } = launch
-  const nav = [['#homes', 'Homes'], ['#planned', 'What is planned'], ['#site', 'Map and satellite'],
-    ...(hasDrive(schools, commute) ? [['#location', 'Drive times']] : []), ['#questions', 'Questions']]
+  const { name } = launch
+  const around = nearest(profile)
+  const hasArea = around.length > 0 || !!beingBuilt?.projects
+  const nav = [['#known', 'What is known'], ['#site', 'Map and satellite'],
+    ...(hasArea ? [['#area', 'The area']] : []),
+    ...(hasDrive(schools, commute) ? [['#location', 'Drive times']] : []),
+    ...(lists.builder.length + lists.nearby.length > 0 ? [['#projects', 'Other projects']] : []), ['#questions', 'Questions']]
   const wrap = 'mx-auto max-w-6xl scroll-mt-16 px-4 py-14 sm:py-20'
   const title = 'max-w-2xl text-3xl font-bold leading-tight tracking-tight text-[#0b2f26] sm:text-4xl'
-  const asOf = longDay(brief.sources[0].read)
   return (
     // data-surface="v2": as the other public pages, so the old phone styles do not repaint headings
     <div data-surface="v2" className="min-h-screen bg-white text-slate-900">
@@ -58,14 +64,14 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
           <p className="font-semibold text-[#d9f07a]">Upper Kharadi, Pune</p>
           <h1 className="mt-3 text-5xl font-bold leading-none tracking-tight text-white sm:text-7xl">{name}</h1>
           <p className="mt-5 max-w-lg text-lg text-white/90">
-            The homes, the ground from above, and the real drive to work.
+            What has been announced, the ground from above, and the area around it.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <a href="#homes" className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#d9f07a] px-6 font-bold text-[#0b2f26] no-underline">See the homes</a>
+            <a href="#known" className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#d9f07a] px-6 font-bold text-[#0b2f26] no-underline">What is known</a>
             <a href="#site" className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/70 px-6 font-semibold text-white no-underline">Map and satellite</a>
           </div>
           <p className="mt-7 text-sm text-white/90">
-            We take no enquiries or bookings for it.
+            Not Godrej Properties&apos; website. We take no enquiries or bookings for this project.
           </p>
           <p className="mt-1 text-sm text-white/90">
             Photo: Kharadi today, not the project. <a href="https://commons.wikimedia.org/wiki/File:Kharadi_Skyline.jpg" className="text-white underline">Akshit 77</a>, CC BY-SA 4.0.
@@ -73,55 +79,50 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
         </div>
       </header>
 
-      <section aria-label="Key facts" className="border-b border-slate-200">
-        <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 px-4 pt-4 lg:grid-cols-4">
-          {brief.facts.map(([label, value]) => (
-            <div key={label} className="py-4">
-              <dt className="text-sm text-slate-600">{label}</dt>
-              <dd className="m-0 mt-1 break-words text-xl font-bold text-[#0b2f26]">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mx-auto max-w-6xl px-4 pb-5 text-sm text-slate-600">Early details as of {asOf}, not yet confirmed by Godrej. They can change.</p>
-      </section>
-
-      <section id="homes" aria-labelledby="homes-title" className={wrap}>
-        <h2 id="homes-title" className={title}>The homes</h2>
-        <ul className="mt-8 grid list-none gap-4 p-0 md:grid-cols-3">
-          {brief.homes.map((h) => (
-            <li key={h.label + h.sqft} className="rounded-2xl bg-[#eef4ef] p-6">
-              <p className="text-2xl font-bold text-[#0b2f26]">{h.label}</p>
-              {h.sqft && <p className="mt-1 text-lg text-slate-700">{h.sqft.toLocaleString('en-IN')} sq ft</p>}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <div className="bg-[#0b2f26] text-white">
-        <section id="planned" aria-labelledby="planned-title" className={wrap}>
-          <h2 id="planned-title" className="max-w-2xl text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl">What is planned</h2>
-          <ul className="mt-8 grid list-none gap-x-10 p-0 sm:grid-cols-2">
-            {brief.features.map((f) => (
-              <li key={f.name} className="border-t border-white/25 py-6">
-                <p className="text-2xl font-bold text-[#d9f07a]">{f.name}</p>
-                <p className="mt-1 text-white/90">{f.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-
-      <section id="site" aria-labelledby="site-title" className={wrap}>
-        <h2 id="site-title" className={title}>See the place for yourself</h2>
-        <p className="mt-4 max-w-3xl text-slate-700">{launch.land}</p>
+      <section id="known" aria-labelledby="known-title" className={wrap}>
+        <h2 id="known-title" className={title}>What is known so far</h2>
+        <p className="mt-4 max-w-3xl text-lg text-slate-700">{launch.land}</p>
         <p className="mt-2 text-sm text-slate-600">
           Sources:{' '}
           {launch.landSources.map((s, i) => (
             <Fragment key={s.url}>{i > 0 && '; '}<a href={s.url} rel="noopener noreferrer" className="underline">{s.name}</a></Fragment>
           ))}
         </p>
-        <LaunchSite site={launch.site} name={name} directions={false} />
+        <h3 className="mt-10 text-xl font-bold text-[#0b2f26]">Not known yet</h3>
+        <p className="mt-2 max-w-3xl text-slate-700">
+          The number of towers and homes, their sizes, the cost, the amenities and the completion date. We have found nothing official
+          on any of them, so this page gives no figures.
+        </p>
       </section>
+
+      <section id="site" aria-labelledby="site-title" className={wrap}>
+        <h2 id="site-title" className={title}>Upper Kharadi from above</h2>
+        <LaunchSite site={launch.site} name={name} office={false} />
+      </section>
+
+      {hasArea && (
+        <section id="area" aria-labelledby="area-title" className={wrap}>
+          <h2 id="area-title" className={title}>What is around Upper Kharadi</h2>
+          {!!beingBuilt?.projects && (
+            <p className="mt-4 max-w-3xl text-slate-700">
+              {beingBuilt.projects.toLocaleString('en-IN')} projects with {beingBuilt.homes.toLocaleString('en-IN')} homes are being built in
+              and around Upper Kharadi, due from {beingBuilt.due_from} to {beingBuilt.due_to}. Counted from government filings on {longDay(beingBuilt.updated)}.
+            </p>
+          )}
+          {around.length > 0 && (
+            <>
+              <ul className="mt-6 grid list-none gap-x-10 p-0 sm:grid-cols-2">
+                {around.map((n) => (
+                  <li key={n.name} className="flex justify-between gap-4 border-t border-slate-200 py-3">
+                    <span>{n.name}</span><span className="whitespace-nowrap text-slate-700">{n.km} km</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-sm text-slate-600">Distances from the middle of Upper Kharadi, not from the project.</p>
+            </>
+          )}
+        </section>
+      )}
 
       <LaunchDrive schools={schools} commute={commute} />
 
@@ -137,28 +138,26 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
         </div>
       </section>
 
-      {projects.length > 0 && (
-        <section aria-labelledby="nearby-title" className="mx-auto max-w-6xl px-4 pb-14">
-          <div className="flex flex-wrap items-center gap-3">
-            {logo && <BuilderLogoMark logo={logo} name={launch.builderName} size="sm" />}
-            <h2 id="nearby-title" className="text-xl font-bold">{launch.builderName} projects nearby</h2>
-          </div>
-          <ul className="mt-3 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((row) => (
-              <li key={row.slug} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="font-bold text-[#0b2f26]">{readableName(row.marketed_name || row.name)}</p>
-                <p className="text-sm text-slate-600">
-                  {[row.place_name, cardPossession(row) && `possession ${cardPossession(row)}`].filter(Boolean).join(' · ')}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {lists.builder.length + lists.nearby.length > 0 && (
+        <div id="projects" className="scroll-mt-16">
+          <p className="mx-auto max-w-6xl px-4 pb-6 text-slate-700">
+            The projects below are registered with MahaRERA and open on Avasetu. {name} is not one of them.
+          </p>
+          <LaunchProjects id="builder" title={`Other ${launch.builderName} projects in Pune`} items={lists.builder} siteUrl={siteUrl}
+            more={{ href: `${siteUrl}/builders/${launch.builder}`, label: `All ${launch.builderName} projects on Avasetu` }} />
+          <LaunchProjects id="nearby" title="Also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
+            more={{ href: `${siteUrl}/pune/${launch.areaKey.replace(/_/g, '-')}`, label: 'All projects in Upper Kharadi on Avasetu' }} />
+        </div>
       )}
 
       <footer className="bg-[#0b2f26] py-10 text-sm text-white/90">
         <div className="mx-auto max-w-6xl space-y-2 px-4">
           <p className="text-base font-semibold text-white">Not the developer&apos;s own website.</p>
+          <p>
+            This page is not run, approved or paid for by Godrej Properties. It is for information only. It is not an advertisement, an
+            offer or an invitation to book or buy a home in {name}.
+          </p>
+          <p>An information page by <a href={siteUrl} className="text-white underline">Avasetu</a>, a property site for Pune.</p>
           <p>Project and company names belong to their owners.</p>
           <p><a href="/privacy" className="text-white underline">Privacy</a></p>
         </div>
@@ -167,9 +166,21 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
   )
 }
 
+/** The two nearest of each kind of place people ask about, nearest first. */
+function nearest(profile?: ProfileBlock | null): ProfileBlock['nearby'] {
+  const kinds = new Map<string, number>()
+  return [...(profile?.nearby ?? [])].sort((a, b) => a.km - b.km).filter((n) => {
+    const seen = kinds.get(n.kind) ?? 0
+    kinds.set(n.kind, seen + 1)
+    return seen < 2
+  })
+}
+
 function questions(launch: Launch): [string, string][] {
   return [
-    [`Is ${launch.name} the same as Godrej Ivara?`, 'No. Godrej Ivara is a separate project about 1.4 km away. Some property sites mix the two up.'],
-    ['When will the homes be ready?', 'Not known yet. Godrej has not confirmed a date.'],
+    ['Can I book a home or pay a token now?', 'No. It is not launched. Do not pay anyone a token or a booking amount for it.'],
+    ['What homes will it have, and what will they cost?', 'We have found nothing official on either. Figures on other sites are not confirmed, so we leave them out.'],
+    [`Is ${launch.name} the same as Godrej Ivara?`, 'No. Godrej Ivara is a separate project. Some property sites mix the two up.'],
+    ['When will the homes be ready?', 'Not known yet. We have found no official date.'],
   ]
 }

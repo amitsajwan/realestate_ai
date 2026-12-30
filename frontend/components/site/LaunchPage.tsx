@@ -1,5 +1,4 @@
 import React from 'react'
-import BuilderLogoMark from '@/components/site/BuilderLogoMark'
 import EnquiryForm, { type EnquiryChoice } from '@/components/site/EnquiryForm'
 import TrackingBeacon from '@/components/site/TrackingBeacon'
 import { Credit, Picture, distinctPhotos, sourceOf } from '@/components/site/ProfilePictures'
@@ -7,10 +6,10 @@ import TrackedLink from '@/components/site/TrackedLink'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { pageWhatsApp } from '@/lib/site/links'
 import type { CommuteBlock, SchoolsBlock } from '@/lib/site/research'
-import { formatPrice, readableName } from '@/lib/site/format'
-import { projectPath } from '@/lib/site/paths'
-import { cardPossession, homesOf, longDay, possessionOf, type RegisterListItem, type RegisterProject, type BuilderLogo } from '@/lib/site/register'
+import { formatPrice } from '@/lib/site/format'
+import { homesOf, longDay, possessionOf, type RegisterProject } from '@/lib/site/register'
 import LaunchCost from '@/components/site/LaunchCost'
+import LaunchProjects from '@/components/site/LaunchProjects'
 import LaunchDrive, { hasDrive } from '@/components/site/LaunchDrive'
 import LaunchSite from '@/components/site/LaunchSite'
 import { briefFor, type Launch, type LaunchHome } from '@/lib/site/launch'
@@ -226,9 +225,9 @@ export default function LaunchPage({ launch, project, lists, whatsappDigits, wha
         </div>
       </section>
 
-      <ProjectCards id="builder" title={`${launch.builderName} projects in Pune`} logo={lists.logo} name={launch.builderName} items={lists.builder} siteUrl={siteUrl}
+      <LaunchProjects id="builder" title={`${launch.builderName} projects in Pune`} logo={lists.logo} name={launch.builderName} items={lists.builder} siteUrl={siteUrl}
         more={{ href: `${siteUrl}/builders/${launch.builder}`, label: `All ${launch.builderName} projects on Avasetu` }} />
-      <ProjectCards id="nearby" title="Compare: also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
+      <LaunchProjects id="nearby" title="Compare: also being built in Upper Kharadi" items={lists.nearby} siteUrl={siteUrl}
         more={{ href: `${siteUrl}/pune/${launch.areaKey.replace(/_/g, '-')}`, label: 'All registered projects in Upper Kharadi' }} />
 
       <footer className="bg-[#0b2f26] py-10 text-sm text-white/90">
@@ -272,43 +271,6 @@ function questions(launch: Launch, project: RegisterProject | null): [string, st
     ['How much do I pay to book?', 'By law a builder can take at most 10% of the price before you both sign and register the agreement for sale. Pay into the project\u2019s own account and take a receipt.'],
     ['Who will contact me?', `${launch.agent.name}, a real estate agent registered with MahaRERA (${launch.agent.reraNo}). This page is run with Avasetu and is not Godrej Properties\u2019 own.`],
   ]
-}
-
-/** Other registered projects, each with its MahaRERA number (a page of several registrations says the first and how many
- *  more). Nothing when there is none to show. */
-function ProjectCards({ id, title, logo, name, items, siteUrl, more }: {
-  id: string; title: string; logo?: BuilderLogo | null; name?: string; items: RegisterListItem[]; siteUrl: string; more: { href: string; label: string }
-}) {
-  if (!items.length) return null
-  return (
-    <section aria-labelledby={id + '-title'} className="mx-auto max-w-6xl px-4 pb-14">
-      <div className="flex flex-wrap items-center gap-3">
-        {logo && name && <BuilderLogoMark logo={logo} name={name} size="sm" />}
-        <h2 id={id + '-title'} className="text-xl font-bold">{title}</h2>
-      </div>
-      <ul className="mt-3 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((card) => {   // a list row already says the whole project (backend card_counts)
-          const due = cardPossession(card)
-          return (
-            <li key={card.slug} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <a href={siteUrl + projectPath(card)} className="font-bold text-[#0f4a3c] underline underline-offset-2">
-                {readableName(card.marketed_name || card.name)}
-              </a>
-              {card.place_name && <p className="text-sm text-slate-600">{card.place_name}</p>}
-              <p className="mt-2 text-sm">
-                {[due && `Possession filed: ${due}`, card.units_total ? `${card.units_total.toLocaleString('en-IN')} homes` : '']
-                  .filter(Boolean).join(' · ')}
-              </p>
-              <p className="mt-1 break-all font-mono text-xs text-slate-500">
-                MahaRERA {card.regno}{card.registrations && card.registrations > 1 ? ` + ${card.registrations - 1} more` : ''}
-              </p>
-            </li>
-          )
-        })}
-      </ul>
-      <a href={more.href} className="mt-3 inline-block font-semibold text-[#0f4a3c] underline">{more.label}</a>
-    </section>
-  )
 }
 
 /** The registration's lines, from the same helpers the project pages use (a project in several registrations says the whole). */

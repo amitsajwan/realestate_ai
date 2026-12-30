@@ -2,6 +2,7 @@ import React from 'react'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import LaunchInfoPage from '@/components/site/LaunchInfoPage'
+import { getMarketingConfig } from '@/lib/marketing/config'
 import { godrejUk2, isLive } from '@/lib/site/launch'
 import { getLaunchLists } from '@/lib/site/launchLists'
 import { getPlaceResearch } from '@/lib/site/research'
@@ -13,8 +14,8 @@ export function generateMetadata(): Metadata {
   const launch = godrejUk2()
   return {
     title: launch.info.title,
-    description: 'Godrej UK2 in Upper Kharadi, Pune: not launched yet. 3 and 4.5 BHK homes, early details, satellite pictures, map and drive times.',
-    // the page stands on the launch's own domain without the site's name or mark (owner, 2026-12-30: "don't show avasetu")
+    description: 'Godrej UK2 in Upper Kharadi, Pune: not launched yet. What has been announced, what is not known, dated satellite pictures, map and drive times.',
+    // the page stands on the launch's own domain under the launch's name; the page itself says it is Avasetu's
     applicationName: launch.name,
     icons: { icon: '/launch-icon.svg' },
     // in search (owner, 2026-12-30), unlike the /upcoming/<slug> pages: it says the project is not launched and asks for
@@ -29,7 +30,8 @@ export default async function GodrejUpperKharadiInfo() {
   const [lists, research] = await Promise.all([getLaunchLists(launch), getPlaceResearch(launch.info.place, true)])
   const blocks = research.ok && research.data ? research.data.blocks : {}
   return (
-    <LaunchInfoPage launch={launch} projects={lists.builder.filter((p) => launch.near.includes(p.place || p.area || ''))} logo={lists.logo}
-      schools={blocks.schools ?? null} commute={blocks.commute ?? null} />
+    <LaunchInfoPage launch={launch} lists={lists} siteUrl={getMarketingConfig().siteUrl}
+      schools={blocks.schools ?? null} commute={blocks.commute ?? null}
+      profile={blocks.profile ?? null} beingBuilt={blocks.being_built ?? null} />
   )
 }

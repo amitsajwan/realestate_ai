@@ -507,7 +507,8 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           {PROJECT_CTA.visit}
         </TrackedLink>
         {takesInterest && (
-          <a href="#interest" data-testid="hero-interest" className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-2">
+          <a href="#interest" data-testid="hero-interest"
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-sm sm:flex-none sm:px-5 sm:text-base font-semibold text-white no-underline ring-1 ring-inset ring-white/30 hover:bg-white/10">
             {PROJECT_CTA.interestChoice}
           </a>
         )}

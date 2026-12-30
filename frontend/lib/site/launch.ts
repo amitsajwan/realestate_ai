@@ -5,7 +5,7 @@
  * launch page is served only once the project is in the register we read: until `projectSlug` names it, its domains show
  * the information page, which takes no enquiry, and the launch page is nowhere. The launch page takes its figures
  * from the registration; the ones typed here (`brief`) are sellers' and are
- * said to be unconfirmed until the builder confirms them.
+ * not shown to the public until the builder confirms them.
  */
 import type { EsriShot } from './esriPast'
 
@@ -19,7 +19,7 @@ export interface LaunchHome {
 }
 
 /** What other sellers' sites say of a launch before there is a registration to read. The information
- *  page gives it as early and unconfirmed, without the prices; the launch page draws it for the public only once `confirmed` names
+ *  page leaves it out (owner, 2026-12-30: "lets not sell it yet"); the launch page draws it for the public only once `confirmed` names
  *  who at the builder confirmed it and when. */
 export interface LaunchBrief {
   confirmed: string | null
@@ -94,7 +94,7 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
       { name: 'Business Standard, 2 June 2025', url: 'https://www.business-standard.com/amp/markets/capital-market-news/godrej-properties-acquires-land-in-pune-for-premium-housing-project-125060200105_1.html' },
       { name: 'Business Standard, 17 June 2025', url: 'https://www.business-standard.com/markets/capital-market-news/godrej-properties-acquires-land-parcel-125061700202_1.html' },
     ],
-    info: { path: '/godrej-upper-kharadi', title: 'Godrej UK2, Upper Kharadi: homes, sizes and location', place: 'upper-kharadi', checked: '2026-12-28' },
+    info: { path: '/godrej-upper-kharadi', title: 'Godrej UK2, Upper Kharadi: what is known so far', place: 'upper-kharadi', checked: '2026-12-28' },
     builder: 'godrej-properties',
     builderName: 'Godrej',
     areaKey: 'upper_kharadi',

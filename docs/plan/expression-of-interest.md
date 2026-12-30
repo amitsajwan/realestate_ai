@@ -13,7 +13,7 @@ UK2 information page have no such ask. The website also leaves it off a sold-out
 
 | Where | What |
 |---|---|
-| Project page | "Express interest" beside the top buttons, and the third choice in the form (`RegisterProjectPage`, `EnquiryForm`) |
+| Project page | an "Express interest" button with the top buttons, and the third choice in the form (`RegisterProjectPage`, `EnquiryForm`) |
 | Launch page | its "Express interest" choice, once the project is registered (`LaunchPage`) |
 | Website chat | an "Express interest" quick reply on a project page; it asks the number, then keeps it (`chat/agent.py`, `chat/service.py`) |
 | WhatsApp, DMs | "reply INTEREST" under the project card; rules read it ahead of the AI writer (`whatsapp/interest_flow.py`) |
