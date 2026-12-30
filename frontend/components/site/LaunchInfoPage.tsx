@@ -15,6 +15,9 @@ import type { Launch } from '@/lib/site/launch'
  * asks for nothing: no form, chat, call or WhatsApp button, directions to the sales office or price, and it links to no page
  * that takes an enquiry. The homes and amenities come from sellers' sites (`brief`); the page does not name them (owner, same
  * day) but says the details are early and not confirmed by Godrej. Keep that line until `brief.confirmed` is filled.
+ *
+ * It names neither Avasetu nor the register (owner, 2026-12-30: "don't show avasetu or maharera, and no rera"). The footer's
+ * "Not the developer's own website" stays: on a domain with the builder's name, the page would otherwise pass as the builder's.
  */
 export default function LaunchInfoPage({ launch, projects, logo, schools, commute }: {
   launch: Launch; projects: RegisterListItem[]; logo?: BuilderLogo | null; schools: SchoolsBlock | null; commute: CommuteBlock | null
@@ -25,13 +28,12 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
   const wrap = 'mx-auto max-w-6xl scroll-mt-16 px-4 py-14 sm:py-20'
   const title = 'max-w-2xl text-3xl font-bold leading-tight tracking-tight text-[#0b2f26] sm:text-4xl'
   const asOf = longDay(brief.sources[0].read)
-  const searched = longDay(launch.info.checked)
   return (
     // data-surface="v2": as the other public pages, so the old phone styles do not repaint headings
     <div data-surface="v2" className="min-h-screen bg-white text-slate-900">
       <TrackingBeacon agentSlug={HOUSE_AGENT_SLUG} />
-      <p className="bg-[#eef4ef] px-4 py-2 text-center text-sm text-slate-700">
-        An information page by Avasetu. This is not Godrej Properties&apos; website.
+      <p className="bg-[#eef4ef] px-4 py-2 text-center text-sm font-semibold text-slate-800">
+        For information only. Not launched yet. We will keep you updated.
       </p>
       <div className="sticky top-0 z-20 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-4">
@@ -63,7 +65,7 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
             <a href="#site" className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/70 px-6 font-semibold text-white no-underline">Map and satellite</a>
           </div>
           <p className="mt-7 text-sm text-white/90">
-            Not yet registered on MahaRERA (searched {searched}). We take no enquiries or bookings for it.
+            We take no enquiries or bookings for it.
           </p>
           <p className="mt-1 text-sm text-white/90">
             Photo: Kharadi today, not the project. <a href="https://commons.wikimedia.org/wiki/File:Kharadi_Skyline.jpg" className="text-white underline">Akshit 77</a>, CC BY-SA 4.0.
@@ -126,7 +128,7 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
       <section id="questions" aria-labelledby="questions-title" className={wrap}>
         <h2 id="questions-title" className={title}>Questions buyers ask</h2>
         <div className="mt-6 max-w-3xl divide-y divide-slate-200 border-y border-slate-200">
-          {questions(launch, searched).map(([q, a]) => (
+          {questions(launch).map(([q, a]) => (
             <details key={q}>
               <summary className="min-h-[56px] cursor-pointer py-4 text-lg font-semibold">{q}</summary>
               <p className="pb-5 text-slate-700">{a}</p>
@@ -136,20 +138,17 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
       </section>
 
       {projects.length > 0 && (
-        <section aria-labelledby="registered-title" className="mx-auto max-w-6xl px-4 pb-14">
+        <section aria-labelledby="nearby-title" className="mx-auto max-w-6xl px-4 pb-14">
           <div className="flex flex-wrap items-center gap-3">
             {logo && <BuilderLogoMark logo={logo} name={launch.builderName} size="sm" />}
-            <h2 id="registered-title" className="text-xl font-bold">{launch.builderName} projects already registered nearby</h2>
+            <h2 id="nearby-title" className="text-xl font-bold">{launch.builderName} projects nearby</h2>
           </div>
           <ul className="mt-3 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((row) => (
               <li key={row.slug} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="font-bold text-[#0b2f26]">{readableName(row.marketed_name || row.name)}</p>
                 <p className="text-sm text-slate-600">
-                  {[row.place_name, cardPossession(row) && `possession filed ${cardPossession(row)}`].filter(Boolean).join(' · ')}
-                </p>
-                <p className="mt-1 break-all font-mono text-xs text-slate-500">
-                  MahaRERA {row.regno}{row.registrations && row.registrations > 1 ? ` + ${row.registrations - 1} more` : ''}
+                  {[row.place_name, cardPossession(row) && `possession ${cardPossession(row)}`].filter(Boolean).join(' · ')}
                 </p>
               </li>
             ))}
@@ -159,11 +158,8 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
 
       <footer className="bg-[#0b2f26] py-10 text-sm text-white/90">
         <div className="mx-auto max-w-6xl space-y-2 px-4">
-          <p>Run by Avasetu. Not the website of Godrej Properties. Project and company names belong to their owners.</p>
-          <p>
-            Check any project at{' '}
-            <a href="https://maharera.maharashtra.gov.in" className="text-white underline">maharera.maharashtra.gov.in</a>.
-          </p>
+          <p className="text-base font-semibold text-white">Not the developer&apos;s own website.</p>
+          <p>Project and company names belong to their owners.</p>
           <p><a href="/privacy" className="text-white underline">Privacy</a></p>
         </div>
       </footer>
@@ -171,10 +167,9 @@ export default function LaunchInfoPage({ launch, projects, logo, schools, commut
   )
 }
 
-function questions(launch: Launch, searched: string): [string, string][] {
+function questions(launch: Launch): [string, string][] {
   return [
-    [`Is ${launch.name} registered with MahaRERA?`, `We found no registration when we searched on ${searched}. Until there is one, nobody may advertise it, book a home in it or take money for it.`],
-    [`Is ${launch.name} the same as Godrej Ivara?`, 'No. Godrej Ivara is a separate, registered project (PR1260002502426) about 1.4 km away. Some property sites mix the two up.'],
-    ['When will the homes be ready?', 'Not known yet. The builder states the date when it registers the project.'],
+    [`Is ${launch.name} the same as Godrej Ivara?`, 'No. Godrej Ivara is a separate project about 1.4 km away. Some property sites mix the two up.'],
+    ['When will the homes be ready?', 'Not known yet. Godrej has not confirmed a date.'],
   ]
 }
