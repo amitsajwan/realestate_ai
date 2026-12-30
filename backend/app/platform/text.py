@@ -206,3 +206,25 @@ def share_pct(part: float, whole: float) -> int:
     """A share as a whole number, 100 only when it is all of it: 545 of 546 homes rounds to 100, and a card said "100% booked"
     with a home still open (Pristine Allure, 2026-12-27). The site's own rule is frontend lib/site/booked.bookedPct."""
     return 100 if part >= whole else min(99, round(100 * part / whole))
+
+
+# ---- private words ----------------------------------------------------------------------------------------------------
+_WORD = re.compile(r"[0-9A-Za-zऀ-ॿ₹]+")
+ECHO_WORDS = 4   # this many words in a row, copied, is a quote
+
+
+def echoes(text: str, private: list, public: str = "") -> bool:
+    """Whether `text` repeats a run of words from any of the `private` texts that `public` does not also hold. A private text of
+    three words counts whole."""
+    def words(s: str) -> list:
+        return [w.lower() for w in _WORD.findall(s or "")]
+
+    said, known = " " + " ".join(words(text)) + " ", " " + " ".join(words(public)) + " "
+    for note in private:
+        w = words(note)
+        n = min(ECHO_WORDS, max(3, len(w)))
+        for i in range(len(w) - n + 1):
+            run = " " + " ".join(w[i:i + n]) + " "
+            if run in said and run not in known:
+                return True
+    return False

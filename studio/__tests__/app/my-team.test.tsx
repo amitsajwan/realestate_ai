@@ -61,7 +61,9 @@ describe('My team', () => {
     expect(mockApi.addMine).toHaveBeenCalledWith('98220 11223', 'Rahul Patil', undefined)
     expect(screen.getByRole('alert')).toHaveTextContent('No internet')
     expect(screen.getByTestId('team-code')).toHaveTextContent('482913')
-    expect(screen.getByRole('link', { name: 'Send it to them on WhatsApp' })).toHaveAttribute('href', 'https://wa.me/919822011223?text=hi')
+    expect(screen.getByRole('button', { name: 'Copy the message' })).toBeInTheDocument()
+    expect(screen.getByText('Their number: +919822011223')).toBeInTheDocument()
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Rahul Patil is in your team')
   })
 

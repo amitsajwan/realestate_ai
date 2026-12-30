@@ -77,19 +77,22 @@ def presence(s: dict, now: datetime) -> dict:
             "since_reply": bool(seen and team and seen >= team)}
 
 
-#: After a person on our team writes in a website chat, the bot stays quiet there this long, as on WhatsApp (inbox HUMAN_HOLD).
-HOLD = timedelta(hours=12)
+#: What the visitor is told once a person has this buyer (tracking/botoff.py), and once when the bot hands them over.
 HELD_REPLY = "Thank you. Our team has your message and will reply here."
+HANDOVER_LINE = {
+    "en": "Our consultant will reach you shortly.",
+    "hi": "हमारे कंसल्टेंट जल्द ही आपसे संपर्क करेंगे।",
+    "hinglish": "Hamare consultant jald hi aapse contact karenge.",
+    "mr": "आमचे कन्सल्टंट लवकरच तुमच्याशी संपर्क करतील.",
+    "mr_latn": "Aamche consultant lavkarach tumchyashi contact kartil.",
+}
 
 
-def holding(s: dict, now: datetime) -> bool:
-    """A person on our team wrote in this chat in the last HOLD: the visitor's messages wait for them, the bot does not answer."""
-    at = s.get("team_at")
-    return bool(at and at > now - HOLD)
+def handover_line(lang: str) -> str:
+    return HANDOVER_LINE.get(lang, HANDOVER_LINE["en"])
 
 
 def held_reply(s: dict) -> str:
-    """What the visitor is told while a person handles the chat: once after each team message, then nothing, so it is not repeated."""
-    said = s.get("held_said_at")
-    return "" if said and said >= s.get("team_at") else HELD_REPLY
-
+    """Said once after each team message (or once, when the team has not written yet), then nothing, so it is not repeated."""
+    said, team = s.get("held_said_at"), s.get("team_at")
+    return "" if said and (team is None or said >= team) else HELD_REPLY

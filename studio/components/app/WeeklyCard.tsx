@@ -1,4 +1,5 @@
 'use client'
+import { CopyButton } from '@/components/app/CopyButton'
 import Link from 'next/link'
 import React from 'react'
 import { api } from '@/lib/app/client'
@@ -43,8 +44,7 @@ export function WeeklyCard({ report }: { report?: WeeklyReport | null }) {
         </Link>
       )}
       {text && (
-        <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"
-          className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#25D366] px-4 font-semibold text-[#053b1a] no-underline">Share my week on WhatsApp</a>
+        <CopyButton text={text} label="Copy my week's summary" />
       )}
     </section>
   )

@@ -1,6 +1,6 @@
 'use client'
 import React from 'react'
-import { BuyerBrief } from '@/components/app/BuyerBrief'
+import { BuyerBrief, type Mind } from '@/components/app/BuyerBrief'
 import { AiSummaryCard, RequirementChips } from '@/components/app/LeadPanels'
 import { NumberApprovePanel, NumberHiddenPanel } from '@/components/app/NumberPanels'
 import { OutcomeSummary } from '@/components/app/OutcomeSheets'
@@ -12,7 +12,6 @@ import { Btn } from '@/components/app/ui'
 import { nextFollowUp, whenText } from '@/lib/app/followUp'
 import { buyerText, displayPhone, timeAgo } from '@/lib/app/format'
 import { buyerLine, cameFromLine, CONTACT_TONE, contactLine, pagesReadLine } from '@/lib/app/leads'
-import type { BriefView } from '@/lib/app/buyerMind'
 import { shownUrl } from '@/lib/app/projectLink'
 import { isClosed } from '@/lib/app/stages'
 import { resultWord, saidWord, stoppingWord } from '@/lib/app/visit'
@@ -70,7 +69,7 @@ function VisitBox({ lead, closed, busy, onVisit }: { lead: LeadDetail; closed: b
  * it only looks: the number as text, no call log, no stage to pick, no follow-up to set.
  */
 export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = true, approves = false, columns, busy, claimed, canPass, callLog, onMove, onVisit, onReopen, onFollowUp, onDraftFollowUp,
-  onSchedule, onClaim, onLead, onActivity, briefStale, onBrief, onUseBrief }: {
+  onSchedule, onClaim, onLead, onActivity, briefStale, mind, onUseBrief }: {
   lead: LeadDetail
   titles: Record<string, string>
   hidden: boolean
@@ -100,7 +99,7 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
   onActivity: () => void
   /** The buyer brief's suggested reply, which goes to the page's message box. */
   briefStale: boolean
-  onBrief: (v: BriefView) => void
+  mind: Mind
   onUseBrief: (text: string) => void
 }) {
   const contact = contactLine(lead.contact)
@@ -211,7 +210,7 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
           </p>
         </section>
       )}
-      {!hidden && <BuyerBrief leadId={lead.id} stale={briefStale} onView={onBrief} onUse={onUseBrief} />}
+      {!hidden && <BuyerBrief leadId={lead.id} mind={mind} stale={briefStale} onUse={onUseBrief} />}
 
       {(cameFromLine(lead) || pagesReadLine(lead) || lead.project) && (
         <section aria-label="Where they came from" className="space-y-1 text-sm text-gray-600">

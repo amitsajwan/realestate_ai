@@ -11,7 +11,7 @@ Sources (read only, except the WhatsApp reply)
 A thread id is "<kind>-<base64url of the stored _id>" (kind: wa, dm, web; cm: "<channel>|<commenter id>"), so ids never carry a raw phone number.
 "Needs you" = the last message is theirs: nobody (bot or person) has answered it.
 A person's reply goes out on WhatsApp only inside the 24-hour window, through WhatsAppService._send (same caps, dry run and
-records); the bot then stays quiet in that chat for HUMAN_HOLD, so it does not talk over the person. On a website chat it is kept on
+records); the bot then stays quiet with that buyer until someone turns it back on (tracking/botoff.py), so it does not talk over the person. On a website chat it is kept on
 the chat (chat/team.py) and the visitor's page shows it, now or when they next open the site in that browser (owner, 2026-12-18: a
 website buyer who left a half-written number could not be answered at all). Every message a person sends keeps who sent it (by_id),
 and Studio shows their name on it. suggest.py drafts replies for the person to pick, change and send; it sends nothing. Outside the window a person can
@@ -37,7 +37,7 @@ from app.modules.chat import team as chat_team
 from app.modules.chat.service import page_grounding, project_page, real_chat as chat_real
 from app.modules.listings import freshness_of
 from app.modules.onboarding import roles, seats
-from app.modules.tracking import numbers
+from app.modules.tracking import botoff, numbers
 from app.modules.tracking.due import CLEAR_TEAM, for_account, lock_phone, phone_hidden
 from app.modules.tracking.replied import replied
 from app.modules.tracking.requirement import KIND_LABEL, NOT_HOMES
@@ -63,7 +63,7 @@ def configure(ask_post) -> None:
     _ask_post = ask_post
 
 
-HUMAN_HOLD = timedelta(hours=12)
+HUMAN_HOLD = botoff.OLD_HOLD   # still kept on a chat (`human_until`), though the bot now stays quiet until turned back on
 #: A website visitor who left no number or email can be answered only in the chat window on their open page. Past this long since we last
 #: saw them (their last message, or their page asking for our replies), they have left: the chat moves out of "Needs you" to "Left, no
 #: number", and a message written there waits for them in case they come back (owner's review, 18 Dec 2026: "do I need to see Needs you
@@ -383,8 +383,8 @@ class InboxService:
         return {"id": _enc(kind, str(d["_id"])), "channel": channel, "name": (name or "").strip() or None, "phone": phone, "role": role,
                 "last_text": (last.get("text") or "")[:160], "last_from": who if msgs else None,
                 "last_at": _iso(last.get("ts") or d.get("updated_at")),
-                "needs_you": (bool(msgs) and (who == "them" or self._handed_off(kind, d, msgs)) and not opted_out and passed != "out"
-                              and not unreachable),
+                "needs_you": (bool(msgs) and (who == "them" or self._handed_off(kind, d, msgs) or self._bot_done(d, msgs)) and not opted_out
+                              and passed != "out" and not unreachable),
                 "unreachable": unreachable,
                 "passed": passed, "passed_at": _iso(d.get("passed_at")) if passed else None,
                 "lead_id": d.get("lead_id"), "lead_saved": bool(d.get("lead_id") or d.get("lead_created")),
@@ -412,6 +412,13 @@ class InboxService:
         if kind != "web" or not d.get("needs_human"):
             return False
         return not any(chat_team.is_team(m) for m in msgs)
+
+    @staticmethod
+    def _bot_done(d: dict, msgs: List[dict]) -> bool:
+        """The bot handed this buyer over (tracking/botoff.py) and no person has written since."""
+        at = d.get("handover_at")
+        return bool(at) and not any(_who(m.get("role", ""), m.get("sent_by")) == "you" and m.get("sent_by") != "auto"
+                                    and (m.get("ts") or at) >= at for m in msgs)
 
     @staticmethod
     def _summary(data: dict) -> str:
@@ -520,7 +527,7 @@ class InboxService:
             docs = await self._comments(agent_id, _dec(tid)[1])
             if not docs:
                 raise InboxError("Conversation not found", 404)
-            return {**self._comment_head(self._comment_key(docs[0]), docs), "thread": self._comment_thread(docs), "bot_paused_until": None,
+            return {**self._comment_head(self._comment_key(docs[0]), docs), "thread": self._comment_thread(docs), "bot_off": None,
                     "passed_to_name": None}
         kind, doc = await self._own(agent_id, tid, only)
         if kind == "wa":
@@ -586,7 +593,8 @@ class InboxService:
         # templates there, sent by the server, so nobody needs to see the number (owner, 18 Dec 2026)
         head["lead_whatsapp"] = bool(lead) and lead.get("agent_id") == agent_id and bool(_wa_digits(lead.get("phone")))
         await self._with_projects([head])
-        return {**head, "thread": msgs, "bot_paused_until": _iso(doc.get("human_until")) if (doc.get("human_until") or datetime.min) > self.now() else None}
+        off = botoff.off(about, [doc])
+        return {**head, "thread": msgs, "bot_off": {"why": off["why"], "at": _iso(off["at"])} if off else None}
 
     async def photo(self, agent_id: str, tid: str, key: str, only: Optional[str] = None) -> tuple:
         """(bytes, type) of a photo in this chat, for someone who may open the chat and see the buyer's number."""
@@ -656,7 +664,7 @@ class InboxService:
             raise InboxError(f"Not sent: {rec.get('error') or rec['status']}", 502)
         msgs = (conv.get("messages") or []) + [{"role": "agent", "sent_by": by, "by_id": by_id, "text": text, "ts": now, "status": rec["status"]}]
         await self.c("whatsapp_conversations").update_one({"_id": conv["_id"]}, {"$set": {
-            "messages": msgs[-20:], "replies": conv.get("replies", []), "human_until": now + HUMAN_HOLD, "updated_at": now}})
+            "messages": msgs[-20:], "replies": conv.get("replies", []), "human_until": now + HUMAN_HOLD, "person_at": now, "updated_at": now}})
         await self._contacted(kind, conv, agent_id, by_id, now)
         return await self.thread(agent_id, tid, only)
 

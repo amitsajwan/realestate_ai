@@ -105,12 +105,13 @@ def requested_materials(text: str) -> list[str]:
     return wanted
 
 
-async def send_media(svc, conv: dict, kind: str, link: str, now: datetime, caption: str = "", filename: str = "") -> str:
+async def send_media(svc, conv: dict, kind: str, link: str, now: datetime, caption: str = "", filename: str = "",
+                     extra: Optional[dict] = None) -> str:
     """One image or document to the buyer, recorded like a text reply. -> its status (sent | dry_run | already | refused | failed);
     "already": this chat has it from an earlier message (the project card sends the sheet, then "Broucher" must not send it again)."""
     if link in (conv.get("sent_links") or []):
         return "already"
-    rec = {"type": kind, "text": caption, "link": link}
+    rec = {"type": kind, "text": caption, "link": link, **(extra or {})}   # `extra`: who sent it, when a person did
     status = await _send_out(svc, conv, now, rec, lambda: svc.graph.send_media(conv["phone_number_id"], conv["wa_id"], kind, link, caption, filename))
     if status in SENT:
         conv["sent_links"] = (conv.get("sent_links") or [])[-20:] + [link]

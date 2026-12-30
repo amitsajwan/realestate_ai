@@ -32,7 +32,8 @@ MAX = 1000
 SAME_SEND = timedelta(seconds=2)    # one clock reading, stored twice; Mongo keeps milliseconds
 PERSON = {"agent", "human", "person"}
 AUTOMATIC = ("auto", "materials", "alert")    # `sent_by` of what the system sends by itself, whatever role it is stored under
-WA_FIELDS = {"messages": 1, "lead_id": 1, "wa_id": 1, "data.visit_feedback": 1}
+HANDOVER_FIELDS = {"handover_at": 1, "person_at": 1, "team_at": 1, "human_until": 1}   # tracking/botoff.py
+WA_FIELDS = {"messages": 1, "lead_id": 1, "wa_id": 1, "data.visit_feedback": 1, **HANDOVER_FIELDS}
 
 
 NOT_A_PERSON = (None, "auto", "system", "whatsapp_bot", "website_chat")    # `by` of the notes the system writes
@@ -130,8 +131,23 @@ def state_of(contact: dict, convs: List[dict]) -> dict:
     """`noted_at`: when a human noted a contact ("Talk done") after the last message or call on record: then that is the last thing that
     happened, not the bot's message before it (27 Dec 2026: a buyer House Deal had spoken to read "Bot wrote")."""
     out = {**_state(contact, convs), "person": by_person(contact, convs)}
+    handed = handed_over(contact, convs)   # the bot's "our consultant will reach you" is not an answer: they wait for a person
+    if handed and out["state"] in ("in_touch", "no_reply", "not_contacted"):
+        out = {**out, "state": "waiting_you", "at": handed["at"], "by": "them", "channel": handed["channel"]}
     noted = max((n["ts"] for n in contact.get("notes") or [] if worked_note(n) and isinstance(n.get("ts"), datetime)), default=None)
     return {**out, "noted_at": noted} if noted and (not out["at"] or noted > out["at"]) else out
+
+
+def handed_over(contact: dict, convs: List[dict]) -> Optional[dict]:
+    """{at, channel} when the bot handed this buyer to a person (tracking/botoff.py) and nobody has written, called or noted a
+    contact since; None when nobody is waiting, or a person turned the bot back on."""
+    on = contact.get("bot_on_at") or datetime.min
+    marks = [(c["doc"]["handover_at"], c["channel"]) for c in convs
+             if isinstance(c["doc"].get("handover_at"), datetime) and c["doc"]["handover_at"] > on]
+    if not marks:
+        return None
+    at, channel = max(marks)
+    return None if any(t >= at for t in tried_at(contact, convs)) else {"at": at, "channel": channel}
 
 
 def _state(contact: dict, convs: List[dict]) -> dict:
@@ -192,13 +208,13 @@ async def conversations_by_lead(db, contacts: List[dict]) -> Dict[str, List[dict
         lid = d.get("lead_id") if d.get("lead_id") in out else digits.get(d.get("wa_id"))
         if lid in out:
             out[lid].append({"channel": "whatsapp", "doc": d})
-    for d in await col("dm_conversations").find({"lead_id": {"$in": ids}}, {"messages": 1, "lead_id": 1, "platform": 1}).to_list(MAX):
+    for d in await col("dm_conversations").find({"lead_id": {"$in": ids}}, {"messages": 1, "lead_id": 1, "platform": 1, **HANDOVER_FIELDS}).to_list(MAX):
         out[d["lead_id"]].append({"channel": d.get("platform") or "messenger", "doc": d})
     if phones:
         profs = await col("agent_public_profiles").find({"agent_id": {"$in": agents}}, {"slug": 1}).to_list(MAX)
         slugs = [p["slug"] for p in profs if p.get("slug")]
         for d in await col("chat_sessions").find({"agent_slug": {"$in": slugs}, "data.phone": {"$in": list(phones)}},
-                                                 {"messages": 1, "data.phone": 1}).to_list(MAX):
+                                                 {"messages": 1, "data.phone": 1, **HANDOVER_FIELDS}).to_list(MAX):
             lid = phones.get((d.get("data") or {}).get("phone"))
             if lid in out:
                 out[lid].append({"channel": "website", "doc": d})

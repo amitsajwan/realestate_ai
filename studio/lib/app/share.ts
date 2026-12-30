@@ -15,6 +15,16 @@ export function listingLink(siteUrl: string | null | undefined, listingId: strin
   return `${base}/listings/${listingId}?src=${src}`
 }
 
+/** The words and the number inside a wa.me link the server made, to copy instead of opening WhatsApp. */
+export function sendDetails(whatsappUrl: string): { number: string; words: string } {
+  try {
+    const u = new URL(whatsappUrl)
+    return { number: u.pathname.replace(/\D/g, ''), words: u.searchParams.get('text') ?? '' }
+  } catch {
+    return { number: '', words: '' }
+  }
+}
+
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)

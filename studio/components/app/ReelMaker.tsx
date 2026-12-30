@@ -1,4 +1,5 @@
 'use client'
+import { CopyButton } from '@/components/app/CopyButton'
 import React, { useState } from 'react'
 import {
   POLL_MS,
@@ -8,14 +9,13 @@ import {
   isActive,
   reelFilename,
   reelVideoUrl,
-  whatsappReelUrl,
 } from '@/lib/app/reels'
 import type { ReelJob, ReelJobs, ReelLang, ReelSource, ReelStyle } from '@/lib/app/reels'
 import { Btn, LinkBtn } from './ui'
 
 /**
  * 'Make my reel': a real video from the listing's photos and facts, voiced in English, Hindi or Marathi. The server renders it
- * (a few minutes); this polls every 5 s, then shows the video with Download and Share on WhatsApp.
+ * (a few minutes); this polls every 5 s, then shows the video with Download and Copy caption and link.
  * `source` is the agent's own listing, or the owner acting for an agent (concierge). When the source takes a style
  * (`styles: true`), a Tour / Stack picker shows, and each style keeps its own latest reel per language.
  */
@@ -123,9 +123,7 @@ export function ReelMaker({ source, caption, label = 'Make my reel', onDone }: {
             <a href={url} download={reelFilename(job)} className="flex min-h-[52px] items-center justify-center rounded-xl border border-gray-300 bg-white px-3 text-base font-semibold text-gray-900">
               Download
             </a>
-            <LinkBtn variant="whatsapp" href={whatsappReelUrl(url, caption)} target="_blank" rel="noopener noreferrer">
-              Share on WhatsApp
-            </LinkBtn>
+            <CopyButton text={`${caption.trim()}\n${url}`.trim()} label="Copy caption and link" />
           </div>
           <Btn variant="ghost" onClick={() => make(true)} disabled={busy}>Make it again</Btn>
         </div>

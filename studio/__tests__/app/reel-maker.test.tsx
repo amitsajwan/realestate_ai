@@ -3,7 +3,7 @@ import React from 'react'
 import { ReelMaker } from '@/components/app/ReelMaker'
 import { PostSheet } from '@/components/app/agents/PostSheet'
 import { ApiError } from '@/lib/app/api'
-import { createFixtureReelsApi, createReelsApi, reelFilename, reelVideoUrl, whatsappReelUrl } from '@/lib/app/reels'
+import { createFixtureReelsApi, createReelsApi, reelFilename, reelVideoUrl } from '@/lib/app/reels'
 import type { ReelJob, ReelJobs, ReelSource } from '@/lib/app/reels'
 
 jest.mock('@/lib/app/client', () => ({ isFixtureMode: () => false }))
@@ -80,9 +80,10 @@ test('queued and rendering: polls every 5 s until done, then shows the player, D
   const download = screen.getByRole('link', { name: 'Download' })
   expect(download).toHaveAttribute('download', 'reel-L1-en.mp4')
   expect(download.getAttribute('href')).toBe(video.getAttribute('src'))
-  const wa = screen.getByRole('link', { name: 'Share on WhatsApp' })
-  expect(wa.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/)
-  expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('2 BHK in Kharadi\n')
+  const copied = jest.fn(async () => undefined)
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy caption and link' })) })
+  expect(copied).toHaveBeenCalledWith(expect.stringMatching(/^2 BHK in Kharadi\n.*\.mp4$/))
   expect(screen.getByText('Made without a voiceover. Music only.')).toBeInTheDocument()
   expect(screen.queryByTestId('reel-progress')).not.toBeInTheDocument()
   await act(async () => { jest.advanceTimersByTime(15000) })
@@ -110,10 +111,9 @@ test('a refused request (daily limit, too few photos) is shown', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('5 reels a day')
 })
 
-test('helpers: absolute video url and the WhatsApp text', () => {
+test('helpers: absolute video url', () => {
   expect(reelVideoUrl({ video_path: '/uploads/reels/a.mp4', video_url: null }, 'https://api.test/')).toBe('https://api.test/uploads/reels/a.mp4')
   expect(reelVideoUrl({ video_path: 'https://cdn.test/a.mp4', video_url: null }, 'https://api.test')).toBe('https://cdn.test/a.mp4')
-  expect(decodeURIComponent(whatsappReelUrl('https://api.test/a.mp4', ' Home ').split('text=')[1])).toBe('Home\nhttps://api.test/a.mp4')
 })
 
 test('client: agent and concierge paths, and the fixture fake finishes a reel', async () => {

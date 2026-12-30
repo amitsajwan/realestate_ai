@@ -1,20 +1,24 @@
 /** Act now, the in-app sounds and the Inbox's Expired tab (spec of 6 Dec 2026: a person answers every lead within 15 minutes). */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { pickSound, quietHours, soundFor, titleWith } from '@/lib/app/alertSound'
 import { isExpired } from '@/lib/app/inbox'
-import { leftText, leftTone, withText, type DeskRow } from '@/lib/app/leadDesk'
+import { leftText, leftTone, type DeskRow } from '@/lib/app/leadDesk'
 
 const mockQueue = jest.fn()
 const mockClaim = jest.fn()
 const mockOutcome = jest.fn()
 const mockOverview = jest.fn()
+const mockMaterials = jest.fn()
+const mockSend = jest.fn()
 jest.mock('@/lib/app/leadDesk', () => ({
   ...jest.requireActual('@/lib/app/leadDesk'),
   deskApi: {
     queue: () => mockQueue(),
     overview: () => mockOverview(),
     claim: (id: string) => mockClaim(id),
+    materials: (id: string) => mockMaterials(id),
+    sendMaterials: (id: string, files: string[]) => mockSend(id, files),
     outcome: (...a: unknown[]) => mockOutcome(...a),
     setAvailable: async (v: boolean) => ({ available: v }),
   },
@@ -64,7 +68,6 @@ describe('the rules', () => {
     expect(leftText(-(163 * 60 + 15))).toBe('Overdue 6 days')
     expect(leftText(-(48 * 60))).toBe('Overdue 2 days')
     expect([leftTone(3), leftTone(10), leftTone(40), leftTone(-1)]).toEqual(['red', 'amber', 'grey', 'red'])
-    expect(withText('https://wa.me/91?text=Hi', 'Visit at 10')).toBe('https://wa.me/91?text=Visit%20at%2010')
   })
 
   it('a "Needs you" over a week old with no reply is expired', () => {
@@ -88,7 +91,8 @@ describe('Act now', () => {
     render(<ActNow />)
     expect(await screen.findByTestId('countdown')).toHaveTextContent('3 min left')
     expect(screen.getByRole('link', { name: /Call/ })).toHaveAttribute('href', 'tel:+918459149041')
-    expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', expect.stringContaining('wa.me'))
+    expect(screen.getByRole('link', { name: 'Message' })).toHaveAttribute('href', '/studio/leads/L1?do=reply')
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull()
     expect(screen.getByRole('button', { name: 'Send price sheet' })).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Claim' })) })
     expect(mockClaim).toHaveBeenCalledWith('L1')
@@ -113,11 +117,45 @@ describe('Act now', () => {
     expect(screen.queryByRole('link', { name: /Project page/ })).toBeNull()
   })
 
+  it('Send price sheet shows the files first: open, tick, check, and only then send (owner, 30 Dec 2026)', async () => {
+    mockQueue.mockResolvedValue({ items: [row()], follow_ups: [], available: true, owner: false, mode: 'on', in_hours: true })
+    mockMaterials.mockResolvedValue({ project: 'Ganga Pavitra', can_send: true, why_not: null, files: [
+      { kind: 'floor_plan', label: '2 BHK floor plan', url: 'https://avasetu.in/uploads/plan.jpg', caption: 'Ganga Pavitra: 2 BHK floor plan', sent_before: false },
+      { kind: 'brochure', label: 'Brochure', url: 'https://avasetu.in/uploads/b.pdf', caption: 'Ganga Pavitra brochure', sent_before: true }] })
+    mockSend.mockResolvedValue({ ok: true, sent: 1, failed: 0 })
+    render(<ActNow />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Send price sheet' }))
+    const sheet = within(await screen.findByRole('dialog', { name: /Brochure and floor plans for Ganga/ }))
+    expect(await sheet.findByRole('link', { name: 'Open Brochure' })).toHaveAttribute('href', 'https://avasetu.in/uploads/b.pdf')
+    expect(sheet.getByText('(sent before)')).toBeInTheDocument()
+    expect(sheet.getByRole('button', { name: 'Tick what to send' })).toBeDisabled()
+    fireEvent.click(sheet.getByRole('checkbox', { name: /2 BHK floor plan/ }))
+    fireEvent.click(sheet.getByRole('button', { name: 'Check 1 before sending' }))
+    expect(sheet.getByRole('region', { name: 'What will go' })).toHaveTextContent('Ganga Pavitra: 2 BHK floor plan')
+    expect(mockSend).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(sheet.getByRole('button', { name: 'Send this to Ganga' })) })
+    expect(mockSend).toHaveBeenCalledWith('L1', ['https://avasetu.in/uploads/plan.jpg'])
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 file sent to Ganga'))
+  })
+
+  it('the files can be looked at when WhatsApp cannot take them, with why, and nothing can be ticked', async () => {
+    mockQueue.mockResolvedValue({ items: [row()], follow_ups: [], available: true, owner: false, mode: 'on', in_hours: true })
+    mockMaterials.mockResolvedValue({ project: 'Ganga Pavitra', can_send: false, why_not: 'They have not written in 24 hours.', files: [
+      { kind: 'brochure', label: 'Brochure', url: 'https://avasetu.in/uploads/b.pdf', caption: 'Ganga Pavitra brochure', sent_before: false }] })
+    render(<ActNow />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Send price sheet' }))
+    const sheet = within(await screen.findByRole('dialog', { name: /Brochure and floor plans for Ganga/ }))
+    expect(await sheet.findByRole('note')).toHaveTextContent('They have not written in 24 hours.')
+    expect(sheet.getByRole('link', { name: 'Open Brochure' })).toBeInTheDocument()
+    expect(sheet.getByRole('checkbox', { name: /Brochure/ })).toBeDisabled()
+    expect(sheet.queryByRole('button', { name: /before sending|Tick what to send/ })).toBeNull()
+  })
+
   it('asks how the call went and saves a one-tap answer', async () => {
     mockQueue.mockResolvedValue({ items: [row()], follow_ups: [], available: true, owner: false, mode: 'on', in_hours: true })
     render(<ActNow />)
     await screen.findByTestId('act-card')
-    fireEvent.click(screen.getByRole('button', { name: /Quick replies/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Log a call, pass/ }))
     fireEvent.click(screen.getByRole('button', { name: 'How did the call go?' }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'No answer' })) })
     expect(mockOutcome).toHaveBeenCalledWith('L1', 'no_answer', '', undefined)

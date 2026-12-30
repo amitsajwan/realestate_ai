@@ -108,34 +108,19 @@ describe('LeadDetailView', () => {
     expect(screen.getByTestId('header-followup')).toHaveTextContent('tomorrow 10:00 am')
   })
 
-  it('draft flow: shows reasons, edits text, encodes the wa.me url, switches language, never auto-sends', async () => {
+  it('opens no WhatsApp on the person\u2019s own phone: with no chat to write in, only our approved message is offered', async () => {
     render(<LeadDetailView id="c1" />)
-    await screen.findByTestId('contact-bar')
-    openTab('Chat')
-    fireEvent.click(screen.getByRole('button', { name: 'Draft follow-up' }))
-    const box = (await screen.findByLabelText('Your message')) as HTMLTextAreaElement
-    expect(spy.createFollowupDraft).toHaveBeenCalledWith('c1', 'en')
-    expect(box.value).toContain('Rohit')
-    expect(screen.getByText('Why this message')).toBeInTheDocument()
-    expect(screen.getByText(/Budget 80L-90L/)).toBeInTheDocument()
-    expect(screen.getByText(/never send anything for you/i)).toBeInTheDocument()
-
-    fireEvent.change(box, { target: { value: 'Hello Rohit & family, 2 BHK at 85L?' } })
-    const send = screen.getByRole('link', { name: 'Send on WhatsApp' })
-    expect(send).toHaveAttribute('href', `https://wa.me/919822012345?text=${encodeURIComponent('Hello Rohit & family, 2 BHK at 85L?')}`)
-    expect(send).toHaveAttribute('target', '_blank')
-
-    fireEvent.click(screen.getByRole('button', { name: 'MR' }))
-    await waitFor(() => expect(spy.createFollowupDraft).toHaveBeenLastCalledWith('c1', 'mr'))
-    expect(await screen.findByText(/not ready yet, so the message is in English/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'HI' }))
-    await waitFor(() => expect((screen.getByLabelText('Your message') as HTMLTextAreaElement).value).toContain('नमस्ते'))
+    fireEvent.click(within(await screen.findByTestId('contact-bar')).getByRole('button', { name: 'WhatsApp' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'WhatsApp Rohit' }))
+    expect(sheet.getByText(/only our approved message until they do/)).toBeInTheDocument()
+    expect(sheet.queryByRole('link')).toBeNull()
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull()
   })
 
-  it('follow up next action opens the draft (site_visit stage lead)', async () => {
+  it('follow up next action opens our approved message when there is no chat (site_visit stage lead)', async () => {
     render(<LeadDetailView id="c4" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Follow up' }))
-    expect(await screen.findByLabelText('Your message')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /^WhatsApp / })).toBeInTheDocument()
   })
 })
 
@@ -226,20 +211,21 @@ describe('LeadDetailView, a lead the owner passed', () => {
     })
   })
 
-  it('lets the desk add a note on Activity, and nobody else', async () => {
+  it('lets the desk add a note with the chat, and nobody else', async () => {
     passTo()
     const { unmount } = render(<LeadDetailView id="c1" />)
     await screen.findByText(/Passed to House Deal/)
-    openTab('Activity')
-    expect(screen.queryByLabelText('Add a note')).toBeNull()
+    openTab('Chat')
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
     unmount()
     await asDesk(async () => {
       render(<LeadDetailView id="c1" />)
       await screen.findByText(/Passed to House Deal/)
-      openTab('Activity')
-      const panel = within(screen.getByRole('tabpanel', { name: 'Activity' }))
+      openTab('Chat')
+      const panel = within(screen.getByRole('tabpanel', { name: 'Chat' }))
+      fireEvent.click(panel.getByRole('button', { name: 'Add a note' }))
       fireEvent.change(panel.getByLabelText('Add a note'), { target: { value: 'Asked House Deal for an update' } })
-      fireEvent.click(panel.getByRole('button', { name: 'Save' }))
+      fireEvent.click(panel.getByRole('button', { name: 'Save note' }))
       await waitFor(() => expect(spy.updateLead).toHaveBeenCalledWith('c1', { note: 'Asked House Deal for an update' }))
     })
   })
@@ -286,11 +272,11 @@ describe('who wrote each note', () => {
     })
     render(<LeadDetailView id="c1" />)
     await screen.findByTestId('contact-bar')
-    openTab('Activity')
-    const named = within(screen.getByRole('tabpanel', { name: 'Activity' })).getByText('Wants a Sunday visit').parentElement!
-    expect(within(named).getByText(/by Sonal Kale$/)).toBeInTheDocument()
-    const old = screen.getByText('Old note').parentElement!
-    expect(old.textContent).not.toMatch(/ by /)
+    openTab('Chat')
+    const notes = await screen.findAllByTestId('timeline-note')
+    expect(notes.map((n) => n.textContent)).toEqual([expect.stringContaining('Old note'), expect.stringContaining('Wants a Sunday visit')])   // oldest first
+    expect(notes[1]).toHaveTextContent('Team note by Sonal Kale · buyer can\u2019t see it'.replace('\u2019', "'"))
+    expect(notes[0].textContent).not.toMatch(/ by /)
   })
 })
 

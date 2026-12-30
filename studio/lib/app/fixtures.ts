@@ -751,6 +751,9 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       if (patch.deal_value_inr !== undefined) l.deal_value_inr = patch.deal_value_inr || null
       l.last_activity_at = now
       if (patch.note) l.notes = [...l.notes, { text: patch.note, ts: now, stage: l.stage }]
+      // like the server: a note gives the buyer to a person until someone turns the bot back on
+      if (patch.note) l.bot_off = { why: 'note', at: now }
+      if (patch.bot === 'on') l.bot_off = null
       save()
       const out = enrich(l, load().listings)
       // Contract: marking won with a listing suggests updating that listing (the app asks; nothing changes here).

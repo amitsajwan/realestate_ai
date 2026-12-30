@@ -57,7 +57,8 @@ describe('Team screen', () => {
     fireEvent.change(screen.getByLabelText('Their mobile number'), { target: { value: '9876543210' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add to the team' })) })
     expect(await screen.findByTestId('team-code')).toHaveTextContent('123456')
-    expect(screen.getByRole('link', { name: 'Send it to them on WhatsApp' })).toHaveAttribute('href', 'https://wa.me/919876543210?text=hi')
+    expect(screen.getByText('Their number: +919876543210')).toBeInTheDocument()
+    expect(document.querySelector('a[href*="wa.me"]')).toBeNull()
   })
 
   it('says why someone could not be added', async () => {

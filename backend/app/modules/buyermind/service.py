@@ -15,13 +15,14 @@ from app.modules.areastats import pages as project_pages
 from app.modules.chat.projects import project_cards
 from app.modules.inbox.service import InboxError, InboxService
 from app.modules.knowledge import vectors
+from app.modules.onboarding import roles
 from app.modules.tracking import numbers
 from app.modules.tracking.due import for_account, phone_hidden
 from app.platform import llm as gateway
 from app.platform.toolloop import run_tools
 
 from . import brief as briefs
-from . import config, profile, tools
+from . import config, history, profile, tools
 
 log = logging.getLogger(__name__)
 
@@ -44,12 +45,17 @@ class BuyerMind:
         Raises what the lead reader raises for a lead that is not this agent's."""
         lead = await self.read_lead(agent_id, lead_id)
         card = lead.get("card") or {}
-        card_text = profile.prompt_text(card)
+        record = lead.get("record") or {}
+        # the notes are in the history, marked private; the card's own "Notes" line would let them pass for facts
+        facts_card = {**card, "lines": [x for x in card.get("lines") or [] if x.get("label") != "Notes"]}
+        card_text = profile.prompt_text(facts_card)
         slug = (lead.get("project") or {}).get("slug")
-        result = await run_tools(self.llm, briefs.SYSTEM, briefs.user_prompt(card_text, slug), self.tools, pipeline="buyermind",
-                                 ref=lead_id, max_rounds=self.settings.max_rounds, effort=self.settings.effort)
-        corpus = card_text + "\n" + result.results_text()
-        brief = briefs.checked(result.answer, corpus) if result.answer else briefs.fallback(card)
+        result = await run_tools(self.llm, briefs.SYSTEM, briefs.user_prompt(card_text, slug, record.get("lines")), self.tools,
+                                 pipeline="buyermind", ref=lead_id, max_rounds=self.settings.max_rounds, effort=self.settings.effort)
+        corpus = "\n".join([card_text, *(record.get("buyer") or []), result.results_text()])
+        notes = record.get("notes") or []
+        brief = briefs.checked(result.answer, corpus, notes) if result.answer else briefs.fallback(card)
+        brief["noted"] = bool(notes)
         now = self.now()
         doc = {"_id": lead_id, "agent_id": agent_id, "at": now, "brief": brief, "outcome": result.outcome, "rounds": result.rounds,
                "lookups": [{"tool": c.name, "arguments": c.arguments, "ok": c.ok} for c in result.calls]}
@@ -75,9 +81,11 @@ class BuyerMind:
     async def think_by_hand(self, agent_id: str, lead_id: str, only: Optional[str] = None) -> dict:
         """'Think about this lead' in Studio: works with BUYER_MIND off, so the owner can try it on real leads first. Once per
         HAND_GAP a lead, since each run is several model calls."""
-        await self._theirs(agent_id, lead_id, only)
+        lead = await self._theirs(agent_id, lead_id, only)
         last = await self.briefs.find_one({"_id": lead_id, "agent_id": agent_id})
-        if last and last.get("at") and self.now() - last["at"] < HAND_GAP:
+        changed = max([n["ts"] for n in lead.get("notes") or [] if isinstance(n.get("ts"), datetime)]
+                      + [t for t in [lead.get("last_activity_at")] if isinstance(t, datetime)], default=datetime.min)
+        if last and last.get("at") and self.now() - last["at"] < HAND_GAP and changed <= last["at"]:   # nothing new to think about
             raise TooSoon(int((HAND_GAP - (self.now() - last["at"])).total_seconds()) + 1)
         await self.think(agent_id, lead_id)
         return await self.view(agent_id, lead_id, only)
@@ -128,7 +136,8 @@ async def chat_facts(db, lead_id: Optional[str], now: Optional[datetime] = None)
     at = (doc or {}).get("at")
     if b.get("by") != "mind" or b.get("confidence") == "low" or not isinstance(at, datetime) or (now or datetime.utcnow()) - at > BRIEF_FRESH:
         return []
-    out = [f"To tell them: {f}" for f in b.get("flags") or []]
+    # a brief that read the team's notes may echo one in what it says to tell them: a bot turned back on does not say those
+    out = [] if b.get("noted") else [f"To tell them: {f}" for f in b.get("flags") or []]
     if b.get("price_idea"):
         out.append(f"Published prices (indicative, not a quote): {b['price_idea']}")
     names = [a.get("name") or a.get("slug") for a in b.get("alternatives") or [] if a.get("slug")]
@@ -165,7 +174,13 @@ def build(db, llm: Any = None) -> BuyerMind:
     inbox = InboxService(db)
 
     async def read_lead(agent_id: str, lead_id: str) -> dict:
-        return await inbox.handover_for(agent_id, lead_id)
+        contacts = db.get_collection("contacts")
+        lead = await contacts.find_one({"_id": lead_id, "agent_id": agent_id}) or \
+            await contacts.find_one({"_id": lead_id, "passed_by": {"$in": roles.desk_accounts(agent_id)}})   # the desk, on a passed lead
+        if not lead:
+            raise InboxError("Lead not found", 404)
+        found = await inbox.handover_for(lead["agent_id"], lead_id)
+        return {**found, "record": history.read(await inbox.for_lead(agent_id, lead_id), lead)}
 
     async def project(slug: str) -> Optional[dict]:
         return await project_pages.project_page(db, slug)

@@ -5,7 +5,6 @@ import { ApiError, parseErrorBody } from './api'
 import { isFixtureMode } from './client'
 import { authHeaders } from './chair'
 import { getToken } from './session'
-import { whatsappShareUrl } from './share'
 
 export type ReelLang = 'en' | 'hi' | 'mr'
 export type ReelStatus = 'queued' | 'rendering' | 'done' | 'failed'
@@ -74,10 +73,6 @@ export function reelVideoUrl(job: Pick<ReelJob, 'video_path' | 'video_url'>, bas
   return `${base.replace(/\/+$/, '')}${p.startsWith('/') ? '' : '/'}${p}`
 }
 
-/** 'Share on WhatsApp': a short caption and the video link (WhatsApp shows a preview and plays it). */
-export function whatsappReelUrl(videoUrl: string, caption: string): string {
-  return whatsappShareUrl(`${caption.trim()}\n${videoUrl}`.trim())
-}
 
 export function reelFilename(job: Pick<ReelJob, 'listing_id' | 'lang' | 'style'>): string {
   return `reel-${job.listing_id}-${job.lang}${job.style === 'stack' ? '-stack' : ''}.mp4`

@@ -9,7 +9,7 @@ from app.core import areas, brand, pune_places
 from app.core import paths
 from app.modules.onboarding import roles, seats
 
-from . import abroad, assigning, numbers
+from . import abroad, assigning, botoff, numbers
 from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
 from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
 from . import requirement as reqmod, prospect, scoring, seen, stages, summary, visitor, visitresult
@@ -739,8 +739,9 @@ class TrackingService:
             notes = [{**n, "text": numbers.redact(n.get("text"))} for n in notes]
         else:
             await numbers.shown(self.db, contact, person or agent_id, self.now(), "lead_page")
+        off = botoff.off(contact, [c["doc"] for c in convs[contact_id]])
         return {
-            **view, "notes": notes,
+            **view, "notes": notes, "bot_off": {"why": off["why"], "at": off["at"]} if off else None,
             "consent": contact.get("consent"),
             "other_phones": [] if locked else list(contact.get("other_phones") or []),
             # the card the agent got when this buyer was passed to them (inbox/handover.py): everything known at the time
@@ -937,6 +938,8 @@ class TrackingService:
             changes["column"] = u.column
         elif changes.get("stage", contact["stage"]) != contact["stage"]:
             unset["column"] = ""   # a move that named no column: the first of the new stage
+        if u.bot == "on":
+            changes["bot_on_at"] = now   # after a note or a reply the bot stays quiet until this (botoff.py)
         if u.visit_at is not None:
             changes["visit_at"] = u.visit_at
         if u.deal_value_inr is not None:

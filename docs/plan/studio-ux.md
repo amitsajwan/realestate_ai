@@ -172,7 +172,7 @@ long scroll, and our WhatsApp or "Open this chat" left it.
 - After Call, "How did the call go?" shows under the actions on whichever tab they return to.
 - An Inbox chat with a lead opens here on Chat (`?view=chat&back=inbox`) when the lead opens for this person and lists that chat.
   Agents' chats, comments and chats passed to someone else keep the Inbox page.
-- "Send to buyer" on a project fills the reply box; with no chat to answer, a message for their own WhatsApp. It never sends.
+- "Send to buyer" on a project fills the reply box; with no chat to answer it waits there until they write (30 Dec 2026). It never sends.
 - A lead passed to an agent opens the same page with the same four tabs (owner, 25 Dec 2026: "all the tabs should be shown every
   time" and "all tabs and functionality needs to be there, chat etc"; before, it opened a short page with no tabs). A note under the
   top says who has it. The desk that passed it (assign_leads) has every action: call and its log, WhatsApp from Avasetu, follow-up,

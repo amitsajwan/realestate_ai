@@ -1,4 +1,6 @@
 'use client'
+import { sendDetails } from '@/lib/app/share'
+import { CopyButton } from '@/components/app/CopyButton'
 import Link from 'next/link'
 import React, { useState } from 'react'
 import { CONSENT_TEXT, conciergeApi, firstName, friendlyConciergeError } from '@/lib/app/concierge'
@@ -132,7 +134,7 @@ function LoginCodeCard({ agent }: { agent: AgentDetail }) {
         <div className="space-y-2 rounded-xl bg-emerald-50 p-3" role="status">
           <p className="text-sm text-emerald-900">New code for {result.mobile} (shown only now):</p>
           <p className="text-3xl font-bold tracking-widest text-emerald-900" data-testid="login-code">{result.code}</p>
-          <LinkBtn href={result.whatsapp_url} target="_blank" rel="noopener noreferrer">Send on WhatsApp</LinkBtn>
+          <CopyButton text={result.whatsapp_message ?? sendDetails(result.whatsapp_url).words} label="Copy the message" />
         </div>
       ) : (
         <Btn variant="secondary" disabled={busy} onClick={issue}>{busy ? 'Making a code…' : 'New login code'}</Btn>

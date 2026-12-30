@@ -355,6 +355,7 @@ NARROWED = {
     "POST /conversations/lead/{lead_id}/number/ask",
     "GET /lead-desk/queue", "GET /lead-desk/availability", "PUT /lead-desk/availability", "POST /lead-desk/{lead_id}/claim",
     "POST /lead-desk/{lead_id}/outcome", "POST /lead-desk/{lead_id}/send-materials", "POST /lead-desk/{lead_id}/done",
+    "GET /lead-desk/{lead_id}/materials",
     "GET /buyer-mind/leads/{lead_id}", "POST /buyer-mind/leads/{lead_id}/think"}
 HOUSE_TEAM = {"GET /team", "PUT /team/role", "POST /team/member", "PUT /team/member/{user_id}/active"}   # by the person's own admin role
 
@@ -396,6 +397,7 @@ def _calls(lead_id, tid):
             ("POST", f"/conversations/{tid}/reply", {"text": "hi"}), ("POST", f"/conversations/{tid}/suggest", {}),
             ("POST", f"/lead-desk/{lead_id}/claim", None), ("POST", f"/lead-desk/{lead_id}/outcome", {"outcome": "no_answer"}),
             ("POST", f"/lead-desk/{lead_id}/send-materials", None), ("POST", f"/lead-desk/{lead_id}/done", {"note": "sent"}),
+            ("GET", f"/lead-desk/{lead_id}/materials", None),
             ("GET", f"/buyer-mind/leads/{lead_id}", None), ("POST", f"/buyer-mind/leads/{lead_id}/think", None)]
 
 

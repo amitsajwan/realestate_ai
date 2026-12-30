@@ -18,7 +18,7 @@ const minsAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString(
 const web = (over: Partial<InboxThreadFull> = {}): InboxThreadFull => ({
   id: 'web-1', channel: 'website', name: null, phone: '', role: 'buyer', last_text: 'My number 98765', last_from: 'bot', last_at: minsAgo(60),
   needs_you: false, lead_id: 'L1', lead_saved: true, window_open: false, opted_out: false, can_reply: true, summary: '', messages: 2,
-  passed: null, passed_at: null, bot_paused_until: null, passed_to_name: null,
+  passed: null, passed_at: null, passed_to_name: null,
   thread: [{ from: 'them', text: 'Is the 2 BHK still there? My number 98765', at: minsAgo(61), status: null, error: null }],
   visitor: { here: false, seen_at: null, since_reply: false }, ...over,
 })

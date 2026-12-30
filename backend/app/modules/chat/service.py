@@ -13,7 +13,7 @@ from app.modules.knowledge.grounding import Grounding, Ref, facts_for
 from app.modules.listings.freshness import is_hidden
 from app.platform.text import money
 from app.modules.notifications.service import notify
-from app.modules.tracking import matching, numbers, origin, visits
+from app.modules.tracking import botoff, matching, numbers, origin, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
 from app.modules.tracking.due import book_time, callback_wanted
@@ -360,20 +360,68 @@ class ChatService:
         await self._save(s)
         return n
 
+    async def _lead_of(self, s: dict, agent_id: Optional[str]) -> Optional[dict]:
+        """The lead this chat is of: the one it names, else the one with the number given in it."""
+        contacts = self.db.get_collection("contacts")
+        if s.get("lead_id"):
+            return await contacts.find_one({"_id": s["lead_id"]})
+        phone = (s.get("data") or {}).get("phone")
+        owner = s.get("passed_to") or agent_id
+        return await contacts.find_one({"agent_id": owner, "phone": phone}) if phone and owner else None
+
+    async def _bot_off(self, s: dict, agent_id: Optional[str]) -> bool:
+        try:
+            lead = await self._lead_of(s, agent_id)
+        except Exception:
+            log.exception("chat: lead not read for the handover")
+            lead = None
+        return botoff.off(lead, [s]) is not None
+
+    async def _hand_over(self, s: dict, data: dict, t: engine.Turn, agent_id: Optional[str], page: dict, ref: dict, now: datetime,
+                         new_lead: bool) -> None:
+        """Once we have their number and what they want, the reply says our consultant will reach them and a person takes over
+        (tracking/botoff.py). Without a number nobody could, so the chat goes on."""
+        if s.get("handover_at") or not data.get("phone") or (page or {}).get("audience") != "buyer":
+            return
+        lead = await self._lead_of(s, agent_id)
+        if not lead or lead.get("bot_on_at"):
+            return
+        st = data.get("booking") or {}
+        booked = st.get("stage") == "booked" or bool(data.get("callback_requested"))
+        said = sum(1 for m in s.get("messages") or [] if m.get("role") == "user") + 1
+        asking = bool(t.follow_up) or "?" in (t.reply or "") or st.get("stage") == "when"
+        if st.get("kind") == "call" and st.get("stage") == "promised" and not s.get("call_invited"):
+            s["call_invited"] = asking = True   # "any preferences?": their answer is still the bot's to take
+        if not botoff.initial_done(data, project=page.get("kind") == "project", booked=booked, asking=asking, turns=said):
+            return
+        s["handover_at"] = now
+        data["needs_human"] = True
+        line = team.handover_line(engine._lang(data))
+        if not booked and not re.search(r"consultant|कंसल्टेंट|कन्सल्टंट", t.reply or "", re.I):
+            t.reply = f"{t.reply} {line}".strip()
+        t.quick = [q for q in t.quick if q == engine.WHATSAPP_LABEL]
+        if new_lead:   # its own alert has just told them
+            return
+        who = data.get("name") or "A website visitor"
+        await self._notify(agent_id, "chat_needs_you", f"{who}: the bot has their details and said our consultant will reach them. "
+                           "Your reply is next.", {**ref, "lead_id": lead["_id"]}, now)
+
     async def _held(self, s: dict, agent_id: Optional[str], text: str, now: datetime) -> dict:
-        """A person on our team is answering this chat from Studio (chat/team.py): the bot stays quiet, as it does on WhatsApp after a
-        person replies. The visitor's message is kept and the team is told; the visitor hears once that the team has it."""
+        """A person has this buyer now (tracking/botoff.py): the bot stays quiet, as on WhatsApp. The visitor's message is kept and the
+        team is told; the visitor hears once that the team has it."""
         reply = team.held_reply(s)
         s["messages"] = (s.get("messages", []) + [{"role": "user", "text": text, "ts": now}]
                          + ([{"role": "bot", "text": reply, "ts": now}] if reply else []))[-MAX_MESSAGES_KEPT:]
         if reply:
             s["held_said_at"] = now
         s["updated_at"] = now
+        if not any(team.is_team(m) for m in s["messages"]):   # nobody has written yet: it stands in the Inbox's "Needs you"
+            s["needs_human"] = True
         await self._save(s)
         who = (s.get("data") or {}).get("name") or "A website visitor"
         phone = (s.get("data") or {}).get("phone")
         lead_id = await self._contact_id(agent_id, phone) if phone else None   # so the alert reaches whoever works the lead
-        await self._notify(agent_id, "chat_needs_you", f"{who} wrote in the website chat you are answering: \"{text[:120]}\"",
+        await self._notify(agent_id, "chat_needs_you", f"{who} wrote in the website chat, and your reply is next: \"{text[:120]}\"",
                            {"conversation_id": s["_id"][-8:], "channel": "chat", **({"lead_id": lead_id} if lead_id else {})}, now)
         return {"reply": reply, "quick_replies": [], "lead_created": False, "cards": [], "follow_up": None, "whatsapp_url": None}
 
@@ -414,7 +462,7 @@ class ChatService:
         s["hits"].append(now)
         if not engine.GREETING.match(text):
             s["said"] = s.get("said", 0) + 1   # what the visitor typed, not the widget's own "hi" (real_chat)
-        if team.holding(s, now):
+        if await self._bot_off(s, profile.get("agent_id")):   # a person has this buyer now (tracking/botoff.py)
             return await self._held(s, profile.get("agent_id"), text, now)
         unregistered = await upcoming.named_in(self.db, text)
         if unregistered:   # nothing is taken about it: no requirement read, no number asked, no lead
@@ -479,6 +527,8 @@ class ChatService:
             await self._notify(agent_id, "chat_needs_you", f"{who} asked something in the website chat we could not answer: \"{asked[:120]}\"", ref, now)
 
         await self._booking(data, t, agent_id, ref, now)
+
+        await self._hand_over(s, data, t, profile.get("agent_id"), page, ref, now, lead_created)
 
         check = data.pop("reply_check", None)   # how the reply was checked (knowledge/review.py), counted by assistant reads.bot_quality
         s["messages"] = (s.get("messages", []) + [

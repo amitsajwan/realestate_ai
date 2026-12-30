@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useRef, useState } from 'react'
 import { useCan, useChair, useManagesLeads } from '@/components/app/agents/useIsOwner'
+import { useBuyerBrief } from '@/components/app/BuyerBrief'
 import { EditBuyerSheet } from '@/components/app/EditBuyerSheet'
 import { ActivityTab } from '@/components/app/lead/ActivityTab'
 import { CallLog, type CallResult } from '@/components/app/lead/CallLog'
@@ -10,8 +11,9 @@ import { FollowUpSheet } from '@/components/app/lead/FollowUpSheet'
 import { LeadHeader } from '@/components/app/lead/LeadHeader'
 import { LeadTabs, panelId, tabId, VIEWS, type LeadView } from '@/components/app/lead/LeadTabs'
 import { ProjectsTab } from '@/components/app/lead/ProjectsTab'
+import { Suggestion } from '@/components/app/lead/Suggestion'
 import { useWide } from '@/components/app/lead/useWide'
-import { WhatsAppSheet, type WhatsAppWay } from '@/components/app/lead/WhatsAppSheet'
+import { WhatsAppSheet } from '@/components/app/lead/WhatsAppSheet'
 import { useUrlTab } from '@/components/app/list'
 import { MoveLead, type MoveStart } from '@/components/app/MoveLead'
 import { ErrorBox, Spinner } from '@/components/app/ui'
@@ -122,21 +124,18 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   const [err, setErr] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)   // what just happened, under the actions
   const [sheet, setSheet] = useState<Sheet>(null)
-  const [waWay, setWaWay] = useState<WhatsAppWay | null>(null)   // the WhatsApp sheet opens on this choice
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState<{ to?: PipelineColumn; start?: MoveStart } | null>(null)
   // a call waiting for its note: nothing changes on one tap (5 Dec 2026)
   const [pending, setPending] = useState<CallResult | null>(null)
   const [called, setCalled] = useState(false)   // Call was tapped: ask how it went, on whichever tab they come back to
   const [claimed, setClaimed] = useState(false)
-  const [showDraft, setShowDraft] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [ownText, setOwnText] = useState<string | null>(null)
   const [brief, setBrief] = useState<BriefView | null>(null)
   const [waitingText, setWaitingText] = useState<string | null>(null)
+  const mind = useBuyerBrief(id, setBrief)
   const [goTo, setGoTo] = useState<string | null>(null)   // an element to bring into view once its tab is open
 
-  const firstName = lead.name.split(' ')[0]
   // given to this person and not approved for them: everything but the number, and they message the buyer from Studio
   // (owner, 18 Dec 2026; backend tracking/numbers.py). The server sends "" for the number; the page only follows it.
   const hidden = !!lead.phone_locked
@@ -236,11 +235,11 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   // ---- writing to the buyer ------------------------------------------------------------------------------------------------------
   const reply = (threadId: string) => { setSheet(null); open('chat', `reply-${threadId}`) }
 
-  /** The header's WhatsApp. With the number hidden and a chat to answer there is nothing to choose: straight to the reply box. */
-  function whatsapp(way: WhatsAppWay | null = null) {
+  /** The header's WhatsApp: straight to the reply box when there is a chat to write in, else our approved message to read. */
+  function whatsapp() {
     if (lookOnly) return   // only the desk that gave it out writes to them besides the agent
-    if (hidden && waChat && canWrite(waChat)) reply(waChat.id)
-    else { setWaWay(way ?? (hidden ? 'approved' : null)); show('whatsapp') }
+    if (waChat && canWrite(waChat)) reply(waChat.id)
+    else show('whatsapp')
   }
 
   // a card's button (Leads, Pipeline) opens the page on what was tapped, once: the address forgets it, so a refresh does not repeat it
@@ -275,7 +274,8 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
   // the buyer brief's reply is offered in the message box until the buyer writes again: then it answers something older
   const lastFromThem = Math.max(0, ...threads.flatMap((x) => x.thread).filter((m) => m.from === 'them' && m.at).map((m) => serverTime(m.at!)))
-  const briefStale = !!brief?.at && lastFromThem > serverTime(brief.at)
+  const lastNoted = Math.max(0, ...lead.notes.map((n) => serverTime(n.ts)))
+  const briefStale = !!brief?.at && Math.max(lastFromThem, lastNoted) > serverTime(brief.at)
   const ready = briefStale ? null : brief?.brief?.draft ?? null
 
   /** The chat this buyer can be answered in now, if any; a website chat they have left only when WhatsApp cannot reach them. */
@@ -283,11 +283,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
   const writesNow = `${passedTo} writes to them now and there is no chat with us to answer.`
 
-  // one chat fills its column on a computer (ChatTab), so a message for the person's own WhatsApp is written in the sheet over it
-  const oneChat = wide && threads.length === 1
-  const writeOwn = () => { if (oneChat) { setWaWay('own'); show('whatsapp') } else open('chat', 'own-text') }
-
-  /** The buyer brief's reply, into that box. A message already half written stays: the reply is offered under it. */
+  /** A suggested reply, into that box. A message already half written stays: the reply is offered under it. */
   function sendBrief(words: string) {
     setSaid(null)
     const box = openChat()
@@ -297,8 +293,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
     } else if (lookOnly) {
       setSaid(writesNow)
     } else {
-      setOwnText((had) => (had?.trim() ? had : words))
-      writeOwn()
+      whatsapp()   // the sheet says why only our approved message can go, and shows it
     }
   }
 
@@ -312,17 +307,12 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
       reply(box.id)
     } else if (lookOnly) {
       setSaid(writesNow)
-    } else if (!hidden && canBrand) {
-      setOwnText((had) => addToDraft(had ?? `Hi ${firstName}, you may like this project too:`, words))
-      writeOwn()
     } else {
       setWaitingText((had) => addToDraft(had ?? '', words))
       open('chat')
     }
   }
 
-  // beside its chat, which holds our own number's one green button, the header's WhatsApp is the person's own
-  const ownWay = oneChat && !hidden && !!lead.phone && !waChat?.opted_out
   const callFirst = called || !!pending
   const callLog = !hidden && !lookOnly && (
     <CallLog pending={pending} busy={busy} error={err} onPick={(call) => { setErr(null); setPending(call) }} onSave={saveCall} onSaveNext={onNext && ((note) => saveCall(note, onNext))}
@@ -352,7 +342,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
           onTakeBack={passedTo && manages ? () => { setErr(null); setMoving({}) } : undefined}
           onCall={() => { setCalled(true); if (wide) setView('details') }}
           onAskNumber={() => open('details', 'lead-number')}
-          onWhatsapp={() => (ownWay ? writeOwn() : whatsapp())} ownWay={ownWay}
+          onWhatsapp={whatsapp}
           onFollowUp={() => show('follow_up')}
           onReopen={() => moveTo('contacted')} />
         {!wide && <div className="mt-1">{tabs}</div>}
@@ -368,10 +358,12 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
 
       <div className={wide ? 'mt-1 min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] grid-rows-[minmax(0,1fr)] gap-5 border-t border-gray-200 [display:grid]' : ''}>
         {panel('chat', (
-          <ChatTab lead={lead} threads={threads} fill={wide} hidden={hidden} passedTo={lookOnly ? passedTo : null} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
-            onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={() => whatsapp('approved')}
-            ownText={ownText} onOwnText={setOwnText} waitingText={waitingText} showDraft={showDraft} onShowDraft={() => setShowDraft(true)}
-            ready={ready} onCloseOwn={() => { setOwnText(null); setShowDraft(false) }} />
+          <ChatTab lead={lead} threads={threads} fill={wide} passedTo={lookOnly ? passedTo : null} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
+            onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={whatsapp} waitingText={waitingText} ready={ready}
+            suggestion={<Suggestion mind={mind} stale={briefStale} canSend={!!openChat()} onUse={sendBrief} />}
+            onAddNote={async (note) => { const ok = !!await patch({ note }); if (ok) void quietRead(false); return ok }}
+            onBotOn={() => void patch({ bot: 'on' }).then(() => quietRead(false))}
+            onSent={(msg) => { setSaid(msg); void quietRead(true) }} />
         ))}
         <div className={wide ? 'min-h-0 flex-col [display:flex]' : ''}>
           {wide && tabs}
@@ -380,21 +372,18 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
               callLog={callFirst && !wide ? null : callLog}
               onMove={(to) => setMoving({ to })} onVisit={(start) => setMoving({ start })} onReopen={() => moveTo('contacted')}
               onFollowUp={() => show('follow_up')} onSchedule={() => moveTo('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
-              briefStale={briefStale} onBrief={setBrief} onUseBrief={sendBrief}
-              onDraftFollowUp={() => {
-                if (lookOnly) open('chat')
-                else if (!hidden) { setShowDraft(true); if (oneChat) writeOwn(); else open('chat') } else if (canBrand) whatsapp()
-              }} />
+              briefStale={briefStale} mind={mind} onUseBrief={sendBrief}
+              onDraftFollowUp={() => { if (openChat() || lookOnly || !canBrand) open('chat'); else whatsapp() }} />
           ))}
           {panel('projects', <ProjectsTab lead={lead} active={shown('projects')} onSend={sendProject} />)}
-          {panel('activity', <ActivityTab lead={lead} titles={titles} busy={busy} canNote={canMove} onAddNote={async (note) => !!await patch({ note })} />)}
+          {panel('activity', <ActivityTab lead={lead} titles={titles} />)}
         </div>
       </div>
 
       {editing && <EditBuyerSheet lead={lead} onDismiss={() => setEditing(false)} onSaved={(msg) => { setEditing(false); setSaid(msg); void reload() }} />}
       {sheet === 'follow_up' && <FollowUpSheet lead={lead} alertFor={alertFor} busy={busy} error={err} onSave={saveFollowUp} onDismiss={closeSheets} />}
       {sheet === 'whatsapp' && (
-        <WhatsAppSheet lead={lead} hidden={hidden} canBrand={canBrand} chat={waChat} busy={busy} start={waWay} ownText={ownText} onOwnText={setOwnText} ready={ready} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
+        <WhatsAppSheet lead={lead} canBrand={canBrand} chat={waChat} busy={busy} onReply={() => waChat && reply(waChat.id)} onBrand={messageFromBrand} onDismiss={closeSheets} />
       )}
       {moving && (
         <MoveLead lead={lead} {...moving} holder={passedTo} listings={passedTo ? [] : listings} columns={columns} desk={manages}

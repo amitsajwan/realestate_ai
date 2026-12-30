@@ -685,33 +685,78 @@ class Desk:
         d = await self.c(DESK).find_one({"_id": viewer}) or {}
         return d.get("available", True) is not False
 
-    async def send_materials(self, viewer: str, lead_id: str, only: Optional[str] = None) -> dict:
-        """'Send price sheet': the project page's floor plans and brochure into the buyer's open WhatsApp chat (only inside their
-        24 hours). That is a first contact for a cold lead."""
+    async def _materials(self, viewer: str, lead_id: str, only: Optional[str]):
+        """(files, why nothing can be sent, chat, now) for this lead: the project page's floor plans, brochure and our project
+        sheet, each with the caption the buyer would read."""
         lead = await self._lead_for(viewer, lead_id, only)
+        now = self.now()
         wa = self.inbox.whatsapp
         digits = contactmod.wa_digits(lead.get("phone"))
-        if wa is None or not digits or not getattr(wa.cfg, "phone_number_id", None):
-            raise InboxError("No WhatsApp chat with this buyer", 409)
-        conv = await self.c("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"})
-        now = self.now()
-        if not conv or not wa.in_window(conv, now):
-            raise InboxError("Their WhatsApp window is closed: call them, or send the follow-up from the lead", 409)
+        conv = await self.c("whatsapp_conversations").find_one({"_id": f"{wa.cfg.phone_number_id}:{digits}"}) \
+            if wa is not None and digits and getattr(wa.cfg, "phone_number_id", None) else None
         project = await self.inbox.project_of(lead)
+        m = await wa_adapters.page_materials(self.db, project["slug"], now) if project else None
+        files: List[dict] = []
+        if m:
+            name = m.get("name") or project["name"]
+            plans = m.get("plans") or []
+            files += [{"kind": "floor_plan", "label": f"Floor plan {i + 1} of {len(plans)}", "url": url, "caption": f"{name}: floor plan {i + 1}"}
+                      for i, url in enumerate(plans)]
+            if m.get("brochure"):
+                files.append({"kind": "brochure", "label": "Brochure", "url": m["brochure"], "caption": f"{name} brochure",
+                              "filename": f"{project['slug']}-brochure.pdf"})
+            if m.get("sheet"):
+                files.append({"kind": "sheet", "label": "Avasetu project sheet", "url": m["sheet"], "caption": f"{name}: Avasetu project sheet",
+                              "filename": f"{project['slug']}-sheet.pdf"})
+        for f in files:
+            f["sent_before"] = f["url"] in ((conv or {}).get("sent_links") or [])
+        why = None
         if not project:
-            raise InboxError("We do not know which project they asked about", 409)
-        m = await wa_adapters.page_materials(self.db, project["slug"], now)
-        if not m or not (m.get("plans") or m.get("brochure")):
-            raise InboxError(f"We have no floor plans or brochure for {project['name']} yet", 409)
-        sent = []
-        for i, url in enumerate(m.get("plans") or []):
-            sent.append(await materials.send_media(wa, conv, "image", url, now, caption=f"{m.get('name') or project['name']}: floor plan {i + 1}"))
-        if m.get("brochure"):
-            sent.append(await materials.send_media(wa, conv, "document", m["brochure"], now, caption=f"{m.get('name') or project['name']} brochure",
-                                                   filename=f"{project['slug']}-brochure.pdf"))
-        await self.c("whatsapp_conversations").update_one({"_id": conv["_id"]}, {"$set": {"replies": conv.get("replies") or []}})
-        ok = sum(s in ("sent", "dry_run") for s in sent)
-        return {"ok": ok > 0, "sent": ok, "failed": len(sent) - ok}
+            why = "We do not know which project they asked about."
+        elif not files:
+            why = f"We have no floor plans or brochure for {project['name']} yet."
+        elif wa is None or not digits or not getattr(wa.cfg, "phone_number_id", None):
+            why = "Our WhatsApp cannot reach them: no number to send to, or WhatsApp is not connected."
+        elif conv and conv.get("opted_out"):
+            why = "They replied STOP. Do not message them on WhatsApp."
+        elif not conv or not wa.in_window(conv, now):
+            why = ("They have not written in the last 24 hours, so WhatsApp will not deliver files. Send our approved message; "
+                   "once they reply you can send these.")
+        return (project or {}).get("name"), files, why, conv, now
+
+    async def materials_of(self, viewer: str, lead_id: str, only: Optional[str] = None) -> dict:
+        """What can be sent to this buyer, to open and pick from. Sends nothing."""
+        project, files, why, _, _ = await self._materials(viewer, lead_id, only)
+        return {"project": project, "files": [{k: v for k, v in f.items() if k != "filename"} for f in files], "can_send": why is None,
+                "why_not": why}
+
+    async def send_materials(self, viewer: str, lead_id: str, urls: List[str], by_id: Optional[str] = None, only: Optional[str] = None) -> dict:
+        """The files the person picked, after looking at them (owner, 30 Dec 2026: "we need to see ourself first"), into the buyer's
+        open WhatsApp chat. Only files the project has now, with the captions shown. It is a person writing to the buyer: the chat
+        keeps who sent it and the bot stays quiet from here."""
+        _, files, why, conv, now = await self._materials(viewer, lead_id, only)
+        picked = [f for f in files if f["url"] in set(urls or [])]
+        if why:
+            raise InboxError(why, 409)
+        if not picked or len(picked) != len(set(urls)):
+            raise InboxError("Open the files, pick what to send and try again: the list may have changed", 409)
+        wa = self.inbox.whatsapp
+        sent, said = [], []
+        for f in picked:
+            conv["sent_links"] = [x for x in conv.get("sent_links") or [] if x != f["url"]]   # picked on purpose: it goes again
+            kind = "image" if f["kind"] == "floor_plan" else "document"
+            status = await materials.send_media(wa, conv, kind, f["url"], now, caption=f["caption"], filename=f.get("filename", ""),
+                                                extra={"sent_by": "person", "by_id": by_id})
+            sent.append(status)
+            if status in materials.SENT:
+                said.append({"role": "agent", "sent_by": "person", "by_id": by_id, "text": f["caption"], "ts": now, "status": status})
+        changes = {"replies": conv.get("replies") or [], "sent_links": conv.get("sent_links") or []}
+        if said:
+            changes.update(messages=((conv.get("messages") or []) + said)[-20:], person_at=now, updated_at=now)
+        await self.c("whatsapp_conversations").update_one({"_id": conv["_id"]}, {"$set": changes})
+        if said:
+            await self.inbox._contacted("wa", conv, conv.get("agent_id") or viewer, by_id or viewer, now)
+        return {"ok": bool(said), "sent": len(said), "failed": len(sent) - len(said)}
 
     # ---- screens ------------------------------------------------------------------------------------------------------------------
     async def _row(self, lead: dict, clock: Optional[dict], convs: List[dict], names: Dict[str, str], now: datetime, viewer: str,

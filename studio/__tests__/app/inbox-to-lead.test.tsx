@@ -17,7 +17,7 @@ jest.mock('next/navigation', () => ({ useParams: () => ({ id: 't1' }), useRouter
 
 const doc = (o = {}) => ({
   id: 't1', channel: 'whatsapp', name: 'Rohit', phone: '', role: 'buyer', last_text: 'hi', last_from: 'them', last_at: null, needs_you: true, lead_id: 'L9', lead_saved: true,
-  window_open: true, opted_out: false, can_reply: true, summary: '', messages: 1, passed: null, passed_at: null, thread: [], bot_paused_until: null, passed_to_name: null, ...o,
+  window_open: true, opted_out: false, can_reply: true, summary: '', messages: 1, passed: null, passed_at: null, thread: [], passed_to_name: null, ...o,
 })
 
 beforeAll(() => { Element.prototype.scrollIntoView = jest.fn() })

@@ -49,10 +49,10 @@ async def test_after_a_team_reply_the_bot_stays_quiet_and_the_team_hears_each_me
     assert kinds.count("chat_needs_you") == 2
 
 
-async def test_the_bot_answers_again_twelve_hours_after_the_last_team_reply():
+async def test_the_bot_stays_quiet_after_a_team_reply_until_a_person_turns_it_back_on():
     clock = Clock(NOW)
     s, db = await service(clock)
     await s.message(SID, "avasetu", "Is the 2 BHK available?")
     await team.post_team_reply(db, SID, "Hi, checking now.", "u1", NOW)
     clock.at = NOW + timedelta(hours=13)
-    assert (await s.message(SID, "avasetu", "Any update?"))["reply"] not in ("", team.HELD_REPLY)
+    assert (await s.message(SID, "avasetu", "Any update?"))["reply"] == team.HELD_REPLY   # hours later it is still the person's

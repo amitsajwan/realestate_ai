@@ -1,4 +1,6 @@
 'use client'
+import { sendDetails } from '@/lib/app/share'
+import { CopyButton } from '@/components/app/CopyButton'
 import React from 'react'
 import { Btn, Spinner, inputCls } from '@/components/app/ui'
 import { errorMessage } from '@/lib/app/client'
@@ -22,20 +24,20 @@ export function HandoverCardView({ card }: { card: HandoverCard }) {
   )
 }
 
-/** After a pass: whether the card reached the agent on WhatsApp, and the owner's own-phone link as the fallback. */
+/** After a pass: whether the card reached the agent on WhatsApp, and its words to copy when it did not. */
 export function PassedNote({ r }: { r: PassResult }) {
   const went = whatsappWent(r.whatsapp_status)
   return (
     <section aria-label="Passed" className="space-y-2 rounded-2xl border border-sky-200 bg-sky-50 p-3">
       <p className="text-sm font-semibold text-sky-900">Passed to {r.passed_to}. The lead and its chats are now in their Studio.</p>
       {went && <p className="text-sm text-sky-900">The full details went to {r.passed_to} on WhatsApp from our number.</p>}
-      {!went && r.whatsapp_status && <p className="text-sm text-amber-800">The WhatsApp to them did not go out ({r.whatsapp_error || r.whatsapp_status}). Send it from your phone:</p>}
+      {!went && r.whatsapp_status && <p className="text-sm text-amber-800">The WhatsApp to them did not go out ({r.whatsapp_error || r.whatsapp_status}). Copy the details and send them yourself:</p>}
       {r.rule_added && <p className="text-sm text-sky-900">From now on, leads about {r.rule_added.label} go to {r.passed_to} by themselves.</p>}
-      {r.whatsapp_url ? (
-        <a href={r.whatsapp_url} target="_blank" rel="noreferrer"
-          className={`flex min-h-[48px] items-center justify-center rounded-xl px-4 font-semibold ${went ? 'border border-green-600 text-green-700' : 'bg-green-600 text-white'}`}>
-          {went ? 'Also send from my WhatsApp' : `Send the details to ${r.passed_to} on WhatsApp`}
-        </a>
+      {r.whatsapp_url ? !went && (
+        <>
+          <CopyButton primary text={sendDetails(r.whatsapp_url).words} label={`Copy the details for ${r.passed_to}`} />
+          <p className="text-xs text-gray-700">Their number: +{sendDetails(r.whatsapp_url).number}</p>
+        </>
       ) : (
         <p className="text-sm text-gray-700">Their site has no mobile number, so call them with the buyer's details.</p>
       )}

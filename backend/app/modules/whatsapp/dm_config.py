@@ -9,7 +9,8 @@ MESSENGER_VERIFY_TOKEN   random string the owner pastes into Meta's webhook sett
 MESSENGER_APP_SECRET     the Meta app secret (falls back to WHATSAPP_APP_SECRET: it is the same app): every POST is signature-checked
 META_PAGE_ID, META_PAGE_ACCESS_TOKEN, META_IG_BUSINESS_ID   the Page, its token and the Instagram account (already set for posting)
 MESSENGER_OWNER_AGENT_ID who receives chats that name no agent (falls back to WHATSAPP_ / INTEREST_ / ENGAGE_OWNER_AGENT_ID)
-MESSENGER_HUMAN_PAUSE_HOURS  default 12: after a person replies from the Page inbox, the assistant stays quiet in that chat this long
+MESSENGER_HUMAN_PAUSE_HOURS  default 12: after a person replies from the Page inbox, how long the chat counts as `person_replying`
+                             (whether the assistant answers is tracking/botoff's rule, not this)
 MESSENGER_REPLY_WAIT_S   default 30 (0 to 300; falls back to WHATSAPP_REPLY_WAIT_S): how long the buyer must be quiet before we reply
 """
 import os

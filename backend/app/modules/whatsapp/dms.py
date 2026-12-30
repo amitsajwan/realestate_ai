@@ -5,7 +5,7 @@ Collections
   dm_messages       _id = Meta message id (inbound, the idempotency key) or out-<uuid> (outbound, saved before sending; message_id
                     is Meta's id once sent)
   dm_conversations  _id = "<platform>:<sender id>" (platform = messenger | instagram): agent, engine state, last 20 messages, opt-out, lead id,
-                    human_until (a person replied from the Page inbox: the assistant stays quiet until then)
+                    human_until, person_at (a person replied from the Page inbox: the assistant stays quiet, tracking/botoff)
 A message waits for the buyer to go quiet and is answered with what they wrote around it (turns.py).
 
 Rules
@@ -13,7 +13,8 @@ Rules
     owner agent.
   - Answers come from the website chat engine and grounded knowledge, in the buyer's language; the engine asks for the number with its consent line.
   - A lead from the first message (no number yet); the number and requirement are added as the buyer gives them.
-  - A person replying from the Page inbox (an echo without our BOT_TAG) pauses the assistant in that chat for MESSENGER_HUMAN_PAUSE_HOURS.
+  - A person replying from the Page inbox (an echo without our BOT_TAG) stops the assistant for that buyer until the bot is
+    turned on again for the lead (tracking/botoff).
   - STOP / START as on WhatsApp. Replies only inside 24 hours of the buyer's last message. Dry run records the reply and sends nothing.
 """
 import logging
@@ -21,7 +22,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from . import adapters, lang as L, turns
+from . import adapters, lang as L, takeover, turns
 from .brain import SHARED_ASK, UNDERSTAND, ChatBrain  # noqa: F401  (UNDERSTAND: the tests read it here)
 from .dm_config import DmConfig
 from .dm_graph import BOT_TAG, DmGraphError
@@ -181,9 +182,9 @@ class DmService(ChatBrain):
         until = now + timedelta(hours=self.cfg.human_pause_hours)
         if conv:
             msgs = (conv.get("messages") or []) + [{"role": "agent", "text": m["text"] or "[attachment]", "ts": now}]
-            await self.convs.update_one({"_id": cid}, {"$set": {"human_until": until, "messages": msgs[-MAX_KEPT:], "updated_at": now}})
+            await self.convs.update_one({"_id": cid}, {"$set": {"human_until": until, "person_at": now, "messages": msgs[-MAX_KEPT:], "updated_at": now}})
         else:
-            await self.convs.insert_one(self._new_conv(cid, platform, buyer, now) | {"human_until": until})
+            await self.convs.insert_one(self._new_conv(cid, platform, buyer, now) | {"human_until": until, "person_at": now})
         return True
 
     async def remember_referral(self, platform: str, m: dict) -> None:
@@ -266,7 +267,8 @@ class DmService(ChatBrain):
 
         if turns.says_nothing(text) and not m["media"] and conv.get("messages"):   # ".": nothing was asked
             return await self._finish(conv, m["mid"], None, "ignored", now, text)
-        human = conv.get("human_until") and conv["human_until"] > now
+        off = await takeover.bot_off(self.db, conv)
+        human = bool(off)   # a person has this buyer now (takeover.py)
         reply = None
         # a project MahaRERA has not registered: they are told so, and nothing about it is read or kept as a lead
         unregistered = await adapters.unregistered_answer(self.db, text) if text else None
@@ -289,7 +291,20 @@ class DmService(ChatBrain):
                 await adapters.notify(self.db, agent_id, "dm_agent", f"An agent wrote on {label}: \"{(text or '')[:140]}\"",
                                       {"conversation_id": conv["_id"]}, now)
         elif agent_id and not unregistered:
+            known = conv.get("lead_id")
             await self._lead(conv, agent_id, text or "[attachment]", now)
+            if off:   # the bot says nothing: the person hears of every message
+                await adapters.notify(self.db, agent_id, "dm_needs_you",
+                                      f"{conv['data'].get('name') or 'A buyer'} wrote on {adapters.DM_LABEL[conv['platform']]}: \"{(text or '[attachment]')[:120]}\"",
+                                      {"lead_id": conv.get("lead_id"), "conversation_id": conv["_id"]}, now)
+            else:
+                said = sum(1 for m2 in conv.get("messages") or [] if m2.get("role") == "user") + len(parts or [text])
+                handed = conv.get("handover_at")
+                reply = await takeover.hand_over(self.db, conv, reply, lang, said, now)
+                if conv.get("handover_at") != handed and known:   # a new lead has its own alert
+                    await adapters.notify(self.db, agent_id, "dm_needs_you",
+                                          f"{conv['data'].get('name') or 'A buyer'}: the bot has their details and said our consultant will "
+                                          "reach them. Your reply is next.", {"lead_id": conv.get("lead_id"), "conversation_id": conv["_id"]}, now)
         elif not agent_id:
             log.warning("dm: no agent for this chat (set MESSENGER_OWNER_AGENT_ID); replying without saving a lead")
         if reply and agent_id and not conv.get("notice_sent_at") and conv.get("role") != "agent":

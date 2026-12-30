@@ -291,6 +291,8 @@ def one_price():
 async def test_replay_an_unpriced_size_is_said_once_the_start_is_held_against_the_budget_and_next_month_is_taken():
     svc, db, _, _ = await setup(one_price())
     await say(svc, OPENER)
+    # with a size and a budget the bot would hand over (takeover.py); this replay is the bot's words, so it was turned back on
+    await db.get_collection("contacts").update_one({"_id": db.get_collection("contacts").docs[0]["_id"]}, {"$set": {"bot_on_at": NOW}})
     r = await say(svc, "I want 2bhk")
     assert "does not have the 2 BHK price" in r["reply"]
     r = await say(svc, "Maximum 60 lakhs")
