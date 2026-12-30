@@ -82,6 +82,10 @@ DEADLINE = re.compile(
     r"noon\b|(?:the\s+)?(?:end\s+of\s+(?:the\s+)?day|evening|tonight|today|tomorrow)\b)", re.I)
 PROMISED_ACT = re.compile(r"\b(?:call|send|share|reply|contact|reach|confirm|get\s+back)\w*\b|कॉल|भेज|पाठव|संपर्क|\b(?:bhej|pathav)\w*", re.I)
 SOON_DAY = re.compile(r"\b(?:today|tonight|tomorrow|aaj|udya|kal)\b|(?<![\wऀ-ॿ])(?:आज|उद्या|कल)(?![\wऀ-ॿ])", re.I)
+# the same without a day: "this evening", "by Sunday", "at 11 am", "सकाळी"
+LATER = re.compile(r"\b(?:this|by|before|in\s+the)\s+(?:morning|afternoon|evening|night)\b|"
+                   r"\b(?:by|before|on)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bat\s+\d{1,2}(?:[:.]\d\d)?\s*[ap]\.?m\b|"
+                   r"\b(?:subah|shaam|dopahar|sakali|sandhyakali|dupari|baje|vajta)\b|सुबह|शाम|दोपहर|बजे|सकाळी|संध्याकाळी|दुपारी|वाजता", re.I)
 # "today's price sheet" names the sheet, it promises no day
 OF_TODAY = re.compile(r"today['’]s|\baaj\s*(?:ki|ka)\b|\baajch[ia]\b|आज\s*(?:की|का)(?![\wऀ-ॿ])|आजच[ाीे]", re.I)
 # "next month", "after two weeks": when, but no day anyone can be booked at
@@ -376,7 +380,7 @@ def problem(reply: str, want: dict, conv: dict, facts: Facts, text: str, lang: s
         return "it asks what time to call: never ask that"
     for s in _sentences(reply):
         said = OF_TODAY.sub(" ", s)
-        if PROMISED_ACT.search(said) and not VISIT_TALK.search(said) and (DEADLINE.search(said) or SOON_DAY.search(said)):
+        if PROMISED_ACT.search(said) and not VISIT_TALK.search(said) and (DEADLINE.search(said) or SOON_DAY.search(said) or LATER.search(said)):
             return "it gives a time or day for what our team will do: say shortly, with no time"
     if PHONE.search(reply):
         return "it writes a phone number: set give_number instead"
