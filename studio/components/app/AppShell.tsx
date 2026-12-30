@@ -32,7 +32,6 @@ const CONTENT_TAB: Tab = { href: '/studio/content', label: 'content', icon: 'M4 
 const ACT_TAB: Tab = { href: '/studio/act', label: 'actNow', icon: 'M12 8v4l3 2M12 21a9 9 0 100-18 9 9 0 000 18z' }
 const LEADS_TAB: Tab = { href: '/studio/leads', label: 'leads', icon: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 014-4h2a4 4 0 014 4v2zM12 7a3 3 0 11-6 0 3 3 0 016 0z' }
 /** Owner only (the server answers 403 to anyone else, so these are simply not shown). */
-const LEAD_BOARD_TAB: Tab = { href: '/studio/lead-board', label: 'leadBoard', icon: 'M3 4h18v16H3zM3 9h18M9 9v11' }
 const AGENTS_TAB: Tab = { href: '/studio/agents', label: 'agents', icon: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21a8 8 0 0116 0M18 8l2 2 3-3' }
 const ADMIN_TAB: Tab = { href: '/studio/admin', label: 'admin', icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4' }
 /** Owner only: this month's press story and the pitch drafts to journalists (docs/plan/visibility-base.md). */
@@ -61,7 +60,7 @@ const MORE_TAB: Tab = { href: '#more', label: 'more', icon: 'M5 12h.01M12 12h.01
  */
 // Act now took Listings' place on 6 Dec 2026: answering a buyer in minutes is the daily work; Listings is first under More
 const AGENT_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const AGENT_MORE: Tab[] = [DASHBOARD_TAB, LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
+const AGENT_MORE: Tab[] = [DASHBOARD_TAB, LISTINGS_TAB, RESULTS_TAB, CONTENT_TAB, RADAR_TAB, AREA_PHOTOS_TAB, PROFILE_TAB]
 /**
  * The owner has nine places and a phone bar holds five (UX review, 2026-10-06): the four used daily, then More,
  * a bottom sheet with the rest. Leads took Newsroom's place on 2026-12-05: following up buyers is the daily work (the 5 Dec
@@ -69,15 +68,15 @@ const AGENT_MORE: Tab[] = [DASHBOARD_TAB, LISTINGS_TAB, LEAD_BOARD_TAB, RESULTS_
  */
 // 6 Dec 2026: Act now took Content's place on the bar (Content is first under More, its count on More's badge)
 const OWNER_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-const OWNER_MORE: Tab[] = [DASHBOARD_TAB, CONTENT_TAB, DESK_TAB, LEAD_BOARD_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
+const OWNER_MORE: Tab[] = [DASHBOARD_TAB, CONTENT_TAB, DESK_TAB, NEWSROOM_TAB, SEO_TAB, LISTINGS_TAB, RESULTS_TAB, RADAR_TAB, AGENTS_TAB, SITE_TAB, ADMIN_TAB, TEAM_TAB, PRESS_TAB, PROFILE_TAB]
 /**
  * Pre-sales and sales (15 Dec 2026): the house's own staff work leads only, so they get the lead places and nothing of the
  * owner's site, SEO or content, nor an agent's listings and marketing. Pre-sales see every lead and assign them; sales the ones
  * given to them.
  */
 const STAFF_BAR: Tab[] = [HOME_TAB, ACT_TAB, INBOX_TAB, LEADS_TAB]
-// pre-sales also open the Desk and the Lead board; sales, ours or an agent's, work the leads given to them (22 Dec 2026)
-const PRESALES_MORE: Tab[] = [DASHBOARD_TAB, DESK_TAB, LEAD_BOARD_TAB, PROFILE_TAB]
+// pre-sales also open the Desk; sales, ours or an agent's, work the leads given to them (22 Dec 2026)
+const PRESALES_MORE: Tab[] = [DASHBOARD_TAB, DESK_TAB, PROFILE_TAB]
 const SALES_MORE: Tab[] = [DASHBOARD_TAB, MY_PROFILE_TAB]
 
 export function tabsFor(role: Role | null, runsTeam = false): { bar: Tab[]; more: Tab[] } {
@@ -214,7 +213,7 @@ function TabInner({ tab, badge }: { tab: Tab; badge?: number }) {
 /** The computer's menu for someone with many places: the daily ones stay in sight, the rest wait folded under what they are for
  *  (owner, 29 Dec 2026: "UI of studio, too difficult to use"; the menu was twenty rows of the same weight). */
 const GROUPS: Array<{ name: string; tabs: Tab[] }> = [
-  { name: 'Leads and agents', tabs: [DESK_TAB, LEAD_BOARD_TAB, AGENTS_TAB, TEAM_TAB, RADAR_TAB] },
+  { name: 'Leads and agents', tabs: [DESK_TAB, AGENTS_TAB, TEAM_TAB, RADAR_TAB] },
   { name: 'Site and posts', tabs: [CONTENT_TAB, LISTINGS_TAB, NEWSROOM_TAB, SEO_TAB, RESULTS_TAB, SITE_TAB, PRESS_TAB] },
   { name: 'Settings', tabs: [ADMIN_TAB, PROFILE_TAB] },
 ]
@@ -328,7 +327,7 @@ function OwnerOnlyNote({ role, chair }: { role: Role | null; chair: Chair | null
       <h1 className="text-lg font-bold text-gray-900">{staff ? 'This screen is not part of your role' : 'This screen is for the owner'}</h1>
       <p className="text-sm text-gray-600">{staff
         ? role === 'presales'
-          ? 'Your role works the leads: Act now, Inbox, Leads, the Dashboard and the Lead board. The owner can change your role in Team.'
+          ? 'Your role works the leads: Act now, Inbox, Leads and the Dashboard. The owner can change your role in Team.'
           : `Your role works the leads given to you: Act now, Inbox, Leads and the Dashboard.${chair?.sales_chair ? '' : ' The owner can change your role in Team.'}`
         : "It runs the whole site, so only the owner's account opens it. Everything for your own leads and listings is on your Home."}</p>
       <Link href="/studio" className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#0f2340] px-5 font-semibold text-white">Back to Home</Link>
@@ -336,9 +335,9 @@ function OwnerOnlyNote({ role, chair }: { role: Role | null; chair: Chair | null
   )
 }
 
-/** Screens laid out for a computer as well (owner's design, 5 Dec 2026: the lead board as a table with a side panel). On a large
+/** Screens laid out for a computer as well (owner's design, 5 Dec 2026). On a large
  *  screen their column grows to 1440 px; each page keeps anything that is phone-shaped in its own narrow column. */
-const WIDE_PATHS = ['/studio/lead-board', '/studio/inbox', '/studio/leads', '/studio/pipeline', '/studio/desk', '/studio/dashboard']
+const WIDE_PATHS = ['/studio/inbox', '/studio/leads', '/studio/pipeline', '/studio/desk', '/studio/dashboard']
 // dashboards: two or three columns of cards on a computer, not a table's width
 const MEDIUM_PATHS = ['/studio/admin', '/studio/results']
 
@@ -367,7 +366,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const noChair = useNoChair()
   const who = role === null ? null : role === 'admin' ? 'owner' : 'agent'
   const owner = who === 'owner'
-  // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales, and the lead board for sales
+  // the owner's screens for anyone but an admin; an agent's own business screens for pre-sales and sales, and Import buyers for sales
   const gated = ownerOnlyPath(path) || (isStaff(role) && agentBusinessPath(path)) || (role === 'sales' && salesShutPath(path)) || (deskPath(path) && !managesLeads(role))
   const badges = useNavBadges(!hideTabs && !noChair, owner)
   const alerts = useAlertSounds(who !== null)

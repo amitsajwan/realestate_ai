@@ -3,7 +3,6 @@ import { clearSession } from '@/lib/app/session'
 import { teamApi } from '@/lib/app/team'
 import { inboxApi } from '@/lib/app/inbox'
 import { deskApi } from '@/lib/app/leadDesk'
-import { boardApi } from '@/lib/app/leadBoard'
 import { api } from '@/lib/app/client'
 import { getPushStatus } from '@/lib/app/phone'
 import { getNotifications } from '@/lib/app/whatsapp'
@@ -104,8 +103,8 @@ describe('every Studio API client', () => {
       const body = { items: [], agents: [], unread: 0 }
       return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body }
     }) as unknown as typeof fetch
-    await Promise.all([teamApi.me(), inboxApi.threads(), deskApi.queue(), boardApi.get(), api.listLeads(), getPushStatus(), getNotifications()])
-    expect(calls).toHaveLength(7)
+    await Promise.all([teamApi.me(), inboxApi.threads(), deskApi.queue(), api.listLeads(), getPushStatus(), getNotifications()])
+    expect(calls).toHaveLength(6)
     for (const c of calls) expect(c).toMatch(new RegExp(` ${TEAM}$`))
   })
 

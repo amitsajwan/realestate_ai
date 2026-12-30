@@ -71,7 +71,6 @@ const en = {
   more: 'More',
   radar: 'Buyer radar',
   areaPhotos: 'Area photos',
-  leadBoard: 'Lead board',
   actNow: 'Act now',
   site: 'Site',
   team: 'Team',

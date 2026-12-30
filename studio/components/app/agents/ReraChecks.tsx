@@ -14,8 +14,8 @@ const TONE: Record<AgentCheckStatus, string> = {
 
 /**
  * Studio > Agents > MahaRERA check (owner only; docs/plan/agent-network.md step 1). Each agent's MahaRERA agent number, to look up
- * on the register by hand: paste the agent's register page and mark it verified, or say why it did not match. Only verified agents
- * see the lead board, and their page shows the "MahaRERA verified" badge. A number the agent changes comes back here to check.
+ * on the register by hand: paste the agent's register page and mark it verified, or say why it did not match. A verified agent's
+ * page shows the "MahaRERA verified" badge. A number the agent changes comes back here to check.
  */
 export function ReraChecks({ items, onChange }: { items: AgentCheck[]; onChange: () => void }) {
   if (items.length === 0) return <p className="rounded-2xl bg-white p-6 text-center text-gray-600">No agents yet.</p>
@@ -23,7 +23,7 @@ export function ReraChecks({ items, onChange }: { items: AgentCheck[]; onChange:
     <>
       <p className="text-sm text-gray-600">
         Look each number up on the <a href={MAHARERA_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">MahaRERA register</a>,
-        then record what it says. Only verified agents see the lead board.
+        then record what it says. Their page then shows the “MahaRERA verified” badge.
       </p>
       <ul className="space-y-2">{items.map((c) => <CheckRow key={c.agent_id} c={c} onChange={onChange} />)}</ul>
     </>

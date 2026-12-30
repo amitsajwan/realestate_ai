@@ -1,5 +1,8 @@
 # Agent network: lead board, asks and picking by points
 
+**30 Dec 2026: the Lead board screen was removed from Studio and from the public agent pages.** Agents can't ask for buyers
+until a screen for it comes back (the server side is kept).
+
 **Status:** TARGET. Decided by the owner 2026-11-27. Steps 1 and 2 built on branch `agent-network/verify-and-board` (2026-11-27,
 not merged); offers hidden. The rest is not built.
 **Design:** the screens are drawn on the design canvas https://claude.ai/artifact/Q2PS2sEcNNtFa71S92n9wg (the flow, buyer form,

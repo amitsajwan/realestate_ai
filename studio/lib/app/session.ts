@@ -34,7 +34,7 @@ export function useSession(require = true): Session {
   useEffect(() => {
     const token = getToken()
     setState({ ready: true, token, siteUrl: getSiteUrl(), phone: getPhone() })
-    // a Studio link sent on WhatsApp (the lead board) opens again after signing in
+    // a Studio link sent on WhatsApp (a lead) opens again after signing in
     const here = typeof window === 'undefined' ? '' : window.location.pathname
     if (require && !token) router.replace(here.startsWith('/studio/') ? `/join?next=${encodeURIComponent(here)}` : '/join')
   }, [require, router])

@@ -141,7 +141,7 @@ export interface SiteVisit {
 
 export interface SiteVisitIn { project: string; visited_on: string; by?: string; text: string }
 
-/** One agent's MahaRERA check (backend onboarding/verification.py): only verified agents see the lead board. */
+/** One agent's MahaRERA check (backend onboarding/verification.py). */
 export type AgentCheckStatus = 'pending' | 'verified' | 'rejected'
 export interface AgentCheck {
   agent_id: string

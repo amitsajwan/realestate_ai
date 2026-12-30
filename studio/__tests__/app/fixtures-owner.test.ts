@@ -1,7 +1,6 @@
 /** Demo mode answers every owner screen from fixtures-owner.ts without a server, so no owner screen shows a server error. */
 import { getEnrichment } from '@/lib/app/enrichment'
 import { getAudit, getFound, getGrownPages, getHot, getRankings, getSystem, revertPage } from '@/lib/app/insights'
-import { boardApi } from '@/lib/app/leadBoard'
 import { pressApi } from '@/lib/app/press'
 import { radarApi } from '@/lib/app/radar'
 
@@ -34,7 +33,7 @@ it('project pages filter by status', async () => {
   expect((await getEnrichment('failed')).items.map((i) => i.status)).toEqual(['failed'])
 })
 
-it('buyer radar, press and the lead board answer, and a pitch edit sticks', async () => {
+it('buyer radar and press answer, and a pitch edit sticks', async () => {
   expect((await radarApi.signals()).length).toBeGreaterThan(0)
   expect((await radarApi.metrics()).llm_today).toBeGreaterThanOrEqual(0)
   expect(await radarApi.followups()).toEqual([])
@@ -43,15 +42,5 @@ it('buyer radar, press and the lead board answer, and a pitch edit sticks', asyn
   const [p] = await pressApi.pitches()
   expect((await pressApi.patch(p.id, { status: 'sent' })).status).toBe('sent')
   expect((await pressApi.summary()).sent).toBe(1)
-  const b = await boardApi.get()
-  expect(b.owner).toBe(true)
-  expect(b.items[0].lead_id).toBeTruthy()
   expect(fetchSpy).not.toHaveBeenCalled()
-})
-
-it('the lead board is an agent\'s view when demo mode plays an agent', async () => {
-  window.localStorage.setItem('app_fixture_agent', '1')
-  const b = await boardApi.get()
-  expect(b.owner).toBe(false)
-  expect(b.items.every((c) => c.lead_id === undefined)).toBe(true)
 })

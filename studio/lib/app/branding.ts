@@ -17,7 +17,7 @@ export interface BrandingDoc {
   branding_data: AgentBranding
   /** When his MahaRERA agent number is due (ISO), while he has not given it; null once given. */
   rera_due_at?: string | null
-  /** Our check of his MahaRERA number on the register (onboarding/verification.py): only verified agents see the lead board. */
+  /** Our check of his MahaRERA number on the register (onboarding/verification.py). */
   rera_status?: 'pending' | 'verified' | 'rejected'
 }
 
