@@ -71,3 +71,12 @@
 avasetu.com, www.avasetu.com {
 	redir https://{$SITE_HOST}{uri} permanent
 }
+
+# The two names of the coming Godrej launch (owner, 2026-12-30: "I want it 200 not 302"): the site answers them itself, and
+# shows one page on them (frontend proxy.ts, lib/site/launch.ts). Sign-in and the other doors that do not pass through the
+# site's routing go to our own name, since they would look like the builder's on these.
+godrejuk2.in, www.godrejuk2.in, godrejuk2kharadi.in, www.godrejuk2kharadi.in {
+	@ours path /studio /studio/* /studio-static/* /join /join/* /oauth/* /.well-known/oauth-* /mcp /docs /openapi.json
+	redir @ours https://{$SITE_HOST}{uri}
+	import site
+}

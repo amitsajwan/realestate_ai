@@ -45,18 +45,19 @@ afterEach(() => {
 
 describe('when a launch is served', () => {
   it('is not live until a registered project is named, whatever the domains', () => {
-    expect(godrejUk2({}).hosts).toEqual(['godrejuk2.in', 'godrejuk2kharadi.in'])
+    expect(godrejUk2({}).hosts).toEqual(['godrejuk2kharadi.in', 'godrejuk2.in'])
     expect(isLive(godrejUk2({}))).toBe(false)
     expect(isLive(godrejUk2({ LAUNCH_UK2_HOSTS: 'uk2.example' }))).toBe(false)
     expect(isLive({ ...godrejUk2({ LAUNCH_UK2_PROJECT: 'x' }), hosts: [] })).toBe(false)
     expect(isLive(LIVE)).toBe(true)
   })
 
-  it('answers for its domains with or without www, and for no other host', () => {
+  it('answers for its domains with or without www, registered or not, and for no other host', () => {
     expect(launchForHost('uk2.example', [LIVE])).toBe(LIVE)
     expect(launchForHost('www.second.example:443', [LIVE])).toBe(LIVE)
     expect(launchForHost('avasetu.in', [LIVE])).toBeNull()
-    expect(launchForHost('uk2.example', [godrejUk2({ LAUNCH_UK2_HOSTS: 'uk2.example' })])).toBeNull()
+    expect(launchForHost('www.godrejuk2kharadi.in', [godrejUk2({})])?.info.path).toBe('/godrej-upper-kharadi')
+    expect(launchForHost('avasetu.in', [godrejUk2({})])).toBeNull()
   })
 
   it('shows its one page at the front of its domain and sends every other address there', async () => {
@@ -67,9 +68,14 @@ describe('when a launch is served', () => {
     expect(await go('https://uk2.example/privacy', 'uk2.example')).toEqual(['next'])
   })
 
-  it('leaves the domain alone while the project is not registered', async () => {
-    process.env.LAUNCH_UK2_HOSTS = 'uk2.example'
-    expect(await go('https://uk2.example/', 'uk2.example')).toEqual(['next'])
+  // owner, 2026-12-30: "I want it 200 not 302". The domains serve the information page themselves, never the lead form
+  it('before registration, serves the information page itself at the front of each domain', async () => {
+    for (const host of ['godrejuk2.in', 'www.godrejuk2.in', 'godrejuk2kharadi.in', 'www.godrejuk2kharadi.in']) {
+      expect(await go(`https://${host}/`, host)).toEqual(['rewrite', '/godrej-upper-kharadi'])
+    }
+    expect(await go('https://godrejuk2.in/launch/godrej-upper-kharadi', 'godrejuk2.in')).toEqual(['redirect', '/', 307])
+    expect(await go('https://godrejuk2.in/godrej-upper-kharadi', 'godrejuk2.in')).toEqual(['redirect', '/', 307])
+    expect(await go('https://godrejuk2.in/privacy', 'godrejuk2.in')).toEqual(['next'])
   })
 })
 
@@ -223,10 +229,11 @@ describe('the information page before registration', () => {
   })
 
   // owner, 2026-12-30: "yes we need it index"
-  it('is open to search under its own address, and says in the result that it is not registered', () => {
+  // owner, 2026-12-30: "We will index actual domain and not avasetu one so they don't fight"
+  it('is open to search under the launch\'s main domain, and says in the result that it is not registered', () => {
     const meta = generateMetadata()
     expect(meta.robots).toBeUndefined()
-    expect(String(meta.alternates?.canonical)).toMatch(/\/godrej-upper-kharadi$/)
+    expect(meta.alternates?.canonical).toBe('https://godrejuk2kharadi.in/')
     expect(meta.title).toContain('Godrej UK2')
     expect(meta.description).toContain('not yet registered on MahaRERA')
   })

@@ -2,8 +2,8 @@
  * A new launch with a page on its own domain (docs/plan/launch-pages.md).
  *
  * RERA bars advertising a project, or collecting interest in it, before MahaRERA has registered it, agents included. So a
- * launch page is served only once the project is in the register we read: until `projectSlug` names it and `hosts` names
- * its domains, there is nothing at any address. The public page takes its figures
+ * launch page is served only once the project is in the register we read: until `projectSlug` names it, its domains show
+ * the information page, which takes no enquiry, and the launch page is nowhere. The launch page takes its figures
  * from the registration; the ones typed here (`brief`) are sellers' and are
  * said to be unconfirmed until the builder confirms them.
  */
@@ -56,7 +56,7 @@ export interface Launch {
   landSources: { name: string; url: string }[]
   /** the plain information page shown before MahaRERA registers it: its address on the main site, the research place its
    *  schools and drive times are of, and the day the register was last searched for it */
-  info: { path: string; title: string; place: string; checked: string; updated: string }
+  info: { path: string; title: string; place: string; checked: string }
   /** the builder's page slug on the site, and its name as buyers say it: its other projects are listed */
   builder: string
   builderName: string
@@ -78,7 +78,8 @@ export interface Launch {
 
 // publishing: name the registered project's slug here, and add these domains to deploy/gcp/Caddyfile
 const UK2_PROJECT = ''
-const UK2_HOSTS = 'godrejuk2.in,godrejuk2kharadi.in'
+// the first is the one address search engines are given (canonical); the others show the same page and point to it
+const UK2_HOSTS = 'godrejuk2kharadi.in,godrejuk2.in'
 
 export const listOfHosts = (value: string | undefined): string[] =>
   (value || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
@@ -93,7 +94,7 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
       { name: 'Business Standard, 2 June 2025', url: 'https://www.business-standard.com/amp/markets/capital-market-news/godrej-properties-acquires-land-in-pune-for-premium-housing-project-125060200105_1.html' },
       { name: 'Business Standard, 17 June 2025', url: 'https://www.business-standard.com/markets/capital-market-news/godrej-properties-acquires-land-parcel-125061700202_1.html' },
     ],
-    info: { path: '/godrej-upper-kharadi', title: 'Godrej UK2, Upper Kharadi: homes, sizes and location', place: 'upper-kharadi', checked: '2026-12-28', updated: '2026-12-30' },
+    info: { path: '/godrej-upper-kharadi', title: 'Godrej UK2, Upper Kharadi: homes, sizes and location', place: 'upper-kharadi', checked: '2026-12-28' },
     builder: 'godrej-properties',
     builderName: 'Godrej',
     areaKey: 'upper_kharadi',
@@ -143,10 +144,10 @@ export function godrejUk2(env: Record<string, string | undefined> = process.env)
 /** True once the page may be served to the public: a registered project and a domain to serve it on. */
 export const isLive = (l: Launch): boolean => !!l.projectSlug && l.hosts.length > 0
 
-/** The launch served on a request's Host header, or null for Avasetu's own addresses (and for a launch not live yet). */
+/** The launch whose own domain a request's Host header names, or null for Avasetu's own addresses. */
 export function launchForHost(host: string | null | undefined, launches: Launch[] = [godrejUk2()]): Launch | null {
   const name = (host || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')
-  return launches.find((l) => isLive(l) && l.hosts.some((h) => name === h || name === 'www.' + h)) ?? null
+  return launches.find((l) => l.hosts.some((h) => name === h || name === 'www.' + h)) ?? null
 }
 
 /** Pages of the main site a launch domain still shows as they are: the legal ones its form and footer link to. */

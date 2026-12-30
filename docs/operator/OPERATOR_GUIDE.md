@@ -752,6 +752,9 @@ them to the same page on `SITE_HOST`. Don't use the registrar's forwarding for t
 Don't list them in `REDIRECT_HOSTS` too, because Caddy refuses a name given twice (the release checks this and keeps the old
 Caddyfile).
 
+`godrejuk2.in` and `godrejuk2kharadi.in` (and `www`) also point at the VM. The site answers them itself and shows one page on
+them (`docs/plan/launch-pages.md`).
+
 ---
 
 ## 8. Security notes
