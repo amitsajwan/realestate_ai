@@ -323,7 +323,8 @@ def visit_days(now: datetime, n: int = 2) -> List[Window]:
 # days named without a date a slot could be read from: "weekends", "any day", "next week", "Saturdays"
 DAYS = re.compile(r"\b(?:week\s*ends?|week\s*days?|any\s*(?:day|time)|next\s+week|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|"
                   r"shanivar|ravivar)\b|शनिवार|रविवार|सोमवार|वीकेंड|कधीही|कभी\s+भी", re.I)
-_FAR = re.compile(r"\b(?:months?|years?|weeks?)\b|महीन|महिन|हफ्त|आठवड", re.I)   # "after 2 months" would read as 2 o'clock
+_FAR = re.compile(r"\b(?:months?|years?|weeks?)\b|\b(?:after|in)\s+(?:\d+|a\s+few|few|some|two|three)\s+days?\b|महीन|महिन|हफ्त|आठवड",
+                  re.I)   # "after 2 months" would read as 2 o'clock, "after 15 days" as a date
 
 
 def preference(words: str, now: datetime) -> str:
