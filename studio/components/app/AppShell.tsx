@@ -377,7 +377,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])
   // the pipeline board and Import buyers belong to Leads, so the Leads tab stays lit on them
-  const here = ['/studio/pipeline', '/studio/import'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
+  const here = ['/studio/pipeline', '/studio/import', '/studio/duplicates'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
   const active = (href: string) => (href === '/studio' ? here === '/studio' : here === href || here.startsWith(href + '/'))
   const { bar, more } = tabsFor(role, !!chair?.runs_team, !!chair?.sales_chair)
   const moreActive = more.some((x) => active(x.href))

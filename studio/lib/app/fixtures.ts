@@ -24,6 +24,7 @@ import type {
   BusinessToday,
   DraftLanguage,
   FollowupDraft,
+  Duplicates,
   Lead,
   LeadDetail,
   LeadMatch,
@@ -716,6 +717,27 @@ export function createFixtureApi(storage?: FixtureStorage | null): AppApi {
       st.leads = st.leads.filter((x) => x.id !== otherId)
       save()
       return { id: keepId, merged: otherId }
+    },
+    async duplicates() {
+      const groups = new Map<string, Lead[]>()
+      for (const l of load().leads) {
+        const key = l.phone.replace(/\D/g, '').slice(-10)
+        if (key) groups.set(key, [...(groups.get(key) ?? []), l])
+      }
+      return {
+        groups: Array.from(groups.values()).filter((g) => g.length > 1).map((g) => ({
+          keep_id: g[0].id, two_people: false,
+          leads: g.map((l) => ({ id: l.id, name: l.name, phone: l.phone, stage: l.stage, holder: null, created_at: l.created_at, source: l.source ?? null, notes: 0, calls: 0 })),
+        })),
+        merged: [],
+      }
+    },
+    async mergeDuplicates(keepId, otherIds) {
+      for (const other of otherIds) await this.mergeLeads(keepId, other)
+      return { id: keepId, merged: otherIds }
+    },
+    async undoMerge() {
+      throw fixtureError(404, 'That merge cannot be undone')
     },
     async updateLead(id, stageOrPatch, note) {
       const l = load().leads.find((x) => x.id === id)

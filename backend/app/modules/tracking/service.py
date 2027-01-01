@@ -11,7 +11,7 @@ from app.modules.onboarding import roles, seats
 
 from . import eoi, abroad, assigning, botoff, numbers
 from .due import for_account, lead_ref, phone_hidden, reminder_ahead, reminder_at
-from . import columns, comeback, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
+from . import columns, comeback, duplicates, samenumber, contact as contactmod, device, importing, leadcount, merging, limits, matching, origin, outcomes, pipeline, reach
 from . import requirement as reqmod, prospect, scoring, seen, stages, summary, visitor, visitresult
 from .followup import Polish, build_draft, listing_label, polish_safely, whatsapp_url
 from .schemas import DraftIn, EventIn, HandLeadIn, ImportIn, InquiryIn, LeadEdit, MergeIn, PingIn, StageUpdate
@@ -28,9 +28,10 @@ _project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None
 # (db, a project page slug or MahaRERA number, now) -> None: a buyer asked for its floor plans or brochure, so the project is read
 # again and its builder's brochure looked for (areastats.materials.want); set by app/wiring.py (project pages sit above tracking)
 _on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None
-# (db, the removed lead's id, the kept lead's id) -> None: two leads were merged, so the chats that named the removed one now name
-# the kept one (tracking.merging); set by app/wiring.py (the conversations sit above tracking)
-_on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None
+# (db, from lead id, to lead id, only) -> {collection: [ids moved]}: two leads were merged, so the chats that named the removed one
+# name the kept one, and back again on an undo, then only those `only` lists (tracking.merging); set by app/wiring.py (the
+# conversations sit above tracking)
+_on_merged: Optional[Callable[..., Awaitable[Optional[dict]]]] = None
 # (db, who, kind, text, ref, now) -> an alert to one person, for what an agent does with a lead inside their team (given to a sales
 # person, its number shown to them); set by app/wiring.py (notifications sit above tracking)
 _tell: Optional[Callable[..., Awaitable[object]]] = None
@@ -47,7 +48,7 @@ def configure(project_area: Optional[Callable[[object, str], Awaitable[Optional[
               on_new_lead: Optional[Callable[[object, dict], Awaitable[None]]] = None,
               project_links: Optional[Callable[[object, list], Awaitable[dict]]] = None,
               on_materials_asked: Optional[Callable[[object, str, datetime], Awaitable[object]]] = None,
-              on_merged: Optional[Callable[[object, str, str], Awaitable[None]]] = None,
+              on_merged: Optional[Callable[..., Awaitable[Optional[dict]]]] = None,
               tell: Optional[Callable[..., Awaitable[object]]] = None,
               unregistered: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None,
               interest_project: Optional[Callable[[object, str], Awaitable[Optional[dict]]]] = None) -> None:
@@ -220,7 +221,7 @@ class TrackingService:
         if await limits.over_limit(self.inquiry_log, agent_id, i.phone, i.anon_id, now):
             raise TrackingError(limits.TOO_MANY, 429)
         await limits.record_attempt(self.inquiry_log, agent_id, i.phone, i.anon_id, now)
-        contact = await self.contacts.find_one({"agent_id": agent_id, "phone": i.phone})
+        contact = await samenumber.find(self.db, agent_id, i.phone)
         created = contact is None
         fields, sources = await self._observe_requirement(agent_id, i)
         if created:
@@ -276,6 +277,13 @@ class TrackingService:
             await self.contacts.update_one({"_id": contact_id}, {"$set": {"callback_time": i.callback_time}})
         if not created:
             await stages.reopen(self.db, contact_id, now)
+            passed = contact.get("passed_by") and contact.get("agent_id") not in roles.desk_accounts(agent_id)
+            if passed and _tell is not None:   # a buyer we passed on: whoever has them hears
+                try:
+                    await _tell(self.db, contact["agent_id"], "lead_update", "A buyer you were passed enquired again on the site.",
+                                {"lead_id": contact_id}, now)
+                except Exception:
+                    logger.exception("repeat enquiry of %s not told", contact_id)
         # a new lead from the website form: the agent hears now, not when the 2-hour waiting alert comes (inbox/followups.py).
         # The website chat tells them itself (new_chat_lead), and a repeat enquiry from the same number is not a new lead.
         if created and i.channel == "form" and _on_new_lead is not None:
@@ -329,7 +337,7 @@ class TrackingService:
         if h.locality:
             fields["localities"], sources["localities"] = [h.locality], "stated"
         note = (h.note or "").strip()
-        existing = await self.contacts.find_one({"agent_id": agent_id, "phone": h.phone})
+        existing = await samenumber.find(self.db, agent_id, h.phone)
         if existing and only and existing.get("assigned_to") != only:
             raise TrackingError(ANOTHER_LEAD, 409)
         if existing:
@@ -355,10 +363,16 @@ class TrackingService:
 
     async def import_buyers(self, agent_id: str, by: str, body: ImportIn) -> dict:
         """Studio's Import buyers (tracking.importing): the preview of every row, and with `save` the rows marked add written as
-        leads. A number already on this account is left as it is."""
-        phones = [p for p in (importing.phone_of(r.phone) for r in body.rows) if p]
-        existing = {d["phone"]: d for d in await self.contacts.find(
-            {"agent_id": agent_id, "phone": {"$in": phones}}, {"phone": 1, "name": 1}).to_list(None)} if phones else {}
+        leads. A number already a lead of this account, or of one it passed on, is left as it is (samenumber.py)."""
+        phones = {p for p in (importing.phone_of(r.phone) for r in body.rows) if p}
+        existing: dict = {}
+        if phones:
+            for d in await self.contacts.find({"$or": samenumber.scope(agent_id)},
+                                              {"phone": 1, "other_phones": 1, "name": 1}).to_list(None):
+                for raw in [d.get("phone"), *(d.get("other_phones") or [])]:
+                    number = importing.phone_of(raw or "")
+                    if number in phones:
+                        existing.setdefault(number, d)
         results = importing.check(body.rows, existing)
         added = 0
         if body.save:
@@ -410,7 +424,9 @@ class TrackingService:
         if e.name is not None and e.name != contact.get("name"):
             changes["name"] = e.name
         if e.phone is not None and e.phone != contact.get("phone"):
-            same = await self.contacts.find_one({"agent_id": contact["agent_id"], "phone": e.phone, "_id": {"$ne": contact_id}})
+            # the account's own only: the sheet offers to merge the two (merge_leads); the rest are on the Duplicates screen
+            same = await self.contacts.find_one({"agent_id": contact["agent_id"], "phone": {"$in": samenumber.spellings(e.phone)},
+                                                 "_id": {"$ne": contact_id}})
             if same and only and same.get("assigned_to") != only:
                 raise TrackingError(ANOTHER_LEAD, 409)
             if same:
@@ -454,22 +470,76 @@ class TrackingService:
         if phone_hidden(keep, agent_id) or phone_hidden(other, agent_id):
             # merging would put the hidden number on a lead the agent can see, or the other way round
             raise TrackingError("One of these buyers' numbers is hidden from you. Ask the team to merge them.", 403)
+        await self.fold(keep, other, by)
+        return {"id": keep_id, "merged": other["_id"]}
+
+    async def fold(self, keep: dict, other: dict, by: str) -> None:
+        """`other` becomes part of `keep` and is removed; a copy of both is kept so `unmerge` can put them back. Who may do it is
+        the caller's to check."""
         now = self.now()
-        await self.contacts.update_one({"_id": keep_id}, {"$set": merging.combine(keep, other, now, by),
-                                                              # the kept lead now holds the other's numbers too: the agent shows them again
-                                                              "$unset": {"number_shown_to": ""}})
-        await self.events.update_many({"contact_id": other["_id"]}, {"$set": {"contact_id": keep_id}})
+        keep_id, other_id = keep["_id"], other["_id"]
+        changes = merging.combine(keep, other, now, by)
+        # the kept lead now holds the other's numbers too: the agent shows them again
+        await self.contacts.update_one({"_id": keep_id}, {"$set": changes, "$unset": {"number_shown_to": ""}})
+        seen_events = [e["_id"] for e in await self.events.find({"contact_id": other_id}).to_list(None)]
+        await self.events.update_many({"contact_id": other_id}, {"$set": {"contact_id": keep_id}})
         merges = self.db.get_collection(merging.MERGES)
-        await merges.update_many({"into": other["_id"]}, {"$set": {"into": keep_id}})
-        await merges.replace_one({"_id": other["_id"]}, {"_id": other["_id"], "into": keep_id, "agent_id": agent_id, "at": now, "by": by,
-                                                        "name": other.get("name"), "phone": other.get("phone")}, upsert=True)
-        await self.contacts.delete_one({"_id": other["_id"]})
+        repointed = [d["_id"] for d in await merges.find({"into": other_id}).to_list(None)]
+        await merges.update_many({"into": other_id}, {"$set": {"into": keep_id}})
+        record = {"_id": other_id, "into": keep_id, "agent_id": other.get("agent_id"), "at": now, "by": by, "name": other.get("name"),
+                  "phone": other.get("phone"), "before": {"keep": keep, "other": other}, "set": changes, "events": seen_events,
+                  "repointed": repointed}
+        await merges.replace_one({"_id": other_id}, record, upsert=True)
+        await self.contacts.delete_one({"_id": other_id})
         if _on_merged is not None:
             try:
-                await _on_merged(self.db, other["_id"], keep_id)
+                chats = await _on_merged(self.db, other_id, keep_id)
+                if chats:
+                    await merges.update_one({"_id": other_id}, {"$set": {"chats": chats}})
             except Exception:
-                logger.exception("relinking chats of merged lead %s failed", other["_id"])
-        return {"id": keep_id, "merged": other["_id"]}
+                logger.exception("relinking chats of merged lead %s failed", other_id)
+
+    async def unmerge(self, removed_id: str) -> dict:
+        """Undo a merge: the removed lead is put back as it was and the kept one loses what came from it (merging.undone)."""
+        merges = self.db.get_collection(merging.MERGES)
+        record = await merges.find_one({"_id": removed_id})
+        if not record or not record.get("before"):
+            raise TrackingError("That merge cannot be undone", 404)
+        keep = await self.contacts.find_one({"_id": record["into"]})
+        if not keep:
+            raise TrackingError("The lead it was merged into has itself been merged since. Undo that one first.", 409)
+        back, gone = merging.undone(record, keep)
+        update = {**({"$set": back} if back else {}), **({"$unset": {f: "" for f in gone}} if gone else {})}
+        if update:
+            await self.contacts.update_one({"_id": keep["_id"]}, update)
+        if not await self.contacts.find_one({"_id": removed_id}):
+            await self.contacts.insert_one(record["before"]["other"])
+        if record.get("events"):
+            await self.events.update_many({"_id": {"$in": record["events"]}}, {"$set": {"contact_id": removed_id}})
+        if record.get("repointed"):
+            await merges.update_many({"_id": {"$in": record["repointed"]}}, {"$set": {"into": removed_id}})
+        if _on_merged is not None and record.get("chats"):
+            await _on_merged(self.db, keep["_id"], removed_id, record["chats"])
+        await merges.delete_one({"_id": removed_id})
+        return {"id": keep["_id"], "restored": removed_id}
+
+    async def duplicates(self, agent_id: str) -> dict:
+        """The leads that share a number, the one that stays first, and the merges that can still be undone (duplicates.py)."""
+        found = await duplicates.groups(self.db, agent_id)
+        house = set(roles.desk_accounts(agent_id))
+        names = await self._people({lead["agent_id"] for group in found for lead in group} - house)
+        return {"groups": [duplicates.view(group, house, names) for group in found],
+                "merged": await duplicates.merged(self.db, house)}
+
+    async def merge_duplicates(self, agent_id: str, keep_id: str, other_ids: List[str], by: str) -> dict:
+        """Merge leads the Duplicates screen showed together; only those that do share a number with the one kept."""
+        group = next((g for g in await duplicates.groups(self.db, agent_id) if any(x["_id"] == keep_id for x in g)), [])
+        ids = {x["_id"] for x in group}
+        if not other_ids or keep_id in other_ids or not set(other_ids) <= ids:
+            raise TrackingError("These leads no longer share a number. Open Duplicates again.", 409)
+        for other_id in dict.fromkeys(other_ids):
+            await self.fold(await self.contacts.find_one({"_id": keep_id}), await self.contacts.find_one({"_id": other_id}), by)
+        return {"id": keep_id, "merged": list(dict.fromkeys(other_ids))}
 
     async def _own_listing(self, agent_id: str, listing_id: Optional[str]) -> Optional[dict]:
         if not listing_id:

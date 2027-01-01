@@ -13,7 +13,7 @@ from app.modules.knowledge.grounding import Grounding, Ref, facts_for
 from app.modules.listings.freshness import is_hidden
 from app.platform.text import money
 from app.modules.notifications.service import notify
-from app.modules.tracking import botoff, matching, numbers, origin, visits
+from app.modules.tracking import botoff, matching, numbers, origin, samenumber, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
 from app.modules.tracking.due import book_time, visit_asked, callback_wanted
@@ -305,7 +305,7 @@ class ChatService:
             data["checked_for_them"] = found
 
     async def _contact_id(self, agent_id: str, phone: str) -> Optional[str]:
-        doc = await self.db.get_collection("contacts").find_one({"agent_id": agent_id, "phone": phone})
+        doc = await samenumber.find(self.db, agent_id, phone)
         return doc["_id"] if doc else None
 
     async def _read_visit(self, data: dict, profile: dict, context: Optional[dict], visit: dict, grounding, now: datetime) -> dict:
@@ -369,7 +369,7 @@ class ChatService:
             return await contacts.find_one({"_id": s["lead_id"]})
         phone = (s.get("data") or {}).get("phone")
         owner = s.get("passed_to") or agent_id
-        return await contacts.find_one({"agent_id": owner, "phone": phone}) if phone and owner else None
+        return await samenumber.find(self.db, owner, phone) if phone and owner else None
 
     async def _bot_off(self, s: dict, agent_id: Optional[str]) -> bool:
         try:
@@ -521,8 +521,8 @@ class ChatService:
                                    + (f" Read: {trail}." if trail else ""), ref, now)
         elif data.get("name") and not had_name and data.get("lead_done") and data.get("phone"):
             # a name given after the number: put it on the lead if it still has the placeholder
-            await self.db.get_collection("contacts").update_one({"agent_id": agent_id, "phone": data["phone"], "name": "Website visitor"},
-                                                                {"$set": {"name": data["name"]}})
+            await self.db.get_collection("contacts").update_one(
+                {"_id": await self._contact_id(agent_id, data["phone"]), "name": "Website visitor"}, {"$set": {"name": data["name"]}})
         registered = await self._interest(data, agent_id, lead_created)
         if registered and lead_created:   # the turn that brought their number: say it was registered
             t.reply = f"{say('interest_done', engine._lang(data), name=registered['name'])} {t.reply}".strip()

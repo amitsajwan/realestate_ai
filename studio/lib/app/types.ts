@@ -753,6 +753,20 @@ export interface LeadEdit {
 /** `same_number`: the new main number is already this lead's, so nothing was saved. */
 export interface LeadEditResult { saved: boolean; same_number: { id: string; name: string } | null }
 
+/** Leads that share a phone number (backend tracking/duplicates.py), the one that stays first. */
+export interface DuplicateGroup {
+  keep_id: string
+  leads: Array<{ id: string; name: string | null; phone: string; stage: Stage; holder: string | null; created_at: string | null
+    source: string | null; notes: number; calls: number }>
+  /** Two different people are working these leads. */
+  two_people: boolean
+}
+export interface Duplicates {
+  groups: DuplicateGroup[]
+  /** Merges that can still be undone, latest first. */
+  merged: Array<{ removed_id: string; into: string; name: string | null; phone: string | null; at: string }>
+}
+
 /** One buyer from an imported list (Import buyers). */
 export interface ImportRow {
   name: string
@@ -928,6 +942,10 @@ export interface AppApi {
   editLead(id: string, edit: LeadEdit): Promise<LeadEditResult>
   /** `otherId` folds into `keepId` and is removed. */
   mergeLeads(keepId: string, otherId: string): Promise<{ id: string; merged: string }>
+  /** Owner only: leads sharing a number, merging a group of them, and taking a merge back. */
+  duplicates(): Promise<Duplicates>
+  mergeDuplicates(keepId: string, otherIds: string[]): Promise<{ id: string; merged: string[] }>
+  undoMerge(removedId: string): Promise<{ id: string; restored: string }>
   /** Legacy form `updateLead(id, stage, note?)` still works; the patch form also carries follow_up_at and, with won/lost, `outcome`. */
   updateLead(id: string, stageOrPatch: Stage | LeadPatch, note?: string): Promise<LeadDetail>
   getToday(): Promise<BusinessToday>
