@@ -594,7 +594,7 @@ class TrackingService:
             "area": area,
             # the known Pune place that text names and its zone ("East Pune"), so the pipeline groups and picks areas by zone
             "place": {"key": hit[0].key, "name": hit[0].name, "zone": (zones or {}).get(hit[0].key) or hit[0].region} if hit else None,
-            "abroad": abroad.by_number(c.get("phone")),   # with what they read, once the caller has it (abroad.py)
+            "abroad": abroad.told(c, convs),   # with what they read, once the caller has it (abroad.py)
             "holder": None,
             # the account's sales person working it (their name is added by _assigned) and whether the agent showed them the number
             "assigned": None,

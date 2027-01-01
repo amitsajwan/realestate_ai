@@ -1,6 +1,6 @@
 /** What Leads shows, decided in one place (lib/app/leadsView.ts), and the steps across a lead. */
 import { stepsOf } from '@/lib/app/leadSteps'
-import { ALL_OPEN, filterLeads, leadsHref, leadsIn, NEED_GROUPS, needGroup, readView, savedNow, viewFrom, type LeadsView } from '@/lib/app/leadsView'
+import { ALL_OPEN, filterLeads, leadsHref, leadsIn, NEED_GROUPS, needGroup, readView, savedNow, TABS, viewFrom, type LeadsView } from '@/lib/app/leadsView'
 import type { Lead } from '@/lib/app/types'
 
 const NOW = new Date(2026, 11, 24, 12, 0)
@@ -118,5 +118,19 @@ describe('the steps across a lead', () => {
     expect(states({ stage: 'site_visit', visit: { result: 'missed', at: ago(1), stopping: null } as Lead['visit'] })[2]).toBe('next')
     expect(states(closed('not_interested', 1))).toEqual(['done', 'done', 'ahead', 'ahead', 'done'])
     expect(stepsOf(lead('a', closed('not_interested', 1)), NOW)[4].detail).toBe('Not interested')
+  })
+})
+
+describe('the NRI tab', () => {
+  const tag = (sure: boolean) => ({ country: 'UAE', zones: [], why: '', sure })
+  const all = [lead('number', { abroad: tag(true) }), lead('guess', { abroad: tag(false) }), lead('india')]
+
+  it('lists the buyers known to live abroad, not the guesses from where they read', () => {
+    expect(ids(all, { need: 'nri' })).toEqual(['number'])
+  })
+
+  it('is a tab and an address like the others', () => {
+    expect(TABS.map((t) => t.label)).toContain('NRI')
+    expect(viewFrom('?need=nri')?.need).toBe('nri')
   })
 })
