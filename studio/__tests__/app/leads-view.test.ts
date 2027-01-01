@@ -76,6 +76,11 @@ describe('sorting', () => {
     expect(ids(all, { sort: 'hottest' })).toEqual(['c', 'a', 'b'])
     expect(ids(all, { sort: 'name' })).toEqual(['a', 'b', 'c'])
   })
+  it('a buyer who just wrote is on top of the default order, however old the lead', () => {
+    const wroteNow = [lead('new', { created_at: ago(1) }), lead('old', { created_at: ago(900), buyer_at: ago(0.1) })]
+    expect(ids(wroteNow)).toEqual(['old', 'new'])
+    expect(ids(wroteNow, { sort: 'newest' })).toEqual(['new', 'old'])
+  })
   it('a lead with nothing to sort by is last both ways', () => {
     expect(ids(all, { sort: 'value' })).toEqual(['a', 'b', 'c'])
     expect(ids(all, { sort: 'value', back: true })).toEqual(['b', 'a', 'c'])

@@ -20,7 +20,7 @@ from app.modules.chat.projects import places_with_pages as _places_with_pages, p
 from app.modules.knowledge import areas as area_kb, review, site
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import HI_DEV, LANG_NAME, MR_DEV, detect_language as _detect, valid_text
-from app.modules.tracking import botoff, numbers
+from app.modules.tracking import botoff, numbers, stages
 from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import call_by, phone_hidden
@@ -521,6 +521,7 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
             if not existing.get("interest_code"):
                 changes["interest_code"] = interest["code"]
         await contacts.update_one({"_id": existing["_id"]}, {"$set": changes, "$addToSet": add})
+        await stages.reopen(db, existing["_id"], now)
         await _join_visit(db, agent_id, existing["_id"], interest, message, now)
         return existing["_id"], False
     cid = uuid.uuid4().hex
@@ -815,6 +816,7 @@ async def upsert_dm_lead(db, *, agent_id: str, platform: str, sender: str, data:
         if data.get("name") and (existing.get("name") or "") in ("", f"{DM_LABEL[platform]} buyer"):
             changes["name"] = data["name"][:100]  # the buyer told us their name after the lead was made
         await contacts.update_one({"_id": existing["_id"]}, {"$set": changes, "$addToSet": {"anon_ids": f"{platform}_dm:{sender}"}})
+        await stages.reopen(db, existing["_id"], now)
         return existing["_id"], False
     cid = uuid.uuid4().hex
     await contacts.insert_one({

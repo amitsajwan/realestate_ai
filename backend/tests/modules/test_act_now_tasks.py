@@ -91,3 +91,63 @@ async def test_an_agent_who_has_not_reported_on_a_passed_lead_is_asked_in_their_
     assert (mine["label"], mine["what"]) == ("Report back", "Passed to you: tell us whether you reached the buyer")
     theirs = next(r for r in (await desk.queue(OWNER))["waiting"] if r["lead_id"] == "R1")["request"]
     assert theirs["label"] == "Agent hasn't reported"
+
+
+# ---- a buyer who writes is on top (owner, 1 Jan 2027) ------------------------------------------------------------------------------
+async def chat(db, lead_id, *messages, **kw):
+    """A WhatsApp chat of that lead: (who, minutes ago, text) a line."""
+    msgs = [{"role": "user" if who == "buyer" else "agent", "ts": NOW - timedelta(minutes=ago), "text": text,
+             **({} if who == "buyer" else {"sent_by": who})} for who, ago, text in messages]
+    await db.get_collection("whatsapp_conversations").insert_one(
+        {"_id": f"wa:{lead_id}", "lead_id": lead_id, "wa_id": "9190000000", "messages": msgs, **kw})
+
+
+def old(lead_id, **kw):
+    """A lead from two months ago, with nothing open on it."""
+    return lead(**{"_id": lead_id, "message": "About Baner: 2 BHK", "stage": "contacted", "created_at": NOW - 60 * DAY,
+                   "last_activity_at": NOW - timedelta(minutes=5), **kw})
+
+
+async def test_a_message_only_the_bot_answered_is_on_top_newest_first_however_old_the_lead():
+    db, desk, _, _ = await make(old("W1"), old("W2"), plans())
+    await chat(db, "W1", ("buyer", 300, "Is the price final?"), ("whatsapp_bot", 299, "Our consultant will reach you shortly."))
+    await chat(db, "W2", ("buyer", 20, "Any 3 BHK left?"), ("buyer", 19, "[reaction]"))
+    q = await desk.queue(OWNER)
+    assert ids(q["wrote"]) == ["W2", "W1"] and ids(q["waiting"]) == ["P1"]
+    assert (q["wrote"][0]["wrote"]["text"], q["wrote"][0]["wrote"]["waited"], q["wrote"][0]["wrote"]["late"]) == ("Any 3 BHK left?", "20 min", False)
+
+
+async def test_a_persons_reply_call_note_or_mark_done_takes_the_message_off():
+    noted = old("N1", notes=[{"ts": NOW - timedelta(minutes=5), "by": OWNER, "text": "Spoke to them"}])
+    called = old("C1", calls=[{"ts": NOW - timedelta(minutes=5), "outcome": "no_answer", "by": OWNER}])
+    db, desk, _, clock = await make(old("R1"), noted, called, old("D1", agent_id=AGENT))
+    await chat(db, "R1", ("buyer", 30, "Hello"), ("person", 10, "Hi, calling you now"))
+    for i in ("N1", "C1", "D1"):
+        await chat(db, i, ("buyer", 30, "Hello"))
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["D1"]
+    clock.at = NOW + timedelta(minutes=1)
+    await desk.request_done(AGENT, "D1", "Replied from my own phone")
+    assert (await desk.queue(OWNER))["wrote"] == []
+
+
+async def test_a_closed_buyer_who_writes_again_shows_but_not_one_who_said_stop_or_is_not_a_lead():
+    db, desk, _, _ = await make(old("L1", stage="lost"), old("S1", whatsapp={"opted_out": True}),
+                                old("X1", not_a_lead={"reason": "wrong_number"}))
+    for i in ("L1", "S1", "X1"):
+        await chat(db, i, ("buyer", 10, "Is it still available?"))
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["L1"]
+
+
+async def test_a_message_older_than_two_weeks_is_left_to_the_chat():
+    db, desk, _, _ = await make(old("W1"))
+    await chat(db, "W1", ("buyer", 15 * 24 * 60, "Hello"))
+    assert (await desk.queue(OWNER))["wrote"] == []
+
+
+async def test_a_buyer_who_wrote_is_in_one_place_and_counts_once_for_its_holder():
+    db, desk, _, _ = await make(plans(_id="P2", agent_id=AGENT, last_activity_at=NOW - DAY, follow_up_due_at=NOW - DAY))
+    await chat(db, "P2", ("buyer", 24 * 60, "Please send the plans"))
+    q = await desk.queue(OWNER)
+    assert ids(q["wrote"]) == ["P2"] and q["waiting"] == [] and q["follow_ups"] == [] and q["items"] == []
+    assert q["wrote"][0]["request"]["label"] == "Floor plans"
+    assert q["owes"] == [{"agent_id": AGENT, "name": "House Deal", "first_calls": 0, "waiting": 1, "follow_ups": 0, "total": 1}]

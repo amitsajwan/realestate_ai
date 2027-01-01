@@ -58,6 +58,19 @@ describe('Act now: what buyers wait for and late follow-ups', () => {
     expect(screen.queryByRole('region', { name: 'Who owes what' })).toBeNull()
   })
 
+  it('puts buyers who wrote on top, with their words, and counts them', async () => {
+    const wrote = row({ lead_id: 'W1', name: 'New Message', high_value: true,
+      wrote: { at: '2026-12-15T05:30:00Z', channel: 'whatsapp', text: 'Any 3 BHK left?', waited: '20 min', late: false } })
+    expect(owedCount(queue({ wrote: [wrote] }))).toBe(3)
+    mockQueue.mockResolvedValue(queue({ wrote: [wrote] }))
+    render(<ActNow />)
+    const region = within(await screen.findByRole('region', { name: 'Buyer wrote' }))
+    expect(region.getByTestId('act-wrote').textContent).toBe('“Any 3 BHK left?” · 20 min ago')
+    expect(region.getByText('High value')).toBeTruthy()
+    fireEvent.click(region.getByRole('button', { name: 'Mark done' }))
+    expect(region.getByRole('form', { name: 'Their message: what did you do?' })).toBeTruthy()
+  })
+
   it('Mark done asks what was done before anything is saved', async () => {
     mockQueue.mockResolvedValue(queue())
     mockDone.mockResolvedValue({ ok: true })

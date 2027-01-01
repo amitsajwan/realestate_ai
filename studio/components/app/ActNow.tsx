@@ -18,6 +18,7 @@ import { useAfterLead } from '@/lib/app/leadPop'
  * opens the dialler; back in Studio, "How did it go?" asks for one tap, and the answer sets the next step (no answer: try again in
  * 2 hours, the next day, day 5, then cold). Pass hands a lead back at once. The owner also sees the overdue strip, each agent's
  * response time, Take over and Reassign (backend inbox/desk.py).
+ * On top, since 1 Jan 2027, every buyer whose latest message nobody has answered, newest first.
  * Since 15 Dec 2026 it is each person's one list of what they owe (docs/plan/studio-crm.md step 5): below the first calls, what
  * buyers wait on us for (floor plans, a visit to book, a call back) with Mark done, then every follow-up due, late ones marked; the
  * owner also sees who owes what.
@@ -148,6 +149,7 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2 py-0.5 text-xs font-bold uppercase ${HEAT_CHIP[row.heat]}`}>{row.heat}</span>
             {row.kind === 'checkin' && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Said nobody called</span>}
+            {row.high_value && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-900">High value</span>}
             {row.claimed_by && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Claimed by {row.claimed_by}</span>}
           </div>
           <Link href={`/studio/leads/${encodeURIComponent(row.lead_id)}`} className="mt-1 block truncate text-base font-bold text-gray-900 underline decoration-gray-300 underline-offset-4">
@@ -173,7 +175,11 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           The number is hidden. Open the lead to message them in Studio, or to ask the team for the number.
         </p>
       )}
-      {row.said && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="act-said">They wrote: &ldquo;{row.said}&rdquo;</p>}
+      {row.wrote ? (
+        <p className={`rounded-xl px-3 py-2 text-sm text-gray-900 ${row.wrote.late ? 'bg-red-50' : 'bg-green-50'}`} data-testid="act-wrote">
+          &ldquo;{row.wrote.text}&rdquo; <span className={`font-semibold ${row.wrote.late ? 'text-red-700' : 'text-gray-600'}`}>· {row.wrote.waited} ago</span>
+        </p>
+      ) : row.said && <p className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="act-said">They wrote: &ldquo;{row.said}&rdquo;</p>}
       {row.signals.length > 0 && <p className="text-xs text-gray-600">{row.signals.join(' · ')}</p>}
       <div className="flex flex-wrap gap-x-4 text-sm font-semibold">
         <Link href={`/studio/leads/${encodeURIComponent(row.lead_id)}`} className="inline-flex min-h-[44px] items-center text-blue-700 underline">
@@ -203,8 +209,8 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <Btn variant="secondary" disabled={!!busy} onClick={() => setFiles(true)}>Send price sheet</Btn>
         )}
       </div>
-      {row.request && (doneOpen ? (
-        <NoteConfirm title={`${row.request.label}: what did you do?`} placeholder='e.g. "Sent the floor plans on WhatsApp"' saveLabel="Mark done"
+      {(row.request || row.wrote) && (doneOpen ? (
+        <NoteConfirm title={`${row.request?.label ?? 'Their message'}: what did you do?`} placeholder='e.g. "Sent the floor plans on WhatsApp"' saveLabel="Mark done"
           busy={busy === 'done'}
           onCancel={() => { setDoneOpen(false); setError(null) }}
           onSave={(text) => act('done', () => deskApi.done(row.lead_id, text), 'Marked done. It is on the lead as a note.')} />
@@ -256,7 +262,7 @@ export function OwesTable({ owes }: { owes?: DeskOwe[] }) {
         <p className="mt-1 text-sm text-gray-600">Nobody is late on anything.</p>
       ) : (
         <table className="mt-2 w-full text-sm">
-          <thead><tr className="text-left text-gray-500"><th className="py-1">Who</th><th>First calls</th><th>Promises</th><th>Follow-ups</th></tr></thead>
+          <thead><tr className="text-left text-gray-500"><th className="py-1">Who</th><th>First calls</th><th>Waiting</th><th>Follow-ups</th></tr></thead>
           <tbody>
             {owes.map((o) => (
               <tr key={o.agent_id} className="border-t border-gray-100">
@@ -269,7 +275,7 @@ export function OwesTable({ owes }: { owes?: DeskOwe[] }) {
           </tbody>
         </table>
       )}
-      <p className="mt-2 text-xs text-gray-500">Late only: first calls past their time, promises waiting over 12 hours, follow-ups past their date.</p>
+      <p className="mt-2 text-xs text-gray-500">Late only: first calls past their time, buyers waiting over 12 hours, follow-ups past their date.</p>
     </section>
   )
 }
@@ -332,7 +338,12 @@ export function ActNow() {
   if (!data && !error) return <Spinner />
   if (error && !data) return <ErrorBox message={error} onRetry={load} />
   const q = data!
-  const late = q.items.filter((r) => r.overdue)
+  const wrote = q.wrote ?? []
+  const late = [...wrote, ...q.items].filter((r) => r.overdue)
+  const selectFor = (r: DeskRow) => q.owner && picking && late.length > 1 && r.overdue ? {
+    checked: selected.includes(r.lead_id),
+    onChange: (on: boolean) => setSelected((s) => on ? [...s, r.lead_id] : s.filter((x) => x !== r.lead_id)),
+  } : undefined
   return (
     <div className="space-y-4">
       <PageTitle>Act now</PageTitle>
@@ -363,6 +374,13 @@ export function ActNow() {
           </Btn>
         </div>
       )}
+      {wrote.length > 0 && (
+        <section className="space-y-2" aria-label="Buyer wrote">
+          <h2 className="text-base font-bold text-gray-900">Buyer wrote ({wrote.length})</h2>
+          <p className="text-sm text-gray-600">Messages nobody on the team has answered, newest first. The bot&apos;s replies don&apos;t count.</p>
+          <ul className="space-y-3">{wrote.map((r) => <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} select={selectFor(r)} />)}</ul>
+        </section>
+      )}
       {q.items.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-gray-600">
           {owedCount(q) === 0 ? 'Nothing waits on you. New leads show here with a countdown.' : 'Nobody is waiting for a first call. New leads show here with a countdown.'}
@@ -370,11 +388,7 @@ export function ActNow() {
       ) : (
         <ul className="space-y-3">
           {q.items.map((r) => (
-            <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking}
-              select={q.owner && picking && late.length > 1 && r.overdue ? {
-                checked: selected.includes(r.lead_id),
-                onChange: (on) => setSelected((s) => on ? [...s, r.lead_id] : s.filter((x) => x !== r.lead_id)),
-              } : undefined} />
+            <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} select={selectFor(r)} />
           ))}
         </ul>
       )}
@@ -394,7 +408,7 @@ export function ActNow() {
       {(q.waiting?.length ?? 0) > 0 && (
         <section className="space-y-2" aria-label="Waiting on us">
           <h2 className="text-base font-bold text-gray-900">Waiting on us ({q.waiting!.length})</h2>
-          <p className="text-sm text-gray-600">What buyers asked for that nobody has done yet, broken promises first, then the longest wait.</p>
+          <p className="text-sm text-gray-600">What buyers asked for that nobody has done yet, broken promises first, then the newest.</p>
           <ul className="space-y-3">{q.waiting!.map((r) => <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} />)}</ul>
         </section>
       )}

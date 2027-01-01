@@ -11,6 +11,7 @@ The team counts the last two apart (owner, 24 Dec 2026: "lost and not interested
 saved as lost with that reason; `split_lost` moves those leads over.
 """
 import logging
+from datetime import datetime
 from typing import Optional
 
 log = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ CLOSED = ("won", "lost", "not_interested")
 ALL = (*OPEN, *CLOSED)
 WORKED = ("site_visit", "negotiating")     # past this a "no" is a deal we lost
 STILL_OPEN = {"$nin": list(CLOSED)}        # the Mongo condition on `stage`; a lead without a stage is new
+REOPENS = ("lost", "not_interested")       # closed without a sale: the buyer writing again opens them. A won deal stays won.
 
 
 def is_closed(lead: dict) -> bool:
@@ -42,6 +44,23 @@ def said_no(lead: dict) -> str:
 def settle(stage: Optional[str], reason: Optional[str], lead: dict) -> Optional[str]:
     """The stage to store for the one a person sent. A Studio opened before 24 Dec 2026 still sends "lost, not interested"."""
     return said_no(lead) if stage == "lost" and reason == "not_interested" else stage
+
+
+async def reopen(db, lead_id: Optional[str], now: datetime) -> bool:
+    """A buyer closed as lost or not interested wrote or enquired again: they are a New lead again (owner, 1 Jan 2027, with "buyer
+    sends messages it should be in act now"). Never one who said STOP or whose lead is marked as not one (wrong number). The
+    history keeps the move, and the result that closed them is cleared, as when a person opens a lead again. -> whether it moved."""
+    contacts = db.get_collection("contacts")
+    lead = await contacts.find_one({"_id": lead_id}) if lead_id else None
+    if not lead or lead.get("stage") not in REOPENS or lead.get("not_a_lead"):
+        return False
+    if (lead.get("whatsapp") or {}).get("opted_out") or (lead.get("dm") or {}).get("opted_out"):
+        return False
+    move = {"from": lead["stage"], "to": "new", "at": now, "by": None, "why": "they wrote again", "note": None}
+    await contacts.update_one({"_id": lead_id, "stage": lead["stage"]},
+                              {"$set": {"stage": "new", "outcome": None, "column": None, "last_activity_at": now},
+                               "$push": {"stage_changes": move}})
+    return True
 
 
 async def split_lost(db) -> int:

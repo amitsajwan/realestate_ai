@@ -1,8 +1,10 @@
 """Lost and Not interested are two states (owner, 24 Dec 2026): what each means, who moves where, and the leads from before."""
+from datetime import datetime
+
 import pytest
 from pydantic import ValidationError
 
-from app.modules.tracking import stages
+from app.modules.tracking import botoff, stages
 from app.modules.tracking.schemas import OutcomeIn, StageUpdate
 
 from ..reverse_helpers import add_lead
@@ -10,6 +12,7 @@ from .helpers import make
 
 pytestmark = pytest.mark.asyncio
 NO = OutcomeIn(lost_reason="not_interested")
+WROTE = datetime(2027, 1, 1, 10, 0)
 
 
 async def one(stage="new", moves=()):
@@ -64,3 +67,25 @@ async def test_leads_closed_before_are_split_once_and_the_ones_we_worked_on_stay
     now = {d["_id"]: d for d in await contacts.find({}).to_list(None)}
     assert {k: d["stage"] for k, d in now.items()} == {"called": "not_interested", "visited": "lost", "price": "lost"}
     assert now["called"]["outcome"]["result"] == "not_interested"
+
+
+# ---- a closed buyer who writes again (owner, 1 Jan 2027) --------------------------------------------------------------------------
+async def test_a_lost_or_not_interested_buyer_who_writes_again_is_new_with_the_move_kept():
+    for closed in ("lost", "not_interested"):
+        _, db, _ = await one(closed)
+        await db.get_collection("contacts").update_one({"_id": "B1"}, {"$set": {"outcome": {"result": closed}}})
+        assert await botoff.buyer_wrote(db, "B1", WROTE) is None
+        lead = await db.get_collection("contacts").find_one({"_id": "B1"})
+        assert (lead["stage"], lead["outcome"]) == ("new", None)
+        assert lead["stage_changes"][-1] == {"from": closed, "to": "new", "at": WROTE, "by": None, "why": "they wrote again", "note": None}
+
+
+@pytest.mark.parametrize("stage, extra", [
+    ("won", {}), ("contacted", {}), ("lost", {"not_a_lead": {"reason": "wrong_number"}}),
+    ("not_interested", {"whatsapp": {"opted_out": True}}), ("not_interested", {"dm": {"opted_out": True}})])
+async def test_a_won_deal_a_wrong_number_and_a_buyer_who_said_stop_stay_as_they_are(stage, extra):
+    _, db, _ = await one(stage)
+    if extra:
+        await db.get_collection("contacts").update_one({"_id": "B1"}, {"$set": extra})
+    assert await stages.reopen(db, "B1", WROTE) is False
+    assert (await db.get_collection("contacts").find_one({"_id": "B1"}))["stage"] == stage

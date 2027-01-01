@@ -52,7 +52,7 @@ export const NEED_LABEL: Record<Need, string> = {
 
 // ---- the view ----------------------------------------------------------------------------------------------------------------------
 export const SORTS = {
-  newest: 'Newest first', best: 'Best buyers first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
+  buyer: 'Latest from buyer', newest: 'Newest first', best: 'Best buyers first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
   value: 'Highest value', activity: 'Last activity', name: 'Buyer name', stage: 'State', agent: 'Agent',
 } as const
 export type Sort = keyof typeof SORTS
@@ -84,8 +84,9 @@ export interface LeadsView {
   /** The same order backwards: a second tap on a column's heading. */
   back: boolean
 }
-/** Everything open, the newest lead on top (owner, 27 Dec 2026; it was Needs us first). */
-export const ALL_OPEN: LeadsView = { who: [], area: [], stage: [], from: [], heat: [], bhk: [], budget: [], project: [], need: '', q: '', sort: 'newest', back: false }
+/** Everything open, whoever the buyer heard from last on top: a new enquiry or a new message (owner, 1 Jan 2027; it was the newest
+ *  lead from 27 Dec 2026). */
+export const ALL_OPEN: LeadsView = { who: [], area: [], stage: [], from: [], heat: [], bhk: [], budget: [], project: [], need: '', q: '', sort: 'buyer', back: false }
 const LISTS = ['who', 'area', 'stage', 'from', 'heat', 'bhk', 'budget', 'project'] as const
 export type ListFilter = (typeof LISTS)[number]
 
@@ -134,6 +135,8 @@ const text = (read: (l: Lead) => string): Order => (_now, flip) => (a, b) =>
 const HEAT = ['hot', 'warm', 'cold']
 const ORDER: Record<Sort, Order> = {
   needs: (now, flip) => (a, b) => flip * byUrgency(now)(a, b),
+  // an older backend sends no buyer_at: the day they came in
+  buyer: num((l) => utcMs(l.buyer_at ?? l.created_at), -1),
   newest: num((l) => utcMs(l.created_at), -1),
   // what they can spend, then how hot: a home of 1 crore and up, everyone else, a budget under 20 lakh (backend tracking/prospect.py)
   best: num((l) => (l.rank ?? 1) * 10_000 - l.score, 1),

@@ -424,6 +424,8 @@ export interface Lead extends LeadTeam {
   last_note?: { text: string; ts: string; by_name?: string | null } | null
   created_at: string
   last_activity_at: string
+  /** When the buyer last did something, a message included; absent on older backends. */
+  buyer_at?: string
 }
 
 /**

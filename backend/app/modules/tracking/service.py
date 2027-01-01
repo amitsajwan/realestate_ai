@@ -274,6 +274,8 @@ class TrackingService:
             {"_id": contact_id}, {"$inc": {"score_base": points}, "$set": {"last_activity_at": now, "buyer_at": now, "last_message": i.message}})
         if i.callback_time:
             await self.contacts.update_one({"_id": contact_id}, {"$set": {"callback_time": i.callback_time}})
+        if not created:
+            await stages.reopen(self.db, contact_id, now)
         # a new lead from the website form: the agent hears now, not when the 2-hour waiting alert comes (inbox/followups.py).
         # The website chat tells them itself (new_chat_lead), and a repeat enquiry from the same number is not a new lead.
         if created and i.channel == "form" and _on_new_lead is not None:
@@ -587,6 +589,8 @@ class TrackingService:
             "deal_value_inr": c.get("deal_value_inr"),
             "reminder_at": reminder_at(c),   # the person's own reminder, while it is still to ring
             "created_at": c["created_at"], "last_activity_at": c["last_activity_at"],
+            # when the buyer last did something, a message included: what Leads is ordered by (owner, 1 Jan 2027)
+            "buyer_at": max(t for t in (scoring.buyer_at(c), contactmod.last_heard(convs), c["created_at"]) if t),
             "contact": contact,
             # what the buyer last did and when, and whether they are on the site now (seen.py); never their number
             "buyer": buyer,
