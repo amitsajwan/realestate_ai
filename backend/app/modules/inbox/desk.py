@@ -1043,3 +1043,21 @@ def owes(items: List[dict], waiting: List[dict], follow: List[dict], names: Dict
             add(r, "follow_ups")
     rows = [{**r, "total": r["first_calls"] + r["waiting"] + r["follow_ups"]} for r in per.values()]
     return sorted(rows, key=lambda r: (-r["total"], r["name"]))
+
+
+def health_row(late: List[dict], untouched: int, mode: str) -> dict:
+    """Admin > Health's 'Leads overdue' row: warn for any hot lead over 15 min, bad for a hot lead over 60 min or 10+ untouched."""
+    hot = [r for r in late if r["heat"] == "hot" and not r.get("backlog")]
+    worst = max((r["minutes"] for r in hot), default=0)
+    if (hot and worst >= 60) or untouched >= 10:
+        status = "bad"
+    elif hot or late:
+        status = "warn"
+    else:
+        status = "ok"
+    text = (f"{len(late)} overdue ({len(hot)} hot, longest {ck.minutes_text(max((r['minutes'] for r in late), default=0))}); "
+            f"{untouched} with nobody's contact yet" if late or untouched else "Every lead answered in time")
+    if mode != "on":
+        text += f" (clock in {mode} mode)"
+    return {"key": "leads_overdue", "label": "Leads overdue", "status": status, "text": text,
+            "fix": "Open Studio > Leads > Act now and call the oldest hot lead first" if status != "ok" else ""}

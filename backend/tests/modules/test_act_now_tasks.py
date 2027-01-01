@@ -96,8 +96,9 @@ async def test_an_agent_who_has_not_reported_on_a_passed_lead_is_asked_in_their_
 # ---- a buyer who writes is on top (owner, 1 Jan 2027) ------------------------------------------------------------------------------
 async def chat(db, lead_id, *messages, **kw):
     """A WhatsApp chat of that lead: (who, minutes ago, text) a line."""
-    msgs = [{"role": "user" if who == "buyer" else "agent", "ts": NOW - timedelta(minutes=ago), "text": text,
-             **({} if who == "buyer" else {"sent_by": who})} for who, ago, text in messages]
+    role = {"buyer": "user", "person": "agent", "bot": "bot"}
+    msgs = [{"role": role[who], "ts": NOW - timedelta(minutes=ago), "text": text, **({"sent_by": "person"} if who == "person" else {})}
+            for who, ago, text in messages]
     await db.get_collection("whatsapp_conversations").insert_one(
         {"_id": f"wa:{lead_id}", "lead_id": lead_id, "wa_id": "9190000000", "messages": msgs, **kw})
 
@@ -110,7 +111,7 @@ def old(lead_id, **kw):
 
 async def test_a_message_only_the_bot_answered_is_on_top_newest_first_however_old_the_lead():
     db, desk, _, _ = await make(old("W1"), old("W2"), plans())
-    await chat(db, "W1", ("buyer", 300, "Is the price final?"), ("whatsapp_bot", 299, "Our consultant will reach you shortly."))
+    await chat(db, "W1", ("buyer", 300, "Is the price final?"), ("bot", 299, "Our consultant will reach you shortly."))
     await chat(db, "W2", ("buyer", 20, "Any 3 BHK left?"), ("buyer", 19, "[reaction]"))
     q = await desk.queue(OWNER)
     assert ids(q["wrote"]) == ["W2", "W1"] and ids(q["waiting"]) == ["P1"]
