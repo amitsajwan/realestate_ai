@@ -47,6 +47,12 @@ order in which it grows into the one place an agent or the house keeps **every**
    the further open stage. The other lead is removed and `lead_merges` keeps where it went, so an old link or alert opens the kept
    one. Not carried over: the removed lead's response clock (it closes), its buyer-mind brief and board marks (by lead id), and its
    booked call back or visit when the kept lead has one of its own.
+   - **One lead per number** (1 Jan 2027). Every path that takes a number looks it up first (`tracking/samenumber.py`): the main or a
+     second number, however written, on the house's logins and what they passed on. An agent's own buyer stays separate from the
+     house's. The older duplicates are listed on Studio > Leads > Duplicates (owner and admin, `tracking/duplicates.py`,
+     `GET /inbox/duplicates`); nothing is merged until Merge is pressed. The lead that stays is the one being worked on, then the
+     furthest stage, then the oldest; a real name replaces "WhatsApp buyer"; a STOP or wrong number on either is kept. Every merge,
+     the manual one too, keeps a copy of both in `lead_merges`, so **Undo** puts them back, with their chats.
 4. **Pipeline board.** DONE 2026-12-15. Since 22 Dec 2026 a buyer an agent has can be moved by the desk too (admin and presales): the
    card's More, a drag, or the lead's page (`MoveLead.tsx`, one component for all three) changes the stage with a note, or takes the lead
    back (`/lead-desk/{id}/take-over`). `update_stage(passed=)` allows stage, note and deal value on a lead this account gave out; calls
