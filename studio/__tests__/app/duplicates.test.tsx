@@ -6,7 +6,8 @@ const mockList = jest.fn()
 const mockMerge = jest.fn()
 const mockUndo = jest.fn()
 jest.mock('@/lib/app/client', () => ({
-  ...jest.requireActual('@/lib/app/client'),
+  isFixtureMode: () => false,
+  errorMessage: (e: unknown) => String(e),
   api: { duplicates: () => mockList(), mergeDuplicates: (...a: unknown[]) => mockMerge(...a), undoMerge: (...a: unknown[]) => mockUndo(...a) },
 }))
 
