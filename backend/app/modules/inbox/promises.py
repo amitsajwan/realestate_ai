@@ -136,7 +136,10 @@ def open_request(lead: dict, convs: List[dict], waits: Iterable[dict], done_at: 
             found.append({"kind": k, "what": (w.get("what") or "")[:MAX_TEXT], "at": w["since"], "broken": False, "wait": True})
     visit = lead.get("visit_request") or {}
     if isinstance(visit.get("asked_at"), datetime):
-        what = " ".join(x for x in ("Site visit", f"of {visit['project']}" if visit.get("project") else "", visit.get("when") or "") if x)
+        said = visit.get("when") or ""
+        if said and not visit.get("start"):   # days they prefer, not a booked slot (since 1 Jan 2027 the bot books none)
+            said = f"· prefers {said}"
+        what = " ".join(x for x in ("Site visit", f"of {visit['project']}" if visit.get("project") else "", said) if x)
         found.append({"kind": "visit", "what": what[:MAX_TEXT], "at": visit["asked_at"], "broken": False})
     ask = handover.ask_of(lead.get("message"))
     if ask["want"] in _FORM and isinstance(lead.get("created_at"), datetime):

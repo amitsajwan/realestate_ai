@@ -64,7 +64,7 @@ async def test_size_and_budget_in_one_reply_get_the_fit_and_the_visit_offered_on
     r = await say(svc, "2 BHK, 80 L")
     assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "within your budget of ₹80 Lakh" in r["reply"]
     assert "Would you like to see Euphoric Blossom in person?" in r["reply"]
-    assert r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+    assert r["buttons"] == ["Sat 3 Oct", "Sun 4 Oct", "Another day"]
     data = (await conv_of(db))["data"]
     assert data["bhk"] == 2 and data["budget_max"] == 8_000_000
 
@@ -79,15 +79,16 @@ async def test_a_size_alone_gets_its_price_and_one_budget_question_then_an_hones
     assert "Would you like to see Euphoric Blossom in person?" in r["reply"]
 
 
-async def test_a_tapped_visit_day_is_booked_at_that_time_with_the_map_pin():
+async def test_a_tapped_visit_day_is_noted_for_the_team_and_nothing_is_booked():
     svc, db, _, _ = await setup()
     await say(svc, OPENER)
     await say(svc, "Upto 45 lakh 2 bhk")
-    r = await say(svc, "Sat 11 am", mtype="interactive", extra={"interactive": {"type": "button_reply", "button_reply": {"id": "b0", "title": "Sat 11 am"}}})
-    assert "Noted: a site visit to Euphoric Blossom, Sat 3 Oct at 11 am." in r["reply"] and "The location pin is above" in r["reply"]
+    r = await say(svc, "Sat 3 Oct", mtype="interactive", extra={"interactive": {"type": "button_reply", "button_reply": {"id": "b0", "title": "Sat 3 Oct"}}})
+    assert "Noted. Our consultant will reach you shortly." in r["reply"] and "pin" not in r["reply"]
     lead = db.get_collection("contacts").docs[0]
-    assert lead["visit_request"]["start"] == datetime(2026, 10, 3, 5, 30) and lead["visit_request"]["project"] == "Euphoric Blossom"
-    assert len(out(db, "location")) == 2   # with the card, and again with the booking
+    assert lead["visit_request"]["when"] == "Sat 3 Oct" and lead["visit_request"]["project"] == "Euphoric Blossom"
+    assert lead["visit_request"]["start"] is None
+    assert len(out(db, "location")) == 1   # with the card only
 
 
 async def test_a_question_after_the_offered_visit_is_answered_and_the_visit_is_not_pressed():
@@ -95,7 +96,7 @@ async def test_a_question_after_the_offered_visit_is_answered_and_the_visit_is_n
     await say(svc, OPENER)
     await say(svc, "2 BHK 80 lakh")
     r = await say(svc, "Is parking included?")
-    assert "Please write the day and time" not in r["reply"]
+    assert "Please write the days" not in r["reply"]
     assert (await conv_of(db))["visit"]["stage"] == "waiting"
 
 
@@ -188,11 +189,11 @@ async def test_yes_please_to_the_visit_offer_asks_its_day_with_the_day_buttons()
     await say(svc, OPENER)
     await say(svc, "2 BHK 80 lakh")
     r = await say(svc, "Yes please")
-    assert "Which day and time suit you?" in r["reply"] and r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+    assert "Which days suit you?" in r["reply"] and r["buttons"] == ["Sat 3 Oct", "Sun 4 Oct", "Another day"]
     r = await say(svc, "Alright")
     assert not r["reply"]
-    r = await say(svc, "Sun 11 am")
-    assert "Noted: a site visit to Euphoric Blossom, Sun 4 Oct at 11 am." in r["reply"]
+    r = await say(svc, "Sun 4 Oct")
+    assert "Noted. Our consultant will reach you shortly." in r["reply"]
     assert not handoffs(db)
 
 
@@ -242,7 +243,7 @@ async def test_the_size_and_budget_given_on_the_website_are_not_asked_again_on_t
     r = await say(svc, OPENER)
     assert "Which size" not in r["reply"] and "what budget" not in r["reply"]
     assert "A 2 BHK at Euphoric Blossom is ₹" in r["reply"] and "within your budget of ₹80 Lakh" in r["reply"]
-    assert r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+    assert r["buttons"] == ["Sat 3 Oct", "Sun 4 Oct", "Another day"]
 
 
 async def test_a_size_given_on_the_website_leaves_only_the_budget_to_ask():
@@ -277,9 +278,9 @@ async def test_after_another_day_an_answer_with_no_day_books_the_visit_and_is_no
     await say(svc, OPENER)
     await say(svc, "2 BHK, 80 L")
     r = await say(svc, "Another day")
-    assert "Please write the day and time" in r["reply"]
+    assert "Please write the days" in r["reply"]
     r = await say(svc, "In next month")
-    assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]
+    assert "Please write" not in r["reply"] and "Noted." in r["reply"]
 
 
 # ---- the GT Pride chat of 29 Dec 2026: a page with one price for all its homes -------------------------------------------------
@@ -301,12 +302,12 @@ async def test_replay_an_unpriced_size_is_said_once_the_start_is_held_against_th
     assert "We don't have the 2 BHK price yet" in r["reply"]
     assert "in person" not in r["reply"] and not r.get("buttons")   # no visit pushed before the price
     r = await say(svc, "I want to visit")
-    assert "Which day and time suit you?" in r["reply"]
+    assert "Which days suit you?" in r["reply"]
     r = await say(svc, "Another day")
     r = await say(svc, "In next month")
-    assert "Please write" not in r["reply"] and "to fix a day and time" in r["reply"]
+    assert "Please write" not in r["reply"] and "Noted." in r["reply"]
     conv = await conv_of(db)
-    assert 'they said "In next month"' in conv["data"]["questions"][-1]
+    assert "prefers In next month" in conv["data"]["questions"][-1]
 
 
 async def test_a_size_and_budget_in_one_message_on_an_unpriced_size_says_the_start_without_a_second_promise_line():
@@ -323,6 +324,6 @@ async def test_a_vague_answer_to_the_visit_offer_is_noted_for_a_person_not_booke
     await say(svc, OPENER)
     await say(svc, "2 BHK, 80 L")   # the price is known: the visit is offered
     r = await say(svc, answer)
-    assert "to fix a day and time" in r["reply"]
+    assert "Noted." in r["reply"]
     lead = db.get_collection("contacts").docs[0]
-    assert not lead["visit_request"].get("start")
+    assert not lead["visit_request"].get("start") and lead["visit_request"]["when"] == answer

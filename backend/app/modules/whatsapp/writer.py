@@ -50,10 +50,11 @@ advisor texting: warm, short, plain.
 4. About their budget, say what WHAT THE FIGURES SAY says. A "homes start at" price with no price for their size does not show
    that their size fits: never say it fits. When the project is above it, say so kindly and name the projects under
    FITTING NEARBY, if any.
-5. Visit: "offer" when you ask whether they want to see it; "book" when they say they want to visit, give a day or time, or say
-   when in general ("next month", "after Diwali" are answers: accept them, never ask again). When TIME THEY NAMED is given, say that
-   time. "Another day" means ask which day suits them ("offer"). Do not push a visit on someone who only asked a question, and never
-   ask about the day twice.
+5. Visit: we never book one; a person does after checking with sales. "offer" when you ask whether they want to see it; "book"
+   when they say they want to visit or name days ("next month", "after Diwali" are answers: accept them, never ask again): it only
+   notes their preferred days for our consultant. Never ask a time or hour, never say it is booked, confirmed or fixed; say our
+   consultant will reach them shortly. "Another day" means ask which days suit them ("offer"). Do not push a visit on someone who
+   only asked a question, and never ask about the days twice.
 6. Ask at most one question, only when the answer moves them forward. Never ask for what BUYER already has.
 7. Write in {language}. 1 to 4 short sentences; prices may be "• " lines. No emojis, no sales words like best or perfect. No links
    except ones in FACTS. Never write a phone number: set "give_number" instead. Never say you sent or attached something unless you
@@ -110,6 +111,8 @@ SENT_CLAIM = re.compile(r"\b(?:i(?:'ve| have)?\s+(?:sent|shared|attached)|sent\s
                         r"bhej\s+di\w*|upar\s+(?:hai|bhej)|var\s+(?:aahe|pathav))|भेज\s+दि|ऊपर\s+है|वर\s+पाठवल|वर\s+आहे", re.I)
 BOOKED_CLAIM = re.compile(r"\b(?:noted|booked|confirmed|fixed|scheduled)\b[^.?!\n]*\bvisit\b|\bvisit\b[^.?!\n]*\b(?:noted|booked|confirmed|"
                           r"fixed|scheduled)\b", re.I)
+CONFIRMED_CLAIM = re.compile(r"\bvisit\b[^.?!\n]*\b(?:is|been|are)\s+(?:booked|confirmed|fixed|scheduled)\b|"
+                             r"\b(?:i(?:'ve| have)|we(?:'ve| have))\s+(?:booked|confirmed|fixed|scheduled)\b[^.?!\n]*\bvisit\b", re.I)
 URL = re.compile(r"https?://[^\s<>()]+[^\s<>().,!?;:]")
 PRICE_FIGURE = re.compile(r"₹|\b\d[\d.,]*\s*(?:lakh|lac|cr|crore)\b|लाख|करोड़|कोटी", re.I)
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
@@ -307,7 +310,7 @@ async def gather(db, conv: dict, text: str, now: datetime) -> Facts:
             links.update(URL.findall(lines))
     time = _time_in(text, now)
     if time:
-        out.append(f"TIME THEY NAMED: {W.label(time, now) if time.exact else W.day_label(time, now)}")
+        out.append(f"DAY THEY NAMED: {W.day_label(time, now)}")
     if conv.get("materials_sent") or conv.get("sent_links"):
         out.append("ALREADY SENT in this chat: the project's files or card")
     out.append("ABOUT US:\n" + "\n".join(f"- {a}" for a in adapters.site_answers()))
@@ -394,6 +397,8 @@ def problem(reply: str, want: dict, conv: dict, facts: Facts, text: str, lang: s
     sending = want.get("send") or want.get("send_location")
     if SENT_CLAIM.search(reply) and not sending and not (conv.get("materials_sent") or conv.get("sent_links")):
         return "it says something was sent, but nothing is being sent"
+    if CONFIRMED_CLAIM.search(reply):
+        return "it says a visit is booked or confirmed: say only that their days are noted and our consultant will reach them"
     if BOOKED_CLAIM.search(reply) and want.get("visit") != "book" and (conv.get("visit") or {}).get("stage") != "booked":
         return "it says a visit is noted: set visit to book, or do not say it"
     if facts.private and WATCHING.search(reply):
@@ -514,7 +519,7 @@ async def _send_files(svc, conv: dict, wanted: List[str], facts: Facts, lang: st
 
 
 def _visit(conv: dict, what: str, words: str, facts: Facts, text: str, lang: str, now: datetime) -> None:
-    """The visit state the rules also read (visit_flow): offered with day buttons, booked, or called off."""
+    """The visit state the rules also read (visit_flow): offered with day buttons, their days noted, or called off."""
     st = conv.get("visit") or {}
     project = facts.name or visit_flow.project_of(conv)
     if what == "cancel":
@@ -522,9 +527,8 @@ def _visit(conv: dict, what: str, words: str, facts: Facts, text: str, lang: str
             _team(conv, f"Cancelled the site visit of {st.get('project') or project or 'the project'}")
         conv["visit"] = {**st, "stage": "dropped"}
         return
-    day = W.Window(**st["day"]) if st.get("stage") == "when" and st.get("day") else None
-    w = (W.read_on(day, text, now, "visit") if day else None) or _time_in(text, now) or _time_in(words, now) or day
-    if what == "offer" or (what == "book" and w is None and not words):
+    said = words or (text if visit_flow.names_days(text, now) else "")
+    if what == "offer" or (what == "book" and not said):
         if st.get("stage") != "booked":
             visit_flow.offer(conv, project, lang, now)
             if visit_flow.ANOTHER.search(text):   # they want another day: asked in words, without the same two days again
@@ -532,12 +536,7 @@ def _visit(conv: dict, what: str, words: str, facts: Facts, text: str, lang: str
                 conv["visit"]["offered"] = False
         return
     conv["visit"] = {**st, "stage": "when", "project": project, "asks": 0}
-    conv["visit"].pop("day", None)
-    visit_flow._book(conv, w, lang, now, "whatsapp")
-    if w is None:   # "next month": kept in their words for a person to fix
-        note = f'Site visit{" of " + project if project else ""}: they said "{words[:80]}"'
-        conv["data"]["questions"][-1] = note[:200]
-        conv["tasks"][-1]["text"] = note[:200]
+    visit_flow.note(conv, lang, now, "whatsapp", said=said)
 
 
 async def apply(svc, conv: dict, text: str, lang: str, draft: Draft, facts: Facts) -> str:
@@ -581,7 +580,7 @@ async def apply(svc, conv: dict, text: str, lang: str, draft: Draft, facts: Fact
         if labels:
             conv["_buttons"] = labels[:sales.MAX_SIZE_BUTTONS]
     reply = "\n".join(x for x in (reply, *after) if x)
-    return await svc._with_pin(conv, reply, lang)
+    return reply
 
 
 async def turn(svc, conv: dict, text: str, lang: str) -> Optional[str]:

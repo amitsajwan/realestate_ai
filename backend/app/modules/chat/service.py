@@ -16,7 +16,7 @@ from app.modules.notifications.service import notify
 from app.modules.tracking import botoff, matching, numbers, origin, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
-from app.modules.tracking.due import book_time, callback_wanted
+from app.modules.tracking.due import book_time, visit_asked, callback_wanted
 from app.modules.tracking.service import TrackingError
 
 from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, team, visit as visit_pages
@@ -562,34 +562,22 @@ class ChatService:
         return project or None
 
     async def _booking(self, data: dict, t: engine.Turn, agent_id: Optional[str], ref: dict, now: datetime) -> None:
-        """A visit or call they asked for, once we have their number: booked at the time they gave, else the next times offered as
-        quick replies (chat/booking.py); a booked time goes on the lead, where the reminders read it (inbox/appointments.py)."""
+        """A visit or call they asked for, once we have their number (chat/booking.py). A visit: the days they prefer, asked with
+        quick replies and kept on the lead for a person to book. A call: a time they gave goes on the lead, where the reminders
+        read it (inbox/appointments.py)."""
         lang = engine._lang(data)
-        said = data.pop("booking_said", None)   # a visit day booked while they asked something else: said after the answer
-        if said:
-            t.reply = f"{t.reply} {said}".strip()
         kind = booking.wanted(data)
         if kind:
             w = booking.from_words(data, kind, now)
             if w:
-                line, quick = booking.book(data, kind, w, lang, now), []
-                if kind == "call":   # 'call me after 6 pm': the booking is the answer, not "our team can take it from here" before it
-                    t.reply = ""
+                line, quick = booking.book(data, w, lang, now), []
+                t.reply = ""   # 'call me after 6 pm': the booking is the answer, not "our team can take it from here" before it
             else:
                 line, quick = booking.offer(data, kind, lang, now)
             t.reply, t.quick = f"{t.reply} {line}".strip(), quick + [q for q in t.quick if q == engine.WHATSAPP and q not in quick]
         st = data.get("booking") or {}
-        day = booking.day_waiting(data, now)
-        if day and data.get("phone") and agent_id:
-            lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
-            try:
-                if lead_id:
-                    await book_time(self.db, lead_id, "visit", day[0], day[1], day[2], booking.project_of(data), now)
-                    st["day_saved"] = True
-            except Exception:
-                log.exception("chat visit day not kept on the lead")
         promised = st.get("kind") == "call" and st.get("stage") == "promised"
-        if (st.get("stage") != "booked" and not promised) or st.get("saved") or not data.get("phone") or not agent_id:
+        if (st.get("stage") not in ("booked", "noted") and not promised) or st.get("saved") or not data.get("phone") or not agent_id:
             return
         lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
         if not lead_id:
@@ -606,15 +594,25 @@ class ChatService:
                 await self._notify(agent_id, "chat_callback", f"{who} asked for a call back in the website chat.",
                                    {**ref, "lead_id": lead_id}, now)
             return
+        if st["stage"] == "noted":   # the days they prefer for a visit; nothing booked
+            project = booking.project_of(data)
+            try:
+                await visit_asked(self.db, lead_id, st["said"], project, now)
+            except Exception:
+                log.exception("chat visit days not kept on the lead")
+                return
+            st["saved"] = True
+            await self._notify(agent_id, "chat_visit", f"{who} wants a site visit{' of ' + project if project else ''}, prefers {st['said']}. "
+                               "Check with sales, then book it in Studio.", {**ref, "lead_id": lead_id}, now)
+            return
         try:
-            await book_time(self.db, lead_id, st["kind"], st["start"], st["end"], st["said"], booking.project_of(data), now)
+            await book_time(self.db, lead_id, st["start"], st["end"], st["said"], now)
         except Exception:
             log.exception("chat booking not kept on the lead")
             return
         st["saved"] = True
-        what = f"a site visit{' of ' + booking.project_of(data) if booking.project_of(data) else ''}" if st["kind"] == "visit" else "a call back"
-        await self._notify(agent_id, "chat_visit" if st["kind"] == "visit" else "chat_callback",
-                           f"{who} booked {what} in the website chat: {st['said']}.", {**ref, "lead_id": lead_id}, now)
+        await self._notify(agent_id, "chat_callback", f"{who} booked a call back in the website chat: {st['said']}.",
+                           {**ref, "lead_id": lead_id}, now)
 
     async def _notify(self, agent_id: Optional[str], kind: str, summary: str, ref: dict, now: datetime) -> None:
         if not agent_id:

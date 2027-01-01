@@ -1,5 +1,11 @@
 # Buyer asks: everything a buyer asks for is either given at once or given a real time
 
+**1 Jan 2027: the bot books no visit** (owner: "we should not book, human can after checking with sales"). It asks which days suit
+the buyer, keeps their words on the lead (`visit_request` with `start` empty) and says our consultant will reach them shortly: no
+hour asked, no slot, no map pin with the answer, no reminder or "how was it?". The team is told to check with sales and book it in
+Studio. Both chats (`whatsapp/visit_flow.py`, `chat/booking.py`). Call backs are unchanged. Below, what says a visit is booked at a
+time the buyer picked is how it worked before.
+
 Owner, 14 Dec 2026: "buyer gets all they want, and schedule call back timing, site visit etc." The week's review (7-14 Dec, 70 website
 chats, 58 WhatsApp chats) found the bot answers prices, possession and MahaRERA well, but:
 

@@ -643,7 +643,7 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
     if task.get("note"):
         note = task["note"]
     elif task.get("kind") == "visit":
-        note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {task.get('when') or 'day and time not given'}"
+        note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {'prefers ' + task['when'] if task.get('when') else 'days not given'}"
     elif task.get("kind") == "send":   # something we promised to send and do not keep (whatsapp/materials.py): due when promised
         note = f"WhatsApp bot: promised to send it here. {(task.get('text') or '')[:160]}"
     elif task.get("kind") == "callback":
@@ -656,9 +656,9 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         when = call_by(now)
     if not due or due > when:
         changes["follow_up_due_at"] = when
-    if task.get("kind") == "visit":   # start/end: the window the buyer picked (platform.when), for the team's day plan
+    if task.get("kind") == "visit":   # the days they prefer; no slot: a person books after checking with sales
         changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now,
-                                    "start": task.get("start"), "end": task.get("end")}
+                                    "start": None, "end": None}
     if task.get("kind") == "callback":
         changes["callback"] = True
         if task.get("when") or task.get("start"):   # an ask with no time keeps a time they booked before
