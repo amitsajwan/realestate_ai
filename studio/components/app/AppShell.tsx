@@ -289,7 +289,7 @@ function MoreSheet({ items, active, badges, onClose }: { items: Tab[]; active: (
   }, [onClose])
   return (
     <div className="fixed inset-0 z-[60] items-end bg-black/50 [display:flex]" role="dialog" aria-modal="true" aria-label={t('more')} onClick={onClose}>
-      <div className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5" onClick={(e) => e.stopPropagation()}
+      <div className="mx-auto max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5" onClick={(e) => e.stopPropagation()}
         style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
         <div className="mb-2 items-center justify-between [display:flex]">
           <h2 className="text-lg font-bold text-gray-900">{t('more')}</h2>

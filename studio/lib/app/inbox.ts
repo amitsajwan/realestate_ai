@@ -291,7 +291,7 @@ const fixtureInbox = {
     request: { status: 'waiting', why: 'asked', why_text: '', note, asked_at: new Date().toISOString(), asked_by: 'fixture-agent', decided_at: null, decided_by: null, decided_note: null } }),
   done: async (id: string): Promise<InboxThreadFull> => Object.assign(fxFind(id), { needs_you: false }),
   suggest: async (steer?: ReplySteer): Promise<ReplySuggestions> => ({
-    replies: steer?.steer === 'shorter' ? [{ text: (steer.draft ?? '').split(/(?<=[.?!])\s/).slice(0, 2).join(' '), why: 'Shorter' }]
+    replies: steer?.steer === 'shorter' ? [{ text: (steer.draft ?? '').replace(/([.?!])\s/g, '$1\n').split('\n').slice(0, 2).join(' '), why: 'Shorter' }]
       : steer?.note ? [{ text: `Hi, ${steer.note}. Does that work for you?`, why: 'From your note' }]
         : steer?.steer ? [{ text: `${steer.draft ?? ''} When is a good time to call you?`.trim(), why: 'Demo change' }]
           : QUICK_REPLIES.slice(0, 3).map((text) => ({ text, why: 'Ready line' })), about: null, language: 'en',

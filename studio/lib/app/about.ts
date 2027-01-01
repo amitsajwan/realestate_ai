@@ -17,8 +17,9 @@ export const NEARBY_CHIPS: Array<{ type: NearbyType; label: string }> = [
 
 export const FAQ_PRESETS = ['Is parking included?', 'How much is the maintenance?', 'Is water supply 24x7?', 'Is there a lift and power backup?']
 
-const PHONE = /(?<!\d)(?:\+?\d[\s\-.()]*){10,}(?!\d)/
-const URL = /https?:\/\/|www\.|(?<![\w.])[a-z0-9-]+\.(?:com|in|co|org|net|io|app|me|ly|info)(?:\/|\b)/i
+// no lookbehind (?<!…): Safari before iOS 16.4 cannot read it
+const PHONE = /(?:\+?\d[\s\-.()]*){10,}(?!\d)/
+const URL = /https?:\/\/|www\.|(?:^|[^\w.])[a-z0-9-]+\.(?:com|in|co|org|net|io|app|me|ly|info)(?:\/|\b)/i
 
 /** Same rules the server enforces (422 otherwise): returns a plain message, or null when the text is fine. */
 export function textProblem(v: string): string | null {

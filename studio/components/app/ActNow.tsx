@@ -84,7 +84,7 @@ function OutcomeSheet({ row, onDone, onCancel }: { row: DeskRow; onDone: (msg: s
   }
   return (
     <div className="fixed inset-0 z-[60] items-end bg-black/50 [display:flex]" role="dialog" aria-modal="true" aria-label="How did it go?">
-      <div className="mx-auto max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white p-5" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
+      <div className="mx-auto max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white p-5" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
         <h2 className="text-lg font-bold text-gray-900">How did it go{row.name ? ` with ${row.name.split(' ')[0]}` : ''}?</h2>
         {visit ? (
           <div className="space-y-2">
