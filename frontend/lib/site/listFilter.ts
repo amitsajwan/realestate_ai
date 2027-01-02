@@ -36,10 +36,24 @@ export function choices(rows: RowKey[]): { budgets: string[]; years: string[] } 
   return { budgets: BUDGET_STEPS.map((b) => b.value).filter((budget) => some({ budget, possession: '' })), years: years.filter((possession) => some({ budget: '', possession })) }
 }
 
+/** The filters on, in the words of a message, and the address that shows the same list. */
+function asked(url: string, f: Picked): { words: string; address: string } {
+  const words = [f.budget && `budget ${budgetLabel(f.budget)} all inclusive`, f.possession && `possession by ${f.possession}`].filter(Boolean)
+  const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v))
+  return { words: words.length ? ` (${words.join(', ')})` : '', address: `${url}${q.size ? `?${q}` : ''}` }
+}
+
 /** The shortlist asked for on WhatsApp: the list, the filters on, and the first few names it shows now. */
 export function shortlistMessage(what: string, url: string, f: Picked, names: string[]): string {
-  const asked = [f.budget && `budget ${budgetLabel(f.budget)} all inclusive`, f.possession && `possession by ${f.possession}`].filter(Boolean)
-  const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v))
-  return `Hi Avasetu, please send me this shortlist: ${what}${asked.length ? ` (${asked.join(', ')})` : ''}.`
-    + `${names.length ? ` ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}.` : ''} ${url}${q.size ? `?${q}` : ''}`
+  const { words, address } = asked(url, f)
+  return `Hi Avasetu, please send me this shortlist: ${what}${words}.`
+    + `${names.length ? ` ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}.` : ''} ${address}`
+}
+
+/** The phone bar's ask on a size or budget list (components/site/ListAskBar). It asks for prices only, which the list holds: no
+ *  floor plan or price sheet, which we may not. `what` is the list ("2 BHK flats in Kharadi"); the bot reads the size, budget and
+ *  area out of these words. */
+export function priceAskMessage(what: string, url: string, f: Picked = { budget: '', possession: '' }): string {
+  const { words, address } = asked(url, f)
+  return `Hi Avasetu, please send me prices of ${what}${words}. ${address}`
 }

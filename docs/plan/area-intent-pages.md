@@ -305,3 +305,10 @@ Differences:
   (`seo/facets.beside_area`); no stars on a list.
 - Size and budget lists open with the list in figures (`seo/facets.glance`): carpet areas, the area's middle selling pace, filed completion years, court cases.
 
+
+## 14. One ask at the bottom of size and budget lists (2027-01-02, idea 1 of the ranked plan)
+
+- On a phone, size and budget lists (these pages and `/2-bhk`, `/3-bhk`, `/price/<band>`) carry one WhatsApp button fixed at the
+  bottom (`components/site/ListAskBar`). It asks for prices only, which the list holds: no floor plan or price sheet.
+- The message names the size or budget, the area and any filter that is on, in words the bot reads. Taps are stored as
+  `whatsapp_click` with the page's address, so requests per 100 list visitors can be counted (leave out visits under 3 seconds).
