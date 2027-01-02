@@ -130,7 +130,7 @@ export function ConfirmSheet({ title, children, confirmLabel, onConfirm, onCance
 }) {
   return (
     <div className="fixed inset-0 z-[60] items-end bg-black/50 [display:flex]" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
+      <div className="mx-auto max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5" style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
         <h2 className="text-lg font-bold text-gray-900">{title}</h2>
         {children && <div className="mt-2 space-y-2 text-sm text-gray-700">{children}</div>}
         <div className="mt-4 space-y-2">

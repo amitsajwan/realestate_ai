@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from app.core.keywords import keyword_for_post, listing_keyword
 from app.modules.knowledge.grounding import Ref, facts_for
+from app.modules.tracking import samenumber
 
 from app.platform.text import normalize_indian_mobile
 
@@ -341,6 +342,15 @@ class EngageService:
                         continue
                     now, lead = self.now(), mine.pop(who)
                     message = f"{channel.title()} message: “{text}”"
+                    same = await samenumber.find(self.db, lead["agent_id"], phone, skip=[lead["_id"]])
+                    if same and not lead.get("notes") and not lead.get("calls"):   # the number has a lead: this one joins it
+                        await contacts.update_one({"_id": same["_id"]}, {
+                            "$set": {"last_message": message, "last_activity_at": now, "buyer_at": now,
+                                     **({"dm": lead["dm"]} if lead.get("dm") and not same.get("dm") else {})},
+                            "$addToSet": {"anon_ids": {"$each": lead.get("anon_ids") or []}}})
+                        await contacts.delete_one({"_id": lead["_id"]})
+                        updated += 1
+                        continue
                     await contacts.update_one({"_id": lead["_id"]}, {"$set": {
                         "phone": phone, "last_message": message, "message": f"{lead.get('message', '')}\n\n{message}".strip(),
                         "last_activity_at": now, "buyer_at": now, "score_base": max(int(lead.get("score_base") or 0), 25),
@@ -369,7 +379,7 @@ class EngageService:
         score = (10 if doc["intent"] == "interested" else 6) + SIGNAL_SCORE.get(doc.get("signal") or "", 0)
         existing = await contacts.find_one({"agent_id": agent, "anon_ids": key})
         if existing is None and phone:
-            existing = await contacts.find_one({"agent_id": agent, "phone": phone})
+            existing = await samenumber.find(self.db, agent, phone)
         if existing:
             changes = {"last_activity_at": now, "buyer_at": now, "last_message": message, **({"dm": dm} if dm else {}),
                        "score_base": max(int(existing.get("score_base") or 0), score)}

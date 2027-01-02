@@ -36,6 +36,15 @@ async def test_the_card_names_the_buyers_last_page_and_message_with_their_times(
     assert (await svc.lead_detail("A1", "L1"))["buyer"] == buyer
 
 
+async def test_the_list_says_when_the_buyer_last_did_something_a_message_included():
+    svc, db, clock = await make()
+    await add_lead(db, clock, "L1", phone="98765 00001", last_activity_days_ago=30)
+    await add_lead(db, clock, "L2", phone="98765 00002", last_activity_days_ago=20)
+    await wrote(db, "L1", "919876500001", clock() - timedelta(minutes=3))
+    at = {v["id"]: v["buyer_at"] for v in await svc.list_leads("A1")}
+    assert at == {"L1": clock() - timedelta(minutes=3), "L2": clock() - timedelta(days=20)}
+
+
 async def test_a_buyer_whose_page_pinged_in_the_last_five_minutes_is_active_now():
     svc, db, clock = await make()
     await add_lead(db, clock, "L1", phone="98765 00001")

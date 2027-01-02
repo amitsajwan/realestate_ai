@@ -400,10 +400,10 @@ describe('deals on listing cards', () => {
 })
 
 describe('New this week on the leads list', () => {
-  it('lists only leads that came in this week, newest enquiry first, with when they came in', async () => {
+  it('lists only leads that came in this week, latest from the buyer first, with when they came in', async () => {
     render(<LeadsWorkspace />)
     fireEvent.click(await screen.findByRole('button', { name: /^New this week/ }))
-    expect(screen.getByLabelText('Sort')).toHaveValue('newest')    // in sight on a phone too, not inside Filters
+    expect(screen.getByLabelText('Sort')).toHaveValue('buyer')    // in sight on a phone too, not inside Filters
     const rows = await screen.findAllByRole('listitem')
     const names = rows.map((r) => within(r).getAllByRole('link')[0].textContent)
     expect(names).not.toContain('Imran Shaikh')

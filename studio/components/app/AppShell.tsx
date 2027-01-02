@@ -289,7 +289,7 @@ function MoreSheet({ items, active, badges, onClose }: { items: Tab[]; active: (
   }, [onClose])
   return (
     <div className="fixed inset-0 z-[60] items-end bg-black/50 [display:flex]" role="dialog" aria-modal="true" aria-label={t('more')} onClick={onClose}>
-      <div className="mx-auto max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5" onClick={(e) => e.stopPropagation()}
+      <div className="mx-auto max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5" onClick={(e) => e.stopPropagation()}
         style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}>
         <div className="mb-2 items-center justify-between [display:flex]">
           <h2 className="text-lg font-bold text-gray-900">{t('more')}</h2>
@@ -377,7 +377,7 @@ export function AppShell({ children, hideTabs = false }: { children: React.React
   const closeMore = useCallback(() => setMoreOpen(false), [])
   useEffect(() => setMoreOpen(false), [path])
   // the pipeline board and Import buyers belong to Leads, so the Leads tab stays lit on them
-  const here = ['/studio/pipeline', '/studio/import'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
+  const here = ['/studio/pipeline', '/studio/import', '/studio/duplicates'].some((p) => path === p || path.startsWith(p + '/')) ? '/studio/leads' : path
   const active = (href: string) => (href === '/studio' ? here === '/studio' : here === href || here.startsWith(href + '/'))
   const { bar, more } = tabsFor(role, !!chair?.runs_team, !!chair?.sales_chair)
   const moreActive = more.some((x) => active(x.href))

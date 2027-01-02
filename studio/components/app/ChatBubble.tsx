@@ -25,9 +25,32 @@ export function dayOf(iso: string, now: Date = new Date()): string {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+// no lookbehind (?<!…): Safari before iOS 16.4 cannot read it, and the whole screen stays blank on those iPhones
+const TOKEN = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]|\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|_[^_\s](?:[^_\n]*[^_\s])?_(?![\w_])|~[^~\s](?:[^~\n]*[^~\s])?~(?![\w~])/g
+/** What may not stand right before a mark for it to open one: "2*3*4" is not bold. */
+const GLUED: Record<string, RegExp> = { '*': /[\w*]/, _: /\w/, '~': /[\w~]/ }
+
+/** The text cut at its marks and links: plain, marked, plain, marked … plain. */
+function cut(text: string): string[] {
+  const parts: string[] = []
+  const token = new RegExp(TOKEN)
+  let from = 0
+  for (let m = token.exec(text); m; m = token.exec(text)) {
+    const before = text[m.index - 1]
+    if (before && GLUED[m[0][0]]?.test(before)) {
+      token.lastIndex = m.index + 1
+      continue
+    }
+    parts.push(text.slice(from, m.index), m[0])
+    from = token.lastIndex
+  }
+  parts.push(text.slice(from))
+  return parts
+}
+
 /** The words as WhatsApp shows them: *bold*, _italic_, ~struck~ and links to tap. */
 export function WhatsappText({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*])|(?<![\w_])_[^_\s](?:[^_\n]*[^_\s])?_(?![\w_])|(?<![\w~])~[^~\s](?:[^~\n]*[^~\s])?~(?![\w~]))/)
+  const parts = cut(text)
   return (
     <>
       {parts.map((p, i) => {

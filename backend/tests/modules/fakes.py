@@ -51,7 +51,7 @@ def _match(doc, flt):
                     return False
                 if op == "$lte" and not (val is not None and val <= arg):
                     return False
-                if op == "$in" and val not in arg:
+                if op == "$in" and not (any(v in arg for v in val) if isinstance(val, list) else val in arg):   # as Mongo: any element
                     return False
                 if op == "$nin" and val in arg:
                     return False

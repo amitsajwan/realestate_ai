@@ -496,7 +496,7 @@ class WhatsAppService(ChatBrain):
     async def _tasks(self, conv: dict, agent_id: str, now: datetime) -> None:
         """What this message left for a person (brain.py `tasks`), put on the lead as a follow-up due now: a question we handed to a
         person ("handoff") or a site visit they asked for ("visit"). A hand-off is announced by _lead (whatsapp_needs_you, the first
-        time) and chased by inbox.waiting (every new question); a visit request also tells the agent at once, with its day and time."""
+        time) and chased by inbox.waiting (every new question); a visit request also tells the agent at once, with the days they prefer."""
         tasks = conv.get("tasks") or []
         if not tasks or not conv.get("lead_id"):
             return
@@ -511,7 +511,8 @@ class WhatsAppService(ChatBrain):
             if t["kind"] == "visit":
                 about = f" of {t['project']}" if t.get("project") else ""
                 await adapters.notify(self.db, agent_id, "whatsapp_visit",
-                                      f"{who} wants a site visit{about} on WhatsApp: \"{(t.get('when') or t.get('text') or '')[:100]}\". Please call to fix the slot.",
+                                      f"{who} wants a site visit{about} on WhatsApp{', prefers ' + t['when'][:100] if t.get('when') else ''}. "
+                                      "Check with sales, then book it in Studio.",
                                       ref, now)
             elif t["kind"] == "callback":
                 await adapters.notify(self.db, agent_id, "whatsapp_callback",

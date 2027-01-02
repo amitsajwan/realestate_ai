@@ -5,7 +5,9 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from app.core.auth_backend import current_active_user
 from app.core.database import get_database
+from app.models.user import User
 from app.modules.onboarding import roles
 from app.modules.onboarding.seats import Seat, current_seat, runs_team, whole_desk
 
@@ -25,6 +27,40 @@ def get_service() -> TrackingService:
 
 def _http(e: TrackingError) -> HTTPException:
     return HTTPException(status_code=e.status_code, detail=str(e))
+
+
+async def owner_desk(user: User = Depends(current_active_user), seat: Seat = Depends(whole_desk)) -> Seat:
+    """Merging many leads at once, and undoing it, is the owner's or an admin's."""
+    if not (roles.is_owner_account(user) or roles.is_admin(user)):
+        raise HTTPException(403, "Only the owner can merge duplicate leads.")
+    return seat
+
+
+class MergeGroupIn(BaseModel):
+    keep_id: str = Field(min_length=1, max_length=80)
+    other_ids: List[str] = Field(min_length=1, max_length=20)
+
+
+@inbox_router.get("/duplicates")
+async def duplicate_leads(seat: Seat = Depends(owner_desk), svc: TrackingService = Depends(get_service)):
+    """Leads that share a phone number, for the owner to merge; nothing changes by reading."""
+    return await svc.duplicates(seat.account)
+
+
+@inbox_router.post("/duplicates/merge")
+async def merge_duplicates(body: MergeGroupIn, seat: Seat = Depends(owner_desk), svc: TrackingService = Depends(get_service)):
+    try:
+        return await svc.merge_duplicates(seat.account, body.keep_id, body.other_ids, seat.person)
+    except TrackingError as e:
+        raise _http(e)
+
+
+@inbox_router.post("/duplicates/{removed_id}/undo")
+async def undo_merge(removed_id: str, _: Seat = Depends(owner_desk), svc: TrackingService = Depends(get_service)):
+    try:
+        return await svc.unmerge(removed_id)
+    except TrackingError as e:
+        raise _http(e)
 
 
 @public_router.post("/event", status_code=202)

@@ -26,14 +26,22 @@ export function timelineOf(threads: InboxThreadFull[], notes: LeadNote[]): Item[
   return items.sort((a, b) => a.at - b.at)   // stable: equal times keep the order they came in
 }
 
-/** A note the team wrote, set apart from the chat so it is never taken for something the buyer saw. */
+/** A note the team wrote, set apart from the chat so it is never taken for something the buyer saw. Two lines at most until asked
+ *  for, so notes do not crowd out the chat (owner, 2 Jan 2027: "Notes take lot of space. Shrink"). */
 function Note({ note }: { note: LeadNote }) {
+  const [open, setOpen] = React.useState(false)
+  const long = note.text.length > 100 || note.text.split('\n').length > 2
   return (
     <li className="flex justify-center" data-testid="timeline-note">
-      <div className="w-[92%] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-gray-900">
-        <p className="text-xs font-semibold text-amber-900">Team note{note.by_name ? ` by ${note.by_name}` : ''} · buyer can&apos;t see it</p>
-        <p className="whitespace-pre-wrap break-words">{note.text}</p>
-        <p className="text-right text-[11px] leading-4 text-gray-600"><time dateTime={new Date(utc(note.ts)).toISOString()}>{clock(note.ts)}</time></p>
+      <div className="w-[92%] rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[13px] leading-[18px] text-gray-900">
+        <p className={`whitespace-pre-wrap break-words ${long && !open ? 'line-clamp-2' : ''}`}>
+          <span className="text-xs font-semibold text-amber-900">Team note{note.by_name ? ` by ${note.by_name}` : ''} · <time dateTime={new Date(utc(note.ts)).toISOString()}>{clock(note.ts)}</time></span>
+          <span className="sr-only">, buyer can&apos;t see it:</span> {note.text}
+        </p>
+        {long && (
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+            className="relative !min-h-0 text-xs font-semibold text-amber-900 underline after:absolute after:-inset-x-2 after:-inset-y-2">{open ? 'Less' : 'More'}</button>
+        )}
       </div>
     </li>
   )
@@ -44,15 +52,15 @@ const LATEST = 8
 
 /**
  * The lead's one view of chats and notes (owner, 30 Dec 2026: "single view for chats and notes. As a timeline ... Checkbox to filter
- * only chat or notes"). It has no scroll of its own (owner, the same day: "Chat needs to take more screen ... let's have a page level
- * scroll only"): it is as long as what it shows, and older entries come in at the top on a tap.
+ * only chat or notes"). It has no scroll of its own: it is as long as what it shows, what holds it scrolls, and older entries come
+ * in at the top on a tap.
  */
 export function Timeline({ threads, notes, showChats = true, showNotes = true, fill }: {
   threads: InboxThreadFull[]
   notes: LeadNote[]
   showChats?: boolean
   showNotes?: boolean
-  /** Beside the lead on a computer: tall even when little was said, the words at its foot. */
+  /** Beside the lead on a computer: as tall as its column even when little was said, the words at its foot. */
   fill: boolean
 }) {
   const [all, setAll] = React.useState(false)
@@ -66,7 +74,7 @@ export function Timeline({ threads, notes, showChats = true, showNotes = true, f
   return (
     <ol aria-label="Chats and notes"
       className={`flex-col justify-end gap-2 rounded-xl p-2 [display:flex] [&_img]:max-h-36 [&_img]:object-contain ${whatsapp ? 'bg-[#efeae2]' : 'bg-gray-100'} ${
-        fill ? 'min-h-[calc(100dvh-19rem)]' : ''}`}>
+        fill ? 'shrink-0 grow' : ''}`}>
       {from > 0 && (
         <li className="flex justify-center">
           <button type="button" onClick={() => setAll(true)} className="min-h-[36px] rounded-full bg-white px-4 text-xs font-semibold text-blue-700 shadow">

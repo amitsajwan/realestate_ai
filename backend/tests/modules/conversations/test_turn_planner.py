@@ -38,12 +38,12 @@ async def test_a_question_the_planner_reads_as_answer_gets_its_answer_and_no_fix
     assert "no_ask" not in (await conv_of(db))["data"]
 
 
-async def test_a_visit_in_words_the_rules_do_not_know_is_booked_by_the_plan():
+async def test_a_visit_in_words_the_rules_do_not_know_is_noted_by_the_plan():
     llm = Planner({"who": "buyer", "need": "person", "about": "seeing the flat", "action": "visit"})
     svc, db, _, _ = make(llm=llm)
     r = await say(svc, "Can I come and see the flat on Sunday?")
-    assert r["reply"].startswith("What time on Sun 4 Oct suits you?")   # a day alone: its hour asked once (18 Dec 2026)
-    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "Sun 4 Oct"   # and the day is on the lead meanwhile
+    assert r["reply"].startswith("Noted. Our consultant will reach you shortly.")
+    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "Can I come and see the flat on Sunday? (Sun 4 Oct)"
 
 
 async def test_a_plan_to_hand_off_goes_to_a_person_with_a_follow_up():

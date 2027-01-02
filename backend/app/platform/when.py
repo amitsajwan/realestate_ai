@@ -318,3 +318,22 @@ def visit_days(now: datetime, n: int = 2) -> List[Window]:
     weekend = [d for d in days if d.weekday() >= 5 and (d - days[0]).days < 7]
     picked = (weekend + [d for d in days if d not in weekend])[:n]
     return sorted((by_day[d] for d in picked), key=lambda w: w.start)
+
+
+# days named without a date a slot could be read from: "weekends", "any day", "next week", "Saturdays"
+DAYS = re.compile(r"\b(?:week\s*ends?|week\s*days?|any\s*(?:day|time)|next\s+week|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|"
+                  r"shanivar|ravivar)\b|शनिवार|रविवार|सोमवार|वीकेंड|कधीही|कभी\s+भी", re.I)
+_FAR = re.compile(r"\b(?:months?|years?|weeks?)\b|\b(?:after|in)\s+(?:\d+|a\s+few|few|some|two|three)\s+days?\b|महीन|महिन|हफ्त|आठवड",
+                  re.I)   # "after 2 months" would read as 2 o'clock, "after 15 days" as a date
+
+
+def preference(words: str, now: datetime) -> str:
+    """The days a buyer named for a visit, as the team reads them later: their own words, with the date when they name one
+    ("tomorrow (Sat 3 Jan)"), since "tomorrow" goes stale. No slot is made of them: a person books after checking with sales."""
+    words = " ".join(words.split())[:80]
+    w = None if _FAR.search(words) else read(words, now, "visit")
+    if not w:
+        return words
+    day = _local(w.start)
+    date = f"{day.strftime('%a')} {day.day} {day.strftime('%b')}"
+    return words if date.lower() in words.lower() else f"{words} ({date})"

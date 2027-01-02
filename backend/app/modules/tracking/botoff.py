@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import Iterable, List, Optional
 
 from . import contact as contactmod
+from . import stages
 from .requirement import NOT_HOMES
 
 OLD_HOLD = timedelta(hours=12)      # what `human_until` was set to, to read back when the person wrote
@@ -62,9 +63,11 @@ async def off_for(db, lead_id: Optional[str], chats: Iterable[dict] = ()) -> Opt
 
 
 async def buyer_wrote(db, lead_id: Optional[str], now: datetime) -> None:
-    """A buyer the bot no longer answers wrote: the lead moves up the list, as it does when the bot keeps it."""
+    """A buyer the bot no longer answers wrote: the lead moves up the list, as it does when the bot keeps it, and a closed one
+    opens again."""
     if lead_id:
         await db.get_collection("contacts").update_one({"_id": lead_id}, {"$set": {"last_activity_at": now}})
+        await stages.reopen(db, lead_id, now)
 
 
 def initial_done(data: dict, *, project: bool = False, booked: bool = False, asking: bool = False, turns: int = 0) -> bool:

@@ -275,7 +275,8 @@ describe('who wrote each note', () => {
     openTab('Chat')
     const notes = await screen.findAllByTestId('timeline-note')
     expect(notes.map((n) => n.textContent)).toEqual([expect.stringContaining('Old note'), expect.stringContaining('Wants a Sunday visit')])   // oldest first
-    expect(notes[1]).toHaveTextContent('Team note by Sonal Kale · buyer can\u2019t see it'.replace('\u2019', "'"))
+    expect(notes[1]).toHaveTextContent('Team note by Sonal Kale ·')
+    expect(notes[1]).toHaveTextContent('buyer can\u2019t see it'.replace('\u2019', "'"))
     expect(notes[0].textContent).not.toMatch(/ by /)
   })
 })

@@ -263,6 +263,16 @@ def _open_row(w: dict, tid: str, hide: bool = False) -> dict:
             "escalated": bool(w.get("escalated_at"))}
 
 
+async def relink_lead(db, old_id: str, new_id: str, only: Optional[dict] = None) -> dict:
+    """Two leads were merged (tracking.merging): the waits on chats of one are the other's. `only`: as whatsapp's relink_lead."""
+    col = db.get_collection(COLLECTION)
+    flt = {"lead_id": old_id, **({"_id": {"$in": only.get(COLLECTION) or []}} if only is not None else {})}
+    ids = [d["_id"] for d in await col.find(flt, {"_id": 1}).to_list(None)]
+    if ids:
+        await col.update_many({"_id": {"$in": ids}}, {"$set": {"lead_id": new_id}})
+    return {COLLECTION: ids} if ids else {}
+
+
 async def daily(db, owner: str, now: datetime, notify: Notify = _notify) -> bool:
     """The morning list for the owner, once a day after DAILY_AT IST. -> True when sent (nothing when nobody waits)."""
     local = now + IST

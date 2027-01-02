@@ -20,7 +20,7 @@ from app.modules.chat.projects import places_with_pages as _places_with_pages, p
 from app.modules.knowledge import areas as area_kb, review, site
 from app.modules.knowledge.grounding import Ref, facts_for
 from app.modules.knowledge.reply import HI_DEV, LANG_NAME, MR_DEV, detect_language as _detect, valid_text
-from app.modules.tracking import botoff, numbers
+from app.modules.tracking import botoff, numbers, samenumber, stages
 from app.modules.tracking import seen as _seen_by_us
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.due import call_by, phone_hidden
@@ -487,11 +487,9 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
     fields, sources = requirement_fields(data)
     text = summary(data)
     lead_message = ("Call back: " if data.get("callback_requested") else "") + text
-    existing = await contacts.find_one({"agent_id": agent_id, "phone": phone})
-    if not existing:
-        # a lead this agent passed on is still this buyer: a second lead here split them, and the budget they gave 25 seconds after
-        # the pass never reached the agent who had them (Ravet, 2026-11-30)
-        existing = await contacts.find_one({"passed_by": agent_id, "phone": phone})
+    # this number's lead, also one this agent passed on: a second lead there split them, and the budget they gave 25 seconds after
+    # the pass never reached the agent who had them (Ravet, 2026-11-30)
+    existing = await samenumber.find(db, agent_id, phone)
     if existing:
         if existing.get("passed_to") and existing.get("passed_by") == agent_id and fields:
             before = existing.get("requirement") or {}
@@ -521,6 +519,7 @@ async def upsert_lead(db, *, agent_id: str, phone: str, wa_id: str, name: Option
             if not existing.get("interest_code"):
                 changes["interest_code"] = interest["code"]
         await contacts.update_one({"_id": existing["_id"]}, {"$set": changes, "$addToSet": add})
+        await stages.reopen(db, existing["_id"], now)
         await _join_visit(db, agent_id, existing["_id"], interest, message, now)
         return existing["_id"], False
     cid = uuid.uuid4().hex
@@ -642,7 +641,7 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
     if task.get("note"):
         note = task["note"]
     elif task.get("kind") == "visit":
-        note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {task.get('when') or 'day and time not given'}"
+        note = f"WhatsApp bot: wants a site visit{' of ' + task['project'] if task.get('project') else ''}, {'prefers ' + task['when'] if task.get('when') else 'days not given'}"
     elif task.get("kind") == "send":   # something we promised to send and do not keep (whatsapp/materials.py): due when promised
         note = f"WhatsApp bot: promised to send it here. {(task.get('text') or '')[:160]}"
     elif task.get("kind") == "callback":
@@ -655,9 +654,9 @@ async def add_lead_task(db, contact_id: str, task: dict, now: datetime) -> None:
         when = call_by(now)
     if not due or due > when:
         changes["follow_up_due_at"] = when
-    if task.get("kind") == "visit":   # start/end: the window the buyer picked (platform.when), for the team's day plan
+    if task.get("kind") == "visit":   # the days they prefer; no slot: a person books after checking with sales
         changes["visit_request"] = {"when": (task.get("when") or "")[:120] or None, "project": task.get("project"), "asked_at": now,
-                                    "start": task.get("start"), "end": task.get("end")}
+                                    "start": None, "end": None}
     if task.get("kind") == "callback":
         changes["callback"] = True
         if task.get("when") or task.get("start"):   # an ask with no time keeps a time they booked before
@@ -794,7 +793,7 @@ async def upsert_dm_lead(db, *, agent_id: str, platform: str, sender: str, data:
                "channel": platform}
     existing = await find_dm_lead(db, platform, sender)
     if phone and not (existing and existing.get("phone")):
-        same = await contacts.find_one({"agent_id": agent_id, "phone": phone})
+        same = await samenumber.find(db, agent_id, phone)
         if same and (not existing or same["_id"] != existing["_id"]):
             if existing and not existing.get("phone") and hasattr(contacts, "delete_one"):
                 await contacts.delete_one({"_id": existing["_id"]})  # the number-less placeholder joins the lead that has the number
@@ -815,6 +814,7 @@ async def upsert_dm_lead(db, *, agent_id: str, platform: str, sender: str, data:
         if data.get("name") and (existing.get("name") or "") in ("", f"{DM_LABEL[platform]} buyer"):
             changes["name"] = data["name"][:100]  # the buyer told us their name after the lead was made
         await contacts.update_one({"_id": existing["_id"]}, {"$set": changes, "$addToSet": {"anon_ids": f"{platform}_dm:{sender}"}})
+        await stages.reopen(db, existing["_id"], now)
         return existing["_id"], False
     cid = uuid.uuid4().hex
     await contacts.insert_one({
@@ -1169,10 +1169,18 @@ async def prefill_from_title(data: dict, title: str) -> None:
         data["tx"] = "buy"
 
 
-async def relink_lead(db, old_id: str, new_id: str) -> None:
-    """Two leads were merged (tracking.merging): the WhatsApp and DM chats that named the removed one name the kept one."""
+async def relink_lead(db, old_id: str, new_id: str, only: Optional[dict] = None) -> dict:
+    """Two leads were merged (tracking.merging): the WhatsApp and DM chats that named one name the other. `only`: {collection:
+    [ids]}, on an undo, so just the chats the merge moved go back. -> the ids moved, by collection."""
+    moved = {}
     for name in ("whatsapp_conversations", "dm_conversations"):
-        await db.get_collection(name).update_many({"lead_id": old_id}, {"$set": {"lead_id": new_id}})
+        col = db.get_collection(name)
+        flt = {"lead_id": old_id, **({"_id": {"$in": only.get(name) or []}} if only is not None else {})}
+        ids = [d["_id"] for d in await col.find(flt, {"_id": 1}).to_list(None)]
+        if ids:
+            await col.update_many({"_id": {"$in": ids}}, {"$set": {"lead_id": new_id}})
+            moved[name] = ids
+    return moved
 
 
 # ---- the AI writer (writer.py) --------------------------------------------------------------------------------------

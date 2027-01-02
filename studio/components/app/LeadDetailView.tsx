@@ -4,6 +4,7 @@ import { useCan, useChair, useManagesLeads } from '@/components/app/agents/useIs
 import { useBuyerBrief } from '@/components/app/BuyerBrief'
 import { EditBuyerSheet } from '@/components/app/EditBuyerSheet'
 import { ActivityTab } from '@/components/app/lead/ActivityTab'
+import { AiLine } from '@/components/app/lead/AiLine'
 import { CallLog, type CallResult } from '@/components/app/lead/CallLog'
 import { ChatTab } from '@/components/app/lead/ChatTab'
 import { DetailsTab } from '@/components/app/lead/DetailsTab'
@@ -108,25 +109,17 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   const [opensOn] = useState(() => firstView(data))   // fixed: answering the buyer must not turn the page to another tab
   const [picked, setPicked] = useUrlTab('view', opensOn, VIEWS)
   const page = useRef<HTMLDivElement>(null)
-  // how tall the top band is, so the AI suggestion beside the chat can stay just under it while the page scrolls
-  const [band, setBand] = useState<HTMLDivElement | null>(null)
-  const [bandHeight, setBandHeight] = useState(64)
-  useEffect(() => {
-    if (!band || typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(() => setBandHeight(band.offsetHeight))
-    watch.observe(band)
-    return () => watch.disconnect()
-  }, [band])
+  const side = useRef<HTMLDivElement>(null)   // on a computer, what scrolls beside the chat
   const view = picked as LeadView
+  // beside its own chat column a wide screen shows Details where a phone shows Chat
+  const beside: LeadView = view === 'chat' ? 'details' : view
   const setView = (v: LeadView) => {
     if (v === view) return
     setPicked(v)
     // a phone scrolls the whole lead: another tab starts at its own top, not halfway down
-    const scroller = page.current?.closest('[data-lead-scroll]')
-    if (scroller && !wide) scroller.scrollTop = 0
+    const scroller = wide ? ((v === 'chat' ? 'details' : v) === beside ? null : side.current) : page.current?.closest('[data-lead-scroll]')
+    if (scroller) scroller.scrollTop = 0
   }
-  // beside its own chat column a wide screen shows Details where a phone shows Chat
-  const beside: LeadView = view === 'chat' ? 'details' : view
   const shown = (v: LeadView) => (wide ? v === 'chat' || v === beside : v === view)
 
   const [busy, setBusy] = useState(false)
@@ -333,19 +326,25 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   const tabs = <LeadTabs views={wide ? VIEWS.filter((v) => v !== 'chat') : VIEWS} value={wide ? beside : view} onChange={setView} waiting={waits} />
   const problem = err && !sheet && !pending ? err : loadError
 
-  const panel = (v: LeadView, children: React.ReactNode) => (
-    <div key={v} id={panelId(v)} hidden={!shown(v)} {...(wide && v === 'chat' ? { role: 'region', 'aria-label': 'Chat' } : { role: 'tabpanel', 'aria-labelledby': tabId(v) })}
-      className="relative pt-3">
-      {children}
-    </div>
-  )
-  // beside the chat on a computer, under it (one line until asked for) on a phone
-  const suggestion = !lookOnly && <Suggestion mind={mind} stale={briefStale} canSend={!!openChat()} onUse={sendBrief} compact={!wide} />
+  // on a computer the chat is a column that scrolls by itself, its panel the scroller (owner, 2 Jan 2027: "Scroll bar for both chat
+  // and details, desktops")
+  const panel = (v: LeadView, children: React.ReactNode) => {
+    const column = wide && v === 'chat'
+    return (
+      <div key={v} id={panelId(v)} hidden={!shown(v)} {...(column ? { role: 'region', 'aria-label': 'Chat', 'data-lead-scroll': true } : { role: 'tabpanel', 'aria-labelledby': tabId(v) })}
+        className={`relative pt-3 ${column ? 'min-h-0 flex-col overflow-y-auto overscroll-contain pr-2 [display:flex]' : ''}`}>
+        {children}
+      </div>
+    )
+  }
+  const draftFollowUp = () => { if (openChat() || lookOnly || !canBrand) open('chat'); else whatsapp() }
+  // under the chat on a phone, one line until asked for; on a computer it is with the rest of the AI's words (lead/AiLine)
+  const suggestion = !wide && !lookOnly && <Suggestion mind={mind} stale={briefStale} canSend={!!openChat()} onUse={sendBrief} compact />
 
   return (
-    // one scroll for the whole page, with the top staying put (owner, 30 Dec 2026: "let's have a page level scroll only")
-    <div ref={page} data-testid="lead-page" className="pb-4">
-      <div ref={setBand} className={`sticky -top-4 z-20 -mx-4 -mt-4 bg-gray-50 px-4 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static ${wide ? 'py-2 lg:-mx-6 lg:px-6' : 'pt-1'}`}>
+    // a phone has one scroll for the whole page, with the top staying put (owner, 30 Dec 2026); a computer has one for each column
+    <div ref={page} data-testid="lead-page" className={wide ? 'h-full flex-col [display:flex]' : 'pb-4'}>
+      <div className={`sticky -top-4 z-20 -mx-4 -mt-4 flex-none bg-gray-50 px-4 shadow-[0_1px_0_#e5e7eb] [@media(max-height:460px)]:static ${wide ? 'py-2 lg:-mx-6 lg:px-6' : 'pt-1'}`}>
         <LeadHeader lead={lead} top={top} wide={wide} hidden={hidden} passed={lookOnly} state={columnOf(lead, columns).name} busy={busy} who={who}
           onEdit={() => { setSaid(null); setEditing(true) }}
           onStage={() => open('details', lookOnly ? 'lead-passed' : 'lead-stage')}
@@ -367,28 +366,33 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
         </div>
       )}
 
-      <div className={wide ? 'grid-cols-[minmax(0,1fr)_380px] items-start gap-5 [display:grid]' : ''}>
+      <div className={wide ? 'min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] grid-rows-[minmax(0,1fr)] gap-5 [display:grid]' : ''}>
         {panel('chat', (
           <ChatTab lead={lead} threads={threads} fill={wide} passedTo={lookOnly ? passedTo : null} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
             onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={whatsapp} waitingText={waitingText} ready={ready}
-            suggestion={wide ? null : suggestion}
+            suggestion={suggestion || null}
             onAddNote={async (note) => { const ok = !!await patch({ note }); if (ok) void quietRead(false); return ok }}
             onBotOn={() => void patch({ bot: 'on' }).then(() => quietRead(false))}
             onSent={(msg) => { setSaid(msg); void quietRead(true) }} />
         ))}
-        <div className={wide ? 'self-stretch' : ''}>
-          {wide && suggestion && <div className="sticky z-10 bg-gray-50 pb-2 pt-3" style={{ top: bandHeight - 16 }}>{suggestion}</div>}
-          {wide && tabs}
-          {panel('details', (
-            <DetailsTab lead={lead} titles={titles} hidden={hidden} passedTo={passedTo} canMove={canMove} approves={approves} columns={columns} busy={busy} claimed={claimed} canPass={manages && !lead.handover}
-              callLog={callFirst && !wide ? null : callLog}
-              onMove={(to) => setMoving({ to })} onVisit={(start) => setMoving({ start })} onReopen={() => moveTo('contacted')}
-              onFollowUp={() => show('follow_up')} onSchedule={() => moveTo('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
-              briefStale={briefStale} mind={mind} onUseBrief={sendBrief}
-              onDraftFollowUp={() => { if (openChat() || lookOnly || !canBrand) open('chat'); else whatsapp() }} />
-          ))}
-          {panel('projects', <ProjectsTab lead={lead} active={shown('projects')} onSend={sendProject} />)}
-          {panel('activity', <ActivityTab lead={lead} titles={titles} />)}
+        <div className={wide ? 'min-h-0 flex-col [display:flex]' : ''}>
+          {wide && (
+            <div className="flex-none space-y-1 pt-3">
+              <AiLine lead={lead} mind={mind} stale={briefStale} hidden={hidden} busy={busy} onSchedule={() => moveTo('site_visit')} onFollowUp={draftFollowUp} onUse={sendBrief} />
+              {tabs}
+            </div>
+          )}
+          <div ref={side} className={wide ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 pr-2' : ''}>
+            {panel('details', (
+              <DetailsTab lead={lead} titles={titles} hidden={hidden} passedTo={passedTo} canMove={canMove} approves={approves} columns={columns} busy={busy} claimed={claimed} canPass={manages && !lead.handover}
+                callLog={callFirst && !wide ? null : callLog} ai={!wide}
+                onMove={(to) => setMoving({ to })} onVisit={(start) => setMoving({ start })} onReopen={() => moveTo('contacted')}
+                onFollowUp={() => show('follow_up')} onSchedule={() => moveTo('site_visit')} onClaim={claim} onLead={setLead} onActivity={() => setView('activity')}
+                briefStale={briefStale} mind={mind} onUseBrief={sendBrief} onDraftFollowUp={draftFollowUp} />
+            ))}
+            {panel('projects', <ProjectsTab lead={lead} active={shown('projects')} onSend={sendProject} />)}
+            {panel('activity', <ActivityTab lead={lead} titles={titles} />)}
+          </div>
         </div>
       </div>
 

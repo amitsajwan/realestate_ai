@@ -84,29 +84,29 @@ async def test_next_month_is_an_answer_the_visit_is_noted_and_no_day_is_asked_ag
                        when="next month"))
     svc, db = await started(llm)
     r = await say(svc, "In next month")
-    assert r["reply"].startswith("Sure, next month is fine.") and "write the day and time" not in r["reply"]
+    assert r["reply"].startswith("Sure, next month is fine.") and "write the days" not in r["reply"]
     assert not r["buttons"]
     conv = await conv_of(db)
-    assert conv["visit"]["stage"] == "booked" and conv["visit"]["when"] is None
-    assert 'they said "next month"' in conv["data"]["questions"][-1]
+    assert conv["visit"]["stage"] == "booked" and conv["visit"]["when"] == "next month"
+    assert "prefers next month" in conv["data"]["questions"][-1]
     assert lead(db)["visit_request"]
 
 
-async def test_a_day_and_time_is_booked_by_the_code_with_the_map_pin():
-    llm = Writer(draft("Sure, Sun 4 Oct at 11 am. Our consultant will confirm the slot with you shortly.", visit="book",
-                       when="Sunday 11 am"))
+async def test_days_they_name_are_noted_by_the_code_with_no_slot_and_no_pin():
+    llm = Writer(draft("Noted, thank you. Our consultant will reach you shortly.", visit="book", when="Sunday 11 am"))
     svc, db = await started(llm)
     r = await say(svc, "Sunday 11 am")
-    assert "Sun 4 Oct at 11 am" in r["reply"] and "The location pin is above" in r["reply"]
-    assert lead(db)["visit_request"]["start"] == datetime(2026, 10, 4, 5, 30)
-    assert "TIME THEY NAMED: Sun 4 Oct at 11 am" in llm.asked[-1]
+    assert r["reply"].startswith("Noted, thank you.") and "pin" not in r["reply"]
+    assert lead(db)["visit_request"]["start"] is None
+    assert lead(db)["visit_request"]["when"] == "Sunday 11 am (Sun 4 Oct)"
+    assert "DAY THEY NAMED: Sun 4 Oct" in llm.asked[-1]
 
 
 async def test_an_offered_visit_gets_the_day_buttons():
     llm = Writer(draft("A 2 BHK fits your ₹80 Lakh. Would you like to see it in person?", visit="offer"))
     svc, _ = await started(llm)
     r = await say(svc, "2 BHK, 80 L")
-    assert r["buttons"] == ["Sat 11 am", "Sun 11 am", "Another day"]
+    assert r["buttons"] == ["Sat 3 Oct", "Sun 4 Oct", "Another day"]
 
 
 async def test_floor_plans_asked_for_are_sent_by_the_code():
@@ -131,7 +131,7 @@ async def test_a_deadline_is_written_again_without_one():
     "A 1 BHK is ₹38 Lakh.",                                 # the 2 BHK's price said of the 1 BHK
     "Call us on 9876501234.",                               # a phone number
     "Details: https://example.com/offer",                   # a link that is not ours
-    "Your visit is booked for the weekend.",                # said, but no booking asked
+    "Your visit is booked for the weekend.",                # the bot books no visit
 ])
 async def test_a_reply_that_fails_the_checks_twice_is_not_sent_and_the_rules_answer(bad):
     llm = Writer(draft(bad))

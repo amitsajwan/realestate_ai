@@ -51,8 +51,12 @@ export interface DeskRow {
   steps: DeskStep[]
   /** On `waiting` rows: what the buyer asked of us that nobody has done (backend inbox/promises.open_request). */
   request?: DeskRequest
-  /** On `follow_ups` rows: its date has passed. */
+  /** On `follow_ups` and `wrote` rows: its follow-up date has passed. */
   late?: boolean
+  /** On `wrote` rows: the buyer's latest message, which nobody on the team has answered. */
+  wrote?: { at: string; channel: string; text: string; waited: string; late: boolean }
+  /** Big budget or an expensive project (backend tracking/prospect.py). */
+  high_value?: boolean
 }
 
 export interface DeskRequest {
@@ -82,6 +86,8 @@ export interface DeskOwe {
 }
 
 export interface DeskQueue {
+  /** Buyers whose latest message nobody has answered, newest first; absent on older backends. */
+  wrote?: DeskRow[]
   items: DeskRow[]
   /** Leads waiting on us for something we said or they asked; absent on older backends. */
   waiting?: DeskRow[]
@@ -197,8 +203,8 @@ export const deskApi = {
 }
 
 /** Everything on Act now that needs the person: first calls, what buyers wait for, follow-ups due (the tab's count). */
-export function owedCount(q: Pick<DeskQueue, 'items' | 'waiting' | 'follow_ups'> | null | undefined): number {
-  return (q?.items?.length ?? 0) + (q?.waiting?.length ?? 0) + (q?.follow_ups?.length ?? 0)
+export function owedCount(q: Pick<DeskQueue, 'wrote' | 'items' | 'waiting' | 'follow_ups'> | null | undefined): number {
+  return (q?.wrote?.length ?? 0) + (q?.items?.length ?? 0) + (q?.waiting?.length ?? 0) + (q?.follow_ups?.length ?? 0)
 }
 
 export const OUTCOMES: { key: Outcome; label: string }[] = [
