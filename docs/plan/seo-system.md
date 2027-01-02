@@ -91,7 +91,7 @@ the place. Measuring it every week is section 8a, step 2.
 | Place research (BUILT 2026-11-28, not deployed) | `/pune/<place>/schools` (was under `/projects/area/`), `/commute`, `/rent` ([pune-intelligence.md](pune-intelligence.md) C) | "Schools in Wagholi, Pune: 23 CBSE, ICSE and State board schools"; "Commute from Kharadi: drive times to EON IT Park, Hinjawadi, Pune airport"; "Rent in Kharadi, Pune (Nov 2026): 1, 2 and 3 BHK asked rent" (`frontend/lib/site/researchPages.ts`, at most 65) | BreadcrumbList, WebPage; schools an ItemList of School (name, address); commute an Article; rent a Dataset (temporal and spatial coverage, dateModified) | in search only when the backend's `pages.<kind>` is true (the block is `page_ready`), else noindex; 404 without that block; in the sitemap from one read, `GET /public/research/pages` |
 | Work hub (BUILT 2026-11-28, not deployed) | `/work-hubs`, `/work-hubs/<slug>` | "EON IT Park, Pune: companies, drive times, homes nearby" | Place, BreadcrumbList, WebPage (list: ItemList) | the backend's `page_ready`, else three companies or three places' drive times; hubs marked `ready: false` are left out of the list and the sitemap |
 | Stamp duty guide (BUILT 2026-12-04) | `/stamp-duty-pune` | "Stamp Duty and Registration Charges in Pune (2026): Calculator" | FAQPage (the page's own questions), BreadcrumbList | always (core sitemap, footer of every page, `/llms.txt`); rates from `lib/site/allin.ts` so the guide and the project pages never disagree; an area's 2 BHK row only with a usual band (`priceidea`) and only inside PMC/PCMC (`lib/site/stampDuty.AREA_BODY`) |
-| NRI buying page (BUILT 2027-01-02) | `/nri` | "NRI Home Buying in Pune: Rules, Payments and Checks" | FAQPage (the page's own questions), BreadcrumbList | always (core sitemap, footer of every page, llms.txt, a line under the form on each home project page) |
+| NRI buying page (BUILT 2027-01-02) | `/nri` | "NRI Home Buying in Pune: New Launches and Checks" | FAQPage (the page's own questions), BreadcrumbList | always (core sitemap, footer of every page, llms.txt, a line under the form on each home project page) |
 
 ### Every way buyers search for an area (LIVE, 2026-10-21)
 
@@ -611,6 +611,7 @@ measure (Search Console, Serper, URL Inspection) → choose (near page one, Magi
 
 | Date | Commit | Change |
 |---|---|---|
+| 2027-01-02 | (this) | Owner, on the live `/nri`: why the talk of sending money, and add new launches NRIs can invest in. The payment steps, the payment and TDS questions are gone; the page now shows the newest priced MahaRERA registration from each area's new-launch list, with links to the whole lists. It promises no returns or rent. |
 | 2027-01-02 | (this) | Owner, asked by his partner for more NRI buyer leads: `/nri`, buying a Pune home from abroad (what NRIs and OCIs may buy, how to pay, home loans, TDS, power of attorney, what can be checked from abroad, who helps), each rule with its source (`lib/site/nri.ts`). It offers no video visit, renting or management until someone has agreed to do them. |
 | 2026-10-14 | 941c39ad | Web facts, buyer FAQ, search titles on project pages |
 | 2026-10-14 | d9598fe6 | Rank loop: target searches, page doctor, towers merged with 301s, builder pages, gaps, Rankings tab |
