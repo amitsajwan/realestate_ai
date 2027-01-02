@@ -1,12 +1,15 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { budgetLabel, choices, fits, readFilters, shortlistMessage, type Picked, type RowKey } from '@/lib/site/listFilter'
+import { budgetLabel, choices, fits, priceAskMessage, readFilters, shortlistMessage, type Picked, type RowKey } from '@/lib/site/listFilter'
+import ListAskBar from './ListAskBar'
 
 /** The Budget and Possession filters over a size list's rows, and "Send me this shortlist on WhatsApp". The rows come drawn from the
  *  server, every one in the page for a reader without JavaScript and for Google; this only leaves some out. `keys` is one per child. */
-export default function ListFilter({ keys, what, url, whatsapp, total, children }:
-  { keys: RowKey[]; what: string; url: string; whatsapp: string | null; total: number; children: React.ReactNode }) {
+export default function ListFilter({ keys, what, url, whatsapp, total, ask, children }:
+  { keys: RowKey[]; what: string; url: string; whatsapp: string | null; total: number
+    /** the phone bar's words; it follows the filters, so its message says what the buyer is looking at */
+    ask?: { what: string; label: string }; children: React.ReactNode }) {
   const [on, setOn] = useState<Picked>({ budget: '', possession: '' })
   // the page is one kept file, so the address's filters are read after it opens
   useEffect(() => setOn(readFilters(window.location.search)), [])
@@ -20,7 +23,9 @@ export default function ListFilter({ keys, what, url, whatsapp, total, children 
   const kids = React.Children.toArray(children)
   const kept = keys.map((k, i) => ({ k, i })).filter(({ k }) => fits(k, on))
   const filtered = !!on.budget || !!on.possession
-  const wa = whatsapp && kept.length > 0 ? `${whatsapp}${whatsapp.includes('?') ? '&' : '?'}text=${encodeURIComponent(shortlistMessage(what, url, on, kept.map(({ k }) => k.name)))}` : null
+  const link = (text: string) => (whatsapp && kept.length > 0 ? `${whatsapp}${whatsapp.includes('?') ? '&' : '?'}text=${encodeURIComponent(text)}` : null)
+  const wa = link(shortlistMessage(what, url, on, kept.map(({ k }) => k.name)))
+  const askLink = ask ? link(priceAskMessage(ask.what, url, on)) : null
   const select = 'mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900'
   // a filter set from an address stays offered, so it can be seen and taken off
   const withPicked = (list: string[], v: string) => (v && !list.includes(v) ? [...list, v] : list)
@@ -58,6 +63,7 @@ export default function ListFilter({ keys, what, url, whatsapp, total, children 
         </p>
       )}
       <ol className="mt-3 grid list-none gap-3 p-0" data-testid="facet-rows">{kept.map(({ i }) => kids[i])}</ol>
+      {ask && askLink && <ListAskBar href={askLink} label={ask.label} />}
     </>
   )
 }

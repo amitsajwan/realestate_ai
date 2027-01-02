@@ -7,6 +7,7 @@ import FacetChips from '@/components/site/FacetChips'
 import { CardRegisterFacts, ListGlance, otherSizes } from '@/components/site/ListFacts'
 import ListFilter from '@/components/site/ListFilter'
 import CallbackButton from '@/components/site/CallbackButton'
+import ListAskBar from '@/components/site/ListAskBar'
 import { cardTopic, ListPicture, RailCard, RankedCard, rowDates } from '@/components/site/ListCard'
 import { BookedLine, DateStatusPill } from '@/components/site/CardStatus'
 import ProjectRail, { READY_SUB, READY_TITLE } from '@/components/site/ProjectRail'
@@ -18,6 +19,7 @@ import { getCatalog } from '@/lib/site/api'
 import { builderLine, facetFaq, getFacet, getFacetQuiet, getFacets, otherProjects, placeChips } from '@/lib/site/facets'
 import type { FacetPage, FacetRow } from '@/lib/site/facets'
 import { chatWhatsAppUrl } from '@/lib/site/links'
+import { priceAskMessage } from '@/lib/site/listFilter'
 import { livePages } from '@/lib/site/filters'
 import { fitDescription, formatPrice, readableName } from '@/lib/site/format'
 import { cardPossession, getRegisterPlaces, longDay, monthYear, placePath } from '@/lib/site/register'
@@ -210,6 +212,12 @@ export default async function FacetPageView({ params }: Props) {
   const others = sizeList ? otherProjects(await getFacetQuiet(p.place.slug, ['top']), p) : []
   const cards = top ? p.rows.slice(0, TOP_CARDS) : []
   const rest = top ? p.rows.slice(TOP_CARDS) : p.rows
+  // a size or budget list carries one WhatsApp ask at the bottom of a phone's screen; it asks for prices, which the list holds
+  const ask = (p.bhk || p.budget) && p.rows.length > 0 ? {
+    what: `${p.bhk ? `${p.bhk} BHK flats` : 'homes'}${p.budget_label ? ` ${p.budget_label}` : ''} in ${p.place.name}${p.possession ? ` with possession in ${p.possession}` : ''}${p.builder_name ? ` by ${p.builder_name}` : ''}`,
+    label: p.bhk ? `Ask for ${p.bhk} BHK prices on WhatsApp` : 'Ask for prices on WhatsApp',
+  } : null
+  const chat = chatWhatsAppUrl()
   const ld = [
     breadcrumbJsonLd(cfg.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Projects', path: '/projects' },
       { name: p.place.name, path: placePath(p.place.slug) }, { name: p.h1, path: p.path }]),
@@ -221,7 +229,7 @@ export default async function FacetPageView({ params }: Props) {
       ...(p.page_updated ? { dateModified: p.page_updated } : {}) },
   ]
   return (
-    <MarketingShell hot={{ area: p.place.slug }}>
+    <MarketingShell hot={{ area: p.place.slug }} liftChat={!!ask && !!chat}>
       <article className="mx-auto max-w-5xl px-4 py-8 sm:py-12" style={AVASETU_SITE_VARS}>
         {ld.map((x, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(x) }} />)}
         <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
@@ -277,7 +285,7 @@ export default async function FacetPageView({ params }: Props) {
             {sizeFacts && p.rows[0]?.price_from != null && <span hidden {...factAttrs(p.place.key, `bhk${sizeFacts}.from`, p.rows[0].price_from, p.as_of)} />}
             {sizeList ? (
               // the filters are parts of this one address (?budget=1cr), which every copy names as its canonical
-              <ListFilter what={`${p.bhk} BHK in ${p.place.name}, Pune`} url={cfg.siteUrl + p.path} whatsapp={chatWhatsAppUrl()} total={p.count}
+              <ListFilter what={`${p.bhk} BHK in ${p.place.name}, Pune`} url={cfg.siteUrl + p.path} whatsapp={chat} total={p.count} ask={ask ?? undefined}
                 keys={rest.map((r) => ({ name: r.name, price: r.price_cmp ?? r.price_from ?? null, from: r.completion_now, to: r.possession_to ?? r.completion_now }))}>
                 {rest.map((r) => <Row key={r.slug} r={r} priceList ranked={false} bhk={p.bhk} />)}
               </ListFilter>
@@ -368,6 +376,10 @@ export default async function FacetPageView({ params }: Props) {
           <p className="mt-2"><Link href={HOW_PATH} className="font-semibold text-[#0f2340] underline underline-offset-2">How we check every project, and what Avasetu is</Link></p>
         </section>
       </article>
+      {/* the plain size list's bar sits with its filters (ListFilter), so its message follows them */}
+      {ask && chat && !(sizeList && rest.length > 0) && (
+        <ListAskBar href={`${chat}?text=${encodeURIComponent(priceAskMessage(ask.what, cfg.siteUrl + p.path))}`} label={ask.label} />
+      )}
     </MarketingShell>
   )
 }
