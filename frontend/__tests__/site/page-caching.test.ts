@@ -133,7 +133,7 @@ test('the pages remade on a change are kept a day, and so is every fetch they ma
     'localities/[slug]/from-space', 'localities/compare/[pair]', 'projects/area/[place]', 'projects/area/[place]/[...facet]',
     'projects/area/[place]/commute', 'projects/area/[place]/rent', 'projects/area/[place]/schools', 'projects/details-coming',
     'upcoming', 'upcoming/[slug]', 'projects/from-space', 'projects/[slug]', 'projects/[slug]/from-space',
-    'projects/[slug]/video', 'projects/[slug]/video/[key]', 'builders/[slug]', 'guides/[slug]', 'work-hubs/[slug]', 'stamp-duty-pune']
+    'projects/[slug]/video', 'projects/[slug]/video/[key]', 'builders/[slug]', 'guides/[slug]', 'work-hubs/[slug]', 'stamp-duty-pune', 'nri']
   const short = DAY.filter((d) => {
     const m = /export const revalidate = (\d+)/.exec(fs.readFileSync(path.join(APP, d, 'page.tsx'), 'utf8'))
     return !m || Number(m[1]) !== KEEP_S

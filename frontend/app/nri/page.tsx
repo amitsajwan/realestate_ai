@@ -3,17 +3,23 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import EnquiryForm from '@/components/site/EnquiryForm'
+import { RailCard } from '@/components/site/ListCard'
 import { BRAND_NAME, HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { getMarketingConfig } from '@/lib/marketing/config'
+import { LOCALITIES } from '@/lib/marketing/localities'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
+import { getFacetQuiet, getFacets } from '@/lib/site/facets'
 import { whatsappLink } from '@/lib/site/links'
-import { NRI_FAQ, NRI_PATH, NRI_SOURCES, NRI_TOPIC, NRI_WHATSAPP_MESSAGE, RULES_READ, STAMP_DUTY_PATH } from '@/lib/site/nri'
+import { NRI_FAQ, NRI_PATH, NRI_SOURCES, NRI_TOPIC, NRI_WHATSAPP_MESSAGE, RULES_READ, STAMP_DUTY_PATH, pickLaunches } from '@/lib/site/nri'
 import { longDay } from '@/lib/site/register'
 import { PARTNER, siteTeam } from '@/lib/site/team'
 
-const TITLE = 'NRI Home Buying in Pune: Rules, Payments and Checks'
-const DESCRIPTION = 'Buying a Pune home from abroad: what NRIs and OCIs may buy, how to pay, what to check on MahaRERA before booking, and who helps at each step.'
+// the launches come from the areas' own lists, so the page is kept a day and remade like them (lib/site/api KEEP_S)
+export const revalidate = 86400
+
+const TITLE = 'NRI Home Buying in Pune: New Launches and Checks'
+const DESCRIPTION = 'Buying a Pune home from abroad: new MahaRERA-registered launches, what to check before you book, and who helps.'
 
 export const metadata: Metadata = pageMetadata(getMarketingConfig(), { title: TITLE, description: DESCRIPTION, path: NRI_PATH })
 
@@ -21,8 +27,17 @@ const H2 = 'text-2xl font-bold tracking-tight text-slate-900'
 const P = 'mt-3 leading-relaxed text-slate-700'
 const A = 'font-semibold text-[#0f2340] underline underline-offset-2'
 
-export default function NriPage() {
+export default async function NriPage() {
   const cfg = getMarketingConfig()
+  const [lists, facets] = await Promise.all([
+    Promise.all(LOCALITIES.map((l) => getFacetQuiet(l.slug, ['new-launches']))),
+    getFacets().catch(() => []),
+  ])
+  const launches = pickLaunches(lists.map((l) => l?.rows))
+  const areas = new Set(LOCALITIES.map((l) => l.slug))
+  const areaName = new Map(LOCALITIES.map((l) => [l.slug, l.name]))
+  // each area's whole new-launch list, where it is a page of its own
+  const allLaunches = facets.filter((f) => f.intent === 'new-launches' && f.indexable && areas.has(f.place_slug) && !f.builder && !f.possession && !f.bhk && !f.budget)
   const team = siteTeam()
   const wa = whatsappLink(cfg.whatsappDigits, NRI_WHATSAPP_MESSAGE)
   return (
@@ -38,7 +53,7 @@ export default function NriPage() {
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Buying a home in Pune from abroad</h1>
         <p className="mt-5 text-lg leading-relaxed text-slate-800">
           NRIs and OCI cardholders can buy a home in India; agricultural land, farmhouses and plantation property are the
-          exceptions. You pay through a bank, and you can check a project&apos;s public record before you send any money.
+          exceptions. See new launches in Pune and check each project&apos;s public record from wherever you are.
         </p>
         <p className="mt-5 flex flex-wrap gap-3">
           <a href="#enquire" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline">Tell us what you need</a>
@@ -48,6 +63,27 @@ export default function NriPage() {
             </a>
           )}
         </p>
+
+        {launches.length > 0 && (
+          <section aria-labelledby="launches-title" className="mt-10" data-testid="nri-launches">
+            <h2 id="launches-title" className={H2}>New launches in Pune, to live in or to invest</h2>
+            <p className={P}>
+              Newly registered with MahaRERA, one from each area, with the price where it is published. We do not promise returns
+              or rent: compare the price, the possession date and the builder&apos;s record.
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {launches.map((r) => <RailCard key={r.slug} r={r} />)}
+            </div>
+            {allLaunches.length > 0 && (
+              <p className={P}>
+                All new launches in{' '}
+                {allLaunches.map((f, i) => (
+                  <React.Fragment key={f.path}>{i > 0 && ', '}<Link href={f.path} className={A}>{areaName.get(f.place_slug)}</Link></React.Fragment>
+                ))}.
+              </p>
+            )}
+          </section>
+        )}
 
         <section aria-labelledby="check-title" className="mt-10">
           <h2 id="check-title" className={H2}>What you can check from anywhere</h2>
@@ -62,21 +98,6 @@ export default function NriPage() {
             <Link href="/check" className={A}>Check a project</Link> or <Link href="/projects" className={A}>look through projects</Link>.
             {' '}<Link href="/how-we-check" className={A}>How we check facts</Link>.
           </p>
-        </section>
-
-        <section aria-labelledby="steps-title" className="mt-10">
-          <h2 id="steps-title" className={H2}>From your first message to possession</h2>
-          <ol className="mt-3 list-decimal space-y-3 pl-5 text-slate-700">
-            <li><b>Tell us your budget and area.</b> Use the form below or WhatsApp, and type your number with + and your country code.</li>
-            <li><b>Shortlist and check.</b> Read each project&apos;s MahaRERA record before you compare prices.</li>
-            <li><b>See the home.</b> Visit when you are in India, or ask family to visit for you.</li>
-            <li><b>Arrange the money.</b> Banks in India can lend rupees to NRIs and OCI cardholders for a home; each has its own terms.</li>
-            <li><b>Agreement and registration.</b> See <Link href={STAMP_DUTY_PATH} className={A}>stamp duty and registration in Pune</Link>. If
-              you cannot be in India, someone you trust can act for you under a power of attorney drawn up by a property lawyer.</li>
-            <li><b>Pay the builder.</b> Pay only into the builder&apos;s bank account named in your agreement. Keep every bank record: how
-              you paid decides what you can send abroad if you sell later.</li>
-            <li><b>Possession.</b> Check the home, or have someone check it for you, before you accept it.</li>
-          </ol>
         </section>
 
         <section aria-labelledby="who-title" className="mt-10" data-testid="nri-who">
@@ -101,6 +122,7 @@ export default function NriPage() {
             <li>We do not manage or rent out homes.</li>
             <li>We do not promise returns, rent, or a possession date of our own.</li>
           </ul>
+          <p className={P}>See <Link href={STAMP_DUTY_PATH} className={A}>stamp duty and registration in Pune</Link> for what is paid on top of the price.</p>
         </section>
 
         <section aria-labelledby="faq-title" className="mt-10">
@@ -123,7 +145,7 @@ export default function NriPage() {
           General information, not legal or tax advice. Rules read on {longDay(RULES_READ)}:{' '}
           {NRI_SOURCES.map((s, i) => (
             <React.Fragment key={s.href}>{i > 0 && '; '}<a href={s.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{s.label}</a></React.Fragment>
-          ))}. The tax deduction is section 393(1) of the Income-tax Act, 2025.
+          ))}.
         </p>
       </article>
     </MarketingShell>

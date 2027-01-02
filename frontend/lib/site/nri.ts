@@ -4,6 +4,7 @@
  *  The page says only what is true today. It offers no video visit, renting or home management, because nobody has agreed to do
  *  them, and it names what Avasetu does not do. A rule of law here carries its source below; when a rule changes, change the
  *  words and RULES_READ together. */
+import type { FacetRow } from './facets'
 import { STAMP_DUTY_PATH } from './stampDuty'
 
 export const NRI_PATH = '/nri'
@@ -27,10 +28,6 @@ export const NRI_FAQ: { q: string; a: string }[] = [
     a: 'Yes. The Reserve Bank of India lets NRIs and OCI cardholders buy homes and commercial property in India. Agricultural land, farmhouses and plantation property are the exceptions.',
   },
   {
-    q: 'How does an NRI pay for a home in India?',
-    a: 'Through a bank: money sent to India, or from an NRE, NRO or FCNR(B) account. The Reserve Bank says not to pay in foreign currency notes or travellers\' cheques.',
-  },
-  {
     q: 'Can an NRI get a home loan in India?',
     a: 'Banks in India are allowed to lend rupees to NRIs and OCI cardholders for a home. Each bank sets its own terms, so ask before you book.',
   },
@@ -38,8 +35,21 @@ export const NRI_FAQ: { q: string; a: string }[] = [
     q: 'Do I have to be in India to buy?',
     a: 'Not for every step. Someone you trust can sign and register for you under a power of attorney. Have a property lawyer draw it up, because a paper signed abroad needs further steps before it can be used in India.',
   },
-  {
-    q: 'Is tax deducted when buying from a builder?',
-    a: 'When the price or the stamp duty value is ₹50 lakh or more, the buyer deducts 1% as tax (TDS) from the payments to the builder and deposits it with the government. Ask a tax adviser how it applies to you.',
-  },
 ]
+
+/** The launches the page shows: one from each area's own new-launch list (registered with MahaRERA in the last 12 months,
+ *  newest first), preferring the newest with a published price, since many are registered before any price is out; areas with
+ *  the newer registration come first. Nothing is ranked as a better buy: we promise no returns. */
+export function pickLaunches(lists: (FacetRow[] | null | undefined)[], max = 8): FacetRow[] {
+  const seen = new Set<string>()
+  const picked: FacetRow[] = []
+  for (const rows of lists) {
+    const open = (rows ?? []).filter((r) => !seen.has(r.slug) && r.stage !== 'ready')
+    const row = open.find((r) => !!r.price || !!r.sizes?.length) ?? open[0]
+    if (row) {
+      seen.add(row.slug)
+      picked.push(row)
+    }
+  }
+  return picked.sort((a, b) => (b.registered_on ?? '').localeCompare(a.registered_on ?? '')).slice(0, max)
+}
