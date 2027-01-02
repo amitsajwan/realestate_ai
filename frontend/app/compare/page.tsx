@@ -4,12 +4,13 @@ import type { Metadata } from 'next'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import PickButtons from '@/components/site/PickButtons'
 import PicksRedirect from '@/components/site/PicksRedirect'
+import AskTheseButton from '@/components/site/AskTheseButton'
 import ProjectSearch from '@/components/site/ProjectSearch'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
 import { compareName, compareRows } from '@/lib/site/projectCompare'
-import { COMPARE_MAX, parseSlugs } from '@/lib/site/picks'
+import { COMPARE_MAX, comparePath, parseSlugs } from '@/lib/site/picks'
 import { getPageRegister } from '@/lib/site/register'
 import type { RegisterProject } from '@/lib/site/register'
 import { projectPath } from '@/lib/site/paths'
@@ -105,6 +106,7 @@ export default async function ComparePage({ searchParams }: Props) {
             </table>
           </div>
         )}
+        <AskTheseButton names={projects.map(compareName)} url={getMarketingConfig().siteUrl + comparePath(projects.map((p) => p.slug))} />
         <p className="text-xs text-slate-600">
           The all-in cost adds GST, stamp duty (7%) and registration to the lowest published price; parking, club house and other
           charges come from the builder&apos;s cost sheet. A per sq ft figure is the site&apos;s own: some quote carpet, some saleable area.
