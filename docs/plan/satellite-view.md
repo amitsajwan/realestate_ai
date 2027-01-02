@@ -232,7 +232,7 @@ Owner, with an outside note: "keep the Copernicus imagery on the page, but stop 
 demote it to a secondary verification badge below the clear Google Maps view", "analyse current satellite view to provide
 current update", and "remember the possession date: after 5 years why check from 2021".
 
-- **Order on the project page** (`ProjectFromAbove.tsx`): "<name> from above, today"; Google's satellite embed; the latest
+- **Order on the project page** (`ProjectFromAbove.tsx`): "<name> from above"; Google's satellite embed; the latest
   reading (the newest season's line, its season and the day of the last look, then "Registered with MahaRERA <month> ·
   possession filed for <month>", the possession through `possessionLabel`, the whole project's); the summary; the three
   seasons before. Then a closed badge, "Construction proof from space: <from> to <to>, Copernicus Sentinel-2"
@@ -334,7 +334,7 @@ sharp picture into ours was refused: Esri's captures come about once a year and 
 - **On the project section, one picture box** (`FromAboveViewer`, pairs from `lib/site/esriPast.pairUp`; owner 2026-12-11:
   "make satellite full block look good ... you decide best for users"): the latest reading first, then tabs **Sharp**
   (default: Esri's picture nearest the chosen year, dated, ring, with our 10 m picture of that year small in the corner),
-  **Google live** (the embed made on the first tap) and **Satellite 10 m** (ours, at most 320 px wide), with year chips
+  **Google** (the embed made on the first tap) and **Satellite 10 m** (ours, at most 320 px wide), with year chips
   switching both pictures. Then the video beside the season lines on a laptop. The section went from about 2.8 screens to
   about 1.2. Each sharp picture is used once, closest pairs first, within 12 months; a year with none says so. Without any
   pair, the section is as before (Google first, then the plain sharp pictures).

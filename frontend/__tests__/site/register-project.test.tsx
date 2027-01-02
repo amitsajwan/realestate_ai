@@ -231,6 +231,18 @@ describe('one price on the page', () => {
     expect(registerDescription({ ...P, prices: PORTAL }, offerPrice(OFFER))).toMatch(/2, 3 & 4 BHK from ₹1.2 Cr/)
   })
 
+  it('says under the hero price whose it is and from when', () => {
+    const listed = { offer: { ...OFFER, read_at: '2026-12-26', agent: { slug: 'house-deal', name: 'House Deal', listing_id: 'x' } } } as never
+    const { unmount } = render(<RegisterProjectPage p={{ ...P, prices: PORTAL }} siteUrl="https://avasetu.in" facts={listed} />)
+    expect(screen.getByTestId('hero-price-by')).toHaveTextContent(`Price from House Deal's listing, dated ${longDay('2026-12-26')}`)
+    unmount()
+    const next = render(<RegisterProjectPage p={{ ...P, prices: PORTAL }} siteUrl="https://avasetu.in" facts={null} />)
+    expect(screen.getByTestId('hero-price-by')).toHaveTextContent(`Published price, checked ${longDay('2026-10-20')}`)
+    next.unmount()
+    render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} />)
+    expect(screen.queryByTestId('hero-price-by')).toBeNull()
+  })
+
   it("keeps the portals' prices when no agent has a sheet, or the offer is a rent", () => {
     const { unmount } = render(<RegisterProjectPage p={{ ...P, prices: PORTAL }} siteUrl="https://avasetu.in" facts={null} />)
     expect(document.getElementById('project-hero')).toHaveTextContent('from ₹1.29 Cr')

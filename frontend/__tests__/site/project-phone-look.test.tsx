@@ -1,4 +1,4 @@
-// Step 3 of docs/plan/phone-project-page.md: the hero's four tiles and size line, the section bar, the price rows, the photo row.
+// Step 3 of docs/plan/phone-project-page.md: the hero's price box, record table and size line, the section bar, the price rows, the photo row.
 import { render, screen, within } from '@testing-library/react'
 import React from 'react'
 import RegisterProjectPage from '@/components/site/RegisterProjectPage'
@@ -19,7 +19,7 @@ const OFFER = { property_type: 'apartment', price_inr: 11_300_000, all_in: true,
 const SHEET = { offer: OFFER } as never
 const pic = (i: number) => ({ url: `/uploads/p${i}.webp`, small_url: `/uploads/p${i}-small.webp`, alt: `photo ${i}`, width: 1600, height: 1000, source: 'builder' })
 
-test('the hero has four tiles: price, possession, homes booked and the rate per sq ft against the area', () => {
+test('the hero has a price box and a record table: price, rate against the area, possession and homes booked', () => {
   render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
   expect(screen.queryByTestId('chip-bhk')).toBeNull()
   expect(screen.getByTestId('chip-price')).toHaveTextContent('from ₹1.13 Cr')
@@ -28,6 +28,30 @@ test('the hero has four tiles: price, possession, homes booked and the rate per 
   // ₹1.13 Cr over 811 sq ft; the area's middle rate beside it
   expect(screen.getByTestId('chip-sqft')).toHaveTextContent('₹13,933')
   expect(screen.getByTestId('chip-sqft')).toHaveTextContent('Upper Kharadi: ₹13,866')
+})
+
+test('the price box says which home the price is for, off the same line as the price, and whose it is', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} />)
+  const box = screen.getByTestId('price-box')
+  expect(within(box).getByTestId('hero-price-home')).toHaveTextContent('2 BHK · 811 sq ft carpet')
+  expect(within(box).getByTestId('hero-price-by')).toBeInTheDocument()
+  const record = screen.getByTestId('record-box')
+  expect(within(record).getByTestId('chip-possession')).toBeInTheDocument()
+  expect(within(record).getByTestId('chip-booked')).toBeInTheDocument()
+})
+
+test('the WhatsApp button comes before the price box in the page, so a desktop screen has it high up', () => {
+  render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={SHEET} whatsappUrl="https://wa.me/910000000000" />)
+  const button = screen.getByTestId('hero-whatsapp')
+  expect(button.compareDocumentPosition(screen.getByTestId('hero-facts')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('a published saleable size is called saleable and never set against the area rate, which is on carpet', () => {
+  const row = { bhk: '2 BHK', from_inr: 9_000_000, to_inr: null, official: true, all_in: true, sqft: 900, area_kind: 'saleable area', sources: [] }
+  render(<RegisterProjectPage p={{ ...P, prices: { read_at: '2026-12-11', rows: [row] } } as never} siteUrl="https://avasetu.in" facts={null} />)
+  expect(screen.getByTestId('hero-price-home')).toHaveTextContent('2 BHK · 900 sq ft saleable')
+  expect(screen.getByTestId('chip-sqft')).toHaveTextContent('₹10,000 per sq ft · on saleable area')
+  expect(screen.getByTestId('chip-sqft')).not.toHaveTextContent('13,866')
 })
 
 test('the sizes and carpet range are one line under the name', () => {

@@ -24,6 +24,16 @@ export function PlaceRow({ place, onPick, className = '' }: { place: PlaceMatch;
   )
 }
 
+/** A search that failed says so and keeps what was typed: "no project matches" would send the buyer away from a project we have. */
+export function SearchFailed({ onRetry, className = '' }: { onRetry: () => void; className?: string }) {
+  return (
+    <div role="alert" className={`text-slate-700 ${className}`} data-testid="search-failed">
+      <p>Search is not working just now.</p>
+      <button type="button" onClick={onRetry} className="inline-flex min-h-[44px] items-center font-semibold text-[#0f2340] underline underline-offset-2">Try again</button>
+    </div>
+  )
+}
+
 /** One result row: marketed name as the link, the summary line under it. Shared by the server-rendered (?q=) results. */
 export function SearchHitRow({ it }: { it: RegisterSearchHit }) {
   const shown = displayName(it)
@@ -52,13 +62,15 @@ export function SearchHitRow({ it }: { it: RegisterSearchHit }) {
 const NO_HITS: RegisterSearchHit[] = []
 
 /** `hero` sits the box on the home page's navy hero: no card around it, the label for screen readers only, results in a white panel. */
-export default function ProjectSearch({ initialQ = '', initialHits = NO_HITS, initialPlace = null, hero = false }:
-  { initialQ?: string; initialHits?: RegisterSearchHit[]; initialPlace?: PlaceMatch | null; hero?: boolean }) {
+export default function ProjectSearch({ initialQ = '', initialHits = NO_HITS, initialPlace = null, initialFailed = false, hero = false }:
+  { initialQ?: string; initialHits?: RegisterSearchHit[]; initialPlace?: PlaceMatch | null; initialFailed?: boolean; hero?: boolean }) {
   const [q, setQ] = useState(initialQ)
   const [hits, setHits] = useState<RegisterSearchHit[]>(initialHits)
   const [place, setPlace] = useState<PlaceMatch | null>(initialPlace)
   const router = useRouter()
   const [done, setDone] = useState(initialQ.trim().length >= 2)
+  const [failed, setFailed] = useState(initialFailed)
+  const [tries, setTries] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
   // a visitor may type before the page hydrates: pick up what is already in the box
@@ -70,16 +82,16 @@ export default function ProjectSearch({ initialQ = '', initialHits = NO_HITS, in
 
   useEffect(() => {
     const t = q.trim()
-    if (t.length < 2) { setHits([]); setPlace(null); setDone(false); return }
+    if (t.length < 2) { setHits([]); setPlace(null); setDone(false); setFailed(false); return }
     if (t === initialQ.trim() && (initialHits.length || initialPlace)) return
     const ctrl = new AbortController()
     const timer = setTimeout(() => {
       Promise.all([searchRegister(t, 20, ctrl.signal), searchPlace(t, ctrl.signal)]).then(([h, p]) => {
-        if (!ctrl.signal.aborted) { setHits(h); setPlace(p); setDone(true) }
+        if (!ctrl.signal.aborted) { setHits(h ?? []); setFailed(h === null); setPlace(p); setDone(true) }
       })
     }, 250)
     return () => { clearTimeout(timer); ctrl.abort() }
-  }, [q, initialQ, initialHits, initialPlace])
+  }, [q, initialQ, initialHits, initialPlace, tries])
 
   // Search (or Enter): an area the search names opens its page, one project opens that project; anything else goes on to
   // /projects?q=, the full results (the form's own submit, as without JavaScript). It used to do nothing (2026-10-29).
@@ -107,7 +119,9 @@ export default function ProjectSearch({ initialQ = '', initialHits = NO_HITS, in
       </form>
       {q.trim().length >= 2 && done && (
         <div aria-live="polite" className={hero ? 'mt-2 rounded-xl bg-white px-4 py-2 text-slate-900 shadow-lg' : 'mt-3'}>
-          {hits.length === 0 && !place ? (
+          {failed && !place ? (
+            <SearchFailed onRetry={() => setTries((n) => n + 1)} />
+          ) : hits.length === 0 && !place ? (
             <p className="text-slate-700">No project matches &ldquo;{q}&rdquo; in our MahaRERA register.</p>
           ) : (
             <ul className="list-none divide-y divide-slate-100 p-0" data-testid="project-search-results">

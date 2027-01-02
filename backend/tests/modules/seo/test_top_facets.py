@@ -249,3 +249,13 @@ def test_a_search_for_new_projects_opens_the_place_page_and_one_for_launches_its
     for said in ("new projects in kharadi", "new residential projects in kharadi"):
         assert phrases.parse(said)["facet"].is_place_page
     assert phrases.parse("new launch projects in kharadi")["facet"] == Facet("kharadi", "new-launches")
+
+
+def test_the_ready_to_move_list_says_the_filed_date_passed_and_the_oc_is_not_checked():
+    # a passed filed date is no occupancy certificate: the title and the heading keep the searched words and say what is not checked
+    f = Facet("kharadi", "ready-to-move")
+    assert facets.title(f, "Kharadi", 6, "Dec 2026") == "Ready to Move Flats in Kharadi: 6 Past Filed Date, Check OC"
+    assert facets.h1(f, "Kharadi") == "Ready to move projects in Kharadi, Pune (OC not checked)"
+    sized = facets.title(Facet("pimple_saudagar", "ready-to-move", bhk=2), "Pimple Saudagar", 12, "Dec 2026")
+    assert len(sized) <= 62 and sized.startswith("Ready to Move 2 BHK Flats in Pimple Saudagar")
+    assert facets.h1(Facet("kharadi", "top"), "Kharadi") == "Top projects in Kharadi, Pune"

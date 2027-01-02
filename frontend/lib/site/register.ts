@@ -1083,6 +1083,11 @@ export function areaName(p: RegisterProject): string | null {
 
 const BHK_ROW = /^(\d+(?:\.\d+)?)\s*BHK$/i
 
+/** The kind of a published size, as the words after "sq ft": sites mix carpet and saleable area, and one not stated says neither. */
+export function areaKindWord(kind: string | null | undefined): string {
+  return kind === 'carpet area' ? ' carpet' : kind === 'saleable area' ? ' saleable' : ''
+}
+
 /** A price row's name as a buyer reads it: "2 BHK" stays; the sites' "All homes" (a price not given per size) is "Homes". */
 export function priceRowLabel(bhk: string): string {
   return /^all homes$/i.test(bhk.trim()) ? 'Homes' : bhk
@@ -1339,7 +1344,8 @@ export async function searchPlace(q: string, signal?: AbortSignal): Promise<Plac
 
 /** Search the register by name (marketed, legal or alias), builder or MahaRERA number. Works in the browser (the public API base,
  *  as lib/config/api) and on the server; any failure gives an empty list. */
-export async function searchRegister(q: string, limit = 20, signal?: AbortSignal): Promise<RegisterSearchHit[]> {
+/** null is a search that failed, never "no project matches": the boxes say so and offer another try (2027-01-02). */
+export async function searchRegister(q: string, limit = 20, signal?: AbortSignal): Promise<RegisterSearchHit[] | null> {
   const t = q.trim()
   if (t.length < 2) return []
   const server = typeof window === 'undefined'
@@ -1347,11 +1353,11 @@ export async function searchRegister(q: string, limit = 20, signal?: AbortSignal
   try {
     const res = await fetch(`${base}/api/v1/public/register/search?q=${encodeURIComponent(t.slice(0, 80))}&limit=${limit}`,
       { headers: { Accept: 'application/json' }, signal, ...(server ? { next: { revalidate: KEEP_S } } : {}) })
-    if (!res.ok) return []
+    if (!res.ok) return null
     const data = await res.json()
-    return Array.isArray(data) ? (data as RegisterSearchHit[]) : []
+    return Array.isArray(data) ? (data as RegisterSearchHit[]) : null
   } catch {
-    return []
+    return null
   }
 }
 

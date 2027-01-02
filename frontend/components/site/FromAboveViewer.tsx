@@ -11,7 +11,7 @@ type Tab = 'sharp' | 'google' | 'ours'
  *  good ... you decide best for users"). Three tabs over the same square and 100 m ring:
  *  - Sharp (the default): Esri's picture nearest the chosen year, about 0.3 m a pixel, dated, drawn from Esri's tiles in the
  *    reader's browser; our 10 m picture of the same year sits small in its corner, where its blur does not jar.
- *  - Google live: Google's embed, made on the first tap only (it has no date, and a blank frame cost a screen of page).
+ *  - Google: Google's embed, made on the first tap only (it has no date, and a blank frame cost a screen of page).
  *  - Satellite 10 m: our own Sentinel-2 picture of the year, shown no wider than it reads well.
  *  Year chips switch both pictures. Nothing is blended: each picture keeps its own date (a sharp picture painted onto ours
  *  would show another year's ground). The server's HTML carries the newest year's pictures and their alt text. */
@@ -27,7 +27,7 @@ export default function FromAboveViewer({ pairs, past, lat, lon, name, googleSrc
   const { zoom } = past
   const t = tileOf(lat, lon, zoom)
   const ring = (2 * 100 / metresAcross(lat, zoom)) * 100
-  const tabs: Array<[Tab, string]> = [['sharp', 'Sharp'], ...(googleSrc ? [['google', 'Google live'] as [Tab, string]] : []),
+  const tabs: Array<[Tab, string]> = [['sharp', 'Sharp'], ...(googleSrc ? [['google', 'Google'] as [Tab, string]] : []),
     ['ours', 'Satellite 10 m']]
   const pick = (next: Tab) => {
     if (next === 'google') setGoogleOpened(true)
@@ -81,7 +81,7 @@ export default function FromAboveViewer({ pairs, past, lat, lon, name, googleSrc
           </div>
         )}
         {tab === 'google' && googleSrc && googleOpened && (
-          <iframe title={`${name} today, Google satellite view`} src={googleSrc} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
+          <iframe title={`${name}, Google satellite view`} src={googleSrc} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
             allowFullScreen className="aspect-square w-full rounded-lg border border-slate-200" data-testid="viewer-google" />
         )}
         {tab === 'ours' && (

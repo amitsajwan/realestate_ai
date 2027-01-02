@@ -105,9 +105,9 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
   )
   return (
     <section id="from-above" aria-labelledby="from-above-title" data-testid="from-above" className="scroll-mt-20">
-      <h2 id="from-above-title" className="text-xl font-bold text-slate-900">{shown} from above, today</h2>
+      <h2 id="from-above-title" className="text-xl font-bold text-slate-900">{shown} from above</h2>
       {pairs && esriPast ? (
-        // a sharp picture near our years: the latest reading first, then one picture box (Sharp, Google live, our 10 m) with
+        // a sharp picture near our years: the latest reading first, then one picture box (Sharp, Google, our 10 m) with
         // year chips, then the video beside the season lines (owner 2026-12-11: "make satellite full block look good")
         <>
           {latestCard}
@@ -129,7 +129,7 @@ export default function ProjectFromAbove({ view, shown, siteUrl, possession = ''
         <>
           {key && (
             <figure className="m-0 mt-3" data-testid="from-above-today">
-              <iframe title={`${shown} today, Google satellite view`} src={satelliteSrc(key, view.pin.lat, view.pin.lon, 17)}
+              <iframe title={`${shown}, Google satellite view`} src={satelliteSrc(key, view.pin.lat, view.pin.lon, 17)}
                 loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen
                 className="aspect-[4/3] w-full rounded-lg border border-slate-200 sm:aspect-[16/9]" />
               <figcaption className="mt-1 text-xs text-slate-600">

@@ -16,12 +16,18 @@ const base = {
 const params = Promise.resolve({ place: 'kharadi', facet: ['x'] })
 
 describe('an area list describes itself in sentences', () => {
-  it('ready to move: names its projects in normal case and says what each row holds', async () => {
+  it('ready to move: says the filed date passed and what to ask for, never that the homes are ready', async () => {
     FACET = { ...base, intent: 'ready-to-move', count: 7, rows: [{ name: 'MAJESTIQUE MARBELLA' }, { name: 'Ved Vihar' }] }
     const d = String((await generateMetadata({ params })).description)
     expect(d.length).toBeLessThanOrEqual(160)
-    expect(d).toMatch(/^7 ready to move flats and projects in Kharadi, Pune .*Majestique Marbella/)
-    expect(d).toMatch(/Each with its (registration date, )?possession date, whether it moved, and homes booked/)
+    expect(d).toMatch(/^Ready to move in Kharadi\? 7 projects are past the completion date filed with MahaRERA: Majestique Marbella/)
+    expect(d).toMatch(/Ask the builder for the occupancy certificate \(OC\)\.$/)
+  })
+
+  it('ready to move with one project and a home size reads as one', async () => {
+    FACET = { ...base, intent: 'ready-to-move', bhk: 2, count: 1, rows: [{ name: 'Zen Elite', price_from: 7_000_000 }] }
+    const d = String((await generateMetadata({ params })).description)
+    expect(d).toMatch(/^Ready to move in Kharadi\? 1 project with 2 BHK flats is past the completion date/)
   })
 
   it('a size list ends in a sentence about each project', async () => {
