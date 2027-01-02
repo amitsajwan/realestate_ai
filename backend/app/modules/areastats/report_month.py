@@ -12,7 +12,8 @@ from app.core import definitions, paths
 from app.core.areas import AREAS
 
 from .pagefacts import _when
-from .pages import card_name, completion_moves, homes, mixed_use
+from .pages import (EXTENSION_DATES_FROM, EXTENSION_MONTHS, EXTENSION_REGISTERED_BEFORE, _months_apart, card_name, completion_moves,
+                    homes, mixed_use)
 from .service import IST, SOURCE
 
 FIRST_MONTH = "2026-12"      # the first whole month with dated readings to compare against
@@ -61,11 +62,19 @@ def _months_between(a: str, b: str) -> int:
     return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
 
 
+def _like_the_order(d: dict, m: dict) -> bool:
+    """The step has the shape of MahaRERA's 2026 extension. completion_moves lays only one such step on the order; the report
+    names builders, so it counts none of that shape as theirs."""
+    reg = str(d.get("registered_on") or "")[:10]
+    return bool(reg) and reg < EXTENSION_REGISTERED_BEFORE and m["from"] >= EXTENSION_DATES_FROM \
+        and _months_apart(m["from"], m["to"]) == EXTENSION_MONTHS
+
+
 def _later_in(d: dict, month: str) -> Optional[dict]:
     """The builder's own move of the filed date that we saw in `month`, MahaRERA's blanket extension left out; None when the
     date did not move by definitions.MOVED_MIN_MONTHS."""
     seen = [m for m in completion_moves(d) if m["source"] == "read" and not m["blanket"]
-            and str(m["seen_on"] or "").startswith(month)]
+            and str(m["seen_on"] or "").startswith(month) and not _like_the_order(d, m)]
     if not seen or _months_between(seen[0]["from"], seen[-1]["to"]) < definitions.MOVED_MIN_MONTHS:
         return None
     first, last = seen[0]["from"], seen[-1]["to"]
