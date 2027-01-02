@@ -10,6 +10,7 @@ import { fixturesForced } from '@/lib/site/api'
 import { getFacets } from '@/lib/site/facets'
 import { getRegisterPlaces } from '@/lib/site/register'
 import { areaGuidePath } from '@/lib/site/areaGuide'
+import { getReportMonths, reportPath } from '@/lib/site/monthlyReport'
 
 /** Pune's new-home projects by area, from MahaRERA's public records, kept current by the register refresh. A page others can
  *  cite and link to: facts only, each area linked to its guide, a ready-made citation. Rendered per request (the figures are
@@ -44,6 +45,8 @@ function Count({ value, href, label }: { value: number; href?: string | null; la
   if (!href || value === 0) return <>{fmt(value)}</>
   return <a href={href} aria-label={label} className="text-[#0f2340] underline underline-offset-2">{fmt(value)}</a>
 }
+
+const monthName = (m: string) => longDate(`${m}-01`).slice(2)
 
 const months = (m: number) => `${m} month${m === 1 ? '' : 's'}`
 
@@ -126,6 +129,7 @@ export default async function TrackerPage() {
   const cfg = getMarketingConfig()
   const city = await figures()
   const [places, facets] = city ? await Promise.all([getRegisterPlaces(), getFacets()]) : [[], []]
+  const reports = city ? await getReportMonths() : []
   const links = new Map<string, RecordLinks>((city?.areas ?? []).map((a) => [a.area.key, recordLinks(a.area, places, facets)]))
   const url = cfg.siteUrl + PATH
   const year = city ? Number(city.asOf.slice(0, 4)) : new Date().getFullYear()
@@ -199,6 +203,14 @@ export default async function TrackerPage() {
             </div>
             <p className="mt-2 text-sm text-slate-600">&ldquo;n/a&rdquo;: MahaRERA did not give booked homes for every project in that area, so no total is shown rather than a partial one.</p>
             <DateMovesReport city={city} asOf={asOf} />
+            {reports.length > 0 && (
+              <p className="mt-8 text-slate-700" data-testid="monthly-reports">
+                Month by month:{' '}
+                {reports.map((m, i) => (
+                  <React.Fragment key={m}>{i > 0 && ', '}<Link href={reportPath(m)} className="text-[#0f2340] underline underline-offset-2">{monthName(m)}</Link></React.Fragment>
+                ))}
+              </p>
+            )}
           </>
         )}
         <section className="mt-10" aria-labelledby="how">

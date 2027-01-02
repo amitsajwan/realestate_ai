@@ -25,6 +25,7 @@ import { comparePath, getAreaPairs } from '@/lib/site/compare'
 import { getHubs, getResearchPages } from '@/lib/site/research'
 import { researchSitemap } from '@/lib/site/researchPages'
 import { projectPath } from '@/lib/site/paths'
+import { getReportMonths, reportPath } from '@/lib/site/monthlyReport'
 
 const day = (d?: string | null): Date | undefined => {
   const t = d ? new Date(d) : null
@@ -61,8 +62,8 @@ export async function buildSitemap(): Promise<Grouped> {
   const at = (path: string, priority: number, date?: string | null): SitemapEntry => ({ url: base + path, lastModified: day(date), priority })
   // the small lists first: started beside the register's 8.5 MB read, their 4-second timers ran out before they were even sent
   // (2026-10-31: no request reached the backend while the large reads did), and the sitemap lost them
-  const [newsRead, buildersRead, topicsRead, trackersRead, pairsRead, researchRead, hubsRead] = await Promise.all([fetchNews(50), getBuilders(), fetchTopics(), fetchTrackers(), getAreaPairs(),
-    getResearchPages().catch(() => []), getHubs().catch(() => [])])
+  const [newsRead, buildersRead, topicsRead, trackersRead, pairsRead, researchRead, hubsRead, reportMonths] = await Promise.all([fetchNews(50), getBuilders(), fetchTopics(), fetchTrackers(), getAreaPairs(),
+    getResearchPages().catch(() => []), getHubs().catch(() => []), getReportMonths()])
   const [agents, projects, register, placesRead, facets] = await Promise.all([getSitemapEntries(), getCatalog(), getRegisterProjects(undefined, true), getRegisterPlaces(), getFacets()])
   // Without the places every project page falls into projects.xml and the area pages drop out, while the lists still make
   // area sitemaps, so the build looked good: the coverage check of 2026-11-05 counted Kharadi as its 5 lists and every project
@@ -127,6 +128,8 @@ export async function buildSitemap(): Promise<Grouped> {
     core(at('/', 1)),
     core(at('/localities', 0.8)),
     core(at('/pune-maharera-tracker', 0.8, newest(register.map((r) => r.page_updated)))),
+    // one dated report a month; its date is the month's last day, when its figures closed
+    ...reportMonths.map((m) => core(at(reportPath(m), 0.6, new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).toISOString().slice(0, 10)))),
     // the project check ("maharera project search") and the stamp duty guide: pages buyers search for before they pick a project
     core(at('/check', 0.8)),
     core(at(STAMP_DUTY_PATH, 0.8)),
