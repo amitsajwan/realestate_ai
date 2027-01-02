@@ -28,8 +28,8 @@ from app.modules.areastats import cardphotos, landview
 from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps, compare_stars,
-                                         cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
-                                         keep_first, load_index, mark_seller_prices, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes,
+                                         cluster_updated, completion_passed, delivery, family_name, home_count, homes, indexable, is_old,
+                                         booked_homes, keep_first, load_index, mark_seller_prices, mixed_use, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes,
                                          with_seller_prices)
 from app.modules.areastats.pages import members as page_records
 from app.modules.areastats.service import _count, _day
@@ -424,7 +424,8 @@ def picks(listed: List[Tuple[dict, str]], docs: List[dict], now: datetime) -> Li
     launched = [(-on.timestamp(), i, d, on) for i, d in enumerate(ds) if hot.launch(d, now) and (on := _aware(d.get("registered_on")))]
     if launched:
         *_, d, on = min(launched, key=lambda x: x[:2])
-        add("Just launched", d, f"registered {_month(on)}, {booked(d) or 0} of {_count(d.get('units_total'))} homes booked")
+        of = home_count(d)
+        add("Just launched", d, f"registered {_month(on)}" + (f", {booked_homes(d) or 0} of {of} homes booked" if of and not mixed_use(d) else ""))
     return out if len({p["slug"] for p in out}) >= PICKS_MIN else []
 
 
@@ -619,7 +620,7 @@ def changes(rows: List[dict], now: datetime) -> List[dict]:
         inside = [(t, b) for t, b in hist if t >= since]
         if before and inside and inside[-1][1] > before[-1]:
             out.append({"at": inside[-1][0], "slug": d["page_slug"], "path": paths.project_path(d),
-                        "text": f"{inside[-1][1] - before[-1]} more homes booked at {name}"})
+                        "text": f"{(more := inside[-1][1] - before[-1])} more {'unit' if mixed_use(d) else 'home'}{'s' if more != 1 else ''} booked at {name}"})
     out.sort(key=lambda c: c["at"], reverse=True)
     return [{**c, "at": c["at"].date().isoformat(), "source": "MahaRERA"} for c in out[:CHANGES_SHOWN]]
 
@@ -629,7 +630,7 @@ def changes(rows: List[dict], now: datetime) -> List[dict]:
 def _row(d: dict, why: str, n: int, now: datetime, docs: Optional[List[dict]] = None) -> dict:
     """A card on a list. `docs` (every register record): when the card's page stands for several registrations, its homes and
     bookings are the whole project's (pages.project_scope), never its main registration's."""
-    total = _count(d.get("units_total"))
+    total = home_count(d)   # homes only: a building of 2 homes and 31 shops said "33 homes" (Raajwada, 2027-01-02)
     scope = project_scope(d, docs, load_index(docs)) if docs and d.get("cluster_id") else None
     return {"rank": n, "slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "legal_name": d.get("name", ""),
             "regno": d.get("regno") or d["_id"], "promoter": d.get("promoter") or None,
@@ -637,7 +638,7 @@ def _row(d: dict, why: str, n: int, now: datetime, docs: Optional[List[dict]] = 
             "builder_slug": builder_key(d) or None,   # the brand page when there is one (areastats.brands)
             "registered_on": _day(d.get("registered_on")), "completion_now": _day(d.get("completion_now")),
             "completion_at_registration": _day(d.get("completion_at_registration")),
-            "units_total": total, "units_booked": booked(d), "units_open": _open(d), "reason": why, "source": "MahaRERA",
+            "units_total": total, "units_booked": booked_homes(d), "units_open": _open(d), "reason": why, "source": "MahaRERA",
             # for the card: where it is, the cheapest published price and one picture (with where it came from); `photos` and
             # the stand-ins for a card with none (areastats.areamap.card_pictures)
             "stage": stage(d, now), "price": lowest_price(d, now), "sizes": size_prices(d, now), "photo": _photo([d]), **card_pictures(d),

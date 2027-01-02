@@ -1,6 +1,5 @@
 import React from 'react'
 import type { Metadata } from 'next'
-import { clipWords } from '@/lib/site/format'
 import { notFound } from 'next/navigation'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import { NewsEmpty } from '@/components/news/NewsGrid'
@@ -9,7 +8,7 @@ import TrackerReference from '@/components/news/TrackerReference'
 import { getNearReference } from '@/lib/news/reference'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { articleJsonLd, breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
-import { fetchTracker, TRACKER_TEXT, TRACKERS_PATH, trackerDate, trackerFaqJsonLd, trackerPath } from '@/lib/news/trackers'
+import { fetchTracker, TRACKER_TEXT, TRACKERS_PATH, trackerDate, trackerDescription, trackerFaqJsonLd, trackerPath } from '@/lib/news/trackers'
 
 export const revalidate = 60
 
@@ -27,10 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const res = await fetchTracker(slug)
   if (!res.ok) return {}
   const t = res.tracker
-  // people search "<thing> status": the title says it with today's date, the description is the status itself
+  // people search "<thing> status": the title says it with today's date, the description is the status itself (trackerDescription)
   return pageMetadata(getMarketingConfig(), {
     title: `${TRACKER_TEXT.h1(t.name)} (${trackerDate(t.as_of)})`,
-    description: `${clipWords(t.status, 140)} (as of ${trackerDate(t.as_of)})`,
+    description: trackerDescription(t),
     path: trackerPath(t.slug),
   })
 }

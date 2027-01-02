@@ -1,7 +1,13 @@
-"""A list quotes the price its project's page leads with: the seller's own where an agent sells the project."""
+"""What a list card says agrees with its project's page: the seller's price, and homes counted apart from shops."""
+from datetime import datetime, timezone
+
+from app.modules.areastats import landview
 from app.modules.areastats.pages import mark_seller_prices, with_seller_prices
+from app.modules.seo import facets
 
 from ..fakes import FakeDb
+
+NOW = datetime(2027, 1, 2, tzinfo=timezone.utc)
 
 
 def _listing(regno, price, **extra):
@@ -37,3 +43,21 @@ def test_shop_and_whole_project_rows_are_left_out_beside_a_sellers_homes():
     d = {"seller_rows": [{"bhk": "2 BHK", "from_inr": 4}]}
     assert [r["from_inr"] for r in with_seller_prices(published, d)] == [3, 4]
     assert with_seller_prices(published, {}) == published
+
+
+def test_a_building_of_mostly_shops_has_no_homes_an_acre():
+    sheet = {"land_sqm": 700.0, "open_space_sqm": 100.0, "sanctioned_sqm": 1500.0}
+    reg = {"regno": "P1", "project_type": "Mixed", "building_totals": {"units_residential": 2, "units_other": 31}}
+    land = landview.project_land([reg], {"P1": sheet}, "P1")
+    assert land["homes"] == 2 and land["land_acres"]
+    assert land["homes_per_acre"] is None and land["open_space_per_home_sqm"] is None
+
+    homes = {**reg, "building_totals": {"units_residential": 40, "units_other": 5}}
+    assert landview.project_land([homes], {"P1": sheet}, "P1")["homes_per_acre"]
+
+
+def test_a_list_card_counts_homes_not_shops():
+    d = {"_id": "P1", "regno": "P1", "page_slug": "raajwada", "name": "Raajwada", "project_type": "Mixed", "units_total": 33,
+         "units_booked": 1, "building_totals": {"units_residential": 2, "units_other": 31}}
+    row = facets._row(d, "why", 1, NOW)
+    assert row["units_total"] == 2 and row["units_booked"] is None

@@ -247,6 +247,10 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
     )
     if plotted:
         total_homes = None
+    # a building that is mostly shops or offices: its few homes over the whole plot are no density, and its open space is not
+    # theirs alone (Raajwada Legacy, 2 homes over 31 shops, was "12 homes an acre" with five stars, 2027-01-02)
+    other_units = sum((r.get("building_totals") or {}).get("units_other") or 0 for r, _ in read)
+    mostly_shops = total_homes is not None and other_units > total_homes
     blds = [s.get("buildings") or {} for _, s in read]
     towers = sum(b.get("towers") or 0 for b in blds) or None
     floors = max((b.get("floors_max") or 0 for b in blds), default=0) or None
@@ -277,6 +281,8 @@ def project_land(regs: List[dict], sheets: Dict[str, dict], main_regno: Optional
             "maharera_url": (main[1].get("url") or main[0].get("source_url")) if kind == "registration"
             else next((r.get("source_url") for r, _ in read if _regno(r) == main_regno), None) or main[0].get("source_url"),
             "land_held": land_held, "area": None}
+    if mostly_shops:
+        block.update(dict.fromkeys(("open_space_per_home_sqm", "open_space_per_home_sqft", "homes_per_acre")))
     if open_held:
         block.update(dict.fromkeys(("open_space_sqm", "open_space_pct", "open_space_per_home_sqm", "open_space_per_home_sqft")))
     if land_held:
