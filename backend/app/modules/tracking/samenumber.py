@@ -10,24 +10,9 @@ from typing import Iterable, List, Optional
 
 from app.modules.onboarding import roles
 
-from .contact import wa_digits
+from .contact import spellings, wa_digits
 
 STAGE_RANK = {"won": 5, "negotiating": 4, "site_visit": 3, "contacted": 2, "new": 1, "lost": 0, "not_interested": 0}
-
-
-def spellings(phone) -> List[str]:
-    """The ways a number may be stored, the given one first."""
-    raw = str(phone or "").strip()
-    if not raw:
-        return []
-    digits = wa_digits(raw)
-    if not digits:
-        return [raw]
-    out = [raw, f"+{digits}", digits]
-    if len(digits) == 12 and digits.startswith("91"):
-        local = digits[2:]
-        out += [local, f"0{local}", f"+91 {local}", f"{local[:5]} {local[5:]}", f"+91 {local[:5]} {local[5:]}"]
-    return list(dict.fromkeys(out))
 
 
 def numbers_of(lead: dict) -> set:

@@ -58,6 +58,21 @@ def wa_digits(phone) -> Optional[str]:
     return d if len(d) == 12 and d.startswith("91") and d[2] in "6789" else None
 
 
+def spellings(phone) -> List[str]:
+    """The ways a number may be stored, the given one first."""
+    raw = str(phone or "").strip()
+    if not raw:
+        return []
+    digits = wa_digits(raw)
+    if not digits:
+        return [raw]
+    out = [raw, f"+{digits}", digits]
+    if len(digits) == 12 and digits.startswith("91"):
+        local = digits[2:]
+        out += [local, f"0{local}", f"+91 {local}", f"{local[:5]} {local[5:]}", f"+91 {local[:5]} {local[5:]}"]
+    return list(dict.fromkeys(out))
+
+
 def _who(m: dict) -> str:
     role = m.get("role") or ""
     if role in THEM:
