@@ -316,7 +316,9 @@ export function shareText(found: FinderItem[], q: FinderQuery, o: {
   fmt: { price: (n: number) => string; area: (n: number) => string; month: (d: string) => string }
 }): string {
   const words = describe(q, o.areaName)
-  const head = `${found.length} ${found.length === 1 ? 'home' : 'homes'}${words ? ` for ${words}` : ''} from ${o.who}:`
+  // the register's items are projects, an agent's own listings are homes; an area alone reads "in Wagholi", never "for in Wagholi"
+  const noun = found.every((i) => i.listedBy !== undefined) ? 'project' : 'home'
+  const head = `${found.length} ${noun}${found.length === 1 ? '' : 's'}${words ? (words.startsWith('in ') ? ` ${words}` : ` for ${words}`) : ''} from ${o.who}:`
   const lines = found.slice(0, SHARE_TOP).map((i, k) => {
     const fit = matchingHomes(i, q)[0]
     const from = i.homes.map((h) => h.price).filter((p): p is number => p != null).sort((a, b) => a - b)[0]

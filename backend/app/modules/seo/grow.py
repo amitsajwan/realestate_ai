@@ -24,7 +24,7 @@ import httpx
 
 from app.modules.areastats import demand, websearch
 from app.modules.areastats.hubs import _primaries, builders
-from app.modules.areastats.pages import cluster_stamps, cluster_updated
+from app.modules.areastats.pages import cluster_stamps, cluster_updated, mark_seller_prices
 from app.modules.newsroom.store import Store
 from app.modules.reels.spoken_names import SPOKEN
 
@@ -214,6 +214,7 @@ async def run_once(store: Store, now: datetime, force: bool = False,
     docs = await store.all_projects()
     if not docs:
         return None   # no register yet: nothing to list, nothing due
+    await mark_seller_prices(store.db, docs)   # a budget list is counted on the prices its cards will quote
     week = int(mark.get("week") or 0)
     found = await discover(store, now, docs, week, transport)
     names = phrases.builder_names(await builders(store.db, only_indexable=False))
@@ -312,7 +313,8 @@ async def live_pages(db, now: Optional[datetime] = None) -> List[dict]:
     rows = await db.get_collection(PAGES).find({"status": "live"}).to_list(None)
     if not rows:
         return []
-    docs = await Store(db).shared_projects()   # read-only here: the one copy the public pages share
+    docs = await Store(db).shared_projects()   # the one copy the public pages share
+    await mark_seller_prices(db, docs)
     stamps = cluster_stamps(docs)
     by_place: Dict[str, List[dict]] = {}
     for d in _primaries(docs):

@@ -29,7 +29,8 @@ from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps, compare_stars,
                                          cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
-                                         keep_first, load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes)
+                                         keep_first, load_index, mark_seller_prices, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes,
+                                         with_seller_prices)
 from app.modules.areastats.pages import members as page_records
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
@@ -52,14 +53,6 @@ SIZE_ROWS = 150
 # Size lists whose title and first lines lead with the checked price (ranked plan 2027-01-02, idea 2: pages ChatGPT and Google
 # already send people to). COMPARED are as many similar lists left as they were, to set beside them over six weeks
 # (docs/plan/area-intent-pages.md section 15). Add or move a path only between the two readings.
-TUNED = frozenset(f"/pune/{p}-bhk" for p in (
-    "kharadi/2", "wagholi/2", "wakad/2", "hinjawadi/2", "ravet/2", "keshav-nagar/3", "baner/3", "lohegaon/2", "moshi/2",
-    "tathawade/3", "hadapsar/2", "kondhwa/2", "bavdhan/3", "kothrud/3", "chikhali/2", "mohammadwadi/2", "dhayari/2",
-    "mundhwa/2", "talegaon/2", "dhanori/2"))
-COMPARED = frozenset(f"/pune/{p}-bhk" for p in (
-    "kharadi/3", "baner/2", "wakad/3", "keshav-nagar/2", "wagholi/3", "ravet/3", "hinjawadi/3", "lohegaon/3", "tathawade/2",
-    "moshi/3", "kothrud/2", "bavdhan/2", "kondhwa/3", "hadapsar/3", "pimpri/2", "manjari/2", "katraj/2", "pirangut/2",
-    "phursungi/2", "karve-nagar/2"))
 TUNED_MIN = 3   # priced projects before a tuned list speaks of a range and a middle price
 SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
 CHANGES_DAYS = 31
@@ -483,14 +476,16 @@ def size_price(d: dict, bhk: int, now: datetime) -> Optional[dict]:
     agreeing, or a site's price sheet). `all_in`: the lowest price as quoted includes GST, stamp duty and registration;
     `cmp_inr`: the lowest on the all-inclusive footing (prices.all_in), what lists rank and budgets filter on (2026-11-30)."""
     shown = prices.public(d.get("prices"), now)
-    rows = [r for r in (shown or {}).get("rows") or [] if r.get("bhk") in (f"{bhk} BHK", f"{bhk}.5 BHK") and r.get("from_inr")]
+    rows = [r for r in with_seller_prices((shown or {}).get("rows") or [], d)
+            if r.get("bhk") in (f"{bhk} BHK", f"{bhk}.5 BHK") and r.get("from_inr")]
     if not rows:
         return None
     lo = min(rows, key=lambda r: r["from_inr"])
     tops = [r.get("to_inr") or r["from_inr"] for r in rows]
     return {"from_inr": lo["from_inr"], "to_inr": max(tops) if max(tops) > lo["from_inr"] else None,
             "official": bool(lo.get("official")), "sites": [s["site"] for s in lo.get("sources") or []],
-            "all_in": bool(lo.get("all_in")), "cmp_inr": min(prices.all_in(r["from_inr"], bool(r.get("all_in"))) for r in rows)}
+            "all_in": bool(lo.get("all_in")), "cmp_inr": min(prices.all_in(r["from_inr"], bool(r.get("all_in"))) for r in rows),
+            "seller": bool(lo.get("seller"))}
 
 
 def inr(v: int) -> str:
@@ -898,9 +893,13 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
     builder_name = next((r["promoter"] for r in rows if r.get("promoter")), None) if f.builder else None
     head = title(f, place, len(listed), _month(last_change), builder_name)
     said = answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat())
-    tuned = f.path in TUNED and sum(1 for r in rows if r.get("price_cmp")) >= TUNED_MIN
+    # every "N BHK flats in <place>" list leads with the price once enough of its projects have one
+    plain_size = bool(f.bhk) and f.intent == "all" and not (f.possession or f.builder)
+    tuned = plain_size and sum(1 for r in rows if r.get("price_cmp")) >= TUNED_MIN
     if tuned:
-        rows = [{**r, "price_checked": (prices.public(d.get("prices"), now) or {}).get("read_at")} for r, d in zip(rows, rows_docs)]
+        # a seller's own price was not "checked" on a day: only a published one says when
+        rows = [{**r, "price_checked": None if (size_price(d, f.bhk, now) or {}).get("seller")
+                 else (prices.public(d.get("prices"), now) or {}).get("read_at")} for r, d in zip(rows, rows_docs)]
         head = tuned_title(f, place, len(listed), min(r["price_cmp"] for r in rows if r.get("price_cmp")))
         said = tuned_answer(f, place, rows)
     return {
@@ -929,6 +928,7 @@ async def view(db, place: str, segments: List[str], now: Optional[datetime] = No
     docs = await Store(db).shared_projects()
     if not any(d.get("pune_place") == f.place for d in docs):
         return None
+    await mark_seller_prices(db, docs)
     out = facet_view(f, docs, now, sheets=await landview.all_sheets(db))
     # each card leads with its project page's picture: the owner's chosen photo, else the selling agent's (cardphotos)
     await cardphotos.lead_cards(db, out["rows"] + out["sold_out"])
@@ -963,7 +963,9 @@ def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
 
 
 async def prices_view(db, place: str, now: Optional[datetime] = None) -> dict:
-    return place_prices(place_key(place), await Store(db).shared_projects(), now or datetime.now(timezone.utc))
+    docs = await Store(db).shared_projects()
+    await mark_seller_prices(db, docs)
+    return place_prices(place_key(place), docs, now or datetime.now(timezone.utc))
 
 
 def seeds(docs: List[dict]) -> List[Facet]:

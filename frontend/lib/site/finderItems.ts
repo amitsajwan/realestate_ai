@@ -49,6 +49,14 @@ export function fromListings(listings: PublicListing[], slug: string, register: 
   })
 }
 
+/** The seller's homes, and the register's price for a size the seller does not sell: what the project's page shows (pagePrice). */
+function withOtherSizes(sold: FinderItem['homes'], r: RegisterListItem): FinderItem['homes'] {
+  const theirs = new Set(sold.map((h) => h.bhk))
+  const rest = (r.homes ?? []).map((h) => ({ bhk: bhkOf(h.bhk), sqft: null, price: h.from_inr, allIn: !!h.all_in }))
+    .filter((h) => h.bhk != null && !theirs.has(h.bhk))
+  return [...sold, ...rest]
+}
+
 /** An agent's listing of a register project, for Avasetu's list: their sheet, photo and video stand for the project. */
 export interface AgentOffer { agentName: string; listing: PublicListing }
 
@@ -63,7 +71,7 @@ export function fromRegister(items: RegisterListItem[], offers: Map<string, Agen
       // "INTOFINITY PROMOTERS PRIVATE LIMITED" as MahaRERA files it reads as shouting on a card
       builder: r.promoter ? readableName(r.promoter).replace(/\s+(private|pvt\.?)\s+(limited|ltd\.?)$/i, '').replace(/\s+(llp|limited|ltd\.?)$/i, '') : null,
       area: areaName(r.area, r.place_name), type: agent?.type ?? null,
-      homes: agent?.homes ?? ((r.homes ?? []).length ? r.homes!.map((h) => ({ bhk: bhkOf(h.bhk), price: h.from_inr, allIn: !!h.all_in })) : [{ bhk: null, price: r.price_from ?? null }]),
+      homes: agent ? withOtherSizes(agent.homes, r) : ((r.homes ?? []).length ? r.homes!.map((h) => ({ bhk: bhkOf(h.bhk), price: h.from_inr, allIn: !!h.all_in })) : [{ bhk: null, price: r.price_from ?? null }]),
       possession: r.completion_now, monthsLater: r.months_later ?? null, booked: r.units_booked ?? null, total: r.units_total ?? null,
       video: agent?.video ?? false,
       // the register's picture first: the backend gives it in the project page's order (the owner's chosen photo, the selling

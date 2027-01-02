@@ -100,3 +100,25 @@ it('the budget and price sort compare an all-inclusive price with one quoted bef
   expect(findHomes([base, allIn], { budget: '75l-1cr' }).map((i) => i.id)).toEqual(['all-in'])
   expect(findHomes([base, allIn], { sort: 'price' }).map((i) => i.id)).toEqual(['all-in', 'base'])
 })
+
+it('says how many projects in an area, never "homes for in"', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { shareText } = require('@/lib/site/finder')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fromRegister } = require('@/lib/site/finderItems')
+  const r = { slug: 'a', regno: 'P1', name: 'A', area: 'wagholi', completion_now: null, listed_or_updated: null, indexable: true, promoter: null }
+  const fmt = { price: (n: number) => `₹${n / 1e5} L`, area: (n: number) => `${n} sq.ft`, month: (d: string) => d.slice(0, 7) }
+  const text = shareText(fromRegister([r, { ...r, slug: 'b', regno: 'P2', name: 'B' }], new Map()), { area: 'wagholi' },
+    { who: 'Avasetu', url: 'https://avasetu.in/pune/wagholi', areaName: 'Wagholi', fmt })
+  expect(text.split('\n')[0]).toBe('2 projects in Wagholi from Avasetu:')
+})
+
+it("keeps the register's price for a size the seller does not sell, as the project's page does", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fromRegister } = require('@/lib/site/finderItems')
+  const r = { slug: 'a', regno: 'P1', name: 'A', area: 'wagholi', completion_now: null, listed_or_updated: null, indexable: true, promoter: null,
+    homes: [{ bhk: '1 BHK', from_inr: 3_000_000 }, { bhk: '2 BHK', from_inr: 4_900_000 }] }
+  const listing = { id: 'l1', title: 'A', bhk: 2, price_inr: 5_999_000, property_type: 'apartment', locality: 'Wagholi', media: [] }
+  const got = fromRegister([r], new Map([['P1', { agentName: 'House Deal', listing }]]))[0]
+  expect(got.homes.map((h: { bhk: number; price: number }) => [h.bhk, h.price])).toEqual([[2, 5_999_000], [1, 3_000_000]])
+})

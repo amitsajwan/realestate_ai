@@ -23,7 +23,7 @@ from app.core import brand, paths, pune_places
 from app.core.seo_hold import on_hold
 from app.core.config import settings
 from app.core.areas import BY_KEY
-from app.modules.listings import projectlive
+from app.modules.listings import homes as listing_homes, projectlive
 from app.modules.newsroom.store import Store
 from app.modules.projectphotos.service import hidden_urls
 
@@ -2263,6 +2263,42 @@ async def agent_prices(db, rows: List[dict], docs: List[dict], ix: Optional["Loa
             row["bhk"] = sizes or row.get("bhk")
 
 
+def _sold_by(listing: Optional[dict]) -> List[dict]:
+    """The sale prices on a seller's listing, as price rows: [{bhk, from_inr, all_in, sqft, seller}]. A rent is not a price."""
+    if not listing or listing.get("transaction") == "rent":
+        return []
+    inc = bool(listing.get("price_all_in"))
+    return [{"bhk": r["label"], "from_inr": int(r["price_inr"]), "all_in": inc, "sqft": r.get("carpet_sqft"), "seller": True}
+            for r in listing_homes.rows(listing) if r.get("price_inr") and r["label"].endswith(" BHK")]
+
+
+async def mark_seller_prices(db, docs: List[dict]) -> int:
+    """Puts on each shared record an agent sells the agent's prices (`seller_rows`), and takes them off the others, so a list
+    quotes what the project's page leads with: Amco Equa's page said ₹59.99 L, the seller's, while Wagholi's "Top 5" said
+    ₹49.05 L, the sites' (2027-01-02). Returns a key that changes when any of them does, for answers kept per load."""
+    ix = load_index(docs)
+    live = await projectlive.live_for_projects(db, (r for d in docs for r in _regnos(d, ix)))
+    marked = []
+    for d in docs:
+        rows = _sold_by(projectlive.best([x for r in _regnos(d, ix) for x in live.get(r, [])])) if live else []
+        if rows:
+            d["seller_rows"] = rows
+            marked.append((d.get("regno") or d.get("_id"), tuple((r["bhk"], r["from_inr"], r["all_in"]) for r in rows)))
+        else:
+            d.pop("seller_rows", None)
+    return hash(tuple(marked))
+
+
+def with_seller_prices(rows: List[dict], d: dict) -> List[dict]:
+    """A project's published price rows with its seller's own in place of the sizes the seller sells, by the rule its page uses
+    (the site's pagePrice): the seller's sheet, and the published price of any other size."""
+    sold = d.get("seller_rows")
+    if not sold:
+        return rows
+    theirs = {r["bhk"] for r in sold}
+    return [r for r in rows if str(r.get("bhk", "")).endswith(" BHK") and r["bhk"] not in theirs] + sold
+
+
 async def page_for(db, regno: str) -> Optional[dict]:
     """{slug, path, url, indexable} for a project in the register (in our areas or watched); None when it is not there."""
     store = Store(db)
@@ -2304,9 +2340,10 @@ async def listing(db, area: Optional[str] = None, only_indexable: bool = True, l
     """Pages for the sitemap, area pages and search: {slug, regno, name, area, place, place_name, promoter, completion_now,
     checked, active, indexable}, newest listed first. `area` is one of our covered areas; `place` any Pune place (key or slug)."""
     every = await Store(db).shared_projects()
+    sellers = await mark_seller_prices(db, every)
     # the sitemaps, area pages and lists ask the same few questions many times a minute: one answer per shared load (per_load)
     # `now` dates the prices (45 days, prices.KEEP_DAYS); the clock by default, a fixed day in tests
-    items = [dict(x) for x in per_load(every, ("listing", area, only_indexable, limit, place, now),
+    items = [dict(x) for x in per_load(every, ("listing", sellers, area, only_indexable, limit, place, now),
                                        lambda: _listing(every, area, only_indexable, limit, place, now))]
     # The owner's selected image wins on every public list/card too, then the selling agent's, as on the project page; this read
     # is outside the per-load register cache so a photo correction appears on the next request (cardphotos, the one picture source
@@ -2346,6 +2383,7 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
         """What the home finder filters on (owner 2026-10-30): each size's lowest published price, months the builder moved the
         filed date, and the checked map position."""
         rows = (homes_only(shown_prices(d.get("prices"), now), floor_for(d, floors)) or {}).get("rows") or []
+        rows = with_seller_prices(rows, d)
         geo = d.get("geo") or {}
         placed = own_position(d)
         photo = next((p for p in shown_pictures((d.get("profile") or {}).get("photos")) if p.get("path") and not gone("/uploads/" + p["path"])), None)
@@ -2368,7 +2406,10 @@ def _listing(every: List[dict], area: Optional[str], only_indexable: bool, limit
              "promoter": d.get("promoter") or None, "completion_now": _day(d.get("completion_now")),
              "checked": checked_count(d), "checks_total": len(CHECK_LABELS), "active": not project_old(d, scope),
              "listed_or_updated": _day(d.get("last_modified")), "stage": stage(d), "sold_out": sold_out(d),
-             "price_from": price_from(d, now, floors=floors),   # the lowest asked price we publish (areastats.prices), else None
+             # the lowest asked price we publish (areastats.prices), else None; a seller's own where an agent sells it
+             "price_from": min(r["from_inr"] for r in with_seller_prices(
+                 (homes_only(shown_prices(d.get("prices"), now), floor_for(d, floors)) or {}).get("rows") or [], d))
+             if d.get("seller_rows") else price_from(d, now, floors=floors),
              "page_updated": cluster_updated(d, every, stamps),   # our own last change (the sitemap's lastmod; a primary: its newest tower), never MahaRERA's dates
              # `only_indexable` keeps every listable page for the area lists; this flag is the stricter one search sees
              "indexable": searchable(d),
