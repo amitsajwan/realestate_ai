@@ -92,6 +92,13 @@ END = {
 WHAT["brochure"] = {"en": "the brochure", "hi": "brochure", "hinglish": "brochure", "mr": "brochure", "mr_latn": "brochure"}
 
 
+def named_in_opener(text: str) -> list[str]:
+    """What the project page's own message asks for, its address left out. Only that may become our debt: a page with no floor
+    plan asks for prices (2 Jan 2027), and a plan nobody asked for must not sit in the list of things we owe."""
+    before = re.split(r"\(page\s", text or "", maxsplit=1)[0]
+    return requested_materials(re.sub(r"https?://\S+", " ", before))
+
+
 def requested_materials(text: str) -> list[str]:
     """The project material(s) the buyer chose after the project page's WhatsApp opener; [] for normal questions or visits."""
     low = text or ""
@@ -192,15 +199,17 @@ def missing_now(m: Optional[dict], wanted: list) -> list:
 
 
 async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: bool,
-                         requested: Optional[list[str]] = None) -> str:
+                         requested: Optional[list[str]] = None, may_owe: Optional[list[str]] = None) -> str:
     """The reply to the project page's WhatsApp ask (brain.page_ask already set the chat's context and flagged it for a person):
-    what we have goes now, what we do not becomes a follow-up. `fallback` is page_ask's own reply, kept when we have nothing."""
+    what we have goes now, what we do not becomes a follow-up. `fallback` is page_ask's own reply, kept when we have nothing.
+    `may_owe` is what their message named (named_in_opener): nothing else is promised, though what we hold still goes."""
     if conv.get("awaiting_project_need"):
         return fallback   # the project-aware opener asks what they need before sending any materials
     now = svc.now()
     ctx = conv.get("context") or {}
     name = (ctx.get("title") or "this project").strip()
     wanted = requested or ["price sheet", "floor plans"]
+    may_owe = may_owe or wanted
     try:
         m = await adapters.page_materials(svc.db, ctx.get("slug") or "", now)
     except Exception:
@@ -212,10 +221,11 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         except Exception:
             log.exception("whatsapp: materials want for %s not passed on", ctx.get("slug"))
     if not m:
-        _promise(conv, wanted, name, now)
-        if fallback:
+        owing = [w for w in wanted if w in may_owe]
+        _promise(conv, owing, name, now)
+        if fallback and "floor plans" in owing:   # page_ask's own words offer the plans too
             return fallback
-        what = AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in wanted)
+        what = AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owing)
         return L.pick(STILL, lang, what=what)
     name = m["name"] or name
     if "price sheet" not in wanted:
@@ -249,6 +259,7 @@ async def page_ask_reply(svc, conv: dict, lang: str, fallback: str, was_needed: 
         owed.append("brochure")
     if "price sheet" in wanted and not m["prices"]:
         owed.append("price sheet")
+    owed = [w for w in owed if w in may_owe]
     if owed:
         out.append(L.pick(STILL, lang, what=AND.get(lang, " and ").join(WHAT[w].get(lang, WHAT[w]["en"]) for w in owed)))
         _promise(conv, owed, name, now)

@@ -56,6 +56,21 @@ export const PROJECT_CTA = {
   visitShort: 'Visit',
 }
 
+/** The page's asks in words it can keep (the ranked plan of 2 Jan 2027, idea 2: buyers were asked to send for a price sheet and
+ *  floor plans on pages with no plan, and most of those requests stayed open). With a plan on the page (lib/site/floorPlans
+ *  showsPlans) the words are PROJECT_CTA's; with none, every ask is for prices. */
+export function projectAsks(plans: boolean) {
+  return plans ? {
+    full: PROJECT_CTA.full, short: PROJECT_CTA.short, today: PROJECT_CTA.today, formTitle: PROJECT_CTA.formTitle, choice: PROJECT_CTA.pricesChoice,
+    whatsapp: PROJECT_CTA.sheetOnWhatsApp, cardTitle: 'Get the price sheet', cardWhatsApp: 'Price sheet + plans on WhatsApp',
+    formHeading: 'Get the price sheet or book a visit',
+  } : {
+    full: 'Ask for prices', short: 'Ask for prices', today: "Ask for today's price", formTitle: (name: string) => `Ask for today's price of ${name}`,
+    choice: 'Prices', whatsapp: 'Ask for prices on WhatsApp', cardTitle: 'Ask for prices', cardWhatsApp: 'Ask for prices on WhatsApp',
+    formHeading: 'Ask for prices or book a visit',
+  }
+}
+
 /** Who the buyer is told will contact them. Enquiries to the house account are followed up by the team, and messages to leads are
  *  signed "Avasetu team" with no personal names, so the form says the same. An agent's own name is used as it is. */
 export function contactName(agentName: string): string {

@@ -6,7 +6,10 @@ import type { RegisterProject } from '@/lib/site/register'
 
 jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: () => <div data-testid="enquiry-form" /> }))
 
+// one floor plan, so the page's asks may name the price sheet (lib/site/strings projectAsks)
+const PLANS = { read_at: null, highlights: [], photos: [], plans: [{ url: '/uploads/plan.webp', alt: '2 BHK floor plan', photo_kind: 'floor_plan', source: 'manual' }] }
 const P = {
+  profile: PLANS,
   slug: 'rose-court-wagholi', name: 'Rose Court', regno: 'P52100011111', promoter: 'B', pincode: '412207',
   area: { key: 'wagholi', slug: 'wagholi', name: 'Wagholi' }, completion_now: '2029-03-31', completion_at_registration: '2029-03-31',
   units_total: 100, units_booked: 10, details_read_at: '2026-10-03', listed_or_updated: '2026-01-02', completion_passed: false,

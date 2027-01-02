@@ -309,7 +309,7 @@ class ChatBrain:
                 if card:
                     conv.pop("awaiting_project_need", None)
                     return card
-            body = await materials.page_ask_reply(self, conv, lang, asked, was_needed)
+            body = await materials.page_ask_reply(self, conv, lang, asked, was_needed, may_owe=materials.named_in_opener(text))
             return await sales.ask_size(self, conv, body, lang) if self.channel == "whatsapp" else body
         noted = await interest_flow.turn(self, conv, text, lang)
         if noted is not None:
