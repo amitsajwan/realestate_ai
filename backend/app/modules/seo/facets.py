@@ -49,6 +49,18 @@ MAX_ROWS = 30
 # A size or budget list sends every project it counts: at 30, Bavdhan's 3 BHK page said "49 projects" and showed 30, and some of
 # the other 19 came back under "no checked 3 BHK price" (owner, 2026-12-28). The cap only guards the page's weight.
 SIZE_ROWS = 150
+# Size lists whose title and first lines lead with the checked price (ranked plan 2027-01-02, idea 2: pages ChatGPT and Google
+# already send people to). COMPARED are as many similar lists left as they were, to set beside them over six weeks
+# (docs/plan/area-intent-pages.md section 15). Add or move a path only between the two readings.
+TUNED = frozenset(f"/pune/{p}-bhk" for p in (
+    "kharadi/2", "wagholi/2", "wakad/2", "hinjawadi/2", "ravet/2", "keshav-nagar/3", "baner/3", "lohegaon/2", "moshi/2",
+    "tathawade/3", "hadapsar/2", "kondhwa/2", "bavdhan/3", "kothrud/3", "chikhali/2", "mohammadwadi/2", "dhayari/2",
+    "mundhwa/2", "talegaon/2", "dhanori/2"))
+COMPARED = frozenset(f"/pune/{p}-bhk" for p in (
+    "kharadi/3", "baner/2", "wakad/3", "keshav-nagar/2", "wagholi/3", "ravet/3", "hinjawadi/3", "lohegaon/3", "tathawade/2",
+    "moshi/3", "kothrud/2", "bavdhan/2", "kondhwa/3", "hadapsar/3", "pimpri/2", "manjari/2", "katraj/2", "pirangut/2",
+    "phursungi/2", "karve-nagar/2"))
+TUNED_MIN = 3   # priced projects before a tuned list speaks of a range and a middle price
 SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
 CHANGES_DAYS = 31
 CHANGES_SHOWN = 8
@@ -774,6 +786,34 @@ def title(f: Facet, place: str, n: int, month: Optional[str], builder_name: Opti
     return f"{what} in {place}"
 
 
+def _capital(price: str) -> str:
+    return price.replace(" lakh", " Lakh").replace(" crore", " Crore")
+
+
+def tuned_title(f: Facet, place: str, n: int, lowest: int) -> str:
+    """A tuned size list's title: the lowest price in it, which is what the search asks ("2 bhk in wagholi price"). No month:
+    the page dates its prices in its first lines."""
+    what, price = f"{f.bhk} BHK Flats in {place}", _capital(inr(lowest))
+    for t in (f"{what}, Pune from {price}: {n} Projects", f"{what} from {price}: {n} Projects", f"{what}, Pune from {price}"):
+        if len(t) <= 62:
+            return t
+    return f"{what} from {price}"
+
+
+def tuned_answer(f: Facet, place: str, rows: List[dict]) -> str:
+    """The price first: the range, the middle price and when the prices were checked. All on the all-inclusive footing
+    (`price_cmp`), as the place page's price table states the same range."""
+    priced = sorted((r for r in rows if r.get("price_cmp")), key=lambda r: r["price_cmp"])
+    low, high, middle = priced[0]["price_cmp"], priced[-1]["price_cmp"], priced[(len(priced) - 1) // 2]["price_cmp"]
+    days = sorted(r["price_checked"] for r in priced if r.get("price_checked"))
+    when = ""
+    if days:
+        when = f" Prices checked {_long(days[0])}" + (f" to {_long(days[-1])}" if days[-1] != days[0] else "") + "."
+    return (f"{f.bhk} BHK flats in new projects in {place}, Pune start from {inr(low)} to {inr(high)}, all inclusive. Half of "
+            f"the {len(priced)} projects start at {inr(middle)} or less; the lowest is {priced[0]['name']}.{when} Possession "
+            f"dates and homes booked are from MahaRERA.")
+
+
 def h1(f: Facet, place: str, builder_name: Optional[str] = None) -> str:
     what = LABEL[f.intent]
     if f.bhk:
@@ -856,12 +896,19 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
     last_change = max((datetime.fromisoformat(c["at"]).replace(tzinfo=timezone.utc) for c in changed), default=None) \
         or _updated_at(max(updated) if updated else None)
     builder_name = next((r["promoter"] for r in rows if r.get("promoter")), None) if f.builder else None
+    head = title(f, place, len(listed), _month(last_change), builder_name)
+    said = answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat())
+    tuned = f.path in TUNED and sum(1 for r in rows if r.get("price_cmp")) >= TUNED_MIN
+    if tuned:
+        rows = [{**r, "price_checked": (prices.public(d.get("prices"), now) or {}).get("read_at")} for r, d in zip(rows, rows_docs)]
+        head = tuned_title(f, place, len(listed), min(r["price_cmp"] for r in rows if r.get("price_cmp")))
+        said = tuned_answer(f, place, rows)
     return {
         "key": f.key, "path": f.path, "place": {"key": f.place, "slug": place_slug(f.place), "name": place},
         "intent": f.intent, "possession": f.possession, "builder": f.builder, "builder_name": builder_name, "bhk": f.bhk,
         "budget": f.budget, "budget_label": BUDGETS[f.budget][0] if f.budget else None,
-        "title": title(f, place, len(listed), _month(last_change), builder_name), "h1": h1(f, place, builder_name),
-        "answer": answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat()), "rows": rows, "count": len(listed), "changes": changed,
+        "title": head, "h1": h1(f, place, builder_name), "tuned": tuned,
+        "answer": said, "rows": rows, "count": len(listed), "changes": changed,
         "possession_range": possession_range(listed, docs) if f.bhk or f.budget else None,
         "glance": glance(rows) if (f.bhk or f.budget) and rows else None,
         "sold_out": [_row(d, why, 0, now, docs) for d, why in gone[:MAX_ROWS]], "sold_out_count": len(gone),

@@ -61,6 +61,8 @@ export interface FacetRow {
   price_all_in?: boolean | null
   /** the price with GST, stamp duty and registration in, on a size list: what its budget filter compares */
   price_cmp?: number | null
+  /** the day the price was read, on a list whose first lines lead with price (backend seo/facets.TUNED) */
+  price_checked?: string | null
   /** the listed size's own area on a size list (backend seo/facets.size_area); `kind` null when the source does not say which */
   size_area?: { low: number; high: number; kind: string | null } | null
   /** Homes not booked (MahaRERA); null when the count is unknown. */
@@ -116,6 +118,8 @@ export interface FacetPage {
   budget_label?: string | null
   title: string
   h1: string
+  /** its title and answer lead with the checked price (backend seo/facets.TUNED) */
+  tuned?: boolean
   answer: string
   rows: FacetRow[]
   count: number

@@ -312,3 +312,17 @@ Differences:
   bottom (`components/site/ListAskBar`). It asks for prices only, which the list holds: no floor plan or price sheet.
 - The message names the size or budget, the area and any filter that is on, in words the bot reads. Taps are stored as
   `whatsapp_click` with the page's address, so requests per 100 list visitors can be counted (leave out visits under 3 seconds).
+
+## 15. Price first on twenty size lists (2027-01-02, idea 2 of the ranked plan)
+
+- The lists in `seo/facets.TUNED` are titled by their lowest price ("2 BHK Flats in Wagholi, Pune from ₹29.5 Lakh: 39 Projects")
+  and open with the range, the middle price and the days the prices were checked, all inclusive. Each card says the day its
+  price was checked. A list with fewer than three priced projects keeps the plain words.
+- `seo/facets.COMPARED` names twenty similar lists left as they were. Do not retitle or rewrite either set until both have
+  been read, six weeks after the day this went live.
+- Read for each set, from Search Console: impressions, clicks and position; and WhatsApp and call-back taps per 100 visitors
+  (leave out visits under 3 seconds). Google's January 2027 core update can move both sets, so the difference between them is
+  what counts, not either one alone.
+- Not changed: the title of every other list says the month its data last changed, which can be a month behind the "Updated"
+  date under the heading (the newest dated change wins over a newer re-read).
+
