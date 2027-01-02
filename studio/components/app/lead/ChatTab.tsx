@@ -79,7 +79,7 @@ export function ChatTab({ lead, threads, passedTo = null, canBrand, busy, shown,
     </div>
   ))
   return (
-    <div className="space-y-2">
+    <div className={fill ? 'shrink-0 grow flex-col gap-2 [display:flex]' : 'space-y-2'}>
       {lead.bot_off && <BotOffBar off={lead.bot_off} busy={busy} onBotOn={writes ? onBotOn : undefined} />}
       {waitingText && (
         <div role="note" data-testid="waiting-text" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">

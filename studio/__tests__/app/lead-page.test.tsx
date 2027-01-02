@@ -140,6 +140,71 @@ describe('tabs', () => {
   })
 })
 
+// owner, 2 Jan 2027: "Scroll bar for both chat and details, desktops. Ai summary can be links popup"
+describe('a computer', () => {
+  let was: typeof window.matchMedia
+  beforeEach(() => {
+    was = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q.includes('1280'), addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => { window.matchMedia = was })
+
+  it('scrolls the chat and the details each by itself', async () => {
+    forLead.mockResolvedValue([chat()])
+    await openLead()
+    const column = screen.getByRole('region', { name: 'Chat' })
+    expect(column).toHaveClass('overflow-y-auto')
+    expect(column).toHaveAttribute('data-lead-scroll')   // the newest message is brought into sight inside it
+    const side = screen.getByRole('tabpanel', { name: 'Details' }).parentElement!
+    expect(side).toHaveClass('overflow-y-auto')
+    expect(column).not.toContainElement(side)
+    side.scrollTop = 200
+    fireEvent.click(tab('Projects'))
+    expect(side.scrollTop).toBe(0)
+  })
+
+  it('keeps the AI to one line, and opens the summary and brief over the page', async () => {
+    forLead.mockResolvedValue([chat()])
+    await openLead()
+    expect(screen.queryByRole('region', { name: 'AI summary' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Buyer brief' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'AI suggestion' })).toBeNull()
+    fireEvent.click(within(screen.getByTestId('ai-line')).getByRole('button', { name: 'Summary' }))
+    const popup = within(screen.getByRole('dialog', { name: 'AI summary' }))
+    expect(popup.getByRole('region', { name: 'AI summary' })).toBeInTheDocument()
+    expect(popup.getByRole('region', { name: 'Buyer brief' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'AI summary' })).toBeNull()
+  })
+
+  it('says the next step on the line, and closes the popup when its reply goes to the box', async () => {
+    briefView = { at: new Date().toISOString(), outcome: 'done', lookups: [], profile: null,
+      brief: { buyer: '2 BHK buyer', implied: [], unknown: [], asked_for: null, can_answer: 'yes', flags: [], alternatives: [], price_idea: null, next_step: 'Offer Sunday 11', when: 'today',
+        temperature: 'warm', draft: 'Shall we say Sunday?', why: null, confidence: 'high', problems: [], by: 'mind' } }
+    forLead.mockResolvedValue([chat({ thread: [{ from: 'them', text: 'Sunday?', at: new Date(Date.now() - 3_600_000).toISOString(), status: null, error: null }] })])
+    over = { notes: [] }
+    await openLead()
+    await waitFor(() => expect(screen.getByTestId('ai-line')).toHaveTextContent('AI: Offer Sunday 11'))
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit and send' }))
+    expect(screen.queryByRole('dialog', { name: 'AI summary' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Reply on WhatsApp' })).toHaveValue('Shall we say Sunday?')
+    expect(reply).not.toHaveBeenCalled()
+  })
+})
+
+it('a long note shows two lines until More is tapped; a short one has no button', async () => {
+  over = { notes: [{ text: 'Rang, no answer.', ts: new Date(Date.now() - 120_000).toISOString() }, { text: 'Wife will join the visit. '.repeat(8), ts: new Date().toISOString() }] }
+  forLead.mockResolvedValue([chat()])
+  await openLead()
+  const [short, long] = screen.getAllByTestId('timeline-note')
+  expect(within(short).queryByRole('button')).toBeNull()
+  expect(long.querySelector('p')).toHaveClass('line-clamp-2')
+  fireEvent.click(within(long).getByRole('button', { name: 'More' }))
+  expect(long.querySelector('p')).not.toHaveClass('line-clamp-2')
+  expect(within(long).getByRole('button', { name: 'Less' })).toBeInTheDocument()
+})
+
 // owner, 22 Dec 2026: "Suggested reply is what we have in Details, whereas in WhatsApp it's different"
 describe("the buyer brief's suggested reply", () => {
   const WORDS = 'Hi Rohit, shall we visit on Saturday?'
