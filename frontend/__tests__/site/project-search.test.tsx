@@ -59,4 +59,17 @@ describe('the project search box', () => {
     expect(screen.getByTestId('search-place')).toHaveAttribute('href', '/projects/area/kharadi')
     expect(mockPlace).not.toHaveBeenCalled()
   })
+
+  it('a failed search says so, never "no project matches", and Try again runs it again', async () => {
+    mockRegister.mockResolvedValueOnce(null as never)
+    render(<ProjectSearch />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ivara' } })
+    expect(await screen.findByTestId('search-failed')).toHaveTextContent('Search is not working just now.')
+    expect(screen.queryByText(/No project matches/)).toBeNull()
+    expect(screen.getByRole('searchbox')).toHaveValue('ivara')
+    mockRegister.mockResolvedValue([IVARA])
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('link', { name: /Godrej Ivara/ })).toBeInTheDocument()
+    expect(screen.queryByTestId('search-failed')).toBeNull()
+  })
 })

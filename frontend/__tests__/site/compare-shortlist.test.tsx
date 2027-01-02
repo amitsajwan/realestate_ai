@@ -78,6 +78,14 @@ describe('the side-by-side table', () => {
     expect(rows.builder).toMatchObject({ text: '3 of 9 moved their date', href: '/builders/godrej-properties' })
   })
 
+  it('says which home each starting price is for, so unlike sizes are not read as like for like', () => {
+    const three = { ...IVARA, slug: 'three', prices: { read_at: '2026-11-10', rows: [{ bhk: '3 BHK', from_inr: 13_700_000, to_inr: null, official: true, sources: [] }] } } as RegisterProject
+    const two = { ...IVARA, prices: { read_at: '2026-11-10', rows: [{ bhk: '2 BHK', from_inr: 9_000_000, to_inr: null, official: true, sqft: 730, sources: [] }] } } as RegisterProject
+    const row = compareRows([two, three]).find((r) => r.key === 'home')!
+    expect(row.label).toBe('Lowest price is for')
+    expect(row.cells).toEqual([{ text: '2 BHK', sub: '730 sq ft carpet' }, { text: '3 BHK', sub: 'carpet area not published' }])
+  })
+
   it('compares a page of several registrations as the whole project, never one wing (CLAUDE.md rule 11)', () => {
     const rows = Object.fromEntries(compareRows([TWO_WINGS]).map((r) => [r.key, r.cells[0]]))
     expect(rows.booked?.text).toBe('30% booked')

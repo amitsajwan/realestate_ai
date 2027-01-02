@@ -6,6 +6,7 @@ import { displayName, searchRegister } from '@/lib/site/register'
 import type { RegisterSearchHit } from '@/lib/site/register'
 import { CHECK_STYLE, checkPill, checkState, forgetCheck, savedChecks } from '@/lib/site/check'
 import type { SavedCheck } from '@/lib/site/check'
+import { SearchFailed } from '@/components/site/ProjectSearch'
 
 export function checkHref(it: { slug: string; regno: string }): string {
   return `/check/${it.slug}?r=${encodeURIComponent(it.regno)}`
@@ -48,14 +49,19 @@ function Saved() {
   )
 }
 
+/** One empty list for the default: a new [] on each render would re-run the search effect. */
+const NO_HITS: RegisterSearchHit[] = []
+
 /**
  * The checker's search: name, builder or MahaRERA number; results as you type (GET /api/v1/public/register/search), each with what its
  * possession date did. Without JavaScript the box is a GET form to /check?q=, answered on the server (initialQ / initialHits).
  */
-export default function CheckSearch({ initialQ = '', initialHits = [] }: { initialQ?: string; initialHits?: RegisterSearchHit[] }) {
+export default function CheckSearch({ initialQ = '', initialHits = NO_HITS, initialFailed = false }: { initialQ?: string; initialHits?: RegisterSearchHit[]; initialFailed?: boolean }) {
   const [q, setQ] = useState(initialQ)
   const [hits, setHits] = useState<RegisterSearchHit[]>(initialHits)
   const [done, setDone] = useState(initialQ.trim().length >= 2)
+  const [failed, setFailed] = useState(initialFailed)
+  const [tries, setTries] = useState(0)
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {   // typed before the page hydrated: pick it up
@@ -66,14 +72,14 @@ export default function CheckSearch({ initialQ = '', initialHits = [] }: { initi
 
   useEffect(() => {
     const t = q.trim()
-    if (t.length < 2) { setHits([]); setDone(false); return }
+    if (t.length < 2) { setHits([]); setDone(false); setFailed(false); return }
     if (t === initialQ.trim() && initialHits.length) return
     const ctrl = new AbortController()
     const timer = setTimeout(() => {
-      searchRegister(t, 12, ctrl.signal).then((h) => { if (!ctrl.signal.aborted) { setHits(h); setDone(true) } })
+      searchRegister(t, 12, ctrl.signal).then((h) => { if (!ctrl.signal.aborted) { setHits(h ?? []); setFailed(h === null); setDone(true) } })
     }, 250)
     return () => { clearTimeout(timer); ctrl.abort() }
-  }, [q, initialQ, initialHits])
+  }, [q, initialQ, initialHits, tries])
 
   return (
     <div>
@@ -90,7 +96,9 @@ export default function CheckSearch({ initialQ = '', initialHits = [] }: { initi
       </form>
       {q.trim().length >= 2 && done ? (
         <div aria-live="polite" className="mt-3 rounded-2xl border border-slate-200 bg-white px-3 shadow-sm">
-          {hits.length === 0 ? (
+          {failed ? (
+            <SearchFailed onRetry={() => setTries((n) => n + 1)} className="py-4" />
+          ) : hits.length === 0 ? (
             <p className="py-4 text-slate-700">
               No project matches &ldquo;{q}&rdquo; in our MahaRERA register for Pune district. Try another spelling, the builder&apos;s name,
               or the MahaRERA number printed on your agreement.

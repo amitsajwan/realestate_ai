@@ -42,7 +42,7 @@ export default async function CheckPage({ searchParams }: Props) {
         </div>
       </div>
       <div className="mx-auto -mt-7 max-w-xl px-4 pb-12">
-        <CheckSearch initialQ={q} initialHits={hits} />
+        <CheckSearch initialQ={q} initialHits={hits ?? undefined} initialFailed={hits === null} />
         <section aria-labelledby="shows-title" className="mt-10">
           <h2 id="shows-title" className="text-lg font-semibold text-slate-900">What you will see</h2>
           <ul className="mt-3 list-none space-y-3 p-0">
