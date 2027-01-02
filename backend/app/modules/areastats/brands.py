@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
-from .text import builder_id, promoter_key
+from .text import builder_id, promoter_key, firm_id
 
 
 @dataclass(frozen=True)
@@ -98,13 +98,13 @@ def by_promoter(doc: dict) -> Optional[Brand]:
     return next((b for b in BRANDS if p and b.promoter.search(p)), None)
 
 
-def one_builder(docs: List[dict]) -> bool:
+def one_builder(docs: List[dict], loose: bool = False) -> bool:
     """The registrations have one builder between them: one promoter however MahaRERA spaced it (`text.builder_id`), or
     companies whose names all say one brand (Goel Ganga India and Goel Ganga Heights filed Ganga Altus's towers in Kharadi,
     2026-12-18). A registration with no promoter on record says nothing either way. Two builders that are not one brand's are
     never one project: the merge rules and the owner's "Same project" both stop at this."""
     ids = {builder_id(d.get("promoter")) for d in docs} - {""}
-    if len(ids) <= 1:
+    if len(ids) <= 1 or (loose and len({firm_id(d.get("promoter")) for d in docs} - {""}) == 1):
         return True
     named = [by_promoter(d) for d in docs if builder_id(d.get("promoter"))]
     return None not in named and len({b.slug for b in named}) == 1

@@ -443,3 +443,51 @@ def test_one_builder_reads_spacing_and_brands():
     assert one_builder([{"promoter": "Alpha Builders"}, {"promoter": None}])
     assert not one_builder([{"promoter": "Alpha Builders"}, {"promoter": "Beta Constructions"}])
     assert not one_builder([{"promoter": "Goel Ganga India Pvt Ltd"}, {"promoter": "Beta Constructions"}])
+
+
+# --- close names (2027-01-02): one project under two spellings is put to the owner, never merged by the rule -----------------
+
+VISHAL = "VISHAL CHUGERA PROPERTIES PRIVATE LIMITED"
+
+
+def _near(*rows):
+    return {r: {"_id": r, "regno": r, "name": name, "promoter": promoter, "locality": "wagholi", **extra}
+            for r, name, promoter, extra in rows}
+
+
+def test_a_dropped_letter_and_india_in_the_builders_name_are_asked_about():
+    from app.modules.areastats.clusters import near_asks
+    by_id = _near(("P1", "NIVAAN MEADOWS", VISHAL, {}), ("P2", "Nivaan Medows", VISHAL, {}),
+                  ("P3", "Vishal Nivaan Meadows", "VISHAL CHUGERA PROPERTIES INDIA PRIVATE LIMITED", {}))
+    asks = near_asks({}, by_id, set())
+    assert list(asks) == ["near:P1"]
+    assert asks["near:P1"]["with"] == ["P1", "P2", "P3"] and asks["near:P1"]["held"]
+
+
+def test_phases_by_numeral_other_builders_other_areas_and_apart_are_not_asked_about():
+    from app.modules.areastats.clusters import near_asks
+    by_id = _near(("P1", "Royal Avenue II Heights", VISHAL, {}), ("P2", "Royal Avenue III Heights", VISHAL, {}),
+                  ("P3", "Green Meadows", VISHAL, {}), ("P4", "Green Medows", "Other Builders LLP", {}),
+                  ("P5", "Sunrise Residency", VISHAL, {}), ("P6", "Sunrise Residence", VISHAL, {"locality": "baner"}),
+                  ("P7", "Silver Gardens", VISHAL, {"split_apart": "P7"}), ("P8", "Silver Garden", VISHAL, {"split_apart": "P7"}),
+                  ("P9", "Silver Oak", VISHAL, {}), ("P10", "Silver Elm", VISHAL, {}))
+    assert near_asks({}, by_id, set()) == {}
+
+
+def test_registrations_already_on_one_page_are_not_asked_about():
+    from app.modules.areastats.clusters import near_asks
+    by_id = _near(("P1", "Nivaan Meadows", VISHAL, {}), ("P2", "Nivaan Medows", VISHAL, {}))
+    assert near_asks({"name:x": ["P1", "P2"]}, by_id, set()) == {}
+    assert near_asks({}, by_id, {"P2"}) == {}
+
+
+async def test_a_close_name_waits_for_the_owner_and_no_page_moves():
+    db, store = await _seeded_db(
+        ("P1", "Nivaan Meadows", "wagholi", VISHAL, "412207"),
+        ("P2", "Nivaan Medows", "wagholi", VISHAL, "412207"),
+    )
+    await assign_clusters(store, await store.all_projects())
+    for regno in ("P1", "P2"):
+        doc = await store.project(regno)
+        assert doc.get("cluster_id") is None and doc["cluster_doubt"]["held"] and doc["cluster_doubt"]["rule"] == "close name"
+

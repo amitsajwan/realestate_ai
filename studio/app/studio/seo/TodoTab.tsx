@@ -46,7 +46,7 @@ function SplitRow({ r, onDone }: { r: SplitProject; onDone: () => void }) {
           <p className="font-semibold text-gray-900">{r.name}</p>
           <p className="text-xs text-gray-600">{r.where}{r.homes ? ` · ${r.homes.toLocaleString('en-IN')} homes` : ''} · {r.members.length} pages</p>
         </div>
-        <StatusPill tone={STATE[r.state].tone}>{STATE[r.state].label}</StatusPill>
+        <StatusPill tone={STATE[r.state].tone}>{r.state === 'held' && r.rule === 'close name' ? 'Held: names nearly match' : STATE[r.state].label}</StatusPill>
       </div>
       {r.searches.map((s) => (
         <p key={s.phrase} className="mt-1 text-sm text-gray-800">Buyers searched &quot;{s.phrase}&quot; and Google showed these pages: {seen(s.impressions)}{place(s.position)}.</p>
@@ -120,7 +120,7 @@ function SplitSection({ s, onDone }: { s: SplitView; onDone: () => void }) {
         </dl>
         {(s.held ?? 0) + (s.check ?? 0) > 0 && (
           <p className="mt-2 text-sm text-amber-900" data-testid="split-doubts">
-            Location doubts: {s.held ?? 0} held, not merged · {s.check ?? 0} merged to check. Pages merge by themselves unless their location disagrees.
+            Doubts: {s.held ?? 0} held, not merged · {s.check ?? 0} merged to check. Pages merge by themselves unless their location disagrees or their names only nearly match.
           </p>
         )}
         {/* the explanation folds away (2026-12-05): on a phone it filled the first screen above the pages to decide */}
