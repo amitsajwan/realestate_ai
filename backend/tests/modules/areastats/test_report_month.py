@@ -1,7 +1,13 @@
 """The monthly report counts only what our dated readings can show for that month."""
 from datetime import date, datetime, timezone
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from app.modules.areastats import report_month
+from app.modules.areastats import router as ar
+
+from ..fakes import FakeDb
 
 TODAY = date(2027, 1, 2)
 
@@ -54,3 +60,15 @@ def test_a_project_in_several_registrations_counts_once_with_its_homes_summed():
     assert [(x["name"], x["homes"], x["registrations"]) for x in r["booked"]] == [("Project 1", 7, 2)]
     assert [(x["name"], x["regno"], x["builder"]) for x in r["moved"]] == [("Project 1", "P2", "Blue Builders LLP")]
     assert r["totals"]["compared"] == report_month.MIN_COMPARED + 1
+
+
+def test_the_report_answers_where_the_site_asks_for_it():
+    """The site reads /api/v1/public/areas/monthly-report (frontend/lib/site/monthlyReport.ts). The routes first shipped
+    without "/areas", so every report page was "not found" (2027-01-02)."""
+    app = FastAPI()
+    app.include_router(ar.public_router, prefix="/api/v1/public")
+    app.dependency_overrides[ar.get_db] = lambda: FakeDb()
+    client = TestClient(app)
+    assert client.get("/api/v1/public/areas/monthly-report").json() == {"months": []}
+    assert client.get("/api/v1/public/areas/monthly-report/2026-12").json() == {"detail": "No report for this month"}
+

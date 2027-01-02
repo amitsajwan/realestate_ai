@@ -41,7 +41,7 @@ async def public_all_area_stats(response: Response, db=Depends(get_db)) -> dict:
     return {"as_of": max((a["as_of"] for a in areas), default=None), "areas": areas, "source": SOURCE}
 
 
-@public_router.get("/monthly-report")
+@public_router.get("/areas/monthly-report")
 async def public_monthly_reports(response: Response, db=Depends(get_db)) -> dict:
     """The months the monthly report exists for, newest first (report_month)."""
     docs = await Store(db).shared_projects()
@@ -50,7 +50,7 @@ async def public_monthly_reports(response: Response, db=Depends(get_db)) -> dict
     return {"months": [m for m in complete_months(today) if month_report(docs, m, today)]}
 
 
-@public_router.get("/monthly-report/{month}")
+@public_router.get("/areas/monthly-report/{month}")
 async def public_monthly_report(month: str, response: Response, db=Depends(get_db)) -> dict:
     """One month's homes booked and possession dates moved: the page /pune-maharera-tracker/<month> and its CSV."""
     docs = await Store(db).shared_projects()
