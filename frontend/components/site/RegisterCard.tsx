@@ -17,7 +17,7 @@ export { builderShort } from '@/components/site/cardParts'
 export default function RegisterCard({ r, wa, place }: { r: RegisterListItem; wa: string | null; place?: string | null }) {
   const name = displayName(r)
   const href = projectPath(r)
-  const ask = pageWhatsApp(wa, name, r.slug)
+  const ask = pageWhatsApp(wa, name, r.slug, undefined, false)   // a list row does not say whether a plan is held
   const homes = (r.homes ?? []).filter((h) => h.from_inr > 0)
   const cheapest = homes.length ? homes.reduce((x, y) => (y.from_inr < x.from_inr ? y : x)) : null
   const from = cheapest?.from_inr ?? r.price_from ?? null

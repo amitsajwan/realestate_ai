@@ -13,7 +13,7 @@ import CallbackButton from '@/components/site/CallbackButton'
  * counts it as it does the others. The bar is fixed and slides in, so it moves nothing on the page.
  */
 export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, whatsappLabel, href, whatsappFirst = false, secondaryHref, secondaryLabel, whatsappOnly = false,
-  projectActions = false, agentSlug = 'avasetu', projectId, callUrl = null, similarUrl = null, similarLabel = 'Similar homes', callbackTopic, agentName }: {
+  projectActions = false, agentSlug = 'avasetu', projectId, callUrl = null, similarUrl = null, similarLabel = 'Similar homes', callbackTopic, agentName, askLabel = 'Price sheet on WhatsApp' }: {
   watchId: string; formId: string; label: string; whatsappUrl?: string | null; whatsappLabel: string; href?: string; whatsappFirst?: boolean
   secondaryHref?: string; secondaryLabel?: string; whatsappOnly?: boolean
   /** The project page's asks (WhatsApp, Call, Visit); kept separate in analytics and hidden for MahaRERA warnings by the caller. */
@@ -22,6 +22,8 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
   callUrl?: string | null; similarUrl?: string | null; similarLabel?: string
   /** with projectActions and no callUrl: what a call-back request is about; the bar's Call back opens that request's form */
   callbackTopic?: string; agentName?: string
+  /** with projectActions: the WhatsApp button's words, which follow what the page holds (lib/site/strings projectAsks) */
+  askLabel?: string
 }) {
   const [heroGone, setHeroGone] = useState(false)
   const [formSeen, setFormSeen] = useState(false)
@@ -81,7 +83,7 @@ export default function StickyJoinBar({ watchId, formId, label, whatsappUrl, wha
               trackEvent(similarUrl ? 'whatsapp_click' : 'whatsapp_price_sheet', agentSlug, projectId)
             }} data-testid="sticky-whatsapp-price-sheet" data-placement="sticky"
             className={(similarUrl ? 'flex-1 ' : 'w-1/2 ') + 'flex min-h-[56px] items-center justify-center rounded-xl bg-[#25d366] px-2 text-center text-sm font-extrabold leading-tight text-[#053b1a] no-underline'}>
-            {similarUrl ? 'Ask about this project' : 'Price sheet on WhatsApp'}
+            {similarUrl ? 'Ask about this project' : askLabel}
           </a>
           {similarUrl ? (
             <>

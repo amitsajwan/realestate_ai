@@ -139,11 +139,12 @@ describe('shared project pages', () => {
     }
     const ask = screen.getByTestId('ask-prompt')
     expect(ask.compareDocumentPosition(screen.getByRole('heading', { name: /Questions buyers ask/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(ask).getByRole('link', { name: 'Get price sheet & floor plans' })).toHaveAttribute('href', '#enquire')
+    // this project shows no floor plan, so the ask is for prices
+    expect(within(ask).getByRole('link', { name: 'Ask for prices' })).toHaveAttribute('href', '#enquire')
     expect(within(ask).getByText(/A property consultant from the Avasetu team replies on WhatsApp/)).toBeInTheDocument()
     // the partner agent's number stays off the page, even with direct contact on (owner 2026-10-31)
     expect(within(ask).queryByText('WhatsApp')).toBeNull()
-    expect(within(screen.getByTestId('sticky-join')).getByText('Get price & plans')).toHaveAttribute('href', '#enquire')
+    expect(within(screen.getByTestId('sticky-join')).getByText('Ask for prices')).toHaveAttribute('href', '#enquire')
   })
 
   it('redirects an agent\'s own slug to the shared address and 404s unknown or malformed slugs', async () => {

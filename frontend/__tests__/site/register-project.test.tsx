@@ -18,7 +18,12 @@ jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: (
   )
 } }))
 
+// one floor plan, so the page's asks may name plans (lib/site/strings projectAsks; without one they ask for prices)
+const PLAN = { url: '/uploads/plan.webp', alt: '2 BHK floor plan', photo_kind: 'floor_plan', plan_type: 'unit', unit_type: '2 BHK', bhk: 2, source: 'manual' }
+const PLANS = { read_at: null, highlights: [], photos: [], plans: [PLAN] }
+
 const P: RegisterProject = {
+  profile: PLANS as never,
   slug: 'rohan-abhilasha-4-wagholi', name: 'Rohan Abhilasha 4', regno: 'P52100080076', promoter: 'Rohan Builders', pincode: '412207',
   area: { key: 'wagholi', slug: 'wagholi', name: 'Wagholi' }, completion_now: '2029-10-30', completion_at_registration: '2028-12-31',
   units_total: 416, units_booked: 244, details_read_at: '2026-10-03', listed_or_updated: '2026-09-28',

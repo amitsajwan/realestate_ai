@@ -10,7 +10,7 @@ import EnquiryForm from '@/components/site/EnquiryForm'
 import { NRI_PATH } from '@/lib/site/nri'
 import ListingCard from '@/components/site/ListingCard'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
-import { PROJECT_CTA } from '@/lib/site/strings'
+import { PROJECT_CTA, projectAsks } from '@/lib/site/strings'
 import { pageWhatsApp, projectCallUrl, similarWhatsApp } from '@/lib/site/links'
 import TrackedLink from '@/components/site/TrackedLink'
 import NearbyProjects from '@/components/site/NearbyProjects'
@@ -24,7 +24,7 @@ import { DateStatusPill } from './CardStatus'
 import { dateStatus } from '@/lib/site/dateStatus'
 import type { FacetLink } from '@/lib/site/facets'
 import ProjectProfile from '@/components/site/ProjectProfile'
-import { isPlan } from '@/lib/site/floorPlans'
+import { isPlan, showsPlans } from '@/lib/site/floorPlans'
 import GoogleMapsPhotos from '@/components/site/GoogleMapsPhotos'
 import { distinctPhotos } from '@/components/site/ProfilePictures'
 import CostBreakdown from '@/components/site/CostBreakdown'
@@ -296,7 +296,9 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null, takesInterest = false }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null, takesInterest = false, asks = projectAsks(showsPlans(p)) }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+  /** the asks' words, by what the page holds (lib/site/strings projectAsks) */
+  asks?: ReturnType<typeof projectAsks>
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
   whatsappAsk?: string | null
   /** the example EMI on the price the chip quotes (homes only): buyers weigh a flat by the monthly payment first */
@@ -489,11 +491,11 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
           <TrackedLink href={whatsappAsk} target="_blank" rel="noopener noreferrer" data-testid="hero-whatsapp"
             event={similarAsk ? 'whatsapp_click' : 'whatsapp_price_sheet'} agentSlug={tapSlug} listingId={p.slug}
             className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#25D366] px-6 sm:w-auto font-bold text-[#053b1a] no-underline">
-            {similarAsk ? PROJECT_CTA.askThis : PROJECT_CTA.sheetOnWhatsApp}
+            {similarAsk ? PROJECT_CTA.askThis : asks.whatsapp}
             <span className="sr-only"> (opens WhatsApp)</span>
           </TrackedLink>
         ) : (
-          <a href="#enquire" className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-amber-400 px-4 text-center sm:w-auto sm:px-6 font-bold text-slate-900 no-underline">{PROJECT_CTA.today}</a>
+          <a href="#enquire" className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-amber-400 px-4 text-center sm:w-auto sm:px-6 font-bold text-slate-900 no-underline">{asks.today}</a>
         )}
         {callUrl && (
           <TrackedLink href={callUrl} event="call_click" agentSlug={tapSlug} listingId={p.slug} data-testid="hero-call"
@@ -1389,7 +1391,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const esriPast = p.map ? esriPastFrom(p.esri_past) : null
   const url = `${siteUrl}${projectPath(p)}`
   // the WhatsApp ask names this project; on an agent's listing page (seller) the agent's form stays first
-  const waAsk = pageWhatsApp(whatsappUrl, displayName(p), p.slug, url)
+  const plans = showsPlans(p)
+  const asks = projectAsks(plans)
+  const waAsk = pageWhatsApp(whatsappUrl, displayName(p), p.slug, url, plans)
   const leadSlug = seller?.slug ?? HOUSE_AGENT
   const leadName = seller?.name ?? 'Avasetu'
   const askNote = seller ? numberPromise(seller.name) : ASK_NOTE
@@ -1665,12 +1669,12 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
               prices and sizes (the contact redesign, owner approved 2026-12-18): at the end of the page it sat 20 to 30 screens down
               on a phone, and Site visit jumped all that way. */}
           {!notActive && <div className="max-w-2xl scroll-mt-32" data-testid="prefer-a-call">
-            <h2 className={`${H2} mb-3`}>Get the price sheet or book a visit</h2>
+            <h2 className={`${H2} mb-3`}>{asks.formHeading}</h2>
             <EnquiryForm agentSlug={leadSlug} agentName={leadName} topic={enquiryTopic} listingId={seller?.listingId} use={isShops(p) ? 'commercial' : p.use}
               waMessage={`Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`}
               choices={[
-                { anchor: 'enquire', label: PROJECT_CTA.pricesChoice, title: PROJECT_CTA.formTitle(shown), topic: enquiryTopic,
-                  waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.today },
+                { anchor: 'enquire', label: asks.choice, title: asks.formTitle(shown), topic: enquiryTopic,
+                  waMessage: `Hi, I want to know about ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: asks.today },
                 { anchor: 'visit', label: PROJECT_CTA.visitChoice, title: PROJECT_CTA.visitTitle(shown), topic: `Site visit: ${enquiryTopic}`,
                   waMessage: `Hi, I want to book a site visit to ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.visit },
                 ...(takesInterest ? [{ anchor: 'interest', label: PROJECT_CTA.interestChoice, title: PROJECT_CTA.interestTitle(shown),
@@ -1777,7 +1781,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:self-start">
           {/* the side column stays in view on desktop, so the ask does too; phones get the bottom bar instead */}
-          {!notActive && <div className="hidden lg:block"><AskPrompt name={shown} whatsappUrl={ask} label={PROJECT_CTA.short} compact siteVisitHref="#visit" agentSlug={leadSlug} projectId={p.slug} /></div>}
+          {!notActive && <div className="hidden lg:block"><AskPrompt name={shown} whatsappUrl={ask} plans={plans} label={asks.short} compact siteVisitHref="#visit" agentSlug={leadSlug} projectId={p.slug} /></div>}
         </aside>
       </div>
 
@@ -1791,8 +1795,8 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
       {/* on a phone one green WhatsApp button stays at the bottom the whole time (hidden while the form is on screen), with the
           hero's own link; an agent's copy keeps their form first */}
       {!notActive && !seller && ask ? <StickyJoinBar watchId="project-hero" formId="enquire" label="" whatsappUrl={ask} whatsappLabel={PROJECT_CTA.whatsappShort}
-        projectActions callUrl={callUrl} similarUrl={similarAsk} similarLabel={isShops(p) ? PROJECT_CTA.similarProjects : undefined} callbackTopic={enquiryTopic} agentName={leadName} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
-        && <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
+        projectActions askLabel={asks.whatsapp} callUrl={callUrl} similarUrl={similarAsk} similarLabel={isShops(p) ? PROJECT_CTA.similarProjects : undefined} callbackTopic={enquiryTopic} agentName={leadName} agentSlug={leadSlug} projectId={p.slug} /> : !notActive
+        && <StickyJoinBar watchId="project-hero" formId="enquire" label={asks.short} whatsappUrl={waAsk} whatsappLabel={seller ? 'WhatsApp' : PROJECT_CTA.whatsappShort} whatsappFirst={!seller}
           agentSlug={leadSlug} projectId={p.slug} />}
     </div>
   )

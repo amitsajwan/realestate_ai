@@ -10,7 +10,12 @@ jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: (
 jest.mock('@/lib/site/tracking', () => ({ ...jest.requireActual('@/lib/site/tracking'), trackEvent: jest.fn() }))
 
 const WA = 'https://wa.me/919834256406'
+// one floor plan, so the page's asks may name plans (lib/site/strings projectAsks; without one they ask for prices)
+const PLAN = { url: '/uploads/plan.webp', alt: '2 BHK floor plan', photo_kind: 'floor_plan', plan_type: 'unit', unit_type: '2 BHK', bhk: 2, source: 'manual' }
+const PLANS = { read_at: null, highlights: [], photos: [], plans: [PLAN] }
+
 const P: RegisterProject = {
+  profile: PLANS,
   slug: 'vj-indilife-wakad', name: 'VJ IndiLife', regno: 'P52100012345', promoter: 'VJ Group', pincode: '411057',
   area: { key: 'wakad', slug: 'wakad', name: 'Wakad' }, completion_now: '2027-06-30', completion_at_registration: '2027-06-30',
   units_total: 475, units_booked: 200, details_read_at: '2026-12-01', listed_or_updated: '2026-11-28', maharera_url: null,

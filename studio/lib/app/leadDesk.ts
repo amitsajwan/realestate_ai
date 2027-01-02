@@ -73,6 +73,8 @@ export interface DeskRequest {
   waited: string
   /** waited more than 12 hours */
   late: boolean
+  /** a team note written since they asked: Act now asks whether the request is finished */
+  noted?: { at: string; text: string }
 }
 
 /** The owner's "who owes what": per person holding leads, how many of each are late. */
@@ -195,6 +197,8 @@ export const deskApi = {
   /** Only the files picked from that list, by their addresses, into the buyer's open WhatsApp chat. */
   sendMaterials: (leadId: string, files: string[]) =>
     call<{ ok: boolean; sent: number; failed: number }>(`/${id(leadId)}/send-materials`, { method: 'POST', json: { files } }),
+  /** What this buyer still waits for, or null (the lead page asks after a team note). */
+  request: (leadId: string) => call<{ request: Pick<DeskRequest, 'kind' | 'label' | 'at'> | null }>(`/${id(leadId)}/request`),
   /** What the buyer waited for is done, and how (the lead's holder or the owner). */
   done: (leadId: string, note: string) => call<{ ok: boolean }>(`/${id(leadId)}/done`, { method: 'POST', json: { note } }),
   takeOver: (leadId: string) => call<{ ok: boolean }>(`/${id(leadId)}/take-over`, { method: 'POST' }),

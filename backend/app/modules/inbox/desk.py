@@ -863,6 +863,11 @@ class Desk:
                 req = {**req, "what": numbers.redact(req["what"])}
             if req["kind"] == "report" and not owner:   # the agent's own list asks them, not about them
                 req = {**req, "label": "Report back", "what": "Passed to you: tell us whether you reached the buyer"}
+            noted = promises.noted_after(everyone[row["lead_id"]], req["at"]) if req["kind"] != "report" else None
+            if noted:
+                if row["phone_locked"]:
+                    noted = {**noted, "text": numbers.redact(noted["text"])}
+                req = {**req, "noted": noted}
             return {**req, "waited": promises.waited(req["at"], now), "late": now - req["at"] > promises.LATE}
 
         rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer, only)
@@ -901,6 +906,17 @@ class Desk:
         if owner:
             out["owes"] = owes(rows, waiting, follow, {**names, **{o: "You" for o in self.owners}}, messages)
         return out
+
+    async def request_of(self, viewer: str, lead_id: str, only: Optional[str] = None) -> dict:
+        """{request}: what this buyer still waits for, or None, for the lead's page to ask "Is this request finished?" after a team
+        note. The lead's holder or the owner, as for Mark done."""
+        lead = await self._lead_for(viewer, lead_id, only)
+        now = self.now()
+        convs = (await contactmod.conversations_by_lead(self.db, [lead])).get(lead["_id"], [])
+        waits = await self.c(waiting_mod.COLLECTION).find({"lead_id": lead["_id"], "resolved_at": None}).to_list(20)
+        done = await self._done_at([lead["_id"]])
+        req = promises.open_request(lead, convs, waits, done.get(lead["_id"]), now)
+        return {"request": {"kind": req["kind"], "label": req["label"], "at": req["at"]} if req and req["kind"] != "report" else None}
 
     async def request_done(self, viewer: str, lead_id: str, note: str, person: Optional[str] = None, only: Optional[str] = None) -> dict:
         """What the buyer waited for is done (sent, called, booked) and Act now's "Mark done" says how: the lead's holder or the

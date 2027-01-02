@@ -18,7 +18,7 @@ Everything here is pure: board.py reads the leads, chats, waits and marks, and c
 from datetime import datetime, timedelta
 from typing import Dict, Iterable, List, Optional
 
-from app.modules.tracking.contact import NOT_A_PERSON
+from app.modules.tracking.contact import NOT_A_PERSON, worked_note
 
 from . import handover
 
@@ -117,6 +117,16 @@ def agent_reported(lead: dict) -> bool:
         return False
     return any(isinstance(x.get("ts"), datetime) and x["ts"] > passed_at and x.get("by") in holders
                for x in (lead.get("calls") or []) + (lead.get("notes") or []))
+
+
+def noted_after(lead: dict, at: datetime) -> Optional[dict]:
+    """{at, text} of the latest note a person wrote about this buyer after `at`, or None. A note does not close a request (it may
+    say "rang, no answer"), but 53 sat open and late on 2 Jan 2027 with a note under many: Studio asks whether it is finished."""
+    notes = [n for n in lead.get("notes") or [] if worked_note(n) and isinstance(n.get("ts"), datetime) and n["ts"] > at]
+    if not notes:
+        return None
+    last = max(notes, key=lambda n: n["ts"])
+    return {"at": last["ts"], "text": " ".join(last["text"].split())[:MAX_TEXT]}
 
 
 def open_request(lead: dict, convs: List[dict], waits: Iterable[dict], done_at: Optional[datetime],

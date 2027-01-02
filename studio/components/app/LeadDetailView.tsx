@@ -23,6 +23,7 @@ import { whenText } from '@/lib/app/followUp'
 import { normalizeBuyerPhone } from '@/lib/app/format'
 import { inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
 import { deskApi } from '@/lib/app/leadDesk'
+import { FINISHED_NOTE, FinishedAsk } from '@/components/app/FinishedAsk'
 import type { BriefView } from '@/lib/app/buyerMind'
 import { addToDraft, shareText } from '@/lib/app/nearby'
 import { columnOf, DEFAULT_COLUMNS, isUnassigned } from '@/lib/app/pipeline'
@@ -125,6 +126,7 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)   // what just happened, under the actions
+  const [owed, setOwed] = useState<{ label: string } | null>(null)   // still open after a note just written: ask if it is finished
   const [sheet, setSheet] = useState<Sheet>(null)
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState<{ to?: PipelineColumn; start?: MoveStart } | null>(null)
@@ -358,8 +360,15 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
         {!wide && <div className="mt-1">{tabs}</div>}
       </div>
 
-      {(said || problem || (!wide && callFirst && callLog)) && (
+      {(said || owed || problem || (!wide && callFirst && callLog)) && (
         <div className="flex-none space-y-2 pt-2">
+          {owed && <FinishedAsk label={owed.label} busy={busy} onNotYet={() => setOwed(null)}
+            onYes={() => void run(async () => {
+              await deskApi.done(id, FINISHED_NOTE)
+              setOwed(null)
+              setSaid('Marked done.')
+              void quietRead(false)
+            })} />}
           {said && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-900">{said}</p>}
           {problem && <ErrorBox message={problem} onRetry={problem === loadError ? reload : undefined} />}
           {!wide && callFirst && callLog}
@@ -371,7 +380,14 @@ function LeadPage({ id, doing, columns, top, onNext, onChanged, data, setData, r
           <ChatTab lead={lead} threads={threads} fill={wide} passedTo={lookOnly ? passedTo : null} canBrand={canBrand} busy={busy} shown={shown('chat')} drafts={drafts}
             onDraft={(k, text) => setDrafts((d) => ({ ...d, [k]: text }))} onThread={onThread} onBrand={whatsapp} waitingText={waitingText} ready={ready}
             suggestion={suggestion || null}
-            onAddNote={async (note) => { const ok = !!await patch({ note }); if (ok) void quietRead(false); return ok }}
+            onAddNote={async (note) => {
+              const ok = !!await patch({ note })
+              if (ok) {
+                void quietRead(false)
+                deskApi.request(id).then((r) => setOwed(r?.request ?? null), () => undefined)
+              }
+              return ok
+            }}
             onBotOn={() => void patch({ bot: 'on' }).then(() => quietRead(false))}
             onSent={(msg) => { setSaid(msg); void quietRead(true) }} />
         ))}

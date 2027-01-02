@@ -33,7 +33,7 @@ import { bhkRange, mainAgent, priceRange, projectLead, projectWhatsAppMessage } 
 import { catalogProjectMetadata, projectJsonLd } from '@/lib/site/seo'
 import { chatWhatsAppUrl, showDirectContact, whatsappLink } from '@/lib/site/links'
 import { agentPath } from '@/lib/site/slug'
-import { PROJECT_CTA } from '@/lib/site/strings'
+import { projectAsks } from '@/lib/site/strings'
 import { catalogFaq, getWebFacts } from '@/lib/site/webfacts'
 import { catalogAnswer, projectUpdated } from '@/lib/site/projectFacts'
 import ProjectPoints, { HomeSizes } from '@/components/site/ProjectPoints'
@@ -159,6 +159,8 @@ export default async function SharedProjectPage({ params }: Props) {
   // the builder's logo is read once per builder for the register (backend areastats/logos.py)
   const logo = register?.builder?.logo ?? null
   const faq = catalogFaq(p, web)
+  const plans = !!profile?.plans?.length
+  const asks = projectAsks(plans)
   // the dated answer AI answers and snippets quote (lib/site/projectFacts), and the page's own last change
   const answer = catalogAnswer(p)
   const updated = projectUpdated(p)
@@ -199,7 +201,7 @@ export default async function SharedProjectPage({ params }: Props) {
             </p>
           )}
           <a href="#enquire" className="mt-4 inline-flex min-h-[48px] items-center rounded-full bg-[#f0b440] px-6 font-bold text-[#0f2340] no-underline">
-            {PROJECT_CTA.full}
+            {asks.full}
           </a>
           <div className="mt-3 max-w-sm">
             <ContactButtons agentSlug={lead.slug} phone={lead.phone ?? undefined} waMessage={msg} size="md" />
@@ -213,7 +215,7 @@ export default async function SharedProjectPage({ params }: Props) {
 
         <ProjectDetails p={p} agentName={main.name} />
 
-        <AskPrompt name={p.name} note={askNote} whatsappUrl={wa} />
+        <AskPrompt name={p.name} note={askNote} whatsappUrl={wa} plans={plans} />
 
         <WebFactsBox web={web} name={p.name} />
 
@@ -254,9 +256,9 @@ export default async function SharedProjectPage({ params }: Props) {
         )}
 
         <EnquiryForm agentSlug={lead.slug} agentName={BRAND_NAME} agentPhone={lead.phone ?? undefined} topic={`${p.name} (${p.rera_no})`} waMessage={msg} id="enquire"
-          title={PROJECT_CTA.formTitle(p.name)} submitLabel={PROJECT_CTA.full} />
+          title={asks.formTitle(p.name)} submitLabel={asks.full} />
       </div>
-      <StickyJoinBar watchId="project-hero" formId="enquire" label={PROJECT_CTA.short} whatsappUrl={wa} whatsappLabel="WhatsApp"
+      <StickyJoinBar watchId="project-hero" formId="enquire" label={asks.short} whatsappUrl={wa} whatsappLabel="WhatsApp"
         agentSlug={lead.slug} projectId={p.slug} />
     </MarketingShell>
   )

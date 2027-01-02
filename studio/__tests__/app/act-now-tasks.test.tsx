@@ -103,3 +103,31 @@ describe('Act now: what buyers wait for and late follow-ups', () => {
     expect(within(await screen.findByRole('region', { name: 'Who owes what' })).getByText('Nobody is late on anything.')).toBeTruthy()
   })
 })
+
+describe('the owed list and "is this finished?"', () => {
+  const ask = (kind: string, label: string, id: string, noted?: { at: string; text: string }) =>
+    row({ lead_id: id, request: { ...waitingRow.request!, kind, label, noted } })
+
+  it('splits what buyers wait for into things to send and calls to make, with counts', async () => {
+    mockQueue.mockResolvedValue(queue({ waiting: [ask('floor_plans', 'Floor plans', 'A'), ask('callback', 'Call back', 'B'), ask('visit', 'Site visit', 'C')] }))
+    render(<ActNow />)
+    const waiting = within(await screen.findByRole('region', { name: 'Waiting on us' }))
+    expect(waiting.getByTestId('owed-count').textContent).toBe('1 to send · 1 to call · 1 other')
+    expect(waiting.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Plans and prices to send (1)', 'Calls to make (1)', 'Also waiting (1)'])
+  })
+
+  it('asks whether a noted request is finished, and marks it done only on yes', async () => {
+    window.localStorage.clear()
+    mockQueue.mockResolvedValue(queue({ waiting: [ask('floor_plans', 'Floor plans', 'A', { at: '2026-12-13T05:30:00Z', text: 'Sent from my phone' }),
+      ask('callback', 'Call back', 'B', { at: '2026-12-13T05:30:00Z', text: 'Rang, no answer' })] }))
+    mockDone.mockResolvedValue({ ok: true })
+    render(<ActNow />)
+    const [first, second] = await screen.findAllByTestId('finished-ask')
+    expect(first.textContent).toContain('Note since they asked: “Sent from my phone”')
+    fireEvent.click(within(second).getByRole('button', { name: 'Not yet' }))
+    expect(screen.getAllByTestId('finished-ask')).toHaveLength(1)
+    expect(mockDone).not.toHaveBeenCalled()
+    fireEvent.click(within(first).getByRole('button', { name: "Yes, it's finished" }))
+    await waitFor(() => expect(mockDone).toHaveBeenCalledWith('A', 'Confirmed finished'))
+  })
+})

@@ -163,3 +163,9 @@ day at most (`tracking/comeback.py`).
 
 **Not built, on purpose:** leads from property portals (needs their access), booking and payment steps, call recording, location check-in,
 bulk WhatsApp. Act now and the Lead board stay in the menu until the team says Home and the Dashboard replace them.
+
+## The owed list and "is this finished?" (2027-01-02, idea 2 of the ranked plan)
+
+- Act now's "Waiting on us" is split into "Plans and prices to send", "Calls to make" and the rest, with counts.
+- A request with a team note written after it asks "Is this request finished?" on its card, and the lead page asks right after a
+  note is saved. Only "Yes" marks it done; a note alone closes nothing.

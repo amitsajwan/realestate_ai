@@ -211,3 +211,29 @@ async def test_site_visit_tapped_under_the_size_question_starts_the_booking():
     await say(svc, BAR)
     r = await say(svc, "Site visit")
     assert "day" in r["reply"].lower()
+
+
+PRICES_ONLY = "Hi Avasetu, please send today's prices for Gera Island (all sizes). https://avasetu.in/pune/kharadi/gera-island-kharadi (page gera-island-kharadi)"
+
+
+async def test_a_page_that_shows_no_plan_asks_for_prices_and_we_owe_no_plan():
+    svc, db, _, _ = await setup(project(plans=False))
+    r = await say(svc, PRICES_ONLY)
+    assert "2 BHK from" in r["reply"] and "floor plans" not in r["reply"].split("Full details")[0]
+    conv = await conv_of(db)
+    assert not conv["needs_human"] and not conv.get("promise")
+
+
+async def test_a_price_only_ask_we_cannot_answer_owes_the_prices_alone():
+    svc, db, _, _ = await setup(project(plans=False, priced=False))
+    r = await say(svc, PRICES_ONLY)
+    assert "Our consultant will send today's price sheet here shortly." in r["reply"]
+    assert (await conv_of(db))["promise"]["what"] == "Send the price sheet of Gera Island"
+
+
+async def test_a_price_only_ask_for_a_page_we_cannot_read_promises_no_plan():
+    svc, db, _, _ = await setup()
+    r = await say(svc, PRICES_ONLY)
+    assert "floor plan" not in r["reply"].lower()
+    # with no page to read, the name is the message's own words, so only its start is checked
+    assert (await conv_of(db))["promise"]["what"].startswith("Send the price sheet of Gera Island")
