@@ -6,20 +6,19 @@ import EnquiryForm from '@/components/site/EnquiryForm'
 import { RailCard } from '@/components/site/ListCard'
 import { BRAND_NAME, HOUSE_AGENT_SLUG } from '@/lib/brand'
 import { getMarketingConfig } from '@/lib/marketing/config'
-import { LOCALITIES } from '@/lib/marketing/localities'
 import { breadcrumbJsonLd, jsonLdString, pageMetadata } from '@/lib/marketing/seo'
 import { AVASETU_SITE_VARS } from '@/lib/marketing/siteTheme'
-import { getFacetQuiet, getFacets } from '@/lib/site/facets'
+import { getLuxuryLaunches } from '@/lib/site/facets'
 import { whatsappLink } from '@/lib/site/links'
-import { NRI_FAQ, NRI_PATH, NRI_SOURCES, NRI_TOPIC, NRI_WHATSAPP_MESSAGE, RULES_READ, STAMP_DUTY_PATH, pickLaunches } from '@/lib/site/nri'
+import { NRI_FAQ, NRI_PATH, NRI_SOURCES, NRI_TOPIC, NRI_WHATSAPP_MESSAGE, RULES_READ, STAMP_DUTY_PATH } from '@/lib/site/nri'
 import { longDay } from '@/lib/site/register'
 import { PARTNER, siteTeam } from '@/lib/site/team'
 
-// the launches come from the areas' own lists, so the page is kept a day and remade like them (lib/site/api KEEP_S)
+// the launches come from the register like the area lists, so the page is kept a day and remade like them (lib/site/api KEEP_S)
 export const revalidate = 86400
 
-const TITLE = 'NRI Home Buying in Pune: New Launches and Checks'
-const DESCRIPTION = 'Buying a Pune home from abroad: new MahaRERA-registered launches, what to check before you book, and who helps.'
+const TITLE = 'NRI Home Buying in Pune: Luxury New Launches'
+const DESCRIPTION = 'Buying a Pune home from abroad: luxury new launches from major builders, what to check before you book, and who helps.'
 
 export const metadata: Metadata = pageMetadata(getMarketingConfig(), { title: TITLE, description: DESCRIPTION, path: NRI_PATH })
 
@@ -29,15 +28,7 @@ const A = 'font-semibold text-[#0f2340] underline underline-offset-2'
 
 export default async function NriPage() {
   const cfg = getMarketingConfig()
-  const [lists, facets] = await Promise.all([
-    Promise.all(LOCALITIES.map((l) => getFacetQuiet(l.slug, ['new-launches']))),
-    getFacets().catch(() => []),
-  ])
-  const launches = pickLaunches(lists.map((l) => l?.rows))
-  const areas = new Set(LOCALITIES.map((l) => l.slug))
-  const areaName = new Map(LOCALITIES.map((l) => [l.slug, l.name]))
-  // each area's whole new-launch list, where it is a page of its own
-  const allLaunches = facets.filter((f) => f.intent === 'new-launches' && f.indexable && areas.has(f.place_slug) && !f.builder && !f.possession && !f.bhk && !f.budget)
+  const launches = await getLuxuryLaunches()
   const team = siteTeam()
   const wa = whatsappLink(cfg.whatsappDigits, NRI_WHATSAPP_MESSAGE)
   return (
@@ -53,7 +44,7 @@ export default async function NriPage() {
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Buying a home in Pune from abroad</h1>
         <p className="mt-5 text-lg leading-relaxed text-slate-800">
           NRIs and OCI cardholders can buy a home in India; agricultural land, farmhouses and plantation property are the
-          exceptions. See new launches in Pune and check each project&apos;s public record from wherever you are.
+          exceptions. See luxury new launches in Pune and check each project&apos;s public record from wherever you are.
         </p>
         <p className="mt-5 flex flex-wrap gap-3">
           <a href="#enquire" className="inline-flex min-h-[48px] items-center rounded-full bg-amber-400 px-6 font-bold text-slate-900 no-underline">Tell us what you need</a>
@@ -66,22 +57,15 @@ export default async function NriPage() {
 
         {launches.length > 0 && (
           <section aria-labelledby="launches-title" className="mt-10" data-testid="nri-launches">
-            <h2 id="launches-title" className={H2}>New launches in Pune, to live in or to invest</h2>
+            <h2 id="launches-title" className={H2}>Luxury new launches in Pune</h2>
             <p className={P}>
-              Newly registered with MahaRERA, one from each area, with the price where it is published. We do not promise returns
-              or rent: compare the price, the possession date and the builder&apos;s record.
+              Registered with MahaRERA in the last 12 months by major builders, with 3 BHK and larger homes from ₹1.5 crore.
+              Pictures are mostly artist&apos;s impressions. We do not promise returns or rent: compare the price, the
+              possession date and the <Link href="/builders" className={A}>builder&apos;s record</Link>.
             </p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {launches.map((r) => <RailCard key={r.slug} r={r} />)}
             </div>
-            {allLaunches.length > 0 && (
-              <p className={P}>
-                All new launches in{' '}
-                {allLaunches.map((f, i) => (
-                  <React.Fragment key={f.path}>{i > 0 && ', '}<Link href={f.path} className={A}>{areaName.get(f.place_slug)}</Link></React.Fragment>
-                ))}.
-              </p>
-            )}
           </section>
         )}
 

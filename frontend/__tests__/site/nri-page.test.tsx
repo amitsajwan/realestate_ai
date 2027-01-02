@@ -2,18 +2,15 @@ import { render, screen, within } from '@testing-library/react'
 import React from 'react'
 import NriPage, { metadata } from '@/app/nri/page'
 import { siteLinks } from '@/components/marketing/siteLinks'
-import { NRI_FAQ, NRI_PATH, NRI_SOURCES, NRI_TOPIC, pickLaunches } from '@/lib/site/nri'
+import { NRI_FAQ, NRI_PATH, NRI_SOURCES, NRI_TOPIC } from '@/lib/site/nri'
 import type { FacetRow } from '@/lib/site/facets'
 
 const form = jest.fn()
 jest.mock('@/components/site/EnquiryForm', () => ({ __esModule: true, default: (props: Record<string, unknown>) => { form(props); return <div id="enquire" /> } }))
-const row = (slug: string, registered_on: string, over: Partial<FacetRow> = {}) => ({ slug, name: slug, registered_on, stage: 'new-launch',
-  price: { bhk: 2, from_inr: 7_000_000, to_inr: null }, ...over }) as FacetRow
-const lists: Record<string, FacetRow[]> = {}
+const launches: FacetRow[] = []
 jest.mock('@/lib/site/facets', () => ({
   ...jest.requireActual('@/lib/site/facets'),
-  getFacetQuiet: async (place: string) => (lists[place] ? { rows: lists[place] } : null),
-  getFacets: async () => [{ intent: 'new-launches', indexable: true, place_slug: 'kharadi', path: '/pune/kharadi/new-launches', builder: null, possession: null }],
+  getLuxuryLaunches: async () => launches,
 }))
 jest.mock('@/components/site/ListCard', () => ({ __esModule: true, RailCard: ({ r }: { r: FacetRow }) => <div data-testid="launch">{r.slug}</div> }))
 jest.mock('@/components/marketing/MarketingShell', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }))
@@ -43,21 +40,20 @@ describe('the NRI buying page (app/nri)', () => {
     expect(ld.find((x) => x['@type'] === 'FAQPage').mainEntity).toHaveLength(NRI_FAQ.length)
   })
 
-  it('shows one launch from each area, a priced one first, newest registration first, and no payment talk', async () => {
-    lists.kharadi = [row('no-price', '2026-12-30', { price: null, sizes: [] }), row('kharadi-new', '2026-11-01'), row('kharadi-old', '2026-05-01')]
-    lists.wagholi = [row('wagholi-new', '2026-12-01')]
-    lists.baner = [row('baner-no-price', '2026-04-01', { price: null, sizes: [] })]
+  it('shows the launches the backend picks, says how they were picked, and talks no payment', async () => {
+    launches.push({ slug: 'first', name: 'first' } as FacetRow, { slug: 'second', name: 'second' } as FacetRow)
     render(await NriPage())
-    expect(screen.getAllByTestId('launch').map((n) => n.textContent)).toEqual(['wagholi-new', 'kharadi-new', 'baner-no-price'])
+    expect(screen.getAllByTestId('launch').map((n) => n.textContent)).toEqual(['first', 'second'])
     const page = screen.getByTestId('nri-page')
+    expect(page).toHaveTextContent('major builders, with 3 BHK and larger homes from ₹1.5 crore')
     expect(page).toHaveTextContent('We do not promise returns or rent')
     expect(page).not.toHaveTextContent(/send any money|NRE|TDS|Pay the builder/)
-    expect(within(page).getByRole('link', { name: 'Kharadi' })).toHaveAttribute('href', '/pune/kharadi/new-launches')
+    launches.length = 0
   })
 
-  it('leaves out a launch whose filed date has passed, and repeats none', () => {
-    const shared = row('two-areas', '2026-10-01')
-    expect(pickLaunches([[row('done', '2026-12-01', { stage: 'ready' }), shared], [shared], null]).map((r) => r.slug)).toEqual(['two-areas'])
+  it('leaves the launches out when none pass', async () => {
+    render(await NriPage())
+    expect(screen.queryByTestId('nri-launches')).toBeNull()
   })
 
   it('has a search title and description of a usable length, and a footer link', () => {
