@@ -37,7 +37,7 @@ const moveLink = 'min-h-[48px] w-full items-center justify-center rounded-xl bor
  *   Won                the price and property
  *   Lost, Not interested   why
  *   another column of the same stage   nothing: the lead's state does not change
- *   after a site visit   how it went, then the next step's own question
+ *   after a site visit   how it went in one tap, then the next step's own question ("Booked": the sale)
  *
  * Nothing changes before Save. `holder`: the agent who has it. The desk may still move it, with a note the agent sees, or take it
  * back (owner, 22 Dec 2026).

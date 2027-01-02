@@ -131,19 +131,29 @@ describe('filters', () => {
 })
 
 describe('after a site visit', () => {
-  it('takes what happened and what stops them in taps, then asks when next', async () => {
+  async function visited() {
     await fx.updateLead('c4', { visit_at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
     await fx.updateLead('c4', { reminder_at: '' } as never).catch(() => undefined)
     await open()
     const row = within(screen.getByRole('row', { name: 'Priya Nair' }))
     fireEvent.click(row.getByRole('button', { name: 'Log visit Priya Nair' }))
-    const sheet = within(screen.getByRole('dialog', { name: 'How was the visit?' }))
-    expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled()
-    fireEvent.click(sheet.getByRole('button', { name: 'Liked it' }))
+    return within(screen.getByRole('dialog', { name: 'How was the visit?' }))
+  }
+
+  it('saves what happened in one tap, with what stops them when picked first, then asks when next', async () => {
+    const sheet = await visited()
     fireEvent.click(sheet.getByRole('button', { name: 'Price' }))
-    fireEvent.click(sheet.getByRole('button', { name: 'Save' }))
+    fireEvent.click(sheet.getByRole('button', { name: 'Liked it' }))
     await waitFor(() => expect(updateLead).toHaveBeenLastCalledWith('c4', { visit: { result: 'liked', stopping: 'price' } }))
     expect(await screen.findByRole('dialog', { name: 'When next?' })).toBeInTheDocument()
+  })
+
+  it('"Booked" saves the visit and goes straight to the sale', async () => {
+    const sheet = await visited()
+    fireEvent.click(sheet.getByRole('button', { name: 'Booked' }))
+    await waitFor(() => expect(updateLead).toHaveBeenLastCalledWith('c4', { visit: { result: 'liked' } }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'How was the visit?' })).toBeNull())
+    expect(screen.getByRole('dialog').textContent).toMatch(/deal|price|sold|closed/i)
   })
 })
 
