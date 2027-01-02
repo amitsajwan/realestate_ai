@@ -85,8 +85,14 @@ def _mhada(status=DRAW, day=datetime(2026, 11, 26, tzinfo=timezone.utc), **state
     return {"updates": [{"date": day, "stage": 1, "status": status, "sources": ["x"], "at": day, "by": trackers.AUTO_BY}], "checked_at": day, **state}
 
 
+def _before_the_draw() -> dict:
+    """The tracker's file as it stood before the draw: these tests are about a status nobody has brought up to date."""
+    defn = trackers.get("mhada-pune-lottery")
+    return {**defn, "history": [h for h in defn["history"] if h["date"] < "2026-12-01"]}
+
+
 def test_a_status_whose_day_went_by_says_it_is_not_confirmed_wherever_it_is_read():
-    mhada = trackers.get("mhada-pune-lottery")
+    mhada = _before_the_draw()
     before = trackers.view(mhada, _mhada(), [], now=datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc))
     assert before["status"] == DRAW and before["date_passed"] is None   # the day itself has not gone by
     after = trackers.view(mhada, _mhada(), [], now=DEC_23)
@@ -96,7 +102,7 @@ def test_a_status_whose_day_went_by_says_it_is_not_confirmed_wherever_it_is_read
 
 
 def test_only_a_newer_status_or_the_owners_check_clears_a_day_gone_by():
-    mhada = trackers.get("mhada-pune-lottery")
+    mhada = _before_the_draw()
     assert trackers.date_passed(mhada, _mhada(suggestion={"ok": True, "changed": False, "at": DEC_23}), DEC_23)   # a model's "no change" does not
     assert trackers.date_passed(mhada, _mhada(checked_at=DEC_23), DEC_23) is None
     held = _mhada("The draw was held on 15 December.", datetime(2026, 12, 16, tzinfo=timezone.utc))
@@ -154,3 +160,8 @@ async def test_a_failed_answer_is_asked_again_after_three_days_and_a_good_one_is
     assert len(Up.asked) == 1
     await trackers.suggest_due(store, Up(None), NOW + timedelta(days=8))
     assert len(Up.asked) == 1
+
+
+def test_the_lottery_tracker_says_the_draw_was_held():
+    v = trackers.view(trackers.get("mhada-pune-lottery"), None, [], now=DEC_23)
+    assert v["date_passed"] is None and "The draw has been held" in v["status"]

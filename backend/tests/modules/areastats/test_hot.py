@@ -16,7 +16,7 @@ def days_ago(n):
 
 def test_launch_counts_a_registration_within_a_year_only():
     s = hot.launch({"registered_on": "2026-07-14"}, NOW)
-    assert s["source"] == "MahaRERA" and "2026-07-14" in s["evidence"] and 0.5 < s["value"] <= 1
+    assert s["source"] == "MahaRERA" and "14 Jul 2026" in s["evidence"] and 0.5 < s["value"] <= 1
     assert hot.launch({"registered_on": "2024-01-01"}, NOW) is None and hot.launch({}, NOW) is None
 
 
@@ -25,7 +25,7 @@ def test_bookings_are_homes_sold_inside_the_window():
                             {"at": days_ago(40), "booked": 150}, {"at": days_ago(5), "booked": 162}]}
     s = hot.bookings(d, NOW)
     assert s["value"] == 42                                             # from the reading just before 90 days (120) to now (162)
-    assert s["evidence"] == "42 homes booked between 2026-07-14 and 2026-10-07"   # the window's start, not the old reading's date
+    assert s["evidence"] == "42 homes booked between 14 Jul 2026 and 7 Oct 2026"   # the window's start, not the old reading's date
     assert "(10% of its 420 homes)" in hot.bookings({**d, "units_total": 420}, NOW)["evidence"]   # big and small projects compare
     assert hot.bookings({"booked_history": [{"at": days_ago(5), "booked": 10}]}, NOW) is None   # one reading says nothing yet
     assert hot.bookings({"booked_history": [{"at": days_ago(50), "booked": 10}, {"at": days_ago(5), "booked": 10}]}, NOW) is None
