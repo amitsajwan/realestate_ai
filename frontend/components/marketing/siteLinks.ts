@@ -5,6 +5,7 @@
  * pitch pages (/agents, /for-agents, /trial) still show it as an example.
  */
 import { socialLinks } from '@/lib/marketing/social'
+import { NRI_PATH } from '@/lib/site/nri'
 import { STAMP_DUTY_PATH } from '@/lib/site/stampDuty'
 
 export interface SiteLink {
@@ -45,6 +46,8 @@ export function siteLinks() {
   const check: SiteLink = { href: '/check', label: 'Check your project' }
   // stamp duty and registration (app/stamp-duty-pune): a guide buyers search for, linked from every page's footer
   const stampDuty: SiteLink = { href: STAMP_DUTY_PATH, label: 'Stamp duty in Pune' }
+  // buying from abroad (app/nri): the rules and steps for NRI buyers, linked from every footer and each project page
+  const nri: SiteLink = { href: NRI_PATH, label: 'Buying from abroad' }
   const insights: SiteLink = { href: '/insights', label: 'Insights' }
   // the satellite timelines, a feature no portal has, get their own place in the header (audit 2026-12-11)
   const fromSpace: SiteLink = { href: '/projects/from-space', label: 'From space' }
@@ -65,7 +68,7 @@ export function siteLinks() {
     // no Posts: each one repeats a Facebook or Instagram post and is out of search (seo-system.md), so buyers lose nothing
     menu: [projects, homePlan, builders, check, areas, fromSpace, news, insights, about, contact, forAgents, signIn, ig, fb],
     footerAgents: [forAgents, invite, signIn],
-    footerExplore: [projects, homePlan, builders, check, stampDuty, areas, fromSpace, news, insights, about, contact],
+    footerExplore: [projects, homePlan, builders, check, stampDuty, nri, areas, fromSpace, news, insights, about, contact],
     footerFollow: [ig, fb],
   }
 }

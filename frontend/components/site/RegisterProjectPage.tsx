@@ -7,6 +7,7 @@ import PickButtons from '@/components/site/PickButtons'
 import { soonerNearby } from '@/lib/site/projectCompare'
 import { comparePath } from '@/lib/site/picks'
 import EnquiryForm from '@/components/site/EnquiryForm'
+import { NRI_PATH } from '@/lib/site/nri'
 import ListingCard from '@/components/site/ListingCard'
 import StickyJoinBar from '@/components/marketing/StickyJoinBar'
 import { PROJECT_CTA } from '@/lib/site/strings'
@@ -1676,6 +1677,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
                   topic: `Expression of interest: ${enquiryTopic}`, note: PROJECT_CTA.interestNote, interest: { slug: p.slug, name: shown },
                   waMessage: `Hi, I want to express my interest in ${shown} (MahaRERA ${p.regno}): ${url}`, submitLabel: PROJECT_CTA.interestSubmit }] : []),
               ]} />
+            {/* homes only, as the page it leads to is about buying a home from abroad (app/nri); not on an agent's own page,
+                which links nowhere outside the agent's site */}
+            {!seller && !isShops(p) && p.use !== 'commercial' && <p className="mt-3 text-slate-700" data-testid="nri-link">
+              Buying from outside India? <Link href={NRI_PATH} className="font-semibold text-[#0f2340] underline underline-offset-2">See how it works</Link>.
+            </p>}
           </div>}
           {/* no plans, no section: "We have not found the builder's floor plans yet" filled a section the bar pointed at; the
               price sheet button already offers the plans */}

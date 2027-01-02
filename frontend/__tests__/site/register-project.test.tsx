@@ -766,3 +766,13 @@ describe('the order of a project page', () => {
     expect(container.querySelector('#project-photos')!.querySelectorAll('img').length).toBeGreaterThanOrEqual(5)
   })
 })
+
+describe('the way to the NRI buying page', () => {
+  it('is on a home project page, and not on an agent\'s own page', () => {
+    const { unmount } = render(<RegisterProjectPage p={P} siteUrl="https://avasetu.in" facts={null} />)
+    expect(within(screen.getByTestId('nri-link')).getByRole('link')).toHaveAttribute('href', '/nri')
+    unmount()
+    render(<RegisterProjectPage p={EDEN} siteUrl="https://avasetu.in" facts={SHEET} seller={{ slug: 'house-deal', name: 'House Deal', home: '/agent/house-deal', listingId: 'l1', others: [] }} />)
+    expect(screen.queryByTestId('nri-link')).toBeNull()
+  })
+})

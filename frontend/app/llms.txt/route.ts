@@ -1,3 +1,4 @@
+import { NRI_PATH } from '@/lib/site/nri'
 import { STAMP_DUTY_PATH } from '@/lib/site/stampDuty'
 import { getAreaLandmarks, metroAnswer } from '@/components/localities/AreaLandmarks'
 import { LOCALITIES } from '@/lib/marketing/localities'
@@ -96,6 +97,7 @@ export async function GET(): Promise<Response> {
     `- [Builders in Pune](${site}/builders)`,
     `- [Check a project on MahaRERA](${site}/check): possession date, whether it moved, homes booked`,
     `- [Stamp duty and registration charges in Pune](${site}${STAMP_DUTY_PATH}): rates, a calculator and a usual 2 BHK's all-in cost by area`,
+    `- [NRI home buying in Pune](${site}${NRI_PATH}): what NRIs and OCIs may buy, how to pay, what to check from abroad`,
     `- [News](${site}/news)`,
     `- [Editorial policy](${site}/editorial-policy): how our news is sourced, checked and corrected, and how we make money`,
     `- [About Avasetu: how we check projects and rank the lists](${site}/about)`,
