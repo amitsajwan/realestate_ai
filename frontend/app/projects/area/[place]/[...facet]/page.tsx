@@ -58,6 +58,11 @@ function description(p: FacetPage): string {
   if (p.budget_label && lows.length) {
     return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with flats ${p.budget_label}, from ${formatPrice(Math.min(...lows))}${names(has)}. Each with its MahaRERA possession date and homes booked.`)
   }
+  if (p.intent === 'ready-to-move') {
+    // the list stands on a filed date that passed, so the snippet says that and what to ask for, not that the homes are ready
+    const what = `${p.count} project${p.count === 1 ? '' : 's'}${p.bhk ? ` with ${p.bhk} BHK flats` : ''}`
+    return fitDescription((has) => `Ready to move in ${p.place.name}? ${what} ${p.count === 1 ? 'is' : 'are'} past the completion date filed with MahaRERA${names(has)}. Ask the builder for the occupancy certificate (OC).`)
+  }
   if (p.bhk && lows.length) {
     return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune with ${p.bhk} BHK flats from ${formatPrice(Math.min(...lows))}${names(has)}. Each with its MahaRERA possession date and homes booked.`)
   }
@@ -74,7 +79,7 @@ function description(p: FacetPage): string {
     const soonest = p.rows.length >= p.count ? p.rows.map((r) => r.completion_now).filter((d): d is string => !!d).sort()[0] : undefined
     return fitDescription((has) => `${p.count} new projects in ${p.place.name}, Pune, registered with MahaRERA in the last 12 months${has(3) && newest.registered_on ? `; newest ${readableName(newest.name)}${has(1) ? ` (${longDay(newest.registered_on)})` : ''}` : ''}. ${soonest ? `Possession from ${monthYear(soonest)}` : 'Possession date'}${has(2) ? ', whether it moved' : ''} and homes booked.`)
   }
-  const what = { 'new-launches': 'new projects and launches', top: 'top residential projects', 'ready-to-move': 'ready to move flats and projects', all: 'projects' }[p.intent]
+  const what = { 'new-launches': 'new projects and launches', top: 'top residential projects', all: 'projects' }[p.intent]
   // a sentence, not a run of labels: Google passed over "...: <name>. Possession filed and whether it moved, homes booked." and
   // quoted the cards instead (2026-12-01)
   return fitDescription((has) => `${p.count} ${what} in ${p.place.name}, Pune ${has(5) ? "from MahaRERA's records" : 'on MahaRERA'}${names(has)}. Each with its ${has(4) ? 'registration date, ' : ''}possession date, whether it moved, and homes booked${has(1) ? `, read ${longDay(p.as_of)}` : ''}.`)

@@ -3,7 +3,7 @@ import { allInCost } from './allin'
 import { formatPrice, groupIndian, readableName } from './format'
 import {
   askedPrices, completionChange, headingName, homesOf, lowestPriceInr, mainRegistration, monthYear, monthsApart, possessionLabel,
-  possessionOf, soldOutOf, stageOf, STAGE_LABEL, wholeProject, completionPassedOf,
+  possessionOf, soldOutOf, stageOf, STAGE_LABEL, wholeProject, completionPassedOf, priceRowLabel, areaKindWord,
 } from './register'
 import type { RegisterProject } from './register'
 import { forPin, fromRecord } from './fromAbove'
@@ -21,6 +21,14 @@ function price(p: RegisterProject): Cell | null {
   const a = askedPrices(p)
   if (!a) return null
   return { text: `From ${a.from}`, sub: [a.bhks, a.on ? `read ${monthYear(a.on)}` : null].filter(Boolean).join(' · ') || undefined }
+}
+
+/** Which home the lowest price buys, so a 2 BHK's price is never read against a 3 BHK's as like for like (2027-01-02). */
+function pricedHome(p: RegisterProject): Cell | null {
+  const low = lowestPriceInr(p)
+  const row = low ? (p.prices?.rows ?? []).find((r) => r.from_inr === low) : null
+  if (!row) return null
+  return { text: priceRowLabel(row.bhk), sub: row.sqft ? `${groupIndian(row.sqft)} sq ft${areaKindWord(row.area_kind)}` : 'size not published' }
 }
 
 /** The lowest published price with GST, stamp duty and registration on top (lib/site/allin), before the builder's own charges. */
@@ -106,6 +114,7 @@ function fromSpace(p: RegisterProject): Cell | null {
 
 const ROWS: { key: string; label: string; cell: (p: RegisterProject) => Cell | null }[] = [
   { key: 'price', label: 'Starting price', cell: price },
+  { key: 'home', label: 'Lowest price is for', cell: pricedHome },
   { key: 'all-in', label: 'All-in cost, lowest price', cell: allIn },
   { key: 'per-sqft', label: 'Per sq ft, as published', cell: perSqft },
   { key: 'possession', label: 'Possession filed', cell: possession },

@@ -765,6 +765,15 @@ def title(f: Facet, place: str, n: int, month: Optional[str], builder_name: Opti
         what = f"Flats {BUDGETS[f.budget][0].title().replace(' To ', ' to ')}"
     when = f" ({month})" if month else ""
     tail = f"{n} Projects, Prices" if f.bhk or f.budget else f"{n} on MahaRERA"
+    if f.intent == "ready-to-move":
+        # what the list stands on is a filed date that passed, not an occupancy certificate, and the title says so (2027-01-02).
+        # "Ready to Move Flats" stays: it is what people search
+        tail = f"{n} Past Filed Date, Check OC"
+        for t in (f"{what} in {place}, Pune{when}: {tail}", f"{what} in {place}{when}: {tail}", f"{what} in {place}, Pune: {tail}",
+                  f"{what} in {place}: {tail}", f"{what} in {place}: Check OC"):
+            if len(t) <= 62:
+                return t
+        return f"{what} in {place}"
     if f.intent == "top" and not (f.bhk or f.possession or builder_name) and n >= TOP_TEN_MIN:
         # people search "top 10 projects in kharadi" and click a dated, ranked list (a rival's "Ranked 2026 - Top 10 Picks" led
         # that search, 2026-11-03); the tail says how we rank ("most booked" is also searched), never "best", which is a claim
@@ -823,7 +832,9 @@ def h1(f: Facet, place: str, builder_name: Optional[str] = None) -> str:
         what = f"{builder_name}: {what[0].lower()}{what[1:]}"
     if f.budget:
         what = f"New projects with flats {BUDGETS[f.budget][0]}"
-    return f"{what} in {place}, Pune"
+    # the heading says what has not been checked: MahaRERA shows a filed date, never the occupancy certificate (2027-01-02)
+    unchecked = " (OC not checked)" if f.intent == "ready-to-move" else ""
+    return f"{what} in {place}, Pune{unchecked}"
 
 
 def in_search(listed: List[Tuple[dict, str]]) -> bool:

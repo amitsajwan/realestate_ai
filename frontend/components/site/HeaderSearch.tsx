@@ -9,7 +9,7 @@ import type { SavedCheck } from '@/lib/site/check'
 import { displayName } from '@/lib/site/register'
 import type { RegisterSearchHit } from '@/lib/site/register'
 import { useRegisterSearch } from '@/lib/site/useRegisterSearch'
-import { PlaceRow } from '@/components/site/ProjectSearch'
+import { PlaceRow, SearchFailed } from '@/components/site/ProjectSearch'
 import { projectPath } from '@/lib/site/paths'
 
 const SHOWN = 8
@@ -64,7 +64,7 @@ export default function HeaderSearch({ askHref }: { askHref: string }) {
   const [q, setQ] = useState('')
   const [saved, setSaved] = useState<SavedCheck[]>([])
   const router = useRouter()
-  const { hits, done, place } = useRegisterSearch(open ? q : '', SHOWN + 1)
+  const { hits, done, place, failed, retry } = useRegisterSearch(open ? q : '', SHOWN + 1)
   const wrap = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -147,7 +147,7 @@ export default function HeaderSearch({ askHref }: { askHref: string }) {
             <button type="button" onClick={() => close()} className="min-h-[48px] rounded-xl px-2 font-semibold text-[#0f2340] lg:hidden">Cancel</button>
           </form>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <p aria-live="polite" className="sr-only">{t.length >= 2 && done ? [place ? place.label : '', hits.length ? `${Math.min(hits.length, SHOWN)} projects found` : place ? '' : 'No project found'].filter(Boolean).join(', ') : ''}</p>
+            <p aria-live="polite" className="sr-only">{t.length >= 2 && done && !failed ? [place ? place.label : '', hits.length ? `${Math.min(hits.length, SHOWN)} projects found` : place ? '' : 'No project found'].filter(Boolean).join(', ') : ''}</p>
             {t.length < 2 ? (
               saved.length ? (
                 <section aria-labelledby="header-search-saved" className="p-4">
@@ -160,7 +160,9 @@ export default function HeaderSearch({ askHref }: { askHref: string }) {
                   </ul>
                 </section>
               ) : <p className="p-4 text-slate-600">Type a project name, the builder, or the MahaRERA number on your agreement.</p>
-            ) : !done ? null : hits.length === 0 && !place ? (
+            ) : !done ? null : failed && !place ? (
+              <SearchFailed onRetry={retry} className="p-4" />
+            ) : hits.length === 0 && !place ? (
               <div className="p-4 text-slate-700">
                 <p>We couldn&apos;t find &ldquo;{t}&rdquo; in Pune&apos;s MahaRERA list. Try the builder&apos;s name, or the MahaRERA number on
                   your agreement (it starts with P52 or PR).</p>
