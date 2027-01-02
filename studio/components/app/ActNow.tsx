@@ -6,6 +6,7 @@ import { errorMessage } from '@/lib/app/client'
 import { inboxApi, type PassAgent } from '@/lib/app/inbox'
 import { SoundPanel } from '@/components/app/SoundControl'
 import { NoteConfirm } from '@/components/app/NoteConfirm'
+import { FINISHED_NOTE, FinishedAsk } from '@/components/app/FinishedAsk'
 import { NumbersToApprove } from '@/components/app/NumberPanels'
 import { MaterialsSheet } from '@/components/app/lead/MaterialsSheet'
 import { useCan } from '@/components/app/agents/useIsOwner'
@@ -27,6 +28,20 @@ const LIVE_MS = 30_000
 const HEAT_CHIP: Record<Heat, string> = { hot: 'bg-red-600 text-white', warm: 'bg-amber-400 text-[#0f2340]', cold: 'bg-sky-100 text-sky-900' }
 const TONE: Record<'red' | 'amber' | 'grey', string> = { red: 'text-red-700', amber: 'text-amber-700', grey: 'text-gray-600' }
 const PENDING_KEY = 'studio_call_pending'
+// "Not yet" is remembered on this device until the next note
+const notYetKey = (r: DeskRow) => `studio_not_finished:${r.lead_id}:${r.request?.noted?.at ?? ''}`
+const saidNotYet = (r: DeskRow) => { try { return !!window.localStorage.getItem(notYetKey(r)) } catch { return false } }
+
+/** What buyers wait for, as the two jobs a day is made of (the owed list, ranked plan idea 2), then the rest. */
+const OWED: { key: string; title: string; short: string; kinds: string[] }[] = [
+  { key: 'send', title: 'Plans and prices to send', short: 'to send', kinds: ['floor_plans', 'price_sheet', 'brochure'] },
+  { key: 'call', title: 'Calls to make', short: 'to call', kinds: ['callback', 'new_lead'] },
+  { key: 'rest', title: 'Also waiting', short: 'other', kinds: [] },
+]
+const owedGroups = (rows: DeskRow[]) => OWED.map((g) => ({ ...g, rows: rows.filter((r) => {
+  const kind = r.request?.kind ?? ''
+  return g.kinds.length ? g.kinds.includes(kind) : !OWED.some((o) => o.kinds.includes(kind))
+}) })).filter((g) => g.rows.length > 0)
 
 /** The owner's red strip: leads past their time, by heat. Taps open Act now. */
 export function DeskStrip({ view, link = true }: { view: DeskOverview | null; link?: boolean }) {
@@ -121,6 +136,7 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
+  const [notYet, setNotYet] = useState(() => saidNotYet(row))
   const [files, setFiles] = useState(false)
   const [to, setTo] = useState('')
   const act = async (name: string, fn: () => Promise<unknown>, msg?: string) => {
@@ -209,6 +225,11 @@ function Card({ row, owner, agents, onChange, onCalled, onAsk, select }: {
           <Btn variant="secondary" disabled={!!busy} onClick={() => setFiles(true)}>Send price sheet</Btn>
         )}
       </div>
+      {row.request?.noted && !notYet && !doneOpen && (
+        <FinishedAsk label={row.request.label} note={row.request.noted.text} busy={!!busy}
+          onYes={() => act('done', () => deskApi.done(row.lead_id, FINISHED_NOTE), 'Marked done.')}
+          onNotYet={() => { try { window.localStorage.setItem(notYetKey(row), '1') } catch { /* asked again next time */ } setNotYet(true) }} />
+      )}
       {(row.request || row.wrote) && (doneOpen ? (
         <NoteConfirm title={`${row.request?.label ?? 'Their message'}: what did you do?`} placeholder='e.g. "Sent the floor plans on WhatsApp"' saveLabel="Mark done"
           busy={busy === 'done'}
@@ -409,7 +430,13 @@ export function ActNow() {
         <section className="space-y-2" aria-label="Waiting on us">
           <h2 className="text-base font-bold text-gray-900">Waiting on us ({q.waiting!.length})</h2>
           <p className="text-sm text-gray-600">What buyers asked for that nobody has done yet, broken promises first, then the newest.</p>
-          <ul className="space-y-3">{q.waiting!.map((r) => <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} />)}</ul>
+          <p className="text-sm font-semibold text-gray-900" data-testid="owed-count">{owedGroups(q.waiting!).map((g) => `${g.rows.length} ${g.short}`).join(' · ')}</p>
+          {owedGroups(q.waiting!).map((g) => (
+            <div key={g.key} className="space-y-2">
+              <h3 className="text-sm font-bold text-gray-700">{g.title} ({g.rows.length})</h3>
+              <ul className="space-y-3">{g.rows.map((r) => <Card key={r.lead_id} row={r} owner={q.owner} agents={agents} onChange={changed} onCalled={called} onAsk={setAsking} />)}</ul>
+            </div>
+          ))}
         </section>
       )}
       {q.follow_ups.length > 0 && (

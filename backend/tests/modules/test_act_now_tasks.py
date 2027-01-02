@@ -202,3 +202,25 @@ async def test_a_buyer_taken_off_the_board_comes_back_only_by_writing_again():
         await db.get_collection("lead_board_off").insert_one({"_id": i, "by": OWNER, "at": NOW - timedelta(minutes=60)})
         await chat(db, i, ("buyer", ago, "Any update?"))
     assert ids((await desk.queue(OWNER))["wrote"]) == ["T1"]
+
+
+async def test_a_team_note_after_the_ask_is_shown_with_it_so_the_team_can_say_if_it_is_finished():
+    noted = plans(notes=[{"ts": NOW - DAY, "by": OWNER, "text": "Sent from my own phone"}])
+    older = plans(_id="P2", notes=[{"ts": NOW - 4 * DAY, "by": OWNER, "text": "Before they asked"}])
+    machine = plans(_id="P3", notes=[{"ts": NOW - DAY, "by": "whatsapp_bot", "text": "Bot note"},
+                                     {"ts": NOW - DAY, "by": OWNER, "text": "Assigned to Asha"}])
+    _, desk, _, _ = await make(noted, older, machine)
+    rows = {r["lead_id"]: r["request"] for r in (await desk.queue(OWNER))["waiting"]}
+    assert rows["P1"]["noted"] == {"at": NOW - DAY, "text": "Sent from my own phone"}
+    assert "noted" not in rows["P2"] and "noted" not in rows["P3"]
+
+
+async def test_the_lead_page_can_ask_what_is_still_open_after_a_note():
+    db, desk, _, clock = await make(plans(), plans(_id="P2", agent_id=AGENT))
+    assert (await desk.request_of(OWNER, "P1"))["request"]["label"] == "Floor plans"
+    with pytest.raises(Exception) as e:
+        await desk.request_of(AGENT, "P1")
+    assert e.value.status_code == 404
+    clock.at = NOW + timedelta(minutes=5)
+    await desk.request_done(OWNER, "P1", "Confirmed finished")
+    assert (await desk.request_of(OWNER, "P1"))["request"] is None

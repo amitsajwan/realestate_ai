@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import React from 'react'
 import { LeadDetailView } from '@/components/app/LeadDetailView'
 import { createFixtureApi } from '@/lib/app/fixtures'
+import { deskApi } from '@/lib/app/leadDesk'
 import type { AppApi } from '@/lib/app/types'
 
 let fx: AppApi
@@ -326,5 +327,28 @@ describe('LeadDetailView, a lead whose number is hidden from this person', () =>
     await waitFor(() => expect(askNumber).toHaveBeenCalledWith('c1', 'Call after 6'))
     expect(await within(panel).findByRole('status')).toHaveTextContent('You asked for the number')
     expect(within(panel).getByRole('button', { name: 'Update my request' })).toBeInTheDocument()
+  })
+})
+
+describe('a note on a buyer still waiting', () => {
+  it('asks whether the request is finished, and marks it done only on yes', async () => {
+    const request = jest.spyOn(deskApi, 'request').mockResolvedValue({ request: { kind: 'floor_plans', label: 'Floor plans', at: '2026-12-12T05:30:00Z' } })
+    const done = jest.spyOn(deskApi, 'done').mockResolvedValue({ ok: true })
+    render(<LeadDetailView id="c1" />)
+    await screen.findByRole('region', { name: 'AI summary' })
+    openTab('Chat')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a note' }))
+    fireEvent.change(screen.getByLabelText('Add a note'), { target: { value: 'Sent from my phone' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
+    const ask = await screen.findByTestId('finished-ask')
+    expect(ask).toHaveTextContent('Is this request finished? Floor plans')
+    expect(request).toHaveBeenCalledWith('c1')
+    expect(done).not.toHaveBeenCalled()
+    fireEvent.click(within(ask).getByRole('button', { name: "Yes, it's finished" }))
+    await waitFor(() => expect(done).toHaveBeenCalledWith('c1', 'Confirmed finished'))
+    expect(await screen.findByText('Marked done.')).toBeInTheDocument()
+    expect(screen.queryByTestId('finished-ask')).toBeNull()
+    request.mockRestore()
+    done.mockRestore()
   })
 })

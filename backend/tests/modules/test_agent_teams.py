@@ -355,7 +355,7 @@ NARROWED = {
     "POST /conversations/lead/{lead_id}/number/ask",
     "GET /lead-desk/queue", "GET /lead-desk/availability", "PUT /lead-desk/availability", "POST /lead-desk/{lead_id}/claim",
     "POST /lead-desk/{lead_id}/outcome", "POST /lead-desk/{lead_id}/send-materials", "POST /lead-desk/{lead_id}/done",
-    "GET /lead-desk/{lead_id}/materials",
+    "GET /lead-desk/{lead_id}/materials", "GET /lead-desk/{lead_id}/request",
     "GET /buyer-mind/leads/{lead_id}", "POST /buyer-mind/leads/{lead_id}/think"}
 HOUSE_TEAM = {"GET /team", "PUT /team/role", "POST /team/member", "PUT /team/member/{user_id}/active"}   # by the person's own admin role
 

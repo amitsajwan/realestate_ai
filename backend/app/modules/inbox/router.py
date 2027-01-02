@@ -406,6 +406,7 @@ async def remove_call(ref: str, body: RemoveCallIn, seat: Seat = Depends(lead_ma
 #   POST /lead-desk/{lead_id}/pass        an agent hands a lead back: {note}
 #   GET  /lead-desk/{lead_id}/materials        the project's floor plans and brochure, to look at, and why they can't be sent
 #   POST /lead-desk/{lead_id}/send-materials   the files picked from that list into the buyer's open WhatsApp chat: {files}
+#   GET  /lead-desk/{lead_id}/request     what this buyer still waits for, for the lead page to ask after a team note
 #   POST /lead-desk/{lead_id}/done        what the buyer waited for is done: {note} (the holder or the owner)
 #   POST /lead-desk/{lead_id}/take-over   (owner) the lead comes back to the owner
 #   POST /lead-desk/reassign              (owner) {lead_ids, to}: to an agent, or "" for the owner
@@ -506,6 +507,11 @@ async def desk_send_materials(lead_id: str, body: Optional[MaterialsBody] = None
                               d: Desk = Depends(seat_desk)) -> dict:
     _allowed(seat, "whatsapp_reply", "write to buyers")
     return await _run(d.send_materials(seat.account, lead_id, (body or MaterialsBody()).files, by_id=seat.person, only=seat.only))
+
+
+@desk_router.get("/{lead_id}/request")
+async def desk_request(lead_id: str, seat: Seat = Depends(current_seat), d: Desk = Depends(seat_desk)) -> dict:
+    return await _run(d.request_of(seat.account, lead_id, only=seat.only))
 
 
 @desk_router.post("/{lead_id}/done")
