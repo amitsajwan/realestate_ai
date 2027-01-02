@@ -1,3 +1,4 @@
+import { clipWords } from '@/lib/site/format'
 import { dontCacheThisRender } from '@/lib/site/noCacheOnError'
 import { fixturesForced, serverApiBase } from '@/lib/site/api'
 import type { NewsArea } from './data'
@@ -168,6 +169,15 @@ export function trackerDate(iso: string): string {
   if (m) return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`
   const mo = /^(\d{4})-(\d{2})$/.exec(iso || '')
   return mo ? `${MONTHS[Number(mo[2]) - 1]} ${mo[1]}` : ''
+}
+
+/** The search description: the status and its day. When a date it waited for has passed, that comes first: at the end of the
+ *  status the search result cut it off and still read as due (Suncity flyover, "due to be finished in December 2026", 2027-01-02). */
+export function trackerDescription(t: Tracker): string {
+  const asOf = ` (as of ${trackerDate(t.as_of)})`
+  if (!t.date_passed) return `${clipWords(t.status, 140)}${asOf}`
+  const said = t.status.replace(/\s*\d{1,2} \w+ \d{4} has passed and we have not confirmed what happened\.$/, '')
+  return `Not confirmed since ${trackerDate(t.date_passed)} passed. ${clipWords(said, 100)}${asOf}`
 }
 
 /** The questions a tracker page shows, as FAQPage data with the same words; null when the tracker has none. */

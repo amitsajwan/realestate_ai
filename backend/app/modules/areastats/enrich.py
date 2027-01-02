@@ -800,8 +800,9 @@ def home_sizes(outside: List[Tuple[str, str]], web: Optional[dict]) -> List[dict
 def homes_per_acre(doc: dict, land: Optional[dict], scoped: dict) -> Optional[int]:
     """Homes per acre, only when the homes and the land surely cover the same ground: land is mostly given for the whole marketed
     project and homes for one registration, so a phase, a tower, a group of registrations or a scoped count says nothing."""
-    total, acres = _int(doc.get("units_total")), webfacts.number((land or {}).get("value"))
-    if not total or not acres or scoped or doc.get("cluster_id") or re.search(r"\b(?:phase|part|tower|wing|building|bldg)\b", str(doc.get("name") or ""), re.I):
+    total, acres = pages.home_count(doc), webfacts.number((land or {}).get("value"))
+    mostly_shops = total is not None and ((doc.get("building_totals") or {}).get("units_other") or 0) > total
+    if not total or mostly_shops or not acres or scoped or doc.get("cluster_id") or re.search(r"\b(?:phase|part|tower|wing|building|bldg)\b", str(doc.get("name") or ""), re.I):
         return None
     return round(total / acres)
 

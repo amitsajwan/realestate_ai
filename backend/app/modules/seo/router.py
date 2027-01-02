@@ -28,7 +28,8 @@ from app.core.database import get_database  # noqa: E402
 
 from app.modules.areastats import pages as project_pages  # noqa: E402
 
-from . import facets, grow, placesearch  # noqa: E402
+from . import facets, grow, pageaudit, placesearch  # noqa: E402
+from app.modules.newsroom.store import Store  # noqa: E402
 
 CACHE_SECONDS = 300
 
@@ -100,6 +101,12 @@ async def public_facet(place: str, rest: str, response: Response, db=Depends(get
     return await project_pages.with_paths(db, out)
 
 
+@public_router.get("/moved-addresses")
+async def moved_addresses(db=Depends(get_db)) -> dict:
+    """Old addresses Google still shows, for the site's temporary sitemap of moved pages (/sitemaps/moved.xml). Paths only."""
+    return {"paths": await pageaudit.moved_addresses(Store(db))}
+
+
 # ---- internal: the frontend proxy's AI visit log (seo.aivisits) -----------------------------------------------------------------
 # Mounted at /internal (app/core/routes.py), outside /api: the public site's Caddy never routes it to the backend, only the
 # frontend container calls it on the internal network.
@@ -127,7 +134,6 @@ from app.core import brand  # noqa: E402
 from app.core.auth_backend import current_active_user  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.modules.newsroom.config import load as newsroom_config  # noqa: E402
-from app.modules.newsroom.store import Store  # noqa: E402
 
 from . import aivisits, splits  # noqa: E402
 

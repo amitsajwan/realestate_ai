@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
+import AskTheseButton from '@/components/site/AskTheseButton'
 import PickButtons from '@/components/site/PickButtons'
 import PicksBar from '@/components/site/PicksBar'
 import RegisterProjectPage from '@/components/site/RegisterProjectPage'
@@ -123,5 +124,22 @@ describe('compare and save without signing in', () => {
     expect(window.localStorage.getItem(SAVED_KEY)).toBe('godrej-ivara-pune')
     expect(screen.getByTestId('picks-shortlist')).toHaveAttribute('href', '/shortlist?ids=godrej-ivara-pune')
     expect(screen.getAllByTestId('pick-save')[0]).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+describe('asking about the projects compared or saved', () => {
+  it('asks for prices only, naming each project and the page', () => {
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = '919800000000'
+    render(<AskTheseButton names={['Godrej Ivara', 'Lodha Camelot']} url="https://avasetu.in/compare?projects=a,b" />)
+    const link = screen.getByTestId('ask-these')
+    expect(link).toHaveTextContent('Ask us for prices')
+    expect(decodeURIComponent(link.getAttribute('href')!)).toBe(
+      'https://wa.me/919800000000?text=Hi Avasetu, please send me prices of Godrej Ivara and Lodha Camelot. https://avasetu.in/compare?projects=a,b')
+  })
+
+  it('is not offered with nothing picked', () => {
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER = '919800000000'
+    render(<AskTheseButton names={[]} url="https://avasetu.in/compare" />)
+    expect(screen.queryByTestId('ask-these')).not.toBeInTheDocument()
   })
 })

@@ -27,6 +27,7 @@ import ProjectProfile from '@/components/site/ProjectProfile'
 import { isPlan, showsPlans } from '@/lib/site/floorPlans'
 import GoogleMapsPhotos from '@/components/site/GoogleMapsPhotos'
 import { distinctPhotos } from '@/components/site/ProfilePictures'
+import CanIAfford from './CanIAfford'
 import CostBreakdown from '@/components/site/CostBreakdown'
 import PriceBox from '@/components/site/PriceBox'
 import PriceIdea, { UsualBands } from '@/components/site/PriceIdea'
@@ -569,9 +570,10 @@ function PublishedEmi({ p, stage }: { p: RegisterProject; stage: Stage }) {
 /** Prices and sizes ("<name> price"): the agent's offer first when there is one (the page's one price), else the published asked
  *  prices per home size, then the rough price guide (sizes one site prices, the area's usual bands); the area's ₹ per sq ft
  *  beside them, then what the buyer gets by asking. */
-function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, cards = null }: {
+function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, cards = null, afford = null }: {
   p: RegisterProject; shown: string; offer: Offer | null; priced: boolean; numbers: PropertyFactsView['numbers']; stage: Stage
   help: PriceHelpText | null; lists: FacetLink[]; cards?: OfferCards | null
+  afford?: React.ComponentProps<typeof CanIAfford> | null
 }) {
   const rows = !priced && (p.prices?.rows ?? []).length > 0
   const besides = priced ? pricesBesideOffer(p.prices, offer) : null
@@ -617,6 +619,7 @@ function PricesSection({ p, shown, offer, priced, numbers, stage, help, lists, c
           </div>
         )}
         {!offer && !rows && !idea?.rows.length && <p className="text-slate-800">No price for {shown} is published yet.</p>}
+        {afford && <CanIAfford {...afford} />}
         {idea && <PriceIdea idea={unpriced ? { ...idea, area: [] } : idea} shown={shown} lists={lists} />}
         {!unpriced && areaRate}
         {/* each card asks for its home's price: "Want this at today's price?" under them asked a fourth time */}
@@ -1456,6 +1459,9 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   const carpets = (sheetHomes ?? []).map((h) => h.carpet_sqft || 0).filter(Boolean)
   const sizesLine = sheetHomes ? [bhkRange(sheetHomes), carpets.length ? `${Math.min(...carpets).toLocaleString('en-IN')} to ${Math.max(...carpets).toLocaleString('en-IN')} sq ft carpet` : null].filter(Boolean).join(' · ') || null : null
   const heroEmi = p.homes !== false && !isCommercial(offer?.property_type) && !/plot/i.test(offer?.property_type || '') ? emiFor(heroBase) : null
+  // the same price and EMI the hero quotes, set beside what the buyer earns; not on a page that takes no enquiry
+  const afford = heroEmi && myLow && !p.maharera_status && !(p.finished && !seller && !offer)
+    ? { from: myLow, emi: heroEmi.emi, cash: lowAllIn && heroBase ? ownCashAllIn(myLow, heroBase) : ownCash(myLow), rate: heroEmi.rate, years: heroEmi.years } : null
   // the FAQ's nearest school is the board school the schools table on the page lists first, so the two never disagree
   // only when measured from the project's own pin: from the place's centre it is the school nearest the middle of the area, not
   // the project (Alapshree's "0.8 km from the map position" was from Kothrud's centre, 2026-12-19)
@@ -1662,7 +1668,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
           {/* nothing left to buy here: what can still be bought comes before this project's prices (owner 2026-12-27) */}
           {alt && soldOut && <SimilarOptions alt={alt} whatsappUrl={similarAsk} agentSlug={leadSlug} projectId={p.slug} what={isShops(p) ? 'units' : 'homes'} />}
           {/* the order a buyer asked for (spec Part 3, 2026-12-18): prices, sizes and plans first, then pictures and videos */}
-          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} cards={cards} /></div>}
+          {!closed && !p.plotted && <div id="project-prices" className="scroll-mt-32"><PricesSection p={p} shown={shown} offer={liveOffer(facts)} priced={!!price} numbers={facts?.numbers} stage={stage} help={priceHelp(backs, leadName)} lists={lists} cards={cards} afford={afford} /></div>}
           {!p.plotted && !sheetSizes(liveOffer(facts)) && <HomeSizes sizes={p.home_sizes} name={shown} help={sizeHelp(backs, leadName)} />}
           {/* One form for the hero's two actions (two side-by-side copies read as a duplicate): the buyer picks price sheet or visit in
               it, `#visit` opens it on the visit, and a visit carries its own topic so the team knows what to arrange. Right after the

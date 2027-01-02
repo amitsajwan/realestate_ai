@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import MarketingShell from '@/components/marketing/MarketingShell'
 import PickButtons from '@/components/site/PickButtons'
 import PicksRedirect from '@/components/site/PicksRedirect'
+import AskTheseButton from '@/components/site/AskTheseButton'
 import ProjectSearch from '@/components/site/ProjectSearch'
 import { getMarketingConfig } from '@/lib/marketing/config'
 import { pageMetadata } from '@/lib/marketing/seo'
@@ -64,8 +65,9 @@ export default async function ShortlistPage({ searchParams }: Props) {
         ) : (
           <>
             <div className="flex flex-wrap gap-2">
+              <AskTheseButton names={projects.map(compareName)} url={link} />
               <a href={share} target="_blank" rel="noopener noreferrer" data-testid="shortlist-whatsapp"
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#25D366] px-5 font-bold text-white no-underline">
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#0f2340] px-5 font-semibold text-[#0f2340] no-underline">
                 Send on WhatsApp
               </a>
               {projects.length >= 2 && (

@@ -4,7 +4,7 @@
     "mhada-"
   ],
   "lang": "mr",
-  "checked_on": "2026-11-28",
+  "checked_on": "2027-01-02",
   "status": "closed",
   "title": {
     "mr": "म्हाडा पुणे लॉटरी 2026: शेवटची तारीख, अर्ज कसा करायचा, सोडत आणि निकाल",
@@ -15,8 +15,8 @@
     "en": "The MHADA Pune board's 2026 lottery: 4,462 homes in Pune, Pimpri-Chinchwad and the PMRDA area. Last date, documents, the certificate outage and draw updates in one place."
   },
   "status_line": {
-    "mr": "अर्ज बंद झाले (शेवटची मुदतवाढ 30 ऑक्टोबरपर्यंत). 4,462 घरांसाठी 2 लाखांहून अधिक अर्ज आले. सोडत 10 डिसेंबरनंतर होणार असल्याचं बातम्यांत आहे; निश्चित तारीख आणि निकाल फक्त म्हाडाच्या अधिकृत साइटवर.",
-    "en": "Applications are closed (the last extension ran to 30 October). Over 2 lakh people applied for the 4,462 homes. News reports say the draw will be after 10 December; the confirmed date and the results come only on MHADA's official site."
+    "mr": "सोडत झाली आहे: म्हाडाने 1 डिसेंबर 2026 चा निकाल आपल्या अधिकृत साइटवर जाहीर केला आहे. तुमचा निकाल housing.mhada.gov.in वर लॉग-इन करून पाहा.",
+    "en": "The draw has been held: MHADA has posted the results dated 1 December 2026 on its official site. Log in at housing.mhada.gov.in to see yours."
   },
   "dates": [
     {
@@ -36,10 +36,10 @@
         "en": "Draw"
       },
       "value": {
-        "mr": "10 डिसेंबरनंतर, असं बातम्यांत; म्हाडाने तारीख अजून निश्चित केलेली नाही",
-        "en": "After 10 December, news reports say; MHADA has not fixed the date yet"
+        "mr": "1 डिसेंबर 2026 (म्हाडाने निकाल जाहीर केला)",
+        "en": "1 December 2026 (MHADA has posted the results)"
       },
-      "state": "unconfirmed"
+      "state": "confirmed"
     }
   ],
   "sections": [
@@ -160,12 +160,12 @@
     },
     {
       "q": {
-        "mr": "सोडत कधी आहे?",
-        "en": "When is the draw?"
+        "mr": "सोडत कधी झाली?",
+        "en": "When was the draw?"
       },
       "a": {
-        "mr": "21 ऑक्टोबर आणि 11 नोव्हेंबरच्या बातम्यांनुसार सोडत 10 डिसेंबरनंतर होईल. म्हाडाने तारीख जाहीर केल्यावर ती इथे देऊ; निश्चित तारीख म्हाडाच्या अधिकृत साइटवर पाहा.",
-        "en": "News reports on 21 October and 11 November said the draw will be after 10 December. We will put the date here when MHADA announces it; check the confirmed date on MHADA's official site."
+        "mr": "म्हाडाने 1 डिसेंबर 2026 तारखेचा निकाल आपल्या अधिकृत साइटवर जाहीर केला आहे.",
+        "en": "MHADA has posted the results dated 1 December 2026 on its official site."
       }
     },
     {
@@ -250,6 +250,11 @@
     "en": "Apply only on the official site. Never pay anyone to apply or to get you a home. This page is based on news reports and MHADA's notices; always confirm on MHADA's site."
   },
   "sources": [
+    {
+      "name": "MHADA notice: Pune Board lottery 2026 results dated 1 December 2026",
+      "url": "https://www.mhada.gov.in/en/node/22393",
+      "read_on": "2027-01-02"
+    },
     {
       "name": "MHADA lottery portal notice (MahaIT maintenance)",
       "read_on": "2026-10-17"

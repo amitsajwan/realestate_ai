@@ -49,7 +49,8 @@ async function load(params: Props['params']): Promise<FacetPage | null> {
 // Over ~160 characters the date read (or price source) goes first, then the third and second project names, "Registration date",
 // "MahaRERA's records" becomes "MahaRERA", and last the first name: the count, possession and bookings always stay
 function description(p: FacetPage): string {
-  const lows = p.rows.map((r) => r.price_from).filter((v): v is number => v != null)
+  // a tuned list's title and answer say the all-inclusive price, so its description says the same one
+  const lows = p.rows.map((r) => (p.tuned ? r.price_cmp : r.price_from)).filter((v): v is number => v != null)
   const names = (has: (n: number) => boolean) => {
     const shown = p.rows.slice(0, has(2) ? 3 : has(3) ? 2 : has(6) ? 1 : 0).map((r) => readableName(r.name)).join(', ')
     return shown ? `: ${shown}` : ''
@@ -106,7 +107,7 @@ function Row({ r, priceList, ranked, bhk = null }: { r: FacetRow; priceList: boo
           <span className="text-slate-700"> by {r.builder_slug ? <Link href={`/builders/${r.builder_slug}`} className="text-[#0f2340] underline underline-offset-2">{builder.name}</Link> : builder.name}</span>
         )}
         {bhk != null && r.price_from != null && (
-          <p className="mt-1 font-semibold text-slate-900" data-testid="size-line">{bhk} BHK · {area} · from {formatPrice(r.price_from)}{r.price_all_in ? '' : ' + taxes'}</p>
+          <p className="mt-1 font-semibold text-slate-900" data-testid="size-line">{bhk} BHK · {area} · from {formatPrice(r.price_from)}{r.price_all_in ? '' : ' + taxes'}{r.price_checked && <span className="font-normal text-slate-600"> · checked {longDay(r.price_checked)}</span>}</p>
         )}
         {bhk != null && otherSizes(r, bhk) && <p className="text-sm text-slate-700" data-testid="other-sizes">{otherSizes(r, bhk)}</p>}
         {/* on a size list the reason is the price, which the Price cell already shows */}

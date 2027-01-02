@@ -28,8 +28,9 @@ from app.modules.areastats import cardphotos, landview
 from app.modules.areastats.areamap import _photo, card_pictures
 from app.modules.areastats.hubs import _primaries, link_name
 from app.modules.areastats.pages import (OPEN_MIN, _long, booked, builder_key, buyable, card_counts, cluster_stamps, compare_stars,
-                                         cluster_updated, completion_passed, delivery, family_name, homes, indexable, is_old,
-                                         keep_first, load_index, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes)
+                                         cluster_updated, completion_passed, delivery, family_name, home_count, homes, indexable, is_old,
+                                         booked_homes, keep_first, load_index, mark_seller_prices, mixed_use, months_later, one_price_each, open_homes, price_family, project_scope, searchable, shown_sizes,
+                                         with_seller_prices)
 from app.modules.areastats.pages import members as page_records
 from app.modules.areastats.service import _count, _day
 from app.modules.areastats.text import builder_slug
@@ -49,6 +50,10 @@ MAX_ROWS = 30
 # A size or budget list sends every project it counts: at 30, Bavdhan's 3 BHK page said "49 projects" and showed 30, and some of
 # the other 19 came back under "no checked 3 BHK price" (owner, 2026-12-28). The cap only guards the page's weight.
 SIZE_ROWS = 150
+# Size lists whose title and first lines lead with the checked price (ranked plan 2027-01-02, idea 2: pages ChatGPT and Google
+# already send people to). COMPARED are as many similar lists left as they were, to set beside them over six weeks
+# (docs/plan/area-intent-pages.md section 15). Add or move a path only between the two readings.
+TUNED_MIN = 3   # priced projects before a tuned list speaks of a range and a middle price
 SOON_DAYS = definitions.SOON_DAYS                      # filed completion within this: "possession soon"
 CHANGES_DAYS = 31
 CHANGES_SHOWN = 8
@@ -419,7 +424,8 @@ def picks(listed: List[Tuple[dict, str]], docs: List[dict], now: datetime) -> Li
     launched = [(-on.timestamp(), i, d, on) for i, d in enumerate(ds) if hot.launch(d, now) and (on := _aware(d.get("registered_on")))]
     if launched:
         *_, d, on = min(launched, key=lambda x: x[:2])
-        add("Just launched", d, f"registered {_month(on)}, {booked(d) or 0} of {_count(d.get('units_total'))} homes booked")
+        of = home_count(d)
+        add("Just launched", d, f"registered {_month(on)}" + (f", {booked_homes(d) or 0} of {of} homes booked" if of and not mixed_use(d) else ""))
     return out if len({p["slug"] for p in out}) >= PICKS_MIN else []
 
 
@@ -471,14 +477,16 @@ def size_price(d: dict, bhk: int, now: datetime) -> Optional[dict]:
     agreeing, or a site's price sheet). `all_in`: the lowest price as quoted includes GST, stamp duty and registration;
     `cmp_inr`: the lowest on the all-inclusive footing (prices.all_in), what lists rank and budgets filter on (2026-11-30)."""
     shown = prices.public(d.get("prices"), now)
-    rows = [r for r in (shown or {}).get("rows") or [] if r.get("bhk") in (f"{bhk} BHK", f"{bhk}.5 BHK") and r.get("from_inr")]
+    rows = [r for r in with_seller_prices((shown or {}).get("rows") or [], d)
+            if r.get("bhk") in (f"{bhk} BHK", f"{bhk}.5 BHK") and r.get("from_inr")]
     if not rows:
         return None
     lo = min(rows, key=lambda r: r["from_inr"])
     tops = [r.get("to_inr") or r["from_inr"] for r in rows]
     return {"from_inr": lo["from_inr"], "to_inr": max(tops) if max(tops) > lo["from_inr"] else None,
             "official": bool(lo.get("official")), "sites": [s["site"] for s in lo.get("sources") or []],
-            "all_in": bool(lo.get("all_in")), "cmp_inr": min(prices.all_in(r["from_inr"], bool(r.get("all_in"))) for r in rows)}
+            "all_in": bool(lo.get("all_in")), "cmp_inr": min(prices.all_in(r["from_inr"], bool(r.get("all_in"))) for r in rows),
+            "seller": bool(lo.get("seller"))}
 
 
 def inr(v: int) -> str:
@@ -612,7 +620,7 @@ def changes(rows: List[dict], now: datetime) -> List[dict]:
         inside = [(t, b) for t, b in hist if t >= since]
         if before and inside and inside[-1][1] > before[-1]:
             out.append({"at": inside[-1][0], "slug": d["page_slug"], "path": paths.project_path(d),
-                        "text": f"{inside[-1][1] - before[-1]} more homes booked at {name}"})
+                        "text": f"{(more := inside[-1][1] - before[-1])} more {'unit' if mixed_use(d) else 'home'}{'s' if more != 1 else ''} booked at {name}"})
     out.sort(key=lambda c: c["at"], reverse=True)
     return [{**c, "at": c["at"].date().isoformat(), "source": "MahaRERA"} for c in out[:CHANGES_SHOWN]]
 
@@ -622,7 +630,7 @@ def changes(rows: List[dict], now: datetime) -> List[dict]:
 def _row(d: dict, why: str, n: int, now: datetime, docs: Optional[List[dict]] = None) -> dict:
     """A card on a list. `docs` (every register record): when the card's page stands for several registrations, its homes and
     bookings are the whole project's (pages.project_scope), never its main registration's."""
-    total = _count(d.get("units_total"))
+    total = home_count(d)   # homes only: a building of 2 homes and 31 shops said "33 homes" (Raajwada, 2027-01-02)
     scope = project_scope(d, docs, load_index(docs)) if docs and d.get("cluster_id") else None
     return {"rank": n, "slug": d["page_slug"], "path": paths.project_path(d), "name": link_name(d), "legal_name": d.get("name", ""),
             "regno": d.get("regno") or d["_id"], "promoter": d.get("promoter") or None,
@@ -630,7 +638,7 @@ def _row(d: dict, why: str, n: int, now: datetime, docs: Optional[List[dict]] = 
             "builder_slug": builder_key(d) or None,   # the brand page when there is one (areastats.brands)
             "registered_on": _day(d.get("registered_on")), "completion_now": _day(d.get("completion_now")),
             "completion_at_registration": _day(d.get("completion_at_registration")),
-            "units_total": total, "units_booked": booked(d), "units_open": _open(d), "reason": why, "source": "MahaRERA",
+            "units_total": total, "units_booked": booked_homes(d), "units_open": _open(d), "reason": why, "source": "MahaRERA",
             # for the card: where it is, the cheapest published price and one picture (with where it came from); `photos` and
             # the stand-ins for a card with none (areastats.areamap.card_pictures)
             "stage": stage(d, now), "price": lowest_price(d, now), "sizes": size_prices(d, now), "photo": _photo([d]), **card_pictures(d),
@@ -774,6 +782,34 @@ def title(f: Facet, place: str, n: int, month: Optional[str], builder_name: Opti
     return f"{what} in {place}"
 
 
+def _capital(price: str) -> str:
+    return price.replace(" lakh", " Lakh").replace(" crore", " Crore")
+
+
+def tuned_title(f: Facet, place: str, n: int, lowest: int) -> str:
+    """A tuned size list's title: the lowest price in it, which is what the search asks ("2 bhk in wagholi price"). No month:
+    the page dates its prices in its first lines."""
+    what, price = f"{f.bhk} BHK Flats in {place}", _capital(inr(lowest))
+    for t in (f"{what}, Pune from {price}: {n} Projects", f"{what} from {price}: {n} Projects", f"{what}, Pune from {price}"):
+        if len(t) <= 62:
+            return t
+    return f"{what} from {price}"
+
+
+def tuned_answer(f: Facet, place: str, rows: List[dict]) -> str:
+    """The price first: the range, the middle price and when the prices were checked. All on the all-inclusive footing
+    (`price_cmp`), as the place page's price table states the same range."""
+    priced = sorted((r for r in rows if r.get("price_cmp")), key=lambda r: r["price_cmp"])
+    low, high, middle = priced[0]["price_cmp"], priced[-1]["price_cmp"], priced[(len(priced) - 1) // 2]["price_cmp"]
+    days = sorted(r["price_checked"] for r in priced if r.get("price_checked"))
+    when = ""
+    if days:
+        when = f" Prices checked {_long(days[0])}" + (f" to {_long(days[-1])}" if days[-1] != days[0] else "") + "."
+    return (f"{f.bhk} BHK flats in new projects in {place}, Pune start from {inr(low)} to {inr(high)}, all inclusive. Half of "
+            f"the {len(priced)} projects start at {inr(middle)} or less; the lowest is {priced[0]['name']}.{when} Possession "
+            f"dates and homes booked are from MahaRERA.")
+
+
 def h1(f: Facet, place: str, builder_name: Optional[str] = None) -> str:
     what = LABEL[f.intent]
     if f.bhk:
@@ -856,12 +892,23 @@ def facet_view(f: Facet, docs: List[dict], now: datetime, stamps: Optional[dict]
     last_change = max((datetime.fromisoformat(c["at"]).replace(tzinfo=timezone.utc) for c in changed), default=None) \
         or _updated_at(max(updated) if updated else None)
     builder_name = next((r["promoter"] for r in rows if r.get("promoter")), None) if f.builder else None
+    head = title(f, place, len(listed), _month(last_change), builder_name)
+    said = answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat())
+    # every "N BHK flats in <place>" list leads with the price once enough of its projects have one
+    plain_size = bool(f.bhk) and f.intent == "all" and not (f.possession or f.builder)
+    tuned = plain_size and sum(1 for r in rows if r.get("price_cmp")) >= TUNED_MIN
+    if tuned:
+        # a seller's own price was not "checked" on a day: only a published one says when
+        rows = [{**r, "price_checked": None if (size_price(d, f.bhk, now) or {}).get("seller")
+                 else (prices.public(d.get("prices"), now) or {}).get("read_at")} for r, d in zip(rows, rows_docs)]
+        head = tuned_title(f, place, len(listed), min(r["price_cmp"] for r in rows if r.get("price_cmp")))
+        said = tuned_answer(f, place, rows)
     return {
         "key": f.key, "path": f.path, "place": {"key": f.place, "slug": place_slug(f.place), "name": place},
         "intent": f.intent, "possession": f.possession, "builder": f.builder, "builder_name": builder_name, "bhk": f.bhk,
         "budget": f.budget, "budget_label": BUDGETS[f.budget][0] if f.budget else None,
-        "title": title(f, place, len(listed), _month(last_change), builder_name), "h1": h1(f, place, builder_name),
-        "answer": answer(f, place, rows, as_of, len(listed), len(gone), today=now.date().isoformat()), "rows": rows, "count": len(listed), "changes": changed,
+        "title": head, "h1": h1(f, place, builder_name), "tuned": tuned,
+        "answer": said, "rows": rows, "count": len(listed), "changes": changed,
         "possession_range": possession_range(listed, docs) if f.bhk or f.budget else None,
         "glance": glance(rows) if (f.bhk or f.budget) and rows else None,
         "sold_out": [_row(d, why, 0, now, docs) for d, why in gone[:MAX_ROWS]], "sold_out_count": len(gone),
@@ -882,6 +929,7 @@ async def view(db, place: str, segments: List[str], now: Optional[datetime] = No
     docs = await Store(db).shared_projects()
     if not any(d.get("pune_place") == f.place for d in docs):
         return None
+    await mark_seller_prices(db, docs)
     out = facet_view(f, docs, now, sheets=await landview.all_sheets(db))
     # each card leads with its project page's picture: the owner's chosen photo, else the selling agent's (cardphotos)
     await cardphotos.lead_cards(db, out["rows"] + out["sold_out"])
@@ -916,7 +964,9 @@ def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
 
 
 async def prices_view(db, place: str, now: Optional[datetime] = None) -> dict:
-    return place_prices(place_key(place), await Store(db).shared_projects(), now or datetime.now(timezone.utc))
+    docs = await Store(db).shared_projects()
+    await mark_seller_prices(db, docs)
+    return place_prices(place_key(place), docs, now or datetime.now(timezone.utc))
 
 
 def seeds(docs: List[dict]) -> List[Facet]:

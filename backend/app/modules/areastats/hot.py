@@ -74,12 +74,17 @@ def _ours(d: dict) -> bool:
 
 # ---- signals from what we already store (no network) -------------------------------------------------------------------------
 
+def _said(t: datetime) -> str:
+    """A day as a card says it, "14 Jul 2026": buyers read these lines (the home page said "between 2026-08-21 and …")."""
+    return f"{t.day} {t:%b %Y}"
+
+
 def launch(d: dict, now: datetime) -> Optional[dict]:
     on = _when(d.get("registered_on"))
     if on is None or now - on > timedelta(days=LAUNCH_DAYS) or on > now:
         return None
     days = (now - on).days
-    return {"value": 1.0 - days / LAUNCH_DAYS * 0.5, "evidence": f"registered with MahaRERA on {on.date().isoformat()} ({days} days ago)",
+    return {"value": 1.0 - days / LAUNCH_DAYS * 0.5, "evidence": f"registered with MahaRERA on {_said(on)}",
             "source": "MahaRERA"}
 
 
@@ -112,8 +117,8 @@ def bookings(d: dict, now: datetime) -> Optional[dict]:
     sold, start, end = got
     total = d.get("units_total")
     share = f" ({share_pct(sold, total)}% of its {total} homes)" if isinstance(total, int) and total > 0 else ""
-    return {"value": float(sold), "evidence": f"{sold} homes booked{share} between {start.date().isoformat()} and "
-            f"{end.date().isoformat()}", "source": "MahaRERA"}
+    return {"value": float(sold), "evidence": f"{sold} homes booked{share} between {_said(start)} and {_said(end)}",
+            "source": "MahaRERA"}
 
 
 def news(d: dict, now: datetime) -> Optional[dict]:

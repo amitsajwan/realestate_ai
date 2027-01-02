@@ -312,3 +312,17 @@ Differences:
   bottom (`components/site/ListAskBar`). It asks for prices only, which the list holds: no floor plan or price sheet.
 - The message names the size or budget, the area and any filter that is on, in words the bot reads. Taps are stored as
   `whatsapp_click` with the page's address, so requests per 100 list visitors can be counted (leave out visits under 3 seconds).
+
+## 15. Price first on every size list (2027-01-02)
+
+- Every "N BHK flats in <place>" list with three or more priced projects is titled by its lowest price ("2 BHK Flats in
+  Wagholi, Pune from ₹29.5 Lakh: 39 Projects") and opens with the range, the middle price and the days the prices were checked,
+  all inclusive. Each card says the day its price was checked. A list with fewer priced projects keeps the plain words, as do
+  the ready-to-move, new-launch, possession-year and builder lists.
+- The owner asked for all pages, not twenty with twenty left to compare ("just fix all the pages", 2027-01-02). The effect is
+  read against the same pages' own weeks before, which cannot separate it from Google's January 2027 core update.
+- A list quotes the price its project's page leads with: where an agent sells the project, the agent's price for the sizes they
+  sell and the published price for any other (`areastats.pages.mark_seller_prices`). Before this, Wagholi's "Top 5" said
+  Amco Equa from ₹49.05 L and its page said ₹59.99 L.
+- Not changed: the title of every other list says the month its data last changed, which can be a month behind the "Updated"
+  date under the heading (the newest dated change wins over a newer re-read).

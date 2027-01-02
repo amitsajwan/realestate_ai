@@ -54,3 +54,12 @@ it('reads only filters it knows, and leaves out a row that lacks the fact asked 
   expect(choices([{ ...r, price: 4_000_000, from: '2027-01-01' }, { ...r, price: 9_000_000, from: '2028-01-01' }])).toEqual({ budgets: ['50l', '75l'], years: ['2027'] })
   expect(shortlistMessage('L', 'U', { budget: '', possession: '' }, ['a', 'b', 'c', 'd', 'e', 'f'])).toBe('Hi Avasetu, please send me this shortlist: L. a, b, c, d, e and 1 more. U')
 })
+
+it('on a list that leads with price, cards say the day checked and the search description says the all-inclusive price', async () => {
+  const before = { ...LIST, rows: LIST.rows }
+  Object.assign(LIST, { tuned: true, rows: [row(1, { price_from: 7_000_000, price_all_in: false, price_cmp: 7_800_000, price_checked: '2026-12-28' })] })
+  render(await FacetPageView({ params }))
+  expect(screen.getByTestId('size-line')).toHaveTextContent('from ₹70 L + taxes · checked 28 Dec 2026')
+  expect((await generateMetadata({ params })).description).toContain('from ₹78 L')
+  Object.assign(LIST, { tuned: false, rows: before.rows })
+})

@@ -557,3 +557,9 @@ the price sheet or the brochure. The live pages said the size range three times 
 - **Waits for unit types (phase 2):** balcony and terrace lines, homes left a type, MahaRERA's carpet beside the builder's, and cards
   for pages with plans but no price sheet (they keep today's Floor plans section).
 
+## "Can I afford this home?" (2027-01-02, idea 6 of the ranked plan)
+
+A folded box under the prices (`components/site/CanIAfford`). It starts from the page's own lowest price, its example EMI and the
+buyer's own cash, and sets the EMI, with any the buyer already pays, against the take-home they type. Banks' limit is said as
+"about half"; nothing typed is sent or kept; no returns or rent are mentioned. Not on a plot, a shop or a page that takes no enquiry.
+

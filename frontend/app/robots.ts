@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { getMarketingConfig } from '@/lib/marketing/config'
+import { movedListed } from '@/lib/site/movedSitemap'
 
 /** The signed-in app and one-off links stay out of search; everything public is crawlable. Three sitemaps: the index of every
  *  page, the Google News one with the last two days' stories (app/news-sitemap.xml), and the projects' videos from space
@@ -52,6 +53,8 @@ export default function robots(): MetadataRoute.Robots {
       { userAgent: SEO_TOOLS, allow: '/', disallow: [...PRIVATE_PATHS, ...CRAWL_TRAPS, ...BROCHURE_FILES], crawlDelay: SEO_TOOL_DELAY_S },
       { userAgent: TRAINING_ONLY, disallow: '/' },
     ],
-    sitemap: [`${base}/sitemap.xml`, `${base}/news-sitemap.xml`, `${base}/video-sitemap.xml`],
+    // the moved pages' old addresses too, while Google reads the move (lib/site/movedSitemap)
+    sitemap: [`${base}/sitemap.xml`, `${base}/news-sitemap.xml`, `${base}/video-sitemap.xml`,
+      ...(movedListed() ? [`${base}/sitemaps/moved.xml`] : [])],
   }
 }

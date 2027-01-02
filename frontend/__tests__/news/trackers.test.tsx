@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { AreaTrackers, TrackerPage } from '@/components/news/Trackers'
-import { cleanTracker, trackerDate, trackerFaqJsonLd, type Tracker } from '@/lib/news/trackers'
+import { cleanTracker, trackerDate, trackerDescription, trackerFaqJsonLd, type Tracker } from '@/lib/news/trackers'
 
 const RAW = {
   slug: 'purandar-airport', name: 'Purandar airport', title: 'Purandar airport: status and timeline', summary: 'The planned second airport.',
@@ -77,4 +77,13 @@ test('the status shows the last day it was known to hold, and falls back to its 
   expect(checked.as_of).toBe('2026-12-04')
   render(<TrackerPage t={checked} />)
   expect(screen.getAllByText(trackerDate('2026-12-04')).length).toBeGreaterThan(0)
+})
+
+it('puts a passed date first in the search description, where it is not cut off', () => {
+  const said = 'The flyover at Suncity was due to be finished in December 2026. 31 December 2026 has passed and we have not confirmed what happened.'
+  const d = trackerDescription(tracker({ status: said, date_passed: '2026-12-31' }))
+  expect(d.startsWith('Not confirmed since ')).toBe(true)
+  expect(d).toContain('due to be finished in December 2026')
+  expect(d).not.toContain('has passed and we have not confirmed')
+  expect(trackerDescription(tracker())).toMatch(/^Land acquisition is nearly done\. \(as of /)
 })
