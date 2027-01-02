@@ -6,10 +6,13 @@ import { errorMessage } from '@/lib/app/client'
 import { timeAgo } from '@/lib/app/format'
 import { quickRepliesFor, inboxApi, type InboxThreadFull } from '@/lib/app/inbox'
 
+/** Short, as it sits under the box on every chat (owner, 2 Jan 2027: the longer line "looks ling"). */
+const AFTER_REPLY = 'Replying turns the bot off.'
+
 /** Where the message goes and what happens to it, in a line the person reads before pressing Send. */
 export function replyNote(t: InboxThreadFull): string {
   if (t.channel !== 'website') {
-    return t.bot_off ? 'The bot is off for this buyer: replies are yours.' : 'After you reply, the bot stays quiet with this buyer until you turn it back on.'
+    return t.bot_off ? 'Bot is off.' : AFTER_REPLY
   }
   const v = t.visitor
   const unseen = v && !v.since_reply && t.thread.some((m) => m.from === 'you')
@@ -56,7 +59,7 @@ export function ReplyBox({ thread, onSent, label, draft, onDraft, ready, fold = 
   }
 
   const failed = error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>
-  const after = web ? 'After you reply, the bot stays quiet with this buyer. Their answer shows here.' : replyNote(thread)
+  const after = web ? AFTER_REPLY : replyNote(thread)
   return (
     <section aria-label="Reply" className={fold ? 'space-y-1' : 'space-y-2 rounded-2xl border border-gray-200 bg-white p-3'}>
       {web && <p className="text-sm text-gray-700" data-testid="visitor-note">{replyNote(thread)}</p>}

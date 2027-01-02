@@ -69,7 +69,7 @@ function VisitBox({ lead, closed, busy, onVisit }: { lead: LeadDetail; closed: b
  * it only looks: the number as text, no call log, no stage to pick, no follow-up to set.
  */
 export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = true, approves = false, columns, busy, claimed, canPass, callLog, onMove, onVisit, onReopen, onFollowUp, onDraftFollowUp,
-  onSchedule, onClaim, onLead, onActivity, briefStale, mind, onUseBrief }: {
+  onSchedule, onClaim, onLead, onActivity, briefStale, mind, onUseBrief, ai = true }: {
   lead: LeadDetail
   titles: Record<string, string>
   hidden: boolean
@@ -101,6 +101,8 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
   briefStale: boolean
   mind: Mind
   onUseBrief: (text: string) => void
+  /** False on a computer, where the AI's summary and brief open from one line over the tabs (lead/AiLine). */
+  ai?: boolean
 }) {
   const contact = contactLine(lead.contact)
   const buyer = buyerLine(lead.buyer, undefined, true)
@@ -200,7 +202,7 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
 
       <RequirementChips requirement={lead.requirement} />
       {/* Call and WhatsApp (or asking for the number) are always on top, so a step of that kind is named without a second button */}
-      <AiSummaryCard lead={lead} busy={busy} contactShown onSchedule={onSchedule} onFollowUp={onDraftFollowUp} />
+      {ai && <AiSummaryCard lead={lead} busy={busy} contactShown onSchedule={onSchedule} onFollowUp={onDraftFollowUp} />}
       {lastNote && (
         <section aria-label="Last note" className="rounded-xl bg-white p-3 text-sm">
           <p className="break-words text-gray-900">{lastNote.text}</p>
@@ -210,7 +212,7 @@ export function DetailsTab({ lead, titles, hidden, passedTo = null, canMove = tr
           </p>
         </section>
       )}
-      {!hidden && <BuyerBrief leadId={lead.id} mind={mind} stale={briefStale} onUse={onUseBrief} />}
+      {ai && !hidden && <BuyerBrief leadId={lead.id} mind={mind} stale={briefStale} onUse={onUseBrief} />}
 
       {(cameFromLine(lead) || pagesReadLine(lead) || lead.project) && (
         <section aria-label="Where they came from" className="space-y-1 text-sm text-gray-600">

@@ -57,8 +57,8 @@ function CommentNote({ t, onThread }: { t: InboxThreadFull; onThread: (t: InboxT
  * `whatsapp` is whether the lead's number is a full mobile number; when it is not and no chat can be answered, the page says plainly
  * that Studio cannot reach them.
  *
- * Nothing here scrolls by itself. The box being written in stays at the foot of the screen (owner, 30 Dec 2026: one scroll for the
- * whole page, and the chat takes the screen).
+ * Nothing here scrolls by itself: the page does on a phone, the chat's column on a computer (`data-lead-scroll`). The box being
+ * written in stays at the foot of it.
  */
 export function LeadConversations({ threads: given, notes = [], whatsapp = true, onThread, drafts, onDraft, onBrand, busy = false, shown = true, ready, fill = false, between = null, tools = null }: {
   threads: InboxThreadFull[]
@@ -154,7 +154,7 @@ export function LeadConversations({ threads: given, notes = [], whatsapp = true,
     )
   }
   return (
-    <section aria-label="Messages" onLoadCapture={shown ? toNewest : undefined} className="flex-col gap-2 [display:flex]">
+    <section aria-label="Messages" onLoadCapture={shown ? toNewest : undefined} className={`flex-col gap-2 [display:flex] ${fill ? 'shrink-0 grow' : ''}`}>
       {(messages || notes.length > 0) && (
         <div role="group" aria-label="Show" className="flex items-center gap-4 px-1">
           {box('Chats', showChats, setShowChats)}
