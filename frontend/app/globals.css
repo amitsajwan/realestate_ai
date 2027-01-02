@@ -687,3 +687,8 @@ html[data-search="open"] [data-chat-bubble] { display: none; }
     }
   }
 }
+
+/* iPhone Safari zooms into a field whose text is under 16px and stays zoomed in. Only iOS reads -webkit-touch-callout. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; }
+}

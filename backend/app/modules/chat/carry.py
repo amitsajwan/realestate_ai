@@ -90,6 +90,11 @@ def apply(d: dict, c: Optional[dict]) -> None:
         d["carried_read"] = d["carried_read"] + [d["plan"]["label"]]
 
 
-async def relink_lead(db, old_id: str, new_id: str) -> None:
-    """Two leads were merged (tracking.merging): website chats that named the removed one name the kept one."""
-    await db.get_collection("chat_sessions").update_many({"lead_id": old_id}, {"$set": {"lead_id": new_id}})
+async def relink_lead(db, old_id: str, new_id: str, only: Optional[dict] = None) -> dict:
+    """Two leads were merged (tracking.merging): website chats that named one name the other. `only`: as whatsapp's relink_lead."""
+    col = db.get_collection("chat_sessions")
+    flt = {"lead_id": old_id, **({"_id": {"$in": only.get("chat_sessions") or []}} if only is not None else {})}
+    ids = [d["_id"] for d in await col.find(flt, {"_id": 1}).to_list(None)]
+    if ids:
+        await col.update_many({"_id": {"$in": ids}}, {"$set": {"lead_id": new_id}})
+    return {"chat_sessions": ids} if ids else {}

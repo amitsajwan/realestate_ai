@@ -29,6 +29,7 @@ from .stages import CLOSED
 
 THEM = {"user", "in"}
 MAX = 1000
+MAX_CHATS = 5000                    # chats with a message in the last weeks, and their leads
 SAME_SEND = timedelta(seconds=2)    # one clock reading, stored twice; Mongo keeps milliseconds
 PERSON = {"agent", "human", "person"}
 AUTOMATIC = ("auto", "materials", "alert")    # `sent_by` of what the system sends by itself, whatever role it is stored under
@@ -56,6 +57,21 @@ def wa_digits(phone) -> Optional[str]:
     if len(d) == 10 and d[0] in "6789":
         d = "91" + d
     return d if len(d) == 12 and d.startswith("91") and d[2] in "6789" else None
+
+
+def spellings(phone) -> List[str]:
+    """The ways a number may be stored, the given one first."""
+    raw = str(phone or "").strip()
+    if not raw:
+        return []
+    digits = wa_digits(raw)
+    if not digits:
+        return [raw]
+    out = [raw, f"+{digits}", digits]
+    if len(digits) == 12 and digits.startswith("91"):
+        local = digits[2:]
+        out += [local, f"0{local}", f"+91 {local}", f"{local[:5]} {local[5:]}", f"+91 {local[:5]} {local[5:]}"]
+    return list(dict.fromkeys(out))
 
 
 def _who(m: dict) -> str:
@@ -190,12 +206,36 @@ def heard(convs: List[dict]) -> Optional[dict]:
     return {"at": them[-1]["at"], "channel": them[-1]["channel"]} if them else None
 
 
+async def leads_in_chats(db, since: datetime, mine: dict) -> List[dict]:
+    """The leads (of `mine`) with a chat that has a message since `since`, for Act now to pick the unanswered from. Read off the chats,
+    because not every message moves the lead: a website visitor's later ones did not, so a lead that had been quiet stayed out of sight.
+    A chat that names no lead, or one that is gone, is matched by its number; conversations_by_lead says whose each message is."""
+    col = db.get_collection
+    chats = []
+    for name in ("whatsapp_conversations", "dm_conversations", "chat_sessions"):
+        chats += await col(name).find({"messages.ts": {"$gte": since}}, {"lead_id": 1, "wa_id": 1, "data.phone": 1}).to_list(MAX_CHATS)
+    named = list({d["lead_id"] for d in chats if d.get("lead_id")})
+    real = [d["_id"] for d in await col("contacts").find({"_id": {"$in": named}}, {"_id": 1}).to_list(len(named) + 5)]
+    loose = [d for d in chats if d.get("lead_id") not in set(real)]
+    numbers = [f"+{d['wa_id']}" if d.get("wa_id") else (d.get("data") or {}).get("phone") for d in loose]
+    ways = list({way for number in numbers for way in spellings(number)})
+    return await col("contacts").find({**mine, "$or": [{"_id": {"$in": real}}, {"phone": {"$in": ways}},
+                                                       {"other_phones": {"$in": ways}}]}).to_list(MAX_CHATS)
+
+
+def _site_lead(leads: List[dict], site: Optional[str]) -> Optional[str]:
+    """Which of one number's leads a chat on an account's website is: the account's own, else one it passed on. Never another's."""
+    for field in ("agent_id", "passed_by"):
+        found = [c["_id"] for c in leads if c.get(field) == site]
+        if found:
+            return found[-1]
+    return None
+
+
 async def conversations_by_lead(db, contacts: List[dict]) -> Dict[str, List[dict]]:
     """{lead id: [{channel, doc}]} for the given leads, three reads in all (the leads list asks for up to 200 at once)."""
     ids = [c["_id"] for c in contacts]
-    digits = {wa_digits(c.get("phone")): c["_id"] for c in contacts if wa_digits(c.get("phone"))}
-    phones = {c["phone"]: c["_id"] for c in contacts if c.get("phone")}
-    agents = list({c["agent_id"] for c in contacts})
+    digits = {wa_digits(p): c["_id"] for c in contacts for p in [*(c.get("other_phones") or []), c.get("phone")] if wa_digits(p)}
     out: Dict[str, List[dict]] = {i: [] for i in ids}
     if not ids:
         return out
@@ -210,12 +250,19 @@ async def conversations_by_lead(db, contacts: List[dict]) -> Dict[str, List[dict
             out[lid].append({"channel": "whatsapp", "doc": d})
     for d in await col("dm_conversations").find({"lead_id": {"$in": ids}}, {"messages": 1, "lead_id": 1, "platform": 1, **HANDOVER_FIELDS}).to_list(MAX):
         out[d["lead_id"]].append({"channel": d.get("platform") or "messenger", "doc": d})
-    if phones:
-        profs = await col("agent_public_profiles").find({"agent_id": {"$in": agents}}, {"slug": 1}).to_list(MAX)
-        slugs = [p["slug"] for p in profs if p.get("slug")]
-        for d in await col("chat_sessions").find({"agent_slug": {"$in": slugs}, "data.phone": {"$in": list(phones)}},
-                                                 {"messages": 1, "data.phone": 1, **HANDOVER_FIELDS}).to_list(MAX):
-            lid = phones.get((d.get("data") or {}).get("phone"))
-            if lid in out:
-                out[lid].append({"channel": "website", "doc": d})
+    # website chats: by the lead they name, else by the number given in them, on the site of the account that holds or passed the lead
+    holders = list({x for c in contacts for x in (c["agent_id"], c.get("passed_by")) if x})
+    profs = await col("agent_public_profiles").find({"agent_id": {"$in": holders}}, {"slug": 1, "agent_id": 1}).to_list(MAX)
+    sites = {p["slug"]: p["agent_id"] for p in profs if p.get("slug")}
+    numbered: Dict[str, List[dict]] = {}
+    for c in contacts:
+        for way in {w for p in (c.get("phone"), *(c.get("other_phones") or [])) for w in spellings(p)}:
+            numbered.setdefault(way, []).append(c)
+    wanted = [{"lead_id": {"$in": ids}}, {"agent_slug": {"$in": list(sites)}, "data.phone": {"$in": list(numbered)}}]
+    for d in await col("chat_sessions").find({"$or": wanted}, {"messages": 1, "data.phone": 1, "lead_id": 1, "agent_slug": 1,
+                                                              **HANDOVER_FIELDS}).to_list(MAX):
+        lid = d.get("lead_id") if d.get("lead_id") in out else _site_lead(
+            numbered.get((d.get("data") or {}).get("phone")) or [], sites.get(d.get("agent_slug")))
+        if lid:
+            out[lid].append({"channel": "website", "doc": d})
     return out

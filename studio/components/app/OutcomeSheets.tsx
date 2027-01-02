@@ -29,7 +29,7 @@ export function BottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 shadow-xl"
+        className="relative max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 shadow-xl"
       >
         <h2 className="text-xl font-bold text-gray-900">{title}</h2>
         {children}

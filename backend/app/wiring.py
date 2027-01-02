@@ -2,6 +2,7 @@
 (the operator console, content from buyers or conversations). Called once by the route list (app/api/v1/router.py); safe to call again.
 """
 import re
+from typing import Optional
 
 
 def wire() -> None:
@@ -291,12 +292,16 @@ def _database():
     return database
 
 
-async def _relink_merged_lead(db, old_id: str, new_id: str) -> None:
-    """Two leads were merged in Studio: the chats that named the removed one name the kept one (each module writes its own)."""
+async def _relink_merged_lead(db, old_id: str, new_id: str, only: Optional[dict] = None) -> dict:
+    """Two leads were merged in Studio, or a merge undone: the chats and waits that named one name the other (each module writes
+    its own). -> {collection: [ids moved]}, which an undo hands back as `only`."""
     from app.modules.chat import carry as chat_carry
+    from app.modules.inbox import waiting as inbox_waiting
     from app.modules.whatsapp import adapters as whatsapp_adapters
-    await whatsapp_adapters.relink_lead(db, old_id, new_id)
-    await chat_carry.relink_lead(db, old_id, new_id)
+    moved: dict = {}
+    for relink in (whatsapp_adapters.relink_lead, chat_carry.relink_lead, inbox_waiting.relink_lead):
+        moved.update(await relink(db, old_id, new_id, only))
+    return moved
 
 
 async def _send_login_code(phone: str, code: str) -> None:

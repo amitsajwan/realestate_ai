@@ -1,6 +1,6 @@
 /** What Leads shows, decided in one place (lib/app/leadsView.ts), and the steps across a lead. */
 import { stepsOf } from '@/lib/app/leadSteps'
-import { ALL_OPEN, filterLeads, leadsHref, leadsIn, NEED_GROUPS, needGroup, readView, savedNow, viewFrom, type LeadsView } from '@/lib/app/leadsView'
+import { ALL_OPEN, filterLeads, leadsHref, leadsIn, NEED_GROUPS, needGroup, readView, savedNow, TABS, viewFrom, type LeadsView } from '@/lib/app/leadsView'
 import type { Lead } from '@/lib/app/types'
 
 const NOW = new Date(2026, 11, 24, 12, 0)
@@ -76,6 +76,11 @@ describe('sorting', () => {
     expect(ids(all, { sort: 'hottest' })).toEqual(['c', 'a', 'b'])
     expect(ids(all, { sort: 'name' })).toEqual(['a', 'b', 'c'])
   })
+  it('a buyer who just wrote is on top of the default order, however old the lead', () => {
+    const wroteNow = [lead('new', { created_at: ago(1) }), lead('old', { created_at: ago(900), buyer_at: ago(0.1) })]
+    expect(ids(wroteNow)).toEqual(['old', 'new'])
+    expect(ids(wroteNow, { sort: 'newest' })).toEqual(['new', 'old'])
+  })
   it('a lead with nothing to sort by is last both ways', () => {
     expect(ids(all, { sort: 'value' })).toEqual(['a', 'b', 'c'])
     expect(ids(all, { sort: 'value', back: true })).toEqual(['b', 'a', 'c'])
@@ -118,5 +123,19 @@ describe('the steps across a lead', () => {
     expect(states({ stage: 'site_visit', visit: { result: 'missed', at: ago(1), stopping: null } as Lead['visit'] })[2]).toBe('next')
     expect(states(closed('not_interested', 1))).toEqual(['done', 'done', 'ahead', 'ahead', 'done'])
     expect(stepsOf(lead('a', closed('not_interested', 1)), NOW)[4].detail).toBe('Not interested')
+  })
+})
+
+describe('the NRI tab', () => {
+  const tag = (sure: boolean) => ({ country: 'UAE', zones: [], why: '', sure })
+  const all = [lead('number', { abroad: tag(true) }), lead('guess', { abroad: tag(false) }), lead('india')]
+
+  it('lists the buyers known to live abroad, not the guesses from where they read', () => {
+    expect(ids(all, { need: 'nri' })).toEqual(['number'])
+  })
+
+  it('is a tab and an address like the others', () => {
+    expect(TABS.map((t) => t.label)).toContain('NRI')
+    expect(viewFrom('?need=nri')?.need).toBe('nri')
   })
 })

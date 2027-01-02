@@ -154,7 +154,7 @@ export function isStaff(role: Role | null): boolean {
 
 /** What sales do not open besides an agent's business: bringing in buyers in bulk (22 Dec 2026). */
 export function salesShutPath(path: string): boolean {
-  return ['/studio/import'].some((p) => path === p || path.startsWith(p + '/'))
+  return ['/studio/import', '/studio/duplicates'].some((p) => path === p || path.startsWith(p + '/'))
 }
 
 /** Where an agent adds their own sales people. */

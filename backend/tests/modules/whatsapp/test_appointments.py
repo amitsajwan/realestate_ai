@@ -136,11 +136,19 @@ async def test_a_buyer_who_said_stop_gets_no_reminder():
     assert len(bot_texts(db)) == before and "so please call them" in told.rows[-1][2]
 
 
+async def booked_before(db):
+    """A visit with a slot, tomorrow 11 am to noon. The bot books none since 1 Jan 2027: these are the ones booked before, whose
+    reminder and "how was it?" still go."""
+    lead, _ = await lead_of(db)
+    await db.get_collection("contacts").update_one({"_id": lead["_id"]}, {"$set": {"visit_request": {
+        **lead["visit_request"], "start": datetime(2026, 10, 2, 5, 30), "end": datetime(2026, 10, 2, 6, 30)}}})
+
+
 async def test_a_visit_tomorrow_reminds_the_buyer_that_morning_with_the_pin_and_asks_how_it_went_after():
     svc, db, inbox, clock = await setup()
     await say(svc, OPENER)
-    r = await say(svc, "can I visit tomorrow 11 am")
-    assert "Fri 2 Oct at 11 am" in r["reply"] or "tomorrow at 11 am" in r["reply"]
+    await say(svc, "can I visit tomorrow 11 am")
+    await booked_before(db)
     told = Told()
     assert (await appointments.run(db, inbox, OWNER, datetime(2026, 10, 2, 2, 0), notify=told))["visits"] == 0   # 7:30 am IST
     morning = datetime(2026, 10, 2, 3, 30)   # 9 am IST
@@ -172,13 +180,14 @@ async def test_change_time_on_the_reminder_and_couldnt_go_after_it_offer_new_day
     svc, db, inbox, clock = await setup()
     await say(svc, OPENER)
     await say(svc, "can I visit tomorrow 11 am")
+    await booked_before(db)
     morning = datetime(2026, 10, 2, 3, 30)
     await appointments.run(db, inbox, OWNER, morning, notify=Told())
     clock["now"] = morning + timedelta(minutes=2)
     r = await say(svc, "Change time")
     assert r["reply"] == "No problem. Which day suits you instead?" and r["buttons"][-1] == "Another day"
     r = await say(svc, r["buttons"][0])
-    assert "Noted: a site visit to Euphoric Blossom" in r["reply"]
+    assert "Noted. Our consultant will reach you shortly." in r["reply"]
 
 
 async def test_a_promised_price_sheet_reminds_the_person_before_its_time_and_tells_the_owner_when_late():
@@ -228,13 +237,11 @@ async def test_one_sizes_price_owed_is_never_delivered_as_a_bare_page_link():
     assert conv["promise"]["what"] == "Send the 4 BHK price of Euphoric Blossom"
 
 
-async def test_a_visit_day_without_a_time_is_asked_its_hour_once_and_the_answer_books_it():
+async def test_a_visit_day_alone_is_noted_with_no_hour_asked():
     svc, db, inbox, clock = await setup()
     await say(svc, OPENER)
     await say(svc, "site visit")
     r = await say(svc, "Saturday")
-    assert r["reply"].startswith("What time on Sat 3 Oct suits you?")
-    r = await say(svc, "11 am")
-    assert r["reply"].startswith("Noted: a site visit to Euphoric Blossom, Sat 3 Oct at 11 am.")
+    assert r["reply"].startswith("Noted. Our consultant will reach you shortly.")
     lead, _ = await lead_of(db)
-    assert lead["visit_request"]["start"] == datetime(2026, 10, 3, 5, 30)
+    assert lead["visit_request"]["when"] == "Saturday (Sat 3 Oct)" and lead["visit_request"]["start"] is None

@@ -109,6 +109,7 @@ function Workspace({ fixed }: { fixed?: Date }) {
           ))}
         </nav>
         <span className="ml-auto gap-2 [display:flex]">
+          {L.admin && mode === 'leads' && <Link href="/studio/duplicates" className="min-h-[44px] items-center rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-[#0f2340] no-underline [display:flex]">Duplicates</Link>}
           {L.admin && mode === 'pipeline' && <Link href="/studio/pipeline/columns" className="hidden min-h-[44px] items-center rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-[#0f2340] no-underline lg:[display:flex]">Columns</Link>}
           {L.team && mode === 'leads' && !ticked && <button type="button" onClick={() => { setAdded(null); setTicked([]) }} className="min-h-[44px] rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-[#0f2340]">Select</button>}
           <button type="button" onClick={() => setAdding(true)} className="min-h-[44px] whitespace-nowrap rounded-xl bg-[#0f2340] px-3.5 text-sm font-semibold text-white">+ Add buyer</button>

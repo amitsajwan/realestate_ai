@@ -54,6 +54,7 @@ CLOCKS = "lead_clocks"
 DESK = "lead_desk"
 CLOCK_INTERVAL_S = 60
 LOOK_BACK = timedelta(days=14)        # a lead older than this is not clocked again (the owner's board still lists it)
+WROTE_FOR = timedelta(days=14)        # Act now's "Buyer wrote" drops a message older than this (the chat and the lead keep it)
 MAX_LEADS = 500
 # a promise older than this is not chased on Act now (the owner's lead board still lists it)
 REQUEST_DAYS = timedelta(days=90)
@@ -801,9 +802,11 @@ class Desk:
     async def queue(self, viewer: str, only: Optional[str] = None) -> dict:
         """Act now, the viewer's one list of what they owe (docs/plan/studio-crm.md step 5); the owner sees every lead's. Each lead is
         in one place only, the first that fits:
+          wrote       the buyer's latest message has had no person's answer (`unanswered`), newest first, however old the lead and
+                      also one that was closed, or taken off the board before they wrote; the row keeps its countdown and open request
           items       a response clock running: nobody has reached them yet, least time left first
           waiting     something they asked of us that nobody has done (promises.open_request: floor plans, a visit to book, a call
-                      back, a chat waiting for a person, an agent who has not reported), promises broken first, then oldest
+                      back, a chat waiting for a person, an agent who has not reported), promises broken first, then newest
           follow_ups  a follow-up date up to tonight, however late (before 15 Dec 2026 one older than LOOK_BACK fell off every list)
         The owner also gets `owes`: per person holding leads, how many of each are late."""
         now = self.now()
@@ -819,46 +822,84 @@ class Desk:
         leads = {k: v for k, v in leads.items() if not is_closed(v) and self._shown(v)}
         recent = [l for l in await self.c("contacts").find({**mine, "stage": STILL_OPEN, "created_at": {"$gte": now - REQUEST_DAYS}})
                   .sort("created_at", -1).to_list(MAX_LEADS) if l["_id"] not in clocks and not l.get("not_a_lead") and self._shown(l)]
-        if owner and recent:   # what the owner took off the board is not a buyer to serve
-            off = {d["_id"] for d in await self.c("lead_board_off").find({"_id": {"$in": [l["_id"] for l in recent]}}).to_list(MAX_LEADS)}
-            recent = [l for l in recent if l["_id"] not in off]
-        everyone = {l["_id"]: l for l in [*leads.values(), *due, *recent]}
+        since = now - WROTE_FOR
+        active = [l for l in await contactmod.leads_in_chats(self.db, since, mine)
+                  if not l.get("not_a_lead") and not (l.get("whatsapp") or {}).get("opted_out")
+                  and not (l.get("dm") or {}).get("opted_out") and self._shown(l)]
+        taken_off: Dict[str, datetime] = {}   # what the owner took off the board is not a buyer to serve, until they write again
+        if owner and (recent or active):
+            ids = [l["_id"] for l in [*recent, *active]]
+            taken_off = {d["_id"]: d.get("at") or now for d in await self.c("lead_board_off").find({"_id": {"$in": ids}}).to_list(len(ids) + 5)}
+            recent = [l for l in recent if l["_id"] not in taken_off]
+        everyone = {l["_id"]: l for l in [*leads.values(), *due, *recent, *active]}
         convs = await contactmod.conversations_by_lead(self.db, list(everyone.values())) if everyone else {}
+        done = await self._done_at([l["_id"] for l in [*recent, *active]])
+        wrote = {}
+        for l in active:
+            msg = unanswered(l, convs.get(l["_id"], []), done.get(l["_id"]), since)
+            if msg and msg["at"] > taken_off.get(l["_id"], datetime.min):
+                wrote[l["_id"]] = msg
+        # open requests: of the recent leads, and of an older open lead that has just written
+        seen = {l["_id"] for l in recent}
+        open_asks = [*recent, *(l for l in active if l["_id"] in wrote and l["_id"] not in seen and l["_id"] not in clocks
+                                and not is_closed(l))]
         waits: Dict[str, List[dict]] = {}
-        for w in await self.c(waiting_mod.COLLECTION).find({"lead_id": {"$in": [l["_id"] for l in recent]}, "resolved_at": None}).to_list(MAX_LEADS):
+        for w in await self.c(waiting_mod.COLLECTION).find({"lead_id": {"$in": [l["_id"] for l in open_asks]}, "resolved_at": None}).to_list(MAX_LEADS):
             waits.setdefault(w["lead_id"], []).append(w)
-        done = await self._done_at([l["_id"] for l in recent])
         asked = {}
-        for l in recent:
+        for l in open_asks:
             req = promises.open_request(l, convs.get(l["_id"], []), waits.get(l["_id"], []), done.get(l["_id"]), now)
             if req:
                 asked[l["_id"]] = req
-        due = [l for l in due if l["_id"] not in asked]
+        due = [l for l in due if l["_id"] not in asked and l["_id"] not in wrote]
         names = await self._names([viewer] + [l.get("agent_id") for l in everyone.values()] + [c.get("claimed_by") for c in clocks.values()])
-        # who is called first: high value, then the rest, then small budgets (tracking/prospect.py); each list keeps its own order inside
+        # who is called first: high value, then the rest, then small budgets (tracking/prospect.py), inside the first calls and follow-ups
         links = await leadlinks.page_links(self.db, [lead_project_slug(l) for l in everyone.values()], now) if everyone else {}
         rank = {lid: prospect.rank(l, (links.get(lead_project_slug(l) or "") or {}).get("price")) for lid, l in everyone.items()}
-        rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer, only) for lid, l in leads.items()]
-        rows.sort(key=lambda r: (rank[r["lead_id"]], ck.HEATS.index(r["heat"]) if r["minutes_left"] is not None and r["minutes_left"] < 0 else 3,
-                                 r["minutes_left"] if r["minutes_left"] is not None else 10 ** 6))
-        waiting = []
-        for lid, req in asked.items():
-            row = await self._row(everyone[lid], None, convs.get(lid, []), names, now, viewer, only)
+
+        def request_on(row: dict) -> dict:
+            req = asked[row["lead_id"]]
             if row["phone_locked"]:
                 req = {**req, "what": numbers.redact(req["what"])}
             if req["kind"] == "report" and not owner:   # the agent's own list asks them, not about them
                 req = {**req, "label": "Report back", "what": "Passed to you: tell us whether you reached the buyer"}
-            row["request"] = {**req, "waited": promises.waited(req["at"], now), "late": now - req["at"] > promises.LATE}
+            return {**req, "waited": promises.waited(req["at"], now), "late": now - req["at"] > promises.LATE}
+
+        rows = [await self._row(l, clocks.get(lid), convs.get(lid, []), names, now, viewer, only)
+                for lid, l in leads.items() if lid not in wrote]
+        rows.sort(key=lambda r: (rank[r["lead_id"]], ck.HEATS.index(r["heat"]) if r["minutes_left"] is not None and r["minutes_left"] < 0 else 3,
+                                 r["minutes_left"] if r["minutes_left"] is not None else 10 ** 6))
+        messages = []
+        for lid, msg in sorted(wrote.items(), key=lambda kv: kv[1]["at"], reverse=True):
+            l = everyone[lid]
+            row = await self._row(l, clocks.get(lid) if lid in leads else None, convs.get(lid, []), names, now, viewer, only)
+            text = " ".join(msg["text"].split())[:200]
+            row["wrote"] = {"at": msg["at"], "channel": msg["channel"], "text": numbers.redact(text) if row["phone_locked"] else text,
+                            "waited": promises.waited(msg["at"], now), "late": now - msg["at"] > promises.LATE}
+            if lid in asked:
+                row["request"] = request_on(row)
+            row["late"] = bool(not is_closed(l) and row["follow_up_due_at"] and row["follow_up_due_at"] < now)
+            messages.append(row)
+        waiting = []
+        for lid in asked:
+            if lid in wrote:
+                continue
+            row = await self._row(everyone[lid], None, convs.get(lid, []), names, now, viewer, only)
+            row["request"] = request_on(row)
             waiting.append(row)
-        waiting.sort(key=lambda r: (rank[r["lead_id"]], not r["request"]["broken"], r["request"]["at"]))
+        waiting.sort(key=lambda r: r["request"]["at"], reverse=True)
+        waiting.sort(key=lambda r: not r["request"]["broken"])
         follow = [await self._row(l, None, convs.get(l["_id"], []), names, now, viewer, only) for l in due]
         for r in follow:
             r["late"] = bool(r["follow_up_due_at"] and r["follow_up_due_at"] < now)
         follow.sort(key=lambda r: (rank[r["lead_id"]], r["follow_up_due_at"] or now))
-        out = {"items": rows, "waiting": waiting, "follow_ups": follow, "available": await self.available(only or viewer), "owner": owner,
+        for r in [*messages, *rows, *waiting, *follow]:
+            r["high_value"] = rank[r["lead_id"]] == 0
+        out = {"wrote": messages, "items": rows, "waiting": waiting, "follow_ups": follow,
+               "available": await self.available(only or viewer), "owner": owner,
                "mode": self.cfg.mode, "in_hours": ck.in_hours(now)}
         if owner:
-            out["owes"] = owes(rows, waiting, follow, {**names, **{o: "You" for o in self.owners}})
+            out["owes"] = owes(rows, waiting, follow, {**names, **{o: "You" for o in self.owners}}, messages)
         return out
 
     async def request_done(self, viewer: str, lead_id: str, note: str, person: Optional[str] = None, only: Optional[str] = None) -> dict:
@@ -957,15 +998,39 @@ class Desk:
             return "failed"
 
 
-def owes(items: List[dict], waiting: List[dict], follow: List[dict], names: Dict[str, str]) -> List[dict]:
-    """The owner's "who owes what": per person holding leads, the first calls past their time, the promises waiting past
-    promises.LATE and the follow-ups past their date. Only people who owe something, the most first."""
+def unanswered(lead: dict, convs: List[dict], done_at: Optional[datetime], since: datetime) -> Optional[dict]:
+    """{at, text, channel} of the buyer's latest message, when nobody on our side has acted since: no message, call or note by a
+    person, no status a person moved, no Mark done. The bot's own answers do not count (owner, 1 Jan 2027: "buyer sends messages
+    it should be in act now")."""
+    said = [(m["ts"], m.get("text") or "", c["channel"]) for c in convs for m in c["doc"].get("messages") or []
+            if m.get("role") in contactmod.THEM and isinstance(m.get("ts"), datetime) and m["ts"] >= since and m.get("text") != "[reaction]"]
+    if not said:
+        return None
+    at, text, channel = max(said, key=lambda x: x[0])
+    acted = [*contactmod.tried_at(lead, convs), done_at,
+             *(c.get("at") for c in lead.get("stage_changes") or [] if c.get("by") not in contactmod.NOT_A_PERSON)]
+    if any(isinstance(t, datetime) and t >= at for t in acted):
+        return None
+    return {"at": at, "text": text, "channel": channel}
+
+
+def owes(items: List[dict], waiting: List[dict], follow: List[dict], names: Dict[str, str], wrote: Iterable[dict] = ()) -> List[dict]:
+    """The owner's "who owes what": per person holding leads, the first calls past their time, the buyers waiting past
+    promises.LATE (something they asked for, or a message with no answer) and the follow-ups past their date. One count per lead.
+    Only people who owe something, the most first."""
     per: Dict[str, dict] = {}
 
     def add(row: dict, key: str) -> None:
         who = row.get("holder_id") or ""
         r = per.setdefault(who, {"agent_id": who, "name": names.get(who, "An agent"), "first_calls": 0, "waiting": 0, "follow_ups": 0})
         r[key] += 1
+    for r in wrote:
+        if r.get("overdue"):
+            add(r, "first_calls")
+        elif r["wrote"]["late"] or (r.get("request") or {}).get("late"):
+            add(r, "waiting")
+        elif r.get("late"):
+            add(r, "follow_ups")
     for r in items:
         if r["overdue"]:
             add(r, "first_calls")

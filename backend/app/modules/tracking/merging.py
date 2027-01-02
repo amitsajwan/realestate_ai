@@ -2,10 +2,12 @@
 called from another number, or one an agent added by hand who had already written on WhatsApp.
 
 The lead the agent keeps takes the other's history: its notes, calls and stage changes in time order, its website visits (events),
-its chats (wiring relinks the conversations, which other modules own), what it said it wants, its second number, and the earlier
-of the two "came in" dates. The other lead is removed. A pointer is left in `lead_merges` (_id = the removed lead's id) so a link
-or an alert that still names it opens the kept one (TrackingService.lead_detail).
+its chats (wiring relinks the conversations, which other modules own), what it said it wants, its second number, the earlier of the
+two "came in" dates, and a STOP or "wrong number" said on either. The other lead is removed. `lead_merges` (_id = the removed
+lead's id) keeps a pointer, so a link or an alert that still names it opens the kept one (TrackingService.lead_detail), and a copy
+of both leads as they were, so the merge can be undone (`undone`).
 """
+import re
 from datetime import datetime
 from typing import Optional
 
@@ -15,8 +17,11 @@ from .stages import OPEN
 LISTS = ("notes", "calls", "stage_changes")        # a person's record on the lead, kept in time order
 SETS = ("anon_ids", "asked_projects", "interest_codes")   # ids the lead is found by
 COPY_WHEN_MISSING = ("first_touch", "utm", "whatsapp", "dm", "consent", "visit_request", "callback_time", "project_slug",
-                     "follow_up_due_at", "deal_value_inr", "message")
+                     "follow_up_due_at", "deal_value_inr", "message", "not_a_lead")
 MERGES = "lead_merges"
+# a name we made up when the buyer gave none: a real one from the other lead takes its place
+PLACEHOLDER = re.compile(r"^(?:(?:whatsapp|messenger|instagram|facebook) buyer|website visitor|interested visitor|platform interest|@.*)$", re.I)
+CHAT_KEYS = ("whatsapp", "dm")
 
 
 def _ts(x: dict) -> datetime:
@@ -65,8 +70,12 @@ def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
               if p and p != keep.get("phone")]
     if phones:
         out["other_phones"] = list(dict.fromkeys(phones))[:5]
-    if not (keep.get("name") or "").strip() and other.get("name"):
+    mine, theirs = (keep.get("name") or "").strip(), (other.get("name") or "").strip()
+    if theirs and (not mine or (PLACEHOLDER.match(mine) and not PLACEHOLDER.match(theirs))):
         out["name"] = other["name"]
+    for k in CHAT_KEYS:   # they said STOP on that chat: it stays said
+        if (other.get(k) or {}).get("opted_out") and not (keep.get(k) or {}).get("opted_out"):
+            out[k] = {**(keep.get(k) or other[k]), "opted_out": True, "opted_out_at": other[k].get("opted_out_at")}
     if other.get("requirement"):
         req = other["requirement"]
         fields = {k: req.get(k) for k in ("unit_kind", "bhk", "budget_min_inr", "budget_max_inr", "timeline", "financing") if req.get(k) is not None}
@@ -90,3 +99,26 @@ def combine(keep: dict, other: dict, now: datetime, by: str) -> dict:
                                     "stage": out["stage"], "by": by}]
     out["merged_from"] = list(keep.get("merged_from") or []) + [other["_id"], *(other.get("merged_from") or [])]
     return out
+
+
+def undone(record: dict, keep: dict) -> tuple:
+    """(fields to $set, fields to $unset) that take the other lead's part out of the kept lead again. What was written on it since
+    the merge stays: a field is put back only while it still holds what the merge set, and from the lists only the other's rows and
+    the merge's own note are taken."""
+    before, theirs = record["before"]["keep"], record["before"]["other"]
+    back: dict = {}
+    gone: list = []
+    for field, value in record["set"].items():
+        if field in LISTS or field in SETS:
+            drop = [x for x in theirs.get(field) or [] if x not in (before.get(field) or [])]
+            if field == "notes":
+                drop += [n for n in keep.get("notes") or [] if n.get("ts") == record["at"] and str(n.get("text")).startswith("Merged with ")]
+            back[field] = [x for x in keep.get(field) or [] if x not in drop]
+        elif keep.get(field) == value:
+            if field in before:
+                back[field] = before[field]
+            else:
+                gone.append(field)
+    if "number_shown_to" in before and "number_shown_to" not in keep:
+        back["number_shown_to"] = before["number_shown_to"]
+    return back, gone

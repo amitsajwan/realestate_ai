@@ -40,42 +40,42 @@ async def test_every_later_question_we_cannot_answer_is_a_new_follow_up_on_the_l
 # ---- 1.3 VISIT ---------------------------------------------------------------------------------------------------------------------
 
 
-async def test_visit_after_a_project_page_asks_the_day_and_time_then_books_it_for_the_team():
+async def test_visit_after_a_project_page_asks_which_days_and_leaves_the_booking_to_the_team():
     """The bot said "reply VISIT to book a site visit"; "Visit" then started the buy-or-rent questions."""
     svc, db, _, _ = make()
     await say(svc, PAGE_MSG)
     r = await say(svc, "Visit")
-    assert "Which day and time" in r["reply"] and "Forisaqua" in r["reply"]
+    assert "Which days suit you" in r["reply"] and "Forisaqua" in r["reply"]
     assert "buy or rent" not in r["reply"].lower() and "buy or to rent" not in r["reply"].lower()
     r = await say(svc, "Sunday 11 am")
-    assert "Sun 4 Oct at 11 am" in r["reply"] and "call you" in r["reply"]
+    assert "Noted. Our consultant will reach you shortly." in r["reply"]
     lead = db.get_collection("contacts").docs[0]
-    assert lead["visit_request"]["when"] == "Sun 4 Oct at 11 am" and lead["visit_request"]["project"] == "Forisaqua"
-    assert lead["visit_request"]["start"] == datetime(2026, 10, 4, 5, 30)   # 11 am in Pune, as the clock holds it (UTC)
+    assert lead["visit_request"]["when"] == "Sunday 11 am (Sun 4 Oct)" and lead["visit_request"]["project"] == "Forisaqua"
+    assert lead["visit_request"]["start"] is None
     assert lead["follow_up_due_at"] == call_by(svc.now())
     alerts = [n for n in db.get_collection("notifications").docs if n["kind"] == "whatsapp_visit"]
-    assert len(alerts) == 1 and "Forisaqua" in alerts[0]["summary"] and "Sun 4 Oct at 11 am" in alerts[0]["summary"]
+    assert len(alerts) == 1 and "Forisaqua" in alerts[0]["summary"] and "Check with sales" in alerts[0]["summary"]
     conv = await conv_of(db)
     assert conv["data"]["visit_wanted"] is True and conv["visit"]["stage"] == "booked"
 
 
-async def test_a_visit_question_with_its_time_is_booked_at_once_and_gets_no_guide():
+async def test_a_visit_question_with_its_day_is_noted_at_once_and_gets_no_guide():
     """'Visit timing tomorrow morning' got "Our post does not cover that" and the Upper Kharadi guide's link."""
     svc, db, _, _ = make()
     db.get_collection("content_calendar").docs.append(dict(GUIDE_PLANS))
     r = await say(svc, "Visit timing tomorrow morning")
-    assert "tomorrow between 10:30 am and 12 pm" in r["reply"] and "call you" in r["reply"]
+    assert "Noted." in r["reply"]
     assert "guides/" not in r["reply"] and "does not cover" not in r["reply"]
-    assert db.get_collection("contacts").docs[0]["visit_request"]["when"] == "tomorrow between 10:30 am and 12 pm"
+    assert db.get_collection("contacts").docs[0]["visit_request"]["when"].startswith("Visit timing tomorrow morning (")
 
 
 async def test_an_answer_without_a_day_is_asked_once_more_then_left_to_the_team():
     svc, db, _, _ = make()
     await say(svc, "I want a site visit")
     r = await say(svc, "ok")
-    assert "Please write the day and time" in r["reply"]
+    assert "Please write the days" in r["reply"]
     r = await say(svc, "sure")
-    assert "fix a day and time" in r["reply"]
+    assert "Noted." in r["reply"]
     assert db.get_collection("contacts").docs[0]["visit_request"]["when"] is None
 
 

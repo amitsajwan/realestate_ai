@@ -8,6 +8,7 @@ import type {
   Reach,
   ImportResult,
   LeadEditResult,
+  Duplicates,
   AskAiAnswer,
   MahareraMismatch,
   AskAiPrompt,
@@ -246,6 +247,9 @@ export function createApiClient(opts: ClientOptions): AppApi {
     importLeads: (body) => request<ImportResult>('/inbox/leads/import', { method: 'POST', json: body }),
     editLead: (id, edit) => request<LeadEditResult>(`/inbox/leads/${id}/details`, { method: 'PATCH', json: edit }),
     mergeLeads: (keepId, otherId) => request<{ id: string; merged: string }>(`/inbox/leads/${keepId}/merge`, { method: 'POST', json: { other_id: otherId } }),
+    duplicates: () => request<Duplicates>('/inbox/duplicates'),
+    mergeDuplicates: (keepId, otherIds) => request<{ id: string; merged: string[] }>('/inbox/duplicates/merge', { method: 'POST', json: { keep_id: keepId, other_ids: otherIds } }),
+    undoMerge: (removedId) => request<{ id: string; restored: string }>(`/inbox/duplicates/${removedId}/undo`, { method: 'POST' }),
     updateLead: (id, stageOrPatch, note) => {
       const patch: LeadPatch = typeof stageOrPatch === 'string' ? (note ? { stage: stageOrPatch, note } : { stage: stageOrPatch }) : stageOrPatch
       // Same rules as the API's 422s (docs/contracts/outcomes.md): fail fast instead of sending a request that is refused.

@@ -578,14 +578,6 @@ async def _pin_and_name(svc, conv: dict) -> Tuple[Optional[dict], Optional[str],
     return (m or {}).get("pin"), (m or {}).get("name") or ctx.get("title"), ctx.get("locality")
 
 
-async def send_pin(svc, conv: dict, lang: str) -> str:
-    """The project's map pin to the buyer; -> the line saying it is above, '' when there is no pin or it did not go."""
-    pin, _, _ = await _pin_and_name(svc, conv)
-    if pin and await materials.send_pin(svc, conv, pin, svc.now()) in materials.SENT:
-        return L.pick(PIN_ABOVE, lang)
-    return ""
-
-
 async def where(svc, conv: dict, text: str, lang: str) -> Optional[str]:
     """'Address', 'location', 'where is it': the pin (Vishwanath's buyer asked "Address" and was told only the area, 14 Dec).
     None when the message is not that, or the chat is about no project."""

@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { chairKey } from '@/lib/app/chair'
 import { ALL_OPEN, readView, viewFrom, type LeadsView, type SavedView } from '@/lib/app/leadsView'
 
-// _2: a tab open since before 27 Dec 2026 had kept the old order, Needs us first
-const VIEW = 'studio_leads_view_2', SAVED = 'studio_leads_saved'
+// _3: a tab open since before 1 Jan 2027 had kept the old order, newest lead first
+const VIEW = 'studio_leads_view_3', SAVED = 'studio_leads_saved'
 const MAX_SAVED = 8
 
 function read<T>(where: 'sessionStorage' | 'localStorage', key: string, make: (raw: unknown) => T | null): T | null {

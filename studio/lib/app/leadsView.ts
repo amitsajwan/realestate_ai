@@ -30,7 +30,7 @@ export function needGroup(l: Lead, now: Date): NeedGroup | null {
 }
 
 /** Those groups, and the wider questions the tabs, More filters and the Dashboard ask. */
-export type Need = NeedGroup | 'waiting' | 'due' | 'recent' | 'idle' | 'no_visit' | 'interest'
+export type Need = NeedGroup | 'waiting' | 'due' | 'recent' | 'idle' | 'no_visit' | 'interest' | 'nri'
 const hasNeed: Record<Need, (l: Lead, now: Date) => boolean> = {
   new: (l, now) => needGroup(l, now) === 'new',
   attention: (l, now) => needGroup(l, now) === 'attention',
@@ -42,15 +42,17 @@ const hasNeed: Record<Need, (l: Lead, now: Date) => boolean> = {
   idle: (l, now) => nextStep(l, now)?.kind === 'idle',
   no_visit: (l) => !!l.no_visit,
   interest: (l) => !!l.eoi?.length,
+  // a number from outside India, or they or the team said so; a guess from where they read the site keeps its tag only
+  nri: (l) => !!l.abroad?.sure,
 }
 export const NEED_LABEL: Record<Need, string> = {
   ...(Object.fromEntries(NEED_GROUPS.map((g) => [g.key, g.label])) as Record<NeedGroup, string>),
-  waiting: 'Waiting on us', due: 'Follow-up late or due', recent: 'New this week', idle: 'No next step', no_visit: 'No visit booked', interest: 'Expressed interest',
+  waiting: 'Waiting on us', due: 'Follow-up late or due', recent: 'New this week', idle: 'No next step', no_visit: 'No visit booked', interest: 'Expressed interest', nri: 'NRI',
 }
 
 // ---- the view ----------------------------------------------------------------------------------------------------------------------
 export const SORTS = {
-  newest: 'Newest first', best: 'Best buyers first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
+  buyer: 'Latest from buyer', newest: 'Newest first', best: 'Best buyers first', oldest: 'Oldest first', needs: 'Needs us first', waiting: 'Longest waiting', followup: 'Next follow-up', hottest: 'Hottest first',
   value: 'Highest value', activity: 'Last activity', name: 'Buyer name', stage: 'State', agent: 'Agent',
 } as const
 export type Sort = keyof typeof SORTS
@@ -82,8 +84,9 @@ export interface LeadsView {
   /** The same order backwards: a second tap on a column's heading. */
   back: boolean
 }
-/** Everything open, the newest lead on top (owner, 27 Dec 2026; it was Needs us first). */
-export const ALL_OPEN: LeadsView = { who: [], area: [], stage: [], from: [], heat: [], bhk: [], budget: [], project: [], need: '', q: '', sort: 'newest', back: false }
+/** Everything open, whoever the buyer heard from last on top: a new enquiry or a new message (owner, 1 Jan 2027; it was the newest
+ *  lead from 27 Dec 2026). */
+export const ALL_OPEN: LeadsView = { who: [], area: [], stage: [], from: [], heat: [], bhk: [], budget: [], project: [], need: '', q: '', sort: 'buyer', back: false }
 const LISTS = ['who', 'area', 'stage', 'from', 'heat', 'bhk', 'budget', 'project'] as const
 export type ListFilter = (typeof LISTS)[number]
 
@@ -132,6 +135,8 @@ const text = (read: (l: Lead) => string): Order => (_now, flip) => (a, b) =>
 const HEAT = ['hot', 'warm', 'cold']
 const ORDER: Record<Sort, Order> = {
   needs: (now, flip) => (a, b) => flip * byUrgency(now)(a, b),
+  // an older backend sends no buyer_at: the day they came in
+  buyer: num((l) => utcMs(l.buyer_at ?? l.created_at), -1),
   newest: num((l) => utcMs(l.created_at), -1),
   // what they can spend, then how hot: a home of 1 crore and up, everyone else, a budget under 20 lakh (backend tracking/prospect.py)
   best: num((l) => (l.rank ?? 1) * 10_000 - l.score, 1),
@@ -161,7 +166,7 @@ export const filterCount = (v: LeadsView, keys: readonly ListFilter[] = LISTS): 
 // ---- tabs --------------------------------------------------------------------------------------------------------------------------
 export interface SavedView { name: string; view: LeadsView }
 /** The tabs everyone has. They change only `need`, so the Agent or Area picked beside them stays. */
-export const TABS: Array<{ need: Need | ''; label: string }> = [{ need: '', label: 'All open' }, ...(['waiting', 'recent'] as Need[]).map((need) => ({ need, label: NEED_LABEL[need] }))]
+export const TABS: Array<{ need: Need | ''; label: string }> = [{ need: '', label: 'All open' }, ...(['waiting', 'recent', 'nri'] as Need[]).map((need) => ({ need, label: NEED_LABEL[need] }))]
 
 const same = (a: LeadsView, b: LeadsView) => a.need === b.need && a.q.trim() === b.q.trim() && LISTS.every((k) => [...a[k]].sort().join('|') === [...b[k]].sort().join('|'))
 /** The saved filter in use, if the view is still exactly it. */

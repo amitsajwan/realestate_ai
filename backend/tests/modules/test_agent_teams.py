@@ -425,7 +425,7 @@ def test_every_list_shows_a_sales_person_only_the_leads_given_to_them(w):
     assert [t["lead_id"] for t in w.get(S1, "/conversations").json()["items"]] == ["L1"]
     assert [t["lead_id"] for t in w.get(S1, "/conversations/waiting").json()["items"]] == ["L1"]
     q = w.get(S1, "/lead-desk/queue").json()
-    assert {r["lead_id"] for k in ("items", "waiting", "follow_ups") for r in q[k]} == {"L1"} and q["owner"] is False and "owes" not in q
+    assert {r["lead_id"] for k in ("wrote", "items", "waiting", "follow_ups") for r in q[k]} == {"L1"} and q["owner"] is False and "owes" not in q
     today = w.get(S1, "/inbox/today").text
     for path in ("/inbox/pipeline", "/inbox/reach"):
         assert w.get(S1, path).json() != w.get(A, path).json()
@@ -468,7 +468,7 @@ def test_root_presales_switches_chairs_and_carries_no_house_power_into_the_agent
     seen = w.get(PRE, "/inbox/leads/L3", A).json()
     assert seen["phone"] is None and seen["phone_locked"]
     q = w.get(PRE, "/lead-desk/queue", A).json()
-    assert q["owner"] is False and {r["lead_id"] for k in ("items", "waiting", "follow_ups") for r in q[k]} == {"L3"}
+    assert q["owner"] is False and {r["lead_id"] for k in ("wrote", "items", "waiting", "follow_ups") for r in q[k]} == {"L3"}
     assert w.get(PRE, "/inbox/leads", B).status_code == 403                 # a team they are not in
 
 
@@ -478,7 +478,7 @@ def test_an_agents_own_buyers_are_not_shown_to_root_presales_and_the_ones_the_ho
 
     def on_lists(who):
         q = w.get(who, "/lead-desk/queue").json()
-        return ({r["lead_id"] for k in ("items", "waiting", "follow_ups") for r in q[k]}, {r["lead_id"] for r in w.get(who, "/conversations/waiting").json()["items"]},
+        return ({r["lead_id"] for k in ("wrote", "items", "waiting", "follow_ups") for r in q[k]}, {r["lead_id"] for r in w.get(who, "/conversations/waiting").json()["items"]},
                 {r["lead_id"] for r in w.get(who, "/conversations/passed").json()["items"]}, w.get(who, "/inbox/leads/LB").status_code, w.get(who, "/inbox/leads/LB/nearby").status_code,
                 {r["lead_id"] for r in w.get(who, "/lead-desk/overview").json()["overdue"]} <= {"L2"})
     assert on_lists(PRE) == ({"L2"}, {"L2"}, {"L2"}, 404, 404, True)
@@ -667,7 +667,7 @@ def test_once_the_agent_shows_it_the_number_is_on_the_lead_and_only_for_that_per
     assert d["number_shown_to_assigned"] is True and w.doc("contacts", "L1")["number_shown_to"] == {"for": S1, "by": A, "at": NOW}
     seen = w.get(S1, "/inbox/leads/L1").json()
     assert seen["phone"] == "+91" + BUYER and seen["phone_locked"] is False
-    row = w.get(S1, "/lead-desk/queue").json()["items"][0]
+    row = w.get(S1, "/lead-desk/queue").json()["wrote"][0]   # their message is unanswered: Act now has them on top
     assert row["tel"] == f"tel:+91{BUYER}" and BUYER in row["whatsapp_url"]
     assert w.call(S1, "POST", "/inbox/leads/L1/followup-draft", {}).status_code == 200
     assert w.told.to(S1)[-1][1] == "number_decided" and w.told.to(S1)[-1][3]["screen"].endswith(f"?team={A}")
