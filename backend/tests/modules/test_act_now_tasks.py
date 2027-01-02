@@ -152,3 +152,53 @@ async def test_a_buyer_who_wrote_is_in_one_place_and_counts_once_for_its_holder(
     assert ids(q["wrote"]) == ["P2"] and q["waiting"] == [] and q["follow_ups"] == [] and q["items"] == []
     assert q["wrote"][0]["request"]["label"] == "Floor plans"
     assert q["owes"] == [{"agent_id": AGENT, "name": "House Deal", "first_calls": 0, "waiting": 1, "follow_ups": 0, "total": 1}]
+
+
+# ---- every buyer who wrote, whichever chat it was (owner, 2 Jan 2027: "Act now should get this leads with new message from customer") ---
+QUIET = NOW - 40 * DAY   # nothing has touched the lead itself for six weeks
+
+
+async def site_chat(db, phone, slug="avasetu", ago=10, **kw):
+    """A website chat in which the bot answered the visitor. Messages after the first do not move the lead."""
+    at = NOW - timedelta(minutes=ago)
+    await db.get_collection("chat_sessions").insert_one({
+        "_id": f"site-{slug}-{phone}", "agent_slug": slug, "data": {"phone": phone}, "updated_at": at,
+        "messages": [{"role": "user", "text": "Is the 3 BHK still there?", "ts": at}, {"role": "bot", "text": "Yes", "ts": at}], **kw})
+
+
+async def test_a_website_chat_is_on_top_however_long_the_lead_itself_has_been_quiet():
+    db, desk, _, _ = await make(old("A1", last_activity_at=QUIET), old("B1", phone="+919822011111", last_activity_at=QUIET),
+                                old("C1", phone="+919822022222", last_activity_at=QUIET))
+    await site_chat(db, "8459149041")                                        # the same number, written another way
+    await site_chat(db, "+919999900000", ago=20, lead_id="B1")               # the chat names its lead
+    await site_chat(db, "+919822033333", ago=30)                             # nobody's number
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["A1", "B1"]
+
+
+async def test_a_buyer_passed_to_an_agent_who_writes_on_our_site_is_on_both_lists():
+    passed = old("P9", agent_id=AGENT, passed_by=OWNER, last_activity_at=QUIET)
+    db, desk, _, _ = await make(passed)
+    await site_chat(db, "+918459149041")
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["P9"] and ids((await desk.queue(AGENT))["wrote"]) == ["P9"]
+
+
+async def test_an_agents_own_buyer_does_not_get_what_the_same_number_wrote_to_the_house():
+    db, desk, _, _ = await make(old("H1", last_activity_at=QUIET), old("M1", agent_id=AGENT, last_activity_at=QUIET))
+    await site_chat(db, "+918459149041")                                     # on our site
+    await chat(db, "H1", ("buyer", 5, "Hello"))                              # on our WhatsApp
+    assert (await desk.queue(AGENT))["wrote"] == []
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["H1"]
+
+
+async def test_a_whatsapp_message_that_did_not_move_the_lead_still_shows():
+    db, desk, _, _ = await make(old("Q1", last_activity_at=QUIET))
+    await chat(db, "Q1", ("buyer", 15, "What about the project that is not launched yet?"))
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["Q1"]
+
+
+async def test_a_buyer_taken_off_the_board_comes_back_only_by_writing_again():
+    db, desk, _, _ = await make(old("T1"), old("T2"))
+    for i, ago in (("T1", 10), ("T2", 300)):
+        await db.get_collection("lead_board_off").insert_one({"_id": i, "by": OWNER, "at": NOW - timedelta(minutes=60)})
+        await chat(db, i, ("buyer", ago, "Any update?"))
+    assert ids((await desk.queue(OWNER))["wrote"]) == ["T1"]

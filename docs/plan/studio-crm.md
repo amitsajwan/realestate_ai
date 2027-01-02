@@ -81,7 +81,9 @@ order in which it grows into the one place an agent or the house keeps **every**
    first calls and today's follow-ups; it is now everything they owe, each lead in one place only:
    - **Buyer wrote** (1 Jan 2027, on top): the buyer's latest chat message, from the last 14 days, that no person has acted on
      (`desk.unanswered`: no message, call or note by a person, no status moved, no Mark done; the bot's replies do not count),
-     newest first, however old the lead. A lost or not-interested buyer who writes or enquires again becomes New
+     newest first, however old the lead. Who wrote is read off the chats themselves (`tracking/contact.leads_in_chats`), because a
+     website visitor's later messages did not move the lead. One taken off the board comes back when they write after that. A lost or
+     not-interested buyer who writes or enquires again becomes New
      (`tracking/stages.reopen`); not after STOP or a wrong number. Leads are ordered by latest from the buyer (`buyer_at`).
    - **Waiting on us**: what a buyer asked for that nobody has done (`promises.open_request`, the rules the owner's lead board
      used alone until now: floor plans or a brochure to send, a visit to book, a call back, a WhatsApp chat waiting for a person,

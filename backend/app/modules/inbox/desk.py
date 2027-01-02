@@ -803,7 +803,7 @@ class Desk:
         """Act now, the viewer's one list of what they owe (docs/plan/studio-crm.md step 5); the owner sees every lead's. Each lead is
         in one place only, the first that fits:
           wrote       the buyer's latest message has had no person's answer (`unanswered`), newest first, however old the lead and
-                      also one that was closed; the row keeps its countdown and open request
+                      also one that was closed, or taken off the board before they wrote; the row keeps its countdown and open request
           items       a response clock running: nobody has reached them yet, least time left first
           waiting     something they asked of us that nobody has done (promises.open_request: floor plans, a visit to book, a call
                       back, a chat waiting for a person, an agent who has not reported), promises broken first, then newest
@@ -823,22 +823,21 @@ class Desk:
         recent = [l for l in await self.c("contacts").find({**mine, "stage": STILL_OPEN, "created_at": {"$gte": now - REQUEST_DAYS}})
                   .sort("created_at", -1).to_list(MAX_LEADS) if l["_id"] not in clocks and not l.get("not_a_lead") and self._shown(l)]
         since = now - WROTE_FOR
-        active = [l for l in await self.c("contacts").find({**mine, "last_activity_at": {"$gte": since}})
-                  .sort("last_activity_at", -1).to_list(MAX_LEADS)
+        active = [l for l in await contactmod.leads_in_chats(self.db, since, mine)
                   if not l.get("not_a_lead") and not (l.get("whatsapp") or {}).get("opted_out")
                   and not (l.get("dm") or {}).get("opted_out") and self._shown(l)]
-        if owner and (recent or active):   # what the owner took off the board is not a buyer to serve
+        taken_off: Dict[str, datetime] = {}   # what the owner took off the board is not a buyer to serve, until they write again
+        if owner and (recent or active):
             ids = [l["_id"] for l in [*recent, *active]]
-            off = {d["_id"] for d in await self.c("lead_board_off").find({"_id": {"$in": ids}}).to_list(len(ids) + 5)}
-            recent = [l for l in recent if l["_id"] not in off]
-            active = [l for l in active if l["_id"] not in off]
+            taken_off = {d["_id"]: d.get("at") or now for d in await self.c("lead_board_off").find({"_id": {"$in": ids}}).to_list(len(ids) + 5)}
+            recent = [l for l in recent if l["_id"] not in taken_off]
         everyone = {l["_id"]: l for l in [*leads.values(), *due, *recent, *active]}
         convs = await contactmod.conversations_by_lead(self.db, list(everyone.values())) if everyone else {}
         done = await self._done_at([l["_id"] for l in [*recent, *active]])
         wrote = {}
         for l in active:
             msg = unanswered(l, convs.get(l["_id"], []), done.get(l["_id"]), since)
-            if msg:
+            if msg and msg["at"] > taken_off.get(l["_id"], datetime.min):
                 wrote[l["_id"]] = msg
         # open requests: of the recent leads, and of an older open lead that has just written
         seen = {l["_id"] for l in recent}

@@ -371,6 +371,14 @@ class ChatService:
         owner = s.get("passed_to") or agent_id
         return await samenumber.find(self.db, owner, phone) if phone and owner else None
 
+    async def _moved_up(self, s: dict, agent_id: Optional[str], now: datetime) -> None:
+        """A buyer who has a lead wrote here: it moves up the lists, and a closed one opens again, as on WhatsApp."""
+        try:
+            lead = await self._lead_of(s, agent_id)
+            await botoff.buyer_wrote(self.db, lead["_id"] if lead else None, now)
+        except Exception:   # the visitor's answer never fails for this
+            log.exception("chat: lead not moved up")
+
     async def _bot_off(self, s: dict, agent_id: Optional[str]) -> bool:
         try:
             lead = await self._lead_of(s, agent_id)
@@ -417,6 +425,7 @@ class ChatService:
         if reply:
             s["held_said_at"] = now
         s["updated_at"] = now
+        await self._moved_up(s, agent_id, now)
         if not any(team.is_team(m) for m in s["messages"]):   # nobody has written yet: it stands in the Inbox's "Needs you"
             s["needs_human"] = True
         await self._save(s)
@@ -535,6 +544,7 @@ class ChatService:
         await self._booking(data, t, agent_id, ref, now)
 
         await self._hand_over(s, data, t, profile.get("agent_id"), page, ref, now, lead_created)
+        await self._moved_up(s, agent_id, now)
 
         check = data.pop("reply_check", None)   # how the reply was checked (knowledge/review.py), counted by assistant reads.bot_quality
         s["messages"] = (s.get("messages", []) + [
