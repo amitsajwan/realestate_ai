@@ -225,6 +225,13 @@ export async function getFacetQuiet(place: string, segments: string[]): Promise<
   }
 }
 
+/** The new launches the buying-from-abroad page shows (backend seo/facets.luxury_launches); empty on any failure, and the
+ *  page then leaves the section out. */
+export async function getLuxuryLaunches(): Promise<FacetRow[]> {
+  const r = await get<FacetRow[]>('/api/v1/public/launches/luxury')
+  return r.ok && Array.isArray(r.data) ? r.data.map((x) => (x?.path ? { ...x, path: siteAddress(x.path) } : x)) : []
+}
+
 /** A size page's "more projects being sold": the place's Top list less what the page already lists, and less projects whose
  *  cheapest published size is above this one (a 4 BHK only project is no answer to "2 BHK flats") or that have a published price
  *  for this size: the section says we have none for its projects. */

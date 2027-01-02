@@ -947,6 +947,37 @@ async def view(db, place: str, segments: List[str], now: Optional[datetime] = No
     return out
 
 
+# ---- the showcase on the buying-from-abroad page (owner 2027-01-02: "projects need to be of good builders, luxury. And let's not put
+# the one for which we don't have details or photos. Also let's have new launches") ----------------------------------------------
+LUXURY_BHK = 3                      # judged on the larger homes: a project's 1 and 2 BHK say nothing about its class
+LUXURY_FROM_INR = 15_000_000        # Rs 1.5 crore, the line Anarock's reports draw for luxury
+LUXURY_SHOWN = 12
+
+
+def _luxury(d: dict, now: datetime) -> bool:
+    """A new launch of homes from a builder on the major-builders list, with its filed details and a published price for a 3 BHK
+    or bigger of LUXURY_FROM_INR or more (the cheapest of its larger sizes)."""
+    if not (hot.launch(d, now) and brands.of(d) and homes(d) and indexable(d)) or _open(d) == 0:
+        return False
+    larger = [s["from_inr"] for s in size_prices(d, now) if s["bhk"] >= LUXURY_BHK]
+    return bool(larger) and min(larger) >= LUXURY_FROM_INR
+
+
+async def luxury_launches(db, now: Optional[datetime] = None) -> List[dict]:
+    """Cards for every project of the district that passes `_luxury` and has a picture of its own to show, newest registration
+    first. A card with only a map or a logo is left out; it comes in by itself once its pictures are added."""
+    now = now or datetime.now(timezone.utc)
+    docs = await Store(db).shared_projects()
+    await mark_seller_prices(db, docs)
+    picked = sorted((d for d in _primaries(docs) if _luxury(d, now)), key=lambda d: (_day(d.get("registered_on")) or "", link_name(d)),
+                    reverse=True)
+    rows = [_row(d, f"registered with MahaRERA on {_long(_day(d.get('registered_on')))}", 0, now, docs) for d in picked]
+    # the owner's or the selling agent's pictures come first here too, and a picture the owner hid is gone (cardphotos)
+    await cardphotos.lead_cards(db, rows)
+    shown = [r for r in rows if r.get("photos") or r.get("photo")][:LUXURY_SHOWN]
+    return [{**r, "rank": i} for i, r in enumerate(shown, 1)]
+
+
 def place_prices(place: str, docs: List[dict], now: datetime) -> dict:
     """The place page's "Flat prices in <place>" table: per home size, how many projects being sold have a published price, the
     lowest and highest starting price, and the cheapest project. {as_of, sizes: [{bhk, projects, low, high, cheapest}], usual:
