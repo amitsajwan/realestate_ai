@@ -23,9 +23,10 @@ jobs:
         env:
           SITE: ${{ vars.SEO_SITE_URL || 'https://avasetu.in' }}
         run: |
+          # by our own name: the site answers 429 to plain curl while the machine is busy (frontend/proxy.ts)
           for try in 1 2 3; do
-            home=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$SITE/" || echo 000)
-            alive=$(curl -s --max-time 30 -w '\n%{http_code}' "$SITE/api/v1/public/alive" || printf '\n000')
+            home=$(curl -s -A AvasetuHealth/1.0 -o /dev/null -w '%{http_code}' --max-time 30 "$SITE/" || echo 000)
+            alive=$(curl -s -A AvasetuHealth/1.0 --max-time 30 -w '\n%{http_code}' "$SITE/api/v1/public/alive" || printf '\n000')
             code=$(printf '%s' "$alive" | tail -n1)
             body=$(printf '%s' "$alive" | head -n -1)
             echo "try $try: home $home, alive $code $body"
@@ -48,8 +49,8 @@ jobs:
           SITE: ${{ vars.SEO_SITE_URL || 'https://avasetu.in' }}
         run: |
           for try in 1 2 3; do
-            code=$(curl -s -o robots.txt -w '%{http_code}' --max-time 30 "$SITE/robots.txt" || echo 000)
-            curl -s -o home.html --max-time 30 "$SITE/" || true
+            code=$(curl -s -A AvasetuHealth/1.0 -o robots.txt -w '%{http_code}' --max-time 30 "$SITE/robots.txt" || echo 000)
+            curl -s -A AvasetuHealth/1.0 -o home.html --max-time 30 "$SITE/" || true
             # the rules for every crawler: from "User-Agent: *" to the first blank line
             all=$(awk 'tolower($0) ~ /^user-agent: \*/ {on=1} on && /^[[:space:]]*$/ {exit} on' robots.txt)
             shut=$(echo "$all" | grep -ciE '^disallow:[[:space:]]*/[[:space:]]*$' || true)

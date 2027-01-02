@@ -76,8 +76,8 @@ fi
 # ---------------------------------------------------------------- checks
 HOST="$(envval SITE_HOST)"
 if [ -z "$HOST" ]; then bad config "SITE_HOST is not set in .env"; else
-  if curl -fsS -m 15 -o /dev/null "https://$HOST/" 2>/dev/null; then ok site "https://$HOST/"; else bad site "https://$HOST/ did not answer with a success status"; fi
-  if curl -fsS -m 15 "https://$HOST/api/v1/health" 2>/dev/null | grep -q '"healthy"'; then ok api; else bad api "/api/v1/health did not report healthy"; fi
+  if curl -fsS -A AvasetuHealth/1.0 -m 15 -o /dev/null "https://$HOST/" 2>/dev/null; then ok site "https://$HOST/"; else bad site "https://$HOST/ did not answer with a success status"; fi
+  if curl -fsS -A AvasetuHealth/1.0 -m 15 "https://$HOST/api/v1/health" 2>/dev/null | grep -q '"healthy"'; then ok api; else bad api "/api/v1/health did not report healthy"; fi
 fi
 
 PCT="$(df --output=pcent / 2>/dev/null | tail -n1 | tr -dc '0-9')"
