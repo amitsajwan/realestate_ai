@@ -198,3 +198,17 @@ async def view(store: Store, now: datetime, fresh: bool = False,
     return {"configured": True, "at": at.isoformat() if at else None, "error": error, "pages": s["pages"],
             "buckets": [{"key": b, "label": LABELS[b], "pages": s["by_bucket"][b]} for b in BUCKETS],
             "by_kind": s["by_kind"], "rows": rows}
+
+
+MOVED_ROOTS = ("/projects/", "/guides/")   # where pages lived before they moved to /pune/... (2026-12-04)
+MOVED_MAX = 2000
+
+
+async def moved_addresses(store: Store) -> List[str]:
+    """Old addresses Google still shows, most shown first, from the last audit (no new Search Console read): the site lists the
+    ones that now redirect in a temporary sitemap, so Google reads the move sooner."""
+    rows = (await store.get_mark(MARK)).get("rows") or []
+    old = [r for r in rows if str(r.get("path") or "").startswith(MOVED_ROOTS) and (r.get("impressions") or 0) > 0]
+    old.sort(key=lambda r: (-r["impressions"], r["path"]))
+    return [r["path"] for r in old[:MOVED_MAX]]
+

@@ -1,4 +1,5 @@
 import robots, { CRAWL_TRAPS, PRIVATE_PATHS, SEO_TOOLS, TRAINING_ONLY } from '@/app/robots'
+import { MOVED_UNTIL } from '@/lib/site/movedSitemap'
 
 // robots.txt rules match by prefix: '/register' also shuts '/registered-...', so a new private path must never be the start of a
 // page buyers and Google should reach. Every public page family, with a real-looking path each.
@@ -15,12 +16,16 @@ describe('robots.txt never shuts a public page', () => {
     expect(PRIVATE_PATHS.filter((p) => path.startsWith(p))).toEqual([])
   })
 
-  it('allows everything else and names the sitemap index, the news sitemap and the video sitemap', () => {
+  it('allows everything else and names the sitemap index, the news sitemap, the video sitemap and, for a while, the moved pages', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2027-01-02T00:00:00Z'))
     const r = robots()
     const rule = Array.isArray(r.rules) ? r.rules[0] : r.rules
     expect(rule.allow).toBe('/')
     expect(r.sitemap).toEqual([expect.stringMatching(/\/sitemap\.xml$/), expect.stringMatching(/\/news-sitemap\.xml$/),
-      expect.stringMatching(/\/video-sitemap\.xml$/)])
+      expect.stringMatching(/\/video-sitemap\.xml$/), expect.stringMatching(/\/sitemaps\/moved\.xml$/)])
+    jest.setSystemTime(new Date(MOVED_UNTIL))
+    expect(robots().sitemap).toHaveLength(3)
+    jest.useRealTimers()
   })
 
   it('keeps crawlers off compare views, which come in endless combinations, and off nothing else', () => {
