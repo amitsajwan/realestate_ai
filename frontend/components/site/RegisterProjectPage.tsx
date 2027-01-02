@@ -297,7 +297,7 @@ function HeroLine({ p, where, linkless }: { p: RegisterProject; where: string; l
  *  the builder's own picture, never an AI illustration standing in for a real one. With no picture (most projects, 2026-10-31),
  *  a street map around the project's pin takes its place with the builder's logo over it (backend areastats/locmap.py,
  *  logos.py), else the logo alone. Over a photo the builder's logo sits in a white badge (owner 2026-11-03). */
-function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null, takesInterest = false, asks = projectAsks(showsPlans(p)) }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
+function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = false, callback, emi, whatsappAsk, fromAboveYears = null, ctaHidden = false, similarAsk = null, callUrl = null, sqft = null, sizesLine = null, takesInterest = false, priceBy = null, asks = projectAsks(showsPlans(p)) }: { p: RegisterProject; fromAboveYears?: [number, number] | null; price: { from: string; bhks: string; allIn?: boolean } | null; photo: ProfilePicture | null; photoCount?: number; linkless?: boolean; closed?: boolean
   /** the asks' words, by what the page holds (lib/site/strings projectAsks) */
   asks?: ReturnType<typeof projectAsks>
   /** the price-sheet ask on WhatsApp (lib/site/links pageWhatsApp): when set it is the first button and the form comes after it */
@@ -317,6 +317,8 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
   /** this page's lowest all-in price per sq ft of carpet, and the area's middle one, for the fourth tile (step 3 of docs/plan/phone-project-page.md) */
   /** "2 to 4 BHK · 811 to 1,688 sq ft carpet", from the live price sheet: the sizes the old Homes tile said */
   sizesLine?: string | null
+  /** whose price the hero quotes and when we had it, said under the price so a buyer knows before asking (2027-01-02) */
+  priceBy?: string | null
   sqft?: { mine: number; area: { place: string; per_sqft: number } | null } | null }) {
   const tapSlug = callback?.agentSlug ?? HOUSE_AGENT
   const stats: { label: string; value: React.ReactNode; sub?: React.ReactNode; id: string }[] = []
@@ -452,6 +454,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       <h1 className="order-1 text-3xl font-bold tracking-tight sm:text-4xl md:mt-4">{heading}{area && !shown.toLowerCase().includes(area.toLowerCase()) ? `, ${area}` : ''}</h1>
       {sizesLine && <p className="order-2 mt-2 text-base text-slate-200" data-testid="hero-sizes">{sizesLine}</p>}
       {keyFacts && <p className="order-2 mt-2 text-base font-semibold text-amber-200" data-testid="hero-key-facts">{keyFacts}</p>}
+      {priceBy && asked && <p className="order-2 mt-1 text-sm text-slate-300" data-testid="hero-price-by">{priceBy}</p>}
       <div className="order-5">
       <ListThisProject regno={p.regno} />
       {legal && <p className="mt-2 text-sm text-slate-300" data-testid="legal-name">Filed on MahaRERA as {p.name}</p>}
@@ -459,7 +462,7 @@ function Hero({ p, price, photo, photoCount = 0, linkless = false, closed = fals
       {soldAs && <p className="mt-1 text-sm text-slate-300" data-testid="sold-as">{soldAs}</p>}
       {fromAboveYears && (
         <a href="#from-above" className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-amber-300 underline underline-offset-2"
-          data-testid="hero-from-above">See the site from above today</a>
+          data-testid="hero-from-above">See the site from above</a>
       )}
       {p.group && (
         <p className="mt-2 text-base text-white" data-testid="group">
@@ -1439,6 +1442,11 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
   // ... unless a size the agent does not sell is published lower: then the page's "from" is that one, on our own page only
   const price = p.plotted && !seller ? null : seller ? offerPrice(offer) : pagePrice(p, offer)
   const lower = !!price && 'asked' in price && !!price.asked
+  // whose price it is: the selling agent's sheet, else a published one (an agent's own copy of the page is theirs throughout)
+  const priceDay = price && !lower ? offer?.read_at : lower ? (price as PagePrice).on : askedPrices(p)?.on
+  const priceBy = seller || p.plotted ? null
+    : [price && !lower ? `Price from ${offer?.agent?.name ? `${offer.agent.name}'s` : "the agent's"} listing` : 'Published price',
+      priceDay ? `${price && !lower ? 'dated' : 'checked'} ${longDay(priceDay)}` : null].filter(Boolean).join(', ')
   // the lowest price the page quotes: the hero's example EMI and the neighbours' "starts ₹20 L lower" are both from it
   const myLow = lowestPriceInr(p, price)
   // an all-inclusive offer's EMI is on the agreement value inside it, as the offer box says
@@ -1603,7 +1611,7 @@ export default function RegisterProjectPage({ p, siteUrl, facts, lists = [], wha
 
       {flagged && <StatusWarning p={p} />}
 
-      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl} sqft={heroRate} sizesLine={sizesLine} takesInterest={takesInterest}
+      <Hero p={p} price={price} photo={heroPhoto} photoCount={has.photos ? pagePhotos.length : 0} linkless={!!seller} closed={closed} ctaHidden={flagged} emi={closed || flagged ? null : heroEmi} callback={{ agentSlug: leadSlug, agentName: leadName, topic: enquiryTopic }} whatsappAsk={seller ? null : ask} similarAsk={similarAsk} callUrl={callUrl} sqft={heroRate} sizesLine={sizesLine} takesInterest={takesInterest} priceBy={priceBy}
         fromAboveYears={fromAboveView ? [fromAboveView.frames[0].year, fromAboveView.frames[fromAboveView.frames.length - 1].year] : null} />
 
       {/* a partner agent's listing names them at the top and opens their own page for it (owner 2026-10-30); on that page itself

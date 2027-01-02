@@ -55,7 +55,7 @@ describe('the site from above', () => {
   it('renders each year by its month once the proof is opened, and never a share of roofs or concrete', () => {
     const view = fromRecord(raw, SLUG)!
     const { container } = render(<ProjectFromAbove view={view} shown="Kohinoor Riverdale" siteUrl="https://avasetu.in" />)
-    expect(screen.getByRole('heading', { name: 'Kohinoor Riverdale from above, today' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Kohinoor Riverdale from above' })).toBeTruthy()
     expect(screen.getByText(STORY)).toBeTruthy()
     open()
     expect(screen.getAllByRole('img')).toHaveLength(4)
