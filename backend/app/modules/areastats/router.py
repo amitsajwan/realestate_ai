@@ -15,6 +15,7 @@ from app.models.user import User
 from app.modules.newsroom.store import Store
 
 from .pages import cluster_stamps, cluster_updated, date_moves
+from .report_month import complete_months, month_report
 from .service import CACHE_SECONDS, IST, SOURCE, all_area_stats, area_stats
 
 log = logging.getLogger(__name__)
@@ -38,6 +39,26 @@ async def public_all_area_stats(response: Response, db=Depends(get_db)) -> dict:
         a["date_moves"] = date_moves([d for d in docs if d.get("locality") == a["area"]["key"]], today)
     response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
     return {"as_of": max((a["as_of"] for a in areas), default=None), "areas": areas, "source": SOURCE}
+
+
+@public_router.get("/monthly-report")
+async def public_monthly_reports(response: Response, db=Depends(get_db)) -> dict:
+    """The months the monthly report exists for, newest first (report_month)."""
+    docs = await Store(db).shared_projects()
+    today = datetime.now(IST).date()
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return {"months": [m for m in complete_months(today) if month_report(docs, m, today)]}
+
+
+@public_router.get("/monthly-report/{month}")
+async def public_monthly_report(month: str, response: Response, db=Depends(get_db)) -> dict:
+    """One month's homes booked and possession dates moved: the page /pune-maharera-tracker/<month> and its CSV."""
+    docs = await Store(db).shared_projects()
+    out = month_report(docs, month, datetime.now(IST).date())
+    if out is None:
+        raise HTTPException(status_code=404, detail="No report for this month")
+    response.headers["Cache-Control"] = f"public, max-age={CACHE_SECONDS}"
+    return await pages.with_paths(db, out)
 
 
 @public_router.get("/areas/{slug}/stats")

@@ -113,3 +113,13 @@ async def test_two_promoters_are_never_merged_even_when_asked():
 def test_a_project_records_group_keeps_its_registration():
     docs = [project("P1", "A", owner_group="P1"), project("P2", "B", owner_group="P1")]
     assert clusters.owner_groups(docs, {"group:X": ["P1"]}) == {"group:owner:P1": ["P2"]}
+
+
+async def test_the_owner_may_join_a_builder_filed_with_and_without_india():
+    db = FakeDb()
+    store = Store(db)
+    for regno, firm in (("P1", "Vishal Chugera Properties Pvt Ltd"), ("P2", "Vishal Chugera Properties India Pvt Ltd")):
+        await db.get_collection("projects").insert_one(project(regno, "Nivaan Meadows", promoter=firm))
+    assert (await splits.decide(store, ["P1", "P2"], "same"))["decision"] == "same"
+    assert (await store.project("P1"))["cluster_id"] == (await store.project("P2"))["cluster_id"] is not None
+

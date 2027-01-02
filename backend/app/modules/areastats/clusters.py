@@ -38,7 +38,7 @@ from . import brands, samegroup
 from .samegroup import split_candidates  # noqa: F401  (its home until 2026-11-06; report and tests read it here)
 from .websearch import RESULTS
 
-from .text import base_name, builder_id, group_name, promoter_key, squash
+from .text import ROMAN, base_name, builder_id, firm_id, group_name, promoter_key, squash
 
 def cluster_key(doc: dict) -> Optional[str]:
     """The cluster key for `doc`: promoter_key + base_name + pincode, or None when there is no promoter."""
@@ -272,6 +272,91 @@ def same_project(clusters: Dict[str, List[str]], by_id: Dict[str, dict]) -> Dict
     return out
 
 
+NEAR_MIN_CHARS = 8      # a shorter name is too little to call two spellings one
+NEAR_WHY = "names differ only by a letter or by the builder's name"
+
+
+def _spellings(doc: dict) -> Set[Tuple[str, ...]]:
+    """The names a registration is known by, as words without tower and phase labels, each also without the builder's own first
+    word in front ("Vishal Nivaan Meadows" by Vishal Chugera Properties is "Nivaan Meadows" too)."""
+    builder = (promoter_key(doc.get("promoter")).split() or [""])[0]
+    out = set()
+    for raw in (doc.get("name"), doc.get("market_name"), doc.get("marketed_name_override")):
+        words = tuple(base_name(str(raw or "")).split())
+        for found in (words, words[1:] if len(words) >= 3 and words[0] == builder else words):
+            if len("".join(found)) >= NEAR_MIN_CHARS:
+                out.add(found)
+    return out
+
+
+def _slip(a: str, b: str) -> bool:
+    """One word spelt two ways: a letter dropped or added ("medows", "meadows") or, in a long word, changed ("sanskriti",
+    "sanskruti"). Never a number or a roman numeral, which tell two projects apart ("II", "III")."""
+    if not (a.isalpha() and b.isalpha()) or ROMAN.match(a) or ROMAN.match(b):
+        return False
+    a, b = sorted((a, b), key=len)
+    if len(a) == len(b):
+        return len(a) >= 7 and sum(x != y for x, y in zip(a, b)) == 1
+    return len(a) >= 5 and len(b) == len(a) + 1 and any(b[:i] + b[i + 1:] == a for i in range(len(b)))
+
+
+def _close(a: Tuple[str, ...], b: Tuple[str, ...]) -> bool:
+    if squash("".join(a)) == squash("".join(b)):
+        return True
+    differ = [(x, y) for x, y in zip(a, b) if x != y]
+    return len(a) == len(b) and len(differ) == 1 and _slip(*differ[0])
+
+
+def near_asks(clusters: Dict[str, List[str]], by_id: Dict[str, dict], asked: Set[str]) -> Dict[str, dict]:
+    """The registrations that look like one project under two spellings, for the owner to decide: one builder (`firm_id`), one
+    area, and names that match once the builder's name and a one-letter slip are set aside. Vishal Nivaan Meadows was three
+    cards in one list on Wagholi (2027-01-02), one of them filed as "Medows". Nothing is merged here: a merge 301s pages, so
+    each waits for "Same project" in Studio's To do. Never a registration split by hand or said to be apart, one already asked
+    about, or a group an agent confirmed."""
+    unit = {r: cid for cid, ms in clusters.items() for r in ms}
+    alike: Dict[Tuple[str, str], List[str]] = {}
+    for regno, doc in by_id.items():
+        firm, place = firm_id(doc.get("promoter")), doc.get("locality") or doc.get("pune_place")
+        if firm and place and not doc.get("cluster_skip"):
+            alike.setdefault((firm, place), []).append(regno)
+
+    def apart(a: str, b: str) -> bool:
+        mark = by_id[a].get("split_apart")
+        return bool(mark) and mark == by_id[b].get("split_apart")
+
+    parent: Dict[str, str] = {}
+
+    def root(u: str) -> str:
+        while parent.get(u, u) != u:
+            u = parent[u]
+        return u
+
+    seen: Dict[str, str] = {}   # unit -> one of its registrations that matched
+    for regnos in alike.values():
+        spelt = {r: _spellings(by_id[r]) for r in regnos}
+        for a, b in combinations(sorted(regnos), 2):
+            ua, ub = unit.get(a, a), unit.get(b, b)
+            if ua == ub or apart(a, b) or not any(_close(x, y) for x in spelt[a] for y in spelt[b]):
+                continue
+            seen[ua], seen[ub] = a, b
+            ra, rb = root(ua), root(ub)
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+    joined: Dict[str, List[str]] = {}
+    for u in seen:
+        joined.setdefault(root(u), []).append(u)
+    out: Dict[str, dict] = {}
+    for units in joined.values():
+        if any(u.startswith("group:") and not u.startswith("group:owner:") for u in units):
+            continue
+        members = sorted({m for u in units for m in clusters.get(u, [u])})
+        if asked & set(members):
+            continue
+        out[f"near:{members[0]}"] = {"with": members, "why": [NEAR_WHY] + doubts([by_id[m] for m in members]), "held": True,
+                                     "rule": "close name"}
+    return out
+
+
 def commercial(doc: dict) -> bool:
     """A registration of shops or offices only: MahaRERA's PC numbers, or buildings with no homes."""
     t = doc.get("building_totals") or {}
@@ -394,6 +479,8 @@ def rule_of(cid: str) -> str:
         return "same name and place"
     if cid.startswith("spot:"):
         return "same name, pin and builder"
+    if cid.startswith("near:"):
+        return "close name"
     return "name, promoter and pincode"
 
 
@@ -486,6 +573,7 @@ async def assign_clusters(store, docs: List[dict], now: Optional[datetime] = Non
     links, web_names = await web_links(store.db, docs)
     by_id = {d.get("regno") or d["_id"]: d for d in docs}
     clusters, asks = hold_doubts(respect_apart(compute_clusters(docs, conf, links), by_id), by_id)
+    asks.update(near_asks(clusters, by_id, {m for ask in asks.values() for m in ask["with"]}))
 
     # Build assignment map: regno → (cluster_id, primary_regno). A group of towers whose completion dates are all still
     # unknown clusters too: nothing is indexable yet, and the page is ready when one of them becomes.

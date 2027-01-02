@@ -24,6 +24,7 @@ Code: `backend/app/modules/areastats/clusters.py` (`assign_clusters`, run by `pa
 | 4 | `web proof`: a page found for one MahaRERA number prints the other's (`samegroup`) | code |
 | 5 | `same name and place`: promoter + the name it is sold under + place (`identity_key`) | code |
 | 6 | `same name, pin and builder`: a name it is known by, one pincode, pins measured within 150 m, one builder (`same_spot`, 2026-12-18) | code |
+| asks | `close name` (BUILT 2027-01-02): one builder ("India" in the firm's name set aside), one area, and names that match without the builder's word in front or with one letter off ("Nivaan Medows", "Nivaan Meadows"). Never merged by code: held for "Same project" in the To do (`near_asks`) | the owner |
 
 Never, whoever asks: two different builders (`brands.one_builder`). One promoter filed with and without spaces is one builder
 (`text.builder_id`), and so are companies whose names all say one brand (Goel Ganga India and Goel Ganga Heights); a registration

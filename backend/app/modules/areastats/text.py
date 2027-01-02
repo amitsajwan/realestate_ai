@@ -91,6 +91,12 @@ def builder_id(name: Optional[str]) -> str:
     return re.sub(r"[^a-z0-9]", "", promoter_key(name))
 
 
+def firm_id(name: Optional[str]) -> str:
+    """builder_id with "India" left out, so "Vishal Chugera Properties India Pvt Ltd" reads as "Vishal Chugera Properties Pvt
+    Ltd". Too loose to merge on by itself: only for what the owner is asked about and what the owner may join."""
+    return builder_id(re.sub(r"\bindia\b", " ", promoter_key(name)))
+
+
 def builder_slug(promoter: Optional[str]) -> str:
     """The builder page's slug (/builders/<slug>, pages.hubs): "M/s. Rohan Builders Pvt. Ltd." -> "rohan-builders"."""
     return "-".join(words(promoter_key(promoter)))[:80].strip("-")

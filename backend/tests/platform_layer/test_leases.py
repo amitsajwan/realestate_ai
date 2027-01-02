@@ -132,16 +132,31 @@ async def test_clean_shutdown_releases_and_a_follower_takes_over_quickly():
     await asyncio.gather(follower, return_exceptions=True)
 
 
+class Clock:
+    """The runner's clock, moved by hand: how long the database was away is then exact, however busy the machine is."""
+
+    def __init__(self):
+        self.now = T0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += timedelta(seconds=seconds)
+
+
 async def test_leader_steps_down_when_it_cannot_renew_before_the_lease_expires():
-    db, state = LeaseDb(), new_state()
-    runner = asyncio.create_task(run_as_leader("engage", counting_loop(state), lambda: db, **FAST))
+    db, state, clock = LeaseDb(), new_state(), Clock()
+    runner = asyncio.create_task(run_as_leader("engage", counting_loop(state), lambda: db, clock=clock, **FAST))
     await asyncio.sleep(0.1)
     assert state["running"] == 1
     db.col.down = True
-    await asyncio.sleep(0.2)
+    clock.advance(0.2)
+    await asyncio.sleep(0.15)             # a few renew rounds, all failing
     assert state["running"] == 1          # a short database blip does not stop the loop
-    await asyncio.sleep(0.25)
-    assert state["running"] == 0          # stopped after step_down_s, before the TTL could let anyone else in
+    clock.advance(0.15)                   # 0.35 s unrenewed: past step_down_s, before the TTL could let anyone else in
+    await asyncio.sleep(0.15)
+    assert state["running"] == 0
     db.col.down = False
     await asyncio.sleep(0.15)
     assert state["running"] == 1 and state["starts"] == 2  # lease still ours: picks the loop back up

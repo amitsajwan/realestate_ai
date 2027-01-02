@@ -182,7 +182,7 @@ async def decide(store: Store, regnos: List[str], decision: str) -> dict:
     mine = [d for d in docs if _regno(d) in wanted]
     if len(mine) != len(wanted):
         raise ValueError("A registration is not on the register")
-    if decision == "same" and not brands.one_builder(mine):
+    if decision == "same" and not brands.one_builder(mine, loose=True):
         raise ValueError("Two different builders are never merged")
     fields = {"owner_group": wanted[0] if decision == "same" else None, "split_apart": wanted[0] if decision == "apart" else None}
     await store.set_projects(wanted, **fields)
