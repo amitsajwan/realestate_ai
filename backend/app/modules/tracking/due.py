@@ -122,24 +122,37 @@ async def credit_asks(db, lead_id: str, slugs: list) -> int:
     return points
 
 
-async def book_time(db, lead_id: str, kind: str, start: datetime, end: datetime, said: str, project: Optional[str], now: datetime,
-                    by: str = "website_chat") -> bool:
-    """A call back ('call') or site visit ('visit') the buyer booked at a time, kept where the reminders read it (inbox/appointments.py):
-    callback_at/callback_end, or visit_request {when, project, start, end}; due at its start. -> False when the lead is gone or closed."""
+async def book_time(db, lead_id: str, start: datetime, end: datetime, said: str, now: datetime, by: str = "website_chat") -> bool:
+    """A call back the buyer booked at a time, kept where the reminders read it (inbox/appointments.py): callback_at/callback_end;
+    due at its start. -> False when the lead is gone or closed."""
     contacts = db.get_collection("contacts")
     doc = await contacts.find_one({"_id": lead_id})
     if not doc or is_closed(doc):
         return False
-    if kind == "visit":
-        changes = {"visit_request": {"when": said[:120], "project": project, "asked_at": now, "start": start, "end": end}}
-        note = f"Website chat: booked a site visit{' of ' + project if project else ''}, {said}"
-    else:
-        changes = {"callback": True, "callback_time": said[:100], "callback_at": start, "callback_end": end}
-        note = f"Website chat: booked a call back {said}"
-    changes["last_activity_at"] = changes["buyer_at"] = now
+    changes = {"callback": True, "callback_time": said[:100], "callback_at": start, "callback_end": end,
+               "last_activity_at": now, "buyer_at": now}
     if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > start:
         changes["follow_up_due_at"] = start
-    await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": {"text": note[:300], "ts": now, "stage": doc.get("stage"), "by": by}}})
+    note = {"text": f"Website chat: booked a call back {said}"[:300], "ts": now, "stage": doc.get("stage"), "by": by}
+    await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": note}})
+    return True
+
+
+async def visit_asked(db, lead_id: str, said: str, project: Optional[str], now: datetime, by: str = "website_chat") -> bool:
+    """A site visit the buyer asked for, with the days they prefer. Nothing is booked (owner, 1 Jan 2027): no slot is set and the
+    lead is due by call_by(now), so a person checks with sales and books it. -> False when the lead is gone or closed."""
+    contacts = db.get_collection("contacts")
+    doc = await contacts.find_one({"_id": lead_id})
+    if not doc or is_closed(doc):
+        return False
+    changes = {"visit_request": {"when": said[:120], "project": project, "asked_at": now, "start": None, "end": None},
+               "last_activity_at": now, "buyer_at": now}
+    due = call_by(now)
+    if not doc.get("follow_up_due_at") or doc["follow_up_due_at"] > due:
+        changes["follow_up_due_at"] = due
+    note = {"text": f"Website chat: wants a site visit{' of ' + project if project else ''}, prefers {said}"[:300], "ts": now,
+            "stage": doc.get("stage"), "by": by}
+    await contacts.update_one({"_id": lead_id}, {"$set": changes, "$push": {"notes": note}})
     return True
 
 

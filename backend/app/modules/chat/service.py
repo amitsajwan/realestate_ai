@@ -13,10 +13,10 @@ from app.modules.knowledge.grounding import Grounding, Ref, facts_for
 from app.modules.listings.freshness import is_hidden
 from app.platform.text import money
 from app.modules.notifications.service import notify
-from app.modules.tracking import botoff, matching, numbers, origin, visits
+from app.modules.tracking import botoff, matching, numbers, origin, samenumber, visits
 from app.modules.tracking import requirement as rq
 from app.modules.tracking.schemas import InquiryIn
-from app.modules.tracking.due import book_time, callback_wanted
+from app.modules.tracking.due import book_time, visit_asked, callback_wanted
 from app.modules.tracking.service import TrackingError
 
 from . import agent as chat_agent, booking, carry, engine, nudge as chat_nudge, plan as home_plan, plans_link, team, visit as visit_pages
@@ -305,7 +305,7 @@ class ChatService:
             data["checked_for_them"] = found
 
     async def _contact_id(self, agent_id: str, phone: str) -> Optional[str]:
-        doc = await self.db.get_collection("contacts").find_one({"agent_id": agent_id, "phone": phone})
+        doc = await samenumber.find(self.db, agent_id, phone)
         return doc["_id"] if doc else None
 
     async def _read_visit(self, data: dict, profile: dict, context: Optional[dict], visit: dict, grounding, now: datetime) -> dict:
@@ -369,7 +369,15 @@ class ChatService:
             return await contacts.find_one({"_id": s["lead_id"]})
         phone = (s.get("data") or {}).get("phone")
         owner = s.get("passed_to") or agent_id
-        return await contacts.find_one({"agent_id": owner, "phone": phone}) if phone and owner else None
+        return await samenumber.find(self.db, owner, phone) if phone and owner else None
+
+    async def _moved_up(self, s: dict, agent_id: Optional[str], now: datetime) -> None:
+        """A buyer who has a lead wrote here: it moves up the lists, and a closed one opens again, as on WhatsApp."""
+        try:
+            lead = await self._lead_of(s, agent_id)
+            await botoff.buyer_wrote(self.db, lead["_id"] if lead else None, now)
+        except Exception:   # the visitor's answer never fails for this
+            log.exception("chat: lead not moved up")
 
     async def _bot_off(self, s: dict, agent_id: Optional[str]) -> bool:
         try:
@@ -417,6 +425,7 @@ class ChatService:
         if reply:
             s["held_said_at"] = now
         s["updated_at"] = now
+        await self._moved_up(s, agent_id, now)
         if not any(team.is_team(m) for m in s["messages"]):   # nobody has written yet: it stands in the Inbox's "Needs you"
             s["needs_human"] = True
         await self._save(s)
@@ -521,8 +530,8 @@ class ChatService:
                                    + (f" Read: {trail}." if trail else ""), ref, now)
         elif data.get("name") and not had_name and data.get("lead_done") and data.get("phone"):
             # a name given after the number: put it on the lead if it still has the placeholder
-            await self.db.get_collection("contacts").update_one({"agent_id": agent_id, "phone": data["phone"], "name": "Website visitor"},
-                                                                {"$set": {"name": data["name"]}})
+            await self.db.get_collection("contacts").update_one(
+                {"_id": await self._contact_id(agent_id, data["phone"]), "name": "Website visitor"}, {"$set": {"name": data["name"]}})
         registered = await self._interest(data, agent_id, lead_created)
         if registered and lead_created:   # the turn that brought their number: say it was registered
             t.reply = f"{say('interest_done', engine._lang(data), name=registered['name'])} {t.reply}".strip()
@@ -535,6 +544,7 @@ class ChatService:
         await self._booking(data, t, agent_id, ref, now)
 
         await self._hand_over(s, data, t, profile.get("agent_id"), page, ref, now, lead_created)
+        await self._moved_up(s, agent_id, now)
 
         check = data.pop("reply_check", None)   # how the reply was checked (knowledge/review.py), counted by assistant reads.bot_quality
         s["messages"] = (s.get("messages", []) + [
@@ -562,34 +572,22 @@ class ChatService:
         return project or None
 
     async def _booking(self, data: dict, t: engine.Turn, agent_id: Optional[str], ref: dict, now: datetime) -> None:
-        """A visit or call they asked for, once we have their number: booked at the time they gave, else the next times offered as
-        quick replies (chat/booking.py); a booked time goes on the lead, where the reminders read it (inbox/appointments.py)."""
+        """A visit or call they asked for, once we have their number (chat/booking.py). A visit: the days they prefer, asked with
+        quick replies and kept on the lead for a person to book. A call: a time they gave goes on the lead, where the reminders
+        read it (inbox/appointments.py)."""
         lang = engine._lang(data)
-        said = data.pop("booking_said", None)   # a visit day booked while they asked something else: said after the answer
-        if said:
-            t.reply = f"{t.reply} {said}".strip()
         kind = booking.wanted(data)
         if kind:
             w = booking.from_words(data, kind, now)
             if w:
-                line, quick = booking.book(data, kind, w, lang, now), []
-                if kind == "call":   # 'call me after 6 pm': the booking is the answer, not "our team can take it from here" before it
-                    t.reply = ""
+                line, quick = booking.book(data, w, lang, now), []
+                t.reply = ""   # 'call me after 6 pm': the booking is the answer, not "our team can take it from here" before it
             else:
                 line, quick = booking.offer(data, kind, lang, now)
             t.reply, t.quick = f"{t.reply} {line}".strip(), quick + [q for q in t.quick if q == engine.WHATSAPP and q not in quick]
         st = data.get("booking") or {}
-        day = booking.day_waiting(data, now)
-        if day and data.get("phone") and agent_id:
-            lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
-            try:
-                if lead_id:
-                    await book_time(self.db, lead_id, "visit", day[0], day[1], day[2], booking.project_of(data), now)
-                    st["day_saved"] = True
-            except Exception:
-                log.exception("chat visit day not kept on the lead")
         promised = st.get("kind") == "call" and st.get("stage") == "promised"
-        if (st.get("stage") != "booked" and not promised) or st.get("saved") or not data.get("phone") or not agent_id:
+        if (st.get("stage") not in ("booked", "noted") and not promised) or st.get("saved") or not data.get("phone") or not agent_id:
             return
         lead_id = ref.get("lead_id") or await self._contact_id(agent_id, data["phone"])
         if not lead_id:
@@ -606,15 +604,25 @@ class ChatService:
                 await self._notify(agent_id, "chat_callback", f"{who} asked for a call back in the website chat.",
                                    {**ref, "lead_id": lead_id}, now)
             return
+        if st["stage"] == "noted":   # the days they prefer for a visit; nothing booked
+            project = booking.project_of(data)
+            try:
+                await visit_asked(self.db, lead_id, st["said"], project, now)
+            except Exception:
+                log.exception("chat visit days not kept on the lead")
+                return
+            st["saved"] = True
+            await self._notify(agent_id, "chat_visit", f"{who} wants a site visit{' of ' + project if project else ''}, prefers {st['said']}. "
+                               "Check with sales, then book it in Studio.", {**ref, "lead_id": lead_id}, now)
+            return
         try:
-            await book_time(self.db, lead_id, st["kind"], st["start"], st["end"], st["said"], booking.project_of(data), now)
+            await book_time(self.db, lead_id, st["start"], st["end"], st["said"], now)
         except Exception:
             log.exception("chat booking not kept on the lead")
             return
         st["saved"] = True
-        what = f"a site visit{' of ' + booking.project_of(data) if booking.project_of(data) else ''}" if st["kind"] == "visit" else "a call back"
-        await self._notify(agent_id, "chat_visit" if st["kind"] == "visit" else "chat_callback",
-                           f"{who} booked {what} in the website chat: {st['said']}.", {**ref, "lead_id": lead_id}, now)
+        await self._notify(agent_id, "chat_callback", f"{who} booked a call back in the website chat: {st['said']}.",
+                           {**ref, "lead_id": lead_id}, now)
 
     async def _notify(self, agent_id: Optional[str], kind: str, summary: str, ref: dict, now: datetime) -> None:
         if not agent_id:

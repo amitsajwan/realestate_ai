@@ -240,7 +240,8 @@ def turn(conv: dict, text: str, lang: str, now: datetime) -> Optional[str]:
     stage = st.get("stage")
     if stage == "booked" and st.get("reminded_at") and not st.get("confirmed"):
         if _CHANGE_RE.search(t) or t.lower() == L.pick(CHANGE, lang).lower():
-            st.update(stage="when", offered=False, asks=0, rescheduled_from=st.get("start"))
+            # a chat keeps no start time since the bot books none: the reminder's own time marks the move, so the answer is still ours
+            st.update(stage="when", offered=False, asks=0, rescheduled_from=st.get("start") or st.get("reminded_at"))
             conv["data"]["needs_human"] = True
             conv["data"].setdefault("questions", []).append(f"Wants to move the site visit{' of ' + st['project'] if st.get('project') else ''}"[:200])
             visit_flow._buttons(conv, lang, now)

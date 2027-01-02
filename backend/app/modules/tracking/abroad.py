@@ -1,15 +1,22 @@
 """Whether a buyer seems to live outside India, for the "Abroad" tag on their lead (owner, 2026-12-29: "how to know if visitor was
-nri"). It says where and why, and which time zones to think of before calling; it never changes how hot a lead is.
+nri") and the NRI tab on Leads (owner, 2027-01-01: "Add one filter for nri"). It says where and why, and which time zones to think
+of before calling; it never changes how hot a lead is.
 
-Two signs, the surer first:
-  their number   a country code other than +91
+Three signs, the surest first:
+  their number   a country code other than +91, on the main number or another kept on the lead
+  what was said  the buyer wrote that they are an NRI or live abroad, or a person's note on the lead says so
   their reading  at least half of what they read on the site was read abroad, and it was READ_S seconds or more, or on two days.
                  A country on its own says nothing: of 1,445 visitors from abroad that day about 50 had read anything, the rest being
                  machines. Robots, our own browsers, and networks that hide where a person is (HIDING) are left out.
-An NRI with an Indian number who is in India now shows neither: only asking them tells. Pure, but for `read_abroad`'s one read."""
+The first two are `sure` (the NRI tab lists those); reading is a guess and keeps its "Maybe abroad" tag only.
+An NRI with an Indian number who is in India now and never said so shows none: only asking them tells. Pure, but for
+`events_by_lead`'s one read."""
 import re
 from collections import defaultdict
 from typing import Dict, Iterable, List, Optional
+
+from . import botoff
+from . import contact as contactmod
 
 READ_S = 120
 MAX_EVENTS = 20000
@@ -43,6 +50,54 @@ def by_number(phone: Optional[str]) -> Optional[dict]:
         return _tag("USA or Canada", _US, "+1 number", True)
     code, hit = max(((c, (n, z)) for n, c, z in PLACES.values() if d.startswith("+" + c)), key=lambda x: len(x[0]), default=(None, None))
     return _tag(hit[0], hit[1], f"+{code} number", True) if hit else _tag("Abroad", [], "Number from outside India", True)
+
+
+# a place abroad as people write it -> its country in PLACES; None: abroad, country not said. "US" only in capitals: "interested
+# in us" is not a country
+_NAMED = {"dubai": "AE", "abu dhabi": "AE", "sharjah": "AE", "uae": "AE", "saudi": "SA", "riyadh": "SA", "qatar": "QA", "doha": "QA",
+          "kuwait": "KW", "oman": "OM", "muscat": "OM", "bahrain": "BH", "usa": "US", "united states": "US", "america": "US", "us": "US",
+          "uk": "GB", "london": "GB", "england": "GB", "canada": "CA", "ireland": "IE", "germany": "DE", "netherlands": "NL",
+          "france": "FR", "switzerland": "CH", "sweden": "SE", "singapore": "SG", "malaysia": "MY", "hong kong": "HK", "japan": "JP",
+          "australia": "AU", "new zealand": "NZ", "south africa": "ZA", "gulf": None, "europe": None}
+_PLACE = r"(?:the\s+)?(?P<place>(?-i:US)|" + "|".join(k for k in _NAMED if k != "us") + r")\b"
+_LIVES = r"living|staying|settled|based|residing|working|currently"
+# the buyer about themselves, and a team note about them ("lives in Dubai")
+_BUYER = re.compile(rf"\bNRI\b|\b(?:i\s*am|i'm|we\s+are|we're|i\s+live|we\s+live|i\s+stay|we\s+stay|i\s+work|we\s+work|{_LIVES})"
+                    rf"(?:\s+(?:currently|now))?\s+(?:(?:in|at)\s+{_PLACE}|abroad\b|(?:out|outside)(?:\s+of)?\s+india\b)", re.I)
+_NOTE = re.compile(rf"\bNRI\b|\babroad\b|\b(?:out|outside)(?:\s+of)?\s+india\b|\b(?:lives|stays|works|is|{_LIVES})\s+(?:in|at)\s+{_PLACE}", re.I)
+_NOT = re.compile(r"\b(?:not|non|no longer)[\s-]*(?:an?\s+)?$", re.I)
+
+
+def _said(text: Optional[str], pattern: re.Pattern, why: str) -> Optional[dict]:
+    for m in pattern.finditer(text or ""):
+        if _NOT.search(text[:m.start()]):
+            continue
+        place = m.groupdict().get("place")
+        name, _, zones = PLACES.get(_NAMED.get((place or "").lower()) or "", ("Abroad", "", []))
+        return _tag(name, zones, why, True)
+    return None
+
+
+def by_words(lead: dict, convs: Iterable[dict] = ()) -> Optional[dict]:
+    """A person's note on the lead, else the buyer's own words (their enquiry and chat messages). Our messages and the bot's
+    never count."""
+    for n in lead.get("notes") or []:
+        if botoff.person_note(n) and (tag := _said(n.get("text"), _NOTE, "A team note says so")):
+            return tag
+    words = [lead.get("message"), lead.get("last_message")]
+    words += [m.get("text") for c in convs for m in c["doc"].get("messages") or [] if m.get("role") in contactmod.THEM]
+    for text in words:
+        if tag := _said(text, _BUYER, "They wrote that they are abroad"):
+            return tag
+    return None
+
+
+def told(lead: dict, convs: Iterable[dict] = ()) -> Optional[dict]:
+    """The sure signs: a number from outside India, else what the buyer or the team said."""
+    for number in [lead.get("phone"), *(lead.get("other_phones") or [])]:
+        if tag := by_number(number):
+            return tag
+    return by_words(lead, convs)
 
 
 def by_reading(events: Iterable[dict]) -> Optional[dict]:

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.modules.chat import team
+from app.modules.chat import engine, team
 from app.modules.chat.service import ChatService
 from app.modules.tracking.service import TrackingService
 
@@ -56,3 +56,18 @@ async def test_the_bot_stays_quiet_after_a_team_reply_until_a_person_turns_it_ba
     await team.post_team_reply(db, SID, "Hi, checking now.", "u1", NOW)
     clock.at = NOW + timedelta(hours=13)
     assert (await s.message(SID, "avasetu", "Any update?"))["reply"] == team.HELD_REPLY   # hours later it is still the person's
+
+
+async def test_a_closed_buyer_who_writes_in_the_website_chat_again_is_a_new_lead():
+    """Owner, 1 Jan 2027: a buyer who writes goes up Act now and the recent list, as on WhatsApp."""
+    clock = Clock(NOW)
+    s, db = await service(clock)
+    await db.get_collection("contacts").insert_one({"_id": "L1", "agent_id": "HOUSE", "phone": "+919822012345", "stage": "lost",
+                                                    "name": "Asha", "created_at": NOW - timedelta(days=90),
+                                                    "last_activity_at": NOW - timedelta(days=60)})
+    await db.get_collection("chat_sessions").insert_one({"_id": SID, "agent_slug": "avasetu", "lead_id": "L1",
+                                                         "data": engine.new_data(localise=True), "messages": [],
+                                                         "hits": [], "created_at": NOW, "team_at": NOW - timedelta(minutes=5)})
+    assert (await s.message(SID, "avasetu", "Is it still available?"))["reply"] == team.HELD_REPLY
+    lead = await db.get_collection("contacts").find_one({"_id": "L1"})
+    assert lead["stage"] == "new" and lead["last_activity_at"] == NOW
