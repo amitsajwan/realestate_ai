@@ -332,3 +332,32 @@ def test_a_credit_loses_its_own_photo_or_plan_word_so_the_page_never_says_it_twi
     assert service._credit("photo: abodes.thestrand.in") == "abodes.thestrand.in"
     assert service._credit("Planet Homes") == "Planet Homes"
     assert service._credit("Plan:") is None
+
+
+@pytest.mark.parametrize("facts,caption,said", [
+    # the live cards of 2026-12-25 said every fact twice: "3 BHK, Tower 1 and 2: 3 BHK, Tower 1 and 2, Unit 4 (...)"
+    ({"unit_type": "3 BHK", "tower": "Tower 1 and 2"}, "Floor plan: 3 BHK, Tower 1 and 2, Unit 4 (room sizes only)", "3 BHK, Tower 1 and 2, Unit 4 (room sizes only)"),
+    ({"unit_type": "2 BHK B", "tower": "W8"}, "Floor plan: 2 BHK B, wing W8 (room sizes in metres)", "2 BHK B, wing W8 (room sizes in metres)"),
+    ({"unit_type": "2 BHK", "tower": "Tower A3", "size_sqft": 708}, "Floor plan: 2 BHK, Tower A3 unit 1, 708.26 sq ft RERA carpet", "2 BHK, Tower A3 unit 1, 708.26 sq ft RERA carpet"),
+    ({"tower": "Tower 7", "plan_type": "typical_floor"}, "Floor plan: typical floor of Tower 7 (two 3 BHK and two 2 BHK homes)", "Typical floor of Tower 7 (two 3 BHK and two 2 BHK homes)"),
+    # what the caption leaves out is still said, once
+    ({"unit_type": "3 BHK", "tower": "Tower B"}, "Floor plan: 3 BHK, corner home", "3 BHK, corner home, Tower B"),
+    ({"unit_type": "3 BHK", "tower": "Tower B"}, "Floor plan: corner home", "3 BHK, Tower B: corner home"),
+    # a longer number is another tower or home, not this one
+    ({"unit_type": "3 BHK", "tower": "Tower 1"}, "Floor plan: 3 BHK, near Tower 12", "3 BHK, near Tower 12, Tower 1"),
+])
+def test_a_plans_line_says_each_fact_once(facts, caption, said):
+    assert plans.label({"kind": "floor_plan", "caption": caption, **facts}) == said
+
+
+@pytest.mark.asyncio
+async def test_a_typical_floor_of_several_home_types_is_under_none_of_them(db):
+    caption = "Floor plan: typical floor of Tower 7 (two 3 BHK and two 2 BHK homes)"
+    assert plans.read_caption(caption)["unit_type"] is None
+    assert plans.read_caption("Floor plan: 2 BHK, typical floor of wing W8 (2 BHK B and 2 BHK C homes)")["unit_type"] == "2 BHK"
+    # one saved as "3 BHK" before this rule is put right as the page reads it
+    await db.get_collection(service.SETTINGS).insert_one({"_id": REGNO, "curated": True})
+    await db.get_collection(service.PHOTOS).insert_one({**_row("a" * 32, caption), "kind": "floor_plan", "plan_type": "typical_floor",
+                                                        "unit_type": "3 BHK", "bhk": 3, "tower": "Tower 7"})
+    shown = (await service.public_plans(db, REGNO))[0]
+    assert (shown["unit_type"], shown["bhk"], shown["alt"]) == (None, None, "Typical floor plan, Tower 7")
