@@ -72,3 +72,12 @@ def test_the_report_answers_where_the_site_asks_for_it():
     assert client.get("/api/v1/public/areas/monthly-report").json() == {"months": []}
     assert client.get("/api/v1/public/areas/monthly-report/2026-12").json() == {"detail": "No report for this month"}
 
+
+def test_a_move_the_size_of_maharera_s_own_extension_is_never_laid_on_the_builder():
+    """Amco Equa Wing C showed "4 months later" in December 2026: 31 Dec 2028 to 30 Apr 2029, the shape of the 2026 order, on a
+    record whose history already listed one such step."""
+    d = _doc(1, [(_at(11, 1), 10)], registered_on="2025-09-22",
+             maharera_extensions=[{"from": "2027-06-30", "to": "2027-10-31", "kind": "blanket"}],
+             completion_history=[{"from": "2028-12-31", "to": "2029-04-30", "seen_at": _at(12, 14)}])
+    assert report_month.month_report(_filler() + [d], "2026-12", TODAY)["moved"] == []
+
