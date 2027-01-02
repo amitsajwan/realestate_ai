@@ -3,7 +3,7 @@ import { allInCost } from './allin'
 import { formatPrice, groupIndian, readableName } from './format'
 import {
   askedPrices, completionChange, headingName, homesOf, lowestPriceInr, mainRegistration, monthYear, monthsApart, possessionLabel,
-  possessionOf, soldOutOf, stageOf, STAGE_LABEL, wholeProject, completionPassedOf, priceRowLabel,
+  possessionOf, soldOutOf, stageOf, STAGE_LABEL, wholeProject, completionPassedOf, priceRowLabel, areaKindWord,
 } from './register'
 import type { RegisterProject } from './register'
 import { forPin, fromRecord } from './fromAbove'
@@ -28,7 +28,7 @@ function pricedHome(p: RegisterProject): Cell | null {
   const low = lowestPriceInr(p)
   const row = low ? (p.prices?.rows ?? []).find((r) => r.from_inr === low) : null
   if (!row) return null
-  return { text: priceRowLabel(row.bhk), sub: row.sqft ? `${groupIndian(row.sqft)} sq ft carpet` : 'carpet area not published' }
+  return { text: priceRowLabel(row.bhk), sub: row.sqft ? `${groupIndian(row.sqft)} sq ft${areaKindWord(row.area_kind)}` : 'size not published' }
 }
 
 /** The lowest published price with GST, stamp duty and registration on top (lib/site/allin), before the builder's own charges. */

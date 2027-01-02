@@ -55,8 +55,10 @@ showing; a buyer taps to open it (Chrome also opens the fold itself when the lin
 
 What changed, all in `frontend/` (no backend change):
 
-- **Hero tiles:** four in a 2x2 grid: Price all in (with EMI), Possession, Homes booked, and Per sq ft against the area's middle (`chip-sqft`,
-  from the lowest all-in price over its carpet area; absent on plots, shops and pages with no size). The old "Homes" tile is gone: the
+- **Hero facts** (2027-01-02, in place of the four tiles): a price box (`price-box`: price all in, the home it is for, whose price and from when,
+  EMI, and per sq ft against the area's middle, `chip-sqft`, from the lowest all-in price over its carpet area; absent on plots, shops and
+  pages with no size; no area figure beside a saleable or unstated size) and MahaRERA's record as a table (`record-box`: possession, booked).
+  On a phone the buttons stay above both. The old "Homes" tile is gone: the
   sizes and carpet range are one line under the name (`hero-sizes`, from the live price sheet), else the phone's key-facts line keeps the sizes.
 - **Section bar:** Prices, Photos, Location, MahaRERA, Nearby (added 2026-12-22, the projects within 2 and 5 km), FAQ, in page order; a section the page lacks is not listed (Photos needs photos,
   FAQ needs questions, Prices needs a priced home page).

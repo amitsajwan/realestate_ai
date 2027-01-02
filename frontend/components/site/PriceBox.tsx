@@ -3,11 +3,10 @@ import { LinkFold } from './FoldBar'
 import CostBreakdown from '@/components/site/CostBreakdown'
 import { BUILDER_CHARGES_NOTE, type Stage } from '@/lib/site/allin'
 import { formatPrice } from '@/lib/site/format'
-import { priceRowLabel, type ProjectPrices } from '@/lib/site/register'
+import { areaKindWord, priceRowLabel, type ProjectPrices } from '@/lib/site/register'
 
 const sqft = (x: number) => `${x.toLocaleString('en-IN')} sq ft`
 /** "carpet" / "saleable" after a size, so a 321 sq ft carpet flat does not read as small beside a portal's 610 sq ft saleable one */
-const kindOf = (k?: string | null) => (k === 'carpet area' ? ' carpet' : k === 'saleable area' ? ' saleable' : '')
 
 /** Asked prices per home size (backend areastats/prices.py): from the builder's own site, or two property sites that agree. One
  *  small table, a row a size (home, size, price), then one fold with what the prices hold and leave out (owner 2026-12-27: a card
@@ -37,7 +36,7 @@ export default function PriceBox({ prices, stage, children }: { prices: ProjectP
               <th scope="row" className="py-2.5 pr-3 font-semibold text-slate-900">{priceRowLabel(r.bhk)}</th>
               {sized && (
                 <td className="py-2.5 pr-3 text-slate-800">
-                  {r.sqft ? `${sqft(r.sqft)}${kindOf(r.area_kind)}` : null}
+                  {r.sqft ? `${sqft(r.sqft)}${areaKindWord(r.area_kind)}` : null}
                   {r.per_sqft ? <span className="block text-xs text-slate-600">{formatPrice(r.per_sqft)}/sq ft</span> : null}
                 </td>
               )}

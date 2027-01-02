@@ -1083,6 +1083,11 @@ export function areaName(p: RegisterProject): string | null {
 
 const BHK_ROW = /^(\d+(?:\.\d+)?)\s*BHK$/i
 
+/** The kind of a published size, as the words after "sq ft": sites mix carpet and saleable area, and one not stated says neither. */
+export function areaKindWord(kind: string | null | undefined): string {
+  return kind === 'carpet area' ? ' carpet' : kind === 'saleable area' ? ' saleable' : ''
+}
+
 /** A price row's name as a buyer reads it: "2 BHK" stays; the sites' "All homes" (a price not given per size) is "Homes". */
 export function priceRowLabel(bhk: string): string {
   return /^all homes$/i.test(bhk.trim()) ? 'Homes' : bhk
